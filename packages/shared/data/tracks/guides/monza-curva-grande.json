@@ -1,0 +1,55 @@
+{
+  "id": "monza-curva-grande",
+  "locale": "en",
+  "character": "Monza without the first chicane: Curva Grande becomes Turn 1 and is flat out from the main straight.",
+  "sources": "https://www.monzanet.it/en/circuit/ ; https://www.overtake.gg/news/le-mans-ultimate-track-guides-updated.1809/page/monza.292/",
+  "corners": [
+    {
+      "key": "curva-grande",
+      "name": "Curva Grande",
+      "type": "very fast long right, taken straight from the main straight",
+      "technique": "Stay flat; it is flat in all cars",
+      "trap": "Braking for the first chicane, which this layout does not use"
+    },
+    {
+      "key": "roggia",
+      "name": "Variante della Roggia",
+      "type": "narrow left-right chicane with a much faster approach",
+      "technique": "Brake from the 150 m board, about 30 m earlier than usual, and give up the first part for the exit",
+      "trap": "Using the normal braking point"
+    },
+    {
+      "key": "lesmo-1",
+      "name": "Lesmo 1",
+      "type": "medium-speed right",
+      "technique": "Brake briefly, trail off towards the apex and use the exit kerb",
+      "trap": "Rushing the throttle before the car is ready for Lesmo 2"
+    },
+    {
+      "key": "lesmo-2",
+      "name": "Lesmo 2",
+      "type": "quick right",
+      "technique": "Brake and turn in quickly, then carry momentum",
+      "trap": "Over-braking and losing speed for the flat-out run that follows"
+    },
+    {
+      "key": "ascari",
+      "name": "Variante Ascari",
+      "type": "fast three-part chicane that tightens",
+      "technique": "Hold back in the second part to open up the exit",
+      "trap": "Too much speed unsettles the car; the first part is easy to cut by accident"
+    },
+    {
+      "key": "parabolica",
+      "name": "Curva Alboreto (Parabolica)",
+      "type": "long final right",
+      "technique": "Brake and commit to the apex, then drift out with minimal steering",
+      "trap": "Wheelspin from accelerating with too much steering"
+    }
+  ],
+  "priorityCorners": [
+    "roggia",
+    "ascari",
+    "parabolica"
+  ]
+}

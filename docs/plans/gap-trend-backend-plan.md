@@ -13,7 +13,7 @@ Owned files:
 - `packages/backend-core/telemetry/live-pipeline.ts`: feed the tracker beside `_proximityRadar`, attach `context.gapTrend`, pass it to the trigger catalog.
 - `packages/live-engineer-core/src/live-engineer-replay.ts`: same feed, so replayed callouts match live ones.
 - `packages/live-engineer-core/src/race-engineer-triggers/{contracts,catalog,timing-opponent-triggers}.ts`: trigger context carries `gapTrend`; `triggerTimings` uses it; catalog registers Timings for `ac-evo`, `iracing`, `f1-2025` as well as `acc`.
-- Tests: `packages/live-engineer-core/test/gap-trend.test.ts` (new), `packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts`.
+- Tests: `packages/live-engineer-core/test/unit/gap-trend.test.ts` (new), `packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts`.
 
 Out of scope: radar, client, new DB data, new native semantics, changes to callout rendering copy beyond the new optional payload field.
 
@@ -47,6 +47,6 @@ Out of scope: radar, client, new DB data, new native semantics, changes to callo
 
 ## Verification (main session, after writers stop)
 
-- `bun test --timeout 60000 packages/live-engineer-core/test/gap-trend.test.ts packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts`: covers B1–B5 with synthetic resolved frames per source variant.
+- `bun test --timeout 60000 packages/live-engineer-core/test/unit/gap-trend.test.ts packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts`: covers B1–B5 with synthetic resolved frames per source variant.
 - E2E: shared scenarios in the [UI plan](gap-trend-ui-plan.md#e2e-scenarios), run against the real backend replaying committed recordings.
 - `bun run typecheck`, `bun run lint`.

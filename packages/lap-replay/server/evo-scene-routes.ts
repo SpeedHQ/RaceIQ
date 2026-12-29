@@ -1,13 +1,15 @@
 import { Hono } from "hono";
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { groundResponse } from "./evo-scene/ground-tile";
-import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
-import { evoCarBumpstops, evoCarGlb, installedEvoCarModel } from "./evo-scene/car-glb";
+import { evoCarBumpstops, installedEvoCarModel } from "./evo-scene/car-glb";
+import { createEvoCarModels } from "./evo-scene/car-models";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
@@ -27,6 +29,7 @@ const scenePrefix = "/api/replay/evo-scene";
 interface EvoInstall extends SceneInstall {
   path: string;
   archive: EvoSceneArchive;
+  carModel: ReturnType<typeof createEvoCarModels>;
 }
 
 const venues = createSceneVenues<EvoInstall>({
@@ -42,6 +45,7 @@ const venues = createSceneVenues<EvoInstall>({
     const archive = openEvoSceneArchive(path);
     return {
       path, archive,
+      carModel: createEvoCarModels(async (model, full) => (await decodeSceneOnPool("evo-car", { archive: path, model, full })).glb),
       current: () => installRevision === gameInstallRevision("ac-evo")
         && archiveOverride === evoArchiveOverride() && archiveIdentity(path) === identity,
       close: () => archive.close(),
@@ -50,12 +54,14 @@ const venues = createSceneVenues<EvoInstall>({
 });
 
 const noInstalledCar = () => sceneError(404, "No installed EVO car for this recording");
+const installationChanged = () => sceneError(503, "EVO installation changed");
 
 /** The installed car's model for a single `carId` query value, or the error response to return. */
 function requestedCarModel(archive: EvoSceneArchive, ids: string[] | undefined): string | Response {
   const id = ids?.[0];
   if (ids?.length !== 1 || !id?.trim() || id.length > 512) return sceneError(400, "Expected one EVO car ID");
-  const model = installedEvoCarModel(archive, id) ?? getAcEvoCarByDisplayName(id)?.model;
+  const listed = getAcEvoCarByDisplayName(id)?.model;
+  const model = installedEvoCarModel(archive, id) ?? (listed && acEvoCarImageModel(listed));
   return model && /^[a-z0-9_]+$/.test(model) ? model : noInstalledCar();
 }
 
@@ -143,17 +149,20 @@ export const evoSceneRoutes = new Hono()
       return sceneError(422, "Cannot read EVO road chart");
     }
   })
-  .get(`${scenePrefix}/car.glb`, c => {
+  .get(`${scenePrefix}/car.glb`, async c => {
+    let install: EvoInstall | undefined;
     try {
-      const install = venues.install();
+      install = venues.install();
       if (!install) return noInstalledCar();
       const car = requestedCarModel(install.archive, c.req.queries("carId"));
       if (car instanceof Response) return car;
-      const glb = evoCarGlb(install.archive, car);
+      const glb = await install.carModel(car, c.req.query("detail") === "full");
+      if (!install.current()) return installationChanged();
       return glb
         ? new Response(glb, { headers: { ...sceneHeaders, "Content-Type": "model/gltf-binary" } })
         : noInstalledCar();
     } catch {
+      if (install && !install.current()) return installationChanged();
       return sceneError(422, "Cannot decode installed EVO car");
     }
   })

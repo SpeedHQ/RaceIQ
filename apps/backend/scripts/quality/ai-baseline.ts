@@ -31,10 +31,10 @@ import {
   listLapFixtures,
   listComparePairFixtures,
   loadLapPackets,
-  type LapFixture,
   type ComparePairFixture,
 } from "@raceiq/assistant/mastra/evals/fixtures";
 import { analystScorers, compareScorers, scoreOutput } from "@raceiq/assistant/mastra/evals/index";
+import { comparePromptWithSummaries, deriveCornerDefs } from "./eval-prompts";
 
 const evalApiKey = await getEvalApiKey();
 if (!evalApiKey) {
@@ -152,16 +152,6 @@ writeFileSync(
 console.log(`\nWrote ${outPath}`);
 console.log("Averages:", average);
 
-function deriveCornerDefs(fx: LapFixture) {
-  const corners = fx.expected.trackCorners;
-  return corners.map((label, i) => ({
-    index: i,
-    label,
-    distanceStart: (i / corners.length) * 1000,
-    distanceEnd: ((i + 1) / corners.length) * 1000,
-  }));
-}
-
 function buildComparePrompt(
   fx: ComparePairFixture,
   packetsA: TelemetryPacket[],
@@ -172,17 +162,5 @@ function buildComparePrompt(
   const carB = fx.lapB.carId;
   const finalDelta = fx.lapA.lapTime - fx.lapB.lapTime;
   const header = compareLapHeader(trackName, carA, carB, fx.lapA, fx.lapB, finalDelta);
-  const summarise = (pkts: typeof packetsA, label: string) => {
-    const avgThrottle = pkts.reduce((s, p) => s + (p.Accel ?? 0), 0) / pkts.length;
-    const avgBrake = pkts.reduce((s, p) => s + (p.Brake ?? 0), 0) / pkts.length;
-    const topSpeed = Math.max(...pkts.map((p) => p.Speed ?? 0));
-    return `${label}: avg throttle ${avgThrottle.toFixed(1)}, avg brake ${avgBrake.toFixed(1)}, top speed ${topSpeed.toFixed(1)}`;
-  };
-  return `${header}
-
---- LAP SUMMARY ---
-${summarise(packetsA, "Lap A")}
-${summarise(packetsB, "Lap B")}
-
-Which lap is faster, and where is time being gained? Coach the slower lap.`;
+  return comparePromptWithSummaries(header, packetsA, packetsB);
 }

@@ -1,12 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-export interface IRacingSessionInfoCapture {
+interface IRacingSessionInfoCapture {
   fileName: string;
   leafPaths: readonly string[];
 }
 
-export interface IRacingSessionInfoCaptureManifest {
+interface IRacingSessionInfoCaptureManifest {
   format: "raceiq-iracing-session-info-paths-v1";
   source: {
     url: string;
@@ -18,7 +18,7 @@ export interface IRacingSessionInfoCaptureManifest {
   leafPaths: string[];
 }
 
-export interface IRacingSessionInfoCatalogEntry {
+interface IRacingSessionInfoCatalogEntry {
   path: string;
   unit: string;
   description: string;

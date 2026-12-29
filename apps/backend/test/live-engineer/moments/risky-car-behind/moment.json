@@ -1,0 +1,28 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "risky-car-behind-909-914.capture.gz",
+      "sha256": "db33e912fc5661190a66196271a613ad814613865ad0903fdcdf5147cfaa5c40",
+      "source": "673baf5a-b742-493e-8fe1-8dcf52fa2ded.bin",
+      "byteStart": 12670851,
+      "byteEnd": 13601859
+    },
+    {
+      "file": "risky-car-behind-952-957.capture.gz",
+      "sha256": "d387fa1ffaf48e284593df546535bf3a45a3d9c4d88d0640a374db86ea4aa237",
+      "source": "673baf5a-b742-493e-8fe1-8dcf52fa2ded.bin",
+      "byteStart": 19836171,
+      "byteEnd": 20664431
+    },
+    {
+      "file": "risky-car-behind-1204-1211.capture.gz",
+      "sha256": "58402cd89712aa88b8d5349e490dad01912597593fcd87104ff845cf7a983c31",
+      "source": "0d287d34-ae9b-423c-9295-7779e7e68407.bin",
+      "byteStart": 15288109,
+      "byteEnd": 16573985
+    }
+  ]
+}

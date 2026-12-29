@@ -10,11 +10,14 @@ Shared tuning model and tuning-issue contracts for setup workflows and AI advice
 ## Key modules
 - `types.ts`
   - `TuneCategory`, `TuneSettings`
-  - `Tune`, `RaceStrategy`, `TuneAssignment`
+  - `Tune`, `RaceStrategy`
 - `issues.ts`
   - `TuneIssueKind`
   - `TuneIssueSeverity`
-  - `TuneIssue`
+  - `TuneIssue`; `symptomId` links it to a cause tree
+- `causes.ts`
+  - `SymptomCauseTree`, `SymptomCause`, `CauseEvidence`: competing causes for one symptom, with ids and numbers only. The UI owns the words.
+  - `LapCauseTrees`: response of `GET /api/laps/:id/causes`
 
 ## Browser vs Node boundary
 - Browser-safe DTOs, no Node APIs.
@@ -24,7 +27,7 @@ Shared tuning model and tuning-issue contracts for setup workflows and AI advice
 - Depends only on primitive scalar fields; no framework dependencies.
 - Downstream:
   - Server query/mutation layers (`packages/db/*`, `packages/backend-core/db/*`, setup services)
-  - Client components (`packages/setups/ui/tunes/*`, including `tunes/track-focus/*`)
+  - Client components (`packages/setups/ui/tunes/*`, and `packages/session-analyse/ui/review/track-focus/*`)
 
 ## Add/extend safely
 - Preserve old issue JSON shapes when adding `TuneIssue` fields.

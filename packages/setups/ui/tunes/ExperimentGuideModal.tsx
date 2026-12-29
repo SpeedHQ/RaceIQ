@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 
 function Section({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
@@ -14,7 +16,6 @@ function Section({ number, title, children }: { number: number; title: string; c
 }
 
 export function ExperimentGuideModal({ onClose }: { onClose: () => void }) {
-  const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, m } = useSetupsHost();
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable" className="max-h-[85vh]">

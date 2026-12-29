@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "track-cut-282-288.capture.gz",
+      "sha256": "a983ff62f3454d3b929f711deb6d4e17771a125488e115017ae067f724601e9d",
+      "source": "a9656ea1-a063-4e0f-8162-3f9ab53ff2bb.bin",
+      "byteStart": 34812126,
+      "byteEnd": 36135206
+    }
+  ]
+}

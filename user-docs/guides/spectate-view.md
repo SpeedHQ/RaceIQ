@@ -63,8 +63,10 @@ The panel on the right shows both laps' telemetry around the current moment.
 - Choose **±5 s** or **±10 s** for the time window.
 - Drag the panel's edge to resize it, or collapse it to give the scene more room.
 
-## Show the real track (AC EVO and F1 25)
+## Show the real track
 
-On the PC where both RaceIQ and the game are installed, turn on **AC EVO track scene** or **F1 25 track scene** to draw the game's own circuit and scenery around the cars. RaceIQ reads the game files directly and doesn't change them.
+On the PC where both RaceIQ and the game are installed, turn on the game's track scene, such as **AC EVO track scene**, **F1 25 track scene** or **Le Mans Ultimate track scene**, to draw the game's own circuit and scenery around the cars under a daytime sky. RaceIQ reads the game files directly and doesn't change them.
 
-The installed scene only works on that PC. If the game is in a non-standard folder, set `AC_EVO_KSPKG` (the path to `content.kspkg`) or `F1_25_DIR` (the game folder) before starting RaceIQ.
+The installed scene only works on that PC. If the game is in a non-standard folder, set `AC_EVO_KSPKG` (the path to `content.kspkg`) or `F1_25_DIR` or `LMU_DIR` (the game folder) before starting RaceIQ.
+
+The Le Mans Ultimate scene is simplified: road, kerbs, run-off, gravel, grass, barriers and pit buildings in plain colors. The game protects its detailed scenery and car models, so RaceIQ keeps its own cars.

@@ -6,7 +6,7 @@ import { generateLapSvg, generateRawSvg } from "./svg";
 const OUTPUT_DIR = "packages/test-fixtures/e2e/output";
 
 /** Minimal lap shape needed for visualization output. */
-export interface VisualizableLap {
+interface VisualizableLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;

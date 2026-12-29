@@ -4,19 +4,25 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
-import type { ReplayOpponentMetadata, ReplaySession as ReplaySessionData, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { ReplayOpponentMetadata, ReplayPartsLoading, ReplayPartsSource, ReplaySession as ReplaySessionData, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
-import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap } from "./spectate-replay";
+import { replayPartsLap } from "./replay-parts-lap";
+import { lapFrame } from "./spectate-frames";
+import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { useCornerFocus } from "./corner-focus-react";
 import { SpectateView } from "./SpectateView";
-import { useLocalStorage, useSettings } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
 const INTERACTIVE_SPACE_TARGETS = 'button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
 
 export interface SingleReplaySessionProps {
   gameId: GameId;
   lap: LapMeta | ReplayOpponentMetadata;
-  replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry;
+  /** The whole recording, or the parts of it that have arrived. */
+  replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry | ReplayPartsSource;
+  /** Goes with a replay in parts. */
+  loading?: ReplayPartsLoading;
   outline: readonly { x: number; z: number }[] | null;
   trackProjection?: TrackProjection | null;
   trackBoundaries?: TrackMapBoundaries | null;
@@ -31,8 +37,10 @@ export interface SingleReplaySessionProps {
 }
 
 /** One native replay clock rendered through the same scene and panels as comparison. */
-export function SingleReplaySession({ gameId, lap, replay, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget }: SingleReplaySessionProps) {
+export function SingleReplaySession({ gameId, lap, replay, loading, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget }: SingleReplaySessionProps) {
+  const inParts = "list" in replay;
   const a = useMemo(() => {
+    if ("list" in replay) return replayPartsLap(replay, { gameId, projection: trackProjection ?? null, trackLengthM });
     const prepared = prepareSpectateLap(replay);
     if (typeof trackLengthM === "number" && Number.isFinite(trackLengthM) && trackLengthM > 0) prepared.trackLengthM = trackLengthM;
     return gameId === "iracing" ? placeIRacingSpectateLaps([prepared, prepared], trackProjection ?? null)[0] : prepared;
@@ -52,22 +60,36 @@ export function SingleReplaySession({ gameId, lap, replay, outline, trackProject
   fpsCapRef.current = displaySettings.renderFpsCap;
   const [telemetryOpen, setTelemetryOpen] = useLocalStorage("replay-telemetry-open", false);
   const [carPanelOpen, setCarPanelOpen] = useLocalStorage("replay-car-open", false);
-  const [active, setActive] = useState<{ a: ReplaySessionData["a"]; gameId: GameId; controller: SpectateController } | null>(null);
-  const controller = active?.a === a && active.gameId === gameId ? active.controller : null;
+  // Parts extend the lap that is playing; a new whole recording starts a new clock.
+  const recording = inParts ? null : a;
+  const latestLap = useRef(a);
+  latestLap.current = a;
+  const [active, setActive] = useState<{ recording: ReplaySessionData["a"] | null; gameId: GameId; controller: HydratableSpectateController } | null>(null);
+  const controller = active?.recording === recording && active.gameId === gameId ? active.controller : null;
   const cornerFocus = useCornerFocus(session, segments, controller);
   useEffect(() => {
-    const next = createSpectateController(a, null, undefined, () => fpsCapRef.current);
+    const next = createSpectateController(latestLap.current, null, undefined, () => fpsCapRef.current);
     next.setActive(true);
     const frame = initialFrameRef.current;
     if (frame !== undefined && Number.isInteger(frame) && frame >= 0) next.seekFrame("a", frame);
-    setActive({ a, gameId, controller: next });
+    setActive({ recording, gameId, controller: next });
     onControllerRef.current?.(next);
     return () => {
       next.setActive(false);
       onControllerRef.current?.(null);
       next.dispose();
     };
-  }, [a, gameId]);
+  }, [recording, gameId]);
+  useEffect(() => {
+    if (inParts) controller?.updateTelemetry(a, null);
+  }, [inParts, a, controller]);
+  const onCursor = loading?.onCursor;
+  useEffect(() => {
+    if (!controller || !onCursor) return;
+    const report = () => onCursor(controller.getSnapshot().time);
+    report();
+    return controller.subscribe(report);
+  }, [controller, onCursor]);
 
   useEffect(() => {
     const target = window as Window & {
@@ -76,7 +98,7 @@ export function SingleReplaySession({ gameId, lap, replay, outline, trackProject
     };
     if (!target.__recording || !controller) return;
     target.__seekReplayFrame = (index) => {
-      if (!Number.isInteger(index) || index < 0 || !a.replay.envelopes[index]) throw new Error("Replay frame unavailable");
+      if (!Number.isInteger(index) || index < 0 || !lapFrame(a, index)) throw new Error("Replay frame unavailable");
       controller.pause();
       controller.seekFrame("a", index);
     };
@@ -123,7 +145,7 @@ export function SingleReplaySession({ gameId, lap, replay, outline, trackProject
     };
   }, [a, controller]);
   if (!controller) return null;
-  return <SpectateView pair={session} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} segments={segments} cornerFocus={cornerFocus}
+  return <SpectateView pair={session} controller={controller} loading={loading} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} segments={segments} cornerFocus={cornerFocus}
     ai={ai} aiOpen={aiOpen} onAiOpenChange={onAiOpenChange} telemetryOpen={telemetryOpen}
     onTelemetryOpenChange={setTelemetryOpen} carPanelOpen={carPanelOpen} onCarPanelOpenChange={setCarPanelOpen}
     panelHeaderTarget={panelHeaderTarget} />;

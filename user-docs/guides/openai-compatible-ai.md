@@ -26,6 +26,12 @@ Run AI on your own PC with LM Studio, Ollama or Unsloth Studio, or use a hosted 
 1. Copy your OpenRouter API key.
 2. The endpoint is `https://openrouter.ai/api/v1`.
 
+### OpenCode Go
+
+1. Copy your OpenCode Console API key.
+2. The endpoint is `https://opencode.ai/inference/go/openai/v1`. The address without `/go` bills pay-as-you-go instead of your Go subscription.
+3. Pick a model without `-free` in its name. OpenCode only allows free models inside its own app.
+
 ## 2. Connect RaceIQ
 
 1. Open **Settings → AI**.
@@ -33,6 +39,15 @@ Run AI on your own PC with LM Studio, Ollama or Unsloth Studio, or use a hosted 
 3. Paste the endpoint into **Endpoint**.
 4. If your provider needs a key, paste it into **OpenAI-compatible API Key**.
 5. Select **Load models**, pick a model, and save.
+
+## 3. Thinking in LM Studio
+
+Some models, such as Qwen, can think before they answer. If LM Studio reports this for your model, **Reasoning level** appears below the model in **Settings → AI** for analysis and for chat.
+
+- **Model default** lets the model do what LM Studio sets for it. Answers can take longer when the model thinks by default.
+- **On** and **Off** are listed but not available yet, because RaceIQ has not confirmed that LM Studio applies them.
+
+The options depend on the model. Select **Refresh** after you change models in LM Studio.
 
 ## Where your data goes
 

@@ -1,0 +1,178 @@
+import { describe, expect, spyOn, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
+import { db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
+import { getSessionResult, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
+import { getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
+import { initServerGameAdapters } from "../../../src/games/init";
+import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
+import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
+import { evidence, provenance } from "../../support/race-results/fixtures";
+import * as elapsedDuration from "@raceiq/backend-core/session-capture/elapsed-duration";
+
+
+describe("persisted race result metadata", () => {
+  test("pit-event reconciliation preserves telemetry outlaps and quality", async () => {
+    const sessionId = await insertSession("99", "88", "f1-2025", "race");
+    await db.insert(laps).values([
+      { sessionId, lapNumber: 3, lapTime: 100, isValid: true, invalidReason: null, classification: "caution" },
+      { sessionId, lapNumber: 4, lapTime: 101, isValid: true, invalidReason: null, classification: "out_lap" },
+      { sessionId, lapNumber: 5, lapTime: 140, isValid: false, invalidReason: "track limits", classification: "caution" },
+      { sessionId, lapNumber: 6, lapTime: 102, isValid: true, invalidReason: null, classification: "grid_start" },
+      { sessionId, lapNumber: 7, lapTime: 103, isValid: true, invalidReason: null, classification: "pit_lap" },
+      { sessionId, lapNumber: 8, lapTime: 104, isValid: true, invalidReason: null, classification: "pace" },
+    ]);
+    const input: SessionResultInput = {
+      sessionId,
+      sessionType: "race",
+      classification: "finished",
+      outcomeStatus: "confirmed",
+      finishingPosition: 2,
+      qualifyingPosition: 5,
+      isPodium: true,
+      isFastestLap: false,
+      pitCount: 2,
+      tyreStrategy: { compounds: ["soft", "medium"] },
+      fuelStrategy: null,
+      provenance,
+      evidence,
+      reasons: [],
+    } satisfies SessionResultInput;
+    const first = await upsertSessionResult(input);
+    const second = await upsertSessionResult(input);
+    expect(second.id).toBe(first.id);
+    await replacePitEvents(first.id, [
+      { sequence: 2, lapNumber: 4, elapsedSeconds: 80, durationSeconds: 2.1, service: "fuel", tyreChange: null, fuelAdded: 5, fuelBefore: 10, fuelAfter: 15, linkage: "linked", source: { test: true } },
+      { sequence: 1, lapNumber: 3, elapsedSeconds: 30, durationSeconds: null, service: "tyres", tyreChange: { to: "medium" }, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+      { sequence: 3, lapNumber: 5, elapsedSeconds: 90, durationSeconds: null, service: "tyres", tyreChange: null, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+      { sequence: 4, lapNumber: 6, elapsedSeconds: 100, durationSeconds: null, service: "tyres", tyreChange: null, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+      { sequence: 5, lapNumber: 7, elapsedSeconds: 110, durationSeconds: null, service: "tyres", tyreChange: null, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+    ]);
+    const result = await getSessionResult(sessionId, "f1-2025");
+    expect(result?.id).toBe(first.id);
+    expect(result?.events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5]);
+    expect(result?.events[1]?.fuelAdded).toBe(5);
+    expect(result?.provenance).toEqual(provenance);
+    const storedLaps = await db.select({
+      lapNumber: laps.lapNumber,
+      isValid: laps.isValid,
+      invalidReason: laps.invalidReason,
+      classification: laps.classification,
+    }).from(laps).where(eq(laps.sessionId, sessionId)).orderBy(laps.lapNumber).all();
+    expect(storedLaps).toEqual([
+      { lapNumber: 3, isValid: true, invalidReason: null, classification: "in_lap" },
+      { lapNumber: 4, isValid: true, invalidReason: null, classification: "out_lap" },
+      { lapNumber: 5, isValid: false, invalidReason: "track limits", classification: "in_lap" },
+      { lapNumber: 6, isValid: true, invalidReason: null, classification: "grid_start" },
+      { lapNumber: 7, isValid: true, invalidReason: null, classification: "pit_lap" },
+      { lapNumber: 8, isValid: true, invalidReason: null, classification: "out_lap" },
+    ]);
+  });
+  test("AC EVO infers an ordinary pit cycle without extending an observed out-lap", async () => {
+    const sessionId = await insertSession("evo-car", "evo-track", "ac-evo", "race");
+    await db.insert(laps).values([
+      { sessionId, lapNumber: 9, lapTime: 110, isValid: true, invalidReason: null, classification: "out_lap" },
+      { sessionId, lapNumber: 10, lapTime: 105, isValid: true, invalidReason: null, classification: "pace" },
+      { sessionId, lapNumber: 11, lapTime: 108, isValid: true, invalidReason: null, classification: "pace" },
+      { sessionId, lapNumber: 12, lapTime: 112, isValid: true, invalidReason: null, classification: "pace" },
+    ]);
+    const result = await upsertSessionResult({
+      sessionId,
+      sessionType: "race",
+      classification: "finished",
+      outcomeStatus: "confirmed",
+      finishingPosition: 2,
+      qualifyingPosition: null,
+      isPodium: true,
+      isFastestLap: false,
+      pitCount: 2,
+      tyreStrategy: null,
+      fuelStrategy: null,
+      provenance,
+      evidence,
+      reasons: [],
+    });
+    await replacePitEvents(result.id, [
+      { sequence: 1, lapNumber: 9, elapsedSeconds: 200, durationSeconds: null, service: "unknown", tyreChange: null, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+      { sequence: 2, lapNumber: 11, elapsedSeconds: 410, durationSeconds: null, service: "unknown", tyreChange: null, fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source: { test: true } },
+    ]);
+    const storedLaps = await db.select({
+      lapNumber: laps.lapNumber,
+      classification: laps.classification,
+    }).from(laps).where(eq(laps.sessionId, sessionId)).orderBy(laps.lapNumber).all();
+    expect(storedLaps).toEqual([
+      { lapNumber: 9, classification: "out_lap" },
+      { lapNumber: 10, classification: "pace" },
+      { lapNumber: 11, classification: "in_lap" },
+      { lapNumber: 12, classification: "out_lap" },
+    ]);
+  });
+
+  test("reconciles results across registered game adapters", async () => {
+    initServerGameAdapters();
+    const f1SessionId = await insertSession("1", "1", "f1-2025", "race");
+    const accSessionId = await insertSession("1", "1", "acc", "race");
+
+    await reconcileSessionResult(f1SessionId, "f1-2025");
+    await reconcileSessionResult(accSessionId, "acc");
+
+    expect(
+      (await getSessionResult(f1SessionId, "f1-2025"))?.processorVersion,
+    ).toBe(RACE_RESULT_PROCESSOR_ID);
+    expect(
+      (await getSessionResult(accSessionId, "acc"))?.processorVersion,
+    ).toBe(RACE_RESULT_PROCESSOR_ID);
+  });
+
+
+  test("does not expose a result across game scope", async () => {
+    const sessionId = await insertSession("99", "88", "acc", "race");
+    await upsertSessionResult({
+      sessionId,
+      sessionType: "race",
+      classification: "unknown",
+      outcomeStatus: "unavailable",
+      finishingPosition: null,
+      qualifyingPosition: null,
+      isPodium: null,
+      isFastestLap: null,
+      pitCount: 0,
+      tyreStrategy: null,
+      fuelStrategy: null,
+      provenance,
+      evidence: {
+        ...evidence,
+        fieldStatus: { ...evidence.fieldStatus, classification: "unavailable" },
+      },
+      reasons: ["unsupported"],
+    });
+    expect(await getSessionResult(sessionId, "f1-2025")).toBeNull();
+  });
+  test("returns newest persisted sessions without counting unpersisted gaps", async () => {
+    const oldest = await insertSession("1", "1", "f1-2025", "race");
+    await insertSession("1", "1", "f1-2025", "race");
+    await insertSession("1", "1", "f1-2025", "race");
+    await upsertSessionResult({
+      sessionId: oldest,
+      sessionType: "race",
+      classification: "finished",
+      outcomeStatus: "confirmed",
+      finishingPosition: 1,
+      qualifyingPosition: null,
+      isPodium: true,
+      isFastestLap: null,
+      pitCount: 0,
+      tyreStrategy: null,
+      fuelStrategy: null,
+      provenance,
+      evidence,
+      reasons: [],
+    });
+    const results = await getRecentRaceResults("f1-2025", 2);
+    expect(results[0]?.sessionId).toBe(oldest);
+    expect(results.map((result) => result.sessionId)).not.toContain(oldest + 1);
+    expect(results.map((result) => result.sessionId)).not.toContain(oldest + 2);
+  });
+
+});

@@ -2,6 +2,7 @@ import { cornerInputSummary } from "@raceiq/assistant/ai/driver-inputs";
 import { loadRepresentativeLap } from "../experiments/representative-lap";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindCornerCoaching } from "../ai/corner-coaching";
+import { loadLapCauses } from "../ai/lap-causes";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { getActiveRun, reserveChatRun, buildReplayStream, finishRun } from "@raceiq/assistant/ai/chat-run-registry";
 import { zValidator } from "@hono/zod-validator";
@@ -10,11 +11,12 @@ import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
+import { AiProviderError, unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { resolveLapCorners } from "../tracks/corner-resolution";
+import { requestedThreadId } from "./chat-threads";
 import { symptomsToIssues } from "@raceiq/backend-core/ai/tune-issues";
 import { setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -24,7 +26,6 @@ import {
   CHAT_RESOURCE_ID,
   chatMemoryOptions,
   resolveActiveThread,
-  generationThreadId,
   buildChatExport,
   chatMemoryMessagesToUiMessages,
   getChatSystemPrompt,
@@ -38,10 +39,12 @@ import { createUIMessageStreamResponse } from "ai";
 import { sessionAgentForFocus } from "../ai/agents";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { buildSetupEngineerSystemPrompt } from "../mastra/agents/setup-engineer";
+import { NO_SETUP_CONTEXT_KEY } from "@raceiq/assistant/mastra/agents/setup-engineer";
 import { RequestContext } from "@mastra/core/request-context";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { setupEngineerTurnWorkflow } from "../mastra/workflows/setup-engineer-turn";
 import { resolveExperimentChatBranch } from "../experiments/chat-branch-context";
+import { Cause, Effect, Exit } from "effect";
 import { Hono } from "hono";
 import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY } from "../mastra/tools/setup-engineer-request-context";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
@@ -57,6 +60,7 @@ const LiveAnalysisSchema = z.object({
 
 const TuneChatBodySchema = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
   headVersionId: z.number().int().positive().nullable(),
   // Compact text summary of whatever lap review the driver currently has open
   // in the Review Laps dashboard. It is explicitly supplementary to branch
@@ -89,6 +93,19 @@ export const tuneChatRoutes = new Hono()
     }
   )
 
+  // GET /api/laps/:id/causes — what could explain each symptom in /issues.
+  .get("/api/laps/:id/causes",
+    zValidator("param", IdParamSchema),
+    async (c) => {
+      const { signal } = c.req.raw;
+      const exit = await Effect.runPromiseExit(loadLapCauses(c.req.valid("param").id), { signal });
+      if (Exit.isSuccess(exit)) return exit.value ? c.json(exit.value) : c.json({ error: "Lap not found" }, 404);
+      if (signal.aborted) return c.json({ error: "Request was cancelled." }, 408);
+      console.error("[LapCauses]", Cause.squash(exit.cause));
+      return c.json({ error: "Could not analyse this lap" }, 500);
+    }
+  )
+
   // POST /api/live-analysis — toggle the pipeline's live transient issue
   // detector (Phase 4). Off by default: costs nothing extra per packet and
   // omits _liveIssues from the WS broadcast entirely.
@@ -110,11 +127,7 @@ export const tuneChatRoutes = new Hono()
       const { id } = c.req.valid("param");
       try {
         const memory = getChatMemory();
-        const base = tuneSessionThreadId(id);
-        const genParam = Number(c.req.query("gen"));
-        const threadId = Number.isInteger(genParam) && genParam >= 1
-          ? generationThreadId(base, genParam)
-          : await resolveActiveThread(base);
+        const threadId = await requestedThreadId(tuneSessionThreadId(id), c.req.query("gen"));
         const thread = await memory.getThreadById({ threadId });
         if (!thread) return c.json({ messages: [] });
         const raw = (await memory.recall({ threadId })).messages ?? [];
@@ -139,7 +152,7 @@ export const tuneChatRoutes = new Hono()
     zValidator("json", TuneChatBodySchema),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { messages, extendedContext, headVersionId } = c.req.valid("json");
+      const { messages, extendedContext, headVersionId, voice } = c.req.valid("json");
 
       // Hard gate before branch resolution, message persistence, run admission,
       // or streaming. The stored chat model is read with no default: an
@@ -172,8 +185,8 @@ export const tuneChatRoutes = new Hono()
       }
 
       const gameId = session.gameId as GameId;
-      if (gameId !== "acc" && gameId !== "ac-evo" && gameId !== "f1-2025") {
-        return c.json({ error: "The setup engineer only supports ACC, AC-EVO and F1 2025" }, 400);
+      if (gameId !== "acc" && gameId !== "ac-evo" && gameId !== "lmu" && gameId !== "f1-2025") {
+        return c.json({ error: "The setup engineer only supports ACC, AC-EVO, LMU and F1 2025" }, 400);
       }
 
       // Which specialist answers is decided by the experiment's focus column —
@@ -261,6 +274,7 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
       bindLapScope(reqCtx, branch.lapIds, gameId);
+      reqCtx.set(NO_SETUP_CONTEXT_KEY, !branch.setupContext.ok);
       if (focus === "driver") bindCornerCoaching(reqCtx, { branchLaps: branch.laps });
       let gatheredContext: string;
       try {
@@ -332,7 +346,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
         ...chatMemoryOptions(threadId),
         requestContext: reqCtx,
         abortSignal: run.abortController.signal,
-        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
       });
 
         startDetachedAgentTurn(run, {
@@ -353,6 +367,8 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
       return response;
       } catch (error) {
         finishRun(run);
+        const unsupported = unsupportedOperationMessage(error);
+        if (unsupported) return c.json({ error: unsupported }, 409);
         throw error;
       }
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveGapTrendData, LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRelative, trendOutcome } from "../../../ui/lib/overlay-widgets/relative";
-import { makeFrame, makeSchema } from "./helpers";
+import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 describe("relative projection", () => {
   it("is unsupported when no native gap channel is defined", () => {
@@ -31,6 +31,13 @@ describe("relative projection", () => {
     expect(leader.state === "live" && leader.rows.map((row) => row.role)).toEqual(["player", "behind"]);
     expect(projectRelative(schema, makeFrame(schema, [2, [1, 2, 2], [0, 1, 2]]))).toEqual({ state: "waiting" });
     expect(projectRelative(schema, makeFrame(schema, [undefined, [1, 2], [0, 1]]))).toEqual({ state: "waiting" });
+  });
+
+  it("LMU: keeps the native negative gap ahead and drops an empty side", () => {
+    const schema = makeSchema([{ id: "timing.gap.car-ahead", unit: "s" }, { id: "timing.gap.car-behind", unit: "s" }, { id: "race.competitor.position", unit: null }], "lmu");
+    expect(projectRelative(schema, makeFrame(schema, [-2.34, 2.59, [1, 2]]))).toMatchObject({ state: "live", rows: [{ role: "ahead", gapS: -2.34 }, { role: "behind", gapS: 2.59 }] });
+    expect(projectRelative(schema, makeFrame(schema, [0, 2.59, [1, 2]]))).toMatchObject({ state: "live", rows: [{ gapS: undefined }, { gapS: 2.59 }] });
+    expect(projectRelative(schema, makeFrame(schema, [0, 0, [1]]))).toEqual({ state: "waiting" });
   });
 
   it("AC Evo: two role rows, ahead negative, converted from the declared unit; no names", () => {
@@ -126,6 +133,18 @@ describe("relative projection", () => {
       const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
       const result = projectRelative(schema, makeFrame(schema, [1500, 2250], { gapTrend: gapTrend(trendOf(null, "closing"), trendOf("5", "closing")) }));
       expect(result.state === "live" && result.rows.map((row) => row.trend?.side)).toEqual(["ahead", undefined]);
+    });
+
+    it("AC Evo: zero native gaps are replaced by the derived gaps and their trend", () => {
+      const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
+      const project = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]) =>
+        projectRelative(schema, makeFrame(schema, [0, 0], { gapTrend: gapTrend(ahead, behind) }));
+      const both = project({ ...trendOf("4", "closing"), gapS: 1.2 }, { ...trendOf("7", "opening"), gapS: 3.4 });
+      if (both.state !== "live") throw new Error("expected live");
+      expect(both.rows.map((row) => [row.role, row.gapS, row.trend?.carId])).toEqual([["ahead", -1.2, "4"], ["behind", 3.4, "7"]]);
+      const onlyBehind = project(null, { ...trendOf("7", null), gapS: 3.4 });
+      expect(onlyBehind.state === "live" && onlyBehind.rows.map((row) => row.gapS)).toEqual([undefined, 3.4]);
+      expect(project(null, null)).toEqual({ state: "waiting" });
     });
 
     it("iRacing: only the nearest ahead / behind car carries the trend", () => {

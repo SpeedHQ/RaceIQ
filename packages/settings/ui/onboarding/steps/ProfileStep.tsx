@@ -1,9 +1,10 @@
-import { Input, Label, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useEffect, useRef, useState } from "react";
 
 export function ProfileStep() {
-  const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const serverName = displaySettings.driverName ?? "";

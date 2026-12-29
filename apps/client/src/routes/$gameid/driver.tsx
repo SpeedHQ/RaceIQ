@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { DriverProfilePage } from "../../components/driver/DriverProfilePage";
-import { gameIdForRoutePrefix, supportsGameFeature } from "../../lib/game-routes";
+import { gameIdForRoutePrefix, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 
 export const Route = createFileRoute("/$gameid/driver")({
   beforeLoad: ({ params }) => {

@@ -26,7 +26,7 @@
     "cars": 264,
     "tracks": 223,
     "geometryMatches": 223,
-    "commonMappings": 36
+    "commonMappings": 57
   },
   "supplement": "catalog-supplement-1-7.json"
 }

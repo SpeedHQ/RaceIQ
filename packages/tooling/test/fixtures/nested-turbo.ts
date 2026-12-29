@@ -8,7 +8,8 @@ export function runNestedTurbo(
   overrides: Record<string, string | undefined> = {},
   raw = false,
 ) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:__)?TURBO_/i.test(key)));
+  // On GitHub Actions, Turbo takes its comparison commit from the workflow event, which the fixture repository does not contain.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:(?:__)?TURBO_|GITHUB_)/i.test(key)));
   const command = raw ? [resolve(cwd, "node_modules/turbo/bin/turbo"), "run"] : [resolve(cwd, "packages/tooling/test/run-turbo.ts")];
   const capture = mkdtempSync(resolve(tmpdir(), "raceiq-nested-turbo-"));
   try {

@@ -10,7 +10,7 @@ import type { StreamingPositionSpool } from "./streaming-spool";
 
 export type StreamingMemberKind = "lap" | "auxiliary";
 
-export interface EncodedSourceEvent {
+interface EncodedSourceEvent {
   readonly sequence: number;
   readonly kind: "frame" | "raw" | "segment-boundary";
   readonly sourceOffset: number;

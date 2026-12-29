@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export interface MergeScreenshotRendersOptions {
+interface MergeScreenshotRendersOptions {
   inputDir: string;
   outputDir: string;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import { decodeF1Flags, decodeIracingSessionFlags, decodeTextFlag, projectFlags } from "../../../ui/lib/overlay-widgets/flags";
+import { decodeF1Flags, decodeIracingSessionFlags, decodeLmuFlags, decodeTextFlag, projectFlags } from "../../../ui/lib/overlay-widgets/flags";
 
 function build(game: GameId, defs: { id: string; status?: "direct" | "unavailable" }[], values: unknown[]) {
   const schema: LiveTelemetrySchemaMessageV1 = {
@@ -49,7 +49,33 @@ describe("flag decoders", () => {
   });
 });
 
+describe("LMU flags", () => {
+  const lmu = (overrides: Partial<Parameters<typeof decodeLmuFlags>[0]>) =>
+    decodeLmuFlags({ yellowState: "0", sectorFlags: [11, 1, 11], currentSector: 0, primary: "0", ...overrides });
+
+  it("shows a local yellow only in the driver's current sector", () => {
+    expect(lmu({})).toEqual(["green"]);
+    expect(lmu({ currentSector: 1 })).toEqual(["yellow"]);
+    expect(lmu({ currentSector: 2 })).toEqual(["green"]);
+  });
+
+  it("shows full-course yellow and race halt in every sector, above a blue flag", () => {
+    expect(lmu({ yellowState: "3" })).toEqual(["yellow"]);
+    expect(lmu({ yellowState: "7" })).toEqual(["red"]);
+    expect(lmu({ primary: "6" })).toEqual(["blue"]);
+    expect(lmu({ currentSector: 1, primary: "6" })).toEqual(["yellow", "blue"]);
+  });
+
+  it("stays unknown when no channel has a value", () => {
+    expect(decodeLmuFlags({ yellowState: null, sectorFlags: null, currentSector: null, primary: null })).toBeUndefined();
+  });
+});
+
 describe("projectFlags", () => {
+  it("reads the LMU channels", () => {
+    const defs = ["race.yellow-flag-state", "race.sector-flags", "timing.sector.current-index", "race.primary-flag"].map((id) => ({ id }));
+    expect(build("lmu", defs, ["0", [11, 1, 11], 1, "0"])).toEqual({ state: "live", flags: ["yellow"] });
+  });
   it("uses each game's own channel", () => {
     expect(build("acc", [{ id: "race.flag-status" }], ["blue"])).toEqual({ state: "live", flags: ["blue"] });
     expect(build("f1-2025", [{ id: "diagnostics.vehicle-fia-flags" }, { id: "race.safety-car-status" }], [3, 1])).toEqual({ state: "live", flags: ["safety_car", "yellow"] });

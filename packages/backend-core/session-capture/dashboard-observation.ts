@@ -1,4 +1,4 @@
-import { createHash, type Hash } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
@@ -6,7 +6,7 @@ import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard
 import { TrackConditionsAccumulator } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ObservedDashboardCaptureFacts } from "./dashboard-processor";
-import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
+import { captureRevisionWithPackState } from "./missing-pack-length";
 
 const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
 
@@ -14,7 +14,6 @@ type TimeDomain = "utc" | "simulator";
 
 /** Scalar-only observation; retains no packet, frame, or lap arrays. */
 export class DashboardCaptureObservation {
-  private readonly hash: Hash = createHash("sha256");
   private readonly weather = new TrackConditionsAccumulator();
   private packetCount = 0;
   private timingKnown = true;
@@ -34,10 +33,8 @@ export class DashboardCaptureObservation {
     this.trackId = trackId;
   }
 
-  observe(packet: TelemetryPacket, source: Buffer | { rawOffset: number } | undefined, frameTimeMs?: number): void {
+  observe(packet: TelemetryPacket, frameTimeMs?: number): void {
     this.packetCount++;
-    if (Buffer.isBuffer(source)) this.hash.update(source);
-    else this.hash.update(JSON.stringify(encodeLmuPacket(packet)));
 
     const adapter = getServerGame(this.gameId);
     const time = frameTimeMs ?? packet.extendedRaceIQ?.frameTimeMs;
@@ -75,12 +72,13 @@ export class DashboardCaptureObservation {
     this.finishSegment();
     if (this.packetCount === 0) this.timingKnown = false;
     const conditions = this.weather.result();
-    const trackLengthMeters = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMeters(this.gameId, this.trackId ?? "");
+    const knownLength = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMeters(this.gameId, this.trackId ?? "");
+    const trackLengthMeters = Number.isFinite(knownLength) && knownLength! > 0 ? knownLength! : null;
     const trackKey = dashboardTrackIdentity(this.gameId, this.trackId);
     const starts = this.layout?.starts ?? null;
     const weatherRevision = conditions ? createHash("sha256").update(JSON.stringify(conditions)).digest("hex") : null;
     return {
-      captureRevision: `${this.hash.copy().digest("hex")}:packet-pass:${this.packetCount}`,
+      captureRevision: captureRevisionWithPackState(`packet-pass:${this.packetCount}:${this.timingKnown && this.hasTiming ? this.elapsedSeconds : "untimed"}`, this.gameId, trackLengthMeters),
       duration: {
         status: this.timingKnown && this.hasTiming ? "available" : "unavailable",
         elapsedSeconds: this.timingKnown && this.hasTiming ? this.elapsedSeconds : null,
@@ -92,7 +90,7 @@ export class DashboardCaptureObservation {
         starts,
       } : null,
       weather: { status: conditions ? "available" : "unavailable", revision: weatherRevision, conditions },
-      trackLengthMeters: Number.isFinite(trackLengthMeters) && trackLengthMeters! > 0 ? trackLengthMeters! : null,
+      trackLengthMeters,
       sourceSectorStarts: starts,
     };
   }

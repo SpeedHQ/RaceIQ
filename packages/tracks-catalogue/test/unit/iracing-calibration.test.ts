@@ -1,23 +1,12 @@
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { fitIRacingSimilarity, iracingGeometryHash, isValidIRacingTrackCalibration, persistIRacingCalibration, readPersistedIRacingCalibration, usableIRacingTelemetryValue } from "../../server/iracing-calibration";
-import type { IRacingTrackCalibration } from "@raceiq/shared/racing/tracks/geometry/iracing-reference";
+import { fitIRacingSimilarity, iracingGeometryHash, isValidIRacingTrackCalibration, usableIRacingTelemetryValue } from "../../server/iracing-calibration";
 import type { IRacingSvgTrackMap } from "@raceiq/game-iracing/track-map-svg";
+import { calibration, geometryHash } from "../support/iracing-calibration";
 
 const map: IRacingSvgTrackMap = {
   points: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }, { x: 0, z: 10 }],
   labels: [], pitLines: [], startFinishAligned: true, forwardDirectionKnown: true, ribbonEdges: null,
 };
-const geometryHash = "a".repeat(64);
-const calibration: IRacingTrackCalibration = {
-  source: "recorded-reference", referenceLapId: 29, geometryHash,
-  origin: { latitude: 44, longitude: -1, altitude: 12 },
-  alignment: { scale: 1, cos: 1, sin: 0, tx: 0, tz: 0, flipX: false, flipZ: false },
-  elevationsM: [0, 1, 2], meanErrorM: 4,
-};
-
 test("iRacing geometry identity includes native layout and exact source geometry", () => {
   const projection = [...map.points, map.points[0]!];
   const hash = iracingGeometryHash("123", map, projection);
@@ -41,38 +30,6 @@ test("persisted calibration validation rejects stale, malformed, unreasonable, a
   expect(isValidIRacingTrackCalibration({ ...calibration, alignment: { ...calibration.alignment, cos: 0, sin: 0 } }, geometryHash, 3)).toBe(false);
   expect(isValidIRacingTrackCalibration({ ...calibration, elevationsM: [0, 1] }, geometryHash, 3)).toBe(false);
   expect(isValidIRacingTrackCalibration({ ...calibration, origin: { latitude: 0, longitude: 0, altitude: 0 } }, geometryHash, 3)).toBe(false);
-});
-
-test("calibration persists across reload and competing publication cannot replace first artifact", () => {
-  const directory = mkdtempSync(join(tmpdir(), "iracing-calibration-"));
-  try {
-    const saved = persistIRacingCalibration("123", calibration, 3, directory);
-    expect(saved).toEqual(calibration);
-    expect(readPersistedIRacingCalibration("123", geometryHash, 3, directory)).toEqual(calibration);
-    const replacement = { ...calibration, referenceLapId: 32, alignment: { ...calibration.alignment, tx: 50 } };
-    expect(persistIRacingCalibration("123", replacement, 3, directory)).toEqual(calibration);
-    expect(readPersistedIRacingCalibration("123", geometryHash, 3, directory)).toEqual(calibration);
-    const path = join(directory, "iracing-calibrations", `123-${geometryHash}.json`);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(calibration);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-test("invalid cache and failed persistence never return an in-memory calibration", () => {
-  const directory = mkdtempSync(join(tmpdir(), "iracing-calibration-failure-"));
-  try {
-    const cacheDirectory = join(directory, "iracing-calibrations");
-    const cachePath = join(cacheDirectory, `123-${geometryHash}.json`);
-    const cached = persistIRacingCalibration("123", calibration, 3, directory);
-    expect(cached).toEqual(calibration);
-    writeFileSync(cachePath, "{\"unexpected\":true}");
-    expect(readPersistedIRacingCalibration("123", geometryHash, 3, directory)).toBeNull();
-    const blocked = join(directory, "blocked");
-    writeFileSync(blocked, "not a directory");
-    expect(persistIRacingCalibration("123", calibration, 3, blocked)).toBeNull();
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
 
 test("fixed similarity registration recovers one reflected rotated and scaled transform without altering inputs", () => {

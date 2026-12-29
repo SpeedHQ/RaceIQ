@@ -5,11 +5,15 @@ import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostna
 import { resolveDataDir } from "./data-dir";
 import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
-import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
+import { LOCAL_REASONING_OPTIONS } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
@@ -20,16 +24,33 @@ const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 // explicitly pick a provider in Settings before any AI feature runs.
 const AiProviderSchema = z.enum(["", "gemini", "openai", "anthropic", "deepseek", "openai-compatible", "chatgpt-subscription"]).default("");
 
-/** Desktop Replay/Spectate right-panel arrangement: column widths, tab order, and stacked panels. */
-export const PanelLayoutSchema = z.object({
+const LocalReasoningSelectionSchema = z.strictObject({
+  endpoint: z.string().min(1),
+  model: z.string().min(1),
+  option: z.enum(LOCAL_REASONING_OPTIONS),
+}).nullable().default(null);
+
+const MAX_PAGE_NAME = 40;
+const PanelPageSchema = z.object({
   widths: z.record(z.string(), z.number().positive()).default({}),
   railWidth: z.number().positive().nullable().default(null),
   railPanels: z.array(z.string()).optional(),
   order: z.array(z.string()).optional(),
   stacks: z.array(z.array(z.string())).optional(),
   heights: z.record(z.string(), z.number().positive()).optional(),
+  docked: z.array(z.string()).optional(),
+  preset: z.string().optional(),
+  edited: z.boolean().optional(),
+  name: z.string().transform((name) => name.slice(0, MAX_PAGE_NAME)).optional(),
 });
-export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
+// Truncated rather than rejected: a failed parse would reset every panel layout through `.catch({})`.
+const MAX_EXTRA_PANEL_PAGES = 19;
+/** Desktop Replay/Spectate right-panel arrangement: page 1 at the top level, extra dock pages in `pages`. */
+export const PanelLayoutSchema = PanelPageSchema.extend({
+  pages: z.array(PanelPageSchema).transform((pages) => pages.slice(0, MAX_EXTRA_PANEL_PAGES)).optional(),
+  activePage: z.number().int().min(0).optional(),
+  knownPresets: z.array(z.string()).optional(),
+});
 export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
 const AppSettingsSchema = z.object({
@@ -41,17 +62,20 @@ const AppSettingsSchema = z.object({
   temperatureUnit: z.enum(["C", "F"]).default("C"),
   // UI + AI output language (ISO code). Drives Paraglide client locale and the
   // AI "respond in <language>" instruction. Keep in sync with packages/shared/platform/i18n/locales.ts
-  // and apps/client/project.inlang/settings.json.
+  // and packages/client-platform/project.inlang/settings.json.
   language: z.enum(LOCALE_CODES as [string, ...string[]]).default("en"),
   aiProvider: AiProviderSchema.default(""),
   aiModel: z.string().default(""),
   aiThinkingBudget: z.number().int().min(0).nullable().default(null),
   aiReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
+  aiLocalReasoning: LocalReasoningSelectionSchema,
   chatProvider: AiProviderSchema.default(""),
   chatModel: z.string().default(""),
   chatThinkingBudget: z.number().int().min(0).nullable().default(null),
   chatReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
   chatSubscriptionReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).nullable().default(null),
+  chatLocalReasoning: LocalReasoningSelectionSchema,
+  aiChatVoiceMode: z.enum(VOICE_CHAT_MODES).default("auto"),
   // Auto-tune analyst provider/model. Independent of the lap-analysis
   // provider (aiProvider) so the user can point auto-tune at a different
   // model. Reuses the same stored API keys as the analysis section.
@@ -64,6 +88,11 @@ const AppSettingsSchema = z.object({
   driverProfileModel: z.string().default(""),
   driverProfileThinkingBudget: z.number().int().min(0).nullable().default(null),
   driverProfileMaxOutputTokens: z.number().int().min(512).max(32768).default(5000),
+  // An empty provider uses the AI Chat provider and model.
+  raceEngineerProvider: AiProviderSchema.default(""),
+  raceEngineerModel: z.string().default(""),
+  raceEngineerTalkKey: z.string().default(""),
+  raceEngineerWakeWord: z.boolean().default(false),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
@@ -82,6 +111,12 @@ const AppSettingsSchema = z.object({
   radioProximityRadarSensitivity: z.number().min(RADAR_SENSITIVITY_MIN).max(RADAR_SENSITIVITY_MAX).default(DEFAULT_RADAR_SENSITIVITY),
   radioProximityBeepMaxFrequencyHz: z.number().min(BEEP_MAX_FREQUENCY_HZ_MIN).max(BEEP_MAX_FREQUENCY_HZ_MAX).default(DEFAULT_BEEP_MAX_FREQUENCY_HZ),
   radioStationaryCalloutsEnabled: z.boolean().default(true),
+  radioGameCallouts: z.partialRecord(GameIdSchema, z.object({
+    spotter: z.boolean().optional(),
+    raceEngineer: z.boolean().optional(),
+    stationaryCallouts: z.boolean().optional(),
+  })).default({}),
+  radioFlagCallouts: z.partialRecord(GameIdSchema, z.enum(FLAG_CALLOUT_MODES)).default({}),
   pocketTtsPath: z.string().default(""),
   liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
   liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
@@ -120,13 +155,20 @@ const AppSettingsSchema = z.object({
   // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
-  // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
+  // The single overlay layout from before layouts were per game. Never written; kept as a backup
+  // after its carry-over (packages/overlays/server/overlay-settings.ts).
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
   // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
+  // Active layout per game, stored raw and validated leniently on read
+  // (packages/overlays/server/layout-store.ts). Null until the carry-over has run.
+  overlayActiveLayouts: z.unknown().default(null),
+  // Last game seen running; its overlay layout stays displayed after the game exits.
+  overlayLastGameId: GameIdSchema.nullable().default(null).catch(null),
   // Whether overlay windows were running when the app last closed.
+  experimentWidgetOfferDismissed: z.boolean().default(false),
+  experimentLapCallouts: z.boolean().default(false),
   overlayHostRunning: z.boolean().default(false),
   // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
   overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
@@ -137,6 +179,12 @@ const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 let cachedSettings = DEFAULTS;
+let loadFailed = false;
+
+/** True when the last load fell back to defaults because the file was unreadable; saving then would overwrite it. */
+export function didSettingsLoadFail(): boolean {
+  return loadFailed;
+}
 
 /** In-memory settings view for live consumers; never performs filesystem I/O. */
 export function getTireThresholdOverrides(): TireThresholdOverrides {
@@ -153,8 +201,23 @@ export function getProximityBeepSettings(): { volume: number; sensitivity: numbe
 }
 
 /** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
-export function getStationaryCalloutsEnabled(): boolean {
-  return cachedSettings.radioStationaryCalloutsEnabled;
+export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
+  return getRadioCallouts(gameId).stationaryCallouts;
+}
+
+/** In-memory radio callout choices for a game; never performs filesystem I/O. */
+export function getRadioCallouts(gameId: GameId): Required<RadioGameCallouts> {
+  return radioCalloutsForGame(cachedSettings, gameId);
+}
+
+/** Race Engineer questions use their own provider, else the AI Chat one; without either nothing can answer. Never performs filesystem I/O. */
+export function hasRaceEngineerProvider(): boolean {
+  return cachedSettings.raceEngineerProvider !== "" || cachedSettings.chatProvider !== "";
+}
+
+/** In-memory flag callout mode for a game; never performs filesystem I/O. */
+export function getFlagCalloutMode(gameId: GameId): FlagCalloutMode {
+  return cachedSettings.radioFlagCallouts[gameId] ?? "all";
 }
 
 /** In-memory callout language for the live engineer; never performs filesystem I/O. */
@@ -260,12 +323,22 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
     cachedSettings = result;
+    loadFailed = false;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
     cachedSettings = { ...DEFAULTS };
+    loadFailed = true;
     return { ...DEFAULTS };
   }
+}
+
+const settingsSavedListeners = new Set<() => void>();
+
+/** Other threads hold their own settings cache and must reload it after a save. */
+export function subscribeSettingsSaved(listener: () => void): () => void {
+  settingsSavedListeners.add(listener);
+  return () => { settingsSavedListeners.delete(listener); };
 }
 
 export function saveSettings(settings: AppSettings): void {
@@ -279,6 +352,8 @@ export function saveSettings(settings: AppSettings): void {
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
   cachedSettings = validated;
+  loadFailed = false;
+  for (const listener of settingsSavedListeners) listener();
 }
 
 /** Persisted community-tunes sync state (manifest version + last sync time). */
@@ -303,7 +378,6 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
+ * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
-export type PartialSettings = z.infer<typeof PartialSettingsSchema>;
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });

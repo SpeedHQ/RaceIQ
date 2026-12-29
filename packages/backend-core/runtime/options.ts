@@ -2,7 +2,7 @@ import { IS_DEV } from "@raceiq/runtime-config/env";
 
 const ONBOARDING_FLAG = "--onboarding";
 
-export type OnboardingOverride = boolean | null;
+type OnboardingOverride = boolean | null;
 
 function parseBoolean(value: string | undefined): boolean {
   if (value === "true") return true;

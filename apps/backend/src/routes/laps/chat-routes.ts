@@ -12,7 +12,7 @@ import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
 import { getAnalysis } from "@raceiq/db/analysis-queries";
 import { sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
@@ -23,7 +23,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
-import { lapChatAgent } from "../../ai/agents";
+import { lapChatRuntimeAgent } from "../../ai/agents";
 import {
   CHAT_RESOURCE_ID,
   chatMemoryMessagesToUiMessages,
@@ -37,9 +37,11 @@ import {
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { ChatBodySchema } from "./support";
+import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
 const ChatMessageParamsSchema = IdParamSchema.extend({
   messageId: z.string().min(1).max(256).regex(/^\S+$/),
@@ -76,7 +78,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   const resolveCorners = overrides.resolveLapCorners ?? resolveLapCorners;
   const promptBuilder = overrides.buildChatSystemPrompt ?? buildChatSystemPrompt;
   const streamResponse = overrides.streamAgentTurnResponse ?? streamAgentTurnResponse;
-  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatAgent as unknown as LapChatAgentStreamBoundary);
+  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatRuntimeAgent as unknown as LapChatAgentStreamBoundary);
   const activeThread = overrides.resolveActiveThread ?? resolveActiveThread;
   const saveSystemPrompt = overrides.ensureSystemPrompt ?? ensureSystemPrompt;
   const memoryProvider = overrides.getChatMemory ?? getChatMemory;
@@ -105,7 +107,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
 
   .post("/api/laps/:id/chat", zValidator("param", IdParamSchema), zValidator("json", ChatBodySchema), async (c) => {
     const { id } = c.req.valid("param");
-    const { messages } = c.req.valid("json");
+    const { messages, voice } = c.req.valid("json");
 
     const lap = await loadLap(id);
     if (!lap) return c.json({ error: "Lap not found" }, 404);
@@ -184,9 +186,14 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     await saveSystemPrompt(threadId, systemPrompt);
     const turnStartedAt = Date.now();
     try {
-      const requestContext = bindLapScope(undefined, [id], lap.gameId);
+      const requestContext = bindLapScope(undefined, [id], lap.gameId, lap.trackId);
+      requestContext.set("gameId", lap.gameId);
+      const sessionLaps = lap.gameId ? await getSessionLaps(lap.gameId, lap.sessionId) : [];
+      for (const sessionLap of sessionLaps) {
+        if (sessionLap.id !== id) allowReferenceLap(requestContext, sessionLap.id);
+      }
       bindSegmentGaps(requestContext, lap, resolveLapSegments);
-      bindCornerCoaching(requestContext, { lap });
+      bindCornerCoaching(requestContext, { lap, sessionLaps });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       const history = await memoryProvider().recall({ threadId });
@@ -203,7 +210,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
         },
       );
 
@@ -224,7 +231,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       });
     } catch (err: unknown) {
       console.error("[Chat] Stream failed:", err instanceof Error ? err.message : "Unknown provider error");
-      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : null;
+      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : unsupportedOperationMessage(err);
       return c.json({ error: recovery ?? "Chat request failed. Check provider settings and retry." }, recovery ? 409 : 500);
     }
   })
@@ -260,14 +267,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   .delete("/api/laps/:id/chat", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     try {
-      const memory = memoryProvider();
-      const base = chatThreadId(id);
-      const gens = await listThreadGenerations(base);
-      const ids = new Set(gens.map((g) => g.threadId));
-      ids.add(base);
-      for (const threadId of ids) {
-        await memory.deleteThread(threadId);
-      }
+      await deleteThreadGenerations(memoryProvider(), chatThreadId(id));
     } catch (error: unknown) {
       console.error("[Chat] Failed to clear thread:", error instanceof Error ? error.message : "Unknown memory error");
       return c.json({ error: "Could not clear chat history. Retry." }, 500);

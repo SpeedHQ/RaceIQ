@@ -4,12 +4,12 @@ import { AttachmentPrimitive, ComposerPrimitive, MessagePrimitive, useAui, useAu
 import { AlertCircleIcon, FileText, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type FC, isValidElement, type PropsWithChildren, useContext, useEffect, useState } from "react";
 import { TooltipIconButton } from "./tooltip-icon-button";
-import { Avatar, AvatarFallback, AvatarImage } from "../host-components";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../host-components";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Avatar, AvatarFallback, AvatarImage } from "@raceiq/client-ui/avatar";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import { RemoveFailedTurnContext } from "./thread-context";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 
 const useFileSrc = (file: File | undefined) => {
@@ -46,7 +46,6 @@ type AttachmentPreviewProps = {
 };
 
 const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src }) => {
-  const { m } = useAssistantUiHost();
   const [isLoaded, setIsLoaded] = useState(false);
   return (
     <img
@@ -59,7 +58,6 @@ const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src }) => {
 };
 
 const AttachmentPreviewDialog: FC<PropsWithChildren> = ({ children }) => {
-  const { m } = useAssistantUiHost();
   const src = useAttachmentSrc();
 
   if (!src) return children;
@@ -82,7 +80,6 @@ const AttachmentPreviewDialog: FC<PropsWithChildren> = ({ children }) => {
 };
 
 const AttachmentThumb: FC = () => {
-  const { m } = useAssistantUiHost();
   const src = useAttachmentSrc();
 
   return (
@@ -96,7 +93,6 @@ const AttachmentThumb: FC = () => {
 };
 
 const AttachmentUI: FC = () => {
-  const { m } = useAssistantUiHost();
   const aui = useAui();
   const isComposer = aui.attachment.source !== "message";
 
@@ -133,7 +129,7 @@ const AttachmentUI: FC = () => {
                 <button
                   type="button"
                   className={cn(
-                    "aui-attachment-tile bg-muted relative size-14 cursor-pointer overflow-hidden rounded-[calc(var(--composer-radius)-var(--composer-padding))] border transition-opacity hover:opacity-75",
+                    "aui-attachment-tile bg-muted relative size-14 cursor-pointer overflow-hidden rounded-md border transition-opacity hover:opacity-75",
                     isError && "border-destructive",
                   )}
                   aria-label={m.ai_chat_attachment_aria({ type: typeLabel, status: isError ? m.ai_chat_upload_failed() : isUploading ? m.ai_chat_uploading() : "" })}
@@ -166,13 +162,12 @@ const AttachmentUI: FC = () => {
 };
 
 const AttachmentRemove: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <AttachmentPrimitive.Remove
       render={
         <TooltipIconButton
           tooltip={m.ai_chat_remove_file()}
-          className="aui-attachment-tile-remove text-muted-foreground hover:[&_svg]:text-destructive absolute end-1.5 top-1.5 size-3.5 rounded-full bg-app-text opacity-100 shadow-sm hover:bg-app-text! [&_svg]:text-app-on-filled"
+          className="aui-attachment-tile-remove text-muted-foreground hover:[&_svg]:text-destructive absolute end-1.5 top-1.5 size-3.5 rounded-full bg-app-text opacity-100 hover:bg-app-text! [&_svg]:text-app-on-filled"
           side="top"
         />
       }
@@ -182,7 +177,6 @@ const AttachmentRemove: FC = () => {
   );
 };
 const FailedImageTurnRemove: FC = () => {
-  const { m } = useAssistantUiHost();
   const onRemoveFailedTurn = useContext(RemoveFailedTurnContext);
   const messageId = useAuiState((s) => s.message.id);
   const [removing, setRemoving] = useState(false);
@@ -225,7 +219,6 @@ export const ComposerAttachments: FC = () => {
 };
 
 export const ComposerAddAttachment: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <ComposerPrimitive.AddAttachment
       render={
@@ -234,7 +227,7 @@ export const ComposerAddAttachment: FC = () => {
           side="bottom"
           variant="ghost"
           size="icon"
-          className="aui-composer-add-attachment hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full p-1 text-xs font-semibold"
+          className="aui-composer-add-attachment hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-md p-1 text-xs font-semibold"
           aria-label={m.ai_chat_add_attachment()}
         />
       }

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { copyFile, link, open as openFile, unlink } from "node:fs/promises";
+import { constants, copyFile, link, open as openFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
@@ -195,6 +195,27 @@ function loadManifest(token: string): {
   return { paths, manifest };
 }
 
+function hasErrorCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+/** A recording folder on another drive cannot share the staged file, so only that case copies it. */
+async function publishStagedIbt(stagedPath: string, finalPath: string): Promise<void> {
+  try {
+    await link(stagedPath, finalPath);
+    return;
+  } catch (error) {
+    if (!hasErrorCode(error, "EXDEV")) throw error;
+  }
+  const temporaryPath = `${finalPath}.tmp-${randomUUID()}`;
+  try {
+    await copyFile(stagedPath, temporaryPath, constants.COPYFILE_EXCL);
+    await link(temporaryPath, finalPath);
+  } finally {
+    await rm(temporaryPath, { force: true });
+  }
+}
+
 export async function commitStagedIbt(
   token: string,
   ownership: SessionOwnership = "mine",
@@ -206,8 +227,6 @@ export async function commitStagedIbt(
 }> {
   const { paths, manifest } = loadManifest(token);
   let publishedPath: string | null = null;
-  let temporaryPath: string | null = null;
-  let temporaryOwned = false;
   try {
     await registerImportedIRacingIdentity(backendGameHostPorts.identities, {
       ...manifest.preview,
@@ -217,15 +236,8 @@ export async function commitStagedIbt(
     const directory = resolveRecordingGameDirectory("iracing", ownership);
     mkdirSync(directory, { recursive: true });
     const finalPath = join(directory, `ibt-${randomUUID()}.ibt`);
-    temporaryPath = `${finalPath}.tmp-${randomUUID()}`;
-    const temporary = await openFile(temporaryPath, "wx");
-    temporaryOwned = true;
-    await temporary.close();
-    await copyFile(paths.ibt, temporaryPath);
-    await link(temporaryPath, finalPath);
+    await publishStagedIbt(paths.ibt, finalPath);
     publishedPath = finalPath;
-    await unlink(temporaryPath);
-    temporaryOwned = false;
     async function* packets(path: string) {
       for await (const row of iterateIbtSource(path, undefined, manifest.preview)) yield row.packet;
     }
@@ -243,9 +255,6 @@ export async function commitStagedIbt(
     );
     return { packetCount: result.packetCount, laps: result.laps, preview: manifest.preview };
   } catch (error) {
-    if (temporaryOwned && temporaryPath) {
-      try { await unlink(temporaryPath); } catch {}
-    }
     if (publishedPath) {
       try { unlinkSync(publishedPath); } catch {}
     }

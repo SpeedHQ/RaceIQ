@@ -1,6 +1,7 @@
 import type * as BunFFI from "bun:ffi";
 import { AMS2_MAPPING_NAME, AMS2_MEMORY_SIZE, AMS2_LAYOUT } from "./layout";
 import { AMS2_MAX_MEMORY_BYTES } from "@raceiq/capture-formats/ams2/dump";
+import { openFileMappingKernel32 } from "@raceiq/game-sdk/session-capture/file-mapping-kernel32";
 
 interface MappedHandles {
   dataHandle: number;
@@ -104,34 +105,8 @@ export class AMS2SharedMemoryReader {
 
   private loadKernel32(): void {
     if (this.kernel32) return;
-    const { dlopen, FFIType, ptr } = require("bun:ffi") as typeof BunFFI;
-    const library = dlopen("kernel32.dll", {
-      OpenFileMappingW: {
-        args: [FFIType.u32, FFIType.bool, FFIType.ptr],
-        returns: FFIType.ptr,
-      },
-      MapViewOfFile: {
-        args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.u64],
-        returns: FFIType.ptr,
-      },
-      UnmapViewOfFile: {
-        args: [FFIType.ptr],
-        returns: FFIType.bool,
-      },
-      CloseHandle: {
-        args: [FFIType.ptr],
-        returns: FFIType.bool,
-      },
-      RtlCopyMemory: {
-        args: [FFIType.ptr, FFIType.ptr, FFIType.u64],
-        returns: FFIType.void,
-      },
-      VirtualQuery: {
-        args: [FFIType.ptr, FFIType.ptr, FFIType.u64],
-        returns: FFIType.u64,
-      },
-    });
-    // bun:ffi builds symbol methods from declarations above; this named cast
+    const { library, ptr } = openFileMappingKernel32();
+    // bun:ffi builds symbol methods from its declarations; this named cast
     // keeps unsafe native boundary isolated from reader state.
     this.kernel32 = library as unknown as Kernel32Library;
     this.ffiPointer = ptr;

@@ -1,13 +1,13 @@
 import type { TelemetryGameLink, TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts"
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data"
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 interface Props {
   packet: TelemetryPacket | null;
 }
 
-export type RawTelemetryCategory = "dynamic" | "static" | "event" | "unsupported";
+type RawTelemetryCategory = "dynamic" | "static" | "event" | "unsupported";
 
 interface RawTelemetryMetadata {
   readonly variable: TelemetryVariableDefinition;

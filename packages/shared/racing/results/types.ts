@@ -11,13 +11,13 @@ export type RaceResultStatus =
   | "qualifying"
   | "unknown";
 
-export type RaceResultAuthorityStrategy =
+type RaceResultAuthorityStrategy =
   | "highest-authority"
   | "preserve-alternatives"
   | "require-consensus"
   | "abstain-on-conflict";
 
-export type RaceResultEvidenceKind = "deterministic" | "ml" | "human";
+type RaceResultEvidenceKind = "deterministic" | "ml" | "human";
 
 export interface RaceResultClaimScope {
   claimId: string;
@@ -39,7 +39,7 @@ export interface RaceResultClaimEvidence<T = unknown> extends RaceResultClaimSco
   provenance: RaceResultProvenance;
 }
 
-export interface RaceResultAuthorityRule {
+interface RaceResultAuthorityRule {
   authority: string;
   minConfidence?: number;
   maxConfidence?: number;
@@ -78,7 +78,7 @@ export type RaceResultEvidenceRejectionReason =
   | "stale"
   | "not-yet-observed";
 
-export interface RaceResultRejectedEvidence {
+interface RaceResultRejectedEvidence {
   evidenceId: string;
   reason: RaceResultEvidenceRejectionReason;
 }

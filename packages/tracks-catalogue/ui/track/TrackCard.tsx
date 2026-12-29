@@ -1,44 +1,13 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { useTracksCatalogueHost } from "../host";
+import type { ReactNode } from "react";
+import { countryName } from "@raceiq/client-platform/format/country-names";
+import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "./format-track-length";
-import type { TrackInfo } from "../../contracts/types";
-import { InlineTrackMap } from "./InlineTrackMap";
-import { NO_TRACK_OUTLINE, parseTrackOutline, type ParsedTrackOutline } from "./outline-state";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 
 export const TRACK_CARD_SHELL_CLASS = "w-full border border-app-border rounded-lg overflow-hidden bg-app-surface/50";
 /** Track card grid: as many columns of at least 18rem as fit, so a wide screen adds columns instead of stretching cards. */
 export const TRACK_CARD_GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3";
-const trackCardVisibilityCallbacks = new WeakMap<Element, () => void>();
-let trackCardVisibilityObserver: IntersectionObserver | null = null;
-
-function observeTrackCardVisibility(element: Element, onVisible: () => void): (() => void) | undefined {
-  if (typeof IntersectionObserver === "undefined") {
-    onVisible();
-    return undefined;
-  }
-  if (!trackCardVisibilityObserver) {
-    trackCardVisibilityObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const callback = trackCardVisibilityCallbacks.get(entry.target);
-          if (!callback) continue;
-          trackCardVisibilityObserver?.unobserve(entry.target);
-          trackCardVisibilityCallbacks.delete(entry.target);
-          callback();
-        }
-      },
-      { rootMargin: "300px" },
-    );
-  }
-  trackCardVisibilityCallbacks.set(element, onVisible);
-  trackCardVisibilityObserver.observe(element);
-  return () => {
-    trackCardVisibilityObserver?.unobserve(element);
-    trackCardVisibilityCallbacks.delete(element);
-  };
-}
 
 function CountPill({ count, activeClass, singular, plural }: { count: number; activeClass: string; singular: string; plural: string }) {
   return (
@@ -49,7 +18,6 @@ function CountPill({ count, activeClass, singular, plural }: { count: number; ac
 }
 
 function SetupGuideCounts({ setupCount, guideCount }: { setupCount?: number; guideCount?: number }) {
-  const { m } = useTracksCatalogueHost();
   if (setupCount === undefined && guideCount === undefined) return null;
   return (
     <div className="absolute bottom-1.5 right-1.5 flex flex-col items-end gap-1 pointer-events-none">
@@ -64,7 +32,6 @@ function SetupGuideCounts({ setupCount, guideCount }: { setupCount?: number; gui
 }
 
 function LapCountBadge({ track, countLabel }: { track: TrackInfo; countLabel?: string | null }) {
-  const { m } = useTracksCatalogueHost();
   if (countLabel === null) return null;
   const lapCount = track.lapCount ?? 0;
   return (
@@ -76,7 +43,6 @@ function LapCountBadge({ track, countLabel }: { track: TrackInfo; countLabel?: s
 
 /** `countLabel` replaces the "N laps" badge; `null` hides it. */
 export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel, countLabel, gameId }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string; countLabel?: string | null; gameId?: GameId | null }) {
-  const { countryName, m } = useTracksCatalogueHost();
   const place = [track.location, countryName(track.country)].filter(Boolean).join(", ");
   const metadata = [track.variant, place, track.lengthKm > 0 ? `${formatTrackLengthKm(track.lengthKm, gameId)} km` : ""].filter(Boolean).join(" · ");
   return (
@@ -94,71 +60,5 @@ export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel,
         <SetupGuideCounts setupCount={setupCount} guideCount={guideCount} />
       </div>
     </>
-  );
-}
-
-function TrackThumbnail({ track, gameId, hasOutline, canvasRef }: { track: TrackInfo; gameId?: GameId | null; hasOutline: boolean; canvasRef: RefObject<HTMLCanvasElement | null> }) {
-  const { m } = useTracksCatalogueHost();
-  if (hasOutline) return <canvas ref={canvasRef} className="w-full h-full" />;
-  if (!track.mapUrl) return undefined;
-  const alt = m.trackdetail_map_alt({ track: track.name, variant: track.variant });
-  if (track.category === "free-roam") return <InlineTrackMap src={track.mapUrl} alt={alt} layers="roads" interactive={false} className="w-full h-full p-3" />;
-  if (gameId === "lmu") return <InlineTrackMap src={track.mapUrl} alt={alt} className="w-full h-full p-3" />;
-  return <img src={track.mapUrl} alt={alt} className="w-full h-full object-contain p-3" loading="lazy" decoding="async" />;
-}
-
-/** TrackCard — Gallery thumbnail: fetches outline by native track ID and renders a small static track map. */
-export function TrackCard({
-  track,
-  onSelect,
-  gameId,
-  setupCount,
-  guideCount,
-}: {
-  track: TrackInfo;
-  onSelect: (t: TrackInfo) => void;
-  gameId?: GameId | null;
-  setupCount?: number;
-  guideCount?: number;
-}) {
-  const { drawTrack, Button, operations } = useTracksCatalogueHost();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cardRef = useRef<HTMLButtonElement>(null);
-  const [outlineVisible, setOutlineVisible] = useState(false);
-  const [parsedOutline, setParsedOutline] = useState<ParsedTrackOutline | null>(null);
-  const { points: outline, pitLines } = parsedOutline ?? NO_TRACK_OUTLINE;
-
-  useEffect(() => {
-    if (!track.hasOutline || !cardRef.current) return;
-    return observeTrackCardVisibility(cardRef.current, () => setOutlineVisible(true));
-  }, [track.hasOutline]);
-
-  useEffect(() => {
-    if (!track.hasOutline || !outlineVisible) return;
-    operations.outline(track.id, gameId ?? undefined)
-      .then((data) => setParsedOutline(parseTrackOutline(data)))
-      .catch(() => setParsedOutline(NO_TRACK_OUTLINE));
-  }, [track.id, track.hasOutline, gameId, outlineVisible]);
-
-  useEffect(() => {
-    if (!outline || !canvasRef.current) return;
-    drawTrack(canvasRef.current, outline, false, { pitLines });
-  }, [outline, pitLines]);
-
-  const map = !outline && !track.mapUrl ? undefined : <TrackThumbnail track={track} gameId={gameId} hasOutline={Boolean(outline)} canvasRef={canvasRef} />;
-
-  return (
-    <Button
-      variant="plain"
-      size="content"
-      type="button"
-      ref={cardRef}
-      data-testid={`track-card-${track.id}`}
-      data-outline={!track.hasOutline ? "none" : parsedOutline ? "settled" : "loading"}
-      className={`${TRACK_CARD_SHELL_CLASS} text-left cursor-pointer transition-all hover:border-app-border-hover hover:bg-app-surface-hover/50`}
-      onClick={() => onSelect(track)}
-    >
-      <TrackCardVisual track={track} map={map} setupCount={setupCount} guideCount={guideCount} gameId={gameId} />
-    </Button>
   );
 }

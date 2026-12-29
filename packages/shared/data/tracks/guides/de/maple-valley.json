@@ -1,0 +1,71 @@
+{
+  "id": "maple-valley",
+  "locale": "de",
+  "character": "Originalstrecke von Forza, seit dem ersten Forza Motorsport (2005) in der Serie. Das 4,8 km lange Full-Layout kreuzt sich selbst in Form einer Acht. Lange Kurven dominieren: Die Kurven 1, 5, 6 und 9 machen den Großteil der Richtungswechsel aus, mit kurzen Geraden dazwischen.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "lange Rechtskurve, mehr als 230 Grad, die längste Kurve der Runde",
+      "technique": "Fahr einen geduldigen Bogen; warte auf den Ausgang, bevor du mehr Gas gibst",
+      "trap": "Zu viel Tempo früh in der Kurve drückt das Auto lange nach außen"
+    },
+    {
+      "key": "turn-2-3",
+      "name": "Turn 2-3",
+      "numbers": [2, 3],
+      "type": "doppelte Linkskurve, insgesamt etwa 130 Grad",
+      "technique": "Verbinde die beiden; der Ausgang führt auf eine kurze Gerade",
+      "trap": "Früher Scheitelpunkt in Kurve 2 verdirbt die Linie für Kurve 3"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "Linksbogen, etwa 30 Grad",
+      "technique": "Bleib sauber und rund und halte dich für Kurve 5 richtig platziert",
+      "trap": "Vor Kurve 5 von der Linie abkommen"
+    },
+    {
+      "key": "turn-5-6",
+      "name": "Turn 5-6",
+      "numbers": [5, 6],
+      "type": "lange doppelte Linkskurve, insgesamt etwa 300 Grad",
+      "technique": "Gleichmäßiges Tempo und kleine Lenkkorrekturen; spar dir das Gas für den Ausgang von Kurve 6 auf",
+      "trap": "Zwischen den beiden beschleunigen und in Kurve 6 weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-7-8",
+      "name": "Turn 7-8",
+      "numbers": [7, 8],
+      "type": "Richtungswechsel rechts-links",
+      "technique": "Sauber und schnell; sei am Ende richtig für Kurve 9 platziert",
+      "trap": "Kurve 7 zu aggressiv fahren und die Linie für Kurve 8 verpassen"
+    },
+    {
+      "key": "turn-9",
+      "name": "Turn 9",
+      "numbers": [9],
+      "type": "lange Rechtskurve, etwa 200 Grad",
+      "technique": "Später Scheitelpunkt; halte einen Bogen, bis sich der Ausgang öffnet",
+      "trap": "Bei frühem Scheitelpunkt wirst du am Ausgang weit hinausgetragen"
+    },
+    {
+      "key": "turn-10",
+      "name": "Turn 10",
+      "numbers": [10],
+      "type": "Linkskurve, etwa 50 Grad",
+      "technique": "Sauberer Richtungswechsel; geh früh auf Vollgas für den Weg zur Ziellinie",
+      "trap": "Wer das Auto hier noch verzögert, verliert Tempo bis zur Ziellinie"
+    },
+    {
+      "key": "turn-11-13",
+      "name": "Turn 11-13",
+      "numbers": [11, 12, 13],
+      "type": "drei Rechtsbögen von jeweils etwa 40 Grad oder weniger auf die Start-Ziel-Gerade",
+      "technique": "Verbinde sie mit einer runden Linie und nimm Tempo mit",
+      "trap": "Lupfen oder eine große Lenkkorrektur kostet Zeit auf der Start-Ziel-Geraden"
+    }
+  ]
+}

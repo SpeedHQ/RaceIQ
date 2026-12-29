@@ -460,22 +460,22 @@
     },
     {
       "segmentId": "race-engineer.hazard-stopped-ahead",
-      "spokenText": "Car stopped on track ahead, could be a crash. Watch out.",
+      "spokenText": "Caution left side, four hundred metres.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.hazard-slow-ahead",
-      "spokenText": "Slow car ahead.",
+      "spokenText": "Caution ahead, two hundred metres.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.incident-crash",
-      "spokenText": "Someone's crashed at Turn 1.",
+      "spokenText": "Incident ahead.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.incident-pileup",
-      "spokenText": "Messy group crash ahead at Turn 1. Watch out.",
+      "spokenText": "Multi-car incident ahead.",
       "role": "fixed"
     },
     {
@@ -551,6 +551,16 @@
     {
       "segmentId": "race-engineer.multiclass-traffic",
       "spokenText": "Multiclass traffic ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.incident-limit-near",
+      "spokenText": "You are close to the incident limit.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pace-lineup",
+      "spokenText": "Line up behind the pace car.",
       "role": "fixed"
     },
     {
@@ -651,6 +661,16 @@
     {
       "segmentId": "race-engineer.mechanical-flag",
       "spokenText": "Mechanical flag. Box this lap for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.slow-down-flag",
+      "spokenText": "Slow down penalty. Give the time back.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.debris-flag",
+      "spokenText": "Debris on track.",
       "role": "fixed"
     },
     {

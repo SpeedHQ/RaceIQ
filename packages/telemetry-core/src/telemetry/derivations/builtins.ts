@@ -192,7 +192,7 @@ function createFuelLapsRemainingDerivation(): TelemetryDerivation {
 export const TELEMETRY_DERIVATION_VERSION = DERIVATION_VERSION;
 
 
-const RELATIVE_GAP_VERSION = "1.0.0";
+const RELATIVE_GAP_VERSION = "1.1.0";
 const RELATIVE_GAP_ACCEPTED = ["direct", "normalized", "derived"] as const;
 
 interface CompetitorTimingArrays {
@@ -201,6 +201,7 @@ interface CompetitorTimingArrays {
   location: ArrayLike<unknown>;
   paceCar: ArrayLike<unknown>;
   classLap: ArrayLike<unknown>;
+  rosterCars: ArrayLike<unknown> | undefined;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -214,45 +215,57 @@ function readCompetitorTimingArrays(context: DerivationContext): CompetitorTimin
   const paceCar = context.array("race.competitor.is-pace-car");
   const classLap = context.array("timing.competitor.class-estimated-lap-time");
   if (!estimated || !fraction || !location || !paceCar || !classLap) return null;
-  return { estimated, fraction, location, paceCar, classLap };
+  // Named locations follow the driver roster; numeric ones, like every other array here, are indexed by car.
+  const rosterCars = typeof location[0] === "string" ? context.array("race.competitor.car-index") : undefined;
+  if (typeof location[0] === "string" && !rosterCars) return null;
+  return { estimated, fraction, location, paceCar, classLap, rosterCars };
 }
 
-function isCompetitorOnTrack(arrays: CompetitorTimingArrays, index: number): boolean {
-  const surface = arrays.location[index];
-  return isFiniteNumber(surface) && surface > 0 && arrays.paceCar[index] !== true
-    && isFiniteNumber(arrays.estimated[index]) && isFiniteNumber(arrays.fraction[index]) && (arrays.fraction[index] as number) >= 0;
+function isOnTrackSurface(location: unknown): boolean {
+  return typeof location === "string" ? location !== "not-in-world" && location !== "off-track" : isFiniteNumber(location) && location > 0;
+}
+
+function rowOfCar(arrays: CompetitorTimingArrays, car: number): number {
+  if (!arrays.rosterCars) return car;
+  for (let row = 0; row < arrays.rosterCars.length; row += 1) if (arrays.rosterCars[row] === car) return row;
+  return -1;
+}
+
+function isCompetitorOnTrack(arrays: CompetitorTimingArrays, car: number, row: number): boolean {
+  return isOnTrackSurface(arrays.location[row]) && arrays.paceCar[car] !== true
+    && isFiniteNumber(arrays.estimated[car]) && isFiniteNumber(arrays.fraction[car]) && (arrays.fraction[car] as number) >= 0;
 }
 
 function playerClassLapTime(arrays: CompetitorTimingArrays, player: number | undefined): number | undefined {
   if (player === undefined || !Number.isInteger(player) || player < 0 || player >= arrays.estimated.length) return undefined;
   const lapTime = arrays.classLap[player];
-  return isFiniteNumber(lapTime) && lapTime > 0 && isCompetitorOnTrack(arrays, player) ? lapTime : undefined;
+  return isFiniteNumber(lapTime) && lapTime > 0 && isCompetitorOnTrack(arrays, player, rowOfCar(arrays, player)) ? lapTime : undefined;
 }
 
 function fillRelativeGaps(gaps: Array<number | null>, arrays: CompetitorTimingArrays, player: number, lapTime: number): void {
   const playerTime = arrays.estimated[player] as number;
   const playerFraction = arrays.fraction[player] as number;
-  for (let index = 0; index < gaps.length; index += 1) {
-    if (!isCompetitorOnTrack(arrays, index)) continue;
-    let delta = (arrays.estimated[index] as number) - playerTime;
-    const lapDelta = (arrays.fraction[index] as number) - playerFraction;
+  for (let row = 0; row < arrays.location.length; row += 1) {
+    const car = (arrays.rosterCars ? arrays.rosterCars[row] : row) as number;
+    if (!isCompetitorOnTrack(arrays, car, row)) continue;
+    let delta = (arrays.estimated[car] as number) - playerTime;
+    const lapDelta = (arrays.fraction[car] as number) - playerFraction;
     if (lapDelta > 0.5) delta -= lapTime;
     else if (lapDelta < -0.5) delta += lapTime;
-    gaps[index] = delta === 0 ? 0 : -delta;
+    gaps[car] = delta === 0 ? 0 : -delta;
   }
 }
 
 /**
- * Signed seconds from the player to each car along the track, aligned with the
- * other competitor arrays.
+ * Signed seconds from the player to each car along the track, indexed by car.
  *
  *   delta[i] = estTime[i] - estTime[player]
  *   delta[i] -= classEstLapTime[player]  when lapFraction[i] - lapFraction[player] >  0.5
  *   delta[i] += classEstLapTime[player]  when lapFraction[i] - lapFraction[player] < -0.5
  *   relativeGap[i] = -delta[i]            (negative = car is ahead on track)
  *
- * Entries are null for the pace car, cars not in the world or off track
- * (track-location <= 0), and cars with non-finite inputs. Every entry is null
+ * Entries are null for the pace car, cars not in the world or off track, and
+ * cars with non-finite inputs. Every entry is null
  * when the player entry cannot be resolved. Other-class est times are taken as
  * the sim reports them; only the player's class lap time wraps the lap boundary.
  */
@@ -268,6 +281,7 @@ const RELATIVE_GAP_DERIVATION: TelemetryDerivation = {
     { semanticId: "timing.competitor.estimated-time", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
     { semanticId: "timing.competitor.lap-fraction", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
     { semanticId: "race.competitor.track-location", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
+    { semanticId: "race.competitor.car-index", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: false },
     { semanticId: "race.competitor.is-pace-car", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
     { semanticId: "timing.competitor.class-estimated-lap-time", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
     { semanticId: "identity.player-car-index", acceptedMappings: RELATIVE_GAP_ACCEPTED, required: true },
@@ -275,7 +289,7 @@ const RELATIVE_GAP_DERIVATION: TelemetryDerivation = {
   missingDataPolicy: "unavailable",
   deterministic: true,
   codeHash:
-    "sha256:140c76bb5e023bae3c7f8fa8103193daa963340fe7d77cb63aabddd708a615d9",
+    "sha256:c98e2b8307430165740a538926603af39133c3099d0f87201ef0cdc6af163ba0",
   evaluate(context) {
     const arrays = readCompetitorTimingArrays(context);
     const player = context.number("identity.player-car-index");

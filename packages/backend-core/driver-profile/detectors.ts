@@ -129,10 +129,17 @@ export const MIN_LAPS_FOR_STYLE = 3;
  * for a 5-lap pool as a 50-lap pool. Raw totals would make an experienced
  * driver's long history look like a worse driver's short one.
  *
+ * `checkedLapsById` overrides the frequency denominator for detectors that could
+ * not run on every lap.
+ *
  * `lapIds` is only used to pick `sampleDetail` deterministically (lowest lap id
  * that reported the detector); pass ids parallel to `perLapInsights`.
  */
-export function rollUpDetectors(perLapInsights: readonly (readonly LapInsight[])[], lapIds: readonly number[]): DetectorStat[] {
+export function rollUpDetectors(
+  perLapInsights: readonly (readonly LapInsight[])[],
+  lapIds: readonly number[],
+  checkedLapsById: ReadonlyMap<string, number> = new Map(),
+): DetectorStat[] {
   const lapCount = perLapInsights.length;
   if (lapCount === 0) return [];
 
@@ -190,7 +197,7 @@ export function rollUpDetectors(perLapInsights: readonly (readonly LapInsight[])
       id,
       category: a.category,
       label: a.label,
-      perLapFrequency: round4(a.lapsAffected / lapCount),
+      perLapFrequency: round4(a.lapsAffected / (checkedLapsById.get(id) ?? lapCount)),
       lapsAffected: a.lapsAffected,
       meanSeverityWeight: round4(a.severitySum / a.lapsAffected),
       peakSeverity: a.peakSeverity,
@@ -297,8 +304,8 @@ export function rankWeaknesses(detectors: readonly DetectorStat[]): {
   return { weaknesses, unquantifiedWeaknesses };
 }
 
-const SEVERITY_WEIGHT: Record<InsightSeverity, number> = { info: 1, warning: 2, critical: 3 };
-const MAX_SEVERITY_WEIGHT = 3;
+export const SEVERITY_WEIGHT: Record<InsightSeverity, number> = { info: 1, warning: 2, critical: 3 };
+export const MAX_SEVERITY_WEIGHT = 3;
 
 function severityRank(s: InsightSeverity): number {
   return SEVERITY_WEIGHT[s];

@@ -28,26 +28,26 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Laps | Current, predicted, last and best lap times | 420 × 200 | All |
 | Pace | Recent lap times with optimum and rolling-average pace lines | 420 × 260 | All |
 | Sectors | Sector splits for the current lap, with current, last and best lap times. Supports up to 8 sectors | 640 × 150 | All |
-| Standings | Race order with gaps to the leader | 420 × 900 | F1 25 |
-| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25 |
+| Standings | Race order. F1 25 adds gaps to the leader | 420 × 900 | F1 25, ACC, iRacing, Le Mans Ultimate |
+| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25, ACC, iRacing, Le Mans Ultimate |
 | Tires | Per-wheel temperature, pressure, wear and brake temperature. Core and carcass temperatures show when the game reports them, and pressure follows your **Speed units** (kPa or psi) | 420 × 320 | All, but each game shows only what it reports |
 | Fuel | Fuel level, tank capacity, use per lap and laps remaining. Litres show as gallons with imperial units | 420 × 200 | All |
 | Car damage | Damage per part of the car, when the game provides it | 420 × 360 | Games that report damage |
-| ERS | Battery charge, deploy mode, energy used and recovered, and DRS state | 420 × 200 | F1 25 |
-| Track map | Track outline with your position. iRacing places your car by lap fraction | 420 × 420 | All |
+| ERS | Battery charge. F1 25 adds deploy mode, energy used and recovered, and DRS state; Le Mans Ultimate adds virtual energy and regenerative power | 420 × 200 | F1 25, Le Mans Ultimate |
+| Track map | Track outline with your position. Set **Map zoom** to **Proximity** to follow your car, and use the slider to zoom in or out. iRacing places your car by lap fraction | 420 × 420 | All |
 | G-force | Friction circle for cornering and braking load | 300 × 340 | All |
 | Weather | Air and track temperature with rain chance | 420 × 160 | All |
 | Distance driven | Distance covered while the widget is open | 420 × 160 | All |
 | Recap | Full-screen breakdown of your latest finished session | 1920 × 1080 | All |
-| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing |
+| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing, Le Mans Ultimate |
 | Delta | Live delta bar against your best lap | 640 × 80 | All |
 | Session | Session type with time or laps remaining | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
-| Flags | The flag the game is showing | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
+| Flags | The flag the game is showing. In Le Mans Ultimate, local yellows show only in the sector you are in | 420 × 120 | F1 25, ACC, AC Evo, iRacing, Le Mans Ultimate |
 | Brake points | Countdown to the next braking point of a reference lap, its entry speed and peak brake, then how much earlier or later and faster or slower you braked | 420 × 160 | F1 25, AC Evo, iRacing |
 | Throttle pickup | Countdown to where a reference lap gets back on the throttle, then how much earlier or later and faster or slower you did | 420 × 160 | F1 25, AC Evo, iRacing |
 | Pit estimate | Laps until your pit stop, the lap it falls on, and whether fuel or tires limit the stint | 420 × 200 | All |
 
-"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** page lists the games it works for.
+"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Standings, Nearby in race order, Relative, Session and Flags are not available there. AC Evo does not report the race order, so Standings and Nearby in race order are not available there. ACC does not report gaps to other cars, so Relative is not available there. Each widget card on the **Streaming** page lists the games it works for.
 
 A value the game doesn't send shows `—`. A widget the game can't support says it is unavailable.
 
@@ -57,30 +57,42 @@ A value the game doesn't send shows `—`. A widget the game can't support says 
 
 For an OBS browser source, pick **Reference** on the widget's card on the **Streaming** page, or add `&reference=session-best` or `&reference=all-time-best` to the URL. Without it, or with any other value, the widget uses your last lap.
 
-## Arrange a saved layout
+## Choose a layout for each game
 
-The **Overlay layout** section on the **Game overlay** page holds one layout for all games. Browser sources and on-screen overlays use it.
+Each game has its own on-screen layout. When you start a game, RaceIQ switches to that game's active layout by itself. **Race starter** is active until you pick another.
 
-The section shows a preview of each of your screens. Each widget is a box on it.
+1. Open **Overlays**, then **Game overlay**. Under **Layouts**, pick the **Game**.
+2. Pick a **Layout**: **Race starter**, **Practice starter** or one you saved. The active one is marked **Active**.
+3. Select **Use for** followed by the game's name to make it active.
 
-1. Select a widget's box, or its name under the preview, to edit it. Drag the box to move it. Drag its bottom-right corner to resize it. Arrow keys nudge a selected box by a little; hold **Shift** for bigger steps. Each screen has its own panel.
+If you used overlays before layouts were per game, your old layout is active in every game as **My layout**.
+
+### Change a layout
+
+The **Overlay layout** section shows the picked layout on a preview of each of your screens. Each widget is a box on it.
+
+1. Select a widget's box, or its name, to edit it. Drag the box to move it. Drag its bottom-right corner to resize it. Arrow keys nudge a selected box by a little; hold **Shift** for bigger steps.
 2. Set **Opacity** between 20% and 100% to make a widget see-through. Pick options such as **Reference** in the same panel.
 3. Turn **Enabled** off to hide a widget without deleting it. Select **Remove** to delete it.
 4. To add a widget, select **Edit on screen** (overlays must be running) and use **Add widget** in the editor panel. You can place up to 24, and the same widget more than once.
 5. Select **Save layout**. Select **Discard changes** to go back to the last saved layout.
 
-If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
+The starters never change. When you save changes to one, RaceIQ creates a copy and makes it active for that game.
 
-### Save layouts as presets
+If you pick another game or layout with unsaved changes, RaceIQ asks whether to save or discard them. If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
 
-Presets let you keep several layouts per game, for example **Race** and **Practice**. They appear under **Layout presets** on the **Game overlay** page and in the on-screen editor panel.
+### Save or delete layouts
 
-1. Pick the game under **Preset game**. It starts as the game you are playing.
-2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game.
-3. Select **Load**. The layout appears in the editor. If you have unsaved changes, RaceIQ asks before it replaces them.
-4. Select **Save layout** (or **Save** on screen) to use the loaded layout in your overlays.
-5. To keep the current layout, select **Save as…**, type a name and select **Save preset**. Each game holds up to 16 presets, and names can't repeat within a game.
-6. With one of your presets selected, **Overwrite** replaces it with the current layout and **Delete** removes it. The starters can't be overwritten or deleted.
+- Select **Save as…**, type a name and select **Save copy** to keep the layout under a new name. Each game holds up to 16 saved layouts, and names can't repeat within a game.
+- Select **Delete** to remove a saved layout. If it was active, **Race starter** becomes active again.
+
+### What the starters contain
+
+The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
+
+The **Race starter** is made for each game and replaces the game's own on-screen display, so turn that display off in the game's settings. The widgets sit along the bottom of the screen so the road stays clear, with a zoomed map of the road around your car just above them, left of centre, and the radar in the centre in games that support it. It scales to fit your main monitor and sits in the centre of an ultrawide.
+
+In Forza Motorsport, AC Evo, Automobilista 2 and Gran Turismo 7, RaceIQ can't show the full standings, so leave the game's own leaderboard on. The layout keeps its spot free: bottom left in AC Evo, top left in the others.
 
 ## Overlays on top of your game
 
@@ -94,12 +106,12 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 
 ### Edit overlays on screen
 
-1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
+1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front. The editor panel names the game and layout you are editing. To edit another game's active layout, pick the game and select **Edit on screen**.
 2. Drag a widget to move it. Drag its corner to resize it.
 3. Hold **Ctrl** and click widgets to select several, then drag one to move them all together. Press **Esc** or click an empty spot to clear the selection.
 4. To add a widget, select **Add widget** in the editor panel and pick one from the list.
 5. Turn a widget's switch off to hide it, or select the bin icon to remove it.
-6. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
+6. Select **Save layout** to keep your changes. Select **Discard changes** to go back to the last saved layout.
 7. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
 
 ### Hide overlays while you use a menu
@@ -121,7 +133,7 @@ Things to know:
 - Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
 - If you open the RaceIQ dashboard on another device, the overlay controls still act on the PC that runs RaceIQ, not on that device.
 - If the overlays fail to open, you see **Overlay windows failed to open**. Select **Retry**.
-- The **Game overlay** page appears only in RaceIQ Desktop on Windows. In a normal browser or the standalone server, the sidebar shows only **Dashboards** and **Streaming** under **Overlays**.
+- The **Game overlay** page works only in RaceIQ Desktop on Windows. Anywhere else it asks you to install RaceIQ Desktop and links to the release page.
 
 ## Streaming from a second PC
 

@@ -2,18 +2,18 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { selectStaleSessionRows } from "../db/session-queries";
 import { logger } from "../runtime/logger";
-import { SessionRawFileMissingError, reprocessSession } from "./reprocess";
+import { RecordingIncompleteError, SessionRawFileMissingError, reprocessSession } from "./reprocess";
 import type { ReprocessResult } from "./reprocess";
 import { isSessionCaptureLive } from "./reprocess-stale";
 
 const SESSION_PAGE_SIZE = 100;
 
-export interface StaleSessionReplayError {
+interface StaleSessionReplayError {
   sessionId: number;
   message: string;
 }
 
-export interface StaleSessionReplayResult {
+interface StaleSessionReplayResult {
   scanned: number;
   reprocessed: number;
   deferred: number;
@@ -23,10 +23,14 @@ export interface StaleSessionReplayResult {
   errors: StaleSessionReplayError[];
 }
 
-/** Replay stale sessions once through the full pipeline, optionally bounded by the startup session ID. */
+/**
+ * Replay stale sessions once through the full pipeline, optionally bounded by the startup session ID.
+ * Aborting lets the current session finish and leaves the rest stale for the next run.
+ */
 export async function replayStaleSessions(
   onReprocessed?: (reprocessed: ReprocessResult) => void,
   throughSessionId?: number,
+  signal?: AbortSignal,
 ): Promise<StaleSessionReplayResult> {
   const result: StaleSessionReplayResult = {
     scanned: 0,
@@ -42,10 +46,11 @@ export async function replayStaleSessions(
   const detectorIds = [...new Set(games.map((game) =>
     game.createLapDetector({ db: new CapturingDbAdapter(), logger }).detectorId))];
   let afterId = 0;
-  while (true) {
+  while (!signal?.aborted) {
     const page = await selectStaleSessionRows(detectorIds, gameIds, { afterId, limit: SESSION_PAGE_SIZE, throughSessionId });
     if (page.length === 0) break;
     for (const row of page) {
+      if (signal?.aborted) return result;
       afterId = row.id;
       result.scanned++;
       await replayStaleSession(row, result, onReprocessed);
@@ -77,7 +82,7 @@ function recordReplayFailure(id: number, lapDetectorVersion: string | null, erro
   const message = error instanceof Error ? error.message : String(error);
   result.errors.push({ sessionId: id, message });
   // Sessions that already hold detected laps stay usable, so an unreplayable capture must not block startup.
-  if (lapDetectorVersion !== null) {
+  if (lapDetectorVersion !== null || error instanceof RecordingIncompleteError) {
     result.unavailable++;
     console.warn(`[SessionRepair] Session ${id} keeps its previous data: ${message}`);
   } else if (error instanceof SessionRawFileMissingError) {

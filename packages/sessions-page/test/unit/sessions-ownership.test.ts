@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { buildSessionRows, filterSessionRows, sortSessionRows, type SessionRow } from "@raceiq/sessions-page/ui";
 import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";
+import { lapRecordKey, trackRecords } from "../../ui/events";
 
 const names = { trackNames: { 1: "Silverstone", eifel: "Eifel Freeroam" }, carNames: { 2: "Porsche" } };
 const ready = { state: "ready", stage: null, error: null } as const;
@@ -54,6 +55,14 @@ describe("AC EVO free-roam runs", () => {
     expect(ids(filterSessionRows(rows, "", "mine", names, false, "sprint-race"))).toEqual(["run-32"]);
   });
 
+  test("records are kept per route, and an attempt with no route is compared with none", () => {
+    const other = lap(34, 40, { lapTime: 60, freeRoamRun: { ...timeAttack.freeRoamRun!, routeId: "ta_other" } });
+    const records = trackRecords([timeAttack, other, attempt]);
+    expect(records.get(lapRecordKey(timeAttack, freeRoam)!)).toBe(151);
+    expect(records.get(lapRecordKey(other, freeRoam)!)).toBe(60);
+    expect(lapRecordKey(attempt, freeRoam)).toBeUndefined();
+  });
+
   test("search matches a run's route name, and the favourite filter uses the run's own lap flag", () => {
     expect(ids(filterSessionRows(rows, "rennen", "mine", names))).toEqual(["run-32"]);
     expect(ids(filterSessionRows(rows, "", "mine", names, true))).toEqual(["session-1", "run-31"]);
@@ -76,5 +85,25 @@ describe("sessions route search", () => {
   test("keeps a known activity filter and drops anything else", () => {
     expect(validateSessionsSearch({ activity: "sprint-race" })).toEqual({ tab: undefined, activity: "sprint-race" });
     expect(validateSessionsSearch({ activity: "drift" })).toEqual({ tab: undefined });
+  });
+
+  const searchTexts: [string, unknown, string | undefined][] = [
+    ["loses the spaces around it", "  silver stone ", "silver stone"],
+    ["with only spaces is dropped", "   ", undefined],
+    ["that is empty is dropped", "", undefined],
+    ["that the router read as a number is kept", 42, "42"],
+    ["that is neither text nor a number is dropped", { a: 1 }, undefined],
+    ["that is huge is cut to 200 characters", "x".repeat(100_000), "x".repeat(200)],
+    ["cut after a space has no trailing space", `${"x".repeat(199)}  y`, "x".repeat(199)],
+    ["cut inside an emoji loses the whole emoji", `${"x".repeat(199)}🏁`, "x".repeat(199)],
+  ];
+  test.each(searchTexts)("search text %s", (_, q, expected) => {
+    expect(validateSessionsSearch({ q }).q).toBe(expected);
+    expect(validateSessionsSearch({ q: expected }).q).toBe(expected);
+  });
+
+  const favoriteValues: [unknown, true | undefined][] = [[true, true], ["true", true], [false, undefined], ["false", undefined], [1, undefined], ["1", undefined], ["yes", undefined]];
+  test.each(favoriteValues)("favorites %p", (favorites, expected) => {
+    expect(validateSessionsSearch({ favorites }).favorites).toBe(expected);
   });
 });

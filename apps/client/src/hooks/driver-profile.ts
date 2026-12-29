@@ -1,41 +1,23 @@
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DriverProfileSummary } from "@raceiq/shared/integrations/ai/driver-profile-summary";
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
+import type { DriverProfileRun, DriverProfileRunStatus } from "@raceiq/shared/racing/driver-profile/run";
 import { client } from "../lib/rpc";
-import { rpcJson } from "../lib/rpc-json";
-import { useGameId } from "../stores/game";
-import { queryKeys } from "./query-keys";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
-export interface DriverProfileResponse {
+interface DriverProfileResponse {
   fingerprint: DriverFingerprint;
   gameName: string;
 }
-export type DriverProfileRunStatus = "queued" | "running" | "succeeded" | "failed";
+export type { DriverProfileRun };
 export type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
 
-export interface DriverProfileRun {
-  id: number;
-  scopeKey: string;
-  gameId: GameId;
-  carId: string | null;
-  trackId: string | null;
-  poolKey: string;
-  status: DriverProfileRunStatus;
-  fingerprint: string | null;
-  plan: string | null;
-  error: string | null;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
-  createdAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-}
-
-export interface DriverProfileRunsResponse {
+interface DriverProfileRunsResponse {
   scope: { gameId: GameId };
   gameName: string;
   state: DriverProfileState;
@@ -46,7 +28,7 @@ export interface DriverProfileRunsResponse {
   runs: DriverProfileRun[];
 }
 
-export interface DriverProfileRunMutationResponse {
+interface DriverProfileRunMutationResponse {
   scope: DriverProfileRunsResponse["scope"];
   gameName: string;
   state: DriverProfileState;
@@ -57,7 +39,7 @@ export interface DriverProfileRunMutationResponse {
   error?: string;
 }
 
-export interface DriverProfileRunScope {
+interface DriverProfileRunScope {
   gameId?: GameId | null;
 }
 
@@ -93,7 +75,7 @@ export function useRunDriverProfile() {
   });
 }
 
-export function useDriverProfile(scope?: { gameId?: GameId | null }) {
+export function useDriverProfile(scope?: { gameId?: GameId | null; enabled?: boolean }) {
   const storeGameId = useGameId();
   const gameId = scope?.gameId ?? storeGameId;
   return useQuery({
@@ -103,6 +85,52 @@ export function useDriverProfile(scope?: { gameId?: GameId | null }) {
       const res = await client.api.drivers.profile.$get({ query: {} }, { headers: { "X-Game-Id": gameId } });
       return rpcJson<DriverProfileResponse>(res);
     },
-    enabled: !!gameId,
+    enabled: !!gameId && (scope?.enabled ?? true),
   });
+}
+
+export function useDriverProfileOverview(scope?: { gameId?: GameId | null }) {
+  const storeGameId = useGameId();
+  const gameId = scope?.gameId ?? storeGameId;
+  return useQuery({
+    // Nested under the profile key so every profile invalidation also refreshes the overview.
+    queryKey: [...queryKeys.driverProfile(gameId), "overview"],
+    queryFn: async () => {
+      if (!gameId) throw new Error("Missing game context");
+      const res = await client.api.drivers.profile.overview.$get({}, { headers: { "X-Game-Id": gameId } });
+      return rpcJson<DriverProfileOverview>(res);
+    },
+    enabled: !!gameId,
+    refetchInterval: (query) => ((query.state.data?.career.pendingSessions ?? 0) > 0 ? 10_000 : false),
+  });
+}
+
+export function useDriverProfileBackfill(gameId: GameId) {
+  const qc = useQueryClient();
+  const [processed, setProcessed] = useState(0);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const mutation = useMutation({
+    mutationFn: async ({ since }: { since: string }) => {
+      const controller = new AbortController();
+      abort.current = controller;
+      setProcessed(0);
+      let afterLapId: number | undefined;
+      let failedLaps = 0;
+      while (!controller.signal.aborted) {
+        const res = await client.api["lap-insights"].backfill.$post({ json: { gameId, since, afterLapId, limit: 25 } }, { init: { signal: controller.signal } });
+        const page = await rpcJson<{ processed: number; errors: number; nextAfterLapId: number | null }>(res);
+        setProcessed((count) => count + page.processed);
+        failedLaps += page.errors;
+        if (page.nextAfterLapId === null) {
+          if (failedLaps > 0) throw new Error(`${failedLaps} laps could not be analysed`);
+          return;
+        }
+        if (afterLapId !== undefined && page.nextAfterLapId <= afterLapId) throw new Error("Lap analysis cursor did not advance");
+        afterLapId = page.nextAfterLapId;
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.driverProfile(gameId) }),
+  });
+  return { ...mutation, processed };
 }

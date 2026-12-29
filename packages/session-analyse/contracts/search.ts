@@ -1,6 +1,5 @@
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
-
-export type TuneReviewTrackTab = "consistency" | "braking" | "throttle" | "dynamics" | "fuel" | "suspension";
 
 export type AnalyseSearch = {
   session?: number;
@@ -17,6 +16,9 @@ export type AnalyseSearch = {
 };
 
 /** Parse canonical comparison lap IDs; malformed lists remain distinguishable from absence. */
+/** Most laps one session analysis can show together. */
+export const MAX_ANALYSE_LAPS = 10;
+
 export function parseAnalyseLapIds(value: string | undefined): number[] | null | undefined {
   if (value == null) return undefined;
   const parts = value.split(",");

@@ -121,7 +121,7 @@ export async function loadRacingLineBuildInput(
   routeId?: string | null,
 ): Promise<RacingLineBuildInput | PersonalRacingLine> {
   if (lapIds.length < MIN_BUILD_LAPS) return TOO_FEW_LAPS;
-  return racingLineBuildInputFromLaps(gameId, trackId, await getLapsByIds([...lapIds]), hash, scope, routeId);
+  return racingLineBuildInputFromLaps(gameId, trackId, await getLapsByIds([...lapIds], { cacheTelemetry: false }), hash, scope, routeId);
 }
 
 export function racingLineBuildInputFromLaps(

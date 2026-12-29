@@ -1,9 +1,9 @@
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { DamageState } from "../contracts/race-time-strategy";
+import type { DamageState } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
-export type DamageChannels = Record<string, number>;
+type DamageChannels = Record<string, number>;
 
 const MEASURED_LAPS_REQUIRED = 2;
 
@@ -93,20 +93,20 @@ export function advanceDamageTrack(previous: DamageTrack | null, lap: DamageLap)
   return { ...previous, samples: [...previous.samples, lap.lapSeconds - lap.expectedLapSeconds!] };
 }
 
-export function median(values: readonly number[]): number {
+function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = sorted.length >> 1;
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-export function standardError(values: readonly number[]): number {
+function standardError(values: readonly number[]): number {
   if (values.length < 2) return 0;
   const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
   const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1);
   return Math.sqrt(variance / values.length);
 }
 
-export interface DamageStateContext {
+interface DamageStateContext {
   remainingLaps: number | null;
   repairSeconds: number | null;
   advice: DamageState["advice"];

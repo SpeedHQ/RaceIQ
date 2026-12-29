@@ -304,6 +304,7 @@ export interface RaceStrategyMessages {
   strategy_sample_lap_one: () => string;
   strategy_compare_selected: (inputs: { count: string | number }) => string;
   strategy_tire_wear_not_recorded: () => string;
+  strategy_fuel_not_recorded: () => string;
   strategy_stint_details: () => string;
   strategy_stints_empty: () => string;
   strategy_stints_error: () => string;
@@ -321,11 +322,9 @@ export interface RaceStrategyMessages {
   strategy_population_label: () => string;
   strategy_population_hot: () => string;
   strategy_population_cold: () => string;
-  strategy_lap_axis: () => string;
   strategy_lap_select_guidance: () => string;
   strategy_lap_number: (inputs: { lap: string | number }) => string;
   strategy_filter_all: () => string;
-  strategy_value: () => string;
   race_adherence_title: () => string;
   race_adherence_within: () => string;
   race_adherence_over: () => string;

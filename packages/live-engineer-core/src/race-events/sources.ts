@@ -48,7 +48,7 @@ export const SOURCE_IDS = {
       "identity.player-car-index", "motion.speed", "race.on-pit-road", "race.competitor.car-index",
       "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
       "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
-      "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", "timing.best-lap",
+      "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", "motion.competitor.path-lateral", "motion.competitor.track-edge", "timing.competitor.estimated-time", "timing.best-lap",
       "race.competitor.driver-name", "race.competitor.car-class-id", "timing.competitor.last-lap-time",
       "timing.competitor.best-lap-time",
     ],

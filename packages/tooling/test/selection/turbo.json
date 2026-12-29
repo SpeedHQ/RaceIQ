@@ -17,10 +17,26 @@
         "!$TURBO_ROOT$/**/{node_modules,dist,.turbo,.cache}/**"
       ]
     },
-    "test:tooling": {
+    "test:unit": {
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
+        "!integration/**",
+        "$TURBO_ROOT$/**/package.json",
+        "$TURBO_ROOT$/**/turbo.json",
+        "$TURBO_ROOT$/apps/e2e/**",
+        "$TURBO_ROOT$/packages/tooling/ci/**",
+        "$TURBO_ROOT$/packages/tooling/test/*.ts",
+        "$TURBO_ROOT$/packages/tooling/test/fixtures/**",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.turbo,.cache}/**"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!unit/**",
         "$TURBO_ROOT$/**/package.json",
         "$TURBO_ROOT$/**/turbo.json",
         "$TURBO_ROOT$/apps/e2e/**",

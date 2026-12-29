@@ -9,12 +9,14 @@ export const IRSDK_FLAGS = {
   red: 0x10,
   yellow: 0x8,
   blue: 0x20,
+  debris: 0x40,
   yellowWaving: 0x100,
   oneLapToGreen: 0x200,
   caution: 0x4000,
   cautionWaving: 0x8000,
   black: 0x10000,
   disqualify: 0x20000,
+  furled: 0x80000,
   repair: 0x100000,
 } as const;
 

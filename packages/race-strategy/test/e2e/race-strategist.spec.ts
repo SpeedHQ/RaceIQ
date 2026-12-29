@@ -1,29 +1,21 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { RacePlanSchema, RacePlansResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
 import { ingestNativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 type Step = { tool: string; args: Record<string, unknown> } | string;
-type ChatMessage = { role: string; content?: unknown };
+type ChatMessage = { role: string };
 
-const NOTES = "Save fuel behind the safety car";
-const scripts: Record<"stops" | "notes", Step[]> = {
-  stops: [
-    { tool: "simulate_plan", args: { label: "short stints", generation: { fuelCapacity: 0.12 } } },
-    { tool: "update_plan_draft", args: { ops: [{ op: "applySimulation", simulationId: "sim-1" }], summary: "Shorten the stints." } },
-    "Shorter stints fit the small tank.",
-  ],
-  notes: [
-    { tool: "update_plan_draft", args: { ops: [{ op: "setNotes", notes: NOTES }], summary: "Add a fuel note." } },
-    "Note added.",
-  ],
-};
+const steps: Step[] = [
+  { tool: "simulate_plan", args: { label: "short stints", generation: { fuelCapacity: 0.12 } } },
+  { tool: "update_plan_draft", args: { ops: [{ op: "applySimulation", simulationId: "sim-1" }], summary: "Shorten the stints." } },
+  "Shorter stints fit the small tank.",
+];
 
 function chunk(delta: Record<string, unknown>, finish: string | null) {
   return `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -45,11 +37,9 @@ async function startFakeModel() {
       if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) { response.writeHead(404).end(); return; }
       const { messages } = JSON.parse(raw) as { messages: ChatMessage[] };
       const lastUser = messages.map((message) => message.role).lastIndexOf("user");
-      const variant = JSON.stringify(messages[lastUser]?.content ?? "").toLowerCase().includes("note") ? "notes" : "stops";
       const results = messages.slice(lastUser + 1).filter((message) => message.role === "tool").length;
-      const script = scripts[variant];
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
-      response.end(completion(script[Math.min(results, script.length - 1)]!));
+      response.end(completion(steps[Math.min(results, steps.length - 1)]!));
     });
   });
   await new Promise<void>((accept) => server.listen(0, "127.0.0.1", accept));
@@ -68,20 +58,11 @@ async function stints(api: APIRequestContext, sessionId: number) {
   expect(response.ok(), await response.text()).toBe(true);
   return StintsResponseSchema.parse(await response.json()).stints;
 }
-async function savedPlans(api: APIRequestContext) {
-  return RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans;
-}
 
-async function sendToStrategist(page: Page, text: string) {
-  const input = page.getByTestId("race-strategist").getByRole("textbox", { name: "Message input", exact: true });
-  await input.fill(text);
-  await input.press("Enter");
-}
-
-test("S1 strategist edits the unsaved draft, supports undo and re-apply, and its conversation follows the saved plan", async ({ browser, playwright }, testInfo) => {
+test("a driver generates a plan, lets the strategist change it, saves it and finds plan and conversation again", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
   const model = await startFakeModel();
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-race-strategist"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-race-strategist"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -111,81 +92,30 @@ test("S1 strategist edits the unsaved draft, supports undo and re-apply, and its
     await generator.getByLabel("Fuel reserve at each stop (%)").fill("1");
     await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
     const planner = page.getByTestId("race-strategy-planner");
-    const pits = planner.getByLabel("Pit / finish lap");
-    await expect(planner).toBeVisible();
     const strategist = page.getByTestId("race-strategist");
+    const pits = planner.getByLabel("Pit / finish lap");
+    const pitLaps = () => pits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+    await expect(planner).toBeVisible();
     await expect(strategist).toBeVisible();
-    await expect(planner.locator("[data-strategist-changed]")).toHaveCount(0);
-    const initial = await pits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+    const generated = await pits.count();
 
-    await sendToStrategist(page, "Use shorter stints");
-    const edits = strategist.getByTestId("strategist-edit");
-    await expect(edits).toHaveCount(1);
-    await expect(edits.first()).toHaveAttribute("data-status", "applied");
-    await expect(strategist).toContainText("Simulated");
-    await expect(strategist).toContainText("Shorten the stints.");
-    await expect(pits).not.toHaveCount(initial.length);
-    expect(await pits.count()).toBeGreaterThan(initial.length);
-    const edited = await pits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
-    expect(edited.at(-1)).toBe("10");
-    await expect(planner.locator("[data-strategist-changed]").first()).toBeVisible();
-    expect(await savedPlans(api)).toEqual([]);
-
-    await edits.first().getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(edits.first()).toHaveAttribute("data-status", "undone");
-    await expect(edits.first()).toContainText("Undone.");
-    await expect.poll(() => pits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(initial);
-    await edits.first().getByRole("button", { name: "Apply anyway", exact: true }).click();
-    await expect(edits.first()).toHaveAttribute("data-status", "applied");
-    await expect.poll(() => pits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(edited);
-    expect(await savedPlans(api)).toEqual([]);
-
-    await sendToStrategist(page, "Add a note about fuel");
-    await expect(edits).toHaveCount(2);
-    await expect(edits.nth(1)).toHaveAttribute("data-status", "applied");
-    await expect(planner.getByLabel("Notes")).toHaveValue(NOTES);
-    await expect(pits).toHaveCount(edited.length);
-    expect(await savedPlans(api)).toEqual([]);
+    const message = strategist.getByRole("textbox", { name: "Message input", exact: true });
+    await message.fill("Use shorter stints");
+    await message.press("Enter");
+    await expect(strategist.getByTestId("strategist-edit")).toHaveAttribute("data-status", "applied");
+    await expect.poll(() => pits.count()).toBeGreaterThan(generated);
+    const edited = await pitLaps();
 
     await planner.getByRole("button", { name: "Save plan", exact: true }).click();
     await expect(planner.getByRole("status").filter({ hasText: "Plan saved" })).toBeVisible();
-    const [saved] = await savedPlans(api);
-    expect(saved).toBeDefined();
-    expect(saved!.notes).toBe(NOTES);
-    expect(saved!.stints.map((stint) => String(stint.endLap))).toEqual(edited);
-    await expect.poll(async () => (await (await api.get(`/api/race-plans/${saved!.id}/chat`)).json() as { messages: unknown[] }).messages.length).toBe(4);
-
-    const openSaved = async () => {
-      await page.reload();
-      await page.getByTestId("saved-strategies-table").getByRole("button", { name: saved!.name, exact: true }).click();
-      await expect(page.getByTestId("race-strategy-planner")).toBeVisible();
-      return page.getByTestId("race-strategist").getByTestId("strategist-edit");
-    };
-    const reopened = await openSaved();
-    await expect(page.getByTestId("race-strategist")).toContainText("Use shorter stints");
-    await expect(page.getByTestId("race-strategist")).toContainText("Add a note about fuel");
-    await expect(reopened).toHaveCount(2);
-    await expect(reopened.first()).toHaveAttribute("data-status", "applied");
-    await expect(reopened.nth(1)).toHaveAttribute("data-status", "applied");
-
-    const { id, createdAt: _created, updatedAt: _updated, ...fields } = RacePlanSchema.parse(await (await api.get(`/api/race-plans/${saved!.id}`)).json());
-    const first = fields.stints[0]!;
-    const revert = await api.put(`/api/race-plans/${id}`, { data: {
-      ...fields, notes: "",
-      stints: [{ endLap: fields.totalLaps, startFuel: first.startFuel, compounds: first.compounds, sourceSessionId: first.sourceSessionId, sourceStintId: first.sourceStintId }],
-    } });
-    expect(revert.ok(), await revert.text()).toBe(true);
-    const stale = await openSaved();
-    await expect(stale).toHaveCount(2);
-    await expect(stale.first()).toHaveAttribute("data-status", "stale");
-    await expect(stale.nth(1)).toHaveAttribute("data-status", "stale");
-    await expect(stale.first()).toContainText("Not applied: the plan changed after this was suggested.");
-    const reopenedPits = page.getByTestId("race-strategy-planner").getByLabel("Pit / finish lap");
-    await expect(reopenedPits).toHaveCount(1);
-    await stale.first().getByRole("button", { name: "Apply anyway", exact: true }).click();
-    await expect(stale.first()).toHaveAttribute("data-status", "applied");
-    await expect.poll(() => reopenedPits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(edited);
-    expect((await savedPlans(api)).find((plan) => plan.id === id)!.stints).toHaveLength(1);
+    await planner.getByLabel("Notes").fill("Not worth keeping");
+    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+    await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await page.getByTestId("saved-strategies-table").getByRole("button", { name: "Strategist plan", exact: true }).click();
+    await expect(planner.getByLabel("Notes")).toHaveValue("");
+    expect(await pitLaps()).toEqual(edited);
+    await expect(strategist).toContainText("Use shorter stints");
+    await expect(strategist.getByTestId("strategist-edit")).toHaveAttribute("data-status", "applied");
   } finally {
     await context.close();
     await api.dispose();

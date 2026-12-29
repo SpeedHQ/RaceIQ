@@ -10,7 +10,7 @@
     "test:integration": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z/**/*.gz"]
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     }
   }

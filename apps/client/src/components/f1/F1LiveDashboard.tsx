@@ -1,20 +1,18 @@
 import { Cloud, CloudLightning, CloudRain, CloudSun, Sun } from "lucide-react";
 import { useState } from "react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { severityColor } from "@raceiq/scene-3d/colors";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
-import { useCarName } from "../../hooks/catalog-queries";
-import { useTrackName } from "../../hooks/track-queries";
-import { useTelemetryStore } from "../../stores/telemetry";
-import { LapTimeChart } from "../LapTimeChart";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { LiveRacePanel } from "../LiveRacePanel";
 import { NoDataView } from "../NoDataView";
-import { RaceInfo } from "../RaceInfo";
-import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
-import { useUnits } from "../../hooks/useUnits";
-import { Button } from "../ui/button";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { Button } from "@raceiq/client-ui/button";
 import { F1CarDamageSection } from "./F1CarDamageSection";
 import type { CarDamageLabels } from "../telemetry/CarDamageSection";
 
@@ -102,22 +100,7 @@ export function F1LiveDashboard() {
       </div>
       {/* Right column: Race info + Charts + Recorded Laps */}
       <div data-live-dashboard-race className="overflow-y-auto overflow-x-hidden flex flex-col">
-        <RaceInfo
-          view={view}
-          sectors={sectors}
-          trackName={trackName}
-          carName={carName}
-          totalLaps={view.timing.totalLaps}
-          sessionType={typeof view.session.type === "string" ? view.session.type : undefined}
-          showTrackMap={false}
-          showSectors={true}
-        />
-        <div className="shrink-0 h-[240px]">
-          <LapTimeChart sessionLaps={sessionLaps} />
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <RecordedLaps laps={sessionLaps} />
-        </div>
+        <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} totalLaps={view.timing.totalLaps} sessionLaps={sessionLaps} />
       </div>
     </div>
   );

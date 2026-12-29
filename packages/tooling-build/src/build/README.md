@@ -6,6 +6,8 @@ Build and package RaceIQ artifacts from repository root.
 |---|---|
 | `bun packages/tooling-build/src/build/build.ts` | Clean `dist`, build client, copy runtime data/assets, compile server binary, ad-hoc sign and verify it on macOS, copy native libsql addon. |
 | `bun packages/tooling-build/src/build/build-installer.ts [version]` | Build client, copy data, compile Windows binary, and run Inno Setup. Defaults version to `package.json`. |
+| `bun run packs:build <version> <outDir>` | Write one `<gameId>-pack.zip` per game with heavy assets, plus `asset-packs.json`. Run once per release, because image conversion can differ between platforms. |
+| `bun run packs:trim <manifest> [distDir]` | Delete every packed file from a finished `dist` and add the manifest, which makes it a packed build that downloads its packs. Desktop and installer builds do this when `RACEIQ_ASSET_PACKS` names a manifest. |
 | `bun packages/tooling-build/src/build/build-icon.ts` | Render Windows ICO frames (16–256px) from the official 1024px `assets/raceiq-icon.png` logo using Sharp. |
 | `bun packages/tooling-build/src/build/build-macos-icon.ts` | On macOS, render `assets/raceiq.icns` from the same logo on a full-bleed black rounded square (Apple's 824px icon grid), so macOS 26 does not place it in a grey tile. |
 | `bun packages/tooling-build/src/build/bundle-client.ts` | Embed `apps/client/dist` assets in `packages/backend-core/client-assets.generated.ts`. |

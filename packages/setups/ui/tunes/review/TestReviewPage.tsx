@@ -1,12 +1,18 @@
 import { getGame } from "@raceiq/shared/games/registry"
 import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
-import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback, useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
-import { SessionReviewDashboard } from "@raceiq/session-analyse/ui";
+import { ExperimentReviewDashboard, type PreviewChange } from "@raceiq/session-analyse/ui";
 import type { ExperimentGameId } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { useExperiment, useExperimentVersions, useLineSpread } from "../../queries/experiments";
 
 /**
  * TestReviewPage — the post-test review dashboard as its own route
@@ -18,16 +24,21 @@ import { useSetupsHost } from "../../host";
  * where the explicit list scopes the view to just the current run.
  */
 export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { gameId: ExperimentGameId; experimentId: number; lapIds?: number[]; versionId?: number }) {
-  const { Button, m, useExperiment, useExperimentVersions, useLaps, useTelemetryStore } = useSetupsHost();
+  const { view, tab = "consistency" } = useSearch({ strict: false }) as { view?: string; tab?: string };
+  const lineSpread = useLineSpread(view === "track" && tab === "consistency" ? experimentId : null);
   const navigate = useNavigate();
   const { data: session, isLoading: sessionLoading, isError: sessionMissing } = useExperiment(experimentId);
   const { data: allLaps = [] } = useLaps();
   const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const tests = useExperimentVersions(experimentId);
   // Compact summary of whatever lap review is open in the dashboard below,
-  // rebuilt by TuneReviewDashboard on every lap switch and piped into the
+  // rebuilt by ExperimentReviewDashboard on every lap switch and piped into the
   // Setup Engineer chat so it "sees what the user sees".
   const [lapReviewContext, setLapReviewContext] = useState<string | null>(null);
+  const { displaySettings } = useSettings();
+  const [composerText, setComposerText] = useState<{ id: string; text: string } | null>(null);
+  const clearComposerText = useCallback(() => setComposerText(null), []);
+  const requestPreview = (change: PreviewChange) => setComposerText({ id: crypto.randomUUID(), text: m.causes_preview_message(change) });
 
   // Prefer deriving the reviewed laps from the test id (URL-clean path). Fall
   // back to the explicit lapIds list only when no versionId is given (live stint).
@@ -73,13 +84,17 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     );
   }
 
-  if (gameId !== "acc" && gameId !== "ac-evo") {
+  if (gameId === "f1-2025") {
     return (
       <div role="alert" className="p-8 text-sm text-app-text-muted">
         {m.review_unavailable_for_game()}
       </div>
     );
   }
+
+  const focus = session.focus ?? DEFAULT_EXPERIMENT_FOCUS;
+  // Only the Setup Engineer can preview a change; the driver coach has no such tool.
+  const canPreview = focus === "car" && isAiChatConfigured(displaySettings);
 
   return (
     // Single page scroll: the app shell's outlet wrapper is the only scroll
@@ -91,14 +106,15 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
           `items-start` lets the sticky chat column pin instead of stretching. */}
       <div className="grid grid-cols-1 items-start gap-3 @5xl/workspace:grid-cols-[1fr_360px]">
         <div className="border border-app-border rounded-lg">
-          <SessionReviewDashboard
+          <ExperimentReviewDashboard
             gameId={gameId}
             laps={laps}
             trackName={session?.trackName ?? undefined}
             onBack={backToWorkspace}
             test={activeTest}
-            experimentId={experimentId}
+            lineSpread={lineSpread.data}
             onOpenLapContextChange={setLapReviewContext}
+            onPreviewChange={canPreview ? requestPreview : undefined}
           />
         </div>
         {/* Sticky, viewport-tall chat: pins under the app header (top-0 of the
@@ -107,13 +123,13 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
           <div className="shrink-0 px-3 py-2 border-b border-app-border flex items-center justify-between">
             {/* Named after the experiment's current focus, same as the
                 workspace panel — one agent, two modes. */}
-            <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{(session?.focus ?? DEFAULT_EXPERIMENT_FOCUS) === "driver" ? m.experiment_focus_driver_agent_label() : m.experiment_focus_car_agent_label()}</span>
+            <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{focus === "driver" ? m.experiment_focus_driver_agent_label() : m.experiment_focus_car_agent_label()}</span>
             <Button variant="app-primary" size="app-sm" onClick={backToWorkspace}>
               {m.review_session()}
             </Button>
           </div>
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <TuneSetupChat sessionId={experimentId} headVersionId={session?.headVersionId ?? null} extendedContext={lapReviewContext} />
+            <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={experimentId} headVersionId={session?.headVersionId ?? null} extendedContext={lapReviewContext} composerText={composerText} onComposerTextUsed={clearComposerText} />
           </div>
         </div>
       </div>

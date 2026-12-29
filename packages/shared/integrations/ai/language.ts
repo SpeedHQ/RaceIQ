@@ -1,7 +1,7 @@
 import { LOCALES } from "../../platform/i18n/locales";
 
 /** Human-readable language name for the AI "respond in <language>" instruction. */
-export const aiLanguageName = (code: string): string =>
+const aiLanguageName = (code: string): string =>
   LOCALES.find((locale) => locale.code === code)?.aiName ?? "English";
 
 /**

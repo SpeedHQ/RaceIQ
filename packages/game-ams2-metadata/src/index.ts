@@ -26,7 +26,7 @@ export function injectDiscoveredAMS2Identity(carRows: Iterable<{ ordinal?: numbe
 }
 // Native class names are text. Use a stable RaceIQ identifier for the numeric
 // packet field and retain the original name for display and replay.
-export const ams2CarClassNames: Record<number, string> = {};
+const ams2CarClassNames: Record<number, string> = {};
 for (const car of ams2CarCatalog) for (const name of car.classes) {
   ams2CarClassNames[Number(ams2IdentityId(name))] = name;
 }

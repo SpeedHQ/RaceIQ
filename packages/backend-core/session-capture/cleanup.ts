@@ -7,21 +7,16 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
  */
 import { readdir, lstat, unlink, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, resolve, join, relative, sep, isAbsolute } from "node:path";
+import { dirname, resolve, join } from "node:path";
 import { readDb } from "@raceiq/db";
 import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
-import { hasPendingLayoutMigration } from "./layout-migration-journal";
+import { hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
 import { clearCaptureManifestCache, clearSessionCaptureCache, loadCaptureManifest } from "./source-loader";
 const OPPONENT_INDEX_SUFFIX = ".opponent-index";
-
-function isContained(root: string, path: string): boolean {
-  const part = relative(root, path);
-  return part !== "" && part !== ".." && !part.startsWith(`..${sep}`) && !isAbsolute(part);
-}
 
 async function addOpponentIndexReferences(referenced: Set<string>, sourcePath: string): Promise<void> {
   const root = resolve(`${sourcePath}${OPPONENT_INDEX_SUFFIX}`);
@@ -185,7 +180,7 @@ async function listBundleFiles(): Promise<string[]> {
   const attemptName = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[1-9][0-9]*-[0-9a-f]{64}(?:\.staging)?$/i;
   const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
   const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}$`, "i");
-  const directPart = new RegExp(`^${uuid}\\.bin$`, "i");
+  const directPart = new RegExp(`^${uuid}\\.bin(?:\\.${uuid}\\.gz\\.tmp)?$`, "i");
   for (const game of games) {
     if (!game.isDirectory()) continue;
     const gamePath = join(root, game.name);

@@ -4,7 +4,7 @@ import {
   RacePlanInputSchema,
   RacePlanSchema,
   type RacePlanStintInput,
-} from "@raceiq/race-strategy-core/contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
 import {
   compoundClass,
   compoundFeasibleForWetness,

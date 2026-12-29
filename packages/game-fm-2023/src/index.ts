@@ -7,6 +7,7 @@ import { getForzaCommonTrackName } from "@raceiq/game-catalogs/racing/tracks/geo
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { forzaParser } from "./game-parser";
+import { FM_2023_LAP_DETECTOR_POLICY } from "./lap-policy";
 
 const FORZA_SYSTEM_PROMPT = `You are an expert Forza Motorsport racing engineer and driving coach. Analyse the telemetry data provided and give specific, actionable feedback.
 
@@ -77,7 +78,8 @@ export const forzaServerAdapter: ServerGameAdapter = {
 		forzaParser.primeParserState(buf, state as never);
 	},
 	createParserState: forzaParser.createParserState,
-	createLapDetector: (opts) => new LapDetector(opts),
+	lapPolicy: FM_2023_LAP_DETECTOR_POLICY,
+	createLapDetector: (opts) => new LapDetector({ ...opts, policy: FM_2023_LAP_DETECTOR_POLICY }),
 
 	aiSystemPrompt: FORZA_SYSTEM_PROMPT,
 };

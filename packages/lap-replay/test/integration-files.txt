@@ -1,2 +1,0 @@
-packages/lap-replay/test/integration/replay-routes.test.ts
-packages/lap-replay/test/integration/replay-api-errors.test.ts

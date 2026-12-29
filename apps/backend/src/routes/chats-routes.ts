@@ -15,6 +15,7 @@ import {
   deleteChatLineage,
 } from "@raceiq/assistant/ai/chat-agent";
 import { forkThreadWithSummary, NothingToCompactError } from "@raceiq/assistant/ai/compact-thread";
+import type { ChatLapSummary, ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
@@ -24,44 +25,22 @@ const ChatsQuerySchema = z.object({
   gameId: GameIdSchema,
 });
 
-interface LapSummary {
-  id: number;
-  sessionId: number;
-  lapNumber: number;
-  lapTime: number;
-  isValid: boolean;
-  carName: string;
-  trackName: string;
-  carId: string;
-  trackId: string;
-  gameId: string;
-  processing: ProcessingMetadata;
+function isoTimestamp(value: unknown): string {
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
-/** Setup-engineer (experiment) chat, keyed by session rather than laps. */
-interface TuneSummary {
-  id: number;
-  seq: number;
-  name: string;
-  carName: string;
-  gameId: string;
-}
-
-interface ChatRow {
-  threadId: string;
-  type: "analyse" | "compare" | "tune";
-  laps: LapSummary[];
-  /** Present for type === "tune". */
-  tune?: TuneSummary;
-  trackName: string;
-  createdAt: string;
-  updatedAt: string;
+function compareLapIds(id: string): [number, number] | null {
+  const parts = id.slice(8).split("-");
+  if (parts.length !== 2) return null;
+  const a = Number(parts[0]);
+  const b = Number(parts[1]);
+  return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null;
 }
 
 async function loadLapSummary(
   id: number,
   processingByLapId: ReadonlyMap<number, ProcessingMetadata>,
-): Promise<LapSummary | null> {
+): Promise<ChatLapSummary | null> {
   const processing = processingByLapId.get(id);
   if (!processing) return null;
   const lap = await getLapMetaById(id, processing);
@@ -104,13 +83,10 @@ export function createChatsRoutes(
             const lapId = Number(id.slice(4));
             if (Number.isFinite(lapId)) linkedLapIds.add(lapId);
           } else if (id.startsWith("compare-")) {
-            const parts = id.slice(8).split("-");
-            if (parts.length !== 2) continue;
-            const a = Number(parts[0]);
-            const b = Number(parts[1]);
-            if (Number.isFinite(a) && Number.isFinite(b)) {
-              linkedLapIds.add(a);
-              linkedLapIds.add(b);
+            const lapIds = compareLapIds(id);
+            if (lapIds) {
+              linkedLapIds.add(lapIds[0]);
+              linkedLapIds.add(lapIds[1]);
             }
           }
         }
@@ -130,18 +106,15 @@ export function createChatsRoutes(
               type: "analyse",
               laps: [lap],
               trackName: lap.trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           } else if (id.startsWith("compare-")) {
-            const parts = id.slice(8).split("-");
-            if (parts.length !== 2) continue;
-            const a = Number(parts[0]);
-            const b = Number(parts[1]);
-            if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+            const lapIds = compareLapIds(id);
+            if (!lapIds) continue;
             const [lapA, lapB] = await Promise.all([
-              loadLapSummary(a, processingByLapId),
-              loadLapSummary(b, processingByLapId),
+              loadLapSummary(lapIds[0], processingByLapId),
+              loadLapSummary(lapIds[1], processingByLapId),
             ]);
             if (!lapA || !lapB) continue;
             if (lapA.gameId !== gameId || lapB.gameId !== gameId) continue;
@@ -150,8 +123,8 @@ export function createChatsRoutes(
               type: "compare",
               laps: [lapA, lapB],
               trackName: lapA.trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           } else if (id.startsWith("tune-session-")) {
             const sessionId = Number(id.slice("tune-session-".length));
@@ -166,8 +139,8 @@ export function createChatsRoutes(
               laps: [],
               tune: { id: session.id, seq: session.seq, name: session.name, carName, gameId: session.gameId },
               trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           }
         }

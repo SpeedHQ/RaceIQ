@@ -5,7 +5,7 @@ import {
   LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE,
 } from "./layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
-import { decodeLmuContext, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
+import { decodeLmuContext, encodeLmuContextBytes } from "@raceiq/shared/telemetry/lmu-context";
 import { createLMUContextDecoder, decodeLMUPartitionPrimary, type LMUContextDecoder } from "./partition";
 import {
   LMU_MAX_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_HEADER_SIZE, LMU_SOURCE_FRAME_MAGIC,
@@ -13,10 +13,8 @@ import {
   canHandleLMUSourceFrame,
 } from "./frame-header";
 
-export const LMU_SOURCE_SCHEMA_VERSION_V2 = 2;
-export const LMU_SOURCE_SCHEMA_VERSION = 3;
-export const LMU_SOURCE_SCHEMA_VERSION_SYNTHETIC = 4;
-export const LMU_SOURCE_SCHEMA_VERSION_PARTITION = 5;
+const LMU_SOURCE_SCHEMA_VERSION_V2 = 2;
+const LMU_SOURCE_SCHEMA_VERSION = 3;
 const FLAG_HAS_SCORING = 1;
 const CONTEXT_LENGTH_SIZE = 4;
 const TELEMETRY_PAYLOAD_OFFSET = LMU_SOURCE_FRAME_HEADER_SIZE;
@@ -35,10 +33,10 @@ export interface LMUSourceFrame {
   lmuContext?: LmuLiveContext;
   syntheticChannels?: readonly string[];
 }
-export interface LMUSourceFrameV2 extends LMUSourceFrame { schemaVersion: 2; rawSharedMemory: Buffer; }
-export interface LMUSourceFrameV3 extends LMUSourceFrame { schemaVersion: 3; rawSharedMemory: Buffer; lmuContext: LmuLiveContext; }
-export interface LMUSourceFrameV4 extends LMUSourceFrame { schemaVersion: 4; syntheticChannels: readonly string[]; }
-export interface LMUSourcePayload {
+interface LMUSourceFrameV2 extends LMUSourceFrame { schemaVersion: 2; rawSharedMemory: Buffer; }
+interface LMUSourceFrameV3 extends LMUSourceFrame { schemaVersion: 3; rawSharedMemory: Buffer; lmuContext: LmuLiveContext; }
+interface LMUSourceFrameV4 extends LMUSourceFrame { schemaVersion: 4; syntheticChannels: readonly string[]; }
+interface LMUSourcePayload {
   gameVersion: number;
   sessionEvent: number;
   captureTimestampMs: number;
@@ -146,7 +144,7 @@ export function encodeLMUScoringSourceFrame(memory: Buffer, captureTimestampMs: 
 }
 
 function encodeFullLMUFrame(memory: Buffer, captureTimestampMs: number, hasScoring: boolean, context?: LmuLiveContext): Buffer {
-  const metadata = context ? Buffer.from(JSON.stringify(encodeLmuContext(context)), "utf8") : undefined;
+  const metadata = context ? encodeLmuContextBytes(context) : undefined;
   const size = LMU_SOURCE_FRAME_V2_SIZE + (metadata ? CONTEXT_LENGTH_SIZE + metadata.length : 0);
   if (size > LMU_MAX_SOURCE_FRAME_SIZE) throw new RangeError("LMU context exceeds capture frame limit");
   const frame = Buffer.allocUnsafe(size);

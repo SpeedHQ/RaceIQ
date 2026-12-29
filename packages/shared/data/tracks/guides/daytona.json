@@ -15,7 +15,7 @@
     {
       "key": "international-horseshoe",
       "name": "International Horseshoe",
-      "numbers": [4],
+      "numbers": [3],
       "type": "flat, sweeping right-hander down to 1st gear",
       "technique": "Patient trail brake, low speed, precise placement",
       "trap": "Braking too late and missing the tight apex"
@@ -23,7 +23,7 @@
     {
       "key": "le-mans-chicane",
       "name": "Le Mans Chicane",
-      "numbers": [8, 9, 10],
+      "numbers": [9, 10],
       "type": "technical backstretch chicane (formerly the 'Bus Stop')",
       "technique": "Hard, precise braking, smooth direction change through the three-legged chicane",
       "trap": "Carrying too much speed in and running out of track on exit"
@@ -31,7 +31,7 @@
     {
       "key": "oval-banking-rejoin",
       "name": "Oval banking rejoin",
-      "numbers": [11],
+      "numbers": [11, 12],
       "type": "high-speed merge back onto the tri-oval banking",
       "technique": "Commit smoothly, use the banking to carry speed",
       "trap": "Hesitating on the merge costs significant time on the run to the line"

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui";
-import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
+import type { RecordedSpectateLap, SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { channelValue } from "@raceiq/lap-replay/ui";
 import type { SpectateChannel } from "../../ui/spectate-channels";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
@@ -72,7 +72,7 @@ test("opponent distance alignment preserves exact samples around missing distanc
   expect(x.player[3]!.value).toBe(30);
 });
 
-function lap(duration: number, distanceAt: (time: number) => number): SpectateLap {
+function lap(duration: number, distanceAt: (time: number) => number): RecordedSpectateLap {
   const samples: SpectateSample[] = Array.from({ length: Math.round(duration * 20) + 1 }, (_, index) => {
     const time = index / 20;
     return {
@@ -92,7 +92,7 @@ function lap(duration: number, distanceAt: (time: number) => number): SpectateLa
   return { samples, duration, distance: distanceAt(duration), hasProgress: true, replay: { lapId: 1, envelopes: [], requestedSemanticIds: [] } };
 }
 
-function recordedLap(duration: number, distanceAt: (time: number) => number): SpectateLap {
+function recordedLap(duration: number, distanceAt: (time: number) => number): RecordedSpectateLap {
   const result = lap(duration, distanceAt);
   result.replay.envelopes = result.samples.map((sample, index) => {
     const frame = {
@@ -1304,4 +1304,44 @@ test.each([-1, 1])("AMS2 turn %i assigns physical slip to each wheel", direction
     expect(angle).not.toBeNull();
     expect(Math.abs(angle! - expected[wheel]!)).toBeLessThan(0.00001);
   }
+});
+
+describe("channel values", () => {
+  const channel = (extra: Partial<SpectateChannel>): SpectateChannel => ({ id: "x", label: "", unit: "", components: [], ...extra });
+  const reading = (values: Record<string, unknown>, time = 0, distance = 0) => ({ time, distance, pose: null, values });
+
+  test("a time delta needs a number on both sides of the car", () => {
+    const delta = channel({ derived: "delta", delta: { distance: [0, 50, 100], values: [0.5, Number.NaN, 3] } });
+    expect([-1, 0, 25, 50, 75, 100].map((distance) => channelValue(reading({}, 0, distance), delta, ""))).toEqual([null, 0.5, null, null, null, 3]);
+  });
+
+  test("a recorded value is read as one number, by position or by wheel name", () => {
+    expect(channelValue(reading({ x: 5 }), channel({}), "")).toBe(5);
+    expect(channelValue(reading({ x: Number.NaN }), channel({}), "")).toBeNull();
+    expect(channelValue(reading({ x: [1, 2] }), channel({}), "1")).toBe(2);
+    expect(channelValue(reading({ x: [1, 2] }), channel({}), "3")).toBeNull();
+    expect(channelValue(reading({ x: { FL: 1, FR: 2 } }), channel({}), "1")).toBe(2);
+    expect(channelValue(reading({ x: { yaw: 3 } }), channel({}), "yaw")).toBe(3);
+    expect(channelValue(reading({}), channel({}), "0")).toBeNull();
+    expect(channelValue(null, channel({}), "")).toBeNull();
+  });
+
+  test("g-force combines both accelerations and is missing when one of them is", () => {
+    const gForce = channel({ derived: "g-force", metric: { source: "derived", confidence: "exact", binding: { kind: "derived", derivation: "g-force-v1", requires: ["motion.acceleration-x", "motion.acceleration-z"] } } });
+    expect(channelValue(reading({ "motion.acceleration-x": 3 * 9.80665, "motion.acceleration-z": -4 * 9.80665 }), gForce, "")).toBeCloseTo(5);
+    expect(channelValue(reading({ "motion.acceleration-x": 3 }), gForce, "")).toBeNull();
+    expect(channelValue(reading({ "motion.acceleration-x": 3, "motion.acceleration-z": 4 }), channel({ derived: "g-force", metric: { source: "unavailable", reason: "source-limitation" } }), "")).toBeNull();
+  });
+
+  test("tire wear rate holds between two samples of a run, but not outside the lap or across runs", () => {
+    const entry = (time: number, run: number, rate: number | null) => ({ time, run, rates: [rate, null, null, rate === null ? null : rate * 10] });
+    const wear = channel({
+      derived: "wear-rate",
+      metric: { source: "derived", confidence: "high", binding: { kind: "derived", derivation: "wear-rate-v1", requires: ["tires.tire-wear"] } },
+      wearRate: { a: [entry(1, 0, null), entry(2, 0, 0.1), entry(4, 0, 0.5), entry(5, 1, null), entry(6, 1, 0.2)], b: [entry(2, 0, 0.7)] },
+    });
+    const at = (time: number, component = "0", side: "a" | "b" = "a") => channelValue(reading({ "tires.tire-wear": [0, 0, 0, 0] }, time), wear, component, side);
+    expect([0.5, 1, 2, 3, 4, 4.5, 5, 6, 7].map((time) => at(time))).toEqual([null, null, 0.1, 0.1, 0.5, null, null, 0.2, null]);
+    expect([at(4, "3"), at(4, "1"), at(2, "0", "b"), at(3, "0", "b")]).toEqual([5, null, 0.7, null]);
+  });
 });

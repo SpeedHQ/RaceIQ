@@ -7,19 +7,19 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `deb9fa83c6182255e61f0b960069cb026ed98bf389e216779ad93a3a32e4ba10`
-- Content SHA-256: `85e402a49cd3d13fb7cfae4b3b1d22f4676f6b965fe206412c1583234d563ef3`
+- Generator source SHA-256: `d64725d41789eba66abb596ffbbf80d59480847a28f7135ab3ea771b3245ff0d`
+- Content SHA-256: `f901f60fb5cb49c7207b8390998087105afa51a6c90f70534596d6709ef075c3`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
+| f1-2025 | 342 | 342 | 119 | 223 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
-| iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
-| lmu | 274 | 274 | 127 | 147 | 0 | 0 | 0 |
+| iracing | 982 | 732 | 116 | 43 | 328 | 495 | 0 |
+| lmu | 278 | 278 | 127 | 151 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
@@ -167,6 +167,7 @@
 | `diagnostics.vehicle-id` | Vehicle Id | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.vid-cap-active` | Vid Cap Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.vid-cap-enabled` | Vid Cap Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
+| `diagnostics.weekend-link-identifier` | Weekend Link Identifier | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-active` | ABS Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.abs-intervention` | ABS Intervention | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-level` | ABS level | number | unit:level | level | scalar |  |  |  |
@@ -351,6 +352,7 @@
 | `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.orientation` | Competitor orientation matrix | structured | unit:matrix | matrix | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.path-lateral` | Competitor path lateral position | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-x` | Per-competitor world position X | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-y` | Per-competitor world position Y | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-z` | Per-competitor world position Z | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -358,6 +360,7 @@
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
 | `motion.competitor.speed` | Competitor derived speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.track-edge` | Competitor track edge | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -616,6 +619,7 @@
 | `session.session-type-ordinal` | Session Type Ordinal | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |  |
 | `session.session-uid` | Session UID | string | dimensionless | text | scalar |  |  |  |
 | `session.sim-mode` | Sim Mode | string | dimensionless | text | scalar |  |  |  |
+| `session.sub-session-id` | Sub Session Id | number | dimensionless | count | scalar |  |  |  |
 | `session.subsession-id` | Subsession ID | number | dimensionless | id | scalar |  |  |  |
 | `session.team-racing` | Team Racing | boolean | dimensionless | boolean | scalar |  |  |  |
 | `setup.aero.brake-duct` | Brake ducts | structured | unit:level | level | variable:0-2 | source-path:source-order | indices: source-path (variable:0-2, source-order); fields: value:number |  |
@@ -749,6 +753,7 @@
 | `timing.grid-class-position` | Grid class Position | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-num` | Grid current Lap Num | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-time` | Grid current Lap Time | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
+| `timing.grid-lap-distance` | Grid lap Distance | structured | length | m | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |

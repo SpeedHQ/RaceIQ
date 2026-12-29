@@ -37,7 +37,8 @@
     {
       "key": "carousel",
       "name": "Carousel",
-      "type": "near-360-degree tightening corner with multiple possible lines",
+      "numbers": [12],
+      "type": "long, 180-degree right with multiple possible lines",
       "technique": "Progressive, patient throttle as the corner tightens, use the largest reasonable radius",
       "trap": "Apexing too early leaves nowhere to go as the corner keeps tightening"
     }

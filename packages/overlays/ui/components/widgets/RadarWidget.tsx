@@ -6,7 +6,8 @@ import { useOverlayEditing, useOverlaySample } from "../../lib/overlay-widgets/s
 import { BEEP_NEAR_M, DEFAULT_RADAR_SENSITIVITY, RADAR_MAX_RANGE_M } from "@raceiq/shared/telemetry/live/radar";
 import { TimingWidgetFrame } from "./TimingWidgetFrame";
 import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
-import { m, useSettings } from "../../host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 
 const HIDE_DELAY_MS = 2_000;
 

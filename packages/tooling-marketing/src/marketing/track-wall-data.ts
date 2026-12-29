@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { ROOT_DIR } from "../root";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { fnv1a } from "@raceiq/shared/core/fnv1a";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
@@ -36,7 +37,7 @@ const GAME_META: Record<GameId, { label: string; tag: string }> = {
 
 type MapKind = "inline-svg" | "none";
 
-export interface MarketingTrackRecord {
+interface MarketingTrackRecord {
   key: string;
   gameId: GameId;
   gameLabel: string;
@@ -54,20 +55,11 @@ export interface MarketingTrackRecord {
   mapKind: MapKind;
 }
 
-export interface MarketingTrackWallFixture {
+interface MarketingTrackWallFixture {
   schemaVersion: 1;
   synthetic: true;
   games: Array<{ gameId: GameId; label: string; tag: string; count: number }>;
   tracks: MarketingTrackRecord[];
-}
-
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
 }
 
 function downsample(points: Point[], maxPoints = 96): Point[] {

@@ -26,9 +26,9 @@ const SURFACE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "tire
 const MIN_LAPS_BETWEEN_CORE_CALLS = 2;
 const CORE_MEASUREMENT_SECTOR = 2;
 
-interface CoreMeasurement { sector?: number; evidence: TelemetryVariableId[] }
+interface CoreMeasurement { sector?: number; coldFromFirstLap?: boolean; evidence: TelemetryVariableId[] }
 const SECTOR_MEASUREMENT: CoreMeasurement = { sector: CORE_MEASUREMENT_SECTOR, evidence: SECTOR_TYRE_EVIDENCE };
-const MID_LAP_MEASUREMENT: CoreMeasurement = { evidence: MID_LAP_TYRE_EVIDENCE };
+const MID_LAP_MEASUREMENT: CoreMeasurement = { coldFromFirstLap: true, evidence: MID_LAP_TYRE_EVIDENCE };
 
 const freshOk = <Id extends TelemetryVariableId>(frame: HandlerFrame<Id, never>, id: Id): unknown =>
   frame.hasFresh(id) ? frame.ok(id) : undefined;
@@ -62,11 +62,12 @@ function observeCoreTyres(
   previous: TyreState["previous"],
   lap: number,
   temps: number,
-  { sector, evidence }: CoreMeasurement,
+  { sector, coldFromFirstLap, evidence }: CoreMeasurement,
   emit: CoreTyreEmit,
 ): void {
   const bucket = tyreBucket(temps);
-  if (!coreCallDue(previous, bucket, lap)) return;
+  const firstCold = coldFromFirstLap === true && bucket === "cold" && previous?.bucket === undefined;
+  if (!firstCold && !coreCallDue(previous, bucket, lap)) return;
   state.previous = { startLap: previous?.startLap, bucket };
   if (bucket === "normal") return;
   emit(`tyres-${bucket}`, sector === undefined ? { lap, temperature: temps } : { lap, temperature: temps, sector }, evidence);
@@ -212,16 +213,43 @@ const numericValue = (value: unknown): number => typeof value === "boolean" ? Nu
 const unchanged = (zone: DamageReading, level: number | null, value: number): boolean =>
   (level === zone.level || (level === null && zone.level === 0)) && ((level ?? 0) === 0 || value === zone.value);
 
-export function damageReportedFromZones<const Req extends TelemetryVariableId>(game: GameId, requires: readonly Req[]) {
+interface WarningBitGate<Opt extends TelemetryVariableId> {
+  optional: readonly Opt[];
+  /** Warning bits that say nothing about the car right now, so their zones read as unknown. */
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number;
+}
+
+const ALL_WARNING_BITS = 0xffffffff;
+const IRACING_STALLED_BIT = 0x8;
+const IRACING_BITS_HIDDEN_BY_STALL = 0x1 | 0x2 | 0x4 | 0x40;
+const IRACING_ENGINE_WARMUP_MS = 60_000;
+
+export const iracingEngineWarningGate = {
+  optional: ["race.is-race-on", "race.on-pit-road", "engine.voltage"] as const,
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number {
+    const voltage = frame.ok("engine.voltage");
+    const driving = frame.ok("race.is-race-on") === true && frame.ok("race.on-pit-road") === false;
+    if (!driving || sessionTimeMs <= IRACING_ENGINE_WARMUP_MS || (finite(voltage) && voltage <= 0)) return ALL_WARNING_BITS;
+    const warnings = frame.ok("engine.engine-warnings");
+    return finite(warnings) && (warnings & IRACING_STALLED_BIT) !== 0 ? IRACING_BITS_HIDDEN_BY_STALL : 0;
+  },
+};
+
+export function damageReportedFromZones<const Req extends TelemetryVariableId, const Opt extends TelemetryVariableId = never>(
+  game: GameId, requires: readonly Req[], gate?: WarningBitGate<Opt>,
+) {
   const signals = damageSignalsByGame(game);
+  const optional: readonly Opt[] = gate?.optional ?? [];
   return defineHandler({
     event: "damage-reported", method: `${game} damage zones`,
-    requires, readiness: [], optional: [], gate: "any",
+    requires, readiness: [], optional, gate: "any",
     emits: ["damage-reported"],
     createState: (): DamageState => ({ zones: {} }),
-    run({ frame }, state, emit) {
+    run({ frame, sessionTimeMs }, state, emit) {
+      const hiddenBits = gate?.hiddenBits(frame, sessionTimeMs) ?? 0;
       for (const signal of signals) {
-        const raw = zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
+        const hidden = signal.kind === "bitfield" && (signal.mask! & hiddenBits) !== 0;
+        const raw = hidden ? undefined : zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
         const level = damageLevel(signal, raw);
         const value = numericValue(raw);
         const zone = state.zones[signal.component] ??= { level: 0, value: 0 };

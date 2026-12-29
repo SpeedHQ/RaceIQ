@@ -104,6 +104,10 @@
 
 ![setups ranges](setups-ranges.png)
 
+### sessions
+
+![sessions](sessions.png)
+
 ### setups
 
 ![setups](setups.png)

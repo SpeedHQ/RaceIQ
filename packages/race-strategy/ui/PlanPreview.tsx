@@ -3,9 +3,10 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import { EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStint, RacePlanStintInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStint, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
-import { useRaceStrategyHost } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { useCatalogLabels } from "./catalog-labels";
 import { derivePlanOverview, wheels } from "./plan-overview";
 import { projectRacePlan } from "./race-plan-projection";
@@ -38,7 +39,6 @@ export function PlanPreview({ plan, baseline = null, evidenceFor: providedEviden
   anchorId?: (index: number) => string;
 }) {
   const evidenceFor = providedEvidenceFor ?? ((stint: RacePlanStintInput) => evidenceForStint(stint, baseline));
-  const { m, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
   const { strategyRateText } = useStrategyFormat();
   const { carLabel, trackLabel } = useCatalogLabels(plan.gameId);

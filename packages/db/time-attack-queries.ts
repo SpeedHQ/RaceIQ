@@ -3,7 +3,7 @@ import { db, readDb } from "./index";
 import { laps, sessions, timeAttackRuns } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 
-export interface TimeAttackRunInput {
+interface TimeAttackRunInput {
   lapId: number;
   map: string;
   routeId: string;
@@ -14,7 +14,7 @@ export async function insertTimeAttackRun(run: TimeAttackRunInput): Promise<void
   await withDatabaseWrite(() => db.insert(timeAttackRuns).values({ ...run, splitsMs: JSON.stringify(run.splitsMs) }).run());
 }
 
-export interface TimeAttackRunRow {
+interface TimeAttackRunRow {
   lapId: number;
   sessionId: number;
   routeId: string;

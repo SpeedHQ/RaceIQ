@@ -1,4 +1,4 @@
-export type SourceKey = "community" | "user";
+type SourceKey = "community" | "user";
 
 export interface TuneRow {
   key: string;

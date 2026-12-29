@@ -6,7 +6,7 @@ import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/d
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import { client, readClient } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import type { PitStopMeasurement, WetnessBucket } from "../contracts/race-time-strategy";
+import type { PitStopMeasurement, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { strategyContext, wetnessBucket } from "./strategy-context";
 
 export const LAP_CONDITIONS_DERIVATION_VERSION = `lap-conditions-v1:${TELEMETRY_PARSER_VERSIONS["fm-2023"]}.${TELEMETRY_PARSER_VERSIONS["f1-2025"]}.${TELEMETRY_PARSER_VERSIONS.acc}.${TELEMETRY_PARSER_VERSIONS["ac-evo"]}.${TELEMETRY_PARSER_VERSIONS.iracing}.${TELEMETRY_PARSER_VERSIONS.lmu}:${TELEMETRY_RESOLVER_VERSION}:${TELEMETRY_DERIVATION_VERSION}`;
@@ -14,7 +14,7 @@ export const LAP_CONDITIONS_DERIVATION_VERSION = `lap-conditions-v1:${TELEMETRY_
 export const ACTIVE_CAPTURE_STATUSES = ["recording", "finalizing", "recovering"] as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
 
-export interface LapConditionSample {
+interface LapConditionSample {
   gameId: GameId;
   carId: string;
   trackId: string;
@@ -28,14 +28,14 @@ export interface LapConditionSample {
   wearEnd: FourWheels<number | null>;
 }
 
-export interface LapConditionsIdentity {
+interface LapConditionsIdentity {
   gameId: GameId;
   carId: string;
   trackId: string;
   pi: number | null;
 }
 
-export interface LapConditionsWrite {
+interface LapConditionsWrite {
   lapId: number;
   sessionId: number;
   gameId: GameId;

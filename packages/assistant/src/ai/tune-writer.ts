@@ -43,18 +43,28 @@ export function writeSetupFile(
   // or the source name with an -autotune suffix. Collisions auto-increment so
   // a run never clobbers an existing file.
   const stem = fileName ? sanitizeName(fileName) : `${sourceStem(absSource)}-autotune`;
-  let dest = resolve(dir, `${stem}.json`);
+  return writeUniqueSetupFile(dir, stem, ".json", JSON.stringify(setup, null, 2), overwrite);
+}
+
+/** Write `<stem><extension>` in `dir`; unless overwriting, a taken name moves on to `<stem>-2`, `<stem>-3`, etc. */
+export function writeUniqueSetupFile(
+  dir: string,
+  stem: string,
+  extension: string,
+  data: string | Buffer,
+  overwrite: boolean,
+): WriteSetupResult {
+  let dest = resolve(dir, `${stem}${extension}`);
   // Manual saves claim a new file atomically; a competing save must not be
   // overwritten or later deleted as this invocation's artifact.
-  const data = JSON.stringify(setup, null, 2);
-  const options = { encoding: "utf-8", flag: overwrite ? "w" : "wx" } as const;
+  const options = { flag: overwrite ? "w" : "wx" };
   for (let n = 2; ; n++) {
     try {
       writeFileSync(dest, data, options);
       return { path: dest, fileName: dest.split(/[\\/]/).pop() ?? "" };
     } catch (error) {
       if (overwrite || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      dest = resolve(dir, `${stem}-${n}.json`);
+      dest = resolve(dir, `${stem}-${n}${extension}`);
     }
   }
 }

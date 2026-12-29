@@ -1,13 +1,16 @@
 import type { TuneCategory } from "@raceiq/shared/racing/tuning/types";
 import { useEffect, useState } from "react";
 import { withDefaults } from "./defaults";
+import { normalizeImportedSettings } from "./imported-settings";
 import { TuneInfoSection } from "./TuneInfoSection";
 import { TuneSettingsFields } from "./TuneSettingsFields";
 import type { TuneFormData } from "./types";
 import { type ConvCategory, fromDisplay, toDisplay, unitLabel } from "./units";
 import { useAllCars } from "./useAllCars";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import { useSetupsHost } from "../../host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export { withDefaults } from "./defaults";
 export type { TuneFormData } from "./types";
@@ -25,7 +28,6 @@ export function TuneForm({
   title: string;
   isSubmitting: boolean;
 }) {
-  const { Button, m, useSettings } = useSetupsHost();
   const [name, setName] = useState(initialData?.name ?? "");
   const [author, setAuthor] = useState(initialData?.author ?? m.tune_me());
   const [carId, setCarId] = useState(initialData?.carId ?? "2860");
@@ -115,22 +117,7 @@ export function TuneForm({
   const parseTuneJson = (rawText: string) => {
     const parsed = JSON.parse(rawText);
     const s = parsed.settings ?? parsed;
-    const required = ["tires", "gearing", "alignment", "antiRollBars", "springs", "damping", "aero", "differential", "brakes"];
-    for (const key of required) {
-      if (!s[key]) throw new Error(`Missing section: ${key}`);
-    }
-    const normalizedSettings = {
-      ...s,
-      springs: {
-        ...s.springs,
-        ...(parsed.unitSystem === "imperial" ? { unit: "lb/in" } : parsed.unitSystem === "metric" ? { unit: "kgf/mm" } : {}),
-      },
-      aero: {
-        ...s.aero,
-        ...(parsed.unitSystem === "imperial" ? { unit: "lb" } : parsed.unitSystem === "metric" ? { unit: "kgf" } : {}),
-      },
-    };
-    setSettings(withDefaults(normalizedSettings));
+    setSettings(withDefaults(normalizeImportedSettings(s, parsed.unitSystem)));
     const isImperialByPayload = parsed.unitSystem === "imperial";
     setIsMetric(isImperialByPayload ? false : s.springs?.unit !== "lb/in" && s.aero?.unit !== "lb");
     if (parsed.name) setName(parsed.name);

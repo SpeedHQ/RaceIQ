@@ -6,9 +6,11 @@ import { getCompareAnalysisTool } from "./compare-analysis";
 import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "./lap-analysis";
 import { getLapInsightsTool } from "./lap-insights";
 import { getSegmentGapsTool } from "./segment-gaps";
+import { listSessionLapsTool } from "./session-laps";
 import { getTrackGuideTool, listTrackGuidesTool } from "./track-guide";
 import { lapEvidenceTools, reportWindowsTool } from "./lap-evidence";
 import { lapScopeGameId } from "./lap-scope";
+import { raceEngineerLiveTools } from "./race-engineer-live";
 
 type NamedTools<K extends string> = Record<K, ToolSet[string]>;
 type SessionReadToolKey = "listLapsTool" | "getLapDetailTool" | "getSetupIssuesTool" | "compareLapsTool";
@@ -37,6 +39,7 @@ export const agentToolRegistry = {
       get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
       get_lap_insights: getLapInsightsTool,
       get_segment_gaps: getSegmentGapsTool,
+      list_session_laps: listSessionLapsTool,
       get_lap_analysis: getLapAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
     }, extraTools);
@@ -118,4 +121,5 @@ export const agentToolRegistry = {
     };
   },
   driverProfiler: lapEvidenceTools,
+  liveRaceEngineer: raceEngineerLiveTools,
 };

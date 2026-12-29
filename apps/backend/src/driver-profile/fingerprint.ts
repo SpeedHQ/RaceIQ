@@ -30,7 +30,7 @@ export interface ProfileScope {
   trackId: string | null;
 }
 
-export interface LapPoolReport {
+interface LapPoolReport {
   lapIds: number[];
   analyzed: number;
   candidates: number;

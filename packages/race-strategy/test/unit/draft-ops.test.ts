@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { applyDraftOps, draftChanges, draftHolds, writeDraftChanges, type DraftOp, type DraftOpContext, type DraftOpsResult, type DraftSimulation } from "@raceiq/race-strategy-core/contracts/draft-ops";
 
 function stint(endLap: number, compound: string): RacePlanStintInput {

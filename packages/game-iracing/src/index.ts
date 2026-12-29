@@ -6,6 +6,7 @@ getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/cat
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
+import { IRACING_LAP_DETECTOR_POLICY } from "./lap-policy";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./normalizer";
 
 import { iterateIbtSource } from "./ibt-source";
-import { buildIRacingLiveNativeValues } from "./live-native-values";
+import { buildIRacingLiveNativeValues, readIRacingNativeValues } from "./live-native-values";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -70,6 +71,9 @@ export const iracingServerAdapter: ServerGameAdapter = {
   liveNativeValues(state) {
     return buildIRacingLiveNativeValues(state as IRacingParserState);
   },
+  readNativeValues(state) {
+    return readIRacingNativeValues(state as IRacingParserState);
+  },
   primeParserState(buf, state) {
     iracingParser.primeParserState(buf, state as never);
   },
@@ -77,6 +81,8 @@ export const iracingServerAdapter: ServerGameAdapter = {
   iterateImportedSource: iterateIbtSource,
   captureParserCheckpoint(state) { return captureIRacingParserCheckpoint(state as IRacingParserState); },
   restoreParserCheckpoint(_state, payload) { return restoreIRacingParserCheckpoint(payload); },
+
+  lapPolicy: IRACING_LAP_DETECTOR_POLICY,
 
   createLapDetector: (opts) => new LapDetectorIRacing(opts),
   aiSystemPrompt: IRACING_SYSTEM_PROMPT,
@@ -88,7 +94,7 @@ export const iracingServerAdapter: ServerGameAdapter = {
     return [
       `iRacing car: ${first.carName} (${first.carClassName})`,
       `Track: ${first.trackName} (${first.trackLengthM.toFixed(0)} m)`,
-      `Incidents at lap end: ${last.incidents}`,
+      `Incidents at lap end: ${last.incidents ?? "unavailable"}`,
       `Pit road at lap end: ${last.onPitRoad ? "yes" : "no"}`,
     ].join("\n");
   },

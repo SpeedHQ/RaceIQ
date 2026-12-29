@@ -1,0 +1,85 @@
+{
+  "slug": "paul-ricard-1a-v2-short",
+  "track": "paul-ricard",
+  "layout": "1a-v2-short",
+  "layoutName": "1A-V2-Short",
+  "name": "Circuit Paul Ricard",
+  "source": "Circuit Paul Ricard layout plan 1A-V2-Short (https://www.racingcircuits.info/assets/images/maps/Europe/France/Paul%20Ricard/Paul%20Ricard%20Track%20Layouts.pdf); turn numbers from the 1A-V2 map (https://circuitatlas.app/circuits/circuit-paul-ricard/moto-2018), whose T9 Beausset is replaced by the Petit Beausset on Short layouts (https://www.gdecarli.it/php2/circuit.php?var1=301&var2=2); directions and positions measured from the Le Mans Ultimate centerline",
+  "corners": [
+    {
+      "number": 1,
+      "name": "S de la Verrerie",
+      "direction": "left",
+      "group": "S de la Verrerie"
+    },
+    {
+      "number": 2,
+      "name": "S de la Verrerie",
+      "direction": "right",
+      "group": "S de la Verrerie"
+    },
+    {
+      "number": 3,
+      "name": "Virage de l'Hôtel",
+      "direction": "right",
+      "group": "Virage de l'Hôtel"
+    },
+    {
+      "number": 4,
+      "name": "Virage de l'Hôtel",
+      "direction": "left",
+      "group": "Virage de l'Hôtel"
+    },
+    {
+      "number": 5,
+      "name": "Virage du Camp",
+      "direction": "right"
+    },
+    {
+      "number": 6,
+      "name": "Sainte-Baume",
+      "direction": "right"
+    },
+    {
+      "number": 7,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 8,
+      "name": "Signes",
+      "direction": "right"
+    },
+    {
+      "number": 9,
+      "name": "Petit Beausset",
+      "direction": "right"
+    },
+    {
+      "number": 10,
+      "name": "Bendor",
+      "direction": "left"
+    },
+    {
+      "number": 11,
+      "name": "Garlaban",
+      "direction": "right"
+    },
+    {
+      "number": 12,
+      "name": "Virage du Lac",
+      "direction": "left"
+    },
+    {
+      "number": 13,
+      "name": "Virage du Pont",
+      "direction": "right"
+    }
+  ],
+  "straights": [
+    {
+      "after": 7,
+      "name": "Mistral Straight"
+    }
+  ]
+}

@@ -72,15 +72,15 @@
     {
       "key": "swimming-pool",
       "name": "Swimming Pool",
-      "numbers": [14, 15],
-      "type": "fast left-right-left chicane complex",
+      "numbers": [13, 14, 15, 16],
+      "type": "fast left-right, then a slower right-left",
       "technique": "Precise, rhythmic direction changes through the barriers with no margin",
       "trap": "Overdriving any part of the complex risks wall contact"
     },
     {
       "key": "rascasse",
       "name": "Rascasse",
-      "numbers": [18, 19],
+      "numbers": [18],
       "type": "very tight, slow right-hander",
       "technique": "Low speed, full commitment to the apex, patient throttle",
       "trap": "Running wide on exit compromises the run to Antony Noghes"
@@ -88,7 +88,7 @@
     {
       "key": "antony-noghes",
       "name": "Antony Noghes",
-      "numbers": [18, 19],
+      "numbers": [19],
       "type": "final corner onto the pit straight",
       "technique": "Late apex, clean exit is critical — feeds the start/finish straight",
       "trap": "Compromised exit costs time all the way to the line"

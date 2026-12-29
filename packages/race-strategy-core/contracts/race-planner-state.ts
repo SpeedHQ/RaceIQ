@@ -1,13 +1,13 @@
 import type { FuelDisplay } from "@raceiq/shared/games/telemetry";
 import type { PacketUnit } from "@raceiq/shared/games/types";
 import type { StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "./race-plan";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { AdaptivePitWindow, StrategyAdherenceModel } from "./strategy-adherence";
 
-export type RaceStatusPhase = "pit-window" | AdaptivePitWindow["state"];
+type RaceStatusPhase = "pit-window" | AdaptivePitWindow["state"];
 export type RacePlannerFuelUnit = StrategyFuelUnit | "percent";
 
-export interface RaceStatusRefuelState {
+interface RaceStatusRefuelState {
   visible: boolean;
   amount: number | null;
   unit: StrategyFuelUnit | null;

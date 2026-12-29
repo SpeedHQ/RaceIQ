@@ -8,6 +8,7 @@ type ProjectResult = { tests: number; passed: number };
  * which projects passed. A test counts as passed only when it ran to its expected outcome without a retry;
  * tests that never ran (max failures, interrupts) and flaky passes do not count.
  */
+// fallow-ignore-next-line unused-export -- Playwright loads this reporter through its default export by path
 export default class ReceiptReporter implements Reporter {
   private suite: Suite | undefined;
 
@@ -20,9 +21,9 @@ export default class ReceiptReporter implements Reporter {
     if (!file || !this.suite) return;
     const projects: Record<string, ProjectResult> = {};
     for (const test of this.suite.allTests()) {
-      const name = test.parent.project()?.name;
-      if (!name) continue;
-      const entry = (projects[name] ??= { tests: 0, passed: 0 });
+      const project = test.parent.project()?.name;
+      if (!project) continue;
+      const entry = (projects[project] ??= { tests: 0, passed: 0 });
       entry.tests++;
       const outcome = test.outcome();
       if (outcome === "expected" || (outcome === "skipped" && test.results.length > 0)) entry.passed++;

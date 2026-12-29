@@ -25,6 +25,19 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/experiments",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/experiments",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/experiments"
+  },
+  "devDependencies": {
+    "@raceiq/game-sdk": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

@@ -17,13 +17,13 @@ interface RemoteFixturePin {
   commit: string;
 }
 
-export interface RemoteFixtureOptions {
+interface RemoteFixtureOptions {
   root?: string;
   cacheDir?: string;
   overrideDir?: string;
 }
 
-export interface PullResult {
+interface PullResult {
   matched: number;
   downloaded: number;
 }
@@ -58,6 +58,22 @@ async function git(args: string[], stdin?: string): Promise<string> {
   ]);
   if (exitCode !== 0) throw new Error(`git ${args.find((arg) => !arg.startsWith("-"))} failed: ${stderr.trim()}`);
   return stdout;
+}
+
+const FETCH_ATTEMPTS = 5;
+
+/** Tries again when the connection fails: a CI machine can lose its name lookup for a minute or two. */
+async function fetchFixtures(args: string[], input?: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await git(args, input);
+      return;
+    } catch (error) {
+      if (attempt === FETCH_ATTEMPTS || !(error instanceof Error) || !error.message.includes("unable to access")) throw error;
+      console.warn(`${error.message}; retrying in ${attempt * 10}s`);
+      await Bun.sleep(attempt * 10_000);
+    }
+  }
 }
 
 async function writeAtomically(destination: string, write: (temporary: string) => Promise<void>): Promise<void> {
@@ -110,7 +126,7 @@ async function readTree(pin: RemoteFixturePin, cacheDir: string): Promise<Map<st
   const cached = join(cacheDir, "trees", pin.commit);
   if (!existsSync(cached)) {
     const listing = await withRemote(pin, async (gitDir) => {
-      await git([`--git-dir=${gitDir}`, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", pin.commit]);
+      await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", pin.commit]);
       return git([`--git-dir=${gitDir}`, "ls-tree", "-r", "-z", pin.commit]);
     });
     await writeAtomically(cached, (temporary) => writeFile(temporary, listing));
@@ -132,7 +148,7 @@ function blobPath(cacheDir: string, oid: string): string {
 
 async function downloadBlobs(pin: RemoteFixturePin, cacheDir: string, oids: string[]): Promise<void> {
   await withRemote(pin, async (gitDir) => {
-    await git([`--git-dir=${gitDir}`, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"], `${oids.join("\n")}\n`);
+    await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"], `${oids.join("\n")}\n`);
     for (const oid of oids) {
       const destination = blobPath(cacheDir, oid);
       if (existsSync(destination)) continue;

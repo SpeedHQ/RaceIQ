@@ -1,7 +1,10 @@
 import { LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS, LIVE_ENGINEER_CALLOUT_LANGUAGES, resolveCalloutLanguage, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { useState } from "react";
-import type { LiveEngineerSettingsPatch } from "../../contracts/ui-host";
-import { Button, SearchSelect, useMessages, useSaveSettings, useSettings } from "../bindings";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
+import { Button } from "@raceiq/client-ui/button";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { useLiveEngineerEngineInstall, useLiveEngineerEngineStatus } from "../engine";
 import { useLiveEngineerTtsStatus } from "../tts";
 import { useLiveEngineerCalloutLanguage, useLiveEngineerVoiceActions, useLiveEngineerVoices, voiceErrorMessage } from "../voices";
@@ -19,12 +22,11 @@ const CALLOUT_LANGUAGE_NAMES: Record<LiveEngineerCalloutLanguage, string> = {
 };
 
 export function LiveEngineerVoiceSettings() {
-  const m = useMessages();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const status = useLiveEngineerTtsStatus(true);
   const [saveError, setSaveError] = useState(false);
-  const save = (patch: LiveEngineerSettingsPatch) => {
+  const save = (patch: Partial<DisplaySettings>) => {
     setSaveError(false);
     saveSettings.mutate(patch, { onError: () => setSaveError(true) });
   };
@@ -114,7 +116,7 @@ export function LiveEngineerVoiceSettings() {
         />
         {selectedVoice?.source === "custom" && <Button variant="outline" size="sm" disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(selectedVoice.voiceId)}>{m.live_engineer_voice_delete()}</Button>}
       </div>
-      {voiceFailure && <p role="alert" className="text-status-danger">{voiceErrorMessage(m, voiceFailure)}</p>}
+      {voiceFailure && <p role="alert" className="text-status-danger">{voiceErrorMessage(voiceFailure)}</p>}
     </div>
     {saveError && <p role="alert" className="text-status-danger">{m.settings_radio_save_failed()}</p>}
   </div>;

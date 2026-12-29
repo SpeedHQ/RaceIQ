@@ -1,0 +1,41 @@
+{
+  "id": "bahrain-paddock",
+  "locale": "en",
+  "character": "Short 3.705 km Bahrain layout that cuts out the middle of the Grand Prix circuit.",
+  "sources": "https://www.fia.com/sites/default/files/circuits_fia20261104.pdf ; https://www.racingcircuits.info/assets/images/maps/Middle%20East/Bahrain/Sakhir/Bahrain-Paddock-2007.png ; https://news.racecontrol.gg/tracks/le-mans-ultimate-bahrain-track-guide/",
+  "notes": "No coaching source covers the infield link or the different approach it gives to the final corners, so they are not described.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "very tight right with heavy braking",
+      "technique": "Brake in a straight line after the 150 m board and be patient on throttle",
+      "trap": "Locking up, then wheelspin on exit"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "flat-out left kink",
+      "technique": "Cut the inside kerb and keep the outside wheels within the white line",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "type": "gentle right",
+      "technique": "Steer smoothly to avoid scrubbing speed",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "type": "tricky right over a crest",
+      "technique": "Brake just before the 100 m board, trail in and balance the car over the crest",
+      "trap": "Oversteer over the crest on exit"
+    }
+  ],
+  "priorityCorners": [
+    "turn-1",
+    "turn-4"
+  ]
+}

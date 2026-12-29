@@ -15,7 +15,7 @@ interface RawFixtureMetadata {
 
 const PART_SIZE = 95_000_000;
 
-export async function prepareRecordingFixture(
+async function prepareRecordingFixture(
   output: string,
   gameId: GameId,
   metadata: RawFixtureMetadata,

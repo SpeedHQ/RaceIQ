@@ -1,0 +1,62 @@
+{
+  "id": "fuji-classic",
+  "locale": "en",
+  "character": "Fuji without the slow Dunlop chicane: a faster right-hander replaces it, giving a quicker run into the final sector.",
+  "sources": "https://www.fsw.tv/guide/facility/racing.html?linkId=66874378 ; https://news.racecontrol.gg/tracks/le-mans-ultimate-fuji-speedway-track-guide/ ; https://www.overtake.gg/news/le-mans-ultimate-track-guides-updated.1809/page/fuji.291/",
+  "corners": [
+    {
+      "key": "tgr-corner",
+      "name": "TGR Corner",
+      "type": "tight right hairpin after a very fast straight",
+      "technique": "Brake a little before the 150 m board, trail in, delay turn-in and feed in the throttle",
+      "trap": "Exit understeer from early throttle"
+    },
+    {
+      "key": "coca-cola-corner",
+      "name": "Coca-Cola Corner",
+      "type": "off-camber left after a flat right kink",
+      "technique": "Stay right, brake just before the 50 m board and carry momentum",
+      "trap": "The exit kerb is unsettling"
+    },
+    {
+      "key": "100r",
+      "name": "100R",
+      "type": "long double-apex right",
+      "technique": "Stay tight, lift when the road tightens and hold a steady throttle",
+      "trap": "Running wide spoils the approach to the hairpin"
+    },
+    {
+      "key": "advan-corner",
+      "name": "Advan Corner",
+      "type": "left hairpin",
+      "technique": "Brake before the 50 m board, trail in and take a late apex",
+      "trap": "Understeer over the crest"
+    },
+    {
+      "key": "300r",
+      "name": "300R",
+      "type": "flat-out right bends",
+      "technique": "Stay flat and run to the outside for the next braking zone",
+      "trap": "Being out of position for the braking zone that follows"
+    },
+    {
+      "key": "classic-right",
+      "name": "Dunlop bypass",
+      "type": "medium-speed right replacing the chicane",
+      "technique": "Brake a little before the 50 m board, take third gear and turn in sharply, then slow a bit harder for the next left",
+      "trap": "Using the chicane braking point, which is far too early"
+    },
+    {
+      "key": "panasonic-corner",
+      "name": "Panasonic Corner",
+      "type": "final right onto the long straight",
+      "technique": "Take a late apex and use the full exit width",
+      "trap": "A bad exit costs speed along the whole straight"
+    }
+  ],
+  "priorityCorners": [
+    "tgr-corner",
+    "classic-right",
+    "panasonic-corner"
+  ]
+}

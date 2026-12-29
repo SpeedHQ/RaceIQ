@@ -1,41 +1,26 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { TelemetryModel } from "@raceiq/shared/games/types";
-import type { LapInsight, OrderedInsight } from "./types";
-import { appendInsights, INSIGHT_ORDER, insightAt, insightsAt, midFrame } from "./types";
-import { EventRun } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { appendInsights, EventRun, INSIGHT_ORDER, insightAt, insightsAt, midFrame, type LapInsight, type OrderedInsight } from "./types";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
+import { createRapidPressureLossScan } from "./rapid-pressure-loss";
+import { createSurfaceProfileScan } from "./tire-surface-profile";
+import {
+  celsius, CORE_TEMPERATURE_FIELDS, isPressure, PRESSURE_FIELDS, PRIMARY_TEMPERATURE_FIELDS, temperatureScale, temperatureValue, WEAR_FIELDS, WHEELS,
+  type TireTemperaturePacketUnit, type Wheel,
+} from "./tire-channels";
 
-type TireTemperaturePacketUnit = TelemetryModel["tireTemperature"]["packetUnit"];
-type Wheel = "FL" | "FR" | "RL" | "RR";
 type TireTemperatureLayer = "primary" | "core";
-type TireTemperatureFields = Record<Wheel, keyof TelemetryPacket>;
 
-const WHEELS: readonly Wheel[] = ["FL", "FR", "RL", "RR"];
-const PRIMARY_TEMPERATURE_FIELDS: TireTemperatureFields = {
-  FL: "TireTempFL",
-  FR: "TireTempFR",
-  RL: "TireTempRL",
-  RR: "TireTempRR",
-};
-const CORE_TEMPERATURE_FIELDS: TireTemperatureFields = {
-  FL: "TireCarcassTempFL",
-  FR: "TireCarcassTempFR",
-  RL: "TireCarcassTempRL",
-  RR: "TireCarcassTempRR",
-};
-
-
-function temperatureValue(packet: TelemetryPacket, field: keyof TelemetryPacket): number | undefined {
-  const value = packet[field];
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+interface HeatEvidence {
+  hot: EventRun;
+  critical: EventRun;
+  /** Packet temperature on hot frames, -Infinity elsewhere. */
+  values: number[];
 }
 
-function temperatureScale(packetUnit: TireTemperaturePacketUnit): { factor: number; unit: string } {
-  return packetUnit === "fahrenheit" ? { factor: 1.8, unit: "°F" } : { factor: 1, unit: "°C" };
-}
-
-function celsius(value: number, packetUnit: TireTemperaturePacketUnit): number {
-  return packetUnit === "fahrenheit" ? (value - 32) / 1.8 : value;
+interface PressurePrefix {
+  totals: Float64Array;
+  seconds: Float64Array;
+  peakIndices: Uint32Array;
 }
 
 function activeTireSample(packet: TelemetryPacket): boolean {
@@ -45,32 +30,56 @@ function activeTireSample(packet: TelemetryPacket): boolean {
     !packet.f1?.pitLimiterStatus && !packet.f1?.pitLaneTimerActive;
 }
 
-
-
-
-const SURFACE_PROFILE_FIELDS = {
-  FL: ["TireSurfaceTempInnerFL", "TireSurfaceTempMiddleFL", "TireSurfaceTempOuterFL"],
-  FR: ["TireSurfaceTempInnerFR", "TireSurfaceTempMiddleFR", "TireSurfaceTempOuterFR"],
-  RL: ["TireSurfaceTempInnerRL", "TireSurfaceTempMiddleRL", "TireSurfaceTempOuterRL"],
-  RR: ["TireSurfaceTempInnerRR", "TireSurfaceTempMiddleRR", "TireSurfaceTempOuterRR"],
-} as const satisfies Record<Wheel, readonly [keyof TelemetryPacket, keyof TelemetryPacket, keyof TelemetryPacket]>;
-
-
-
-const PRESSURE_FIELDS = ["TirePressureFrontLeft", "TirePressureFrontRight", "TirePressureRearLeft", "TirePressureRearRight"] as const;
-const WEAR_FIELDS = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
-
-interface PressureWindow {
-  seconds: number;
-  frame: number;
-  pressures: number[];
-  temperatures: (number | undefined)[];
-}
-function median3(a: number, b: number, c: number): number {
-  return a + b + c - Math.min(a, b, c) - Math.max(a, b, c);
+function createHeatEvidence(): HeatEvidence {
+  return { hot: new EventRun(10 / 60, 0.5), critical: new EventRun(10 / 60, 0.5), values: [] };
 }
 
+function trackHeat(heat: HeatEvidence, index: number, seconds: number, active: boolean, value: number | undefined, packetUnit: TireTemperaturePacketUnit): void {
+  const temp = value === undefined ? undefined : celsius(value, packetUnit);
+  const hot = active && temp !== undefined && temp > 110;
+  heat.hot.feed(index, seconds, hot);
+  heat.critical.feed(index, seconds, hot && temp > 130);
+  heat.values[index] = hot ? value! : -Infinity;
+}
 
+function peakTemperature(heat: HeatEvidence): number {
+  let peak = -Infinity;
+  for (const [start, end] of heat.hot.events) {
+    for (let i = start; i <= end; i++) peak = Math.max(peak, heat.values[i] ?? -Infinity);
+  }
+  return peak;
+}
+
+function overheatInsight(wheel: Wheel, heat: HeatEvidence, core: boolean, packetUnit: TireTemperaturePacketUnit): LapInsight | null {
+  heat.hot.finish();
+  heat.critical.finish();
+  const events = heat.hot.events;
+  if (!events.length) return null;
+  const { factor, unit } = temperatureScale(packetUnit);
+  const limit = 110 * factor + (packetUnit === "fahrenheit" ? 32 : 0);
+  return {
+    id: `${core ? "tire-core-overheat" : "tire-overheat"}-${wheel}`,
+    category: "tires", severity: heat.critical.events.length ? "critical" : "warning",
+    label: core ? "Tire Core Overheat" : "Tire Overheat",
+    detail: `${wheel}${core ? " core" : ""} exceeded ${limit}${unit} (peak ${peakTemperature(heat).toFixed(0)}${unit})`,
+    frameIndices: midFrame(events), occurrencePackets: events.map(([start]) => start),
+  };
+}
+
+function wearImbalanceInsight(packet: TelemetryPacket | undefined, frame: number): LapInsight | null {
+  if (!packet) return null;
+  const wears = WEAR_FIELDS.map((field) => packet[field]);
+  if (wears.some((value) => value < 0)) return null;
+  const most = Math.max(...wears), least = Math.min(...wears);
+  const spread = most - least;
+  if (!(spread > 0.15)) return null;
+  return {
+    id: "tire-wear-imbalance", category: "tires", severity: spread > 0.3 ? "critical" : "warning",
+    label: "Wear Imbalance",
+    detail: `${WHEELS[wears.indexOf(most)]} most worn, ${WHEELS[wears.indexOf(least)]} least (${(spread * 100).toFixed(0)}% spread)`,
+    frameIndices: [frame], occurrencePackets: [],
+  };
+}
 
 export function createTireScan(
   telemetry: readonly TelemetryPacket[],
@@ -86,273 +95,132 @@ export function createTireScan(
     rapidPressureLoss?: readonly LapInsight[];
   },
 ): InsightAccumulator {
-  const { factor, unit } = temperatureScale(packetUnit);
-  const heatRuns = WHEELS.map(() => new EventRun(10 / 60, 0.5));
-  const criticalRuns = WHEELS.map(() => new EventRun(10 / 60, 0.5));
-  const coreRuns = WHEELS.map(() => new EventRun(10 / 60, 0.5));
-  const coreCriticalRuns = WHEELS.map(() => new EventRun(10 / 60, 0.5));
-  const heatValues: number[][] = WHEELS.map(() => []);
-  const coreValues: number[][] = WHEELS.map(() => []);
-  let finalWear: TelemetryPacket | undefined;
+  const primaryHeat = options.primaryTemperature ? WHEELS.map(createHeatEvidence) : undefined;
+  const coreHeat = options.separateCoreTemperature ? WHEELS.map(createHeatEvidence) : undefined;
+  const coreUnit = options.separateCoreTemperature?.packetUnit ?? packetUnit;
+  const trackOverheat = (index: number, seconds: number, active: boolean, packet: TelemetryPacket): void => {
+    for (let w = 0; w < 4; w++) {
+      if (primaryHeat) trackHeat(primaryHeat[w], index, seconds, active, temperatureValue(packet, PRIMARY_TEMPERATURE_FIELDS[WHEELS[w]]), options.primaryTemperatureUnit);
+      if (coreHeat) trackHeat(coreHeat[w], index, seconds, active, temperatureValue(packet, CORE_TEMPERATURE_FIELDS[WHEELS[w]]), coreUnit);
+    }
+  };
+  const separateCore = options.separateCoreTemperature?.identity !== "primary";
+  const overheat: LapInsight[] = [], coreOverheat: LapInsight[] = [];
+  const addOverheat = (w: number, heat: HeatEvidence[] | undefined, core: boolean, layerUnit: TireTemperaturePacketUnit): void => {
+    const insight = heat && overheatInsight(WHEELS[w], heat[w], core, layerUnit);
+    if (insight) (core && separateCore ? coreOverheat : overheat).push(insight);
+  };
+  const finishOverheat = (): void => {
+    for (let w = 0; w < 4; w++) {
+      addOverheat(w, primaryHeat, options.primaryTemperatureIdentity === "separate-core", options.primaryTemperatureUnit);
+      addOverheat(w, coreHeat, separateCore, coreUnit);
+    }
+  };
+
+  const splitEnabled = !!options.temperatureSplit && (options.primaryTemperature || !!options.separateCoreTemperature);
+  const splitFields = options.separateCoreTemperature ? CORE_TEMPERATURE_FIELDS : PRIMARY_TEMPERATURE_FIELDS;
+  const splitUnit = options.separateCoreTemperature?.packetUnit ?? options.primaryTemperatureUnit;
   let tempFront = 0, tempRear = 0, tempSeconds = 0, tempEvidence = 0;
-  const pressureHistory: PressureWindow[] = [];
-  const pressurePending: ({ baseline: PressureWindow; seconds: number; frame: number } | undefined)[] = new Array(4);
-  const pressureReported = [false, false, false, false];
-  const pressureResults: (LapInsight | undefined)[] = new Array(4);
-  let pressureElapsed = 0, pressureWindowSeconds = 0, pressureWindowStart = 0;
-  const pressureSums = [0, 0, 0, 0], pressureMin = [Infinity, Infinity, Infinity, Infinity], pressureMax = [-Infinity, -Infinity, -Infinity, -Infinity];
-  const pressureTempSums = [0, 0, 0, 0], pressureTempSeconds = [0, 0, 0, 0];
-  const pressurePrefix = options.pressureAnalysis ? [0, 1].map(() => ({
+  const trackTemperatureSplit = (index: number, seconds: number, packet: TelemetryPacket): void => {
+    const fl = temperatureValue(packet, splitFields.FL), fr = temperatureValue(packet, splitFields.FR);
+    const rl = temperatureValue(packet, splitFields.RL), rr = temperatureValue(packet, splitFields.RR);
+    if (fl === undefined || fr === undefined || rl === undefined || rr === undefined) return;
+    const front = (celsius(fl, splitUnit) + celsius(fr, splitUnit)) / 2;
+    const rear = (celsius(rl, splitUnit) + celsius(rr, splitUnit)) / 2;
+    tempFront += front * seconds;
+    tempRear += rear * seconds;
+    tempSeconds += seconds;
+    tempEvidence = index;
+  };
+  const temperatureSplitInsight = (): LapInsight | null => {
+    const delta = (tempFront - tempRear) / tempSeconds;
+    if (!(tempSeconds >= 100 / 60 && Math.abs(delta) >= 12)) return null;
+    const { factor, unit } = temperatureScale(splitUnit);
+    return {
+      id: "tire-temp-split", category: "tires",
+      severity: Math.abs(delta) > 22 ? "warning" : "info",
+      label: "Front/Rear Temp Split",
+      detail: `${delta > 0 ? "front" : "rear"} axle ${(Math.abs(delta) * factor).toFixed(0)}${unit} hotter on average — measured thermal balance, not a setup diagnosis`,
+      frameIndices: [tempEvidence], occurrencePackets: [],
+    };
+  };
+
+  // Running totals per frame, so imbalance can be read up to the first reported loss onset at finish.
+  const pressurePrefix: PressurePrefix[] | undefined = options.pressureAnalysis ? [0, 1].map(() => ({
     totals: new Float64Array(telemetry.length),
     seconds: new Float64Array(telemetry.length),
     peakIndices: new Uint32Array(telemetry.length),
   })) : undefined;
   const pressureTotals = [0, 0], pressureSeconds = [0, 0], pressurePeaks = [0, 0], pressurePeakIndex = [0, 0];
-  let pressureImbalance: LapInsight | null = null;
-  const surfaceWindows: { edge: number; shape: number; edgeSign: number; shapeSign: number; start: number; frame: number }[][] = WHEELS.map(() => []);
-  const surfaceWaiting = [3, 3, 3, 3], surfaceSeconds = [0, 0, 0, 0];
-  const surfaceEdge = [0, 0, 0, 0], surfaceShape = [0, 0, 0, 0], surfacePosEdge = [0, 0, 0, 0], surfaceNegEdge = [0, 0, 0, 0], surfacePosShape = [0, 0, 0, 0], surfaceNegShape = [0, 0, 0, 0];
-  const surfaceStartTemp = [0, 0, 0, 0], surfaceStart = [0, 0, 0, 0];
-  const splitFields = options.separateCoreTemperature ? CORE_TEMPERATURE_FIELDS : PRIMARY_TEMPERATURE_FIELDS;
-  const splitUnit = options.separateCoreTemperature?.packetUnit ?? options.primaryTemperatureUnit;
+  const addPressureDifference = (axle: number, index: number, seconds: number, packet: TelemetryPacket): void => {
+    const left = packet[PRESSURE_FIELDS[axle * 2]], right = packet[PRESSURE_FIELDS[axle * 2 + 1]];
+    if (!isPressure(left) || !isPressure(right)) return;
+    const delta = left - right;
+    pressureTotals[axle] += delta * seconds;
+    pressureSeconds[axle] += seconds;
+    if (Math.abs(delta) > pressurePeaks[axle]) {
+      pressurePeaks[axle] = Math.abs(delta);
+      pressurePeakIndex[axle] = index;
+    }
+  };
+  const trackPressureImbalance = (prefix: readonly PressurePrefix[], index: number, seconds: number, active: boolean, packet: TelemetryPacket): void => {
+    for (let axle = 0; axle < 2; axle++) {
+      if (active) addPressureDifference(axle, index, seconds, packet);
+      prefix[axle].totals[index] = pressureTotals[axle];
+      prefix[axle].seconds[index] = pressureSeconds[axle];
+      prefix[axle].peakIndices[index] = pressurePeakIndex[axle];
+    }
+  };
+  const lastFrameBeforeLoss = (axle: number, losses: readonly LapInsight[]): number => {
+    const left = `tire-rapid-pressure-loss-${WHEELS[axle * 2]}`, right = `tire-rapid-pressure-loss-${WHEELS[axle * 2 + 1]}`;
+    let onset = Infinity;
+    for (const loss of losses) {
+      if (loss.id === left || loss.id === right) onset = Math.min(onset, ...loss.frameIndices);
+    }
+    return Math.min(telemetry.length, onset) - 1;
+  };
+  const pressureImbalanceInsight = (prefix: readonly PressurePrefix[], losses: readonly LapInsight[]): LapInsight | null => {
+    const averageDifference = (axle: number, frame: number): number =>
+      prefix[axle].seconds[frame] >= 100 / 60 ? prefix[axle].totals[frame] / prefix[axle].seconds[frame] : 0;
+    const frontFrame = lastFrameBeforeLoss(0, losses), rearFrame = lastFrameBeforeLoss(1, losses);
+    const front = averageDifference(0, frontFrame), rear = averageDifference(1, rearFrame);
+    const frontWorst = Math.abs(front) >= Math.abs(rear);
+    const delta = frontWorst ? front : rear;
+    if (!(Math.abs(delta) >= 1.5)) return null;
+    return {
+      id: "tire-pressure-imbalance", category: "tires",
+      severity: Math.abs(delta) >= 3 ? "critical" : "warning", label: "Tire Pressure Imbalance",
+      detail: `${frontWorst ? "front" : "rear"} ${delta > 0 ? "left" : "right"} tire averaged ${Math.abs(delta).toFixed(1)} psi higher — compare pressure histories and cold settings`,
+      frameIndices: [frontWorst ? prefix[0].peakIndices[frontFrame] : prefix[1].peakIndices[rearFrame]], occurrencePackets: [],
+    };
+  };
+
+  const surfaceProfile = options.surfaceProfile ? createSurfaceProfileScan(telemetry, packetUnit) : undefined;
+  const pressureLoss = options.pressureAnalysis && !options.rapidPressureLoss ? createRapidPressureLossScan(telemetry, packetUnit) : undefined;
+  let finalWear: TelemetryPacket | undefined;
+
   return {
     observe(index, seconds) {
       const packet = telemetry[index];
-      const previous = telemetry[index - 1];
-      finalWear = packet;
       const active = seconds > 0 && activeTireSample(packet);
-      if (options.temperatureSplit && active && (options.primaryTemperature || options.separateCoreTemperature)) {
-        const fl = temperatureValue(packet, splitFields.FL), fr = temperatureValue(packet, splitFields.FR);
-        const rl = temperatureValue(packet, splitFields.RL), rr = temperatureValue(packet, splitFields.RR);
-        if (fl !== undefined && fr !== undefined && rl !== undefined && rr !== undefined) {
-          const front = (celsius(fl, splitUnit) + celsius(fr, splitUnit)) / 2;
-          const rear = (celsius(rl, splitUnit) + celsius(rr, splitUnit)) / 2;
-          tempFront += front * seconds; tempRear += rear * seconds; tempSeconds += seconds; tempEvidence = index;
-        }
-      }
-      if (pressurePrefix) for (let axle = 0; axle < 2; axle++) {
-        if (active) {
-          const left = packet[PRESSURE_FIELDS[axle * 2]], right = packet[PRESSURE_FIELDS[axle * 2 + 1]];
-          if (left != null && right != null && Number.isFinite(left) && Number.isFinite(right) && left > 0 && right > 0) {
-            const delta = left - right;
-            pressureTotals[axle] += delta * seconds; pressureSeconds[axle] += seconds;
-            if (Math.abs(delta) > pressurePeaks[axle]) { pressurePeaks[axle] = Math.abs(delta); pressurePeakIndex[axle] = index; }
-          }
-        }
-        pressurePrefix[axle].totals[index] = pressureTotals[axle];
-        pressurePrefix[axle].seconds[index] = pressureSeconds[axle];
-        pressurePrefix[axle].peakIndices[index] = pressurePeakIndex[axle];
-      }
-      if (options.surfaceProfile) {
-        for (let w = 0; w < 4; w++) {
-          const [innerField, middleField, outerField] = SURFACE_PROFILE_FIELDS[WHEELS[w]];
-          const innerValue = temperatureValue(packet, innerField), middleValue = temperatureValue(packet, middleField), outerValue = temperatureValue(packet, outerField);
-          if (!active || innerValue === undefined || middleValue === undefined || outerValue === undefined) {
-            surfaceWaiting[w] = 3;
-            surfaceSeconds[w] = surfaceEdge[w] = surfaceShape[w] = surfacePosEdge[w] = surfaceNegEdge[w] = surfacePosShape[w] = surfaceNegShape[w] = 0;
-            continue;
-          }
-          const inner = celsius(innerValue, packetUnit), middle = celsius(middleValue, packetUnit), outer = celsius(outerValue, packetUnit);
-          const temp = (inner + middle + outer) / 3, edge = inner - outer, shape = middle - (inner + outer) / 2;
-          let available = seconds;
-          while (available > 1e-9) {
-            if (surfaceWaiting[w] > 1e-9) {
-              const skipped = Math.min(surfaceWaiting[w], available);
-              surfaceWaiting[w] -= skipped; available -= skipped; continue;
-            }
-            if (surfaceSeconds[w] === 0) { surfaceStart[w] = index; surfaceStartTemp[w] = temp; }
-            const used = Math.min(available, 2 - surfaceSeconds[w]);
-            surfaceEdge[w] += edge * used; surfaceShape[w] += shape * used;
-            if (edge >= 10) surfacePosEdge[w] += used;
-            if (edge <= -10) surfaceNegEdge[w] += used;
-            if (shape >= 8) surfacePosShape[w] += used;
-            if (shape <= -8) surfaceNegShape[w] += used;
-            surfaceSeconds[w] += used; available -= used;
-            if (surfaceSeconds[w] < 2 - 1e-9) continue;
-            const stable = Math.abs(temp - surfaceStartTemp[w]) <= 2;
-            surfaceWindows[w].push({
-              edge: surfaceEdge[w] / surfaceSeconds[w], shape: surfaceShape[w] / surfaceSeconds[w],
-              edgeSign: stable && surfacePosEdge[w] >= 1.6 ? 1 : stable && surfaceNegEdge[w] >= 1.6 ? -1 : 0,
-              shapeSign: stable && surfacePosShape[w] >= 1.6 ? 1 : stable && surfaceNegShape[w] >= 1.6 ? -1 : 0,
-              start: surfaceStart[w], frame: Math.round((surfaceStart[w] + index) / 2),
-            });
-            surfaceSeconds[w] = surfaceEdge[w] = surfaceShape[w] = surfacePosEdge[w] = surfaceNegEdge[w] = surfacePosShape[w] = surfaceNegShape[w] = 0;
-            surfaceWaiting[w] = 1;
-          }
-        }
-      }
-      for (let w = 0; w < 4; w++) {
-        if (options.primaryTemperature) {
-          const value = temperatureValue(packet, PRIMARY_TEMPERATURE_FIELDS[WHEELS[w]]);
-          const temp = value === undefined ? undefined : celsius(value, options.primaryTemperatureUnit);
-          const hot = active && temp !== undefined && temp > 110;
-          heatRuns[w].feed(index, seconds, hot);
-          criticalRuns[w].feed(index, seconds, hot && temp > 130);
-          heatValues[w][index] = hot ? value! : -Infinity;
-        }
-        if (options.separateCoreTemperature) {
-          const value = temperatureValue(packet, CORE_TEMPERATURE_FIELDS[WHEELS[w]]);
-          const temp = value === undefined ? undefined : celsius(value, options.separateCoreTemperature.packetUnit);
-          const hot = active && temp !== undefined && temp > 110;
-          coreRuns[w].feed(index, seconds, hot);
-          coreCriticalRuns[w].feed(index, seconds, hot && temp > 130);
-          coreValues[w][index] = hot ? value! : -Infinity;
-        }
-      }
-      if (options.pressureAnalysis && !options.rapidPressureLoss) {
-        const changed = previous && (packet.sessionUID !== previous.sessionUID || packet.TyreCompound !== previous.TyreCompound ||
-          packet.acc?.tireCompound !== previous.acc?.tireCompound || packet.f1?.actualTyreCompound !== previous.f1?.actualTyreCompound ||
-          packet.f1?.tyreCompound !== previous.f1?.tyreCompound ||
-          (packet.f1?.tyreAge != null && previous.f1?.tyreAge != null && packet.f1.tyreAge < previous.f1.tyreAge) ||
-          WEAR_FIELDS.some((field) => Number.isFinite(packet[field]) && Number.isFinite(previous[field]) && previous[field] - packet[field] > 0.05));
-        const valid = active && PRESSURE_FIELDS.every((field) => Number.isFinite(packet[field]) && packet[field]! > 0);
-        if (!valid || changed) {
-          pressureHistory.length = 0; pressurePending.fill(undefined); pressureReported.fill(false);
-          pressureSums.fill(0); pressureMin.fill(Infinity); pressureMax.fill(-Infinity);
-          pressureTempSums.fill(0); pressureTempSeconds.fill(0); pressureElapsed = pressureWindowSeconds = 0;
-        } else {
-          // Imbalance uses prefix before first reported loss onset, resolved at finish.
-          let available = seconds;
-          while (available > 1e-9) {
-            if (pressureWindowSeconds === 0) pressureWindowStart = index;
-            const used = Math.min(available, 1 - pressureWindowSeconds);
-            for (let w = 0; w < 4; w++) {
-              const pressure = packet[PRESSURE_FIELDS[w]]!;
-              pressureSums[w] += pressure * used; pressureMin[w] = Math.min(pressureMin[w], pressure); pressureMax[w] = Math.max(pressureMax[w], pressure);
-              const temperature = temperatureValue(packet, CORE_TEMPERATURE_FIELDS[WHEELS[w]]) ?? temperatureValue(packet, PRIMARY_TEMPERATURE_FIELDS[WHEELS[w]]);
-              if (temperature !== undefined) { pressureTempSums[w] += celsius(temperature, packetUnit) * used; pressureTempSeconds[w] += used; }
-            }
-            pressureElapsed += used; pressureWindowSeconds += used; available -= used;
-            if (pressureWindowSeconds < 1 - 1e-9) continue;
-            while (pressureHistory.length && pressureElapsed - pressureHistory[0].seconds > 8) pressureHistory.shift();
-            if (pressureMax.every((max, w) => max - pressureMin[w] <= 1)) {
-              const current: PressureWindow = { seconds: pressureElapsed, frame: pressureWindowStart,
-                pressures: pressureSums.map((sum) => sum / pressureWindowSeconds),
-                temperatures: pressureTempSums.map((sum, w) => pressureTempSeconds[w] >= pressureWindowSeconds * .9 ? sum / pressureTempSeconds[w] : undefined) };
-              let baseline: PressureWindow | undefined;
-              if (pressureHistory.length >= 3 && pressureHistory[2].seconds - pressureHistory[0].seconds <= 2.1) {
-                const [a,b,c] = pressureHistory;
-                baseline = { seconds: b.seconds, frame: b.frame,
-                  pressures: WHEELS.map((_,w) => median3(a.pressures[w],b.pressures[w],c.pressures[w])),
-                  temperatures: WHEELS.map((_,w) => a.temperatures[w] === undefined || b.temperatures[w] === undefined || c.temperatures[w] === undefined ? undefined : median3(a.temperatures[w]!,b.temperatures[w]!,c.temperatures[w]!)) };
-              }
-              for (let w=0;w<4;w++) {
-                if (pressureReported[w]) continue;
-                const reference = pressurePending[w]?.baseline ?? baseline;
-                if (!reference || (!pressurePending[w] && Math.max(...pressureHistory.slice(0,3).map((x)=>x.pressures[w])) - Math.min(...pressureHistory.slice(0,3).map((x)=>x.pressures[w])) > .75)) continue;
-                const drop=reference.pressures[w]-current.pressures[w], peers=[1,2,3].map((offset)=>reference.pressures[(w+offset)%4]-current.pressures[(w+offset)%4]);
-                const peerDrop=median3(peers[0],peers[1],peers[2]), before=reference.temperatures[w], after=current.temperatures[w];
-                const cooling=before!==undefined&&after!==undefined?Math.max(0,(reference.pressures[w]+14.7)*(before-after)/(before+273.15)):0;
-                if(drop<Math.max(2,reference.pressures[w]*.08)||drop-peerDrop<1.5||drop-cooling<1.5){pressurePending[w]=undefined;continue;}
-                const candidate=pressurePending[w]??{baseline:reference,seconds:0,frame:current.frame};candidate.seconds+=pressureWindowSeconds;pressurePending[w]=candidate;
-                if(candidate.seconds>=2-1e-9){pressureReported[w]=true;const previousLoss=pressureResults[w];if(previousLoss){previousLoss.frameIndices.push(candidate.frame);previousLoss.occurrencePackets.push(candidate.frame);continue;}pressureResults[w]={id:`tire-rapid-pressure-loss-${WHEELS[w]}`,category:"tires",severity:"warning",label:"Rapid Tire Pressure Loss",detail:`${WHEELS[w]} pressure fell ${drop.toFixed(1)} psi to ${current.pressures[w].toFixed(1)} psi relative to its recent baseline and peer tires, sustained for at least 2 seconds — inspect the tire; cause is not confirmed`,frameIndices:[candidate.frame],occurrencePackets:[candidate.frame]};}
-              }
-              pressureHistory.push(current);
-            } else pressurePending.fill(undefined);
-            pressureSums.fill(0);pressureMin.fill(Infinity);pressureMax.fill(-Infinity);pressureTempSums.fill(0);pressureTempSeconds.fill(0);pressureWindowSeconds=0;
-          }
-        }
-      }
+      finalWear = packet;
+      if (splitEnabled && active) trackTemperatureSplit(index, seconds, packet);
+      if (pressurePrefix) trackPressureImbalance(pressurePrefix, index, seconds, active, packet);
+      surfaceProfile?.observe(index, seconds, active);
+      trackOverheat(index, seconds, active, packet);
+      pressureLoss?.observe(index, seconds, active);
     },
     finish() {
-      const rapidPressureLoss = options.rapidPressureLoss ? [...options.rapidPressureLoss] : pressureResults.filter((value): value is LapInsight => !!value);
-      const overheat: LapInsight[] = [], coreOverheat: LapInsight[] = [];
-      for (let w = 0; w < 4; w++) {
-        heatRuns[w].finish(); criticalRuns[w].finish();
-        coreRuns[w].finish(); coreCriticalRuns[w].finish();
-        const separateCore = options.separateCoreTemperature?.identity !== "primary";
-        const emit = (run: EventRun, critical: EventRun, values: number[], core: boolean, packetUnit: TireTemperaturePacketUnit) => {
-          if (!run.events.length) return;
-          let peak = -Infinity;
-          for (const [start, end] of run.events) {
-            for (let i = start; i <= end; i++) peak = Math.max(peak, values[i] ?? -Infinity);
-          }
-          const scale = temperatureScale(packetUnit);
-          const insight: LapInsight = {
-            id: `${core ? "tire-core-overheat" : "tire-overheat"}-${WHEELS[w]}`,
-            category: "tires", severity: critical.events.length ? "critical" : "warning",
-            label: core ? "Tire Core Overheat" : "Tire Overheat",
-            detail: `${WHEELS[w]}${core ? " core" : ""} exceeded ${110 * scale.factor + (packetUnit === "fahrenheit" ? 32 : 0)}${scale.unit} (peak ${peak.toFixed(0)}${scale.unit})`,
-            frameIndices: midFrame(run.events), occurrencePackets: run.events.map(([start]) => start),
-          };
-          (core && separateCore ? coreOverheat : overheat).push(insight);
-        };
-        if (options.primaryTemperature) emit(heatRuns[w], criticalRuns[w], heatValues[w], options.primaryTemperatureIdentity === "separate-core", options.primaryTemperatureUnit);
-        if (options.separateCoreTemperature) emit(coreRuns[w], coreCriticalRuns[w], coreValues[w], separateCore, options.separateCoreTemperature.packetUnit);
-      }
-      const wears = finalWear ? WEAR_FIELDS.map((field) => finalWear![field]) : undefined;
-      const wearDelta = wears?.some((value) => value < 0) ? 0 : wears ? Math.max(...wears) - Math.min(...wears) : 0;
-      const wearImbalance: LapInsight | null = wears && wearDelta > 0.15 ? {
-        id: "tire-wear-imbalance", category: "tires", severity: wearDelta > 0.3 ? "critical" : "warning",
-        label: "Wear Imbalance",
-        detail: `${WHEELS[wears.indexOf(Math.max(...wears))]} most worn, ${WHEELS[wears.indexOf(Math.min(...wears))]} least (${(wearDelta * 100).toFixed(0)}% spread)`,
-        frameIndices: [telemetry.length - 1], occurrencePackets: [],
-      } : null;
-      let tempSplit: LapInsight | null = null;
-      if (options.temperatureSplit && (options.primaryTemperature || options.separateCoreTemperature) &&
-        tempSeconds >= 100 / 60 && Math.abs((tempFront - tempRear) / tempSeconds) >= 12) {
-        const delta = (tempFront - tempRear) / tempSeconds;
-        const scale = temperatureScale(splitUnit);
-        tempSplit = {
-          id: "tire-temp-split", category: "tires",
-          severity: Math.abs(delta) > 22 ? "warning" : "info",
-          label: "Front/Rear Temp Split",
-          detail: `${delta > 0 ? "front" : "rear"} axle ${(Math.abs(delta) * scale.factor).toFixed(0)}${scale.unit} hotter on average — measured thermal balance, not a setup diagnosis`,
-          frameIndices: [tempEvidence], occurrencePackets: [],
-        };
-      }
-      if (pressurePrefix) {
-        const prefixes = [0, 1].map((axle) => {
-          const onset = rapidPressureLoss.reduce((first, insight) =>
-            insight.id === `tire-rapid-pressure-loss-${WHEELS[axle * 2]}` ||
-            insight.id === `tire-rapid-pressure-loss-${WHEELS[axle * 2 + 1]}`
-              ? Math.min(first, ...insight.frameIndices) : first, Infinity);
-          const frame = Math.min(telemetry.length, onset) - 1;
-          return { total: pressurePrefix[axle].totals[frame] ?? 0,
-            seconds: pressurePrefix[axle].seconds[frame] ?? 0,
-            peakIndex: pressurePrefix[axle].peakIndices[frame] ?? 0 };
-        });
-        const front = prefixes[0].seconds >= 100 / 60 ? prefixes[0].total / prefixes[0].seconds : 0;
-        const rear = prefixes[1].seconds >= 100 / 60 ? prefixes[1].total / prefixes[1].seconds : 0;
-        const axle = Math.abs(front) >= Math.abs(rear) ? 0 : 1;
-        const delta = axle === 0 ? front : rear;
-        if (Math.abs(delta) >= 1.5) pressureImbalance = {
-          id: "tire-pressure-imbalance", category: "tires",
-          severity: Math.abs(delta) >= 3 ? "critical" : "warning", label: "Tire Pressure Imbalance",
-          detail: `${axle === 0 ? "front" : "rear"} ${delta > 0 ? "left" : "right"} tire averaged ${Math.abs(delta).toFixed(1)} psi higher — compare pressure histories and cold settings`,
-          frameIndices: [prefixes[axle].peakIndex], occurrencePackets: [],
-        };
-      }
-      const surfaceProfile: LapInsight[] = [];
-      for (let w = 0; w < 4; w++) {
-        const windows = surfaceWindows[w];
-        for (const kind of ["edge", "shape"] as const) {
-          const signField = kind === "edge" ? "edgeSign" : "shapeSign";
-          for (const sign of [-1, 1]) {
-            const matches = windows.filter((window) => window[signField] === sign);
-            const later = windows.slice(Math.floor(windows.length / 2));
-            if (matches.length < 3 || matches.length < windows.length * 0.6 ||
-              later.filter((window) => window[signField] === sign).length < later.length * 0.6) continue;
-            const average = matches.reduce((sum, window) => sum + window[kind], 0) / matches.length;
-            surfaceProfile.push({
-              id: `tire-surface-${kind === "edge" ? "edge-imbalance" : "pressure-shape"}-${WHEELS[w]}`,
-              category: "tires", severity: "info",
-              label: kind === "edge" ? "Persistent Tire Edge Gradient" : "Persistent Tire Tread Gradient",
-              detail: `${WHEELS[w]} ${kind === "edge" ? (sign > 0 ? "inner edge" : "outer edge") : (sign > 0 ? "center" : "shoulders")} averaged ${(Math.abs(average) * factor).toFixed(1)}${unit} hotter across ${matches.length} separated operating windows — observed thermal pattern, not a camber or pressure diagnosis`,
-              occurrencePackets: matches.map(window => window.start),
-              frameIndices: matches.map((window) => window.frame),
-            });
-          }
-        }
-      }
+      finishOverheat();
+      const rapidPressureLoss = options.rapidPressureLoss ?? pressureLoss?.finish() ?? [];
       const result: OrderedInsight[] = [];
       appendInsights(result, INSIGHT_ORDER.overheat, overheat);
       appendInsights(result, INSIGHT_ORDER.coreOverheat, coreOverheat);
-      appendInsights(result, INSIGHT_ORDER.surfaceProfile, surfaceProfile);
-      appendInsights(result, INSIGHT_ORDER.wearImbalance, wearImbalance);
-      appendInsights(result, INSIGHT_ORDER.tempSplit, tempSplit);
+      appendInsights(result, INSIGHT_ORDER.surfaceProfile, surfaceProfile?.finish());
+      appendInsights(result, INSIGHT_ORDER.wearImbalance, wearImbalanceInsight(finalWear, telemetry.length - 1));
+      appendInsights(result, INSIGHT_ORDER.tempSplit, temperatureSplitInsight());
       appendInsights(result, INSIGHT_ORDER.rapidPressureLoss, rapidPressureLoss);
-      appendInsights(result, INSIGHT_ORDER.pressureImbalance, pressureImbalance);
+      appendInsights(result, INSIGHT_ORDER.pressureImbalance, pressurePrefix && pressureImbalanceInsight(pressurePrefix, rapidPressureLoss));
       return result;
     },
   };
@@ -382,13 +250,6 @@ export function detectTireOverheat(
     pressureAnalysis: false,
   });
   return insightsAt(results, identity === "separate-core" ? INSIGHT_ORDER.coreOverheat : INSIGHT_ORDER.overheat);
-}
-
-export function detectWearImbalance(telemetry: TelemetryPacket[]): LapInsight | null {
-  return insightAt(runTireScan(telemetry, "celsius", {
-    primaryTemperature: false, primaryTemperatureUnit: "celsius",
-    surfaceProfile: false, pressureAnalysis: false,
-  }), INSIGHT_ORDER.wearImbalance);
 }
 
 export function detectTireTempSplit(

@@ -9,16 +9,16 @@
       "name": "Turn 1",
       "numbers": [1],
       "type": "heavy-braking right-hander",
-      "technique": "Brake hard from the highest speed on the lap, late apex",
-      "trap": "Locking the front under the heaviest braking zone on the circuit"
+      "technique": "Brake hard from the pit straight, late apex",
+      "trap": "Locking the front under heavy braking"
     },
     {
       "key": "turn-7-10",
       "name": "Turn 7-10",
       "numbers": [7, 8, 9, 10],
-      "type": "tight, technical stadium section",
-      "technique": "Patient, precise inputs — this low-speed section rewards mechanical grip over outright commitment",
-      "trap": "Over-driving any single corner in this sequence upsets the whole section"
+      "type": "long linked lefts, then fast kinks at Turns 9 and 10",
+      "technique": "Hold a tight line through the long lefts, then get to full throttle early",
+      "trap": "Running wide at Turn 8 costs speed all the way to Turn 11"
     },
     {
       "key": "turn-13-14",
@@ -32,9 +32,9 @@
       "key": "turn-17",
       "name": "Turn 17",
       "numbers": [17],
-      "type": "final corner onto pit straight",
-      "technique": "Late apex, clean exit is critical — feeds the main straight",
-      "trap": "Compromised exit here costs time down the entire straight"
+      "type": "tight left at the end of the back straight",
+      "technique": "Hard braking from top speed, late apex, clean exit through Turns 18 and 19",
+      "trap": "Locking up at the end of the longest straight"
     }
   ],
   "priorityCorners": ["turn-1","turn-7-10","turn-17"]

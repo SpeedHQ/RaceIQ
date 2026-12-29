@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T17-09-27-369Z-b5593ff3-28fb-443a-bdb9-6037e49fe117",
+  "startMs": 1797959366849,
+  "slices": [
+    {
+      "file": "places-gained-in-garage-48-58.capture.gz",
+      "sha256": "ff4fa93da7de28dc6eaa3ebaaac4fda361394782a45c6d815d938412afe7a43a",
+      "source": "62af5bc9-dd25-4230-b9d3-9e0323ac4ee0.bin",
+      "byteStart": 5425902,
+      "byteEnd": 6791418
+    }
+  ]
+}

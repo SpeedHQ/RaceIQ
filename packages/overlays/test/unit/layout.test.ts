@@ -33,7 +33,7 @@ describe("parseOverlayLayoutStrict", () => {
   });
 
   test("accepts mapZoom on the track map", () => {
-    const value = layout([placement("a", { widget: "trackmap", mapZoom: "proximity" })]);
+    const value = layout([placement("a", { widget: "trackmap", mapZoom: "proximity", mapZoomLevel: 3.5 })]);
     expect(parseOverlayLayoutStrict(value) as unknown).toEqual(value);
   });
 
@@ -62,6 +62,8 @@ describe("parseOverlayLayoutStrict", () => {
     ["opacity above range", layout([placement("a", { opacity: 1.1 })])],
     ["NaN opacity", layout([placement("a", { opacity: Number.NaN })])],
     ["mapZoom on a widget without zoom", layout([placement("a", { mapZoom: "proximity" })])],
+    ["mapZoomLevel on a widget without zoom", layout([placement("a", { mapZoomLevel: 2 })])],
+    ["mapZoomLevel above range", layout([placement("a", { widget: "trackmap", mapZoomLevel: 7 })])],
     ["unknown mapZoom", layout([placement("a", { widget: "trackmap", mapZoom: "close" })])],
   ];
   for (const [name, value] of invalid) {

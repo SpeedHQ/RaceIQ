@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { startFixtureRelease } from "@raceiq/e2e-support/server/fixture-release";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
+
+const LMU_MAP = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10Z"/></svg>';
+
+test("a new driver finishes the setup wizard and reaches the home page while the chosen game downloads", async ({ page }, testInfo) => {
+  const release = await startFixtureRelease(testInfo.outputPath("release"), {
+    lmu: { "data/tracks/spa_2023.track.svg": LMU_MAP },
+    acc: { "data/tracks/spa.track.svg": LMU_MAP },
+  });
+  const finishDownload = release.hold("lmu");
+  const server = await IsolatedServer.start(testInfo.outputPath("test-data-first-run"), { dashboardAccess: "new-install", onboardingComplete: false, env: release.env });
+  try {
+    // Installed games depend on the computer; here only Le Mans Ultimate is found.
+    await page.route("**/api/replay/game-installs/*", (route) => {
+      const detected = route.request().url().endsWith("/lmu");
+      return route.fulfill({ json: { directory: detected ? "/games/lmu" : null, source: detected ? "automatic" : null, detected } });
+    });
+    // The optional 3D demo needs a GPU; the wizard does not.
+    await page.route("**/demo-lap.json.gz", (route) => route.fulfill({ json: { frames: [] } }));
+    const browserErrors = collectBrowserErrors(page);
+    await page.goto(server.baseURL, { waitUntil: "domcontentloaded" });
+
+    await page.getByRole("button", { name: "Get Started" }).click({ timeout: 30_000 });
+    await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByLabel("Driver name").fill("Smoke Driver");
+    for (const heading of ["What's your name?", "Which games do you play?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login", "Automatic recording", "Storage", "You're all set!"]) {
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      if (heading === "Which games do you play?") {
+        await expect(page.getByRole("switch", { name: "Le Mans Ultimate" })).toBeChecked();
+        await expect(page.getByRole("switch", { checked: true })).toHaveCount(1);
+      }
+      expect(release.requests, "no download before the wizard ends").toEqual([]);
+      await page.getByRole("button", { name: /^(Next|Skip for now)$/ }).click();
+    }
+
+    await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
+    const settings = await page.request.get(`${server.apiURL}/api/settings`);
+    expect(await settings.json()).toMatchObject({ driverName: "Smoke Driver", onboardingComplete: true });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Updates", exact: true }).click();
+    const packs = page.getByRole("region", { name: "Track maps and car images" });
+    await expect(packs.getByRole("listitem")).toHaveCount(1);
+    await expect(packs.getByRole("progressbar", { name: "Download progress for Le Mans Ultimate" })).toBeVisible();
+    finishDownload();
+    await expect(packs.getByRole("status")).toHaveText("Le Mans Ultimate: Ready");
+    const map = await page.request.get(`${server.apiURL}/api/lmu-assets/tracks/spa_2023.track.svg`);
+    expect(await map.text()).toBe(LMU_MAP);
+    expect(release.requests).toEqual(["lmu-pack.zip"]);
+    expect(browserErrors.errors, "unexpected browser errors in the wizard").toEqual([]);
+  } finally {
+    finishDownload();
+    await server.stop();
+    await release.close();
+  }
+});

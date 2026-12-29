@@ -5,7 +5,7 @@ import {
 
 export const SOURCE_MAGIC = Buffer.from("RQLMUSF\0", "ascii");
 export const LMU_COMPANION_MAGIC = Buffer.from("RQLMUCP\0", "ascii");
-export const LMU_PARTITION_SCHEMA_VERSION = 5;
+const LMU_PARTITION_SCHEMA_VERSION = 5;
 export const HEADER = 28;
 export const PRIMARY_HEADER = 56;
 export const COMPANION_HEADER = 80;
@@ -20,8 +20,8 @@ export const NATIVE_END = HEADER + LMU_SHARED_MEMORY_SIZE;
 export const MAX_FRAME = 16 * 1024 * 1024;
 export const ABSENT = 0xffffffff;
 export type Range = { start: number; end: number };
-export type StoredRange = Range & { bytes: Buffer };
-export interface Primary {
+type StoredRange = Range & { bytes: Buffer };
+interface Primary {
   originalLength: number;
   originalVersion: 2 | 3;
   telemetryOffset: number;

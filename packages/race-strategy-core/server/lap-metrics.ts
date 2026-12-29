@@ -3,7 +3,7 @@ import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle
 import { getPacketTireCompound, getTireCoreTempRange } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 
-export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v6";
+export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v8";
 export interface LapMetricContribution {
   fuelUsed: number | null;
   fuelExcludedReason: string | null;
@@ -50,7 +50,7 @@ export function fuelRefillThreshold(fuelUnit: "L" | "tankFraction"): number {
 
 interface LapMetricOptions {
   valid: boolean; lapTimeSeconds: number; fuelUnit: "L" | "tankFraction";
-  allowContinuousWear: boolean; serviceBoundary?: boolean;
+  allowContinuousWear: boolean; serviceBoundary?: boolean; partial?: boolean;
 }
 interface IntervalTally { measured: number; reliable: number; rise: number; complete: boolean; reason: string | null }
 type FuelValidator = (value: number) => boolean;
@@ -184,6 +184,13 @@ function validLapTime(exclusion: string | null, seconds: number): number | null 
   return !exclusion && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
+const MAX_MISSING_LAP_END_SECONDS = 2;
+/** A telemetry gap up to the line leaves a full lap time beside only part of the lap's consumption. */
+function missesLapEnd(packets: readonly TelemetryPacket[], lapTimeSeconds: number): boolean {
+  const last = packets.findLast((packet) => packet.LapNumber === packets[0].LapNumber);
+  return last !== undefined && last.CurrentLap > 0 && lapTimeSeconds - last.CurrentLap > MAX_MISSING_LAP_END_SECONDS;
+}
+
 /** A single path for live saved laps and source-backed rebuilds. No historical pseudo-laps. */
 export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options: LapMetricOptions): LapMetricContribution {
   const first: TelemetryPacket | undefined = packets[0];
@@ -204,7 +211,8 @@ export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options
   }
   const exclusion = discontinuous ? "discontinuous-lap" : initialExclusion(packets, options);
   // Track limits do not change consumption, so an invalid lap still measures fuel, energy and wear.
-  const resourceExclusion = exclusion === "invalid-lap" ? null : exclusion;
+  // A partial recording holds only a fraction of the lap's consumption.
+  const resourceExclusion = exclusion === "invalid-lap" && !options.partial && !missesLapEnd(packets, options.lapTimeSeconds) ? null : exclusion;
   const fuelReason = resourceExclusion ?? fuel.reason;
   const tireWear = finalTireWear(tireReasons, resourceExclusion, first, last);
   return {

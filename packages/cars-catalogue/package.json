@@ -5,7 +5,6 @@
   "exports": {
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
-    "./test-support/iracing-cars": "./ui/iracing/IRacingCars.tsx",
     "./server": "./server/index.ts",
     "./contracts": "./contracts/index.ts"
   },
@@ -13,16 +12,11 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts cars-catalogue",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts cars-catalogue",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3125 PW_SEEDED_E2E_CLIENT_PORT=4125 PW_SEEDED_E2E_UDP_PORT=15325 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-cars-catalogue bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=cars-catalogue --output=test-results/cars-catalogue"
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=cars-catalogue"
   },
   "dependencies": {
-    "react": "^19.3.1",
-    "@base-ui/react": "^1.9.0",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
-    "hono": "5.0.3",
-    "@hono/zod-validator": "0.9.1",
+    "hono": "5.0.6",
+    "@hono/zod-validator": "0.9.3",
     "zod": "^4.6.7",
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
@@ -33,11 +27,10 @@
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
-    "@raceiq/frontend-pure": "workspace:*"
+    "@raceiq/client-platform": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",
-    "@types/react": "^19.3.4",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   }
 }

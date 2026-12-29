@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LiveEngineerReplayAnnotationV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
+import { RADIO_AUDIO_CLIENT_TARGET_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { replayTimeAt, type ReplayClockAnchor } from "./replay-playback";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
-const PLAYBACK_LEAD_MS = 250;
 const FALLBACK_SPEECH_MS = 1_500;
 const MIN_SPEECH_MS = 600;
 const SPEECH_MS_PER_WORD = 380;
@@ -36,7 +36,7 @@ function estimateSpeechMs(text: string | null): number {
 
 export function audioEventSlices(event: LiveEngineerReplayAnnotationV1): AudioTimelineSlice[] {
   return [
-    { id: "playback-lead", kind: "lead", durationMs: PLAYBACK_LEAD_MS },
+    { id: "playback-lead", kind: "lead", durationMs: RADIO_AUDIO_CLIENT_TARGET_MS },
     { id: event.audioLineId ?? event.id, kind: "speech", durationMs: estimateSpeechMs(event.renderedText) },
   ];
 }

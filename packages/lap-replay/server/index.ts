@@ -2,20 +2,18 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
-import { getGame } from "@raceiq/shared/games/registry";
-import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
-import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { getOrComputeLapInsights, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { resolveLapCaptureArtifact, resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { opponentRoutes } from "./opponent-routes";
+import { replayPartRoutes } from "./replay-part-routes";
+import { findReplayLap, playerReplayIds, processingFailure, semanticReplayIds, withOwnedWindow, type ReplayArtifact } from "./replay-request";
+import { replayWindowRoutes } from "./replay-window-routes";
 import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
 import { MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
-import { loadReplayRawCapture, type ReplayFailure } from "./semantic-replay-decoder";
+import type { ReplayFailure } from "./lap-job-tokens";
+import { loadReplayRawCapture } from "./semantic-replay-decoder";
 import { replaySemanticOnPool } from "./semantic-replay-job";
 const IRACING_TRACK_MAP_SEMANTIC_IDS: Record<string, true> = {
   "identity.track.latitude": true,
@@ -25,35 +23,19 @@ const IRACING_TRACK_MAP_SEMANTIC_IDS: Record<string, true> = {
   "timing.lap-fraction": true,
 };
 import { resolveSuspensionStops } from "./suspension-stops";
-import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 
 // `timing.last-lap` times frames a lap carries from before the game reset its lap clock.
 const motionChannels = ["timing.current-lap", "timing.last-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
-export function semanticReplayIds(gameId: GameId): string[] {
-  // Replay bounces the body by metric suspension travel and places the car and track on recorded height,
-  // even where Analyse only reads normalized travel and the XZ map.
-  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y", "timing.last-lap"]);
-  if (gameId === "ac-evo") ids.add("fuel.battery-charge-fraction");
-  return [...ids];
-}
+export { semanticReplayIds };
+
 function selectSemanticIds(gameId: GameId, query: string | undefined, motionOnly: boolean): { semanticIds: string[] } | { error: string } {
-  const replayIds = gameId === "lmu" ? [...new Set([...semanticReplayIds(gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(gameId);
+  const replayIds = playerReplayIds(gameId);
   const selectedIds = query?.split(",").filter(Boolean);
   const unknownIds = selectedIds?.filter((semanticId) => !replayIds.includes(semanticId)) ?? [];
   if (unknownIds.length > 0) return { error: `Unknown semantic IDs: ${unknownIds.join(", ")}` };
   const allIds = selectedIds ?? replayIds;
   return { semanticIds: motionOnly ? allIds.filter(id => motionChannels.includes(id)) : allIds };
-}
-
-function processingFailure(processing: ProcessingMetadata) {
-  if (processing.state === "queued" || processing.state === "processing") {
-    return { code: "RECORDING_PROCESSING", error: "Recording is queued or processing", status: 409 as const };
-  }
-  if (processing.state === "failed") {
-    return { code: "RECORDING_PROCESSING_FAILED", error: processing.error, status: 422 as const };
-  }
-  return null;
 }
 
 export const replayRoutes = new Hono()
@@ -63,43 +45,31 @@ export const replayRoutes = new Hono()
     if (!gameIdResult.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
     c.header("Vary", "Accept");
     try {
-      const meta = await getLapMetaById(id);
-      if (!meta || meta.gameId !== gameIdResult.data) return c.json({ error: "Lap not found" }, 404);
-      const source = await getLapReplaySource(id);
-      if (!source) return c.json({ error: "Lap not found" }, 404);
-      const live = source.captureLayoutVersion === 3 ? await getLiveLapCaptureSnapshot(source.sessionId, id) : null;
-      if (!(source.captureLayoutVersion === 3 && !live) && meta.processing.stage !== "opponent-index") {
-        const blocked = processingFailure(meta.processing);
-        if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
-      }
+      const found = await findReplayLap(id, gameIdResult.data);
+      if (!found) return c.json({ error: "Lap not found" }, 404);
+      const { meta, source, blocked, resolveArtifact } = found;
+      if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
       const trackMapView = c.req.query("view") === "track-map";
       const accepted = c.req.header("Accept")?.split(",").map(value => value.trim());
       const motionOnly = accepted?.includes(MOTION_REPLAY_MEDIA_TYPE) ?? false;
-      const resolveArtifact = () => source.captureLayoutVersion === 3
-        ? live ? resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot) : undefined
-        : (source.captureLayoutVersion === 1 || source.captureLayoutVersion === 2) && source.captureManifestFile && source.captureChunkId
-          ? resolveLapCaptureArtifact(source.captureManifestFile, source.captureChunkId, id, source)
-          : undefined;
-      const withOwnedWindow = (artifact: Awaited<ReturnType<typeof resolveArtifact>>) => artifact
-        ? { ...source, rawByteOffset: artifact.chunk.ownedFrameByteOffset!, rawFrameCount: artifact.chunk.ownedFrameCount! }
-        : source;
       if (!trackMapView) {
         const compact = motionOnly || accepted?.includes(SEMANTIC_REPLAY_MEDIA_TYPE) === true;
         let failures: { beforeCapture?: ReplayFailure; afterCapture?: ReplayFailure } = {};
-        let artifact: Awaited<ReturnType<typeof resolveArtifact>> = undefined;
+        let artifact: ReplayArtifact | undefined;
         try {
           artifact = await resolveArtifact();
           if (source.captureLayoutVersion === 3 && !artifact) failures = { beforeCapture: { status: 409, json: { error: "Live lap capture member is not committed" } } };
         } catch (error) {
           failures = { beforeCapture: { status: 422, json: { error: error instanceof Error ? error.message : "Unable to replay telemetry" } } };
         }
-        const selection = selectSemanticIds(meta.gameId, c.req.query("semanticIds"), motionOnly);
+        const selection = selectSemanticIds(gameIdResult.data, c.req.query("semanticIds"), motionOnly);
         if ("error" in selection) failures.afterCapture = { status: 400, json: { error: selection.error } };
         const result = await replaySemanticOnPool({
-          lapId: id, meta, source: withOwnedWindow(artifact), capture: artifact && { path: artifact.path, artifact: artifact.artifact },
+          lapId: id, meta, source: withOwnedWindow(source, artifact), capture: artifact && { path: artifact.path, artifact: artifact.artifact },
           semanticIds: "semanticIds" in selection ? selection.semanticIds : [], motionOnly, compact,
           unit: motionOnly ? "metric" : loadSettings().unit,
           suspensionStops: motionOnly ? null : await resolveSuspensionStops(meta),
+          suspensionIdle: meta.suspensionIdle,
           ...failures,
         });
         return result.ok
@@ -112,7 +82,7 @@ export const replayRoutes = new Hono()
       if (lap.parseError) return c.json({ lapId: id, trackOrigin: null, samples: [], parseError: lap.parseError });
       const artifact = await resolveArtifact();
       if (source.captureLayoutVersion === 3 && !artifact) return c.json({ error: "Live lap capture member is not committed" }, 409);
-      const replaySource = withOwnedWindow(artifact);
+      const replaySource = withOwnedWindow(source, artifact);
       const rawCapture = await loadReplayRawCapture(source, meta, artifact && { path: artifact.path, artifact: artifact.artifact });
       const trackMapSemanticIds = semanticReplayIds("iracing").filter((semanticId) => IRACING_TRACK_MAP_SEMANTIC_IDS[semanticId] === true);
       const trackMapReplay = resolveTelemetryReplay(id, replaySource, lap.telemetry, trackMapSemanticIds, rawCapture);
@@ -167,5 +137,7 @@ export const replayRoutes = new Hono()
     if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
     return c.json({ insights: await getOrComputeLapInsights(id) ?? [] });
   })
+  .route("/", replayPartRoutes)
+  .route("/", replayWindowRoutes)
   .route("/", sceneRoutes)
   .route("/", opponentRoutes);

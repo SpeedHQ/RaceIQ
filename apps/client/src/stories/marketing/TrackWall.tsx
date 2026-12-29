@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "@raceiq/tracks-catalogue/ui"
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts"
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import fixture from "./track-wall.generated.json" with { type: "json" };
-import { TracksCatalogueHostProvider } from "../../features/tracks-catalogue-host";
 
 type WallTrack = (typeof fixture.tracks)[number];
 
@@ -23,6 +22,7 @@ function trackInfo(track: WallTrack): TrackInfo {
     hasMap: track.mapKind !== "none",
     mapUrl: track.mapSrc,
     createdAt: null,
+    cornerCount: null,
     lapCount: track.lapCount,
   };
 }
@@ -48,7 +48,6 @@ function mapFor(track: WallTrack): ReactNode {
 
 export function TrackWall() {
   return (
-    <TracksCatalogueHostProvider>
     <main
       data-marketing-track-wall
       data-track-count={wallTracks.length}
@@ -70,6 +69,5 @@ export function TrackWall() {
         </div>
       </div>
     </main>
-    </TracksCatalogueHostProvider>
   );
 }

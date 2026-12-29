@@ -1,0 +1,55 @@
+{
+  "id": "silverstone-international",
+  "locale": "en",
+  "character": "Fast straights and two slow technical sections, using The Link to jump from Village to the Hangar Straight.",
+  "sources": "https://oversteer48.com/silverstone-circuit-configurations/ ; https://driver61.com/circuit-guide/silverstone-gp/ ; https://cornerlab.ca/track/silverstone/international/",
+  "corners": [
+    {
+      "key": "abbey",
+      "name": "Abbey",
+      "type": "very fast right",
+      "technique": "Lift or brake gently, keep every input smooth and position the car for Farm",
+      "trap": "Using too much exit road and compromising Farm"
+    },
+    {
+      "key": "farm",
+      "name": "Farm",
+      "type": "fast left",
+      "technique": "Take it flat or almost flat with a smooth throttle, staying central for the next braking zone",
+      "trap": "Lifting abruptly causes oversteer"
+    },
+    {
+      "key": "village",
+      "name": "Village",
+      "type": "slow, tightening right",
+      "technique": "Brake in a straight line, turn in late and be patient for the apex",
+      "trap": "It invites too much entry speed, then tightens"
+    },
+    {
+      "key": "stowe",
+      "name": "Stowe",
+      "type": "medium to high-speed right over a slight crest, approached from The Link",
+      "technique": "Leave a little room on the left under braking and stay smooth over the crest",
+      "trap": "The car goes light over the crest"
+    },
+    {
+      "key": "vale",
+      "name": "Vale",
+      "type": "slow left-right",
+      "technique": "Compromise the left to protect the right and the run into Club",
+      "trap": "Bumpy downhill braking and tall sausage kerbs"
+    },
+    {
+      "key": "club",
+      "name": "Club",
+      "type": "fast final right",
+      "technique": "Load the car smoothly and use all of the apex and exit kerb",
+      "trap": "Lifting on exit can spin the car"
+    }
+  ],
+  "priorityCorners": [
+    "stowe",
+    "vale",
+    "club"
+  ]
+}

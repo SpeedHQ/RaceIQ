@@ -1,5 +1,5 @@
 import { Menu } from "lucide-react";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export function MenuButton({ onOpen }: { onOpen?: () => void }) {
   return (

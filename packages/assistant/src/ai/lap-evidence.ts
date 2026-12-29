@@ -12,7 +12,7 @@ export function isCurrentLapReport(report: Pick<AnalystOutput, "evidenceVersion"
   return report.evidenceVersion === lapEvidenceVersion;
 }
 
-export interface LapEvidence {
+interface LapEvidence {
   facts: Record<string, unknown>;
   critical: string[];
   detectorStatus: string;

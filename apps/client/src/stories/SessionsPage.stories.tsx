@@ -5,7 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { SessionsPage } from "@raceiq/sessions-page/ui";
 import { GameStoryScope } from "./GameStoryScope";
-import { SessionsPageHostProvider } from "../features/sessions-page-host";
+import { AcEvoSetupImport } from "../components/import/AcEvoSetupImport";
 
 const gameId = "ac-evo";
 
@@ -116,15 +116,14 @@ function withRouter(Story: React.ComponentType, initialEntry: string) {
 const meta: Meta<typeof SessionsPage> = {
   title: "Dashboards/Sessions",
   component: SessionsPage,
+  args: { SetupImport: AcEvoSetupImport },
   decorators: [
     (Story) => (
       <GameStoryScope gameId={gameId}>
         <QueryClientProvider client={queryClient}>
-          <SessionsPageHostProvider>
           <div style={{ height: "100vh", overflow: "auto", background: "var(--app-bg)" }}>
             <Story />
           </div>
-          </SessionsPageHostProvider>
         </QueryClientProvider>
       </GameStoryScope>
     ),

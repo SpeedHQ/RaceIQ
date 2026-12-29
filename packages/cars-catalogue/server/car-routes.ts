@@ -18,6 +18,7 @@ import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
 import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
+import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 // Optional local thumbnails extracted from the user's AMS2 installation.
 function ams2CarImagePath(carId: string): string | null {
@@ -173,6 +174,9 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const cars = Array.from(fmCarCatalog.entries()).map(([ordinal, car]) => ({
       id: String(ordinal),
       name: `${car.year} ${car.make} ${car.model}`,
+      year: car.year,
+      make: car.make,
+      model: car.model,
       specs: getFmCarSpecs(ordinal),
     }));
     cars.sort((a, b) => a.name.localeCompare(b.name));
@@ -181,19 +185,18 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
 
   .get("/api/ams2-assets/cars/:id", (c) => {
     const file = ams2CarImagePath(c.req.param("id"));
-    if (!file) return c.json({ error: "AMS2 car image not found" }, 404);
+    if (!file) return c.json({ error: "AMS2 car image not found" }, 404, { "Cache-Control": "no-store" });
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 
   .get("/api/lmu-assets/cars/:id", (c) => {
     const car = getLMUCar(c.req.param("id"));
-    if (!car?.thumbnail) return c.json({ error: "LMU car asset not found" }, 404);
-    const file = resolve(gameAssetsDir("lmu"), car.thumbnail);
-    if (!existsSync(file)) return c.json({ error: "LMU car asset not found" }, 404);
+    const file = car?.thumbnail ? gamePackFile("lmu", car.thumbnail) : null;
+    if (!file) return c.json({ error: "LMU car asset not found" }, 404, { "Cache-Control": "no-store" });
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 

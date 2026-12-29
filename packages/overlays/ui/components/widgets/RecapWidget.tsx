@@ -3,7 +3,9 @@ import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import { DASH, formatOverlayDelta, formatOverlayLapTime, OverlayLabel, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { m, useGameId, useSessionRecap, useSessions } from "../../host";
+import { useSessionRecap, useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 
 const SESSION_POLL_MS = 15_000;
 

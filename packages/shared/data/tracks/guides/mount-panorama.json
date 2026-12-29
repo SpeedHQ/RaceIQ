@@ -8,7 +8,7 @@
       "key": "hell-corner",
       "name": "Hell Corner",
       "numbers": [1],
-      "type": "tight right at circuit start",
+      "type": "tight left at circuit start",
       "technique": "Hard braking, late apex. Exit speed starts the Mountain climb",
       "trap": "Over-cooking entry and running wide — narrow exit"
     },
@@ -23,30 +23,30 @@
       "key": "griffins-bend",
       "name": "Griffins Bend",
       "numbers": [2],
-      "type": "fast left over crest",
-      "technique": "Commitment over the blind crest, trust the racing line",
-      "trap": "Lifting over the crest kills momentum"
+      "type": "right-hander at the top of Mountain Straight",
+      "technique": "Brake on the uphill approach, late apex, use the camber on exit",
+      "trap": "Running wide on exit costs the run up to The Cutting"
     },
     {
       "key": "the-cutting",
       "name": "The Cutting",
-      "numbers": [3],
-      "type": "fast section through narrow walls",
+      "numbers": [3, 4],
+      "type": "steep, tight left between narrow walls",
       "technique": "Precision is critical — concrete walls on both sides. Smooth, committed driving",
       "trap": "Any correction near the walls risks contact"
     },
     {
       "key": "reid-park",
       "name": "Reid Park",
-      "numbers": [4],
-      "type": "tight left-right complex",
+      "numbers": [6, 7],
+      "type": "tight right-left complex",
       "technique": "Hard braking, precise through the direction changes. Walls are very close",
       "trap": "Over-driving into the first part with walls millimeters away"
     },
     {
       "key": "skyline",
       "name": "Skyline",
-      "numbers": [7],
+      "numbers": [11],
       "type": "crest at the top of the Mountain",
       "technique": "Car goes light over the top — smooth inputs, let it settle",
       "trap": "Aggressive steering when the car is light = instant snap"
@@ -54,7 +54,7 @@
     {
       "key": "the-esses",
       "name": "The Esses",
-      "numbers": [7, 8, 9, 10],
+      "numbers": [12, 13, 14, 15, 16],
       "type": "fast downhill left-right-left sequence",
       "technique": "Descending quickly with walls close. Rhythm and commitment, carry speed",
       "trap": "Over-driving while descending — the gradient increases speed rapidly"
@@ -62,15 +62,15 @@
     {
       "key": "the-dipper",
       "name": "The Dipper",
-      "numbers": [8, 9],
-      "type": "fast compression into left",
+      "numbers": [17],
+      "type": "steep drop to the right, then left toward Forrest's Elbow",
       "technique": "Car loads up in the dip — use the grip from compression",
       "trap": "Not using the compression advantage"
     },
     {
       "key": "forrest-elbow",
       "name": "Forrest Elbow",
-      "numbers": [12],
+      "numbers": [18],
       "type": "tight left leading to Conrod",
       "technique": "Late apex is critical — feeds the enormously fast Conrod Straight",
       "trap": "Early apex = slow Conrod Straight = massive time loss"
@@ -85,7 +85,7 @@
     {
       "key": "the-chase",
       "name": "The Chase",
-      "numbers": [13, 14],
+      "numbers": [20, 21, 22],
       "type": "left-right chicane after Conrod",
       "technique": "Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane",
       "trap": "Braking too late from the extremely high speeds; ABS fade"
@@ -93,8 +93,8 @@
     {
       "key": "murray-s-corner",
       "name": "Murray's Corner",
-      "numbers": [15],
-      "type": "final right-hander",
+      "numbers": [23],
+      "type": "final left-hander",
       "technique": "Late apex, progressive throttle. Exit speed feeds start/finish straight",
       "trap": "Over-committing on entry and losing exit drive"
     }

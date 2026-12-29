@@ -12,7 +12,7 @@ export type { TelemetryVariableId } from "./generated/telemetry-catalog.types";
 export const groupsById = new Map<string, TelemetryCatalogGroup>(
   TELEMETRY_CATALOG.groups.map((group) => [group.id, group]),
 );
-export const variablesById = new Map<string, TelemetryVariableDefinition>(
+const variablesById = new Map<string, TelemetryVariableDefinition>(
   TELEMETRY_CATALOG.variables.map((variable) => [variable.id, variable]),
 );
 
@@ -48,7 +48,7 @@ export function isTelemetryEnumValue(
   );
 }
 
-export function getTelemetryNode(
+function getTelemetryNode(
   nodeId: string,
 ): TelemetryCatalogGroup | TelemetryVariableDefinition {
   const node = groupsById.get(nodeId) ?? variablesById.get(nodeId);

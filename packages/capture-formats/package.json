@@ -6,15 +6,19 @@
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "exports": {
+    "./session/slice-plan": "./src/session/slice-plan.ts",
+    "./session/sliced-gzip": "./src/session/sliced-gzip.ts",
+    "./session/stored-file": "./src/session/stored-file.ts",
     "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
     "./acc/broadcast-protocol": "./src/acc/broadcast-protocol.ts",
     "./acc/broadcast-state": "./src/acc/broadcast-state.ts",
     "./ac-evo/structs": "./src/ac-evo/structs.ts",
     "./acc/structs": "./src/acc/structs.ts",
     "./f1-2025/f1-wire": "./src/f1-2025/f1-wire.ts",
+    "./f1-2025/stored-frame": "./src/f1-2025/stored-frame.ts",
     "./iracing/dump": "./src/iracing/dump.ts",
     "./iracing/dump-decoder": "./src/iracing/dump-decoder.ts",
     "./iracing/raw-dump": "./src/iracing/raw-dump.ts",
@@ -50,6 +54,8 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/capture-formats",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats"
-  }
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/capture-formats"
+  },
+  "devDependencies": {}
 }

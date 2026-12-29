@@ -1,6 +1,6 @@
 import { evidenceCompoundKey } from "../contracts/optimize-race-plan";
-import type { RacePlanBaseline } from "../contracts/race-plan";
-import type { RankedPlan } from "../contracts/race-time-strategy";
+import type { RacePlanBaseline } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export function enrichPlanSources(plan: RankedPlan, baseline: RacePlanBaseline | null): RankedPlan {
   if (!baseline) return plan;

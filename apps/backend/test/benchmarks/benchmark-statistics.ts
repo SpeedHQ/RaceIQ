@@ -1,4 +1,5 @@
-import { percentileSorted } from "@raceiq/experiments/statistics";
+import { mulberry32 } from "@raceiq/experiments/comparison/compare";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
 
 export type HierarchicalPair = {
   base: readonly (readonly number[])[];
@@ -11,18 +12,7 @@ export type RelativeEstimate = {
   marginPct: number;
 };
 
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function median(values: readonly number[]): number {
+export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;

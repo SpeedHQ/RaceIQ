@@ -1,4 +1,0 @@
-packages/tracks-catalogue/test/unit/iracing-calibration.test.ts
-packages/tracks-catalogue/test/unit/pace-stats.test.ts
-packages/tracks-catalogue/test/unit/lap-filters.test.ts
-packages/tracks-catalogue/test/unit/track-length-format.test.ts

@@ -1,6 +1,6 @@
 import type { SceneBuilder } from "./track-map/scene";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
-import { syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { compositeTrack, drawCarOverlay } from "./track-map/overlay-drawing";
 import { alignOfficialReferenceToPositions, alignTrackBoundariesToPositions, pathForwardOffsets, resolveTrackPositions } from "./track-map/path";

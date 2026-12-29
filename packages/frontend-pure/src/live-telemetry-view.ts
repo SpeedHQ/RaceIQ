@@ -3,11 +3,12 @@ import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contr
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { FreshnessState, ResolutionState } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LastPitTires } from "@raceiq/shared/telemetry/live/last-pit-tires";
 
-export type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
-export type TireSurfaceBand = "representative" | "inner" | "middle" | "outer";
-export type TireCarcassBand = "left" | "middle" | "right";
-export type TireTemperatureProfile<Band extends string> = WheelValues<Readonly<Partial<Record<Band, number>>>>;
+type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
+type TireSurfaceBand = "representative" | "inner" | "middle" | "outer";
+type TireCarcassBand = "left" | "middle" | "right";
+type TireTemperatureProfile<Band extends string> = WheelValues<Readonly<Partial<Record<Band, number>>>>;
 export interface LiveCompetitorView {
   carIndex?: number;
   carNumber?: string;
@@ -80,13 +81,12 @@ function normalizeAccRows(playerCarIndex: number, arrays: readonly unknown[], fr
   const rows: LiveCompetitorView[] = indexes.map((_, index) => Object.fromEntries(
     accCompetitorFields.map(([key], field) => [key, (arrays[field] as unknown[])[index]]),
   ));
-  for (const [key, id] of [["gapToAheadS", "timing.competitor.gap-to-ahead"], ["gapToLeaderS", "timing.competitor.gap-to-leader"]] as const) {
-    const items = freshValue(id);
-    if (Array.isArray(items) && items.length === rows.length && items.every((item) => typeof item === "number" && Number.isFinite(item))) {
-      rows.forEach((row, index) => { row[key] = items[index]; });
-    }
-  }
-  for (const [key, id] of [["worldX", "motion.competitor.position-x"], ["worldZ", "motion.competitor.position-z"]] as const) {
+  for (const [key, id] of [
+    ["gapToAheadS", "timing.competitor.gap-to-ahead"],
+    ["gapToLeaderS", "timing.competitor.gap-to-leader"],
+    ["worldX", "motion.competitor.position-x"],
+    ["worldZ", "motion.competitor.position-z"],
+  ] as const) {
     const items = freshValue(id);
     if (Array.isArray(items) && items.length === rows.length && items.every((item) => typeof item === "number" && Number.isFinite(item))) {
       rows.forEach((row, index) => { row[key] = items[index]; });
@@ -94,7 +94,7 @@ function normalizeAccRows(playerCarIndex: number, arrays: readonly unknown[], fr
   }
   return rows;
 }
-export interface LiveTelemetryValueStatus {
+interface LiveTelemetryValueStatus {
   resolution: ResolutionState;
   freshness: FreshnessState;
 }
@@ -116,7 +116,8 @@ export interface LiveTelemetryView {
   };
   inputs: { throttle?: number; brake?: number; clutch?: number; steer?: number; gear?: number };
   engine: { rpm?: number; idleRpm?: number; maxRpm?: number; powerW?: number; torqueNm?: number; boost?: number };
-  fuel: { amount?: number; capacity?: number; batteryChargeFraction?: number };
+  fuel: { amount?: number; capacity?: number; batteryChargeFraction?: number; virtualEnergyFraction?: number };
+  hybrid: { motorState?: number; regenKw?: number };
   timing: {
     lapNumber?: number;
     currentLapS?: number;
@@ -149,6 +150,8 @@ export interface LiveTelemetryView {
     onRumbleStrip?: WheelValues<number>;
     compound?: string | number;
   };
+  /** Set only for games that report tires at pit stops. Never live readings: show them with their age. */
+  lastPitTires?: LastPitTires;
   weather: { kind?: number; airTemperatureC?: number; trackTemperatureC?: number; rainPercent?: number };
   aero: {
     drsActive?: boolean;
@@ -391,6 +394,11 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       amount: number("fuel.fuel"),
       capacity: number("fuel.fuel-capacity"),
       batteryChargeFraction: number("fuel.battery-charge-fraction"),
+      virtualEnergyFraction: number("fuel.virtual-energy"),
+    },
+    hybrid: {
+      motorState: enumNumber("hybrid.motor.state"),
+      regenKw: number("diagnostics.regen-kw"),
     },
     timing: {
       lapNumber: number("timing.lap-number"),
@@ -433,6 +441,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       onRumbleStrip: wheel("tires.wheel-on-rumble-strip"),
       compound: numberOrString("tires.tire-compound") ?? numberOrString("tires.tire-compound-name"),
     },
+    lastPitTires: frame.context.lastPitTires,
     weather: {
       kind: number("weather.weather-type"),
       airTemperatureC: number("weather.air-temp"),

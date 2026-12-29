@@ -1,5 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { isCalloutRiskLevel, riskyDriverReason, type LiveGapTrendData, type LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
+import { toVehicleOffset } from "@raceiq/shared/telemetry/world-frame";
 import { isPitStatus } from "../status";
 import type { SpotterObservationV1 } from "../contracts";
 import { defineHandler, radarEvent, type Emit, type HandlerContext, type Payload, type Variant } from "../types";
@@ -60,6 +61,8 @@ const GAP_TREND_VARIANTS = [
 const GAP_SIDES = ["ahead", "behind"] as const;
 const MIN_CLOSING_S_PER_LAP = 0.3;
 const MIN_CLOSING_S_PER_S = 0.02;
+/** Any closer and the driver can already see it. */
+const MIN_ANNOUNCED_GAP_AHEAD_S = 1;
 const MAX_ANNOUNCED_GAP_AHEAD_S = 600;
 const MAX_ANNOUNCED_GAP_BEHIND_S = 5;
 const MAX_RISK_CALLOUT_GAP_S = 5;
@@ -98,6 +101,7 @@ const nextStage = (sample: SideState, trend: GapDirection, elapsed: number, gap:
 
 const isAnnounceable = (side: GapSide, neighbour: Neighbour): boolean =>
   (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) &&
+  !(side === "ahead" && neighbour.gapS < MIN_ANNOUNCED_GAP_AHEAD_S) &&
   !(neighbour.gapS > (side === "behind" ? MAX_ANNOUNCED_GAP_BEHIND_S : MAX_ANNOUNCED_GAP_AHEAD_S));
 
 const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null, now: number): SideState => {
@@ -163,7 +167,8 @@ function runGapTrend(
   }
 }
 
-const BATTLE_MAX_NEAREST_GAP_S = 3;
+const BATTLE_MIN_NEAREST_GAP_S = 3;
+const BATTLE_MAX_NEAREST_GAP_S = 10;
 const BATTLE_MAX_SPREAD_S = 1;
 const BATTLE_DISSOLVED_SPREAD_S = 1.5;
 const BATTLE_SUSTAIN_MS = 5_000;
@@ -175,15 +180,17 @@ interface BattleAheadState {
   since?: number;
   dissolvedSince?: number;
   rearmed: boolean;
+  announcedDistant: boolean;
   announcedAt: number;
 }
 const createBattleAheadState = (): BattleAheadState =>
-  ({ observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
+  ({ observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedDistant: false, announcedAt: Number.NEGATIVE_INFINITY });
 
 const resetBattle = (state: BattleAheadState): void => {
   delete state.since;
   delete state.dissolvedSince;
   state.rearmed = true;
+  state.announcedDistant = false;
   state.announcedAt = Number.NEGATIVE_INFINITY;
 };
 
@@ -196,8 +203,10 @@ const trackDissolve = (state: BattleAheadState, spread: number, now: number): vo
   } else delete state.dissolvedSince;
 };
 
-const battleDue = (state: BattleAheadState, now: number, since: number): boolean =>
-  !(!state.rearmed || now - since < BATTLE_SUSTAIN_MS || now - state.announcedAt < BATTLE_COOLDOWN_MS);
+const battleDue = (state: BattleAheadState, nearest: AheadCar, now: number, since: number): boolean => {
+  const cameWithinRange = state.announcedDistant && nearest.gapS <= BATTLE_MAX_NEAREST_GAP_S;
+  return (state.rearmed || cameWithinRange) && now - since >= BATTLE_SUSTAIN_MS && now - state.announcedAt >= BATTLE_COOLDOWN_MS;
+};
 
 type AheadCar = LiveGapTrendData["carsAhead"][number];
 
@@ -214,7 +223,12 @@ const announceBattle = (
   emit: BattleAheadEmit,
 ): void => {
   state.rearmed = false;
+  state.announcedDistant = first.gapS > BATTLE_MAX_NEAREST_GAP_S;
   state.announcedAt = now;
+  if (state.announcedDistant) {
+    emit("battle-ahead", { distant: true, gapSeconds: first.gapS }, evidence, "battle-ahead");
+    return;
+  }
   const third = cars[2];
   const carCount = third && third.gapS - second.gapS <= BATTLE_MAX_SPREAD_S ? 3 : 2;
   emit("battle-ahead", { carCount, gapSeconds: first.gapS }, evidence, "battle-ahead");
@@ -231,11 +245,11 @@ const observeBattle = (
   const second = cars[1];
   const spread = spreadOf(first, second);
   trackDissolve(state, spread, now);
-  if (!first || !second || first.gapS > BATTLE_MAX_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) {
+  if (!first || !second || first.gapS < BATTLE_MIN_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) {
     delete state.since;
     return;
   }
-  if (battleDue(state, now, (state.since ??= now))) announceBattle(cars, first, second, now, evidence, state, emit);
+  if (battleDue(state, first, now, (state.since ??= now))) announceBattle(cars, first, second, now, evidence, state, emit);
 };
 
 function runBattleAhead(
@@ -260,19 +274,18 @@ type IncidentKind = LiveTrackIncident["kind"];
 interface IncidentState {
   observedAt: number;
   announced: Map<string, IncidentKind>;
-  lastKind: Map<string, IncidentKind>;
-  groupSince: Map<string, number>;
   lastCallAt: number;
 }
 const createIncidentState = (): IncidentState => ({
-  observedAt: Number.NEGATIVE_INFINITY, announced: new Map(), lastKind: new Map(), groupSince: new Map(),
+  observedAt: Number.NEGATIVE_INFINITY, announced: new Map(),
   lastCallAt: Number.NEGATIVE_INFINITY,
 });
 
-const INCIDENT_MAX_AGE_MS = 10_000;
+const INCIDENT_MIN_PLAYER_SPEED_MPS = 5;
 const INCIDENT_MIN_SPACING_MS = 8_000;
 const INCIDENT_CALLOUT_MAX_DISTANCE_M = 500;
-const CRASH_SETTLE_MS = 3_000;
+/** Long enough for the stopped-car call, which says where to go, to come first when it is the same car. */
+const CRASH_SETTLE_MS = 1_000;
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"] as const;
 const INCIDENT_VARIANTS = { crash: "incident-crash", pileup: "incident-pileup" } as const;
 
@@ -285,28 +298,15 @@ interface IncidentCandidate { incident: LiveTrackIncident; distanceM: number }
 
 const resetIncidentState = (state: IncidentState): void => {
   state.announced.clear();
-  state.lastKind.clear();
-  state.groupSince.clear();
   state.lastCallAt = Number.NEGATIVE_INFINITY;
 };
 
 const pruneIncidents = (state: IncidentState, incidents: readonly LiveTrackIncident[]): void => {
   for (const id of state.announced.keys()) if (!incidents.some(incident => incident.id === id)) state.announced.delete(id);
-  for (const id of state.lastKind.keys()) if (!incidents.some(incident => incident.id === id)) { state.lastKind.delete(id); state.groupSince.delete(id); }
-};
-
-const trackGroups = (state: IncidentState, incidents: readonly LiveTrackIncident[], pileups: boolean, now: number): void => {
-  for (const incident of incidents) {
-    if (incident.kind === "pileup" && !pileups) continue;
-    if (incident.kind === "pileup" && !state.groupSince.has(incident.id)) state.groupSince.set(incident.id, state.lastKind.get(incident.id) === "crash" ? now : incident.startedAtMs);
-    state.lastKind.set(incident.id, incident.kind);
-  }
 };
 
 const callable = (state: IncidentState, incident: LiveTrackIncident, now: number): boolean => {
-  const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
-  if (age > INCIDENT_MAX_AGE_MS) return false;
-  if (incident.kind === "crash") return !state.announced.has(incident.id) && !(age < CRASH_SETTLE_MS);
+  if (incident.kind === "crash") return !state.announced.has(incident.id) && now - incident.startedAtMs >= CRASH_SETTLE_MS;
   return state.announced.get(incident.id) !== "pileup";
 };
 
@@ -356,7 +356,6 @@ function runIncidents(
   if (now < state.observedAt) resetIncidentState(state);
   state.observedAt = now;
   pruneIncidents(state, incidents);
-  trackGroups(state, incidents, pileups, now);
   if (now - state.lastCallAt < INCIDENT_MIN_SPACING_MS) return;
   const next = nextIncident(state, incidents, pileups, now);
   if (next) announceIncident(next, state, now, emit);
@@ -373,7 +372,9 @@ const createHazardState = (): HazardState =>
 
 const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
 const HAZARD_LOOKAHEAD_S = 8;
-const HAZARD_LOCATED_RANGE_M = 250;
+const SLOW_CAR_SIDE_RANGE_M = 250;
+/** Slow and stopped cars get the same words, so a slow car that stops right after its call is not called again. */
+const STOPPED_AFTER_SLOW_MS = 5_000;
 const HAZARD_COOLDOWN_MS = 30_000;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
 
@@ -396,7 +397,7 @@ const nearbyHazards = (traffic: TrafficAhead, speedMps: number): { kind: HazardK
 const hazardDue = (state: HazardState, cars: TrafficAhead, kind: HazardKind, now: number): boolean =>
   cars.some(car => {
     const last = state.calls.get(car.carId ?? "unknown");
-    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped");
+    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped" && (now - last.at >= STOPPED_AFTER_SLOW_MS || car.clearSide === "none"));
   });
 
 const hazardGapTrend = (speed: unknown, open: boolean, now: number, context: HandlerContext<"hazard">) =>
@@ -434,9 +435,10 @@ function runHazards(
     kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
     {
       carCount: cars.length, distanceM: nearest.distanceM,
-      ...(kind === "stopped" && nearest.side !== null && (nearest.distanceM <= HAZARD_LOCATED_RANGE_M || nearest.blocking === false)
+      ...(kind === "stopped" && nearest.side !== null
         ? { side: nearest.side, blocking: nearest.blocking, coverage: nearest.coverage, clearSide: nearest.clearSide }
         : {}),
+      ...(kind === "slow" && cars.length === 1 && nearest.side !== null && nearest.distanceM <= SLOW_CAR_SIDE_RANGE_M ? { side: nearest.side } : {}),
     },
     HAZARD_EVIDENCE,
     `hazard:${nearest.carId ?? "unknown"}`,
@@ -471,6 +473,10 @@ export const opponentLaps = defineHandler({
 });
 
 const MULTICLASS_RANGE_M = 25;
+const FASTER_CLASS_WARN_S = 3;
+const FASTER_CLASS_HOLD_S = 4.5;
+const FASTER_CLASS_LATERAL_M = 30;
+const CLASS_NAMES_BY_PACE = ["HYPER", "LMP2", "LMP3", "GTE", "GT3"] as const;
 const MULTICLASS_IDS = [
   "identity.player-car-class-id", "motion.position-x", "motion.position-z", "race.competitor.car-index",
   "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
@@ -480,26 +486,33 @@ const MULTICLASS_IDS = [
 interface MulticlassState { latched: Set<number>; distances: Map<number, number> }
 type MulticlassEmit = Emit<"multiclass-traffic", "multiclass-traffic">;
 
+interface MulticlassColumns {
+  classes: readonly unknown[]; cars: readonly unknown[]; pits: readonly unknown[];
+  xs: readonly unknown[]; zs: readonly unknown[]; connected?: readonly unknown[];
+}
+interface MulticlassScan extends MulticlassColumns {
+  cls: string; px: number; pz: number; evidence: readonly TelemetryVariableId[];
+  playerRow?: { yaw: number; speeds?: readonly unknown[]; yaws?: readonly unknown[] };
+}
+interface MulticlassRival { car: number; distance: number; behind: boolean; faster: boolean; alongsideRangeM: number; warnRangeM: number; holdRangeM: number }
+
+const columnsAligned = (columns: MulticlassColumns): boolean =>
+  columns.classes.length <= 64 && Object.values(columns).every(column => column.length === columns.classes.length);
+
 const COLUMN_IDS = {
   classes: "race.competitor.car-class-id", cars: "race.competitor.car-index", connected: "race.competitor.connected",
   pits: "race.competitor.pit-status", xs: "motion.competitor.position-x", zs: "motion.competitor.position-z",
 } as const;
 
-type MulticlassColumns = Record<keyof typeof COLUMN_IDS, readonly unknown[]>;
-type MulticlassScan = MulticlassColumns & { cls: string; px: number; pz: number };
-
-const readColumns = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): MulticlassColumns | undefined => {
+const readColumns = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): Required<MulticlassColumns> | undefined => {
   const columns: Partial<MulticlassColumns> = {};
   for (const key of Object.keys(COLUMN_IDS) as (keyof typeof COLUMN_IDS)[]) {
     const column = arr(frame.ok(COLUMN_IDS[key]));
     if (!column) return undefined;
     columns[key] = column;
   }
-  return columns as MulticlassColumns;
+  return columns as Required<MulticlassColumns>;
 };
-
-const columnsAligned = (columns: MulticlassColumns): boolean =>
-  columns.classes.length <= 64 && Object.values(columns).every(column => column.length === columns.classes.length);
 
 const readMulticlass = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): MulticlassScan | undefined => {
   const cls = frame.ok("identity.player-car-class-id");
@@ -507,50 +520,279 @@ const readMulticlass = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): Multic
   const pz = frame.ok("motion.position-z");
   if (typeof cls !== "string" || !finite(px) || !finite(pz)) return undefined;
   const columns = readColumns(frame);
-  return columns && columnsAligned(columns) ? { cls, px, pz, ...columns } : undefined;
+  return columns && columnsAligned(columns) ? { cls, px, pz, evidence: MULTICLASS_IDS, ...columns } : undefined;
 };
 
-const rivalDistance = (scan: MulticlassScan, i: number): { car: number; distance: number } | undefined => {
+const PLAYER_ROW_MULTICLASS_IDS = [
+  "identity.player-car-index", "motion.position-x", "motion.position-z", "race.competitor.car-index",
+  "race.competitor.in-pits", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z", "motion.yaw",
+] as const;
+
+const FASTER_CLASS_IDS = ["motion.competitor.speed", "motion.competitor.yaw"] as const;
+
+const knownClass = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+const classPaceRank = (cls: string): number => {
+  const name = cls.toUpperCase();
+  return CLASS_NAMES_BY_PACE.findIndex(known => name.includes(known));
+};
+
+const isFasterClass = (rival: string, player: string): boolean => {
+  const rivalRank = classPaceRank(rival);
+  return rivalRank >= 0 && rivalRank < classPaceRank(player);
+};
+
+const readPlayerRowMulticlass = (frame: OkFrame<(typeof PLAYER_ROW_MULTICLASS_IDS)[number] | (typeof FASTER_CLASS_IDS)[number]>): MulticlassScan | undefined => {
+  const player = frame.ok("identity.player-car-index");
+  const px = frame.ok("motion.position-x");
+  const pz = frame.ok("motion.position-z");
+  const yaw = frame.ok("motion.yaw");
+  const classes = arr(frame.ok("race.competitor.car-class-id"));
+  const cars = arr(frame.ok("race.competitor.car-index"));
+  const pits = arr(frame.ok("race.competitor.in-pits"));
+  const xs = arr(frame.ok("motion.competitor.position-x"));
+  const zs = arr(frame.ok("motion.competitor.position-z"));
+  if (!finite(player) || !finite(px) || !finite(pz) || !finite(yaw) || !classes || !cars || !pits || !xs || !zs) return undefined;
+  const columns = { classes, cars, pits, xs, zs };
+  if (!columnsAligned(columns)) return undefined;
+  const cls = classes[cars.indexOf(player)];
+  if (!knownClass(cls)) return undefined;
+  const speeds = arr(frame.ok("motion.competitor.speed"));
+  const yaws = arr(frame.ok("motion.competitor.yaw"));
+  return { cls, px, pz, evidence: PLAYER_ROW_MULTICLASS_IDS, playerRow: { yaw, speeds, yaws }, ...columns };
+};
+
+const readRival = (scan: MulticlassScan, i: number): MulticlassRival | undefined => {
   const competitorClass = scan.classes[i];
   const car = scan.cars[i];
   const x = scan.xs[i];
   const z = scan.zs[i];
-  if (typeof competitorClass !== "string" || competitorClass === scan.cls || !finite(car) || scan.connected[i] !== true || !finite(x) || !finite(z) || isPitStatus(scan.pits[i])) return undefined;
-  return { car, distance: Math.hypot(x - scan.px, z - scan.pz) };
+  if (typeof competitorClass !== "string" || (scan.playerRow && (!knownClass(competitorClass) || scan.pits[i] !== false)) || competitorClass === scan.cls || !finite(car) || (scan.connected && scan.connected[i] !== true) || !finite(x) || !finite(z) || isPitStatus(scan.pits[i])) return undefined;
+  const dx = x - scan.px;
+  const dz = z - scan.pz;
+  const rival = { car, distance: Math.hypot(dx, dz), behind: false, faster: false, alongsideRangeM: 0, warnRangeM: MULTICLASS_RANGE_M, holdRangeM: MULTICLASS_RANGE_M };
+  if (!scan.playerRow) return rival;
+  const { yaw, speeds, yaws } = scan.playerRow;
+  const offset = toVehicleOffset(dx, dz, { x: Math.sin(yaw), z: Math.cos(yaw) });
+  rival.behind = offset.forwardM < 0;
+  rival.faster = isFasterClass(competitorClass, scan.cls);
+  const speed = speeds?.[i];
+  const rivalYaw = yaws?.[i];
+  if (!rival.faster || !finite(speed) || !finite(rivalYaw)) return rival;
+  rival.holdRangeM = Math.max(MULTICLASS_RANGE_M, speed * FASTER_CLASS_HOLD_S);
+  const sameStretch = Math.abs(offset.rightM) <= FASTER_CLASS_LATERAL_M && Math.cos(rivalYaw - yaw) > 0;
+  if (rival.behind && sameStretch) rival.warnRangeM = Math.max(MULTICLASS_RANGE_M, speed * FASTER_CLASS_WARN_S);
+  return rival;
 };
 
-const rivalStatus = (state: MulticlassState, car: number, distance: number, previousDistance: number | undefined): "far" | "held" | "closing" => {
-  if (distance > MULTICLASS_RANGE_M) return "far";
-  if (state.latched.has(car)) return "held";
-  return previousDistance !== undefined && distance < previousDistance ? "closing" : "far";
+const rivalStatus = (state: MulticlassState, rival: MulticlassRival, previousDistance: number | undefined): "far" | "held" | "closing" => {
+  if (state.latched.has(rival.car)) return rival.distance <= rival.holdRangeM ? "held" : "far";
+  if (rival.distance < rival.alongsideRangeM) return "held";
+  if (rival.distance > rival.warnRangeM) return "far";
+  return previousDistance !== undefined && rival.distance < previousDistance ? "closing" : "far";
 };
 
-const scanMulticlass = (scan: MulticlassScan, state: MulticlassState, emit: MulticlassEmit): void => {
+const trackRivals = (
+  count: number,
+  read: (row: number) => MulticlassRival | undefined,
+  state: MulticlassState,
+  announce: (rival: MulticlassRival) => boolean,
+): void => {
   const latched = new Set<number>();
   const distances = new Map<number, number>();
-  for (let i = 0; i < scan.classes.length; i++) {
-    const rival = rivalDistance(scan, i);
+  for (let i = 0; i < count; i++) {
+    const rival = read(i);
     if (!rival) continue;
     const previousDistance = state.distances.get(rival.car);
     distances.set(rival.car, rival.distance);
-    const status = rivalStatus(state, rival.car, rival.distance, previousDistance);
+    const status = rivalStatus(state, rival, previousDistance);
     if (status === "far") continue;
-    latched.add(rival.car);
-    if (status === "closing") emit("multiclass-traffic", { competitorIndex: rival.car }, MULTICLASS_IDS, String(rival.car));
+    if (status === "held" || announce(rival)) latched.add(rival.car);
   }
   state.latched = latched;
   state.distances = distances;
 };
 
-export const multiclassTraffic = defineHandler({
+const emitMulticlass = (rival: MulticlassRival, evidence: readonly TelemetryVariableId[], emit: MulticlassEmit): void => {
+  const direction = rival.behind ? { behind: true as const, ...(rival.faster ? { faster: true as const } : {}) } : {};
+  emit("multiclass-traffic", { competitorIndex: rival.car, ...direction }, evidence, String(rival.car));
+};
+
+const scanMulticlass = (scan: MulticlassScan, state: MulticlassState, emit: MulticlassEmit): void =>
+  trackRivals(scan.classes.length, row => readRival(scan, row), state, rival => {
+    emitMulticlass(rival, scan.evidence, emit);
+    return true;
+  });
+
+const MULTICLASS_HANDLER = {
   event: "multiclass-traffic", method: "different-class car closes within 25 m",
-  requires: MULTICLASS_IDS,
   readiness: [], optional: [],
   emits: ["multiclass-traffic"],
   createState: (): MulticlassState => ({ latched: new Set<number>(), distances: new Map<number, number>() }),
+} as const;
+
+export const multiclassTraffic = defineHandler({
+  ...MULTICLASS_HANDLER,
+  requires: MULTICLASS_IDS,
   run({ frame }, state, emit) {
     const scan = readMulticlass(frame);
     if (scan) scanMulticlass(scan, state, emit);
+  },
+});
+
+export const playerRowMulticlassTraffic = (
+  traffic: TrafficGate<"race.on-pit-road">,
+) => defineHandler({
+  ...MULTICLASS_HANDLER,
+  method: "different-class car closes within 25 m, or a faster-class car behind closes within three seconds",
+  requires: [...PLAYER_ROW_MULTICLASS_IDS, "race.on-pit-road"],
+  optional: FASTER_CLASS_IDS,
+  run({ frame, context }, state, emit) {
+    if (!traffic(frame, context)) {
+      state.latched.clear();
+      state.distances.clear();
+      return;
+    }
+    const scan = readPlayerRowMulticlass(frame);
+    if (scan) scanMulticlass(scan, state, emit);
+  },
+});
+
+const CLASS_WARN_S = 15;
+const CLASS_WARN_MARGIN_M = 10;
+const CLASS_WARN_MIN_M = 100;
+const CLASS_WARN_MAX_LAP_SHARE = 0.25;
+const CLASS_HOLD_FACTOR = 1.5;
+const CLASS_ALONGSIDE_M = 15;
+const CLASS_CALL_SPACING_MS = 30_000;
+const LAP_DISTANCE_MULTICLASS_IDS = [
+  "identity.player-car-index", "timing.lap-fraction", "timing.track-length", "race.competitor.car-index", "race.competitor.car-class-id",
+  "race.competitor.pit-status", "race.competitor.track-location", "timing.competitor.best-lap-time", "timing.competitor.lap-fraction",
+] as const;
+
+interface LapDistanceScan {
+  player: number; cls: string; fraction: number; trackLengthM: number; playerSpeed: number;
+  bestLaps: ReadonlyMap<string, number>;
+  cars: readonly unknown[]; classes: readonly unknown[]; pits: readonly unknown[]; locations: readonly unknown[];
+  fractionsByCarIndex: readonly unknown[];
+}
+
+const isLapFraction = (value: unknown): value is number => finite(value) && value >= 0 && value <= 1;
+
+const bestLapByClass = (classes: readonly unknown[], laps: readonly unknown[]): Map<string, number> => {
+  const best = new Map<string, number>();
+  for (let i = 0; i < classes.length; i++) {
+    const cls = classes[i];
+    const lap = laps[i];
+    if (!knownClass(cls) || !finite(lap) || lap <= 0) continue;
+    const known = best.get(cls);
+    if (known === undefined || lap < known) best.set(cls, lap);
+  }
+  return best;
+};
+
+type LapDistanceFrame = OkFrame<(typeof LAP_DISTANCE_MULTICLASS_IDS)[number]>;
+
+const rosterAligned = (rows: number, classes: readonly unknown[], pits: readonly unknown[], locations: readonly unknown[], laps: readonly unknown[]): boolean =>
+  rows <= 64 && classes.length === rows && pits.length === rows && locations.length === rows && laps.length === rows;
+
+// Without the player's class pace no rival can be ranked, but the scan still runs so stale latches are dropped.
+const classSpeed = (trackLengthM: number, bestLap: number | undefined): number =>
+  bestLap === undefined ? Number.NaN : trackLengthM / bestLap;
+
+const scanLapDistanceRoster = (frame: LapDistanceFrame, player: number, fraction: number, trackLengthM: number): LapDistanceScan | undefined => {
+  const cars = arr(frame.ok("race.competitor.car-index"));
+  const classes = arr(frame.ok("race.competitor.car-class-id"));
+  const pits = arr(frame.ok("race.competitor.pit-status"));
+  const locations = arr(frame.ok("race.competitor.track-location"));
+  const laps = arr(frame.ok("timing.competitor.best-lap-time"));
+  const fractionsByCarIndex = arr(frame.ok("timing.competitor.lap-fraction"));
+  if (!cars || !classes || !pits || !locations || !laps || !fractionsByCarIndex) return undefined;
+  if (!rosterAligned(cars.length, classes, pits, locations, laps)) return undefined;
+  const cls = classes[cars.indexOf(player)];
+  if (!knownClass(cls)) return undefined;
+  const bestLaps = bestLapByClass(classes, laps);
+  const playerSpeed = classSpeed(trackLengthM, bestLaps.get(cls));
+  return { player, cls, fraction, trackLengthM, playerSpeed, bestLaps, cars, classes, pits, locations, fractionsByCarIndex };
+};
+
+const readLapDistanceScan = (frame: LapDistanceFrame): LapDistanceScan | undefined => {
+  const player = frame.ok("identity.player-car-index");
+  const fraction = frame.ok("timing.lap-fraction");
+  const trackLengthM = frame.ok("timing.track-length");
+  if (!finite(player) || !isLapFraction(fraction) || !finite(trackLengthM) || trackLengthM <= 0) return undefined;
+  return scanLapDistanceRoster(frame, player, fraction, trackLengthM);
+};
+
+const signedLapDistance = (rivalFraction: number, playerFraction: number, trackLengthM: number): number => {
+  const laps = rivalFraction - playerFraction;
+  return (laps - Math.round(laps)) * trackLengthM;
+};
+
+const rivalOnTrack = (scan: LapDistanceScan, row: number): boolean => {
+  const location = scan.locations[row];
+  return scan.pits[row] === "out" && location !== "not-in-world" && location !== "pit-stall";
+};
+
+const rateLapDistanceRival = (scan: LapDistanceScan, car: number, fraction: number, bestLap: number): MulticlassRival | undefined => {
+  const speedDifference = scan.trackLengthM / bestLap - scan.playerSpeed;
+  if (!finite(speedDifference) || speedDifference === 0) return undefined;
+  const separation = signedLapDistance(fraction, scan.fraction, scan.trackLengthM);
+  const behind = separation < 0;
+  const faster = speedDifference > 0;
+  const zoneM = Math.min(
+    Math.max(CLASS_WARN_MIN_M, CLASS_WARN_S * Math.abs(speedDifference) + CLASS_WARN_MARGIN_M),
+    scan.trackLengthM * CLASS_WARN_MAX_LAP_SHARE,
+  );
+  return {
+    car, distance: Math.abs(separation), behind, faster,
+    alongsideRangeM: CLASS_ALONGSIDE_M, warnRangeM: behind === faster ? zoneM : 0, holdRangeM: zoneM * CLASS_HOLD_FACTOR,
+  };
+};
+
+const readLapDistanceRival = (scan: LapDistanceScan, row: number): MulticlassRival | undefined => {
+  const car = scan.cars[row];
+  const cls = scan.classes[row];
+  if (!index(car) || car === scan.player || !knownClass(cls) || cls === scan.cls) return undefined;
+  if (!rivalOnTrack(scan, row)) return undefined;
+  const fraction = scan.fractionsByCarIndex[car];
+  const bestLap = scan.bestLaps.get(cls);
+  if (!isLapFraction(fraction) || bestLap === undefined) return undefined;
+  return rateLapDistanceRival(scan, car, fraction, bestLap);
+};
+
+interface LapDistanceMulticlassState extends MulticlassState { calledAt: Record<GapSide, number> }
+
+const callDue = (state: LapDistanceMulticlassState, side: GapSide, now: number): boolean => {
+  const elapsed = now - state.calledAt[side];
+  return elapsed < 0 || elapsed >= CLASS_CALL_SPACING_MS;
+};
+
+export const lapDistanceMulticlassTraffic = (
+  traffic: TrafficGate<"session.session-state" | "race.on-pit-road" | "race.is-race-on">,
+) => defineHandler({
+  ...MULTICLASS_HANDLER,
+  method: "faster-class car behind or slower-class car ahead closes within 15 seconds of class pace difference, by lap distance",
+  requires: [...LAP_DISTANCE_MULTICLASS_IDS, "session.session-state", "race.on-pit-road", "race.is-race-on"],
+  createState: (): LapDistanceMulticlassState => ({
+    ...MULTICLASS_HANDLER.createState(), calledAt: { ahead: Number.NEGATIVE_INFINITY, behind: Number.NEGATIVE_INFINITY },
+  }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    if (!finite(sessionTimeMs)) return;
+    if (!traffic(frame, context)) {
+      state.latched.clear();
+      state.distances.clear();
+      return;
+    }
+    const scan = readLapDistanceScan(frame);
+    if (!scan) return;
+    trackRivals(scan.cars.length, row => readLapDistanceRival(scan, row), state, rival => {
+      const side = rival.behind ? "behind" : "ahead";
+      if (!callDue(state, side, sessionTimeMs)) return false;
+      state.calledAt[side] = sessionTimeMs;
+      emitMulticlass(rival, LAP_DISTANCE_MULTICLASS_IDS, emit);
+      return true;
+    });
   },
 });
 
@@ -807,11 +1049,13 @@ export const incidentHandler = <
   emits: readonly V[],
 ) => defineHandler({
   event: "incident", method: "stopped car or group on track ahead",
-  requires: ids.requires, readiness: ids.readiness, optional: [],
+  requires: ids.requires, readiness: ids.readiness.filter((id): id is Exclude<Ready, "motion.speed"> => id !== "motion.speed"), optional: ["motion.speed"],
   emits,
   createState: createIncidentState,
   run({ frame, context, sessionTimeMs }, state, emit) {
-    runIncidents(traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
+    const speed = (frame as { ok(id: "motion.speed"): unknown }).ok("motion.speed");
+    const parked = finite(speed) && speed < INCIDENT_MIN_PLAYER_SPEED_MPS;
+    runIncidents(!parked && traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
   },
 });
 

@@ -1,7 +1,7 @@
 import signaturesJson from "./track-signatures.json";
 import tracksJson from "./tracks.json";
 
-export interface GT7TrackLapSignature {
+interface GT7TrackLapSignature {
   lengthM: number;
   minX: number;
   maxX: number;

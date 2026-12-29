@@ -88,7 +88,7 @@ if (import.meta.main) {
   }
   result.cars.sort((a,b) => a.name.localeCompare(b.name));
   result.tracks.sort((a,b) => a.layout.localeCompare(b.layout));
-  for(const track of result.tracks) if(track.commonTrackName && !existsSync(resolve(root,`packages/shared/data/tracks/meta/${track.commonTrackName}.json`))) throw new Error(`Missing common track facts: ${track.commonTrackName}`);
+  for(const track of result.tracks) if(track.commonTrackName && !["meta","guides"].some(kind=>existsSync(resolve(root,`packages/shared/data/tracks/${kind}/${track.commonTrackName}.json`)))) throw new Error(`Missing common track facts or guide: ${track.commonTrackName}`);
   for(const [file,data] of [["cars.json",result.cars],["tracks.json",result.tracks],["catalog-source.json",{...source,supplement:"catalog-supplement-1-7.json",coverage:{serverVehicles:vehicleList.length,cars:result.cars.length,tracks:result.tracks.length,geometryMatches:result.tracks.filter(t=>t.geometryLayout).length,commonMappings:result.tracks.filter(t=>t.commonTrackName).length}}]] as const) writeFileSync(resolve(output,file),JSON.stringify(data,null,2)+"\n");
   const fields=["id","serverId","layout","telemetryName","name","variant","nativeLengthM","lengthM","geometryLayout","commonTrackName","gridSize"] as const;
   const csv=(value: unknown) => `"${String(value ?? "").replaceAll('"','""')}"`;

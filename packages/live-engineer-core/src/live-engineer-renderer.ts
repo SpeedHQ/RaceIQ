@@ -1,3 +1,4 @@
+import { fnv1a } from "@raceiq/shared/core/fnv1a";
 import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { LAP_TIME_LEAD_SEGMENT, type OpponentPaceRenderParametersV1, type OpponentPaceTextKeyV1, type LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
@@ -6,12 +7,10 @@ import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotte
 import { CALLOUT_LOCALES } from "./callout-locales";
 import { RISKY_DRIVER_REASONS } from "@raceiq/shared/telemetry/live/gap-trend";
 import { EN_ONES, EN_TENS } from "./callout-locales/en";
-import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type TrackSide, type Variants } from "./callout-locales/types";
+import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type BodyworkComponent, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type TrackSide, type Variants } from "./callout-locales/types";
 
 export type LiveEngineerTextKey = `live_engineer_${string}` | "";
 
-type Ahead = "ahead" | "not-ahead";
-type IncidentPlace = "at-corner" | "after-corner" | "unlocated";
 type IncidentTrackSuffix = "" | ".track-blocked" | ".track-gap" | ".off-track";
 type WithOrGeneric<Detail extends string> = Detail | "generic";
 type RaceTimePhraseId = "race-time-1-minute" | `race-time-${2 | 5 | 10 | 15}-minutes`;
@@ -27,16 +26,20 @@ export type LiveEngineerEventPhraseId =
   | `race-finished.${WithOrGeneric<"with-position">}`
   | RaceTimePhraseId
   | `battle-ahead.${"two-cars" | "three-cars"}.${"with-gap" | "no-gap"}`
+  | "battle-ahead.next-car-gap"
   | `lap-pace-neighbour.${"ahead" | "behind"}.${"faster" | "slower"}.${"timed" | "estimated"}`
   | `pace-update.${"faster" | "slower"}`
-  | `hazard-stopped-ahead.${"many" | "with-distance" | "no-distance"}`
-  | `hazard-stopped-ahead.located.${"many-blocked" | "many-gap" | "many-side" | "blocked" | "across" | `${"centre" | "left" | "right"}.${"blocking" | "off-track"}`}.${"with-distance" | "no-distance"}`
-  | `hazard-slow-ahead.${"with-distance" | "no-distance"}`
-  | `incident-crash.${Ahead}.${IncidentPlace}${IncidentTrackSuffix}`
-  | `incident-pileup.${Ahead}.${IncidentPlace}.${"involved" | "unspecified"}${IncidentTrackSuffix}`
+  | `hazard-${"slow" | "stopped"}-ahead.${"ahead" | TrackSide}`
+  | `hazard-stopped-ahead.${"blocked" | `${"gap" | "many-gap"}.${TrackSide}`}`
+  | `incident-${"crash" | "pileup"}${IncidentTrackSuffix}`
   | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
+  | "multiclass-traffic.behind"
+  | "multiclass-traffic.faster-behind"
+  | "incident-limit-near"
+  | `pace-lineup.${"single" | "left" | "right"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
+  | `damage-group.${1 | 2 | 3}`
   | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked"}`;
 export type LiveEngineerPhraseId =
   | LiveEngineerEventPhraseId
@@ -95,14 +98,6 @@ function paceTail(scope: "class" | "overall", relation: "within-class-pace" | "o
 type SeedOption = string | { seed?: string } | undefined;
 const seedOf = (option: SeedOption): string | undefined => typeof option === "string" ? option : option?.seed;
 
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
-}
 function pickVariant<T>(variants: readonly T[], seed: string | undefined, salt: string): T {
   if (seed === undefined || variants.length < 2) return variants[0]!;
   return variants[fnv1a(`${seed}|${salt}`) % variants.length]!;
@@ -211,7 +206,19 @@ export function spotterPhrases(language?: LiveEngineerCalloutLanguage): readonly
   const spotter = localeFor(language).spotter;
   return [...Object.values(spotter), `${spotter["car-left"]} ${spotter["car-right"]}`];
 }
-export const SPOTTER_PHRASES: readonly string[] = spotterPhrases("en");
+/** Every warning that has to be on air the moment it fires, so its audio can be made before the race needs it. */
+export function urgentPhrases(language?: LiveEngineerCalloutLanguage): readonly string[] {
+  const { hazards, incident } = localeFor(language);
+  const { caution, metres, blocked, gap, manyGap } = hazards;
+  const notes = [incident.trackBlocked, incident.offTrack, ...Object.values(incident.gap)];
+  return [...new Set([
+    ...spotterPhrases(language),
+    ...Object.values(caution).flatMap((where) => [cautionLine(where), ...Object.values(metres).map((distance) => cautionLine(where, distance))]),
+    blocked,
+    ...[gap, manyGap].flatMap((lines) => Object.values(lines)),
+    ...[incident.crash, incident.pileup].flatMap((lead) => [lead, ...notes.map((note) => `${lead} ${note}`)]),
+  ])];
+}
 
 export function composeRadioMessage(parts: readonly LiveEngineerRenderedSpeech[], seed?: string, joining: "spoken" | "plain" = "spoken", options: LiveEngineerRenderLanguageOptions = {}): LiveEngineerRenderedSpeech {
   if (parts.length === 0) return { textKey: "", phraseId: "compose.empty", text: "", segmentIds: [], voiceMode: "automatic" };
@@ -285,7 +292,7 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
 }
 const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)(?:-explicit)?$/;
 const REPEAT_GAP_KEY = /^gap-(ahead|behind)-still-(closing|growing)$/;
-const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
+const gapRateSpeech = (key: GapEventKey, payload: EventPayload, gapWords: string | undefined, locale: CalloutLocale): string | undefined => {
   if (key.startsWith("gap-behind-")) return undefined;
   const perLap = finiteNumber(payload.closingSPerLap);
   const gap = finiteNumber(payload.gapSeconds);
@@ -294,24 +301,28 @@ const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutL
     : null;
   if (!rate) return undefined;
   const driverGaining = key.startsWith("gap-ahead-") === /-closing(?:-explicit)?$/.test(key);
-  return driverGaining ? locale.gapRate.gaining(rate) : locale.gapRate.losing(rate);
+  return driverGaining ? locale.gapRate.gaining(rate, gapWords) : locale.gapRate.losing(rate, gapWords);
+};
+const gapLines = (key: GapEventKey, line: CalloutLocale["gaps"][GapEventKey], gap: string | undefined, rate: string | undefined): Variants => {
+  if (rate) return [rate];
+  if (!gap) return line.generic;
+  return CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic];
 };
 const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const line = locale.gaps[key];
   const gap = gapSpeech(payload, locale);
   const detail = gap ? "with-gap" : "generic";
   if (gap && REPEAT_GAP_KEY.test(key)) return speech(`${key}.${detail}`, [locale.gapRepeat(gap)]);
-  const rate = gapRateSpeech(key, payload, locale);
-  const withRate = (text: string) => rate ? `${text} ${rate}` : text;
-  const choices = gap ? (CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic]) : line.generic;
-  const variants = choices.map(withRate);
+  const rate = gapRateSpeech(key, payload, gap ?? undefined, locale);
+  const variants = gapLines(key, line, gap, rate);
   if (!RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return speech(`${key}.${detail}`, variants);
   const level = payload.riskLevel === "high" ? "high" : "medium";
   return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level]}`));
 };
-function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
+function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
   const three = finiteNumber(payload.carCount) === 3;
   const gap = gapSpeech(payload, locale);
+  if (payload.distant === true) return gap ? speech("battle-ahead.next-car-gap", [locale.nextCarGap(gap)]) : undefined;
   return speech(`battle-ahead.${three ? "three-cars" : "two-cars"}.${gap ? "with-gap" : "no-gap"}`, locale.battleAhead(three, gap));
 }
 function paceUpdateVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
@@ -330,47 +341,19 @@ function lapPaceNeighbourVariants(payload: EventPayload, locale: CalloutLocale):
   const estimated = payload.source === "derived";
   return speech(`lap-pace-neighbour.${side}.${faster ? "faster" : "slower"}.${estimated ? "estimated" : "timed"}`, locale.lapPaceNeighbour(side, faster, delta, estimated));
 }
-const hazardDistance = (payload: EventPayload, locale: CalloutLocale): string | undefined => {
-  const metres = finiteNumber(payload.distanceM);
-  if (metres === undefined || metres <= 0) return undefined;
-  const words = locale.integerWords(Math.max(50, Math.round(metres / 50) * 50));
-  return words || undefined;
-};
-const incidentCorner = (payload: EventPayload): string | undefined =>
-  typeof payload.corner === "string" && payload.corner.trim() ? payload.corner.trim() : undefined;
 const TRACK_SIDES: readonly TrackSide[] = ["left", "centre", "right"];
 const trackSide = (value: unknown): TrackSide | undefined => TRACK_SIDES.find((side) => side === value);
-function incidentCrashVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
-  const ahead = payload.ahead === true;
-  const corner = incidentCorner(payload);
-  const after = payload.afterCorner === true;
-  const note = incidentTrackNote(payload, locale);
-  const track = !corner && note?.id === ".off-track" ? undefined : note;
-  const suffix = (variants: readonly string[]): readonly string[] => (track ? variants.map((variant) => `${variant} ${track.text}`) : variants);
-  if (!corner) return speech(`incident-crash.not-ahead.unlocated${track?.id ?? ""}`, suffix(locale.incident.crashUnlocated()));
-  return speech(`incident-crash.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}${track?.id ?? ""}`, suffix(locale.incident.crash(ahead, corner, after)));
-}
-function incidentTrackNote(payload: EventPayload, locale: CalloutLocale): { id: ".track-blocked" | ".track-gap" | ".off-track"; text: string } | undefined {
-  if (payload.onTrack === false) return { id: ".off-track", text: locale.incident.track.offTrack };
+function incidentTrackNote(payload: EventPayload, locale: CalloutLocale): { id: Exclude<IncidentTrackSuffix, "">; text: string } | undefined {
+  if (payload.onTrack === false) return { id: ".off-track", text: locale.incident.offTrack };
   if (payload.onTrack !== true) return undefined;
-  if (payload.clearSide === "none") return { id: ".track-blocked", text: locale.incident.track.blocked };
+  if (payload.clearSide === "none") return { id: ".track-blocked", text: locale.incident.trackBlocked };
   const clear = trackSide(payload.clearSide);
-  return clear ? { id: ".track-gap", text: locale.incident.track.gap(clear) } : undefined;
+  return clear ? { id: ".track-gap", text: locale.incident.gap[clear] } : undefined;
 }
-function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
-  const count = finiteNumber(payload.carCount);
-  const involved = count !== undefined && Number.isInteger(count) && count >= 2 ? locale.integerWords(count) : "";
-  const ahead = payload.ahead === true;
-  const corner = incidentCorner(payload);
-  const after = payload.afterCorner === true;
-  const tail = involved ? "involved" : "unspecified";
+const incidentVariants = (kind: "crash" | "pileup"): EventVariants => (payload, locale) => {
   const note = incidentTrackNote(payload, locale);
-  const track = !corner && note?.id === ".off-track" ? undefined : note;
-  const suffix = (variants: readonly string[]): readonly string[] => (track ? variants.map((variant) => `${variant} ${track.text}`) : variants);
-  const id = (place: string) => `incident-pileup.${place}.${tail}${track?.id ?? ""}` as LiveEngineerEventPhraseId;
-  if (!corner) return speech(id("not-ahead.unlocated"), suffix(locale.incident.pileupUnlocated(involved)));
-  return speech(id(`${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}`), suffix(locale.incident.pileup(ahead, corner, after, involved)));
-}
+  return note ? speech(`incident-${kind}${note.id}`, [`${locale.incident[kind]} ${note.text}`]) : speech(`incident-${kind}`, [locale.incident[kind]]);
+};
 const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale) => {
   const side = ahead ? "ahead" : "behind";
   const name = typeof payload.driverName === "string" ? payload.driverName.trim() : "";
@@ -380,35 +363,26 @@ const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale)
   return speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, level));
 };
 const HAZARD_ACROSS_COVERAGE = 0.5;
-function hazardStoppedLocated(payload: EventPayload, locale: CalloutLocale, side: TrackSide): EventSpeech {
-  const { located } = locale.hazards;
-  const many = (finiteNumber(payload.carCount) ?? 1) >= 2;
-  const clear = trackSide(payload.clearSide);
-  const blocked = payload.clearSide === "none";
-  if (many) {
-    if (blocked) return speech("hazard-stopped-ahead.located.many-blocked.no-distance", located.manyBlocked);
-    return clear && (finiteNumber(payload.coverage) ?? 0) > 0
-      ? speech("hazard-stopped-ahead.located.many-gap.no-distance", located.manyGap(clear))
-      : speech("hazard-stopped-ahead.located.many-side.no-distance", located.manySide(side));
-  }
-  const distance = hazardDistance(payload, locale);
-  const tail = distance ? "with-distance" : "no-distance";
-  if (blocked) return speech(`hazard-stopped-ahead.located.blocked.${tail}`, located.stoppedBlocked(distance));
-  if (clear && (finiteNumber(payload.coverage) ?? 0) >= HAZARD_ACROSS_COVERAGE) return speech(`hazard-stopped-ahead.located.across.${tail}`, located.stoppedAcross(clear, distance));
-  const blocking = payload.blocking === true;
-  return speech(`hazard-stopped-ahead.located.${side}.${blocking ? "blocking" : "off-track"}.${tail}`, located.stoppedSide(side, blocking, distance));
+const cautionLine = (where: string, distance?: string): string => (distance ? `${where}, ${distance}.` : `${where}.`);
+/** Rounded down, because the car gets closer while the line plays. */
+function cautionDistance(distanceM: number | undefined, { metres }: CalloutLocale["hazards"]): string | undefined {
+  const metresAway = distanceM ?? 0;
+  const rounded = metresAway < 100 ? Math.floor(metresAway / 50) * 50 : Math.min(5, Math.floor(metresAway / 100)) * 100;
+  return rounded in metres ? metres[rounded as keyof typeof metres] : undefined;
+}
+function hazardCaution(kind: "slow" | "stopped", payload: EventPayload, { hazards }: CalloutLocale): EventSpeech {
+  const where = trackSide(payload.side) ?? "ahead";
+  return speech(`hazard-${kind}-ahead.${where}`, [cautionLine(hazards.caution[where], cautionDistance(finiteNumber(payload.distanceM), hazards))]);
 }
 function hazardStoppedVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
-  const side = trackSide(payload.side);
-  if (side) return hazardStoppedLocated(payload, locale, side);
-  if ((finiteNumber(payload.carCount) ?? 1) >= 2) return speech("hazard-stopped-ahead.many", locale.hazards.stoppedMany);
-  const distance = hazardDistance(payload, locale);
-  return speech(distance ? "hazard-stopped-ahead.with-distance" : "hazard-stopped-ahead.no-distance", locale.hazards.stopped(distance));
+  if (payload.clearSide === "none") return speech("hazard-stopped-ahead.blocked", [locale.hazards.blocked]);
+  const clear = trackSide(payload.clearSide);
+  const coverage = finiteNumber(payload.coverage) ?? 0;
+  if (clear && coverage > 0 && (finiteNumber(payload.carCount) ?? 1) >= 2) return speech(`hazard-stopped-ahead.many-gap.${clear}`, [locale.hazards.manyGap[clear]]);
+  if (clear && coverage >= HAZARD_ACROSS_COVERAGE) return speech(`hazard-stopped-ahead.gap.${clear}`, [locale.hazards.gap[clear]]);
+  return hazardCaution("stopped", payload, locale);
 }
-function hazardSlowVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
-  const distance = hazardDistance(payload, locale);
-  return speech(distance ? "hazard-slow-ahead.with-distance" : "hazard-slow-ahead.no-distance", locale.hazards.slow(distance));
-}
+const hazardSlowVariants: EventVariants = (payload, locale) => hazardCaution("slow", payload, locale);
 function fuelSaveVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   const reserve = finiteNumber(payload.reserveLaps);
   const shortfall = reserve !== undefined && reserve < 0 ? lapsPhrase(-reserve, locale, Math.ceil) : null;
@@ -430,6 +404,19 @@ function raceFinishedVariants(payload: EventPayload, locale: CalloutLocale): Eve
   const position = positionWords(payload.position, locale);
   return position ? speech("race-finished.with-position", locale.raceFinished.withPosition(position)) : speech("race-finished.generic", locale.raceFinished.generic);
 }
+const countWords = (value: number | undefined, locale: CalloutLocale): string | undefined =>
+  value !== undefined && Number.isInteger(value) && value >= 1 && value <= 999 ? locale.integerWords(value) : undefined;
+function incidentLimitVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const remaining = finiteNumber(payload.remaining);
+  const words = countWords(remaining, locale);
+  return words ? speech("incident-limit-near", locale.incidentLimit(words, remaining === 1)) : undefined;
+}
+function paceLineupVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const row = countWords(finiteNumber(payload.row), locale);
+  const { lane } = payload;
+  if (!row || (lane !== "single" && lane !== "left" && lane !== "right")) return undefined;
+  return speech(`pace-lineup.${lane}`, locale.paceLineup[lane](row));
+}
 const planVariants = (key: PlanEventKey): EventVariants => (payload, locale) => {
   const leads = locale.plan.leads[key];
   const summary = planSummary(payload, locale);
@@ -450,10 +437,18 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "lap-pace-neighbour": lapPaceNeighbourVariants,
   "hazard-stopped-ahead": hazardStoppedVariants,
   "hazard-slow-ahead": hazardSlowVariants,
-  "incident-crash": incidentCrashVariants,
-  "incident-pileup": incidentPileupVariants,
+  "incident-crash": incidentVariants("crash"),
+  "incident-pileup": incidentVariants("pileup"),
   "risky-driver-ahead": riskyDriverVariants(true),
   "risky-driver-behind": riskyDriverVariants(false),
+  "multiclass-traffic": (payload, locale) => {
+    if (payload.behind !== true) return speech("multiclass-traffic", locale.fixed["multiclass-traffic"]);
+    return payload.faster === true
+      ? speech("multiclass-traffic.faster-behind", locale.multiclassFasterBehind)
+      : speech("multiclass-traffic.behind", locale.multiclassBehind);
+  },
+  "incident-limit-near": incidentLimitVariants,
+  "pace-lineup": paceLineupVariants,
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,
 };
@@ -470,6 +465,8 @@ const FLAG_CALLOUTS: Readonly<Record<string, { flag: FlagKey; segment: string }>
   black_white: { flag: "black_white", segment: "black-white-flag" },
   red_yellow_stripes: { flag: "red_yellow_stripes", segment: "red-yellow-stripes-flag" },
   orange: MECHANICAL_FLAG_CALLOUT, orange_circle: MECHANICAL_FLAG_CALLOUT, repair: MECHANICAL_FLAG_CALLOUT,
+  slow_down: { flag: "slow_down", segment: "slow-down-flag" },
+  debris: { flag: "debris", segment: "debris-flag" },
   none: { flag: "none", segment: "flags-cleared" },
 };
 const damageCalloutsByComponent = new Map(damageCallouts.map((signal) => [signal.component, signal]));
@@ -485,65 +482,123 @@ function encourageLap(lapText: string, improvement: unknown, seed: string | unde
     case "none": return { text: lapText, phraseId: "lap-completed.faster-unmarked" };
   }
 }
+const MAX_LISTED_DAMAGE_PARTS = 3;
+const damagePartName = (component: string, locale: CalloutLocale): string | undefined => {
+  const signal = damageCalloutsByComponent.get(component);
+  if (!signal) return undefined;
+  return "part" in signal && signal.part ? locale.damage.parts[signal.part as DamagePart] : locale.damage.bodyworkParts[component as BodyworkComponent];
+};
+const groupedDamageText = (components: readonly string[], level: 1 | 2 | 3, locale: CalloutLocale): string => {
+  if (components.length > MAX_LISTED_DAMAGE_PARTS) return locale.damage.allOver[level];
+  return locale.damage.grouped[level](components.map((component) => damagePartName(component, locale)).filter((name) => name !== undefined));
+};
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
-export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
-  // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
-  if (event.eventKey === "pit-entry" || event.eventKey === "pit-exit") return null;
-  // Green and clear tell the driver the same thing; announcing one right after the other is noise.
-  if (event.eventKey === "flag-change" && Object.hasOwn(CLEAR_FLAG_TRANSITIONS, `${String(event.payload.previous ?? "")}>${String(event.payload.current ?? "")}`.toLowerCase())) return null;
-  const locale = localeFor(options.language);
-  if (event.eventKey === "damage-reported") {
-    const component = event.payload.component;
-    const level = event.payload.level;
-    const signal = typeof component === "string" ? damageCalloutsByComponent.get(component) : undefined;
-    if (!signal || (level !== 1 && level !== 2 && level !== 3)) return null;
-    const variants = "part" in signal && signal.part ? locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]) : level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
-    if (!variants?.length) return null;
-    return {
-      textKey: `live_engineer_damage_${component}`,
-      phraseId: `damage.${component as string}.${level}`,
-      text: pickVariant(variants, options.seed, `damage/${component}/${level}`),
-      segmentIds: [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`],
-      voiceMode: options.voiceMode ?? "automatic",
-    };
-  }
-  const minutes = event.payload.minutesRemaining;
-  const isRaceTime = event.eventKey === "race-time-remaining";
-  const raceTimePhrase = isRaceTime && typeof minutes === "number" ? RACE_TIME_PHRASES[minutes] : undefined;
-  const speechKey = isRaceTime
-    ? raceTimePhrase ?? ""
-    // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
-    : event.eventKey === "plan-adopted" ? "plan-switched"
-      : event.eventKey === "race-finished" && [1, 2, 3].includes(event.payload.position as number) ? `race-finished-p${event.payload.position}` : options.contextFree && CONTINUATION_GAP_KEY.test(event.eventKey) ? `${event.eventKey}-explicit` : event.eventKey;
-  const eventSpeech = isRaceTime
-    ? (raceTimePhrase ? raceTimeSpeech(raceTimePhrase, event.payload, locale) : undefined)
-    : (Object.hasOwn(RACE_ENGINEER_EVENT_VARIANTS, speechKey) ? RACE_ENGINEER_EVENT_VARIANTS[speechKey]!(event.payload, locale) : undefined);
+interface RaceEngineerRenderOptions { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean }
+type RaceEngineerEventRenderer = (event: RaceEventV1, locale: CalloutLocale, options: RaceEngineerRenderOptions) => LiveEngineerRenderedSpeech | null;
+
+function speechKeyFor({ eventKey, payload }: RaceEventV1, contextFree: boolean | undefined): string {
+  // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
+  if (eventKey === "plan-adopted") return "plan-switched";
+  if (eventKey === "race-finished" && [1, 2, 3].includes(payload.position as number)) return `race-finished-p${payload.position}`;
+  return contextFree && CONTINUATION_GAP_KEY.test(eventKey) ? `${eventKey}-explicit` : eventKey;
+}
+const renderEventLine: RaceEngineerEventRenderer = (event, locale, options) => {
+  const speechKey = speechKeyFor(event, options.contextFree);
+  const eventSpeech = Object.hasOwn(RACE_ENGINEER_EVENT_VARIANTS, speechKey) ? RACE_ENGINEER_EVENT_VARIANTS[speechKey]!(event.payload, locale) : undefined;
   if (!eventSpeech?.variants.length) return null;
-  const flagCallout = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
-  const picked = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
-  const rawSectors = Array.isArray(event.payload.sectors) ? event.payload.sectors : [event.payload.sector];
-  const sectors = [...new Set(rawSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
-  const rawClearedSectors = Array.isArray(event.payload.clearedSectors) ? event.payload.clearedSectors : [event.payload.clearedSector];
-  const clearedSectors = [...new Set(rawClearedSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
-  const isSectorClear = flagCallout?.flag === "yellow" && clearedSectors.length > 0 && sectors.length > 0;
-  const flagText = isSectorClear
-    ? locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)))
-    : flagCallout && flagCallout.flag !== "none" && sectors.length > 0
-      ? locale.flagSectorLine(picked.replace(/[.!?]+$/, ""), sectors.map((sector) => locale.integerWords(sector)))
-      : picked;
-  const text = flagCallout && flagCallout.flag !== "none" && options.flagFollowUp && event.payload.reminder !== true && !isSectorClear ? locale.flagFollowUp(flagText) : flagText;
-  const phraseId: LiveEngineerEventPhraseId = flagCallout ? `flag-change.${flagCallout.flag}` : eventSpeech.phraseId;
+  return {
+    textKey: `live_engineer_${event.eventKey}`,
+    phraseId: eventSpeech.phraseId,
+    text: pickVariant(eventSpeech.variants, options.seed, speechKey),
+    segmentIds: speechKey === "pit-this-lap" || speechKey === "pit-pit-pit" ? [] : [`race-engineer.${speechKey}`],
+    voiceMode: options.voiceMode ?? "automatic",
+  };
+};
+
+const isDamageLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
+const damageVariants = (signal: (typeof damageCallouts)[number], level: 1 | 2 | 3, locale: CalloutLocale): Variants | undefined => {
+  if ("part" in signal && signal.part) return locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]);
+  return level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
+};
+const renderDamageReport: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
+  const { component, level, others } = payload;
+  if (typeof component !== "string" || !isDamageLevel(level)) return null;
+  const signal = damageCalloutsByComponent.get(component);
+  if (!signal) return null;
+  const segmentIds = [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`];
   const voiceMode = options.voiceMode ?? "automatic";
-  if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, phraseId, text, segmentIds: [], voiceMode };
-  const segmentId = flagCallout ? `race-engineer.${flagCallout.segment}` : `race-engineer.${speechKey}`;
-  const lapTimeMs = event.eventKey === "lap-completed" ? finiteNumber(event.payload.lapTimeMs) ?? (finiteNumber(event.payload.time) !== undefined ? Math.round(finiteNumber(event.payload.time)! * 1000) : undefined) : undefined;
-  if (lapTimeMs !== undefined) {
-    const lap = renderLapTime(lapTimeMs, options.seed, { language: options.language });
-    if (lap.segmentIds.length) {
-      const encouraged = encourageLap(lap.text, event.payload.improvement, options.seed, locale);
-      return { textKey: `live_engineer_${event.eventKey}`, phraseId: encouraged.phraseId, text: encouraged.text, segmentIds: lap.segmentIds, voiceMode };
-    }
+  if (Array.isArray(others) && others.length > 0) {
+    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others.map(String)], level, locale), segmentIds, voiceMode };
   }
-  return { textKey: `live_engineer_${event.eventKey}`, phraseId, text, segmentIds: [segmentId], voiceMode };
+  const variants = damageVariants(signal, level, locale);
+  if (!variants?.length) return null;
+  return { textKey: `live_engineer_damage_${component}`, phraseId: `damage.${component}.${level}`, text: pickVariant(variants, options.seed, `damage/${component}/${level}`), segmentIds, voiceMode };
+};
+
+const isSectorNumber = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999;
+const sectorNumbers = (list: unknown, single: unknown): number[] => [...new Set((Array.isArray(list) ? list : [single]).filter(isSectorNumber))];
+function flagLine(flag: FlagKey, line: string, payload: EventPayload, locale: CalloutLocale, followUp: boolean | undefined): string {
+  if (flag === "none") return line;
+  const sectors = sectorNumbers(payload.sectors, payload.sector);
+  const clearedSectors = flag === "yellow" ? sectorNumbers(payload.clearedSectors, payload.clearedSector) : [];
+  if (clearedSectors.length > 0 && (sectors.length > 0 || payload.scopedOut === true)) {
+    return locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)));
+  }
+  const located = sectors.length > 0 ? locale.flagSectorLine(line.replace(/[.!?]+$/, ""), sectors.map((sector) => locale.integerWords(sector))) : line;
+  return followUp && payload.reminder !== true ? locale.flagFollowUp(located) : located;
+}
+const renderFlagChange: RaceEngineerEventRenderer = (event, locale, options) => {
+  const { payload } = event;
+  const previous = String(payload.previous ?? "").toLowerCase();
+  const current = String(payload.current ?? "").toLowerCase();
+  // Green and clear tell the driver the same thing; announcing one right after the other is noise.
+  if (Object.hasOwn(CLEAR_FLAG_TRANSITIONS, `${previous}>${current}`)) return null;
+  const callout = FLAG_CALLOUTS[current];
+  if (!callout) return renderEventLine(event, locale, options);
+  const line = pickVariant(locale.flags[callout.flag], options.seed, "flag-change");
+  return {
+    textKey: "live_engineer_flag-change",
+    phraseId: `flag-change.${callout.flag}`,
+    text: flagLine(callout.flag, line, payload, locale, options.flagFollowUp),
+    segmentIds: [`race-engineer.${callout.segment}`],
+    voiceMode: options.voiceMode ?? "automatic",
+  };
+};
+
+const lapTimeMsOf = (payload: EventPayload): number | undefined => {
+  const lapTimeMs = finiteNumber(payload.lapTimeMs);
+  if (lapTimeMs !== undefined) return lapTimeMs;
+  const seconds = finiteNumber(payload.time);
+  return seconds === undefined ? undefined : Math.round(seconds * 1000);
+};
+const renderLapCompleted: RaceEngineerEventRenderer = (event, locale, options) => {
+  const lapTimeMs = lapTimeMsOf(event.payload);
+  const lap = lapTimeMs === undefined ? undefined : renderLapTime(lapTimeMs, options.seed, { language: options.language });
+  if (!lap?.segmentIds.length) return renderEventLine(event, locale, options);
+  const { phraseId, text } = encourageLap(lap.text, event.payload.improvement, options.seed, locale);
+  return { textKey: "live_engineer_lap-completed", phraseId, text, segmentIds: lap.segmentIds, voiceMode: options.voiceMode ?? "automatic" };
+};
+
+const renderRaceTimeRemaining: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
+  const phrase = typeof payload.minutesRemaining === "number" ? RACE_TIME_PHRASES[payload.minutesRemaining] : undefined;
+  if (!phrase) return null;
+  const { phraseId, variants } = raceTimeSpeech(phrase, payload, locale);
+  if (!variants.length) return null;
+  return { textKey: "live_engineer_race-time-remaining", phraseId, text: pickVariant(variants, options.seed, phrase), segmentIds: [`race-engineer.${phrase}`], voiceMode: options.voiceMode ?? "automatic" };
+};
+
+const staySilent: RaceEngineerEventRenderer = () => null;
+const RACE_ENGINEER_EVENT_RENDERERS: Readonly<Record<string, RaceEngineerEventRenderer>> = {
+  // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
+  "pit-entry": staySilent,
+  "pit-exit": staySilent,
+  "damage-reported": renderDamageReport,
+  "flag-change": renderFlagChange,
+  "lap-completed": renderLapCompleted,
+  "race-time-remaining": renderRaceTimeRemaining,
+};
+export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
+  const render = Object.hasOwn(RACE_ENGINEER_EVENT_RENDERERS, event.eventKey) ? RACE_ENGINEER_EVENT_RENDERERS[event.eventKey]! : renderEventLine;
+  return render(event, localeFor(options.language), options);
 }
 export { scopeTitle };

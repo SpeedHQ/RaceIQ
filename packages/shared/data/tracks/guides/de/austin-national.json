@@ -1,0 +1,42 @@
+{
+  "id": "austin-national",
+  "locale": "de",
+  "character": "Kürzere COTA-Runde, die die volle Strecke nach Kurve 6 verlässt und bei Kurve 12 wieder auf sie trifft; die Kurven 7 bis 11 und die lange Gegengerade entfallen.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "steil ansteigende Links-Haarnadel",
+      "technique": "Nutz den Anstieg, um das Auto mit abzubremsen, und dreh es dann für den Ausgang ein",
+      "trap": "Die Kuppe verdeckt den Ausgang"
+    },
+    {
+      "key": "esses",
+      "name": "Esses (Turns 3-5)",
+      "type": "schnelle Links-rechts-links-Folge",
+      "technique": "Halt einen Rhythmus; jede Kurve bereitet die nächste vor",
+      "trap": "Wer früh die Linie verliert, büßt in der gesamten Folge Tempo ein"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12",
+      "type": "Linkskurve, die über die Verbindungsstraße statt über die Gegengerade angefahren wird",
+      "technique": "Pass deinen Bremspunkt an das niedrigere Anfahrtstempo an und konzentrier dich auf Grip am Ausgang",
+      "trap": "Den Bremspunkt der vollen Strecke verwenden"
+    },
+    {
+      "key": "turn-15",
+      "name": "Turn 15",
+      "type": "scharfe Linkskurve",
+      "technique": "Entscheide dich früh zwischen einer engen Einfahrt und einem weiteren Bogen",
+      "trap": "Eine unentschlossene Einfahrt beeinträchtigt die Karussell-Kurve 16-18"
+    },
+    {
+      "key": "turn-20",
+      "name": "Turn 20",
+      "type": "scharfe letzte Linkskurve mit hartem Bremsen",
+      "technique": "Brems hart und priorisier das Herausbeschleunigen auf die Start-Ziel-Gerade",
+      "trap": "In der Einfahrt überziehen und Schwung bis zur Ziellinie verlieren"
+    }
+  ]
+}

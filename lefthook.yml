@@ -18,7 +18,7 @@ pre-commit:
         - "packages/live-engineer-core/src/race-engineer/policy/**"
         - "packages/shared/telemetry/**"
         - "packages/tooling-catalog/src/**"
-        - "apps/backend/test/live-engineer/callout-baselines/**"
+        - "packages/live-engineer-replay-tests/test/callout-baselines/**"
       run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/race-events/generated docs/reference/race-engineer-coverage.html
 
     - name: typecheck
@@ -27,9 +27,12 @@ pre-commit:
     - name: test shards
       glob: *code_inputs
       run: bun run test:shards
-    - name: unit tests
-      glob: *code_inputs
-      run: bun run test:unit
 
     - name: lint
       run: bun run lint
+
+pre-push:
+  jobs:
+    - name: unit tests
+      glob: *code_inputs
+      run: bun run test:unit

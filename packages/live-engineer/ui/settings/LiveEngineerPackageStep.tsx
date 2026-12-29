@@ -1,9 +1,10 @@
-import { Button, useMessages, useSettings } from "../bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "../voice-pack";
 import { useLiveEngineerCalloutLanguage } from "../voices";
 
 export function LiveEngineerPackageStep() {
-  const m = useMessages();
   const status = useLiveEngineerVoicePackStatus(true);
   const install = useLiveEngineerVoicePackMutation("install");
   const busy = install.isPending || status.data?.installing;

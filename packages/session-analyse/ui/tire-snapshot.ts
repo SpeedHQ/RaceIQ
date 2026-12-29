@@ -1,6 +1,7 @@
 import type { SemanticTuneSample, TuneWheelMetric } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { wheelValue } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 
+// fallow-ignore-next-line unused-type -- declaration emit of an exported signature names this type
 export interface CornerSnap {
   tempC?: number;
   wear?: number;

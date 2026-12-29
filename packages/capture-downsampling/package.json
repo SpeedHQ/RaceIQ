@@ -13,6 +13,7 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/capture-downsampling",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-downsampling"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-downsampling",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/capture-downsampling"
   }
 }

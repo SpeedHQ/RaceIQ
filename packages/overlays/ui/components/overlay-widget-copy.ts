@@ -1,8 +1,8 @@
 import type { OverlayWidget } from "../../contracts/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
-import { availableGameIdsForWidget } from "../lib/overlay-widget-availability";
-import { m } from "../host";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { availableGameIdsForWidget } from "../../contracts/overlay-widget-availability";
+import { m } from "@raceiq/client-platform/messages";
 
 const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => string }> = {
   driving: { title: m.streaming_driving_title, explain: m.streaming_driving_description },
@@ -37,6 +37,7 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   segments: { title: m.overlays_streaming_widget_segments_title, explain: m.overlays_streaming_widget_segments_description },
   pitwindow: { title: m.overlays_streaming_widget_pitwindow_title, explain: m.overlays_streaming_widget_pitwindow_description },
   race: { title: m.overlays_streaming_widget_race_title, explain: m.overlays_streaming_widget_race_description },
+  experiment: { title: m.overlays_experiment_title, explain: m.overlays_experiment_description },
   menu: {
     title: m.overlays_streaming_widget_menu_title,
     explain: () => featureFlags().racePlanner ? m.overlays_streaming_widget_menu_description() : m.overlays_streaming_widget_menu_description_fuel_only(),

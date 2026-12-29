@@ -1,10 +1,10 @@
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { toVehicleOffset } from "@raceiq/shared/telemetry/world-frame";
 
-export type CorridorSide = "left" | "centre" | "right";
-export type CorridorClearSide = CorridorSide | "none";
+type CorridorSide = "left" | "centre" | "right";
+type CorridorClearSide = CorridorSide | "none";
 
-export interface CorridorFix {
+interface CorridorFix {
   /** 0 at the data's left edge, 1 at its right edge. */
   t: number;
   widthM: number;
@@ -23,7 +23,7 @@ export interface StoppedCar {
   headZ: number;
 }
 
-export interface ClusterReading {
+interface ClusterReading {
   side: CorridorSide;
   blocking: boolean;
   anyBlocking: boolean;
@@ -121,8 +121,10 @@ class Edge {
     const ix = Math.floor(x / CELL_M);
     const iz = Math.floor(z / CELL_M);
     const hinted = hintX !== 0 || hintZ !== 0;
-    let aligned: EdgeHit | null = null;
-    let any: EdgeHit | null = null;
+    let aligned = -1;
+    let alignedDistance2 = Number.POSITIVE_INFINITY;
+    let any = -1;
+    let anyDistance2 = Number.POSITIVE_INFINITY;
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
         const bucket = this.cells.get(cellKey(ix + dx, iz + dz));
@@ -136,19 +138,38 @@ class Edge {
           const length2 = sx * sx + sz * sz;
           if (length2 === 0) continue;
           const u = Math.min(1, Math.max(0, ((x - ax) * sx + (z - az) * sz) / length2));
-          const px = ax + sx * u;
-          const pz = az + sz * u;
-          const distance = Math.hypot(x - px, z - pz);
-          const length = Math.sqrt(length2);
-          const along = (this.cumulative[segment]! + length * u) / (this.cumulative[this.segments]! || 1);
-          const tx = sx / length;
-          const tz = sz / length;
-          if (!any || distance < any.distance) any = { x: px, z: pz, tx, tz, distance, along };
-          if (hinted && Math.abs(tx * hintX + tz * hintZ) >= ALIGNED_COS && (!aligned || distance < aligned.distance)) aligned = { x: px, z: pz, tx, tz, distance, along };
+          const offX = x - ax - sx * u;
+          const offZ = z - az - sz * u;
+          const distance2 = offX * offX + offZ * offZ;
+          if (distance2 < anyDistance2) {
+            any = segment;
+            anyDistance2 = distance2;
+          }
+          if (hinted && distance2 < alignedDistance2 && Math.abs(sx * hintX + sz * hintZ) >= ALIGNED_COS * Math.sqrt(length2)) {
+            aligned = segment;
+            alignedDistance2 = distance2;
+          }
         }
       }
     }
-    return aligned ?? any;
+    if (aligned >= 0) return this.hit(aligned, x, z);
+    return any >= 0 ? this.hit(any, x, z) : null;
+  }
+
+  private hit(segment: number, x: number, z: number): EdgeHit {
+    const ax = this.xs[segment]!;
+    const az = this.zs[segment]!;
+    const e = this.end(segment);
+    const sx = this.xs[e]! - ax;
+    const sz = this.zs[e]! - az;
+    const length = Math.hypot(sx, sz);
+    const u = Math.min(1, Math.max(0, ((x - ax) * sx + (z - az) * sz) / (length * length)));
+    const px = ax + sx * u;
+    const pz = az + sz * u;
+    return {
+      x: px, z: pz, tx: sx / length, tz: sz / length, distance: Math.hypot(x - px, z - pz),
+      along: (this.cumulative[segment]! + length * u) / (this.cumulative[this.segments]! || 1),
+    };
   }
 }
 

@@ -1,5 +1,5 @@
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const CHANNEL_LABELS: Readonly<Record<string, () => string>> = {
   "race.competitor.time-behind-next": m.lmu_channel_timing_gap_place_ahead,
@@ -179,7 +179,7 @@ const STATE_LABELS: Readonly<Record<string, () => string>> = {
   invalid: m.lmu_state_invalid, "not-applicable": m.lmu_state_not_applicable,
   error: m.lmu_state_error, unknown: m.lmu_state_unknown, fresh: m.lmu_state_fresh,
 };
-export interface LmuPlayerDataProps {
+interface LmuPlayerDataProps {
   values: Readonly<Record<string, unknown>>;
   units: Readonly<Record<string, string | null | undefined>>;
   states: Readonly<Record<string, string | undefined>>;

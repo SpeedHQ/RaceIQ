@@ -59,6 +59,15 @@ interface ReferenceLap {
   lapTime: number;
 }
 
+export interface LapReferenceTrace {
+  source: "session-best" | "last";
+  lapTimeS: number;
+  /** Metres from the start of the lap. */
+  distancesM: Float64Array;
+  /** Seconds into the lap at each distance. */
+  timesS: Float64Array;
+}
+
 export class SectorTracker {
   private bounds: SectorBounds | null = null;
   private sectorCount = 3;
@@ -299,6 +308,13 @@ export class SectorTracker {
 
   private deltaReferenceLabel(): "best" | "last" {
     return this.refLap ? "best" : this.lastRefLap ? "last" : "best";
+  }
+
+  /** The lap that live deltas compare against, or null until one has been completed. */
+  referenceTrace(): LapReferenceTrace | null {
+    const lap = this.refLap ?? this.lastRefLap;
+    if (!lap) return null;
+    return { source: this.refLap ? "session-best" : "last", lapTimeS: lap.lapTime, distancesM: lap.distances, timesS: lap.times };
   }
 
   /** Build a reference lap structure from packet data. */

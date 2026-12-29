@@ -9,24 +9,19 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { generateExport, type UnitSystem, type TemperatureUnit } from "@raceiq/backend-core/lap-analysis/report"
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
-import { buildCornerData } from "./corner-data";
+import { buildCornerData, type CornerDef } from "./corner-data";
+import type { PromptLap } from "./prompt-lap";
 import { formatTuneForPrompt } from "./format-tune";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
-import { ADJUSTMENT_FORMAT_PROMPT, CHAT_CORNER_ACTIONS_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
-interface CornerDef {
-  index: number;
-  label: string;
-  distanceStart: number;
-  distanceEnd: number;
-}
+import { ADJUSTMENT_FORMAT_PROMPT, CHAT_CORNER_NAMES_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 function chatSystemPrompt(unit: UnitSystem, temperatureUnit: TemperatureUnit, language: string) {
   const baseUnits = unit === "metric" ? "km/h, meters, bar" : "mph, feet, psi";
   const units = `${baseUnits}, °${temperatureUnit}`;
   return `You are a racing engineer. Answer the driver's questions about their lap using the telemetry data below.
 
-Be brief. Use bullet points. Cite specific numbers in ${units}. Address them as "you". Temperature unit for this session is °${temperatureUnit}. No JSON output.${ADJUSTMENT_FORMAT_PROMPT}${CHAT_CORNER_ACTIONS_PROMPT}${aiLanguageInstruction(language)}`;
+Be brief. Use bullet points. Cite specific numbers in ${units}. Address them as "you". Temperature unit for this session is °${temperatureUnit}. No JSON output.${ADJUSTMENT_FORMAT_PROMPT}${CHAT_CORNER_NAMES_PROMPT}${aiLanguageInstruction(language)}`;
 }
 
 export function formatLapChatIdentity(lap: { id?: number; lapNumber: number; lapTime: number }): string {
@@ -34,15 +29,7 @@ export function formatLapChatIdentity(lap: { id?: number; lapNumber: number; lap
 }
 
 export function buildChatSystemPrompt(
-  lap: {
-    id?: number;
-    lapNumber: number;
-    lapTime: number;
-    isValid: boolean;
-    carId: string;
-    trackId: string;
-    gameId?: GameId;
-  },
+  lap: PromptLap,
   packets: TelemetryPacket[],
   corners: CornerDef[],
   unit: UnitSystem = "metric",

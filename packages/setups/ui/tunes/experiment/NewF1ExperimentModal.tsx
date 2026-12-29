@@ -1,10 +1,16 @@
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { useEffect, useMemo, useState } from "react";
 import { FocusPicker } from "../FocusPicker";
-import { useSetupsHost } from "../../host";
+import { useResolveNames, useTracks } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useCreateExperiment } from "../../queries/experiments";
 
 export function NewF1ExperimentModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
-  const { AppInput, Button, Dialog, DialogContent, DialogHeader, DialogTitle, SearchSelect, m, useCreateExperiment, useResolveNames, useTelemetryStore, useTracks } = useSetupsHost();
   const view = useTelemetryStore((s) => s.telemetryView);
   const trackId = view?.identity.trackId;
   const carId = view?.identity.carId;

@@ -1,18 +1,18 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { BrakeMarker, MarkerResult, ThrottleMarker, UpcomingMarker } from "@raceiq/shared/racing/live/input-markers";
 
-export const BRAKE_ARM_THRESHOLD = 0.05;
-export const BRAKE_ONSET_THRESHOLD = 0.1;
-export const BRAKE_ARM_SECONDS = 1.0;
-export const BRAKE_ZONE_END_SECONDS = 0.3;
-export const MIN_BRAKE_SPEED_MPS = 30 / 3.6;
-export const THROTTLE_PICKUP_THRESHOLD = 0.2;
-export const THROTTLE_PICKUP_SECONDS = 0.3;
-export const MARKER_MERGE_DISTANCE_M = 100;
+const BRAKE_ARM_THRESHOLD = 0.05;
+const BRAKE_ONSET_THRESHOLD = 0.1;
+const BRAKE_ARM_SECONDS = 1.0;
+const BRAKE_ZONE_END_SECONDS = 0.3;
+const MIN_BRAKE_SPEED_MPS = 30 / 3.6;
+const THROTTLE_PICKUP_THRESHOLD = 0.2;
+const THROTTLE_PICKUP_SECONDS = 0.3;
+const MARKER_MERGE_DISTANCE_M = 100;
 export const MARKER_MATCH_WINDOW_M = 150;
 export const MIN_REFERENCE_COVERAGE = 0.5;
 
-export interface MarkerSample {
+interface MarkerSample {
   timeS: number;
   lapDistanceM: number;
   speedMps: number;
@@ -26,7 +26,7 @@ export interface MarkerReferenceLap {
   throttles: readonly ThrottleMarker[];
 }
 
-export interface ExtractedMarkers {
+interface ExtractedMarkers {
   brakes: BrakeMarker[];
   throttles: ThrottleMarker[];
   coverageM: number;
@@ -47,7 +47,7 @@ interface BrakeZone {
 /** Distance from the end of the lap within which a first sample still belongs to the previous lap. */
 const LAP_START_WRAP_WINDOW_M = 200;
 
-export interface ReportedLapPosition {
+interface ReportedLapPosition {
   positionM: number;
   trackLengthM: number;
 }
@@ -71,7 +71,7 @@ export function reportedLapPosition(packet: TelemetryPacket, trackLengthM: numbe
 }
 
 /** Lap position of every packet in a recorded lap, unwrapped across the start/finish line. */
-function lapPositions(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): number[] {
+export function lapPositions(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): number[] {
   const positions: number[] = [];
   let offsetM = 0;
   let previous: number | null = null;

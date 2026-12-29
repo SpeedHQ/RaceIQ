@@ -120,7 +120,7 @@ Replacement check (BA12): on a clean Windows machine install `raceiq.exe` and re
 
 Supplementary, not a substitute for the scenarios:
 
-- Route tests for the layout and host routes, driving the backend's stdin and reading its stdout records the way `apps/backend/test/runtime/desktop-host.test.ts` does today.
+- Route tests for the layout and host routes, driving the backend's stdin and reading its stdout records the way `apps/backend/test/unit/runtime/desktop-host.test.ts` does today.
 - `cargo test` for record parsing, layout reconciliation and origin validation.
 - `bun run typecheck`.
 

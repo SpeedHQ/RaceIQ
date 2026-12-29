@@ -28,6 +28,7 @@ export const IRACING_TELEMETRY_VARIABLES = [
   "OnPitRoad",
   "PlayerTrackSurface",
   "PlayerIncidents",
+  "PlayerCarMyIncidentCount",
   "PlayerCarPosition",
   "Speed",
   "RPM",
@@ -250,10 +251,7 @@ export class IRacingSdkReader {
   private _lastTick: number | null = null;
   private _nextConnectAttemptAt = 0;
 
-  get connected(): boolean {
-    return this._connected;
-  }
-
+  // fallow-ignore-next-line unused-class-member -- required by the IRacingFrameReader interface
   start(): void {
     if (this._running) return;
     if (process.platform !== "win32") {
@@ -263,6 +261,7 @@ export class IRacingSdkReader {
     this._tryConnect();
   }
 
+  // fallow-ignore-next-line unused-class-member -- required by the IRacingFrameReader interface
   async stop(): Promise<void> {
     this._running = false;
     this._disconnect();

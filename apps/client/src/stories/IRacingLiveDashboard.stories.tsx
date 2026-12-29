@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient } from "@tanstack/react-query";
 import { ForzaLiveDashboard } from "../components/ForzaLiveDashboard";
-import { gameStore } from "../stores/game";
-import { telemetryStore } from "../stores/telemetry";
-import { fakeFuelOnlyPit, fakeIRacingSemanticFixture, fakeSectors, fakeSessionLaps } from "./fakeData";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeFuelOnlyPit, fakeIRacingSemanticFixture } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 
 const queryClient = new QueryClient({

@@ -9,8 +9,11 @@ import {
   isDirty,
   removePlacement,
   setPlacementMapZoom,
+  setPlacementMapZoomLevel,
+  setPlacementAudibleCountdown,
   updatePlacement,
 } from "../../ui/lib/overlay-layout-edit";
+import { availableLayoutName } from "../../ui/lib/overlay-layout-document";
 
 const empty: OverlayLayoutV1 = { version: 1, unit: "metric", placements: [] };
 
@@ -21,6 +24,13 @@ function full(): OverlayLayoutV1 {
 }
 
 describe("overlay layout editing", () => {
+  test("a taken layout name is numbered, ignoring case, and stays within the name limit", () => {
+    const saved = (...names: string[]) => names.map((name) => ({ id: name, gameId: "acc", name, layout: empty, updatedAt: "2026-01-01T00:00:00.000Z" }));
+    expect(availableLayoutName("Race starter", [])).toBe("Race starter");
+    expect(availableLayoutName("Race starter", saved("race starter", "Race starter 2"))).toBe("Race starter 3");
+    expect(availableLayoutName("x".repeat(40), saved("x".repeat(40)))).toBe(`${"x".repeat(38)} 2`);
+  });
+
   test("bring to front moves a placement to the top layer and is a no-op when already topmost", () => {
     const layout = addPlacement(addPlacement(addPlacement(empty, "fuel", "a"), "tires", "b"), "fuel", "c");
     expect(bringPlacementToFront(layout, "a").placements.map((p) => p.id)).toEqual(["b", "c", "a"]);
@@ -78,5 +88,12 @@ describe("setPlacementMapZoom", () => {
   test("sets zoom on the track map only", () => {
     expect(setPlacementMapZoom(layout, "map", "proximity").placements[0]?.mapZoom).toBe("proximity");
     expect(setPlacementMapZoom(layout, "rel", "proximity")).toEqual(layout);
+  });
+
+  test("zoom and audible countdown changes count as unsaved", () => {
+    expect(isDirty(setPlacementMapZoom(layout, "map", "proximity"), layout)).toBe(true);
+    expect(isDirty(setPlacementMapZoomLevel(layout, "map", 4), layout)).toBe(true);
+    const brake: OverlayLayoutV1 = { ...layout, placements: [{ ...base, id: "brake", widget: "brakepoints" }] };
+    expect(isDirty(setPlacementAudibleCountdown(brake, "brake", true), brake)).toBe(true);
   });
 });

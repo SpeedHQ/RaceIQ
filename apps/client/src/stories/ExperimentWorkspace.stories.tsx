@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { ExperimentWorkspace } from "@raceiq/setups/ui";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
-import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
-import { fakeSessionLaps } from "./fakeData";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@raceiq/setups/contracts";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
+import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -121,6 +123,26 @@ queryClient.setQueryData(["chat-generations", "tune-session-42"], { generations:
 queryClient.setQueryData(["experiment-chat-history", sessionId, 1], []);
 queryClient.setQueryData(["chat-run-status", "tune-session-42"], null);
 
+/** Seeds another experiment. The data counts as fresh for a day, so the story shows it without a server. */
+function seedExperiment(id: number, experiment: Partial<Experiment> | null, tests: ExperimentVersion[] = []) {
+  const fresh = { updatedAt: Date.now() + 86_400_000 };
+  queryClient.setQueryData(["experiment", id], experiment && { ...fakeSession, ...experiment, id }, fresh);
+  queryClient.setQueryData(["experiment-tests", id], tests, fresh);
+  queryClient.setQueryData(["experiment-lap-metrics", id], [], fresh);
+  queryClient.setQueryData(["experiment-focus-history", id], [], fresh);
+  queryClient.setQueryData(["experiment-setup-candidates", id], [], fresh);
+  queryClient.setQueryData(["chat-generations", `tune-session-${id}`], { generations: [], activeThreadId: `tune-session-${id}` }, fresh);
+  queryClient.setQueryData(["experiment-chat-history", id, 1], [], fresh);
+  queryClient.setQueryData(["chat-run-status", `tune-session-${id}`], null, fresh);
+}
+
+const noBase = { headVersionId: null, baseSetupPath: null };
+seedExperiment(43, null);
+seedExperiment(44, { ...noBase, name: "First setup", focus: "car" });
+seedExperiment(45, { ...noBase, name: "Smoother inputs", focus: "driver" });
+seedExperiment(46, { name: "Race pace", focus: "car", lapTarget: 5 }, fakeTests.map((test) => ({ ...test, experimentId: 46 })));
+queryClient.setQueryData(["acc-cars"], []);
+
 function StoryDecorator({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
@@ -156,5 +178,27 @@ const meta: Meta<typeof ExperimentWorkspace> = {
 export default meta;
 type Story = StoryObj<typeof ExperimentWorkspace>;
 export const Default: Story = {
-  args: { gameId: "acc", experimentId: sessionId, manageActivation: false },
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: sessionId },
+};
+
+export const NotFound: Story = {
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: 43 },
+};
+
+/** A setup experiment without a base starts with the checklist. */
+export const WithoutBase: Story = {
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: 44 },
+};
+
+/** Driver coaching works without a setup, so the overview stays. */
+export const DriverFocus: Story = {
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: 45 },
+};
+
+export const LiveDashboard: Story = {
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: 46 },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Dashboard" }));
+    await expect(await canvas.findByText("No live laps yet — run 5 clean laps this run for a reliable recommendation.")).toBeVisible();
+  },
 };

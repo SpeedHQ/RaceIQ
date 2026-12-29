@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
-  "tags": ["client"],
+  "tags": ["client-lib"],
   "tasks": {
     "test:unit": {
       "dependsOn": ["transit"]

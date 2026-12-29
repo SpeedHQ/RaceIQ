@@ -1,11 +1,16 @@
-export { SettingsProvider } from "./host";
 export { Settings } from "./settings/Settings";
 export { TireThresholdControls } from "./settings/TireThresholdControls";
 export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";
 export { OnboardingModal } from "./onboarding/OnboardingModal";
+export { GamesStep } from "./onboarding/steps/GamesStep";
+export { GamePackList } from "./settings/GamePackList";
 export { E2EViewer } from "./settings/E2EViewer";
 export { AiModelPicker } from "./settings/AiPickers";
 export { useAiModelData } from "./settings/useAiModelData";
 export { modelsOrFallback } from "./settings/recommended-model";
+export { LocalReasoningLevel, localReasoningLabels } from "./settings/LocalReasoningLevel";
 export { labels as reasoningLevelLabels } from "./settings/OpenAiReasoningLevel";
 export type { SectionId } from "./settings/navigation";
+export { ReleaseNotes } from "./ReleaseNotes";
+export { accessErrorMessage, PasswordField } from "./security/AccessSetupForm";
+export { RecordingLayoutMigration } from "./storage/RecordingLayoutMigration";

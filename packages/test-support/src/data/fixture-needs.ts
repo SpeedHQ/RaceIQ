@@ -1,18 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { posix, resolve } from "node:path";
 import { remoteFixturePaths } from "./remote-fixtures";
 
 // Loaded by the root test preload and by the pre-install seed key: Bun and Node built-ins only.
-
-export interface ImportGraph {
-  /** repo-relative posix path -> resolved repo-relative posix import targets (runtime imports only) */
-  edges: Map<string, string[]>;
-  /** repo-relative posix path -> specifiers that could not be resolved */
-  unresolved: Map<string, string[]>;
-  /** repo-relative posix path -> bare npm package names imported (workspace packages and builtins excluded) */
-  packages: Map<string, string[]>;
-}
 
 export interface Workspace {
   name: string;
@@ -24,12 +15,11 @@ export const SOURCE_EXTENSIONS = /\.(ts|tsx|mts)$/;
 const REFERENCE_SOURCE_EXTENSIONS = /\.(ts|tsx|js|mjs)$/;
 const FILE_EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".js", ".json", "/index.ts", "/index.tsx"];
 const CONDITIONS = ["bun", "import", "default", "types"];
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist"]);
 const PARAGLIDE = /(^|\/)paraglide(\/|$)/;
 const CLIENT_SOURCE = "apps/client/src";
 
 const BUILTIN_MODULES = new Set(builtinModules);
-export const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
+const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
 const NPM_SPECIFIER = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(\/|$)/i;
 
 function isFile(root: string, path: string): boolean {
@@ -150,7 +140,7 @@ function matchStarExport(key: string, target: unknown, subpath: string): StarExp
   return { prefix: prefix.length, captured: subpath.slice(prefix.length, subpath.length - suffix.length), target };
 }
 
-export function exportMap(exports: unknown): Record<string, unknown> {
+function exportMap(exports: unknown): Record<string, unknown> {
   const isMap = exports && typeof exports === "object" && !Array.isArray(exports) &&
     Object.keys(exports).some((key) => key.startsWith("."));
   return isMap ? (exports as Record<string, unknown>) : { ".": exports };
@@ -184,22 +174,6 @@ export function resolveWorkspaceSpecifier(root: string, workspaces: Workspace[],
   if (target === undefined) return null;
   const base = posix.normalize(posix.join(workspace.dir, target));
   return resolveFile(root, base) ?? null;
-}
-
-function walk(root: string, directory: string, out: string[]): void {
-  let entries;
-  try {
-    entries = readdirSync(resolve(root, directory), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) walk(root, `${directory}/${entry.name}`, out);
-    } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.m?ts$/.test(entry.name)) {
-      out.push(`${directory}/${entry.name}`);
-    }
-  }
 }
 
 type SpecifierResult =
@@ -265,7 +239,7 @@ function scanFileImports(
   }
 }
 
-export interface FileImports {
+interface FileImports {
   targets: Set<string>;
   packages: Set<string>;
   missing: string[];
@@ -342,7 +316,7 @@ export function workspaceOf(workspaces: Workspace[], path: string): string | und
 }
 
 /** Scans one repo-relative source file; `undefined` when it cannot be parsed. */
-export function createImportScanner(root: string): (file: string) => FileImports | undefined {
+function createImportScanner(root: string): (file: string) => FileImports | undefined {
   const workspaces = loadWorkspaces(root);
   const scripts = scriptResolver(root, workspaces);
   const tsx = new Bun.Transpiler({ loader: "tsx" });
@@ -354,27 +328,6 @@ export function createImportScanner(root: string): (file: string) => FileImports
   };
 }
 
-export function buildImportGraph(root: string): ImportGraph {
-  const scan = createImportScanner(root);
-  const files: string[] = [];
-  for (const top of ["apps", "packages"]) walk(root, top, files);
-  const edges = new Map<string, string[]>();
-  const unresolved = new Map<string, string[]>();
-  const packages = new Map<string, string[]>();
-  for (const file of files) {
-    const result = scan(file);
-    if (!result) {
-      unresolved.set(file, ["<unparseable source>"]);
-      edges.set(file, []);
-      continue;
-    }
-    edges.set(file, [...result.targets]);
-    if (result.packages.size > 0) packages.set(file, [...result.packages]);
-    if (result.missing.length > 0) unresolved.set(file, result.missing);
-  }
-  return { edges, unresolved, packages };
-}
-
 const TEST_SIDE = /(^|\/)(test|tests|e2e|e2e-support|test-support|benchmarks)\//;
 const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 
@@ -382,11 +335,10 @@ const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
-  "apps/backend/test/tooling/remote-fixtures.test.ts",
-  "apps/backend/test/tooling/recording-fixture-policy.test.ts",
-  "apps/backend/test/tooling/seeded-capture-path.test.ts",
-  "apps/backend/test/routes/recording-support.test.ts",
-  "packages/tooling/test/selection/affected-verification.test.ts",
+  "packages/test-support/test/integration/tooling/remote-fixtures.test.ts",
+  "packages/test-support/test/integration/tooling/recording-fixture-policy.test.ts",
+  "packages/e2e-support/test/integration/tooling/seeded-capture-path.test.ts",
+  "packages/tooling/test/selection/integration/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",
 ]);
@@ -402,31 +354,82 @@ const ENGINEER_PRESETS = [
   "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
   "lmu-2026-09-19T20-09-44-686Z",
 ];
+const ENGINEER_MOMENTS = [
+  "car-ahead-braking-earlier-196-201",
+  "car-ahead-braking-earlier-334-341",
+  "car-alongside-416-426",
+  "cars-battling-ahead-300-350",
+  "closing-on-car-ahead-424-458",
+  "crash-ahead-478-492",
+  "front-damage-272-278",
+  "fuel-to-finish-1300-1306",
+  "fuel-to-finish-1434-1440",
+  "heavy-traffic-314-318",
+  "practice-lap-position-401-407",
+  "practice-lap-position-411-414",
+  "practice-lap-position-415-421",
+  "lap-one-overtake-228-229.9",
+  "lap-one-overtake-232-233",
+  "lap-one-overtake-284-296",
+  "multi-car-crash-ahead-868-892",
+  "normal-pace-first-pass-47-53",
+  "pace-on-invalid-laps-202-205",
+  "pace-on-invalid-laps-292-293.6",
+  "pace-on-invalid-laps-296-297",
+  "pace-on-invalid-laps-364-368",
+  "pace-on-invalid-laps-434-435.5",
+  "pace-on-invalid-laps-438-439",
+  "pace-on-invalid-laps-504-508",
+  "pass-for-third-1230-1240",
+  "paused-position-updates-181-187",
+  "places-gained-in-garage-48-58",
+  "race-finish-1347-1351",
+  "race-finish-1399-1402.5",
+  "race-finish-1402.7-1405",
+  "race-finish-1538.5-1544.871",
+  "risky-car-ahead-431-435",
+  "risky-car-ahead-576-580",
+  "risky-car-ahead-714-722",
+  "risky-car-behind-1204-1211",
+  "risky-car-behind-909-914",
+  "risky-car-behind-952-957",
+  "spun-car-ahead-157-163",
+  "stopped-car-ahead-579-585",
+  "time-up-one-more-lap-178-183",
+  "time-up-one-more-lap-210-215",
+  "time-up-one-more-lap-285-288.7",
+  "time-up-one-more-lap-288.95-291",
+  "time-up-one-more-lap-384-387",
+  "time-up-one-more-lap-396-399.931",
+  "track-cut-282-288",
+];
 
 /**
  * Consumers that read fixtures they never name: through a shared list, a preset
  * table or a directory scan. A new one must be added here.
  */
 const DECLARED: Record<string, string[]> = {
-  "apps/backend/test/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
-  "packages/game-ams2/test/e2e/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
-  "apps/backend/test/session-capture/historical-reconciliation.test.ts": [
+  "apps/backend/test/integration/db/database-path.test.ts": ["ams2-race-pit-stop"],
+  "apps/backend/test/integration/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
+  "packages/game-ams2/test/recording/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
+  "apps/backend/test/integration/session-capture/historical-reconciliation.test.ts": [
     ...TOURIST_CAPTURE,
     "acc-2026-04-23T16-42-16-158Z",
     "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
   ],
-  "apps/backend/test/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
-  "packages/game-lmu/test/e2e/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
+  "apps/backend/test/integration/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
+  "packages/game-lmu/test/recording/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/support/opponent-cold-load-server.ts": OPPONENT_COLD_LOAD,
-  "apps/backend/test/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/live-engineer/race-events-independence.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
+  "packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts": ENGINEER_PRESETS,
+  "packages/live-engineer-replay-tests/test/integration/moments.test.ts": ENGINEER_MOMENTS,
+  "packages/live-engineer-replay-tests/test/integration/race-events-independence.test.ts": ENGINEER_MOMENTS,
+  "apps/backend/test/integration/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
   "apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts": ENGINEER_PRESETS,
 };
 
 const fixtureStem = (path: string): string =>
-  posix.basename(path).replace(/\.(bin\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
+  posix.basename(path).replace(/\.(bin\.gz|capture\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
 
 export interface FixtureNeeds {
   /** Remote fixtures the files read. */

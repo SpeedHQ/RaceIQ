@@ -169,6 +169,8 @@ export const LMU_SCORING_VEHICLE = {
   sector: 102,
   finishStatus: 103,
   lapDistance: 104,
+  pathLateral: 112,
+  trackEdge: 120,
   bestSector1: 128,
   bestSector2: 136,
   bestLapTime: 144,

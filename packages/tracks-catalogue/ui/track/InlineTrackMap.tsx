@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { RoadChartLayer } from "./RoadChartLayer";
 import { parseFreeRoamMarkers, type FreeRoamMarker } from "./free-roam/markers";
 
@@ -297,7 +298,6 @@ function fetchTrackSvg(src: string, layers: TrackMapLayers, interactive: boolean
 const ZOOM_BUTTON_CLASS = "flex h-7 items-center justify-center rounded border border-app-border-input bg-app-surface-alt/80 text-app-text-secondary hover:text-app-text";
 
 function MapZoomControls({ zoom, pan, onStep, onReset }: { zoom: number; pan: Pan; onStep: (direction: 1 | -1) => void; onReset: () => void }) {
-  const { Button, m } = useTracksCatalogueHost();
   return (
     <div className="absolute right-2 top-2 flex flex-col gap-1" data-map-controls>
       <Button type="button" aria-label={m.track_map_zoom_in()} onClick={() => onStep(1)} className={`${ZOOM_BUTTON_CLASS} w-7 text-app-body`}>
@@ -325,7 +325,6 @@ function LegendItem({ swatch, label }: { swatch: string; label: string }) {
 }
 
 function MapLegend({ layers }: { layers: TrackMapLayers }) {
-  const { m } = useTracksCatalogueHost();
   return (
     <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded bg-app-surface/80 px-2 py-1 font-mono text-app-micro text-app-text-dim backdrop-blur-sm">
       {layers === "roads" ? (
@@ -555,7 +554,6 @@ function useInlineMapState(
 }
 
 export function InlineTrackMap({ src, alt, className, layers = "centerline", interactive = layers !== "centerline", onMarkers, overlay, focus, satellite, roadChart }: InlineTrackMapProps) {
-  const { m } = useTracksCatalogueHost();
   const containerRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const maxZoom = layers === "roads" ? 32 : 8;

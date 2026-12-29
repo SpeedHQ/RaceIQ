@@ -8,7 +8,6 @@
  */
 
 export type ChatStreamStatus = "starting" | "thinking" | "generating";
-export type ChatUsage = { inputTokens: number; outputTokens: number; costUsd: number };
 export type ChatStreamError = {
   type: "error";
   message: string;
@@ -19,7 +18,7 @@ export type ChatStreamError = {
   upstream?: { code?: number; message?: string; status?: string } | null;
 };
 
-export type ChatStreamEvent =
+type ChatStreamEvent =
   | { type: "status"; state: ChatStreamStatus }
   | { type: "tool"; state: "start" | "end"; name: string }
   | { type: "text"; delta: string }

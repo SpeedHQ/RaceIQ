@@ -1,10 +1,7 @@
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { STATIC } from "@raceiq/capture-formats/acc/structs";
 import { parseAccBuffers } from "./parser";
-import { readWString } from "./utils";
+import { accCarId, accTrackId, readAccCarModel, readAccTrackName } from "./native-identity";
 import type { GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
-import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
-import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 
 /**
  * Replay a recorded ACC telemetry file.
@@ -30,46 +27,52 @@ export async function replayRecording(
 
   // Resolve native numeric IDs from first frame's static data for packet identity.
   const firstStatic = frames[0].staticData;
-  const carModel = readWString(firstStatic, STATIC.carModel.offset, STATIC.carModel.size);
-  const trackName = readWString(firstStatic, STATIC.track.offset, STATIC.track.size);
-  const carId = String(getAccCarByModel(carModel)?.id ?? carModel);
-  const trackId = String(getAccTrackByName(trackName)?.id ?? trackName);
+  const carModel = readAccCarModel(firstStatic);
+  const trackName = readAccTrackName(firstStatic);
+  const carId = accCarId(carModel);
+  const trackId = accTrackId(trackName);
   const overrides = { carId, trackId };
   console.log(`[ACC Replay] Playing ${filePath} — ${frames.length} frames at ${speed}x (car: ${carModel} → ${carId}, track: ${trackName} → ${trackId})`);
 
   let cancelled = false;
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
+  /** Play the recording once; false when playback was cancelled before the last frame. */
+  async function playOnce(): Promise<boolean> {
+    let firstTimestamp: number | null = null;
+    let playbackStart = Date.now();
+
+    for (const frame of frames) {
+      if (cancelled) return false;
+
+      const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, overrides);
+      if (!packet) continue;
+
+      if (firstTimestamp === null) {
+        firstTimestamp = packet.TimestampMS;
+        playbackStart = Date.now();
+      }
+
+      const recordedElapsed = packet.TimestampMS - firstTimestamp;
+      const targetElapsed = recordedElapsed / speed;
+      const actualElapsed = Date.now() - playbackStart;
+      const delay = targetElapsed - actualElapsed;
+
+      if (delay > 1) {
+        await new Promise<void>((resolve) => {
+          timeoutId = setTimeout(resolve, delay);
+        });
+        if (cancelled) return false;
+      }
+
+      await ingest.processPacket(packet);
+    }
+    return true;
+  }
+
   async function playFrames(): Promise<void> {
     do {
-      let firstTimestamp: number | null = null;
-      let playbackStart = Date.now();
-
-      for (const frame of frames) {
-        if (cancelled) return;
-
-        const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, overrides);
-        if (!packet) continue;
-
-        if (firstTimestamp === null) {
-          firstTimestamp = packet.TimestampMS;
-          playbackStart = Date.now();
-        }
-
-        const recordedElapsed = packet.TimestampMS - firstTimestamp;
-        const targetElapsed = recordedElapsed / speed;
-        const actualElapsed = Date.now() - playbackStart;
-        const delay = targetElapsed - actualElapsed;
-
-        if (delay > 1) {
-          await new Promise<void>((resolve) => {
-            timeoutId = setTimeout(resolve, delay);
-          });
-          if (cancelled) return;
-        }
-
-        await ingest.processPacket(packet);
-      }
+      if (!(await playOnce())) return;
     } while (loop && !cancelled);
 
     console.log("[ACC Replay] Playback complete");

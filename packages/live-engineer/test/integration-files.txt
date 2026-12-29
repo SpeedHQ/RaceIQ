@@ -1,6 +1,0 @@
-packages/live-engineer/test/server/voice-pack.test.ts
-packages/live-engineer/test/server/tts-routes.test.ts
-packages/live-engineer/test/server/radio-routes.test.ts
-packages/live-engineer/test/server/voice-routes.test.ts
-
-packages/live-engineer/test/server/engine.test.ts

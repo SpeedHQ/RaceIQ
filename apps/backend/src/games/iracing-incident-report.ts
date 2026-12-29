@@ -1,19 +1,67 @@
 import { and, eq, asc } from "drizzle-orm";
-import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { restoreIRacingParserCheckpoint } from "@raceiq/game-iracing/normalizer";
 import { stat } from "node:fs/promises";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { importedNativeValuesFor, iterateSessionCaptureRecordsFromSource, iterateImportedPackets, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { createIRacingSourceDecoderState, decodeIRacingSourceFrame } from "@raceiq/capture-formats/iracing/source-frame";
+import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, type IRacingSourceDecoderState, type IRacingSourceFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { reduceIRacingIncidents, type IRacingIncidentInput, type IRacingIncidentLapInput } from "@raceiq/game-iracing/incident-report";
 import type { IRacingIncidentCoverageReason, IRacingIncidentEvent, IRacingIncidentReport } from "@raceiq/shared/racing/sessions/iracing-incidents";
 
-interface Window { lapId: number; offset: number; count: number; started: boolean; read: number; observations: number; resolved: boolean; ambiguous: boolean }
+interface Window { lapId: number; offset: number; count: number; started: boolean; read: number; observations: number; resolved: boolean }
 const scalar = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 const integer = (value: unknown): number | null => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+const isActive = (window: Window): boolean => window.started && !window.resolved;
+const countFrame = (window: Window): void => { window.read++; if (window.read === window.count) window.resolved = true; };
+const nativeSample = (lapId: number, rawOffset: number, nativeSessionUid: string, driverCarIdx: number, values: Readonly<Record<string, unknown>>): IRacingIncidentInput => ({
+  kind: "sample", lapId, rawOffset, nativeSessionUid, driverCarIdx,
+  sessionTick: integer(values.SessionTick), sessionTimeSec: scalar(values.SessionTime),
+  incidentPoints: scalar(values.PlayerCarMyIncidentCount), surface: scalar(values.PlayerTrackSurface),
+});
+function* continuityBreaks(reason: "segment-boundary" | "decode-failure", active: readonly Window[]): Generator<IRacingIncidentInput> {
+  if (!active.length) yield { kind: "break", reason };
+  for (const window of active) yield { kind: "break", reason, lapId: window.lapId };
+}
+
+const NO_WINDOWS: readonly Window[] = [];
+/** Starts each window at its recorded offset; returns those whose offset the capture skipped, which can no longer be read. */
+function startWindows(windows: readonly Window[], offset: number): readonly Window[] {
+  let skipped: Window[] | undefined;
+  for (const window of windows) {
+    if (window.resolved || window.started || offset < window.offset) continue;
+    if (offset === window.offset) {
+      window.started = true;
+      continue;
+    }
+    window.resolved = true;
+    (skipped ??= []).push(window);
+  }
+  return skipped ?? NO_WINDOWS;
+}
+/** Skipped windows, then all active ones when they overlap: a frame can only be evidence for one lap. */
+function windowsMissingFrame(skipped: readonly Window[], active: readonly Window[]): readonly Window[] {
+  if (active.length <= 1) return skipped;
+  return skipped.length ? [...skipped, ...active] : active;
+}
+/** The frame as evidence for the one lap window that owns it, or null when none does. */
+function ownedSample(active: readonly Window[], inContext: boolean, offset: number, decoded: IRacingSourceFrame | null): IRacingIncidentInput | null {
+  if (inContext || active.length !== 1 || !decoded) return null;
+  const window = active[0], native = decoded.session;
+  window.observations++;
+  return nativeSample(window.lapId, offset, `${native.subSessionId}:${native.sessionId}:${native.sessionNum}`, native.driverCarIdx, decoded.values);
+}
+type ControlRecord = Exclude<SessionCaptureRecord, { kind: "frame" }>;
+function decoderAfter(record: ControlRecord, decoder: IRacingSourceDecoderState): IRacingSourceDecoderState {
+  if (record.kind === "segment-boundary") return createIRacingSourceDecoderState();
+  if (record.kind !== "parser-bootstrap") return decoder;
+  if (record.gameId !== "iracing" || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) throw new Error("Incompatible iRacing incident checkpoint");
+  return restoreIRacingParserCheckpoint(record.payload).source;
+}
+const isContextAfter = (record: ControlRecord, inContext: boolean): boolean =>
+  record.kind === "segment-context" || (inContext && record.kind !== "segment-context-end");
 
 type SessionRow = typeof sessions.$inferSelect;
 type LapRow = typeof laps.$inferSelect;
@@ -47,7 +95,7 @@ async function buildIRacingIncidentReport(session: SessionRow, rows: LapRow[]): 
   const windows: Window[] = [];
   const missing: number[] = [];
   for (const lap of rows) {
-    if (integer(lap.rawByteOffset) !== null && integer(lap.rawFrameCount) !== null && lap.rawFrameCount! > 0) windows.push({ lapId: lap.id, offset: lap.rawByteOffset!, count: lap.rawFrameCount!, started: false, read: 0, observations: 0, resolved: false, ambiguous: false });
+    if (integer(lap.rawByteOffset) !== null && integer(lap.rawFrameCount) !== null && lap.rawFrameCount! > 0) windows.push({ lapId: lap.id, offset: lap.rawByteOffset!, count: lap.rawFrameCount!, started: false, read: 0, observations: 0, resolved: false });
     else missing.push(lap.id);
   }
   if (missing.length) reasons.add("missing-lap-window");
@@ -68,95 +116,67 @@ async function buildIRacingIncidentReport(session: SessionRow, rows: LapRow[]): 
     carId: session.carId, trackId: session.trackId,
     captureFormatVersion: session.captureFormatVersion,
   };
-  async function* observations(): AsyncGenerator<IRacingIncidentInput> {
-    if (source.rawFile.toLowerCase().endsWith(".ibt")) {
-      for (const window of windows) {
-        for await (const packet of iterateImportedPackets(source, window)) {
-          const index = window.offset + window.read;
-          window.started = true;
-          window.read++;
-          if (window.read === window.count) window.resolved = true;
-          const values = importedNativeValuesFor(packet);
-          if (!values || !packet.iracing) {
-            reasons.add("missing-lap-window");
-            yield { kind: "break", reason: "capture-gap", lapId: window.lapId };
-            continue;
-          }
-          window.observations++;
-          yield { kind: "sample", lapId: window.lapId, rawOffset: index,
-            nativeSessionUid: packet.sessionUID ?? "",
-            driverCarIdx: packet.iracing.driverCarIdx,
-            sessionTick: integer(values.SessionTick), sessionTimeSec: scalar(values.SessionTime),
-            incidentPoints: scalar(values.PlayerCarMyIncidentCount), surface: scalar(values.PlayerTrackSurface) };
+  const missingFrames = (window: Window): IRacingIncidentInput => {
+    reasons.add("missing-lap-window");
+    return { kind: "break", reason: "capture-gap", lapId: window.lapId };
+  };
+  function* unfinishedWindows(): Generator<IRacingIncidentInput> {
+    for (const window of windows) if (!window.started || window.read < window.count) yield missingFrames(window);
+  }
+  async function* importedObservations(): AsyncGenerator<IRacingIncidentInput> {
+    for (const window of windows) {
+      for await (const packet of iterateImportedPackets(source, window)) {
+        const index = window.offset + window.read;
+        window.started = true;
+        countFrame(window);
+        const values = importedNativeValuesFor(packet);
+        if (!values || !packet.iracing) {
+          yield missingFrames(window);
+          continue;
         }
+        window.observations++;
+        yield nativeSample(window.lapId, index, packet.sessionUID ?? "", packet.iracing.driverCarIdx, values);
       }
-      for (const window of windows) {
-        if (!window.started || window.read < window.count) {
-          reasons.add("missing-lap-window");
-          yield { kind: "break", reason: "capture-gap", lapId: window.lapId };
-        }
-      }
-      return;
     }
+    yield* unfinishedWindows();
+  }
+  function* lapsWithoutWindow(): Generator<IRacingIncidentInput> {
+    for (const lapId of missing) yield { kind: "break", reason: "capture-gap", lapId };
+  }
+  async function* captureObservations(): AsyncGenerator<IRacingIncidentInput> {
     let decoder = createIRacingSourceDecoderState();
     let inContext = false;
     let ownedPreviously = false;
-    for (const lapId of missing) yield { kind: "break", reason: "capture-gap", lapId };
+    yield* lapsWithoutWindow();
     for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
       if (record.kind !== "frame") {
-        if (record.kind === "parser-bootstrap") {
-          if (record.gameId !== "iracing" || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) throw new Error("Incompatible iRacing incident checkpoint");
-          decoder = restoreIRacingParserCheckpoint(record.payload).source;
-        }
-        if (record.kind === "segment-boundary") decoder = createIRacingSourceDecoderState();
-        if (record.kind === "segment-context") inContext = true;
-        if (record.kind === "segment-context-end") inContext = false;
-        const active = windows.filter(window => window.started && !window.resolved);
-        if (active.length) for (const window of active) yield { kind: "break", reason: "segment-boundary", lapId: window.lapId };
-        else yield { kind: "break", reason: "segment-boundary" };
+        decoder = decoderAfter(record, decoder);
+        inContext = isContextAfter(record, inContext);
+        yield* continuityBreaks("segment-boundary", windows.filter(isActive));
         ownedPreviously = false;
         continue;
       }
-      for (const window of windows) {
-        if (window.resolved || window.started) continue;
-        if (record.offset === window.offset) window.started = true;
-        else if (record.offset > window.offset) {
-          window.resolved = true; reasons.add("missing-lap-window");
-          yield { kind: "break", reason: "capture-gap", lapId: window.lapId };
-        }
-      }
-      const active = windows.filter(window => window.started && !window.resolved);
-      if (active.length > 1) {
-        reasons.add("missing-lap-window");
-        for (const window of active) { window.ambiguous = true; yield { kind: "break", reason: "capture-gap", lapId: window.lapId }; }
-      }
+      const skipped = startWindows(windows, record.offset);
+      const active = windows.filter(isActive);
+      for (const window of windowsMissingFrame(skipped, active)) yield missingFrames(window);
       const decoded = decodeIRacingSourceFrame(record.frame, decoder);
       if (!decoded) {
         decoder = createIRacingSourceDecoderState();
-        if (active.length) for (const window of active) yield { kind: "break", reason: "decode-failure", lapId: window.lapId };
-        else yield { kind: "break", reason: "decode-failure" };
+        yield* continuityBreaks("decode-failure", active);
       }
-      const owned = active.length === 1 && !inContext && decoded !== null;
-      if (!owned && ownedPreviously) yield { kind: "break", reason: "capture-gap" };
-      if (owned) {
-        const window = active[0], native = decoded.session, values = decoded.values;
-        window.observations++;
-        yield { kind: "sample", lapId: window.lapId, rawOffset: record.offset, nativeSessionUid: `${native.subSessionId}:${native.sessionId}:${native.sessionNum}`, driverCarIdx: native.driverCarIdx, sessionTick: integer(values.SessionTick), sessionTimeSec: scalar(values.SessionTime), incidentPoints: scalar(values.PlayerCarMyIncidentCount), surface: scalar(values.PlayerTrackSurface) };
-      }
-      ownedPreviously = owned;
-      for (const window of active) { window.read++; if (window.read === window.count) window.resolved = true; }
+      const sample = ownedSample(active, inContext, record.offset, decoded);
+      if (sample) yield sample;
+      else if (ownedPreviously) yield { kind: "break", reason: "capture-gap" };
+      ownedPreviously = sample !== null;
+      for (const window of active) countFrame(window);
       // Return closes the strict iterator before unrelated malformed or growing tails.
       if (windows.every(window => window.resolved)) break;
     }
-    for (const window of windows) {
-      if (!window.started || window.read < window.count) {
-        reasons.add("missing-lap-window");
-        yield { kind: "break", reason: "capture-gap", lapId: window.lapId };
-      }
-    }
+    yield* unfinishedWindows();
   }
+  const isImportedSource = source.rawFile.toLowerCase().endsWith(".ibt");
   let evidence;
-  try { evidence = await reduceIRacingIncidents(inputs, observations()); }
+  try { evidence = await reduceIRacingIncidents(inputs, isImportedSource ? importedObservations() : captureObservations()); }
   catch (error) {
     if (error instanceof Error && error.message.startsWith("Legacy full-frame captures are not supported")) return unavailable("unsupported-capture");
     throw error;

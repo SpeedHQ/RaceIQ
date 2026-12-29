@@ -17,8 +17,8 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ILapDetector, LapDetectorOptions, LapOwnershipSource, LapOwnershipTransition, DetectorOwnershipState } from "./types";
-import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
-import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, isPartialLapReason, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
+import type { PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
 import { computeLapSectors as computeLapSectorsHelper, computeNativeSectorTimeline } from "@raceiq/telemetry-core/processor/sectors";
@@ -28,8 +28,13 @@ import type { TraceLogger } from "../runtime/trace-logger";
 import {
   OrdinalDetectorEngine,
   type OrdinalEngineState,
+  type OrdinalTireWearData,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
+function sourceEventIdOf(packet: TelemetryPacket): string | null {
+  const id = packet.f1?.weekendLinkIdentifier ?? packet.iracing?.subSessionId;
+  return id ? String(id) : null;
+}
 
 export interface SessionState {
   sessionId: number;
@@ -38,6 +43,7 @@ export interface SessionState {
   carPI: number;
   gameId: GameId;
   sessionUID?: string; // F1 session UID for reliable session boundary detection
+  sourceEventId?: string | null;
   bestLapTime: number; // best valid lap time in current session (0 = none yet)
 }
 
@@ -48,12 +54,7 @@ export interface LapFuelData {
   fuelUsed: number;
 }
 
-export interface LapTireWearData {
-  lap: number;
-  start: { fl: number; fr: number; rl: number; rr: number };
-  end: { fl: number; fr: number; rl: number; rr: number };
-  worn: { fl: number; fr: number; rl: number; rr: number };
-}
+export type LapTireWearData = OrdinalTireWearData;
 
 export interface LapSavedEvent {
   sessionId: number;
@@ -79,6 +80,8 @@ export interface LapCompleteEvent {
   lapDistStart: number;
   lapTime: number;
   isValid: boolean;
+  /** The recording covers only part of the lap. */
+  isPartial?: boolean;
   classification: LapClassification | null;
   sectors: number[] | null;
 }
@@ -97,6 +100,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private _loggedFeedOnce = false;
   private pendingIncompleteLapId: number | null = null;
   private pendingIncompleteLapWrite: Promise<void> | null = null;
+  private lapPersistence: Promise<void> = Promise.resolve();
 
   private get state(): OrdinalEngineState { return this.engine.state; }
   private get currentLapNumber() { return this.state.lapNumber; }
@@ -128,17 +132,14 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private get _fuelHistory() { return this.state.fuelHistory as LapFuelData[]; }
   private get tireWearAtLapStart() { return this.state.tireWearAtLapStart; }
   private set tireWearAtLapStart(v: {fl:number;fr:number;rl:number;rr:number}) { this.state.tireWearAtLapStart = v; }
-  private get _tireWearHistory() { return this.state.tireWearHistory as LapTireWearData[]; }
+  private get _tireWearHistory() { return this.state.tireWearHistory; }
   private get _lapByteOffset() { return this.state.lapByteOffset; }
   private set _lapByteOffset(v: number | null) { this.state.lapByteOffset = v; }
   private get _lapFrameCount() { return this.state.lapFrameCount; }
   private set _lapFrameCount(v: number) { this.state.lapFrameCount = v; }
   private get currentPitCycleReason() { return this.state.currentPitCycleReason as PitCycleReason | null; }
-  private set currentPitCycleReason(v: PitCycleReason | null) { this.state.currentPitCycleReason = v; }
   private get nextPitCycleReason() { return this.state.nextPitCycleReason as PitCycleReason | null; }
-  private set nextPitCycleReason(v: PitCycleReason | null) { this.state.nextPitCycleReason = v; }
-  private get forzaRaceOffObserved() { return this.state.forzaRaceOffObserved; }
-  private set forzaRaceOffObserved(v: boolean) { this.state.forzaRaceOffObserved = v; }
+  private get raceOffObserved() { return this.state.raceOffObserved; }
 
   private traceCapture(game: string, event: string, fields: Record<string, unknown>): void {
     this.logger?.trace({ component: "capture", event, game, ...fields }, "Lap capture trace");
@@ -154,9 +155,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.engine = new OrdinalDetectorEngine({
       now: () => Date.now(),
-      ...(this.lapPolicy.resolveLapReset ? { resolveLapReset: this.lapPolicy.resolveLapReset } : {}),
-      ...(this.lapPolicy.isRunningStart ? { isRunningStart: this.lapPolicy.isRunningStart } : {}),
-      ...(this.lapPolicy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: this.lapPolicy.resolveIncompleteLapTime } : {}),
       log: (message) => console.log(message),
       createSession: async (packet) => {
         const created = await this.startNewSession(packet);
@@ -180,15 +178,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.pendingIncompleteLapId = null;
         await this.db.deleteLap(id);
         return "retain";
-      },
-      pitTransition: (previous, next, raceOffObserved) => {
-        const evidence = forzaPitTransitionEvidence(previous, next, raceOffObserved);
-        if (evidence.detected) {
-          this.currentPitCycleReason = mergePitCycleReason(this.currentPitCycleReason, "inlap");
-          this.nextPitCycleReason = mergePitCycleReason(this.nextPitCycleReason, "outlap");
-          console.log(`[Lap] FM pit transition: raceOff=${evidence.raceOffObserved} timingGap=${evidence.timingGap} fuel=${evidence.fuelIncreased} tires=${evidence.tireWearRefreshed}`);
-        }
-        return evidence.detected;
       },
       finalizeLap: (packet) => this.onLapComplete(packet),
       finalizeIncompleteLap: (_state, lapTime) => this.finalizeLapIfNeeded(lapTime),
@@ -222,7 +211,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       },
       finalizeSession: async () => { this.currentSession = null; },
-    }, { bypassPacketRateFilter: this.bypassPacketRateFilter });
+    }, { bypassPacketRateFilter: this.bypassPacketRateFilter, policy: this.lapPolicy });
   }
   clampCurrentLapOwnership(endOrdinal: number): void { this.engine.clampCurrentLapOwnership(endOrdinal); }
 
@@ -253,7 +242,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     try { await this.pendingIncompleteLapWrite; } finally { this.pendingIncompleteLapWrite = null; }
   }
   async finalizeCurrentSession(): Promise<void> {
-    if (!this.currentSession) return;
+    if (!this.currentSession) return this.lapPersistence;
     const sessionId = this.currentSession.sessionId;
     await this.pendingIncompleteLapWrite;
     await this.flushIncompleteLap();
@@ -268,6 +257,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this.engine.discardIncompleteLap();
     }
     this.pendingIncompleteLapId = null;
+    await this.lapPersistence;
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
     if (!this._loggedFeedOnce) {
@@ -275,18 +265,35 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this._loggedFeedOnce = true;
     }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
+    await this.fillSourceEventId(packet);
+  }
+
+  // Some games report the event ID only after the session row already exists.
+  private async fillSourceEventId(packet: TelemetryPacket): Promise<void> {
+    const session = this.currentSession;
+    if (!session || session.sourceEventId || session.gameId !== packet.gameId || session.sessionUID !== packet.sessionUID) return;
+    const sourceEventId = sourceEventIdOf(packet);
+    if (!sourceEventId) return;
+    session.sourceEventId = sourceEventId;
+    try {
+      await this.db.fillSessionSourceEventId?.(session.sessionId, sourceEventId);
+    } catch (err) {
+      console.error(`[LapDetector] Failed to store event ID:`, (err as Error).message);
+    }
   }
 
 
 
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
     const gameId = packet.gameId;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType;
+    const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
+    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
+    const sourceEventId = sourceEventIdOf(packet);
     const carId = packet.carId;
     const trackId = packet.trackId;
     let sessionId: number;
     try {
-      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType);
+      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType, undefined, undefined, sourceEventId);
     } catch (err) {
       console.error(`[LapDetector] Failed to insert session:`, (err as Error).message);
       return null;
@@ -298,6 +305,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       carPI: packet.CarPerformanceIndex,
       gameId,
       sessionUID: packet.sessionUID,
+      sourceEventId,
       bestLapTime: 0,
     };
     console.log(
@@ -407,6 +415,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         lapDistStart: this.lapBuffer[0].DistanceTraveled,
         lapTime,
         isValid: valid,
+        isPartial: isPartialLapReason(policyReason) || isPartialLapReason(quality.reason),
         classification,
         sectors,
       });
@@ -423,7 +432,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       const savedBestLapTime = this.currentSession.bestLapTime;
       const lapPackets = this.lapBuffer;
       const insertStartedAt = performance.now();
-      this.db.insertLap(
+      const previousPersistence = this.lapPersistence;
+      this.lapPersistence = this.db.insertLap(
         savedSessionId,
         lapNum,
         lapTime,
@@ -443,6 +453,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           lapNumber: lapNum,
           durationMs: performance.now() - insertStartedAt,
         });
+        await previousPersistence;
         // Precompute fuel/tyre metrics now (frames in memory) so /lap-metrics
         // never decodes on first open.
         await this.persistLapFollowups(lapId, lapPackets);
@@ -461,6 +472,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       }).catch((err) => {
         console.error(`[Lap] Failed to save lap ${lapNum}:`, err);
+        return previousPersistence;
       });
 
     }
@@ -516,7 +528,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
    * provisional snapshot or process exit owns finalization.
    */
   async flushStaleLap(): Promise<void> {
+    const session = this.currentSession;
     await this.engine.flushStaleLap();
+    if (session && !this.currentSession) await this.lapPersistence;
   }
 
 
@@ -527,7 +541,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   ): Promise<number[] | null> {
     if (!this.currentSession) return null;
     const { trackId, gameId } = this.currentSession;
-    return computeLapSectorsHelper(trackId, gameId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId) });
+    return computeLapSectorsHelper(trackId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy });
   }
 
   /** Game-defined splits for games whose lap sectors are RaceIQ geometry instead. */
@@ -610,182 +624,10 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       tireWearAtLapStart: this.tireWearAtLapStart,
       currentPitCycleReason: this.currentPitCycleReason,
       nextPitCycleReason: this.nextPitCycleReason,
-      forzaRaceOffObserved: this.forzaRaceOffObserved,
+      raceOffObserved: this.raceOffObserved,
       tireWearHistoryLength: this._tireWearHistory?.length ?? 0,
     };
   }
-}
-
-/**
- * Smooth an outline using a circular moving average (wraps around start/finish).
- */
-export function smoothOutline(
-  points: { x: number; z: number }[],
-  window: number = 5
-): { x: number; z: number }[] {
-  const n = points.length;
-  const half = Math.floor(window / 2);
-  return points.map((_, i) => {
-    let sx = 0, sz = 0;
-    const count = half * 2 + 1;
-    for (let j = -half; j <= half; j++) {
-      const idx = (i + j + n) % n;
-      sx += points[idx].x;
-      sz += points[idx].z;
-    }
-    return { x: sx / count, z: sz / count };
-  });
-}
-
-/**
- * Normalize a variable-length point array to a fixed number of points
- * using linear interpolation along cumulative distance.
- */
-export function normalizeToFixedPoints(
-  raw: { x: number; z: number; speed: number }[],
-  targetPoints: number
-): { x: number; z: number; speed: number }[] {
-  if (raw.length <= targetPoints) return raw;
-
-  // Compute cumulative distances
-  const dists: number[] = [0];
-  for (let i = 1; i < raw.length; i++) {
-    const dx = raw[i].x - raw[i - 1].x;
-    const dz = raw[i].z - raw[i - 1].z;
-    dists.push(dists[i - 1] + Math.sqrt(dx * dx + dz * dz));
-  }
-  const totalDist = dists[dists.length - 1];
-  if (totalDist <= 0) return raw.slice(0, targetPoints);
-
-  // Sample at equal distance intervals
-  const result: { x: number; z: number; speed: number }[] = [];
-  let rawIdx = 0;
-
-  for (let i = 0; i < targetPoints; i++) {
-    const targetDist = (i / (targetPoints - 1)) * totalDist;
-
-    // Advance rawIdx to bracket the target distance
-    while (rawIdx < raw.length - 2 && dists[rawIdx + 1] < targetDist) {
-      rawIdx++;
-    }
-
-    // Linear interpolation between rawIdx and rawIdx+1
-    const d0 = dists[rawIdx];
-    const d1 = dists[rawIdx + 1] ?? d0;
-    const t = d1 > d0 ? (targetDist - d0) / (d1 - d0) : 0;
-    const p0 = raw[rawIdx];
-    const p1 = raw[rawIdx + 1] ?? p0;
-
-    result.push({
-      x: p0.x + (p1.x - p0.x) * t,
-      z: p0.z + (p1.z - p0.z) * t,
-      speed: p0.speed + (p1.speed - p0.speed) * t,
-    });
-  }
-
-  return result;
-}
-
-/**
- * Filter outlier jumps from raw lap telemetry (rewinds, pit teleports).
- * Removes points where the step distance exceeds median * 5.
- */
-export function filterLapOutliers(
-  points: { x: number; z: number; speed: number }[]
-): { x: number; z: number; speed: number }[] {
-  if (points.length < 10) return points;
-
-  // Compute step distances
-  const steps: number[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const dx = points[i].x - points[i - 1].x;
-    const dz = points[i].z - points[i - 1].z;
-    steps.push(Math.sqrt(dx * dx + dz * dz));
-  }
-  const sorted = [...steps].sort((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)];
-  const maxStep = median * 5;
-
-  const result = [points[0]];
-  for (let i = 1; i < points.length; i++) {
-    if (steps[i - 1] <= maxStep) {
-      result.push(points[i]);
-    }
-  }
-  return result;
-}
-
-/**
- * Average multiple normalized outlines (all same length) into one.
- * Aligns each subsequent lap to the reference (first lap) by finding
- * the best rotational offset that minimizes position error, then averages.
- */
-export function averageOutlines(
-  laps: { x: number; z: number; speed: number }[][]
-): { x: number; z: number; speed: number }[] {
-  if (laps.length === 0) return [];
-  if (laps.length === 1) return laps[0];
-
-  const len = laps[0].length;
-  const ref = laps[0];
-
-  // Align each lap to the reference by finding the best circular shift
-  const aligned: typeof laps = [ref];
-  for (let l = 1; l < laps.length; l++) {
-    const lap = laps[l];
-    if (lap.length !== len) { aligned.push(lap); continue; }
-
-    // Test shifts at coarse intervals, then refine around the best
-    let bestShift = 0;
-    let bestError = Infinity;
-    const step = Math.max(1, Math.floor(len / 50)); // coarse: ~50 candidates
-    for (let shift = 0; shift < len; shift += step) {
-      let err = 0;
-      // Sample every 10th point for speed
-      for (let i = 0; i < len; i += 10) {
-        const j = (i + shift) % len;
-        const dx = lap[j].x - ref[i].x;
-        const dz = lap[j].z - ref[i].z;
-        err += dx * dx + dz * dz;
-      }
-      if (err < bestError) { bestError = err; bestShift = shift; }
-    }
-    // Refine around best coarse shift
-    const refineStart = Math.max(0, bestShift - step);
-    const refineEnd = Math.min(len - 1, bestShift + step);
-    for (let shift = refineStart; shift <= refineEnd; shift++) {
-      let err = 0;
-      for (let i = 0; i < len; i += 5) {
-        const j = (i + shift) % len;
-        const dx = lap[j].x - ref[i].x;
-        const dz = lap[j].z - ref[i].z;
-        err += dx * dx + dz * dz;
-      }
-      if (err < bestError) { bestError = err; bestShift = shift; }
-    }
-
-    // Apply shift
-    if (bestShift === 0) {
-      aligned.push(lap);
-    } else {
-      aligned.push([...lap.slice(bestShift), ...lap.slice(0, bestShift)]);
-    }
-  }
-
-  // Point-by-point average of aligned laps
-  const result: { x: number; z: number; speed: number }[] = [];
-  for (let i = 0; i < len; i++) {
-    let sx = 0, sz = 0, ss = 0;
-    for (const lap of aligned) {
-      sx += lap[i].x;
-      sz += lap[i].z;
-      ss += lap[i].speed;
-    }
-    const n = aligned.length;
-    result.push({ x: sx / n, z: sz / n, speed: ss / n });
-  }
-
-  return result;
 }
 
 

@@ -1,6 +1,0 @@
-packages/game-ac-evo/test/ac-evo-batch-decode.test.ts
-packages/game-ac-evo/test/ac-evo-session-lifecycle.test.ts
-packages/game-ac-evo/test/setups/ac-evo-carsetup-f1.test.ts
-packages/game-ac-evo/test/setups/ac-evo-carsetup-knobs.test.ts
-packages/game-ac-evo/test/setups/ac-evo-carsetup-writer.test.ts
-packages/game-ac-evo/test/setups/ac-evo-carsetup.test.ts

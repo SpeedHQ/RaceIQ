@@ -20,11 +20,14 @@ const SEED_ENTRIES = [
   "packages/experiments/lap-issues-worker.ts",
   "packages/backend-core/racing-line/solve.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
+  "apps/backend/src/radio-worker/entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
+  "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "packages/voice-chat/server/recognition-worker.ts",
 ];
 
 /** Files taken from a local raceiq-fixtures checkout are not covered by the pin. */

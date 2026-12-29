@@ -13,7 +13,7 @@ export interface ImportedTelemetryRow {
   nativeValues: Readonly<Record<string, unknown>>;
 }
 /** Server-only runtime behavior owned by each game implementation. */
-export interface ServerGameRuntimePolicy {
+interface ServerGameRuntimePolicy {
   /** Pit strategy behavior and history seeding strategy. */
   pit: {
     /** Seed fuel history from prior sessions for this game. */
@@ -31,8 +31,8 @@ export interface ServerGameRuntimePolicy {
   createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
-export interface CarSetupRange { min: number; max: number; step: number }
-export interface FixedSetupRange { status: "fixed" }
+interface CarSetupRange { min: number; max: number; step: number }
+interface FixedSetupRange { status: "fixed" }
 export type SetupRange = CarSetupRange | FixedSetupRange | null;
 
 /** Game-owned per-car setup ranges, addressed by slug or display name. */
@@ -67,6 +67,9 @@ export interface ServerGameAdapter extends GameAdapter {
    */
   liveNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
 
+  /** Every native source channel of the newest frame, for occasional queries rather than each packet. */
+  readNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
+
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
 
@@ -86,6 +89,9 @@ export interface ServerGameAdapter extends GameAdapter {
    * is an exact pre-frame initialization. Stateful parsers need checkpoint codecs.
    */
   readonly parserStateIsFrameLocal?: boolean;
+
+  /** Race results carry the game's own grid position, not one inferred from telemetry. */
+  readonly hasNativeGridPosition?: boolean;
 
   /** AI analyst system prompt for this game */
   aiSystemPrompt: string;
@@ -131,7 +137,7 @@ export interface TrackOutlineDetails {
   source: "free-roam-route" | "bundled" | "none";
 }
 
-export interface TrackOutlineMap {
+interface TrackOutlineMap {
   points: Point[];
   labels: (Point & { text: string })[];
   pitLines: { kind: "pit-road" | "merge-line"; points: Point[] }[];
@@ -159,6 +165,8 @@ export interface TrackGeometryProvider {
   referenceOutline?(trackId: string): Point[] | null;
   /** Authoritative lap length for catalogue-shared segment fractions. */
   sharedSegmentLengthMeters?(trackId: string): number | null;
+  /** Lap fraction where the lap start of the catalogue-shared segments falls on this track; 0 when absent. */
+  sharedSegmentOffset?(trackId: string): number;
   /** Game-published sector split fractions and lap length; `null` when the catalogue does not know the track. */
   sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number } | null;
   /** Corner/straight segments of a game-defined route on this map; `undefined` when the track has no routes. */

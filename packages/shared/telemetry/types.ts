@@ -3,6 +3,7 @@ import type { F1ExtendedData } from "./f1-2025";
 import type { KunosExtendedData } from "./kunos";
 import type { IRacingExtendedData } from "./iracing";
 import type { LMUExtendedData, LmuLiveContext } from "./lmu";
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lmuLapPacket in the backend
 export interface GT7ExtendedData {
   /** Packet-derived coarse session type. GT7 does not expose event identity. */
   sessionType: "race" | "time-trial";
@@ -13,6 +14,7 @@ export interface GT7ExtendedData {
   /** Stable remapped aids: TCS=1, ASM=2, handbrake=4, rev limiter=8. */
   driverAids: number;
 }
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lmuLapPacket in the backend
 export interface RaceIQExtendedData {
   /** UTC epoch milliseconds when source frame was acquired; absent in historical captures. */
   frameTimeMs?: number;

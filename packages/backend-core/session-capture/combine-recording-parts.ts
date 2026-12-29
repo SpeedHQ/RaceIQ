@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-export interface CombinedRecording {
+interface CombinedRecording {
   path: string;
   cleanup(): void;
 }

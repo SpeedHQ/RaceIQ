@@ -57,7 +57,7 @@ Not yet proven:
    - Generate button: worker made it enabled with inline errors when evidence is missing, while an existing spec expects it disabled. Pick one and align spec and code.
    - F1 25 does not show RaceIQ planning at all (spec "F1 keeps its built-in strategy"); confirm the C5 UI changes are reachable for any game, or trim dead branches.
 6. **Visual check** of the changed surfaces at desktop and mobile widths: Race strategy page list, generator, planner, live pit panel, estimate history, stint review.
-7. **Final gates**, one chained run after the last edit: `bun run typecheck`, package lint, unit, integration, `bun run i18n:check-keys`, `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000`, full race-strategy E2E on a fresh build.
+7. **Final gates**, one chained run after the last edit: `bun run typecheck`, package lint, unit, integration, `bun run i18n:check-keys`, `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000`, full race-strategy E2E on a fresh build.
 8. **Fallow audit** before committing: `fallow audit --format json --quiet --explain --gate-marker agent`; fix findings introduced by this change.
 9. **Commit** the milestone on the current branch once everything above is green. `UNRELEASED.md` is already updated.
 10. **Record verification** in the contract's Verification section: commands, pass counts, and anything left unverified.

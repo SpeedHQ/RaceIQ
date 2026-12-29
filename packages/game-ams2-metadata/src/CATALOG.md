@@ -2,9 +2,8 @@
 
 The catalog supplies choices before live capture: 264 distinct car names from
 262 server vehicle records plus four official 1.7 additions, 223 layouts with
-223 mapped geometry outlines, and 36 reviewed common circuit mappings.
-
-geometry. Existing captured IDs and world coordinates are preserved.
+223 mapped geometry outlines, and 57 reviewed common circuit mappings.
+Existing captured IDs and world coordinates are preserved.
 
 ## Source and coverage
 
@@ -55,10 +54,10 @@ From the repository root:
 bun packages/tooling-catalog/src/catalog/import-ams2-inventory.ts <snapshot-directory>
 ```
 
-The converter checks input hashes, duplicate IDs, ambiguous geometry and common
-metadata files. It writes `cars.json`, `tracks.json`, `tracks.csv`, and
-`catalog-source.json`. CSV is the reviewable mirror; JSON is bundled for
-browser-safe runtime lookup. Runtime does not fetch or update catalogs.
+The converter checks input hashes, duplicate IDs, ambiguous geometry and that
+each common circuit slug has track facts or a corner guide. It writes
+`cars.json`, `tracks.json`, `tracks.csv`, and `catalog-source.json`. CSV is the
+reviewable mirror; JSON is bundled for browser-safe runtime lookup. Runtime does not fetch or update catalogs.
 
 ## Validation and manual build
 

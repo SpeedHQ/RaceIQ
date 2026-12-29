@@ -1,4 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import {
   RACE_ENGINEER_AUTOMATIC_EVENTS,
   RACE_ENGINEER_EVENT_GROUPS,
@@ -21,11 +22,11 @@ import { familyTrigger, supportedHandlers } from "./dispatch";
 import { SOURCE_IDS } from "./sources";
 import { RaceEventFrame, buildSemanticSlots } from "./frame";
 
-export type CapabilityState = "active" | "partial" | "unavailable";
-export type RaceEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
-export interface RaceEngineerCapability { state: CapabilityState; reasonCode?: string }
-export interface RaceEventDetectorOptions { allowUnsupportedGame?: boolean }
-export interface RaceEngineerSystemEvaluation {
+type CapabilityState = "active" | "partial" | "unavailable";
+type RaceEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
+interface RaceEngineerCapability { state: CapabilityState; reasonCode?: string }
+interface RaceEventDetectorOptions { allowUnsupportedGame?: boolean }
+interface RaceEngineerSystemEvaluation {
   lifecycle: "unavailable" | "baseline" | "ready";
   reasonCode: string;
   dependencies: readonly {
@@ -91,7 +92,7 @@ export const RACE_EVENT_DETECTORS = [
   descriptor("FlagsMonitor", familyTrigger("FlagsMonitor")),
   descriptor("ConditionsMonitor", familyTrigger("ConditionsMonitor"), "active"),
   descriptor("OvertakingAidsMonitor", familyTrigger("OvertakingAidsMonitor")),
-  unavailable("FrozenOrderMonitor", noEvents),
+  descriptor("FrozenOrderMonitor", familyTrigger("FrozenOrderMonitor")),
   unavailable("Ratings", noEvents),
   descriptor("MulticlassWarnings", familyTrigger("MulticlassWarnings")),
   descriptor("DriverSwaps", familyTrigger("DriverSwaps")),
@@ -148,6 +149,16 @@ export function gameRequirements(
 ): readonly string[] {
   return gateOf(descriptor, gameId).ids;
 }
+const idIndexes = new WeakMap<readonly string[], ReadonlyMap<string, number>>();
+/** Every frame of a stream shares one id list, so its lookup is built once. */
+const indexOfIds = (ids: readonly string[]): ReadonlyMap<string, number> => {
+  let index = idIndexes.get(ids);
+  if (!index) {
+    index = new Map(ids.map((id, position) => [id, position]));
+    idIndexes.set(ids, index);
+  }
+  return index;
+};
 export function evaluateRaceEngineerAvailability(
   descriptor: RaceEventDetectorDescriptor<any>,
   frame: LiveResolvedSemanticFrame,
@@ -166,9 +177,13 @@ export function evaluateRaceEngineerAvailability(
   if (descriptor.implementationStatus !== "implemented") return { lifecycle: "unavailable", reasonCode: descriptor.implementationStatus, dependencies: [] };
   if (descriptor.accParity === "unavailable") return { lifecycle: "unavailable", reasonCode: "source-unavailable", dependencies: [] };
   if (!required.length) return { lifecycle: "unavailable", reasonCode: "semantic-not-projected", dependencies: [] };
-  const values = new Map(frame.ids.map((id, index) => [id, frame.values[index]]));
+  const idIndex = indexOfIds(frame.ids);
+  const valueOf = (semanticId: string) => {
+    const index = idIndex.get(semanticId);
+    return index === undefined ? undefined : frame.values[index];
+  };
   const dependencies = required.map((semanticId) => {
-    const value = values.get(semanticId);
+    const value = valueOf(semanticId);
     const shape = dependencyShape(value);
     const state: RaceEngineerSystemEvaluation["dependencies"][number]["state"] = value?.state ?? "not-requested";
     const freshness: RaceEngineerSystemEvaluation["dependencies"][number]["freshness"] = value?.freshness ?? "unknown";
@@ -176,7 +191,7 @@ export function evaluateRaceEngineerAvailability(
     return { semanticId, state, freshness, mappingStatus: value?.mappingStatus ?? null, limitations: value?.limitations ?? [], shape, aligned };
   });
   const arrayLengths = dependencies.filter((dependency) => dependency.shape === "array").map((dependency) => {
-    const value = values.get(dependency.semanticId)?.value;
+    const value = valueOf(dependency.semanticId)?.value;
     return Array.isArray(value) ? value.length : null;
   }).filter((length): length is number => length !== null);
   const alignedArrays = descriptor.family === "DamageReporting" || arrayLengths.length < 2 || new Set(arrayLengths).size === 1;
@@ -229,7 +244,12 @@ export class RaceEventDetector {
   private streamKey = "";
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
+  private flagSectorScope: FlagSectorScope = "all";
   constructor(options: RaceEventDetectorOptions = {}) { this.options = options; }
+  setFlagSectorScope(scope: FlagSectorScope): void {
+    this.flagSectorScope = scope;
+  }
+
   private startStream(key: string): void {
     this.streamKey = key;
     this.timelineEpoch += 1;
@@ -279,6 +299,7 @@ export class RaceEventDetector {
     this.observeFreshness(source);
     const frame = new RaceEventFrame(source, this.slotsFor(source.ids));
     const context = frame.context();
+    if (this.flagSectorScope !== "all") Object.assign(context, { flagSectorScope: this.flagSectorScope });
     if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
     if (gapTrend) context.gapTrend = gapTrend;
     if (radar) context.radar = radar;

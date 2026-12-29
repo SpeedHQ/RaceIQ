@@ -6,7 +6,7 @@ Contract: [proximity-radar-contract.md](proximity-radar-contract.md)
 
 Owned files:
 - `packages/live-engineer-core/src/proximity-radar.ts` (new `ProximityRadar` processor)
-- `packages/live-engineer-core/test/proximity-radar.test.ts` (new)
+- `packages/live-engineer-core/test/unit/proximity-radar.test.ts` (new)
 - `packages/live-engineer-core/src/live-engineer-voice-engine.ts` (remove internal ACC/iRacing spotter computation; subscribe to radar events)
 - `packages/live-engineer-core/src/live-engineer-replay.ts` (drive the radar in replay so spotter annotations keep working)
 - `packages/backend-core/telemetry/live-pipeline.ts` (instantiate, feed, reset, attach `context.radar`, publish events)
@@ -47,6 +47,6 @@ Non-goals: UI, new telemetry semantics, voice phrase changes.
 
 ## Verification
 
-- Unit: `bun test packages/live-engineer-core/test/proximity-radar.test.ts packages/live-engineer-core/test/spotter-tracker.test.ts packages/live-engineer-core/test/live-engineer-voice-engine.test.ts --timeout 60000`.
+- Unit: `bun test packages/live-engineer-core/test/unit/proximity-radar.test.ts packages/live-engineer-core/test/spotter-tracker.test.ts packages/live-engineer-core/test/unit/live-engineer-voice-engine.test.ts --timeout 60000`.
 - E2E: recorded ACC fixture replay through the pipeline (existing replay/recording harness) asserting `context.radar` present with cars and spotter callouts emitted; covered by shared IA-1, IA-3.
 - `bun run typecheck`.

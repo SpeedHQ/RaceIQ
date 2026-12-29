@@ -1,9 +1,14 @@
-import type { ReactNode } from "react";
-import { useTracksCatalogueHost } from "./host";
+import { useEffect, type ReactNode } from "react";
+import { useTracks } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { tracksIndexPath } from "@raceiq/client-platform/routes/track-routes";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { useNavigate } from "@tanstack/react-router";
+import { GamePackNotice } from "./GamePackNotice";
 import { FreeRoamHero } from "./track/FreeRoamHero";
 import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
 import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
-import { TrackCircuits } from "./TrackCircuits";
 import { TrackListControlsProvider, TrackListToolbar } from "./track-list-controls";
 import type { FreeRoamRouteKind } from "../contracts/time-attack";
 
@@ -15,29 +20,32 @@ export type TrackViewerTab = "circuits" | FreeRoamRouteKind;
  * re-renders only the content below; the free-roam cards stay mounted. A game without free roam shows circuits only.
  */
 export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: ReactNode }) {
-  const { useNavigate, useGameId, useTracks, getGameRoute, m, Tabs, TabsList, TabsTrigger } = useTracksCatalogueHost();
   const navigate = useNavigate();
   const gameId = useGameId();
   const { data: tracks = [], isLoading } = useTracks();
-  const freeRoam = tracks.flatMap((track) => (track.category === "free-roam" && track.mapUrl ? [{ track, mapUrl: track.mapUrl }] : []));
+  const freeRoam = tracks.filter((track) => track.category === "free-roam");
+  const heroes = freeRoam.flatMap((track) => (track.mapUrl ? [{ track, mapUrl: track.mapUrl }] : []));
 
   if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
 
   return (
     // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
-    <div className="p-4 overflow-auto h-full [scrollbar-gutter:stable]">
+    <div className="px-5 pt-[18px] pb-[60px] overflow-auto h-full [scrollbar-gutter:stable]">
+      <GamePackNotice gameId={gameId} className="mb-4" />
       <TrackListControlsProvider>
         {freeRoam.length > 0 && (
           <>
-            <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
-              {freeRoam.map(({ track, mapUrl }) => (
-                <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
-              ))}
-            </div>
+            {heroes.length > 0 && (
+              <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
+                {heroes.map(({ track, mapUrl }) => (
+                  <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
+                ))}
+              </div>
+            )}
             <Tabs
               value={tab}
               onValueChange={(value) => {
-                if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` });
+                if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` as never });
               }}
               className="mb-3"
             >
@@ -50,17 +58,25 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
           </>
         )}
         {/* A game without free roam has circuits only, whatever the URL says. */}
-        {freeRoam.length > 0 || tab === "circuits" ? children : <TrackCircuits />}
+        {freeRoam.length > 0 || tab === "circuits" ? children : <CircuitsRedirect />}
       </TrackListControlsProvider>
     </div>
   );
 }
 
+function CircuitsRedirect() {
+  const navigate = useNavigate();
+  const gameId = useGameId();
+  useEffect(() => {
+    if (gameId) void navigate({ to: tracksIndexPath(gameId) as never, replace: true });
+  }, [gameId]);
+  return null;
+}
+
 /** One free-roam activity tab: the routes of that kind on every free-roam map, filtered and sorted by the shared search and sort. */
 export function FreeRoamRouteTab({ kind }: { kind: FreeRoamRouteKind }) {
-  const { useTracks } = useTracksCatalogueHost();
   const { data: tracks = [] } = useTracks();
-  const freeRoam = tracks.filter((track) => track.category === "free-roam" && track.mapUrl);
+  const freeRoam = tracks.filter((track) => track.category === "free-roam");
   return (
     <>
       <TrackListToolbar />

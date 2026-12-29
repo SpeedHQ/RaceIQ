@@ -4,48 +4,55 @@
   "layout": "full",
   "layoutName": "Full",
   "name": "Lime Rock Park",
-  "source": "Official circuit map corner names",
+  "source": "IMSA 2023 Lime Rock numbered track map (7 turns); circuit facility map for corner names",
   "corners": [
     {
       "number": 1,
       "name": "Big Bend",
-      "direction": "right"
+      "direction": "right",
+      "group": "Big Bend"
     },
     {
       "number": 2,
+      "name": "Big Bend",
+      "direction": "right",
+      "group": "Big Bend"
+    },
+    {
+      "number": 3,
       "name": "The Esses",
       "direction": "left",
       "group": "The Esses"
     },
     {
-      "number": 3,
+      "number": 4,
       "name": "",
       "direction": "right",
       "group": "The Esses"
     },
     {
-      "number": 4,
+      "number": 5,
       "name": "Uphill",
       "direction": "right"
     },
     {
-      "number": 5,
+      "number": 6,
       "name": "West Bend",
       "direction": "right"
     },
     {
-      "number": 6,
+      "number": 7,
       "name": "Downhill",
       "direction": "right"
     }
   ],
   "straights": [
     {
-      "after": 3,
+      "after": 4,
       "name": "No Name Straight"
     },
     {
-      "after": 6,
+      "after": 7,
       "name": "Sam Posey Straight",
       "group": "Sam Posey Straight"
     }

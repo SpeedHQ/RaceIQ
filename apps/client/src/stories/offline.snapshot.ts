@@ -12,7 +12,7 @@ const STORY_IDS = [
   "dashboards-experiments-workspace--default",
   "dashboards-experiments-flow--workspace-car-focus",
   "dashboards-experiments-flow--workspace-driver-focus",
-  "dashboards-experiments-sessionreviewdashboard--default",
+  "dashboards-experiments-experimentreviewdashboard--default",
 ] as const;
 
 test.setTimeout(300_000);

@@ -34,6 +34,8 @@ export interface F1GridEntry {
   lapValidBitFlags?: number;
   lastLapValid?: boolean;
   currentLapTime: number;
+  /** Native LapData lapDistance, metres; negative before the line at a race start. */
+  lapDistance?: number;
   lastLapTime: number;
   bestLapTime: number;
   gapToLeader: number;
@@ -84,6 +86,7 @@ export interface F1WeatherForecastSample {
 export interface F1ExtendedData {
   /** Wire layout, not a season/car identity. Absent on legacy stored packets. */
   packetFormat?: 2025 | 2026;
+  weekendLinkIdentifier?: number;
   ersHarvestLimitPerLap?: number;
   carTelemetry2?: F1CarTelemetry2Data;
   drsAllowed: boolean;

@@ -1,0 +1,79 @@
+{
+  "id": "hakone",
+  "locale": "de",
+  "character": "Originale Forza-Grand-Prix-Strecke in Japan, neu in Forza Motorsport (2023). Eine 4,3 km lange Runde im Uhrzeigersinn, die Forza eher als schnell denn als technisch beschreibt, mit guten Windschatten- und Überholmöglichkeiten. Die Gerade nach Kurve 4 ist etwa 900 m lang.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "lange Rechtskurve, etwa 155 Grad",
+      "technique": "Später Scheitelpunkt; brems in die Kurve hinein und halte einen Bogen",
+      "trap": "Zu schnell einlenken und in der zweiten Hälfte weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "numbers": [2],
+      "type": "Rechtskurve, etwa 40 Grad",
+      "technique": "Geschmeidig und früh; bereite den Richtungswechsel vor",
+      "trap": "Am Ausgang die ganze Streckenbreite nutzen und Kurve 3 abseits der Linie beginnen"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "Linkskurve, etwa 40 Grad",
+      "technique": "Kleiner, schneller Richtungswechsel; halte das Auto für Kurve 4 ruhig",
+      "trap": "In der Kurve zu viel wollen und die Linie für Kurve 4 verlieren"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "Rechtskurve auf die längste Gerade, etwa 45 Grad",
+      "technique": "Der Ausgang geht vor: Vollgas, so früh du es halten kannst",
+      "trap": "Lupfen am Ausgang kostet Zeit auf der ganzen Geraden"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "numbers": [5],
+      "type": "Rechtskurve am Ende der längsten Geraden, etwa 95 Grad",
+      "technique": "Höchste Anfahrtsgeschwindigkeit der Runde: Brems geradeaus, bleib für Kurve 6 richtig platziert",
+      "trap": "Zu spätes Bremsen beim Hinterherfahren im Windschatten"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6",
+      "numbers": [6],
+      "type": "Rechtskurve, etwa 110 Grad",
+      "technique": "Später Scheitelpunkt, geh langsam ans Gas, während du die Lenkung öffnest",
+      "trap": "Zu frühes Gas schiebt das Auto nach außen"
+    },
+    {
+      "key": "turn-7",
+      "name": "Turn 7",
+      "numbers": [7],
+      "type": "Linkskurve, etwa 80 Grad",
+      "technique": "Sauberer Richtungswechsel; lass Platz, um Kurve 8 zu öffnen",
+      "trap": "Am Ausgang weit hinausgetragen werden und dadurch Kurve 8 enger machen"
+    },
+    {
+      "key": "turn-8",
+      "name": "Turn 8",
+      "numbers": [8],
+      "type": "Rechtskurve, etwa 130 Grad",
+      "technique": "Geduldige Einfahrt, später Scheitelpunkt",
+      "trap": "Zu schnell einfahren und den Ausgang in Richtung Kurve 9 verlieren"
+    },
+    {
+      "key": "turn-9",
+      "name": "Turn 9",
+      "numbers": [9],
+      "type": "Linkskurve auf die Start-Ziel-Gerade, etwa 95 Grad",
+      "technique": "Später Scheitelpunkt und sauberer Ausgang; es folgen fast 600 m Gerade",
+      "trap": "Ein beeinträchtigter Ausgang kostet Zeit auf der Start-Ziel-Geraden"
+    }
+  ]
+}

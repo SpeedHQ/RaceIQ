@@ -81,10 +81,14 @@ export function loadTrackGeometry(slug: string, gameId: string): TrackGeometry |
   return parsed;
 }
 
+/** The game whose curated geometry `loadTrackGeometry` selects for a layout. */
+export function trackGeometrySource(slug: string, gameId: string): string | null {
+  return loadTrackGeometry(slug, gameId) ? geometrySourceCache.get(`${gameId}:${slug}`) ?? null : null;
+}
+
 /** Centerline using the same lap origin as the selected segment geometry. */
 export function loadTrackGeometryCenterline(slug: string, gameId: string): Point[] | null {
-  if (!loadTrackGeometry(slug, gameId)) return null;
-  const source = geometrySourceCache.get(`${gameId}:${slug}`);
+  const source = trackGeometrySource(slug, gameId);
   if (!source) return null;
   if (source === "acc") return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
   if (source === "ac-evo") return loadAcEvoCenterLineByName(slug);
@@ -110,12 +114,25 @@ export function loadTrackSectorsFor(slug: string, gameId: string): (TrackSectors
   return loadTrackGeometry(slug, gameId)?.sectors;
 }
 
+let segmentsRevision = 0;
+
+/** Changes whenever this process saves track facts or geometry; lets owners of other threads notice their copies are stale. */
+export function trackSegmentsRevision(): number {
+  return segmentsRevision;
+}
+
+/** Marks results derived from track files as stale after those files change on disk. */
+export function invalidateTrackSegments(): void {
+  segmentsRevision++;
+}
+
 /** Persist a layout's facts and keep the in-process cache coherent. */
 export function saveTrackFacts(slug: string, facts: TrackFacts): void {
   if (!slug) throw new Error("saveTrackFacts: slug required");
   if (!existsSync(trackFactsDir)) mkdirSync(trackFactsDir, { recursive: true });
   writeFileSync(resolve(trackFactsDir, `${slug}.json`), `${JSON.stringify(facts, null, 2)}\n`);
   factsCache.set(slug, facts);
+  segmentsRevision++;
 }
 
 /** Persist one game's geometry for a layout and keep the cache coherent. */
@@ -126,4 +143,5 @@ export function saveTrackGeometry(slug: string, gameId: string, geometry: TrackG
   writeFileSync(resolve(dir, `${slug}-segments.json`), `${JSON.stringify(geometry, null, 2)}\n`);
   geometryCache.set(`${gameId}:${slug}`, geometry);
   geometrySourceCache.set(`${gameId}:${slug}`, gameId);
+  segmentsRevision++;
 }

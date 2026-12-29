@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { PROXIMITY_RADIUS_M, advanceHeading, buildTrackGeometry, createHeadingState, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource, trackWindowTransform } from "../../../ui/lib/overlay-widgets/track-map";
-import { makeSchema } from "./helpers";
+import { advanceHeading, buildTrackGeometry, createHeadingState, headingUpRotation, lapFractionMarker, proximityRadiusM, selectTrackOutline, trackMapSource, trackWindowTransform } from "../../../ui/lib/overlay-widgets/track-map";
+import { makeSchema } from "../../support/overlay-widgets";
 
 const square = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }, { x: 0, z: 100 }];
 
@@ -70,10 +70,10 @@ describe("trackWindowTransform", () => {
     expect(offsetZ).toBeCloseTo(10, 9);
   });
 
-  it("centres the car and maps the short side to a 300 m window in proximity", () => {
+  it("centres the car and maps the short side to the zoomed window in proximity", () => {
     const center = { x: 400, z: 250 };
-    const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, 400, 200, 20, center);
-    expect(scale).toBeCloseTo(200 / (PROXIMITY_RADIUS_M * 2), 9);
+    const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, 400, 200, 20, { center, radiusM: proximityRadiusM(2) });
+    expect(scale).toBeCloseTo(200 / 300, 9);
     expect(offsetX + (center.x - bounds.minX) * scale).toBeCloseTo(200, 9);
     expect(offsetZ + (center.z - bounds.minZ) * scale).toBeCloseTo(100, 9);
   });

@@ -200,16 +200,7 @@ function parseWheelTransforms(records: readonly CarbinRecord[]): { key: AxleWhee
 function rotorLocalCenter(decoded: DecodedModelbin): Vec3 {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (const mesh of decoded.meshes) {
-    const positions = mesh.positions;
-    for (let i = 0; i < positions.length; i += 3) {
-      for (let axis = 0; axis < 3; axis++) {
-        const value = positions[i + axis]!;
-        if (value < min[axis]!) min[axis] = value;
-        if (value > max[axis]!) max[axis] = value;
-      }
-    }
-  }
+  for (const mesh of decoded.meshes) extendBounds(mesh.positions, min, max);
   if (![...min, ...max].every(Number.isFinite)) throw new Error("FM car: invalid rotor geometry bounds");
   return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 }

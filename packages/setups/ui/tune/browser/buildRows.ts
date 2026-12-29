@@ -1,7 +1,9 @@
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 
 import { parseLapTime } from "@raceiq/frontend-pure/parse-lap-time";
 import type { TuneRow } from "./types";
-import type { CatalogTune, SetupsMessages } from "../../../contracts";
+import type { CatalogTune } from "../../../contracts";
 
 export interface RawUserTune {
   id: number;
@@ -24,7 +26,7 @@ function lapFields(description: string) {
   };
 }
 
-export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[], m: SetupsMessages, formatLapTime: (seconds: number) => string): TuneRow[] {
+export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): TuneRow[] {
   const cat: TuneRow[] = catalog.map((t) => ({
     key: `community:${t.id}`,
     id: t.id,

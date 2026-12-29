@@ -7,6 +7,7 @@
     "./contracts/engineer-contracts": "./contracts/engineer-contracts.ts",
     "./contracts/engineer-replay-contracts": "./contracts/engineer-replay-contracts.ts",
     "./contracts/spotter-contracts": "./contracts/spotter-contracts.ts",
+    "./contracts/radio-audio-contracts": "./contracts/radio-audio-contracts.ts",
     "./contracts/time-text": "./contracts/time-text.ts",
     "./contracts/full-lines.json": "./contracts/full-lines.json",
     "./contracts/damage-callouts.json": "./contracts/damage-callouts.json",
@@ -26,6 +27,7 @@
     "./race-engineer/strategy-events": "./src/race-engineer/strategy-events.ts",
     "./audio-installation": "./src/audio-installation.ts",
     "./audio-package": "./src/audio-package.ts",
+    "./callout-locales": "./src/callout-locales/index.ts",
     "./engine-package": "./src/engine-package.ts",
     "./live-engineer-renderer": "./src/live-engineer-renderer.ts",
     "./live-engineer-replay": "./src/live-engineer-replay.ts",
@@ -36,7 +38,8 @@
     "./proximity-beeper": "./src/proximity-beeper.ts",
     "./proximity-radar": "./src/proximity-radar.ts",
     "./gap-trend": "./src/gap-trend.ts",
-    "./track-corridor": "./src/track-corridor.ts"
+    "./track-corridor": "./src/track-corridor.ts",
+    "./experiment-callouts": "./src/experiment-callouts.ts"
   },
   "scripts": {
     "lint": "oxlint .",

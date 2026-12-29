@@ -5,8 +5,7 @@
   "exports": {
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
-    "./contracts": "./contracts/index.ts",
-    "./test-support/host": "./test/fixtures/host.ts"
+    "./contracts": "./contracts/index.ts"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -15,28 +14,33 @@
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant-ui"
   },
   "dependencies": {
+    "hono": "5.0.6",
     "react": "^19.3.1",
-    "@base-ui/react": "^1.9.0",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
-    "lucide-react": "^1.92.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
+    "lucide-react": "^1.96.0",
     "zod": "^4.6.7",
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*",
+    "@raceiq/settings": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
-    "@assistant-ui/react": "0.15.40",
-    "@assistant-ui/react-ai-sdk": "1.4.26",
-    "@assistant-ui/react-markdown": "0.14.27",
-    "ai": "7.1.5",
+    "@raceiq/voice-input": "workspace:*",
+    "@assistant-ui/react": "0.15.46",
+    "@assistant-ui/react-ai-sdk": "1.4.29",
+    "@assistant-ui/react-markdown": "0.14.31",
+    "ai": "7.1.21",
     "class-variance-authority": "^0.7.1",
     "html-to-image": "^1.11.13",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1",
+    "@raceiq/test-dom": "workspace:*",
+    "@types/react": "^19.3.4"
   }
 }

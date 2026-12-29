@@ -1,5 +1,8 @@
-import { Button, Input, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { endpointRequiresApiKey } from "@raceiq/shared/integrations/ai/providers";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ProviderSetupState } from "./ai-state";
@@ -7,10 +10,18 @@ import { PROVIDER_KEY_LABELS, PROVIDER_KEY_MAP } from "./ai-state";
 import { ChatGptAccountSetup } from "./ChatGptAccountSetup";
 
 export function ProviderSetupSection({ state }: { state: ProviderSetupState }) {
-  const { m } = useSettingsHost();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [endpoint, setEndpoint] = useState(state.localEndpoint);
   useEffect(() => setEndpoint(state.localEndpoint), [state.localEndpoint]);
+  const [keyError, setKeyError] = useState<{ provider: string; message: string } | null>(null);
+  const saveKey = async (provider: string, value: string) => {
+    setKeyError(null);
+    try {
+      await state.saveKey(provider, value);
+    } catch {
+      setKeyError({ provider, message: value ? m.ai_save_key_failed() : m.ai_clear_key_failed() });
+    }
+  };
   return (
     <section className="space-y-4">
       <div>
@@ -21,8 +32,9 @@ export function ProviderSetupSection({ state }: { state: ProviderSetupState }) {
         {Object.entries(PROVIDER_KEY_LABELS).map(([provider, info]) => {
           const providerKey = PROVIDER_KEY_MAP[provider];
           const stored = state.keyStatus[provider] ?? false;
-          // The OpenAI-compatible key is optional; a saved endpoint is enough to use it.
-          const configured = stored || (provider === "openai-compatible" && state.localEndpoint.trim() !== "");
+          const missingRequiredKey = provider === "openai-compatible" && !stored && endpointRequiresApiKey(state.localEndpoint);
+          // The OpenAI-compatible key is optional for most servers; a saved endpoint is enough to use them.
+          const configured = stored || (provider === "openai-compatible" && state.localEndpoint.trim() !== "" && !missingRequiredKey);
           const isExpanded = expanded === provider;
           return (
             <div key={provider} className="px-3 py-3">
@@ -63,16 +75,18 @@ export function ProviderSetupSection({ state }: { state: ProviderSetupState }) {
                         autoComplete="new-password"
                         value={state.keys[providerKey] ?? ""}
                         onChange={(event) => state.setKey(providerKey, event.target.value)}
-                        onBlur={(event) => { const value = event.currentTarget.value.trim(); if (value) void state.saveKey(providerKey, value); }}
+                        onBlur={(event) => { const value = event.currentTarget.value.trim(); if (value) void saveKey(providerKey, value); }}
                         placeholder={stored ? m.ai_key_stored_placeholder() : info.placeholder}
                         className="font-mono"
                       />
                       {stored && (
-                        <Button variant="destructive-outline" size="icon-sm" onClick={() => void state.saveKey(providerKey, "")} title={m.ai_clear_key_title()}>
+                        <Button variant="destructive-outline" size="icon-sm" onClick={() => void saveKey(providerKey, "")} title={m.ai_clear_key_title()}>
                           <X className="size-3.5" />
                         </Button>
                       )}
                     </div>
+                    {keyError?.provider === providerKey && <p role="alert" className="mt-1 text-xs text-status-danger">{keyError.message}</p>}
+                    {missingRequiredKey && <p className="mt-1 text-xs text-status-warning">{m.ai_add_key_hint()}</p>}
                   </div>
                 </div>
               )}

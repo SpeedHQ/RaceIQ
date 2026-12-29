@@ -231,7 +231,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     const last = event.packets.at(-1);
     if (!state || !session || !first || !last) return;
     const adapter = getServerGame(session.gameId);
-    const metrics = aggregateLapMetrics(event.packets, { valid: event.isValid, lapTimeSeconds: event.lapTime,
+    const metrics = aggregateLapMetrics(event.packets, { valid: event.isValid, partial: event.isPartial, lapTimeSeconds: event.lapTime,
       fuelUnit: adapter.telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L",
       allowContinuousWear: strategyContinuousWear(adapter), serviceBoundary: this.crossedLaps.delete(first.LapNumber) });
     const conditionSample = sampleLapConditions(event.packets);

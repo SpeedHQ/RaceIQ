@@ -1,4 +1,5 @@
 import { rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { prepareCaptureBundle } from "@raceiq/capture-splitting/prepare-bundle";
@@ -8,6 +9,8 @@ import { readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { gzipCaptureFileInPlace } from "./gzip-swap";
+import { createSplitCodec } from "./split-windows";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
 
 export type DownsampleCaptureBundle = {
@@ -62,18 +65,13 @@ export async function prepareDownsampleCaptureBundles(
         sourceRevision: getSessionCaptureSourceRevision(await stat(source.rawFile), windows, source.gameId),
         windows,
         source: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
-        codec: {
-          gameId: game.id,
-          appendsDelayedFinishFrame: game.appendsDelayedFinishFrame,
-          createState: () => game.createParserState(),
-          ...(game.captureParserCheckpoint ? { captureCheckpoint: (state: unknown) => game.captureParserCheckpoint!(state) } : {}),
-          ...(game.restoreParserCheckpoint ? { restoreCheckpoint: (state: unknown, payload: Uint8Array) => game.restoreParserCheckpoint!(state, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)) } : {}),
-          parseFrame: (frame: Uint8Array, state: unknown) => game.tryParse(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-          primeFrame: (frame: Uint8Array, state: unknown) => game.primeParserState(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-        },
+        codec: createSplitCodec(game),
         bootstrapVersion: PARSER_BOOTSTRAP_VERSION,
       });
       created.push(directory);
+      for (const chunk of bundle.manifest.chunks) {
+        await gzipCaptureFileInPlace(join(dirname(bundle.manifestPath), chunk.path), chunk.byteLength);
+      }
       bundles.push({
         sessionId: row.id, expectedManifestFile: row.captureManifestFile,
         expectedArchiveFile: row.captureArchiveFile, expectedLayoutVersion: row.captureLayoutVersion,
