@@ -97,13 +97,13 @@ function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebar
     <div className="fixed inset-0 z-50 flex justify-end @3xl/shell:hidden">
       <Button type="button" aria-label={m.nav_close_navigation()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
       <div className="relative h-full">
-        <AppSidebar {...sidebarProps} collapsed={false} mobile onClose={onClose} />
+        <AppSidebar {...sidebarProps} mobile onClose={onClose} />
       </div>
     </div>
   );
 }
 
-type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
+type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile">;
 
 function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
   useLayoutEffect(() => {
@@ -190,7 +190,6 @@ function AppShell() {
   const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", true);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
   const pathname = useRenderedPathname();
   useGameFromRoute(pathname, gameIdForPathname(pathname));
@@ -232,8 +231,8 @@ function AppShell() {
   return (
     <>
       <div className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
-        <aside className="hidden h-full shrink-0 @3xl/shell:block">
-          <AppSidebar {...sidebarProps} collapsed={sidebarCollapsed} mobile={false} onCollapsedChange={setSidebarCollapsed} />
+        <aside className="relative z-[45] hidden h-full shrink-0 @3xl/shell:block">
+          <AppSidebar {...sidebarProps} mobile={false} />
         </aside>
 
         <div className="flex min-w-0 min-h-0 flex-1 flex-col">

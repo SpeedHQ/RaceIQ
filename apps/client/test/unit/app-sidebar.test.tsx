@@ -1,15 +1,14 @@
 import { screen, waitFor, within } from "@raceiq/test-dom";
 import { gameIdForPathname } from "@raceiq/client-platform/routes/game-routes";
 import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { AppSidebar } from "../../src/components/AppSidebar";
 import { renderPage } from "../support/app-page";
 
-function openSidebar(path: string, { collapsed = false, hiddenGames = [] as string[] } = {}) {
-  const onCollapsedChange = mock();
+function openSidebar(path: string, { hiddenGames = [] as string[] } = {}) {
   const noop = () => undefined;
-  const Sidebar = () => <AppSidebar collapsed={collapsed} connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} onCollapsedChange={onCollapsedChange} onOpenSettings={noop} onShowUpdate={noop} packetsPerSec={0} updateAvailable={false} />;
-  return renderPage(Sidebar, { path, gameId: gameIdForPathname(path) }).then((page) => ({ ...page, onCollapsedChange }));
+  const Sidebar = () => <AppSidebar connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} onOpenSettings={noop} onShowUpdate={noop} packetsPerSec={0} updateAvailable={false} />;
+  return renderPage(Sidebar, { path, gameId: gameIdForPathname(path) });
 }
 
 const releaseFlags = featureFlags();
@@ -35,18 +34,6 @@ test("choosing another game opens the same page of that game, and hidden games a
   expect(list.queryByRole("option", { name: "Assetto Corsa Competizione" })).toBeNull();
   await user.click(list.getByRole("option", { name: "F1 2025" }));
   await waitFor(() => expect(address()).toBe("/f125/sessions"));
-});
-
-test("the sidebar can be folded, and folded links name themselves on hover", async () => {
-  const open = await openSidebar("/fm23/sessions");
-  await open.user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-  expect(open.onCollapsedChange).toHaveBeenCalledWith(true);
-  open.unmount();
-  const folded = await openSidebar("/fm23/sessions", { collapsed: true });
-  await folded.user.hover(screen.getByRole("link", { name: "Compare" }));
-  expect((await screen.findByRole("tooltip")).textContent).toBe("Compare");
-  await folded.user.click(screen.getByRole("button", { name: "Expand sidebar" }));
-  expect(folded.onCollapsedChange).toHaveBeenCalledWith(false);
 });
 
 test("overlay pages list the overlay pages instead of games", async () => {

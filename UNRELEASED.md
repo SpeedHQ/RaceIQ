@@ -45,7 +45,7 @@
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
 - Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
 - Session and single-lap Analyse: the map and findings stay in view beside the charts on wide screens, and **AI chat** opens beside every session page.
-- The sidebar now starts as icons on every page until you expand it, and RaceIQ remembers your choice.
+- The sidebar is now a slim bar of new icons that leaves more room for your data; point at it to see the page names.
 
 ### Fixes
 

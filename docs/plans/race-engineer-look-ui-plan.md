@@ -20,7 +20,7 @@ Out: chart drawing (bars, lines, colours, hatching), other session and track tab
 | L4 | Debrief on desktop: the track card stays fully visible on the left while the rest scrolls on the right, to the end of the page. |
 | L5 | Track detail Info on desktop: map on the left; figures, sectors, guide and segments as cards on the right. |
 | L6 | Below the desktop breakpoint each screen is one column with no sideways scroll. |
-| L7 | The collapsed sidebar uses the mockup's icon style. New users start collapsed; a saved choice is kept. |
+| L7 | The sidebar is always a 52px icon rail. Hover or keyboard focus uncovers the names over the page without moving anything. |
 | L8 | Charts look the same as before, apart from size and position. Podium blocks stay visible on the new card colour. |
 
 ## Tasks

@@ -272,7 +272,7 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 
 ### Navigation
 
-- **Sidebar:** An icon rail by default; a driver's choice to widen it is kept. The current item has a neutral rounded fill and a cyan icon, never a cyan fill.
+- **Sidebar:** A 52px icon rail on black. Pointing at it or moving keyboard focus into it uncovers the names over the page; the page and the icons never move. The current item has a neutral rounded fill and a filled white icon.
 - **Tabs:** Page tabs sit in one pill with a neutral fill behind the current tab.
 - **Selection:** A selected card has a 2px cyan ring; a selected row, tab, segment or navigation item is filled with `bg-app-selected`. Both expose their state (`aria-current` or `aria-pressed`).
 
