@@ -54,7 +54,6 @@ async function openApp(address: string) {
 test.each([
   ["/", "Latest activity"],
   ["/live", "Waiting for telemetry"],
-  ["/live/pit", "Waiting for telemetry"],
   ["/dev", "Dev State"],
   ["/settings", "Launch on Login"],
   ["/settings/speed", "Imperial"],

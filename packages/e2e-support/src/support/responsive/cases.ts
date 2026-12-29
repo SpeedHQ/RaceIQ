@@ -27,7 +27,6 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "home", path: "/" },
   { name: "fm23-landing", path: "/fm23" },
   { name: "fm23-live", path: "/live", liveGameId: "fm-2023" },
-  { name: "live-pit", path: "/live/pit", viewports: DESKTOP_ONLY, liveGameId: "fm-2023" },
   { name: "fm23-sessions", path: "/fm23/sessions" },
   { name: "fm23-sessions-list", path: "/fm23/sessions?view=list" },
   { name: "lmu-sessions", path: "/lmu/sessions" },

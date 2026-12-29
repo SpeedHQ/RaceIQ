@@ -1,31 +1,16 @@
-import { Link } from "@tanstack/react-router";
-import { m } from "@raceiq/client-platform/messages";
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
-import { useGameId } from "@raceiq/client-platform/stores/game";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
+import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { LiveRacePanel } from "./LiveRacePanel";
 import { NoDataView } from "./NoDataView";
 import { Button } from "@raceiq/client-ui/button";
 
-function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnType<typeof useDemoMode> }) {
-  const gameId = useGameId();
-
-  if (gameId === "acc") return null;
-
+function DemoControls({ demo }: { demo: ReturnType<typeof useDemoMode> }) {
+  if (!import.meta.env.DEV) return null;
   return (
-    <div className="p-2 border-b border-app-border flex items-center justify-between">
-      <div className="flex items-center gap-1 rounded p-0.5">
-        <Link to="/live" aria-current={dashMode === "driver" ? "page" : undefined} className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "driver" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}>
-          {m.label_driver()}
-        </Link>
-        <Link to="/live/pit" aria-current={dashMode === "pitcrew" ? "page" : undefined} className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "pitcrew" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}>
-          {m.label_pit_crew()}
-        </Link>
-      </div>
-      {import.meta.env.DEV && (
+    <div className="flex items-center justify-end border-b border-app-border p-2">
         <Button
           variant="app-ghost"
           size="app-sm"
@@ -41,12 +26,11 @@ function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnT
         >
           {demo.loading ? "Loading..." : demo.active ? "Stop Demo" : "Demo"}
         </Button>
-      )}
     </div>
   );
 }
 
-export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }) {
+export function ForzaLiveDashboard() {
   const view = useTelemetryStore((s) => s.telemetryView);
   const serverStatus = useTelemetryStore((s) => s.serverStatus);
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
@@ -55,45 +39,26 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
   const carId = view?.identity.carId;
   const { data: trackName } = useTrackName(trackId);
   const { data: carName } = useCarName(carId);
+  const pit = useTelemetryStore((s) => s.pit);
   const demo = useDemoMode();
 
   if (!view) {
     return (
       <div className="flex-1 flex flex-col">
-        <PageHeader dashMode={mode} demo={demo} />
+        <DemoControls demo={demo} />
         <NoDataView />
       </div>
     );
   }
 
-  if (mode === "driver") {
-    return (
-      <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
-        {/* Left column: Pit Window */}
-        <div className="min-w-0 border-r border-app-border overflow-auto">
-          <PageHeader dashMode={mode} demo={demo} />
-          <LiveTelemetry view={view} mode={mode} />
-        </div>
-
-        {/* Right column: Race (with sectors) + Lap Chart + Recorded Laps */}
-        <div data-live-dashboard-race className="min-w-0 overflow-y-auto overflow-x-hidden flex flex-col">
-          <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} sessionLaps={sessionLaps} />
-        </div>
-      </div>
-    );
-  }
-
-  // ── PIT CREW MODE ─────────────────────────────────────────────
   return (
     <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
-      {/* Left column: Full telemetry */}
       <div className="min-w-0 border-r border-app-border overflow-auto">
-        <PageHeader dashMode={mode} demo={demo} />
-        <LiveTelemetry view={view} mode={mode} />
+        <DemoControls demo={demo} />
+        <PitEstimate view={view} pit={pit} />
       </div>
 
-      {/* Right column: Race HUD + laps */}
-      <div data-live-dashboard-race className="min-w-0 overflow-auto flex flex-col">
+      <div data-live-dashboard-race className="min-w-0 overflow-y-auto overflow-x-hidden flex flex-col">
         <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} sessionLaps={sessionLaps} />
       </div>
     </div>

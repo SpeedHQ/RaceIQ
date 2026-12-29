@@ -24,7 +24,6 @@ import { MetricsPanel } from "../../src/components/analyse/AnalyseMetricsPanel";
 import { AnalyseSuspensionPanel } from "../../src/components/analyse/AnalyseSuspensionPanel";
 import { AnalyseTireWheelsPanel } from "../../src/components/analyse/AnalyseTireWheelsPanel";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { LiveTelemetry } from "../../src/components/LiveTelemetry";
 import { FuelGauge, PowerTorque } from "../../src/components/telemetry/Gauges";
 import { LapTimes } from "@raceiq/overlays/lap-times";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
@@ -462,24 +461,6 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("25.3");
     expect(markup).toContain("26.0");
     expect(markup).toContain("psi");
-  });
-
-  test("scales pit crew semantic pedal inputs from 0–255 to percentages", () => {
-    const markup = renderToStaticMarkup(
-      createElement(
-        QueryClientProvider,
-        { client: new QueryClient() },
-        createElement(LiveTelemetry, {
-          mode: "pitcrew",
-          view: liveView("iracing", { inputs: { throttle: 64, brake: 32, gear: 3 } }),
-        }),
-      ),
-    );
-
-    expect(markup).toContain("width:25.098039215686274%");
-    expect(markup).toContain("width:12.549019607843137%");
-    expect(markup).not.toContain("width:6400%");
-    expect(markup).not.toContain("width:3200%");
   });
 
   test("renders ACC and F1 pit fuel through simulator metadata", () => {
