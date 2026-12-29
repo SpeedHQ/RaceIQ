@@ -36,7 +36,7 @@ test("home links every game that is not hidden", async () => {
   serveHome("fm-2023");
   await openHome({ hiddenGames: ["acc", "lmu"] });
   const links = within(screen.getByRole("navigation", { name: "Game" })).getAllByRole("link");
-  expect(links.map((link) => link.getAttribute("href"))).toEqual(["/fm23", "/f125", "/ac-evo", "/iracing", "/ams2"]);
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(["/fm23", "/f125", "/ac-evo", "/iracing", "/ams2", "/raceroom"]);
 });
 
 test("the period starts on this week, and another one asks for its own range", async () => {
