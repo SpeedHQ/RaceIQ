@@ -169,6 +169,8 @@ async function waitForScreenshotData(page: Page, name: string, pendingOutlines: 
     await page.waitForLoadState("networkidle");
   } else if (name === "fm23-track-detail") {
     await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
+  } else if (name === "raceroom-landing") {
+    await expectBranchFeature(workspace.getByRole("heading", { name: /^No RaceRoom Racing Experience laps/ }));
   } else if (name === "home" || name.endsWith("-landing")) {
     await expect(workspace.getByRole("heading", { name: /^Recent (activity|sessions)$/ })).toBeVisible();
     await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
