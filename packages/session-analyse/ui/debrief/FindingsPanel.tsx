@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { cornerLabelsAt } from "../debrief-model";
 import { groupIssuesBySector } from "../issue-groups";
+import { IssueCauses, UnmeasurableSymptoms } from "../causes/IssueCauses";
 import type { FocusLapDetail } from "../useFocusLapDetail";
 import { issueKey, PANEL_CLASS, PanelHeader, type Priority, SECTOR_COLORS, SectionStatus, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
 import { m } from "@raceiq/client-platform/messages";
@@ -65,13 +66,14 @@ export function FindingsPanel({ workOnNext, detail, corners, issuesLap, activeFr
           ) : (
             <IssueGroups detail={detail} corners={corners} activeFraction={activeFraction} pinnedIssue={pinnedIssue} onHover={onHover} onTogglePin={onTogglePin} />
           )}
+          {issues && detail.lapId != null && <UnmeasurableSymptoms lapId={detail.lapId} issueCount={issues.length} className="border-t border-app-border px-3 py-2" />}
         </section>
       </div>
     </div>
   );
 }
 
-function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, activeFraction, pinnedIssue, onHover, onTogglePin }: Linking & Pick<FindingsPanelProps, "detail" | "corners" | "pinnedIssue" | "onTogglePin">) {
+function IssueGroups({ detail: { gameId, lapId, issues, sectorTimes, telemetry }, corners, activeFraction, pinnedIssue, onHover, onTogglePin }: Linking & Pick<FindingsPanelProps, "detail" | "corners" | "pinnedIssue" | "onTogglePin">) {
   const kindLabels: Record<TuneIssueKind, () => string> = {
     understeer: m.dynamics_state_understeer,
     oversteer: m.dynamics_state_oversteer,
@@ -79,9 +81,12 @@ function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, acti
     bottoming: m.review_issue_bottoming,
     "tyre-pressure": m.review_issue_tyre_pressure,
     "tyre-temp": m.review_issue_tyre_temp,
+    wheelspin: m.review_issue_wheelspin,
+    "energy-shortfall": m.review_issue_energy_shortfall,
   };
   const sectorOf = new Map(groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector.flatMap((sector, index) => sector.map((issue) => [issue, `S${index + 1}`] as const)));
   const groups = groupBy(issues ?? [], (issue) => issue.kind);
+  if (lapId == null) return null;
   return (
     <ul className="divide-y divide-app-border">
       {[...groups].map(([kind, group]) => {
@@ -105,10 +110,12 @@ function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, acti
                   })}
                 </div>
               )}
-              {group.filter((issue) => issue.distanceFrac == null).map((issue) => (
-                <div key={`${issue.corner ?? ""}-${issue.detail}`} className="mt-1 text-app-detail text-app-text-muted">
-                  {issue.corner && !issue.detail.startsWith(issue.corner) ? `${issue.corner} · ${issue.detail}` : issue.detail}
-                </div>
+              {group.filter((issue) => issue.distanceFrac == null || (issue === pinnedIssue && issue.symptomId)).map((issue) => (
+                <IssueCauses key={`${issue.corner ?? ""}-${issue.detail}`} issue={issue} lapId={lapId} gameId={gameId}>
+                  <div className="mt-1 text-app-detail text-app-text-muted">
+                    {issue.corner && !issue.detail.startsWith(issue.corner) ? `${issue.corner} · ${issue.detail}` : issue.detail}
+                  </div>
+                </IssueCauses>
               ))}
             </div>
           </li>

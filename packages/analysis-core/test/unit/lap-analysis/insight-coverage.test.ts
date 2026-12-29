@@ -26,6 +26,7 @@ test("channels a game never provides explain every detector that needs them", ()
   const tirePressure = "Continuous direct tire-pressure telemetry unavailable";
   expect(reasons).toMatchObject({
     "susp-overload": "Continuous direct suspension-travel channel unavailable",
+    "susp-imbalance": "Continuous direct suspension-travel channel unavailable",
     "tire-overheat": "Tire temperature channel unavailable",
     "tire-temp-split": "Tire temperature channel unavailable",
     "tire-core-overheat": "Tire carcass-temperature channel unavailable",
@@ -40,9 +41,10 @@ test("channels a game never provides explain every detector that needs them", ()
     "driving-traction-control-activation": "Neither native traction-control activity nor wheel-rotation inference is available",
     "driving-unused-drs": "F1 telemetry capability unavailable",
     "mech-ers-depletion": "F1 telemetry capability unavailable",
-    "driving-late-braking-overshoot": "Direct physical tire slip-angle telemetry unavailable",
+    "driving-throttle-micro-lifts": "Wheel-rotation evidence for rear slip unavailable",
   });
-  for (const id of ["driving-coasting", "driving-kerb-riding", "driving-low-pedal-window"]) expect(reasons).not.toHaveProperty(id);
+  const usesOtherEvidence = ["driving-steering-sawing", "driving-late-braking-overshoot", "driving-understeer-scrub"];
+  for (const id of ["driving-coasting", "driving-kerb-riding", "driving-low-pedal-window", ...usesOtherEvidence]) expect(reasons).not.toHaveProperty(id);
 });
 
 test("channels missing from one lap are told apart from channels the game lacks", () => {
@@ -53,12 +55,13 @@ test("channels missing from one lap are told apart from channels the game lacks"
     "tire-spin": samplesMissing,
     "driving-brake-traction-loss": samplesMissing,
     "driving-throttle-traction-loss": samplesMissing,
+    "driving-throttle-micro-lifts": samplesMissing,
     "driving-abs-activation": "Neither native ABS activity nor wheel-rotation samples are available",
     "driving-traction-control-activation": "Neither native traction-control activity nor wheel-rotation samples are available",
     "driving-unused-drs": "F1 extension telemetry unavailable in this lap",
     "mech-ers-depletion": "F1 extension telemetry unavailable in this lap",
   });
-  for (const id of ["tire-overheat", "tire-core-overheat", "tire-rapid-pressure-loss"]) expect(reasons).not.toHaveProperty(id);
+  for (const id of ["tire-overheat", "tire-core-overheat", "tire-rapid-pressure-loss", "driving-steering-sawing"]) expect(reasons).not.toHaveProperty(id);
 });
 
 test("unusable suspension travel and lap time are reported from the samples", () => {

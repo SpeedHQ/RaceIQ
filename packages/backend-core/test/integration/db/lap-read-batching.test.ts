@@ -264,5 +264,8 @@ test("unreadable published layouts say what is wrong instead of returning an emp
 
   expect(await getLapById(future!.id)).toMatchObject({ telemetry: [], parseError: "Unsupported capture layout version: 9" });
   expect(await getLapById(noArchive!.id)).toMatchObject({ telemetry: [], parseError: "Incomplete capture bundle references" });
-  expect(await getLapsByIds([noArchive!.id])).toMatchObject([{ telemetry: [], parseError: "Incomplete capture bundle references" }]);
+  expect(await getLapsByIds([noArchive!.id, future!.id])).toMatchObject([
+    { telemetry: [], parseError: "Incomplete capture bundle references" },
+    { telemetry: [], parseError: "Unsupported capture layout version: 9" },
+  ]);
 });

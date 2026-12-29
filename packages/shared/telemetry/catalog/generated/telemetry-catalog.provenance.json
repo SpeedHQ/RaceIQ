@@ -11,7 +11,7 @@
     "packages/game-gt7/src/parser.ts": "86992cd8c498689041feda7f63390f19ebfc0785c989596f96f28cd7ac917b5c",
     "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
     "packages/game-iracing/src/normalizer.ts": "3024da68decb6f5c8eb64926b4e48b679e57a45fc76917c4df626991f6be6512",
-    "packages/game-lmu/src/normalizer.ts": "f956467b245d280f32b30bdfb6c13fc7e00719ef489fd19e589fc3649cc3a11c",
+    "packages/game-lmu/src/normalizer.ts": "2ddc4e16add41c8d19854427f67ae1651b1b12b732a1ca4f9187c2bb34c79fc4",
     "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
     "packages/tooling-catalog/src/catalog/derived-projections.ts": "cf7a9a485a4e69a9c48d36029228a52b4da3980979fad1d06d5fe3d1d1cfab9c"
   }

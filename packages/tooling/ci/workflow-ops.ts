@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
-import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { verifyPackedAssets } from "./smoke-packed-assets";
 
 const [operation, ...args] = Bun.argv.slice(2);
 const env = process.env;
@@ -189,6 +190,7 @@ switch (operation) {
           !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== true) {
         throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer enabled");
       }
+      if (existsSync("dist/data/asset-packs.json")) await verifyPackedAssets("http://127.0.0.1:3117");
     } finally {
       server.kill();
     }
@@ -209,6 +211,14 @@ switch (operation) {
   case "release-summary":
     summary(env.SKIP_TESTS === "true" ? "## Release test mode\n\nPlaywright tests skipped by manual dispatch input after local verification." : "## Release test mode\n\nPlaywright tests enabled.");
     break;
+  case "download-sizes": {
+    const files = readdirSync(args[0]!, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:zip|exe|AppImage|gz)$/.test(entry.name))
+      .map((entry) => `| ${entry.name} | ${(statSync(join(entry.parentPath, entry.name)).size / 1e6).toFixed(1)} MB |`)
+      .sort();
+    summary(`## Download sizes\n\n| File | Size |\n|---|---:|\n${files.join("\n")}`);
+    break;
+  }
   default:
     throw new Error(`Unknown workflow operation: ${operation}`);
 }

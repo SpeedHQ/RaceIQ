@@ -4,6 +4,7 @@
 
 ### Features
 
+- The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay.
 - Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
@@ -35,10 +36,19 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
+- Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
 
 ### Fixes
 
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.
+- Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
+- AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
+- Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.
+- Older Assetto Corsa Competizione recordings with broadcast data can now be split into laps.
+- Loading several Le Mans Ultimate laps at once no longer leaves out opponents, and laps that cannot be opened say why.
+- Track maps no longer fail to draw when the last segment is very short.
 - Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
@@ -60,6 +70,8 @@
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
+- Setup advice now knows which corners are fast on tracks with named corners, so it can suggest the rear wing there instead of the anti-roll bars.
+- Laps from early Le Mans Ultimate imports no longer show every rolling wheel as fully spinning or locked.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
@@ -95,6 +107,7 @@
 - Starting to record no longer waits for an older recording to finish being split into laps.
 - Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
 - More iRacing and F1 25 layouts now use their own corner names and guides. The Homestead, Daytona and Indianapolis ovals no longer show notes for a road or street circuit.
+- Track guides and AI advice in iRacing, F1 25 and Automobilista 2 no longer use corner notes from another circuit, layout or direction. A layout without its own guide, such as Silverstone 1975 or Silverstone Reverse, now shows none.
 - iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line. Corner names now appear at the right corners on Miami, Misano, Silverstone, Spa, Circuit of the Americas, Imola, VIR, Fuji, both Nürburgring circuits and more.
 - iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
@@ -102,6 +115,7 @@
 
 ### Internal
 
+- Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
 - Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.

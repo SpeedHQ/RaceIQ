@@ -112,6 +112,11 @@ test("corner names come after every line, over track limits, pit road and racing
   ]);
 });
 
+test("a segment too short to reach the outline's last point is still drawn there", () => {
+  const short: typeof segments = [segments[0]!, { type: "straight", name: "", startFrac: 0.95, endFrac: 1, startIdx: 3, endIdx: 3 }];
+  expect(paint(140, square, true, { sectors: { segments: short, totalDist: 300 } }).filter((shape) => shape.includes("O20,120,3"))).toHaveLength(2);
+});
+
 test("a highlighted segment stands out and is the only one with a name", () => {
   expect(paint(140, square, true, { sectors: { segments, totalDist: 300 }, highlightedSegments: [0, 9] })).toEqual([
     largeOutline,

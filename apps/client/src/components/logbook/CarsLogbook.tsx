@@ -6,6 +6,7 @@ import { getCarModel, loadCarModelConfigs } from "@raceiq/client-platform/models
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { getGame } from "@raceiq/shared/games/registry";
+import { GamePackNotice } from "@raceiq/tracks-catalogue/ui";
 import { supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { m } from "@raceiq/client-platform/messages";
 import { CarShelves } from "./CarShelves";
@@ -167,6 +168,7 @@ export function CarsLogbook({ gameId }: { gameId: GameId }) {
   return (
     <LogbookPage>
       <TitleBar title={m.logbook_cars_title()} placeholder={m.logbook_search_cars()} query={query} onQuery={setQuery} />
+      <GamePackNotice gameId={gameId} className="mb-4" />
       {isError || isPending ? (
         <PageStatus isError={isError} loading={m.cars_loading()} retry={retry} />
       ) : (

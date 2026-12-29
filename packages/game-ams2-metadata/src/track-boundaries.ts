@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { createPackCache, gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
@@ -6,7 +7,7 @@ import { getAMS2CatalogTrack, getAMS2DiscoveredTrackName, getAMS2TrackLength } f
 
 interface LayoutEntry { layout: string; trackSvg: string; lengthM: number }
 let catalog: LayoutEntry[] | undefined;
-const geometryCache = new Map<string, TrackBoundary>();
+const geometryCache = createPackCache<string, TrackBoundary>("ams2");
 // Saved Cordoba recordings report 3655.272705 m and follow this archive's
 // native geometry. GP (4055 m) and National (2278 m) are different layouts.
 const verifiedAliases: Readonly<Record<string, string>> = {
@@ -73,19 +74,17 @@ export function getAMS2TrackLayout(ordinal: number): string | null {
   } catch { return null; }
 }
 
+function loadLayoutBoundaries(layout: string): TrackBoundary | null {
+  const match = layoutCatalog()?.find(entry => entry.layout === layout);
+  const file = match ? gamePackFile("ams2", match.trackSvg) : null;
+  const content = file && readDataFile(file);
+  return content ? parseAMS2TrackSvg(content) : null;
+}
+
 /** SVG road-corridor references for one catalogue layout, in native X/Z telemetry space. */
 export function getAMS2LayoutBoundaries(layout: string): TrackBoundary | null {
   try {
-    const cached = geometryCache.get(layout);
-    if (cached) return structuredClone(cached);
-    const match = layoutCatalog()?.find(entry => entry.layout === layout);
-    if (!match) return null;
-    const content = readDataFile(resolve(gameAssetsDir("ams2"), match.trackSvg));
-    if (!content) return null;
-    const result = parseAMS2TrackSvg(content);
-    if (!result) return null;
-    geometryCache.set(layout, result);
-    return structuredClone(result);
+    return structuredClone(geometryCache.resolve(layout, () => loadLayoutBoundaries(layout)));
   } catch { return null; }
 }
 
