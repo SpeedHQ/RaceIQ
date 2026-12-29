@@ -248,3 +248,4 @@
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script, which reuses installed tools and names the step that failed.
 - Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
 - The recording tests for old Tourist sessions and for repaired F1 recordings match the current recording cleanup and no longer depend on the clock.
+- Checksums now share one function and one recommended algorithm, XXH3. Converting stored F1 sessions takes about 10 percent less time in our tests.

@@ -1,4 +1,4 @@
-import { createHash, randomUUID, type Hash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { open, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -6,6 +6,7 @@ import { ManifestSchema, type Chunk, type Manifest } from "@raceiq/capture-split
 import type { GameId } from "@raceiq/shared/games/ids";
 import { CompactCaptureEncoder } from "@raceiq/capture-formats/session/compact-writer";
 import { encodeFrameLength, encodeParserBootstrapFrame, encodeSparseCaptureFormatFrame, META_FRAME_BYTES, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { RunningChecksum } from "@raceiq/shared/platform/runtime/checksum";
 import type { CaptureFrameRecord } from "./capture-lap-detection";
 import type { RecordedLap, RecordPlacement } from "./recorded-lap-cursor";
 import { iterateSessionCaptureRecordsFromSource } from "./source-loader";
@@ -31,7 +32,7 @@ const FILE_HEADER_BYTES = META_FRAME_BYTES + encodeSparseCaptureFormatFrame().le
 
 interface WrittenFile {
   name: string;
-  recordsHash: string;
+  recordsChecksum: bigint;
 }
 
 /** Size of the record in the coordinates that manifests and laps use. */
@@ -47,10 +48,9 @@ function recordBytes(record: SessionCaptureRecord): Uint8Array {
   return "bytes" in record ? record.bytes : new Uint8Array();
 }
 
-function hashRecord(hash: Hash, record: SessionCaptureRecord): void {
+function addRecord(sum: RunningChecksum, record: SessionCaptureRecord): void {
   const time = record.kind === "frame" ? record.frameTimeMs : undefined;
-  hash.update(`${record.kind}:${record.offset}:${record.endOffset}:${time}:`);
-  hash.update(recordBytes(record));
+  sum.update(`${record.kind}:${record.offset}:${record.endOffset}:${time}:`).update(recordBytes(record));
 }
 
 /** One file of the bundle while it is written. */
@@ -62,7 +62,7 @@ class BundleFile {
   ownedFrames = 0;
   private readonly file: FileHandle;
   private readonly encoder = new CompactCaptureEncoder();
-  private readonly hash = createHash("sha256");
+  private readonly checksum = new RunningChecksum();
   private readonly firstOrdinal: number;
   private readonly sourceByteStart: number;
   private localOffset = FILE_HEADER_BYTES;
@@ -120,7 +120,7 @@ class BundleFile {
     await this.writeBytes(this.encoder.finish({ sourceByteLength: this.localOffset }));
     await this.file.sync();
     await this.close();
-    return { name: this.name, recordsHash: this.hash.digest("hex") };
+    return { name: this.name, recordsChecksum: this.checksum.digest() };
   }
 
   async close(): Promise<void> {
@@ -155,7 +155,7 @@ class BundleFile {
     const local = { ...record, offset: this.localOffset, endOffset: this.localOffset + length };
     if (local.kind === "frame") delete local.prefixOffset;
     this.localOffset += length;
-    hashRecord(this.hash, local);
+    addRecord(this.checksum, local);
     const chunk = this.encoder.append(local);
     if (chunk) await this.writeBytes(chunk);
   }
@@ -181,7 +181,7 @@ export class CaptureBundleWriter {
   private frames = 0;
   private inContext = false;
   private storedBytes = 0;
-  private readonly hash = createHash("sha256");
+  private readonly checksum = new RunningChecksum();
 
   constructor(directory: string, gameId: GameId) {
     this.directory = directory;
@@ -198,7 +198,7 @@ export class CaptureBundleWriter {
     if (startsLap) this.laps.push({ file, lap: lap!, startOffset: this.sourceBytes, firstFrame: this.frames });
     await file.writeRecord(record, startsLap);
     const endOffset = this.sourceBytes + recordedLength(record);
-    hashRecord(this.hash, { ...record, offset: this.sourceBytes, endOffset });
+    addRecord(this.checksum, { ...record, offset: this.sourceBytes, endOffset });
     this.sourceBytes = endOffset;
     this.records++;
     if (record.kind === "segment-context") this.inContext = true;
@@ -224,11 +224,11 @@ export class CaptureBundleWriter {
 
   /** Reads every file back and compares it with what the recording held. */
   async verify(admission: () => Promise<boolean>): Promise<void> {
-    for (const { name, recordsHash } of this.files) {
+    for (const { name, recordsChecksum } of this.files) {
       const source = { rawFile: join(this.directory, name), source: null, gameId: this.gameId, carId: "", trackId: "", captureFormatVersion: 1 };
-      const hash = createHash("sha256");
-      for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, countScannedFrames: false, admission })) hashRecord(hash, record);
-      if (hash.digest("hex") !== recordsHash) throw new Error(`New capture file ${name} does not match its recording`);
+      const sum = new RunningChecksum();
+      for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, countScannedFrames: false, admission })) addRecord(sum, record);
+      if (sum.digest() !== recordsChecksum) throw new Error(`New capture file ${name} does not match its recording`);
     }
   }
 
@@ -236,12 +236,12 @@ export class CaptureBundleWriter {
   async verifyManifest(manifestPath: string, laps: readonly BundledLap[], admission: () => Promise<boolean>): Promise<void> {
     const source = { rawFile: manifestPath, source: null, gameId: this.gameId, carId: "", trackId: "", captureFormatVersion: 1 };
     const starts = new Set(laps.map(({ startOffset }) => startOffset));
-    const hash = createHash("sha256");
+    const sum = new RunningChecksum();
     for await (const record of iterateSessionCaptureRecordsFromSource(source, { countScannedFrames: false, admission })) {
-      hashRecord(hash, record);
+      addRecord(sum, record);
       starts.delete(record.offset);
     }
-    if (hash.digest("hex") !== this.hash.digest("hex") || starts.size > 0) throw new Error("New capture manifest does not match its recording");
+    if (sum.digest() !== this.checksum.digest() || starts.size > 0) throw new Error("New capture manifest does not match its recording");
   }
 
   /** Releases the files of a bundle that is given up. */
