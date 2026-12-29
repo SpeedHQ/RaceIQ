@@ -11,7 +11,6 @@ import { cornerColor, LossMap, LossStatus, signed, UnrecordedNote, useCornerRead
 import { useCornerSelection } from "./use-corner-selection";
 import { useLapLoss } from "./use-lap-loss";
 
-const NO_LAPS: readonly number[] = [];
 const CARD_CLASS = "rounded-app-card bg-app-card";
 
 function CornerStrip({ corners, selected, shown, onSelect }: { corners: readonly CornerLoss[]; selected: number | null; shown: number | undefined; onSelect: (corner: number) => void }) {
@@ -80,7 +79,7 @@ export function PairTimeLoss({ gameId, lap, reference }: { gameId: GameId; lap: 
           : <p data-testid="time-loss-no-corners" className="text-app-subtext text-app-text-muted">{m.time_loss_no_corners()}</p>}
         <div className={cn("grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:min-h-60 @5xl/workspace:flex-1 @5xl/workspace:grid-rows-1", shown && "@5xl/workspace:grid-cols-[320px_minmax(0,1fr)]")}>
           {shown && <PairCornerCard corner={shown} gameId={gameId} picture={<CornerPicture gameId={gameId} trackId={trackId} set={set} refId={reference.id} corner={shown} />} />}
-          <LossMap gameId={gameId} trackId={trackId} set={set} lapId={lap.id} loss={loss} edges={edges} corner={corner} otherLapIds={NO_LAPS} cursor={cursor} onCursor={setCursor} onCorner={setCorner} className={cn(CARD_CLASS, "@5xl/workspace:aspect-auto @5xl/workspace:h-full @5xl/workspace:min-h-0")} />
+          <LossMap gameId={gameId} trackId={trackId} set={set} lapId={lap.id} loss={loss} edges={edges} corner={corner} reference={set.laps.find(({ lapId }) => lapId === reference.id)} cursor={cursor} onCursor={setCursor} onCorner={setCorner} className={cn(CARD_CLASS, "@5xl/workspace:aspect-auto @5xl/workspace:h-full @5xl/workspace:min-h-0")} />
         </div>
         <LossCharts set={set} lapId={lap.id} refId={reference.id} loss={loss} corner={corner} cursor={cursor} onCursor={setCursor} onCorner={setCorner} gameId={gameId} className={cn(CARD_CLASS, "shrink-0 px-[22px] py-4")} />
       </div>

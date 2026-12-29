@@ -8,7 +8,7 @@ export function useCornerSelection(loss: LapLoss | null) {
   const cursorCorner = cursor == null || !loss ? null : cornerIndexAt(loss, cursor);
   const worst = loss?.corners.reduce<CornerLoss | undefined>((max, candidate) => (!max || candidate.lossS > max.lossS ? candidate : max), undefined);
   return {
-    corner, setCorner, cursor, setCursor, cursorCorner,
+    corner, setCorner, cursor, setCursor,
     toggleCorner: (index: number) => setCorner(corner === index ? null : index),
     shown: loss?.corners[corner ?? cursorCorner ?? -1] ?? worst,
   };

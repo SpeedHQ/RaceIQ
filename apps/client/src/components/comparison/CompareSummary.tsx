@@ -5,7 +5,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { CornerList, cornerColor, LossCharts, LossStatus, UnrecordedNote, useCornerReading, useLapLoss } from "@raceiq/session-analyse/ui";
+import { CornerList, cornerColor, LossCharts, LossStatus, type MapMode, UnrecordedNote, useCornerReading, useLapLoss } from "@raceiq/session-analyse/ui";
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
@@ -19,7 +19,6 @@ import { CompareSegmentTable } from "./CompareSegmentTable";
 import { CompareSummaryMap } from "./CompareSummaryMap";
 import type { SegmentTiming } from "./CompareTrackMap";
 import { ReferenceModeToggle } from "./ComparisonSelectors";
-import type { MapMode } from "./compare-map-modes";
 
 type CornerLoss = LapLoss["corners"][number];
 
@@ -222,7 +221,7 @@ export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison,
         <div className="grid min-w-0 content-start gap-[14px]">
           <GapChart comparison={comparison} onCursorMove={moveFromGapChart} />
           {set && loss && <Card title={m.compare_summary_speed()}>
-            <LossCharts set={set} lapId={a.id} refId={b.id} loss={loss} corner={null} cursor={cursor} onCursor={moveCursor} gameId={gameId} className="" />
+            <LossCharts set={set} lapId={a.id} refId={b.id} loss={loss} corner={null} cursor={cursor} onCursor={moveCursor} gameId={gameId} />
           </Card>}
           {byTime && worst && <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:auto-cols-fr @5xl/workspace:grid-flow-col @5xl/workspace:grid-cols-none">
             <Card title={m.compare_summary_corners()}>

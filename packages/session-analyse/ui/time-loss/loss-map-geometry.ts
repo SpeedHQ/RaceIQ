@@ -1,5 +1,5 @@
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
-import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
+import type { AlignedLapTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
 import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
 import type { Pt } from "../review/track-map-geometry";
 
@@ -25,18 +25,33 @@ export function colorRuns(pts: readonly ScreenPoint[], colors: readonly string[]
 
 const labelsOverlap = (a: ScreenPoint, b: ScreenPoint) => Math.abs(a.x - b.x) < 28 && Math.abs(a.y - b.y) < 22;
 
-/** Places each corner's label outside the track, moved outwards until it clears the earlier labels. */
-function cornerLabels(pts: ScreenPoint[], corners: readonly CornerLoss[]): ScreenPoint[] {
+const TAG_EDGE_X = 14;
+const TAG_EDGE_Y = 11;
+const LABEL_TURNS = [0, 45, -45, 90, -90].map((degrees) => (degrees * Math.PI) / 180);
+const LABEL_DISTANCES = [24, 34, 44, 54, 64, 74];
+
+/** Places each corner's label outside the track, moved outwards and then sideways until it clears the earlier labels and the map's edges. */
+function cornerLabels(pts: ScreenPoint[], corners: readonly CornerLoss[], mapWidth: number, mapHeight: number): ScreenPoint[] {
   const cx = pts.reduce((sum, p) => sum + p.x, 0) / pts.length;
   const cy = pts.reduce((sum, p) => sum + p.y, 0) / pts.length;
   const labels: ScreenPoint[] = [];
+  const isFree = (at: ScreenPoint, turn: number) =>
+    at.x >= TAG_EDGE_X && at.x <= mapWidth - TAG_EDGE_X && at.y >= TAG_EDGE_Y && at.y <= mapHeight - TAG_EDGE_Y
+    && !labels.some((other) => labelsOverlap(other, at))
+    && (turn === 0 || !pts.some((point, i) => i > 0 && touchesBox({ ...at, width: 28, height: 20 }, 2, pts[i - 1], point)));
   for (const zone of corners) {
     const apex = pts[zone.apexIdx];
-    const length = Math.hypot(apex.x - cx, apex.y - cy) || 1;
-    const at = (out: number) => ({ x: apex.x + ((apex.x - cx) / length) * out, y: apex.y + ((apex.y - cy) / length) * out });
-    let label = at(24);
-    for (let out = 34; out <= 74 && labels.some((other) => labelsOverlap(other, label)); out += 10) label = at(out);
-    labels.push(label);
+    const outward = Math.atan2(apex.y - cy, apex.x - cx);
+    const at = (turn: number, out: number) => ({ x: apex.x + Math.cos(outward + turn) * out, y: apex.y + Math.sin(outward + turn) * out });
+    let label: ScreenPoint | undefined;
+    for (const turn of LABEL_TURNS) {
+      const out = LABEL_DISTANCES.find((distance) => isFree(at(turn, distance), turn));
+      if (out === undefined) continue;
+      label = at(turn, out);
+      break;
+    }
+    const { x, y } = label ?? at(0, LABEL_DISTANCES[0]);
+    labels.push({ x, y: Math.max(TAG_EDGE_Y, Math.min(mapHeight - TAG_EDGE_Y, y)) });
   }
   return labels;
 }
@@ -97,7 +112,7 @@ export function placeCornerValues({ tags, texts, pts, width, height }: { tags: r
   });
 }
 
-type Lap = AlignedLapSet["laps"][number];
+type Lap = Pick<AlignedLapTrace, "positionX" | "positionZ">;
 
 const lapPath = ({ positionX, positionZ }: Lap): Pt[] => Array.from({ length: positionX.length }, (_, i) => ({ x: positionX[i], z: positionZ[i] }));
 
@@ -111,7 +126,7 @@ function edgePoints(projection: Projection, points: Pt[]): string {
 const MAX_UNRECORDED_M = 30;
 
 /** A lap's driven line on the map, broken where the recording has a hole. */
-export function lapLine(projection: Projection, lap: Lap, stepMeters: number): string {
+export function lapLine(projection: Projection, lap: Lap & Pick<AlignedLapTrace, "sourceIndices">, stepMeters: number): string {
   const pts = lapPath(lap).map((point) => projection.project(point));
   const pieces: ScreenPoint[][] = [[]];
   for (let start = 0, end = 1; start < pts.length; start = end++) {
@@ -132,7 +147,7 @@ export function lossMapGeometry(lap: Lap, loss: LapLoss, edges: { left: Pt[]; ri
     pts,
     left: edges ? edgePoints(projection, edges.left) : null,
     right: edges ? edgePoints(projection, edges.right) : null,
-    labels: cornerLabels(pts, loss.corners),
+    labels: cornerLabels(pts, loss.corners, width, height),
   };
 }
 

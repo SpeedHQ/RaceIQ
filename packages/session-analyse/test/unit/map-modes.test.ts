@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AlignedLapTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
 import type { CornerLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
-import { compareMapView, isMapModeRecorded, type MapMode, type MapUnits } from "../../src/components/comparison/compare-map-modes";
+import { buildMapView, isMapModeRecorded, LAP_A_WORDS, type MapMode, type MapUnits } from "../../ui/time-loss/map-modes";
 
 const METERS = 401;
 const channel = (value: (meter: number) => number) => Float32Array.from({ length: METERS }, (_, meter) => value(meter));
@@ -17,7 +17,7 @@ function corner(index: number, extra: Partial<CornerLoss> = {}): CornerLoss {
   return { index, label: `T${index + 1}`, startIdx: index * 100, endIdx: index * 100 + 99, apexIdx: index * 100 + 90, refApexIdx: index * 100 + 90, lossS: 0, lap: inputs, ref: inputs, ...extra };
 }
 function draw(mode: MapMode, a: Partial<AlignedLapTrace>, b: Partial<AlignedLapTrace>, { corners = [corner(0)], offsetM = flat(0), units = UNITS }: { corners?: CornerLoss[]; offsetM?: Float32Array; units?: MapUnits } = {}) {
-  const view = compareMapView(mode, { a: lap(a), b: lap(b), stepMeters: 1, loss: { corners, offsetM } }, units)!;
+  const view = buildMapView(mode, { a: lap(a), b: lap(b), stepMeters: 1, loss: { corners, offsetM } }, units, LAP_A_WORDS)!;
   return {
     /** What the legend says about the color the map has at a meter. */
     at: (meter: number) => view.legend.find(({ color }) => color === view.overlay!.colors[meter])?.text,
@@ -96,5 +96,5 @@ test("a channel that is missing or always zero in either lap cannot be shown", (
   expect(isMapModeRecorded("brake", braked, lap({}))).toBe(false);
   expect(isMapModeRecorded("balance", lap({}), braked)).toBe(false);
   expect(isMapModeRecorded("time", lap({}), lap({}))).toBe(true);
-  expect(compareMapView("balance", { a: braked, b: lap({}), stepMeters: 1, loss: { corners: [], offsetM: flat(0) } }, UNITS)).toBeNull();
+  expect(buildMapView("balance", { a: braked, b: lap({}), stepMeters: 1, loss: { corners: [], offsetM: flat(0) } }, UNITS, LAP_A_WORDS)).toBeNull();
 });

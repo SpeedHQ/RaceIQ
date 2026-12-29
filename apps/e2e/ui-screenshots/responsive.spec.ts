@@ -73,7 +73,7 @@ async function waitForSessionView(page: Page, view: SessionView) {
       await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
     } else if (view === "Coaching") {
       await expect(workspace.getByTestId("coaching-advice").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
-    } else if (view === "Time loss") {
+    } else if (view === "Consistency") {
       await expect(workspace.getByTestId("time-loss-map")).toBeVisible({ timeout: 30_000 });
     }
   }

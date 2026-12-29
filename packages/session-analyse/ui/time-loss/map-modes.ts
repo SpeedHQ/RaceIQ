@@ -3,7 +3,7 @@ import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corn
 import { m } from "@raceiq/client-platform/messages";
 import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { TelemetryModel } from "@raceiq/shared/games/types";
-import type { LossMapOverlay } from "@raceiq/session-analyse/ui";
+import type { LossMapOverlay } from "./loss-parts";
 
 export const MAP_MODES = ["time", "speed", "line", "brake", "throttle", "grip", "balance", "fuel", "wear"] as const;
 export type MapMode = (typeof MAP_MODES)[number];
@@ -22,10 +22,12 @@ export const MAP_MODE_LABELS: Record<MapMode, () => string> = {
 
 type DifferenceMode = Exclude<MapMode, "time">;
 
+type MapTrace = Pick<AlignedLapTrace, "speedMps" | "throttle" | "brake" | "positionX" | "positionZ" | "latG" | "longG" | "balanceDeg" | "fuel" | "tireWear">;
+
 /** Two laps on one distance grid. Every difference is lap A minus lap B. */
 export interface MapLapPair {
-  a: AlignedLapTrace;
-  b: AlignedLapTrace;
+  a: MapTrace;
+  b: MapTrace;
   stepMeters: AlignedLapSet["stepMeters"];
   loss: Pick<LapLoss, "corners" | "offsetM">;
 }
@@ -75,7 +77,7 @@ const WHEELS = ["FL", "FR", "RL", "RR"] as const satisfies readonly (keyof Wheel
 
 const hasReading = (values: ArrayLike<number> | null) => values != null && Array.prototype.some.call(values, (value: number) => Number.isFinite(value) && value !== 0);
 
-const RECORDED: Record<DifferenceMode, (lap: AlignedLapTrace) => boolean> = {
+const RECORDED: Record<DifferenceMode, (lap: MapTrace) => boolean> = {
   speed: (lap) => hasReading(lap.speedMps),
   line: (lap) => hasReading(lap.positionX) && hasReading(lap.positionZ),
   brake: (lap) => hasReading(lap.brake),
@@ -87,7 +89,7 @@ const RECORDED: Record<DifferenceMode, (lap: AlignedLapTrace) => boolean> = {
 };
 
 /** False when either lap has no readings for the mode. */
-export function isMapModeRecorded(mode: MapMode, a: AlignedLapTrace, b: AlignedLapTrace): boolean {
+export function isMapModeRecorded(mode: MapMode, a: MapTrace, b: MapTrace): boolean {
   return mode === "time" || (RECORDED[mode](a) && RECORDED[mode](b));
 }
 
@@ -106,7 +108,7 @@ function averagedOver(values: Float32Array, reach: number): Float32Array {
   });
 }
 
-function gripShare({ latG, longG }: AlignedLapTrace): Float32Array {
+function gripShare({ latG, longG }: MapTrace): Float32Array {
   const combined = latG!.map((lateral, i) => Math.hypot(lateral, longG![i]!));
   const peak = combined.reduce((max, value) => (value > max ? value : max), 0);
   return combined.map((value) => value / peak);
@@ -229,28 +231,51 @@ function largestCorners(mode: DifferenceMode, corners: readonly CornerLoss[], va
 const legendOf = (better: string, level: string, worse: string): MapView["legend"] => [{ text: better, color: BETTER }, { text: level, color: LEVEL }, { text: worse, color: WORSE }];
 const within = (amount: number, unit: string) => m.compare_map_within({ amount: `${Number(amount.toFixed(1))}${unit}` });
 
-const LEGENDS: Record<MapMode, (units: MapUnits) => Omit<MapView, "overlay">> = {
-  time: () => ({
-    legend: [{ text: m.compare_map_a_faster(), color: BETTER }, { text: m.compare_map_level(), color: LEVEL }, { text: m.compare_map_a_slightly_slower(), color: FAIR }, { text: m.compare_map_a_slower(), color: WORSE }],
+/** How the legends name the difference. */
+export type MapWords = Record<"faster" | "slightlySlower" | "slower" | "brakesLess" | "brakesMore" | "throttleMore" | "throttleLess" | "gripMore" | "gripLess" | "understeersMore" | "oversteersMore" | "usedLess" | "usedMore" | "woreLess" | "woreMore" | "noteBrake", () => string>;
+
+/** Names the first of two compared laps. */
+export const LAP_A_WORDS: MapWords = {
+  faster: () => m.compare_map_a_faster(),
+  slightlySlower: () => m.compare_map_a_slightly_slower(),
+  slower: () => m.compare_map_a_slower(),
+  brakesLess: () => m.compare_map_brakes_less(),
+  brakesMore: () => m.compare_map_brakes_more(),
+  throttleMore: () => m.compare_map_throttle_more(),
+  throttleLess: () => m.compare_map_throttle_less(),
+  gripMore: () => m.compare_map_grip_more(),
+  gripLess: () => m.compare_map_grip_less(),
+  understeersMore: () => m.compare_map_understeers_more(),
+  oversteersMore: () => m.compare_map_oversteers_more(),
+  usedLess: () => m.compare_map_used_less(),
+  usedMore: () => m.compare_map_used_more(),
+  woreLess: () => m.compare_map_wore_less(),
+  woreMore: () => m.compare_map_wore_more(),
+  noteBrake: () => m.compare_map_note_brake(),
+};
+
+const LEGENDS: Record<MapMode, (words: MapWords, units: MapUnits) => Omit<MapView, "overlay">> = {
+  time: (words) => ({
+    legend: [{ text: words.faster(), color: BETTER }, { text: m.compare_map_level(), color: LEVEL }, { text: words.slightlySlower(), color: FAIR }, { text: words.slower(), color: WORSE }],
     note: null,
   }),
-  speed: (units) => ({ legend: legendOf(m.compare_map_a_faster(), within(units.speed(SPEED_BAND_MPS), ` ${units.speedLabel}`), m.compare_map_a_slower()), note: m.compare_map_note_speed({ unit: units.speedLabel }) }),
+  speed: (words, units) => ({ legend: legendOf(words.faster(), within(units.speed(SPEED_BAND_MPS), ` ${units.speedLabel}`), words.slower()), note: m.compare_map_note_speed({ unit: units.speedLabel }) }),
   line: () => ({ legend: [{ text: m.compare_map_line_near(), color: LEVEL }, { text: m.compare_map_line_apart(), color: FAIR }, { text: m.compare_map_line_far(), color: WORSE }], note: m.compare_map_note_line() }),
-  brake: () => ({ legend: legendOf(m.compare_map_brakes_less(), within(PEDAL_BAND * 100, "%"), m.compare_map_brakes_more()), note: m.compare_map_note_brake() }),
-  throttle: () => ({ legend: legendOf(m.compare_map_throttle_more(), within(PEDAL_BAND * 100, "%"), m.compare_map_throttle_less()), note: m.compare_map_note_throttle() }),
-  grip: () => ({ legend: legendOf(m.compare_map_grip_more(), within(GRIP_BAND * 100, "%"), m.compare_map_grip_less()), note: m.compare_map_note_grip() }),
-  balance: () => ({
-    legend: [{ text: m.compare_map_understeers_more(), color: UNDERSTEER }, { text: within(BALANCE_BAND_DEG, "°"), color: LEVEL }, { text: m.compare_map_oversteers_more(), color: OVERSTEER }],
+  brake: (words) => ({ legend: legendOf(words.brakesLess(), within(PEDAL_BAND * 100, "%"), words.brakesMore()), note: words.noteBrake() }),
+  throttle: (words) => ({ legend: legendOf(words.throttleMore(), within(PEDAL_BAND * 100, "%"), words.throttleLess()), note: m.compare_map_note_throttle() }),
+  grip: (words) => ({ legend: legendOf(words.gripMore(), within(GRIP_BAND * 100, "%"), words.gripLess()), note: m.compare_map_note_grip() }),
+  balance: (words) => ({
+    legend: [{ text: words.understeersMore(), color: UNDERSTEER }, { text: within(BALANCE_BAND_DEG, "°"), color: LEVEL }, { text: words.oversteersMore(), color: OVERSTEER }],
     note: m.compare_map_note_average(),
   }),
-  fuel: (units) => ({ legend: legendOf(m.compare_map_used_less(), m.compare_map_level(), m.compare_map_used_more()), note: m.compare_map_note_fuel({ unit: units.fuel === "fraction" ? "%" : "ml" }) }),
-  wear: () => ({ legend: legendOf(m.compare_map_wore_less(), m.compare_map_level(), m.compare_map_wore_more()), note: m.compare_map_note_wear() }),
+  fuel: (words, units) => ({ legend: legendOf(words.usedLess(), m.compare_map_level(), words.usedMore()), note: m.compare_map_note_fuel({ unit: units.fuel === "fraction" ? "%" : "ml" }) }),
+  wear: (words) => ({ legend: legendOf(words.woreLess(), m.compare_map_level(), words.woreMore()), note: m.compare_map_note_wear() }),
 };
 
 /** Colors, corner labels and legend of the map in one mode; null when either lap lacks the channel. */
-export function compareMapView(mode: MapMode, pair: MapLapPair, units: MapUnits): MapView | null {
+export function buildMapView(mode: MapMode, pair: MapLapPair, units: MapUnits, words: MapWords): MapView | null {
   if (!isMapModeRecorded(mode, pair.a, pair.b)) return null;
-  const legend = LEGENDS[mode](units);
+  const legend = LEGENDS[mode](words, units);
   if (mode === "time") return legend;
   const { colors, corner } = DIFFERENCES[mode](pair, units);
   return { ...legend, overlay: { colors, labels: largestCorners(mode, pair.loss.corners, corner, units) } };

@@ -73,7 +73,7 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   const views: ReviewLink[] = [
     { path: debriefPath, label: m.review_debrief() },
     ...(supportsCoaching(gameId) ? [{ path: `${basePath}/coaching`, label: m.review_coaching() }] : []),
-    { path: `${basePath}/time-loss`, label: m.time_loss_title() },
+    { path: `${basePath}/time-loss`, label: m.review_consistency() },
     { path: analysePath, label: m.label_analyse(), keepsLaps: true, onOpen: () => openLapDialog(true) },
   ];
 
@@ -119,7 +119,7 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   );
 }
 
-const withoutLapSelection = (search: Record<string, unknown>) => ({ ...search, laps: undefined, primary: undefined });
+export const withoutLapSelection = (search: Record<string, unknown>) => ({ ...search, laps: undefined, primary: undefined });
 
 function useDefaultLapSelection(enabled: boolean, selectedLaps: string | undefined, displayedLapIds: number[]) {
   const navigate = useNavigate();

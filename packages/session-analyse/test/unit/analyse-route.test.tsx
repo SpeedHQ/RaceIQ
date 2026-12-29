@@ -99,12 +99,12 @@ test("only the Analyse view carries the chosen laps", async () => {
   const { location, user } = await openReview("/acc/sessions/7/analyse/debrief");
   await screen.findByRole("navigation", { name: "Analyse" });
   const at = () => { const { pathname, search } = location(); return [pathname.split("/").at(-1), (search as { laps?: string }).laps, currentLinks()]; };
-  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Coaching", "Time loss", "Analyse"]);
+  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Coaching", "Consistency", "Analyse"]);
   expect(at()).toEqual(["debrief", undefined, ["Debrief"]]);
   await user.click(screen.getByRole("link", { name: "Analyse" }));
   await user.click(within(await screen.findByRole("dialog", { name: "Choose laps to analyse" })).getByRole("button", { name: "Analyse" }));
   await waitFor(() => expect(at()).toEqual(["track", "101", ["Analyse"]]));
-  for (const [name, path] of [["Time loss", "time-loss"], ["Coaching", "coaching"], ["Debrief", "debrief"]] as const) {
+  for (const [name, path] of [["Consistency", "time-loss"], ["Coaching", "coaching"], ["Debrief", "debrief"]] as const) {
     await user.click(screen.getByRole("link", { name }));
     await waitFor(() => expect(at()).toEqual([path, undefined, [name]]));
   }
@@ -163,6 +163,6 @@ test("iRacing sessions offer no coaching view", async () => {
   answerRequests(sessionRoutes([lapMeta(101)]));
   await openReview("/iracing/sessions/7/analyse/track", {}, "iracing");
   await screen.findByRole("navigation", { name: "Analyse" });
-  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Time loss", "Analyse"]);
+  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Consistency", "Analyse"]);
   expect(screen.queryByRole("region", { name: "Incident report" })).toBeNull();
 });

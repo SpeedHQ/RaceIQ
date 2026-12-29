@@ -6,13 +6,12 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useMemo } from "react";
 import type { ReviewExperiment } from "../contracts/ui";
 import { CoachingView, supportsCoaching } from "./CoachingView";
+import { ConsistencyView } from "./consistency/ConsistencyView";
 import { IssuesView } from "./IssuesView";
 import { groupIssuesBySector } from "./issue-groups";
 import { buildOpenLapContext } from "./open-lap-context";
 import { ArmHeadline, ReviewOverviewSkeleton } from "./OverviewSkeleton";
 import { OverviewView } from "./OverviewView";
-import { FillRest } from "./time-loss/FillRest";
-import { TimeLossView } from "./time-loss/TimeLossView";
 import { TrackView } from "./TrackView";
 import { type FocusLapDetail, useFocusLapDetail } from "./useFocusLapDetail";
 import { type LapReview, useLapReview } from "./useLapReview";
@@ -23,7 +22,6 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { Button } from "@raceiq/client-ui/button";
-import { cn } from "@raceiq/frontend-pure/class-names";
 
 interface ExperimentReviewDashboardProps {
   gameId: GameId;
@@ -56,7 +54,7 @@ export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, tes
   if (!focusLap) return <ReviewOverviewSkeleton trackName={trackName} onBack={onBack} />;
 
   return (
-    <div className={cn("flex min-h-full flex-col", view === "time-loss" && "@4xl/workspace:h-[calc(100vh-5.5rem)]")}>
+    <div className="flex min-h-full flex-col">
       <ReviewToolbar
         gameId={gameId}
         view={view}
@@ -88,7 +86,7 @@ function reviewViewLabel(view: ReviewView) {
     case "issues": return m.review_issues();
     case "track": return m.label_analyse();
     case "coaching": return m.review_coaching();
-    case "time-loss": return m.time_loss_title();
+    case "time-loss": return m.review_consistency();
     default: return m.review_sector({ sector: view.slice(1) });
   }
 }
@@ -218,7 +216,7 @@ function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId,
 }) {
   const { telemetry, sectorTimes, issues } = detail;
   if (view === "coaching") return <CoachingView review={review} focusLap={focusLap} />;
-  if (view === "time-loss") return <FillRest><TimeLossView key={focusLap.id} review={review} focusLap={focusLap} /></FillRest>;
+  if (view === "time-loss") return <ConsistencyView review={review} focusLap={focusLap} coaching={supportsCoaching(gameId) ? { to: ".", search: reviewViewSearch("coaching", focusLap.id) } : null} />;
   if (view === "track") return <TrackView review={review} lineSpread={lineSpread} />;
   if (view === "issues") return <IssuesView detail={detail} />;
   if (sectorIndex == null) return null;

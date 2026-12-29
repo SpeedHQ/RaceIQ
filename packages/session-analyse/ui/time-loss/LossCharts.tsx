@@ -12,9 +12,9 @@ type AlignedLap = AlignedLapSet["laps"][number];
 
 const DIM = { fontSize: 12, fill: "var(--app-text-dim)" };
 
-function CornerTicks({ corners, xOf }: { corners: readonly CornerLoss[]; xOf: (i: number) => number }) {
+export function CornerTicks({ corners, xOf, y = 259 }: { corners: readonly CornerLoss[]; y?: number; xOf: (i: number) => number }) {
   return corners.filter((candidate, i, shown) => i === 0 || xOf(candidate.apexIdx) - xOf(shown[i - 1].apexIdx) > 16).map((candidate) => (
-    <text key={candidate.index} x={xOf(candidate.apexIdx)} y={259} textAnchor="middle" {...DIM}>{candidate.label.replace(/^T/, "")}</text>
+    <text key={candidate.index} x={xOf(candidate.apexIdx)} y={y} textAnchor="middle" {...DIM}>{candidate.label.replace(/^T/, "")}</text>
   ));
 }
 
@@ -39,7 +39,7 @@ function ChartCursor({ index, x, chartWidth, lap, reference, loss, units }: {
   );
 }
 
-export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, onCorner, gameId, className = "rounded border border-app-border p-3" }: {
+export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, onCorner, gameId, className }: {
   set: AlignedLapSet;
   lapId: number;
   refId: number;
