@@ -21,6 +21,7 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { checksum } from "@raceiq/shared/platform/runtime/checksum";
 import { hasTerminalMigrationCaptureFailure } from "./classification-migration";
 import { captureRevisionWithPackState, requeueCapturesOfInstalledPacks, requeueIfPackArrived } from "./missing-pack-length";
 
@@ -239,7 +240,7 @@ class CapturePacketFacts {
 function hashCaptureRecord(hasher: Hash, frameHash: Buffer, record: SessionCaptureRecord): void {
   hasher.update(record.kind);
   if (record.kind === "frame") {
-    frameHash.writeBigUInt64LE(Bun.hash.xxHash3(record.frame));
+    frameHash.writeBigUInt64LE(checksum(record.frame));
     hasher.update(frameHash);
     hasher.update(String(record.frameTimeMs ?? ""));
   } else if (record.kind === "parser-bootstrap") {

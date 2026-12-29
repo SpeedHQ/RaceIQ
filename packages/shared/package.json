@@ -8,6 +8,7 @@
     "./racing/tuning/catalog-tune": "./racing/tuning/catalog-tune.ts",
     "./core/youtube": "./core/youtube.ts",
     "./core/fnv1a": "./core/fnv1a.ts",
+    "./platform/runtime/checksum": "./platform/runtime/checksum.ts",
     "./integrations/ai/chat-list": "./integrations/ai/chat-list.ts",
     "./racing/sessions/opponent-laps": "./racing/sessions/opponent-laps.ts",
     "./platform/http/recording-processing": "./platform/http/recording-processing.ts",
