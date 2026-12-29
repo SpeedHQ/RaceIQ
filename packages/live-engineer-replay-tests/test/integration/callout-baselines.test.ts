@@ -34,8 +34,8 @@ function expectForzaPitAdvice(replay: LiveEngineerSessionReplayV1): void {
 }
 
 function expectF1OpponentPace(replay: LiveEngineerSessionReplayV1): void {
-  expect(replay.sourceCounts.packets).toBe(185507);
-  expect(replay.frames.at(-1)?.sourceSequence).toBe(185506);
+  expect(replay.sourceCounts.packets).toBe(33110);
+  expect(replay.frames.at(-1)?.sourceSequence).toBe(33109);
   expect(replay.sourceProfile.segmentCount).toBe(2);
   const pace = replay.annotations.filter((event) => event.stage === "callout" && event.family === "opponent-pace");
   expect(pace.length).toBeGreaterThan(0);

@@ -47,6 +47,8 @@
 
 ### Fixes
 
+- F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
+- F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
 - Le Mans Ultimate: Bahrain Endurance, Outer and Paddock, COTA National, Paul Ricard 1A-V2-Short and 3A, Lusail Short, Sebring School, and Silverstone International and National now show their real corners and turn numbers on the Tracks page, in lap analysis and in AI coaching.
 - Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
@@ -132,6 +134,7 @@
 
 ### Internal
 
+- F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
 - The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
 - Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.

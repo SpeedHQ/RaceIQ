@@ -117,8 +117,8 @@ describe("processTelemetryBatch", () => {
     expect(result.laps.slice(0, 2).map(({ sessionKey, lapNumber, lapTime, valid, invalidReason, frameCount, complete, byteOffset, sectors }) => ({
       sessionKey, lapNumber, lapTime, valid, invalidReason, frameCount, complete, byteOffset, sectors,
     }))).toEqual([
-      { sessionKey: 2, lapNumber: 1, lapTime: 81.535, valid: false, invalidReason: "start/end positions too far apart", frameCount: 27_312, complete: true, byteOffset: 1_833_094, sectors: [32.099, 29.003, 20.433] },
-      { sessionKey: 2, lapNumber: 2, lapTime: 79.328, valid: true, invalidReason: null, frameCount: 26_508, complete: true, byteOffset: 32_468_053, sectors: [29.751, 29.382, 20.194999999999997] },
+      { sessionKey: 2, lapNumber: 1, lapTime: 81.535, valid: false, invalidReason: "start/end positions too far apart", frameCount: 27_308, complete: true, byteOffset: 1_842_303, sectors: [32.099, 29.003, 20.433] },
+      { sessionKey: 2, lapNumber: 2, lapTime: 79.328, valid: true, invalidReason: null, frameCount: 26_508, complete: true, byteOffset: 32_472_328, sectors: [29.751, 29.382, 20.194999999999997] },
     ]);
   });
 });
