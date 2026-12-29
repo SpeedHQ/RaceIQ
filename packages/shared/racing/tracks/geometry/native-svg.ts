@@ -1,4 +1,5 @@
-import { gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
+import { readdirSync } from "node:fs";
+import { gamePackFile, gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
 import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
@@ -179,6 +180,18 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
   };
   nativeCache.set(file, result);
   return result;
+}
+
+/** Forza names its track files `<slug>-<ordinal>`; this finds that name for a layout. */
+export function numberedTrackSlug(gameId: string, slug: string): string | null {
+  const directory = /^[a-z0-9-]+$/.test(slug) ? gamePackFile(gameId, "tracks") : null;
+  if (!directory) return null;
+  const name = new RegExp(`^(${slug}-\\d+)\\.track\\.svg$`);
+  for (const file of readdirSync(directory)) {
+    const match = name.exec(file);
+    if (match) return match[1]!;
+  }
+  return null;
 }
 
 /** Native game-asset `<slug>.track.svg` track limits in game world coordinates (x = X, z = Z), unresampled. */

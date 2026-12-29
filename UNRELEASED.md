@@ -56,6 +56,10 @@
 
 ### Fixes
 
+- Tire pressure warnings no longer judge other games by Assetto Corsa Competizione's 27.5 psi target.
+- Setup advice moves brake bias forward, not rearward, when only the rear wheels lock.
+- Le Mans Ultimate: corner names and highlights now sit on the right bends on the Le Mans and Daytona track maps.
+- Track guides for Watkins Glen without the Inner Loop no longer describe its chicane, in Assetto Corsa EVO and RaceRoom.
 - Experiment chats: a reply that records a drill or applies a setup change no longer disappears while it is still being written.
 - F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
 - F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.

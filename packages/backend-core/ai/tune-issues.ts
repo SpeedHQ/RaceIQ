@@ -171,9 +171,8 @@ export function detectLiveIssues(packet: TelemetryPacket, trackLength?: number):
     }
   }
 
-  // Tyre pressure out of the ACC hot window (only present when the game
-  // reports pressures — FM/F1 leave these fields undefined).
-  if (packet.TirePressureFrontLeft != null) {
+  // Other games report pressures too, but the target window is only known for ACC.
+  if (packet.gameId === "acc" && packet.TirePressureFrontLeft != null) {
     const pressures = {
       FL: packet.TirePressureFrontLeft ?? 0,
       FR: packet.TirePressureFrontRight ?? 0,

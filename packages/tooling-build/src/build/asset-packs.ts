@@ -17,6 +17,7 @@ import { carImageOwner } from "@raceiq/shared/games/car-image-owner";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { ASSET_PACK_MANIFEST_FILE, assetPackFileName, parseAssetPackManifest, type AssetPack, type AssetPackManifest } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameAssetsDir, gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { numberedTrackSlug } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import { trackGeometrySource } from "@raceiq/shared/racing/tracks/storage/meta";
 import { ROOT_DIR } from "../root";
 import { STAMP_FILE } from "./build-stamp";
@@ -48,7 +49,8 @@ function borrowedTracks(gameId: GameId): { source: string; slug: string }[] {
 }
 
 function trackSvg(gameId: string, slug: string): string {
-  return join(gameAssetsDir(gameId), "tracks", `${slug}.track.svg`);
+  const name = gameId === "fm-2023" ? numberedTrackSlug(gameId, slug) ?? slug : slug;
+  return join(gameAssetsDir(gameId), "tracks", `${name}.track.svg`);
 }
 
 /** Copies one game's pack content into `stage`. */

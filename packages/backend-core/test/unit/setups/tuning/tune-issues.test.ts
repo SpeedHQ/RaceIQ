@@ -1,7 +1,7 @@
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
+import { telemetryToSymptoms, type TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { symptomsToIssues, detectLiveIssues } from "@raceiq/backend-core/ai/tune-issues";
 
 initGameAdapters();
@@ -200,9 +200,16 @@ describe("detectLiveIssues", () => {
   });
 
   test("ACC tyre pressure out of window → tyre-pressure issue", () => {
-    const packet = makePacket({ TirePressureFrontLeft: 31 } as Partial<TelemetryPacket>);
+    const packet = makePacket({ gameId: "acc", TirePressureFrontLeft: 31 });
     const issues = detectLiveIssues(packet);
     expect(issues.some((i) => i.kind === "tyre-pressure")).toBe(true);
+  });
+
+  test.each(["lmu", "raceroom", "ams2", "ac-evo", "iracing"] as const)("%s pressures are not judged by the ACC target", (gameId) => {
+    const packet = makePacket({ gameId, TirePressureFrontLeft: 22, TirePressureFrontRight: 22, TirePressureRearLeft: 22, TirePressureRearRight: 22 });
+    expect(detectLiveIssues(packet).some((i) => i.kind === "tyre-pressure")).toBe(false);
+    expect(telemetryToSymptoms([packet, packet], []).aggregate.tyrePressure).toBeNull();
+    expect(telemetryToSymptoms([{ ...packet, gameId: "acc" }], []).aggregate.tyrePressure).toMatchObject({ FL: -5.5, RR: -5.5 });
   });
 
   test("FM/F1 packets without tyre pressure fields skip the pressure check", () => {

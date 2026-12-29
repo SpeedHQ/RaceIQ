@@ -173,6 +173,21 @@ describe("alternate layouts", () => {
     expect(getTrackGuide(track.name, { slug: track.slug })?.id ?? null).toBe(expected);
   });
 
+  test.each([
+    ["Watkins Glen International - GP", "watkins-glen", false],
+    ["Watkins Glen International - Grand Prix", "watkins-glen", false],
+    ["Watkins Glen International - GP Inner Loop", "watkins-glen-inner-loop", true],
+    ["Watkins Glen International - Grand Prix with Inner Loop", "watkins-glen", true],
+    ["Watkins Glen", "watkins-glen", true],
+  ])("%s covers the Inner Loop only when the layout drives it", (name, slug, drives) => {
+    for (const locale of ["en", "de"] as const) {
+      const corners = getTrackGuide(name, { slug }, locale)!.corners;
+      expect(corners.some(({ numbers }) => numbers?.includes(5))).toBe(drives);
+      expect(corners.some(({ numbers }) => numbers?.includes(8))).toBe(true);
+    }
+    expect(buildTrackGuideContext(name, { slug }).includes("chicane")).toBe(drives);
+  });
+
   test("a layout named after its own guide shows it without a slug", () => {
     expect(getTrackGuide("Silverstone National Circuit", { slug: undefined })?.id).toBe("silverstone-national");
   });
