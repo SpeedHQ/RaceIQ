@@ -169,6 +169,7 @@ apps/backend/test/recording/games/shared/semantic-replay-native.test.ts,recordin
 apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts,recording,integration,recording,@raceiq/backend,,"Exports and imports real recordings through files, processes and the database",shrink,An exported lap or its metadata changes on import,Same assertions; 27 imports become 10
 apps/backend/test/recording/live-strategy/f1-2025-session-sectors.test.ts,recording,integration,recording,@raceiq/backend,,Replays a whole F1 session and checks its lap times,,,
 apps/backend/test/recording/motec-import.test.ts,recording,integration,recording,@raceiq/backend,,Imports a real MoTeC recording through the database and replays its laps,,,
+apps/backend/test/recording/session-capture/compact-capture.test.ts,recording,integration,recording,@raceiq/backend,,Converts two whole F1 captures and recorded laps to compact files and reads them back,,,
 apps/backend/test/recording/session-capture/f1-frame-snapshots.test.ts,recording,integration,recording,@raceiq/backend,,Records two whole F1 captures and a damaged one through the live pipeline and reads the laps back,,,
 apps/backend/test/recording/session-capture/replay-parts.test.ts,recording,integration,recording,@raceiq/backend,,,,,
 apps/backend/test/recording/session-capture/replay-window.test.ts,recording,integration,recording,@raceiq/backend,,,,,
@@ -434,6 +435,7 @@ packages/backend-core/test/integration/routes/layout-migration-lifecycle.test.ts
 packages/backend-core/test/integration/runtime/credstore.test.ts,integration,integration,core,@raceiq/backend-core,,Stores a secret through a PowerShell process,,,
 packages/backend-core/test/integration/runtime/diagnostic-log-store.test.ts,integration,integration,core,@raceiq/backend-core,,Writes and rotates real log files,,,
 packages/backend-core/test/integration/session-capture/classification-status.test.ts,integration,integration,core,@raceiq/backend-core,,Runs the classification status in a process with its own database,,,
+packages/backend-core/test/integration/session-capture/compact-capture.test.ts,integration,integration,core,@raceiq/backend-core,,Writes compact captures to temporary folders and reads damaged and valid ones back,,,
 packages/backend-core/test/integration/session-capture/direct-capture-compression.test.ts,integration,integration,core,@raceiq/backend-core,,,,,
 packages/backend-core/test/integration/session-capture/kunos-sparse-recorder.test.ts,integration,integration,core,@raceiq/backend-core,,Writes sparse Kunos session files and restores their frames,,,
 packages/backend-core/test/integration/session-capture/live-capture-boundaries.test.ts,integration,integration,core,@raceiq/backend-core,,Publishes live laps to the database from temporary captures,,,

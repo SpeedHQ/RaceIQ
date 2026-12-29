@@ -30,6 +30,7 @@ import {
   SPARSE_CAPTURE_FORMAT_MAGIC,
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
+import { isCompactCaptureFile, iterateCompactCaptureChunks, readCompactCaptureBytes } from "@raceiq/capture-formats/session/compact-reader";
 import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { decodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeKunosSparseFrame, isKunosSparseFrame, kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
@@ -188,7 +189,8 @@ export async function isSparseCaptureFile(rawFile: string, info?: Stats): Promis
   const signature = `${metadata.dev}:${metadata.ino}:${metadata.size}:${metadata.mtimeMs}`;
   const cached = sparseEligibilityCache.get(rawFile);
   if (cached?.signature === signature) return cached.sparse;
-  const sparse = await hasSparseCaptureFormat(captureFileFactory(rawFile));
+  const file = captureFileFactory(rawFile);
+  const sparse = await isCompactCaptureFile(file) || await hasSparseCaptureFormat(file);
   if (sparseEligibilityCache.size >= 512) sparseEligibilityCache.clear();
   sparseEligibilityCache.set(rawFile, { signature, sparse });
   return sparse;
@@ -406,7 +408,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     strict?: boolean;
     allowLegacyFullFrames?: boolean;
     admission?: () => Promise<boolean>;
-    /** Standalone manifests only: chunks ending at or before this source offset are skipped unread. */
+    /** Manifests and compact captures only: chunks ending at or before this source offset are skipped unread. */
     fromOffset?: number;
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
@@ -421,6 +423,18 @@ export async function* iterateSessionCaptureRecordsFromSource(
   if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Original IBT sources are packet-index captures, not BIN frames");
 
   const file = captureFileFactory(source.rawFile);
+  if (!source.artifact && await isCompactCaptureFile(file)) {
+    const { fromOffset, skipFrames } = options;
+    const beforeChunk = () => checkSessionCaptureAdmission(options.admission);
+    for await (const records of iterateCompactCaptureChunks(file, { fromOffset, skipFrames, beforeChunk })) {
+      for (const record of records) {
+        if (record.kind === "frame" && options.countScannedFrames !== false) countSourceFrameScanned();
+        yield record;
+        if (options.strict && record.kind === "metadata") throw new Error(`Unknown capture metadata at ${record.offset}`);
+      }
+    }
+    return;
+  }
   if (!options.allowLegacyFullFrames && source.captureFormatVersion !== 1) {
     // Persisted converted captures can contain only full checkpoints; match buffered replay eligibility.
     const first = await streamForSource(source, file);
@@ -667,8 +681,12 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
     bytes = await archive.readEntryBuffer(source.artifact.entryName, chunk.byteLength);
   } else {
     const file = captureFileFactory(source.rawFile);
-    const storedBytes = Buffer.from(await file.arrayBuffer());
-    bytes = storedBytes[0] === 0x1f && storedBytes[1] === 0x8b ? gunzipSync(storedBytes) : storedBytes;
+    if (await isCompactCaptureFile(file)) {
+      bytes = await readCompactCaptureBytes(file);
+    } else {
+      const storedBytes = Buffer.from(await file.arrayBuffer());
+      bytes = storedBytes[0] === 0x1f && storedBytes[1] === 0x8b ? gunzipSync(storedBytes) : storedBytes;
+    }
   }
   let loaded: LoadedSessionSource;
   if (source.rawFile.endsWith(".motec.zip")) {
