@@ -66,6 +66,12 @@ function described(samples: readonly SpectateSample[]) {
 const session = (a: SpectateLap): ReplaySession => ({ gameId: "f1-2025", a, b: null, comparison: { lapA: { id: 1 } as ReplaySession["comparison"]["lapA"], lapB: null } });
 
 describe("a lap that loads in parts", () => {
+  test("keeps an iRacing car in view on an unknown track only when shown alone", () => {
+    const source = () => loadedParts(splitReplay({ ...recording(), envelopes: recording().envelopes.map((frame) => ({ ...frame, simulator: "iracing" as const, values: frame.values.filter(({ semanticId }) => !semanticId.startsWith("motion.position")) })) }, CUTS), [0, 1, 2]);
+    const sources = (lap: SpectateLap) => new Set(lap.samples.map(({ scenePose }) => scenePose?.source));
+    expect(sources(replayPartsLap(source(), { gameId: "iracing", projection: null }))).toEqual(new Set(["unplaced"]));
+    expect(sources(replayPartsPair([source(), source()], { gameId: "iracing", projection: null })[0])).toEqual(new Set([undefined]));
+  });
   test("equals the whole recording once every part has arrived, in any order", () => {
     const replay = recording();
     const whole = prepareSpectateLap(replay);

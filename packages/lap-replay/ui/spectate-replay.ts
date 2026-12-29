@@ -180,6 +180,14 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   return { samples, motionSamples, maximumGapSeconds, duration: samples.at(-1)?.time ?? 0, distance: maxDistance, hasProgress: measuresProgress(motionSamples ?? samples, alignment), replay };
 }
 
+const UNPLACED_CAR: PlacedPose = { x: 0, y: 0, z: 0, yaw: 0, source: "unplaced" };
+
+/** iRacing records no world position, so without a track map or GPS a lap shown alone keeps its car visible at one fixed spot. */
+export function placeSoloIRacingFrames(frames: readonly FrameValues[], projection: TrackProjection | null): (PlacedPose | null)[] {
+  const poses = placeIRacingFrames([frames], projection)[0]!;
+  return projection || poses.some((pose) => pose !== null) ? poses : poses.map(() => UNPLACED_CAR);
+}
+
 /** Poses of iRacing laps in one calibrated geographic frame, one per recorded frame of each lap. */
 export function placeIRacingFrames(laps: readonly (readonly FrameValues[])[], projection: TrackProjection | null): (PlacedPose | null)[][] {
   const fixedProjection = projection?.calibration ? calibratedProjection(projection) : null;
@@ -198,25 +206,34 @@ export function placeIRacingFrames(laps: readonly (readonly FrameValues[])[], pr
 
 /** Resolve both iRacing laps in one calibrated geographic frame. */
 export function placeIRacingSpectateLaps(laps: readonly [RecordedSpectateLap, RecordedSpectateLap], projection: TrackProjection | null): [RecordedSpectateLap, RecordedSpectateLap] {
-  const poses = placeIRacingFrames(laps.map((lap) => lap.replay.envelopes.map((frame) => frameValues(frame))), projection);
-  const place = (lap: RecordedSpectateLap, lapPoses: readonly (PlacedPose | null)[]): RecordedSpectateLap => {
-    const frameScenePoses = new Map(lap.replay.envelopes.map((frame, index) => [frame, lapPoses[index] ?? null] as const));
-    return {
-      ...lap,
-      frameScenePoses,
-      samples: lap.samples.map((sample) => ({
-        ...sample, scenePose: sample.frame ? frameScenePoses.get(sample.frame) ?? null : null,
-      })),
-    };
+  const poses = placeIRacingFrames(laps.map(recordedValues), projection);
+  return [withScenePoses(laps[0], poses[0]!), withScenePoses(laps[1], poses[1]!)];
+}
+
+export function placeSoloIRacingLap(lap: RecordedSpectateLap, projection: TrackProjection | null): RecordedSpectateLap {
+  return withScenePoses(lap, placeSoloIRacingFrames(recordedValues(lap), projection));
+}
+
+function recordedValues(lap: RecordedSpectateLap): FrameValues[] {
+  return lap.replay.envelopes.map((frame) => frameValues(frame));
+}
+
+function withScenePoses(lap: RecordedSpectateLap, lapPoses: readonly (PlacedPose | null)[]): RecordedSpectateLap {
+  const frameScenePoses = new Map(lap.replay.envelopes.map((frame, index) => [frame, lapPoses[index] ?? null] as const));
+  return {
+    ...lap,
+    frameScenePoses,
+    samples: lap.samples.map((sample) => ({
+      ...sample, scenePose: sample.frame ? frameScenePoses.get(sample.frame) ?? null : null,
+    })),
   };
-  return [place(laps[0], poses[0]!), place(laps[1], poses[1]!)];
 }
 
 function spectateSamplePose(sample: SpectateSample, opponent = false): SpectatePose | null {
   return sample.scenePose === undefined ? poseOf(sample.values, opponent && sample.frame?.simulator === "lmu") : sample.scenePose;
 }
 export function spectateSamplePosition(sample: SpectateSample): Pick<SpectatePose, "x" | "y" | "z"> | null {
-  if (sample.scenePose !== undefined) return sample.scenePose;
+  if (sample.scenePose !== undefined) return sample.scenePose?.source === "unplaced" ? null : sample.scenePose;
   const x = number(sample.values["motion.position-x"]), z = number(sample.values["motion.position-z"]);
   if (x === null || z === null) return null;
   const y = number(sample.values["motion.position-y"]);

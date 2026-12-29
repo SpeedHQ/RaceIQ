@@ -56,6 +56,7 @@
 
 ### Fixes
 
+- iRacing: the 3D replay now shows your car on tracks RaceIQ has no 3D map for, and its track message no longer covers the circuit overview.
 - Tire pressure warnings no longer judge other games by Assetto Corsa Competizione's 27.5 psi target.
 - Setup advice moves brake bias forward, not rearward, when only the rear wheels lock.
 - Le Mans Ultimate: corner names and highlights now sit on the right bends on the Le Mans and Daytona track maps.

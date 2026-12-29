@@ -65,7 +65,7 @@ export class ScenePartsReceiver {
       return { ...session, a: lapA, b: lapB };
     }
     const lapOf = (lap: SpectateLap | SceneLapParts, side: "a" | "b"): SpectateLap => "added" in lap
-      ? replayPartsLap(this[side].receive(lap), { gameId, projection: lap.projection, trackLengthM: lap.trackLengthM, comparison, side })
+      ? replayPartsLap(this[side].receive(lap), { gameId, projection: lap.projection, trackLengthM: lap.trackLengthM, comparison, side: b ? side : undefined })
       : lap;
     return { ...session, a: lapOf(a, "a"), b: b && lapOf(b, "b") };
   }

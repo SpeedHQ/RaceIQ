@@ -6,7 +6,7 @@ import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap,
 import type { RecordedSpectateLap, SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { channelValue } from "@raceiq/lap-replay/ui";
 import type { SpectateChannel } from "../../ui/spectate-channels";
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
+import { placeSoloIRacingLap, estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { buildSpectateChannels } from "../../ui/spectate-channels"
 import type { SpectatePair } from "@raceiq/lap-replay-contracts"
@@ -1005,6 +1005,15 @@ describe("iRacing Spectate scene geometry", () => {
         semanticId, value, state: "ok", freshness: index === 1 && semanticId === stale ? "stale" : "fresh",
       })),
     })),
+  });
+  test("a lap shown alone on an unknown track keeps its car in view", () => {
+    const lap = prepareSpectateLap(recording([0, 0.125, 0.25].map((fraction) => ({ "timing.lap-fraction": fraction }))));
+    const unplaced = placeSoloIRacingLap(lap, null);
+    expect(sampleLap(unplaced, 0.05, false)?.pose).toMatchObject({ x: 0, y: 0, z: 0, yaw: 0 });
+    expect(unplaced.samples.every(({ scenePose }) => scenePose?.source === "unplaced")).toBe(true);
+    expect(unplaced.samples.every((sample) => spectateSamplePosition(sample) === null)).toBe(true);
+    const onTrack = placeSoloIRacingLap(lap, projection);
+    expect(sampleLap(onTrack, 0.05, false)?.pose).toMatchObject({ x: 0, z: 50 });
   });
   test("projects valid progress and interpolates scene pose without creating native positions", () => {
     const replay = recording([0, 0.125, 0.25].map((fraction) => ({ "timing.lap-fraction": fraction, "motion.yaw": -2 })));
