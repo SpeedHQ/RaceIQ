@@ -7,14 +7,17 @@
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay.
 - Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
+- Spectate and Replay: select **Reset panel layout** in the **Actions** menu to return panel sizes and order to their defaults; your pages and the widgets on them stay.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
 - See where a lap loses time against another: the new **Time loss** view in session analysis, Experiments review, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
+- Experiments: search and filter past laps by lap time, tune, date or validity in **Add laps from history**; laps you selected stay selected while hidden.
 - Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it, or keep the change as a new version and the tested setup gets its own file again.
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
 - The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
+- Sessions: your search and the **Favourites** filter now stay when you reload or go back, and you can bookmark a filtered list.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Track pages: switch between a venue's layouts from a menu beside the title.
@@ -41,6 +44,7 @@
 
 ### Fixes
 
+- Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
 - Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.
 - Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
@@ -69,11 +73,13 @@
 - Compare: playing a corner from an AI comparison no longer loses its highlight, or runs past the corner, when the replay finishes loading.
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
+- Experiments: **Add laps from history** shows the real lap times instead of about 0:00.090 for every lap.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
 - Setup advice now knows which corners are fast on tracks with named corners, so it can suggest the rear wing there instead of the anti-roll bars.
 - Laps from early Le Mans Ultimate imports no longer show every rolling wheel as fully spinning or locked.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
+- New F1 25 recordings take less space: RaceIQ no longer saves suspension acceleration and wheel camber values, which it never used. Existing recordings still open.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
@@ -110,11 +116,14 @@
 - Track guides and AI advice in iRacing, F1 25 and Automobilista 2 no longer use corner notes from another circuit, layout or direction. A layout without its own guide, such as Silverstone 1975 or Silverstone Reverse, now shows none.
 - iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line. Corner names now appear at the right corners on Miami, Misano, Silverstone, Spa, Circuit of the Americas, Imola, VIR, Fuji, both Nürburgring circuits and more.
 - iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
+- On the iRacing Live page, tire overlay and Combo Dash 1, tire readings from your last pit stop now stay visible for the whole stint, marked as last-pit readings with their age, instead of disappearing after 30 seconds.
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
 - Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
+- In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
 
 ### Internal
 
+- The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
 - Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.

@@ -50,7 +50,7 @@ test("F1 experiment creates, switches focus, imports laps, uses history, and arc
     await page.getByRole("button", { name: "Add laps from history" }).click();
     const importDialog = page.getByRole("dialog");
     await expect(importDialog.getByText(/Importable laps \([1-9]\d*\)/)).toBeVisible();
-    await importDialog.getByRole("button", { name: "Select all" }).click();
+    await importDialog.getByRole("button", { name: "Select visible" }).click();
     const importResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/api\/experiments\/\d+\/import-laps$/.test(new URL(response.url()).pathname));
     await importDialog.getByRole("button", { name: /Import \d+ laps?/ }).click();
     const importApiResponse = await importResponse;

@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
-import { cpus, arch, platform, release } from "node:os";
 import { join } from "node:path";
+import { benchmarkContext } from "../../test/benchmarks/benchmark-metrics";
 import { runChildBenchmark, type ProcessBenchmarkConfig, type ProcessBenchmarkReport, type RetainedHeapChildReport, type TimingChildReport } from "../../test/benchmarks/process-bench-contracts";
 
 const args = process.argv.slice(2);
@@ -60,15 +60,15 @@ for (const alias of orderedAliases) {
 }
 
 const report: ProcessBenchmarkReport = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   revision,
   suite: "replay",
   config,
-  context: {
-    runtime: `Bun ${Bun.version}`,
-    cpu: { name: cpus()[0]?.model ?? "unknown", logicalCount: cpus().length },
-    os: { platform: platform(), release: release(), arch: arch() },
-  },
+  context: benchmarkContext(),
+  metrics: aliases.flatMap((alias) => [
+    { name: `${alias} (CPU)`, unit: "ns", samples: cases[alias]!.timing.map((child) => child.samplesNs) },
+    { name: `${alias} (retained heap)`, unit: "bytes", samples: cases[alias]!.retainedHeapDeltas.map((delta) => [delta]) },
+  ]),
   cases,
 };
 const json = JSON.stringify(report, null, 2);

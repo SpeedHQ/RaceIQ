@@ -16,6 +16,8 @@ Where RaceIQ controls polling, it can choose a high peak capture Hz without comm
 
 Historical conversion is seed-only: Issue [#462](https://github.com/SpeedHQ/RaceIQ/issues/462) removed the user-initiated flow; checked-in fixtures are converted to sparse captures before shared import. Unmarked legacy full-frame recordings are unsupported for application playback and reprocessing. `sessions.capture_format_version = 1` marks sparse recordings; stored payload magic/version controls decoding, not the marker.
 
+**Exception:** Issue [#471](https://github.com/SpeedHQ/RaceIQ/issues/471) removes a closed list of F1 motion-platform channels from new live recordings. Those values cannot be recovered later. A channel joins the list only when no RaceIQ code reads it and the game's specification ties it to motion platforms. The list is in [Telemetry recording](../architecture/telemetry-recording.md#f1-channels-left-out-of-recordings).
+
 ## Measured yields
 
 PR [#410](https://github.com/SpeedHQ/RaceIQ/pull/410) reports paired canonical captures from the same fixture frames (no acquisition timestamps). Percentages are savings against **raw canonical** `.bin` and, where available, **raw canonical gzip** `.bin.gz` respectively; results are fixture-specific, not guaranteed live savings.

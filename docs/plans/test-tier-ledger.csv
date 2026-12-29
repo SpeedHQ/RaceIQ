@@ -239,6 +239,7 @@ apps/backend/test/unit/setups/ac-evo/setup-file-formats.test.ts,unit,unit,,@race
 apps/backend/test/unit/setups/engineer/setup-engineer-tools.test.ts,unit,unit,,@raceiq/backend,,Describes setup controls from rules tables,,,
 apps/backend/test/unit/setups/tuning/tune-rules.test.ts,unit,unit,,@raceiq/backend,,Applies setup changes to in-memory objects,,,
 apps/backend/test/unit/tooling/pipeline-bench-support.test.ts,unit,unit,,@raceiq/backend,,Checks benchmark flush intervals with a fake detector,,,
+apps/backend/test/unit/tooling/pipeline-stages-metrics.test.ts,unit,unit,,@raceiq/backend,,Lists pipeline benchmark metrics from an in-memory report,,,
 apps/backend/test/unit/tooling/recorder-bench-process.test.ts,unit,unit,,@raceiq/backend,,The process list parsing is pure,,,
 apps/backend/test/unit/tracks/ac-evo-corridor-orientation.test.ts,unit,unit,,@raceiq/backend,14.7,"Computes corridors for every Evo track; reads map files only, but needs 14.7 s and must become faster first",,,
 apps/backend/test/unit/tracks/compact-route.test.ts,unit,unit,,@raceiq/backend,,Calls the compact route in-process with an injected service,,,
@@ -1159,6 +1160,7 @@ packages/tooling/test/selection/integration/e2e-receipts.test.ts,integration,int
 packages/tooling/test/selection/integration/run-turbo.test.ts,integration,integration,core,@raceiq/tooling-selection-tests,,Runs the wrapper script with a fake build command,,,
 packages/tooling/test/selection/unit/ci-result.test.ts,unit,unit,,@raceiq/tooling-selection-tests,,Checks the result rules and reads the workflow file,,,
 packages/tooling/test/selection/unit/e2e-project-inventory.test.ts,unit,unit,,@raceiq/tooling-selection-tests,,,,,
+packages/tooling/test/unit/bench-rounds.test.ts,unit,unit,,@raceiq/tooling,,Orders benchmark reports into base and current pairs,,,
 packages/tooling/test/unit/macos-desktop-workflow.test.ts,unit,unit,,@raceiq/tooling,,Reads the order of steps in the desktop workflow file,,,
 packages/tooling/test/unit/theme-contract.test.ts,unit,unit,,@raceiq/tooling,,Reads theme files and compares their tokens,,,
 packages/tracks-catalogue/test/e2e/tracks.spec.ts,spec,integration,browser,@raceiq/tracks-catalogue,,Searches tracks and opens their laps in a browser,merge,"Track pages, lap filters or compare selection break","F1 and AC Evo skip the 3D round trip, covered by f1-car.spec.ts and evo-car.spec.ts; class column checks share one page load"
