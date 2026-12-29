@@ -790,16 +790,13 @@
       "dependencies": {
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/capture-formats": "workspace:*",
-        "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-raceroom-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
       },
       "devDependencies": {
-        "@raceiq/backend-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
-        "@raceiq/test-support": "workspace:*",
       },
     },
     "packages/game-raceroom-metadata": {

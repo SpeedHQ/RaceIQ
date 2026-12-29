@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { composeRaceRoomTrackName } from "../src/track-name";
 import mappings from "../src/track-mappings.json";
 
-export const officialCatalogUrl = "https://raw.githubusercontent.com/kwstudios-sweden/r3e-spectator-overlay/master/r3e-data.json";
+const officialCatalogUrl = "https://raw.githubusercontent.com/kwstudios-sweden/r3e-spectator-overlay/master/r3e-data.json";
 interface Entity { Id: number; Name: string }
 interface OfficialCatalog {
   cars: Record<string, Entity & { BrandName: string; CarManufacturer: number; Class: number; DefaultLivery: number; liveries: (Entity & { Class: number })[] }>;

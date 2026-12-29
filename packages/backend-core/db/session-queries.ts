@@ -1154,6 +1154,32 @@ async function bestNativeLayoutSectors(
  * Returns null when the session doesn't exist or its gameId doesn't match.
  */
 
+async function raceRoomRecapSummary(sessionId: number) {
+  return await readDb.select({
+    trackLengthMeters: dashboardSessionSummaries.trackLengthMeters,
+    sectorLayoutKey: dashboardSessionSummaries.sectorLayoutKey,
+    sectorCount: dashboardSessionSummaries.sectorCount,
+  }).from(dashboardSessionSummaries)
+    .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSummaries.sessionId))
+    .where(and(eq(dashboardSessionSummaries.sessionId, sessionId), ...currentSummaryFilters)).get() ?? null;
+}
+
+function recapTrackLength(gameId: GameId, trackId: string): number | null {
+  if (gameId === "lmu" && trackId) return (getLMUTrack(trackId)?.lengthKm ?? 0) * 1_000 || null;
+  return getTrackLengthMeters(gameId, trackId);
+}
+
+function bestPositiveSectors(rows: readonly { sectorTimes: number[] | null }[], sectorCount: number): Array<number | null> {
+  const best: Array<number | null> = [];
+  for (const { sectorTimes } of rows) {
+    if (sectorTimes?.length !== sectorCount) continue;
+    sectorTimes.forEach((time, index) => {
+      if (time > 0 && time < (best[index] ?? Infinity)) best[index] = time;
+    });
+  }
+  return best;
+}
+
 export async function getSessionRecapData(
   id: number,
   gameId: GameId,
@@ -1193,20 +1219,8 @@ export async function getSessionRecapData(
     .orderBy(laps.lapNumber)
     .all();
 
-  const nativeSummary = gameId === "raceroom" && sessionRow.ownership === "mine"
-    ? await readDb.select({
-      trackLengthMeters: dashboardSessionSummaries.trackLengthMeters,
-      sectorLayoutKey: dashboardSessionSummaries.sectorLayoutKey,
-      sectorCount: dashboardSessionSummaries.sectorCount,
-    }).from(dashboardSessionSummaries)
-      .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSummaries.sessionId))
-      .where(and(eq(dashboardSessionSummaries.sessionId, id), ...currentSummaryFilters)).get()
-    : null;
-  const trackLengthM = nativeSummary?.trackLengthMeters != null
-    ? nativeSummary.trackLengthMeters
-    : gameId === "lmu" && sessionRow.trackId
-      ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
-      : getTrackLengthMeters(gameId, sessionRow.trackId);
+  const nativeSummary = gameId === "raceroom" && sessionRow.ownership === "mine" ? await raceRoomRecapSummary(id) : null;
+  const trackLengthM = nativeSummary?.trackLengthMeters ?? recapTrackLength(gameId, sessionRow.trackId);
   const sessionSectorCount = recapSectorCount(lapRows);
   const otherSessionPaceLapFilters = [
     eq(sessions.trackId, sessionRow.trackId),
@@ -1243,19 +1257,7 @@ export async function getSessionRecapData(
         ),
       )
       .all();
-    allTimeBestSectors = otherSectorRows.reduce<Array<number | null>>(
-      (best, row) => {
-        if (row.sectorTimes?.length !== sessionSectorCount) return best;
-        for (let index = 0; index < (row.sectorTimes?.length ?? 0); index++) {
-          const time = row.sectorTimes![index];
-          if (time > 0 && (best[index] === undefined || best[index] === null || time < best[index]!)) {
-            best[index] = time;
-          }
-        }
-        return best;
-      },
-      [],
-    );
+    allTimeBestSectors = bestPositiveSectors(otherSectorRows, sessionSectorCount);
   }
 
   return {

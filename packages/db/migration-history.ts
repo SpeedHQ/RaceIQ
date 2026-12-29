@@ -1,9 +1,9 @@
-import type { Client } from "@libsql/client/sqlite3";
+import type { Client, Transaction } from "@libsql/client/sqlite3";
 import { pendingMigrations } from "./migration-plan";
 
 type MigrationIdentity = { version: number; name: string };
 
-export interface MigrationRelocation {
+interface MigrationRelocation {
   name: string;
   oldVersions: readonly number[];
   version: number;
@@ -18,7 +18,7 @@ export const raceroomTimingProvenanceRelocation = {
   requiredColumns: [{ table: "laps", column: "timing_source" }],
 } as const;
 
-export const raceroomSummaryRebuildRelocation = {
+const raceroomSummaryRebuildRelocation = {
   name: "requeue RaceRoom summaries for native track metadata",
   oldVersions: [105, 106],
   version: 107,
@@ -45,6 +45,54 @@ export const raceroomMigrationRelocations = [
   raceroomSummaryRebuildRelocation,
 ] as const;
 
+type MigrationMove = { sourceVersion: number; version: number; name: string; appliedAt: string; relocation: MigrationRelocation };
+
+async function findMove(tx: Transaction, migration: MigrationRelocation): Promise<MigrationMove | null> {
+  const matching = await tx.execute({
+    sql: `SELECT version, applied_at FROM schema_migrations
+      WHERE version IN (${migration.oldVersions.join(",")}) AND name = ? ORDER BY version`,
+    args: [migration.name],
+  });
+  if (matching.rows.length > 1) throw new Error(`Ambiguous migration history for "${migration.name}"`);
+  const row = matching.rows[0];
+  if (!row) return null;
+  return { sourceVersion: Number(row.version), version: migration.version, name: migration.name, appliedAt: String(row.applied_at), relocation: migration };
+}
+
+/** Unknown history and version collisions must leave every source entry untouched. */
+async function assertProjectedHistory(tx: Transaction, moves: readonly MigrationMove[], knownMigrations: readonly MigrationIdentity[]): Promise<void> {
+  const history = await tx.execute("SELECT version, name FROM schema_migrations ORDER BY version");
+  const projected = history.rows.map((row) => {
+    const version = Number(row.version);
+    const name = String(row.name);
+    const move = moves.find((item) => item.sourceVersion === version && item.name === name);
+    return { version: move?.version ?? version, name };
+  });
+  pendingMigrations(knownMigrations, projected);
+  const versions = new Set<number>();
+  for (const { version } of projected) {
+    if (versions.has(version)) throw new Error(`Ambiguous migration history: multiple entries resolve to v${version}`);
+    versions.add(version);
+  }
+}
+
+async function assertMoveEvidence(tx: Transaction, { name, sourceVersion, relocation }: MigrationMove): Promise<void> {
+  for (const required of relocation.requiredColumns ?? []) {
+    const columns = await tx.execute(`PRAGMA table_info(${required.table})`);
+    if (!columns.rows.some((row) => row.name === required.column)) {
+      throw new Error(`Cannot reconcile "${name}" from v${sourceVersion}: expected ${required.table}.${required.column} to exist`);
+    }
+  }
+  if (relocation.requiredEvidence !== "race-room-summary-state") return;
+  const missing = await tx.execute(`SELECT s.id FROM sessions s
+    WHERE s.game_id = 'raceroom' AND s.ownership = 'mine' AND s.raw_file IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM dashboard_summary_state st WHERE st.session_id = s.id)
+    LIMIT 1`);
+  if (missing.rows.length) {
+    throw new Error(`Cannot reconcile "${name}" from v${sourceVersion}: RaceRoom summary state is missing for session ${String(missing.rows[0]!.id)}`);
+  }
+}
+
 /** Relocate only an exact known migration identity, retaining its applied_at value. */
 export async function reconcileMigrationHistory(
   client: Client,
@@ -54,77 +102,13 @@ export async function reconcileMigrationHistory(
   if (relocations.length === 0) return;
   const tx = await client.transaction("write");
   try {
-    const history = await tx.execute("SELECT version, name, applied_at FROM schema_migrations ORDER BY version");
-    const moves: Array<{ sourceVersion: number; version: number; name: string; appliedAt: string; relocation: MigrationRelocation }> = [];
-    const sourceVersions = new Set<number>();
-    for (const migration of relocations) {
-      const oldVersions = migration.oldVersions.join(",");
-      const matching = await tx.execute({
-        sql: `SELECT version, name, applied_at FROM schema_migrations
-          WHERE version IN (${oldVersions}) AND name = ? ORDER BY version`,
-        args: [migration.name],
-      });
-      if (matching.rows.length > 1) {
-        throw new Error(`Ambiguous migration history for "${migration.name}"`);
-      }
-      const row = matching.rows[0];
-      if (!row) continue;
-      const sourceVersion = Number(row.version);
-      if (sourceVersion === migration.version) {
-        throw new Error(`Ambiguous migration history: "${migration.name}" is listed as both historical and current`);
-      }
-      if (sourceVersions.has(sourceVersion)) {
-        throw new Error(`Ambiguous migration history at v${sourceVersion}`);
-      }
-      sourceVersions.add(sourceVersion);
-      moves.push({ sourceVersion, version: migration.version, name: migration.name, appliedAt: String(row.applied_at), relocation: migration });
+    const moves: MigrationMove[] = [];
+    for (const relocation of relocations) {
+      const move = await findMove(tx, relocation);
+      if (move) moves.push(move);
     }
-
-    const projected = history.rows.map((row) => {
-      const version = Number(row.version);
-      const name = String(row.name);
-      const move = moves.find((item) => item.sourceVersion === version && item.name === name);
-      return { version: move?.version ?? version, name };
-    });
-    // Validate complete ledger before mutation. Unknown history and version
-    // collisions must leave every source entry untouched.
-    pendingMigrations(knownMigrations, projected);
-    const projectedVersions = new Set<number>();
-    for (const entry of projected) {
-      if (projectedVersions.has(entry.version)) {
-        throw new Error(`Ambiguous migration history: multiple entries resolve to v${entry.version}`);
-      }
-      projectedVersions.add(entry.version);
-    }
-
-    const movingSourceVersions = new Set(moves.map((move) => move.sourceVersion));
-    for (const move of moves) {
-      const target = history.rows.find((row) => Number(row.version) === move.version);
-      if (target && !movingSourceVersions.has(Number(target.version))) {
-        throw new Error(`Migration history conflict at v${move.version}: cannot relocate "${move.name}"`);
-      }
-      for (const required of move.relocation.requiredColumns ?? []) {
-        const columns = await tx.execute(`PRAGMA table_info(${required.table})`);
-        if (!columns.rows.some((row) => row.name === required.column)) {
-          throw new Error(
-            `Cannot reconcile "${move.name}" from v${move.sourceVersion}: ` +
-            `expected ${required.table}.${required.column} to exist`,
-          );
-        }
-      }
-      if (move.relocation.requiredEvidence === "race-room-summary-state") {
-        const missing = await tx.execute(`SELECT s.id FROM sessions s
-          WHERE s.game_id = 'raceroom' AND s.ownership = 'mine' AND s.raw_file IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM dashboard_summary_state st WHERE st.session_id = s.id)
-          LIMIT 1`);
-        if (missing.rows.length) {
-          throw new Error(
-            `Cannot reconcile "${move.name}" from v${move.sourceVersion}: ` +
-            `RaceRoom summary state is missing for session ${String(missing.rows[0]!.id)}`,
-          );
-        }
-      }
-    }
+    await assertProjectedHistory(tx, moves, knownMigrations);
+    for (const move of moves) await assertMoveEvidence(tx, move);
 
     // Delete all source versions before inserting targets. This handles the
     // historical v106 -> 107 and v105 -> 106 chain atomically without a

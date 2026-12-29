@@ -102,24 +102,37 @@ export class RaceRoomTelemetrySource {
     await this.finish();
     this.active = false;
     this.epoch = (this.epoch + 1) >>> 0;
+  }
 
+  private async handleUnchangedMemory(time: number): Promise<void> {
+    if (!this.previous || this.staleMappingHandled || time - this.lastFrameAt < 3000) return;
+    this.staleMappingHandled = true;
+    // A reader can keep an obsolete mapping alive after a fast game restart.
+    this.reader.disconnect();
+    if (this.previous.readInt32LE(R3E.game_paused) === 1) return;
+    await this.endSession();
+    this.frozenTick = this.previous.readInt32LE(R3E.player_game_simulation_ticks);
+  }
+
+  private dumpFrame(raw: Buffer, time: number): void {
+    if (!this.recorder) return;
+    this.recorder.writeFrame(raw);
+    if (time - this.lastDumpFlushAt < 1000) return;
+    this.recorder.flush();
+    this.lastDumpFlushAt = time;
+  }
+
+  private async registerPacketTrack(packet: TelemetryPacket): Promise<void> {
+    const name = packet.raceroom?.trackName;
+    if (this.recorder || !name || this.registeredTracks.has(packet.trackId)) return;
+    await this.registerTrack(packet.trackId, name);
+    this.registeredTracks.add(packet.trackId);
   }
 
   private async poll(): Promise<void> {
     const memory = this.reader.readLatest();
     const time = Date.now();
-    if (!memory || (this.previous && memory.equals(this.previous))) {
-      if (this.previous && !this.staleMappingHandled && time - this.lastFrameAt >= 3000) {
-        this.staleMappingHandled = true;
-        // A reader can keep an obsolete mapping alive after a fast game restart.
-        this.reader.disconnect();
-        if (this.previous.readInt32LE(R3E.game_paused) !== 1) {
-          await this.endSession();
-          this.frozenTick = this.previous.readInt32LE(R3E.player_game_simulation_ticks);
-        }
-      }
-      return;
-    }
+    if (!memory || (this.previous && memory.equals(this.previous))) return this.handleUnchangedMemory(time);
     const lastTick = this.previous?.readInt32LE(R3E.player_game_simulation_ticks);
     const tick = memory.readInt32LE(R3E.player_game_simulation_ticks);
     // Fields outside the simulation can still change while it hangs; only a new tick may start another session.
@@ -130,23 +143,13 @@ export class RaceRoomTelemetrySource {
     this.lastFrameAt = time;
     this.staleMappingHandled = false;
     const raw = encodeRaceRoomFrame(memory, time, this.epoch);
-    if (this.recorder) {
-      this.recorder.writeFrame(raw);
-      if (time - this.lastDumpFlushAt >= 1000) {
-        this.recorder.flush();
-        this.lastDumpFlushAt = time;
-      }
-    }
+    this.dumpFrame(raw, time);
     const packet = this.optionsDispatch || this.dispatchRawFrame ? normalizeRaceRoomFrame(raw) : requireHostPort(this.ports, "ingest", "RaceRoomTelemetrySource").parsePacket(raw, time);
     if (!packet) {
       await this.dispatchRawFrame?.(raw, time);
       return;
     }
-    const name = packet.raceroom?.trackName;
-    if (!this.recorder && name && !this.registeredTracks.has(packet.trackId)) {
-      await this.registerTrack(packet.trackId, name);
-      this.registeredTracks.add(packet.trackId);
-    }
+    await this.registerPacketTrack(packet);
     this.active = true;
     if (this.dispatchRawFrame) await this.dispatchRawFrame(raw, time);
     else await this.dispatch(packet, raw, time);

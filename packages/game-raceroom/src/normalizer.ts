@@ -70,6 +70,32 @@ export function isRaceRoomSessionEnd(memory: Buffer): boolean {
     memory.readInt32LE(R3E.session_type) < 0;
 }
 
+function readRaceRoomData(memory: Buffer, sessionType: string, length: number, distance: number): NonNullable<TelemetryPacket["raceroom"]> {
+  const int = (offset: number) => memory.readInt32LE(offset);
+  const f = (offset: number) => memory.readFloatLE(offset);
+  const name = (offset: number) => memory.toString("utf8", offset, offset + 64).split("\0")[0]!.trim();
+  const nativeFraction = f(R3E.lap_distance_fraction);
+  const sectorStarts = [0, 4, 8].map(offset => f(R3E.sector_start_factors + offset));
+  const hasSectors = sectorStarts.every(Number.isFinite) && sectorStarts[0] === 0 &&
+    sectorStarts[1]! > 0 && sectorStarts[1]! < sectorStarts[2]! && sectorStarts[2]! < 1;
+  const sectorTimes = [0, 4, 8].map(offset => f(R3E.sector_time_previous_self + offset));
+  const previousValid = int(R3E.prev_lap_valid);
+  const delta = f(R3E.time_delta_best_self);
+  return {
+    trackName: composeRaceRoomTrackName(name(R3E.track_name), name(R3E.layout_name)),
+    sessionType,
+    trackLengthM: length,
+    lapFraction: nativeFraction >= 0 && nativeFraction <= 1 ? nativeFraction : clamp(distance / length, 0, 1),
+    sectorStarts: hasSectors ? sectorStarts : [],
+    sector: int(R3E.track_sector),
+    previousSectorTimes: sectorTimes.every(value => Number.isFinite(value) && value > 0) ? sectorTimes : [],
+    lapInvalidated: int(R3E.current_lap_valid) === 0,
+    previousLapValid: previousValid === 0 ? false : previousValid === 1 ? true : undefined,
+    deltaToBestSeconds: Number.isFinite(delta) && delta !== -1000 ? delta : undefined,
+    inPits: int(R3E.in_pitlane) === 1,
+  };
+}
+
 export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
   const frame = decodeRaceRoomFrame(raw);
   if (!frame) return null;
@@ -77,7 +103,6 @@ export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
   const int = (offset: number) => memory.readInt32LE(offset);
   const f = (offset: number) => memory.readFloatLE(offset);
   const double = (offset: number) => memory.readDoubleLE(offset);
-  const name = (offset: number) => memory.toString("utf8", offset, offset + 64).split("\0")[0]!.trim();
   const session = int(R3E.session_type);
   const carId = int(R3E.model_id);
   const layoutId = int(R3E.layout_id);
@@ -89,14 +114,7 @@ export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
   if (isRaceRoomSessionEnd(memory) || int(R3E.game_paused) === 1 || int(R3E.control_type) !== 0 ||
       !sessions[session] || carId <= 0 || layoutId <= 0 || laps < 0 || length <= 0 || distance < 0 ||
       speed < 0 || ![length, distance, speed, ...pos].every(Number.isFinite)) return null;
-  const nativeFraction = f(R3E.lap_distance_fraction);
   const currentTime = f(R3E.lap_time_current_self);
-  const sectorStarts = [0, 4, 8].map(offset => f(R3E.sector_start_factors + offset));
-  const hasSectors = sectorStarts.every(Number.isFinite) && sectorStarts[0] === 0 &&
-    sectorStarts[1]! > 0 && sectorStarts[1]! < sectorStarts[2]! && sectorStarts[2]! < 1;
-  const sectorTimes = [0, 4, 8].map(offset => f(R3E.sector_time_previous_self + offset));
-  const previousValid = int(R3E.prev_lap_valid);
-  const delta = f(R3E.time_delta_best_self);
   const gear = int(R3E.gear);
   const nativeYaw = f(R3E.car_orientation + 4);
   // RaceRoom world Z is mirrored relative canonical X east / Z south, so position Z and native yaw are negated once here.
@@ -121,20 +139,7 @@ export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
     gameId: "raceroom",
     carId: String(carId), trackId: String(layoutId),
     sessionUID: JSON.stringify([epoch, int(R3E.event_index), session, int(R3E.session_iteration), carId, layoutId]),
-    raceroom: {
-      trackName: composeRaceRoomTrackName(name(R3E.track_name), name(R3E.layout_name)),
-      sessionType: sessions[session]!,
-      trackLengthM: length,
-      lapFraction: Number.isFinite(nativeFraction) && nativeFraction >= 0 && nativeFraction <= 1
-        ? nativeFraction : clamp(distance / length, 0, 1),
-      sectorStarts: hasSectors ? sectorStarts : [],
-      sector: int(R3E.track_sector),
-      previousSectorTimes: sectorTimes.every(value => Number.isFinite(value) && value > 0) ? sectorTimes : [],
-      lapInvalidated: int(R3E.current_lap_valid) === 0,
-      previousLapValid: previousValid === 0 ? false : previousValid === 1 ? true : undefined,
-      deltaToBestSeconds: Number.isFinite(delta) && delta !== -1000 ? delta : undefined,
-      inPits: int(R3E.in_pitlane) === 1,
-    },
+    raceroom: readRaceRoomData(memory, sessions[session]!, length, distance),
     IsRaceOn: 1, TimestampMS: timestampMs,
     EngineMaxRpm: positive(f(R3E.max_engine_rps)) * rpmPerRadSecond,
     CurrentEngineRpm: positive(f(R3E.engine_rps)) * rpmPerRadSecond,

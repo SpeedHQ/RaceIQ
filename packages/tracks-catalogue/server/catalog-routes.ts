@@ -55,6 +55,22 @@ function countMappedCorners(trackId: string, gameId: GameId): number | null {
   return count || null;
 }
 
+async function listRaceRoomTracks() {
+  const [counts, discovered] = await Promise.all([getLapCountsByTrack("raceroom"), listDiscoveredTracks("raceroom")]);
+  const tracks = new Map(raceRoomTracks.map(track => [track.id, { ...track, createdAt: null as string | null }]));
+  for (const { trackId, name, createdAt } of discovered) {
+    const known = tracks.get(trackId) ?? { id: trackId, name, circuitId: "", circuitName: name, variant: "", commonTrackName: null, maxVehicles: 0 };
+    tracks.set(trackId, { ...known, createdAt });
+  }
+  return [...tracks.values()].map(track => ({
+    ...track, name: track.circuitName, location: "", country: "", category: "",
+    lengthKm: 0,
+    hasOutline: false, hasMap: false, mapUrl: null,
+    outlineSource: null,
+    lapCount: counts.get(track.id) ?? 0,
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export const trackCatalogInfoRoutes = new Hono()
   .get("/api/lmu-assets/tracks/:asset", (c) => {
     const track = getLMUTrackByAssetName(c.req.param("asset"));
@@ -265,25 +281,7 @@ export const trackCatalogRoutes = new Hono()
         return c.json([...tracks, ...discovered].sort((left, right) => left.name.localeCompare(right.name)));
       }
 
-      if (gameId === "raceroom") {
-        const [counts, discovered] = await Promise.all([getLapCountsByTrack(gameId), listDiscoveredTracks(gameId)]);
-        const tracks = new Map(raceRoomTracks.map(track => [track.id, { ...track, createdAt: null as string | null }]));
-        for (const track of discovered) {
-          const known = tracks.get(track.trackId);
-          tracks.set(track.trackId, { ...known, id: track.trackId, name: known?.name ?? track.name, createdAt: track.createdAt,
-            circuitId: known?.circuitId ?? "", circuitName: known?.circuitName ?? track.name, variant: known?.variant ?? "",
-            commonTrackName: known?.commonTrackName ?? null, maxVehicles: known?.maxVehicles ?? 0 });
-        }
-        return c.json([...tracks.values()].map(track => {
-          return {
-            ...track, name: track.circuitName, location: "", country: "", category: "",
-            lengthKm: 0,
-            hasOutline: false, hasMap: false, mapUrl: null,
-            outlineSource: null,
-            commonTrackName: track.commonTrackName, lapCount: counts.get(track.id) ?? 0,
-          };
-        }).sort((a, b) => a.name.localeCompare(b.name)));
-      }
+      if (gameId === "raceroom") return c.json(await listRaceRoomTracks());
       if (gameId === "ams2") {
         const counts = await getLapCountsByTrack("ams2");
         const identities = new Map(ams2TrackCatalog.map(track => [track.id, { trackId: track.id, createdAt: null as string | null }]));

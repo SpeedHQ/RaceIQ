@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReplayHost } from "../../contracts/host";
-import type { ReplaySession, SpectateLap } from "../../contracts/spectate";
+import type { ReplaySession, SpectateLap } from "@raceiq/lap-replay-contracts";
 import { ReplayProvider } from "../../ui/host";
 import { SpectateOverview } from "../../ui/SpectateOverview";
 import { createSpectateController } from "../../ui/spectate-replay";
