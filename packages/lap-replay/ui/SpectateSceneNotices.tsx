@@ -1,5 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
-import type { ReactNode } from "react";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { EvoSceneState } from "./SpectateSceneRuntime";
 
@@ -34,7 +34,7 @@ function placementText(projection: TrackProjection | null | undefined, measured:
 }
 
 /** Says how far the iRacing track picture can be trusted. */
-export function TrackProvenance({ projection, measured }: { projection: TrackProjection | null | undefined; measured: boolean }) {
+function TrackProvenance({ projection, measured }: { projection: TrackProjection | null | undefined; measured: boolean }) {
   const calibration = projection?.calibration;
   return (
     <div
@@ -68,7 +68,7 @@ function SceneError({ error, onRetry }: { error: string; onRetry: () => void }) 
 }
 
 /** Names the cars the scene draws without; `carStates` holds lap A's, then lap B's in a comparison. */
-export function MissingCars({ carStates, onRetry }: { carStates: readonly string[]; onRetry: () => void }) {
+function MissingCars({ carStates, onRetry }: { carStates: readonly string[]; onRetry: () => void }) {
   const compare = carStates.length > 1;
   if (!carStates.some((state) => state.endsWith("unavailable"))) return null;
   return (
@@ -88,9 +88,21 @@ export function MissingCars({ carStates, onRetry }: { carStates: readonly string
 }
 
 /** Notes at the top right, in the space the circuit overview leaves free. */
-export function SceneNotes({ besideOverview, children }: { besideOverview: boolean; children: ReactNode }) {
+export function SceneNotes({ besideOverview, gameId, projection, measured, error, ready, carStates, onRetry }: {
+  besideOverview: boolean;
+  gameId: GameId;
+  projection: TrackProjection | null | undefined;
+  measured: boolean;
+  error: string | null;
+  ready: boolean;
+  carStates: readonly string[];
+  onRetry: () => void;
+}) {
   const width = besideOverview ? "max-w-[9.75rem] @xl/scene:max-w-[min(20rem,calc(100%-360px-2.25rem))]" : "max-w-[min(20rem,calc(100%-5rem))]";
-  return <div data-scene-notes="" className={`absolute right-3 top-3 z-20 flex flex-col items-end gap-2 ${width}`}>{children}</div>;
+  return <div data-scene-notes="" className={`absolute right-3 top-3 z-20 flex flex-col items-end gap-2 ${width}`}>
+    {gameId === "iracing" && <TrackProvenance projection={projection} measured={measured} />}
+    {ready && !error && <MissingCars carStates={carStates} onRetry={onRetry} />}
+  </div>;
 }
 
 /** What stands between the driver and the scene: loading or a failed renderer. */
