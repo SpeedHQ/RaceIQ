@@ -147,12 +147,36 @@ export function placeInstances(component: Buffer, parent: Matrix, accept: (matri
   }
 }
 
+type CuratedRole = "road" | "base" | "boundary" | "excluded";
+
+function isBrakingBoard(relative: string, object: Buffer): boolean {
+  return relative === "collidables/brake_main.mesh" ||
+    relative === "collidables/brake_polel.mesh" ||
+    indyDistanceBoards[relative]?.test(block(object, 1)?.toString() ?? "") === true;
+}
+
+/** How the hand-picked Indy lists treat a mesh; undefined leaves it to `selectMesh`. */
+function curatedRole(path: string, object: Buffer): CuratedRole | undefined {
+  if (!path.startsWith(meshRoot) && !isSharedSceneryMesh(path)) return "excluded";
+  const relative = path.slice(meshRoot.length);
+  if (indyRoad.test(relative)) return "road";
+  if (isBrakingBoard(relative, object) || baseSurfaces.some(pattern => pattern.test(relative))) return "base";
+  if (localBoundaries.test(relative)) return "boundary";
+}
+
+function layoutScenes(layout: TrackScene | undefined) {
+  const curated = !layout || layout.curatedIndy;
+  return {
+    curated,
+    start: layout?.worldScene ?? worldScene,
+    selectedLayout: layout?.layoutScene ?? (curated ? indyScene : undefined),
+  };
+}
+
 function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefined, place: (
   path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds,
 ) => void, onLayoutScene?: (scene: Buffer, parent: Matrix) => void) {
-  const curated = !layout || layout.curatedIndy;
-  const start = layout?.worldScene ?? worldScene;
-  const selectedLayout = layout?.layoutScene ?? (curated ? indyScene : undefined);
+  const { curated, start, selectedLayout } = layoutScenes(layout);
   const corridor = drivingCorridor(read, layout ?? indyDriving);
   const selections = new Map<string, Selection | null>();
   const curatedBounds = new Map<string, MeshBounds>();
@@ -160,71 +184,92 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
   const candidate = emptyBounds();
   let foundLayout = false;
 
+  function entersContainer(scene: string, path: string): boolean {
+    if (!path.endsWith(".scene") || (layout && !layout.includesContainer(path))) return false;
+    return !curated || (scene === start && path === selectedLayout) || indySceneryScene.test(path);
+  }
+
+  function isVisibleMesh(kind: number, path: string, component: Buffer): boolean {
+    if (!path.endsWith(".mesh") || (layout && !layout.includesMesh(path))) return false;
+    return kind === 105 ? isSharedSceneryMesh(path) : !isCollisionOnly(component);
+  }
+
+  function placedBounds(path: string, local: MeshBounds, world: Matrix): MeshBounds {
+    const bounds = worldBounds(local, world, candidate);
+    if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
+    return bounds;
+  }
+
+  function curatedMeshBounds(path: string): MeshBounds {
+    let local = curatedBounds.get(path);
+    if (!local) curatedBounds.set(path, local = meshBounds(read(path)));
+    return local;
+  }
+
+  function meshSelection(path: string): Selection | null {
+    let selection = selections.get(path);
+    if (selection === undefined) {
+      selection = selectMesh(read, path, curated) ?? null;
+      selections.set(path, selection);
+    }
+    return selection;
+  }
+
+  function placeSelected(path: string, { bounds: local, road, roadbed, structure: building }: Selection, world: Matrix) {
+    const bounds = placedBounds(path, local, world);
+    const nearRacingLine = (road || roadbed) && corridor.near(bounds, 16, 6);
+    // Building roofs and grandstands are farther from the line than ordinary detail.
+    if (nearRacingLine || corridor.near(bounds, building ? 110 : 64, building ? 42 : 24)) {
+      place(path, world, nearRacingLine, nearRacingLine && road, bounds);
+    }
+  }
+
+  /** Places one mesh component. Returns the object's world matrix, still undefined while no component needed it. */
+  function placeMesh(kind: number, component: Buffer, path: string, object: Buffer, parent: Matrix, world: Matrix | undefined) {
+    const role = curated ? curatedRole(path, object) : undefined;
+    if (role === "excluded") return world;
+    if (role) {
+      const local = curatedMeshBounds(path);
+      world ??= compose(parent, transform(block(object, 4)));
+      const bounds = placedBounds(path, local, world);
+      if (corridor.near(bounds, 64, 24)) place(path, world, role !== "boundary", role === "road", bounds);
+      return world;
+    }
+    const selection = meshSelection(path);
+    if (!selection) return world;
+    world ??= compose(parent, transform(block(object, 4)));
+    if (kind === 105) placeInstances(component, world, matrix => placeSelected(path, selection, matrix));
+    else placeSelected(path, selection, world);
+    return world;
+  }
+
+  function placeObject(scene: string, object: Buffer, parent: Matrix) {
+    const components = block(object, 50);
+    if (!components) return;
+    let world: Matrix | undefined;
+    for (const [kind, component] of fields(components, 2, 100, 105, 121)) {
+      const reference = block(component, 1);
+      if (!reference) continue;
+      const path = archiveScenePath(reference.toString());
+      if (kind === 121) {
+        if (entersContainer(scene, path)) walk(path, world ??= compose(parent, transform(block(object, 4))));
+      } else if (isVisibleMesh(kind, path, component)) {
+        world = placeMesh(kind, component, path, object, parent, world);
+      }
+    }
+  }
+
   function walk(scene: string, parent: Matrix) {
     if (ancestors.has(scene)) throw new Error(`Recursive EVO scene container: ${scene}`);
     ancestors.add(scene);
-    if (scene === selectedLayout) {
+    const isLayout = scene === selectedLayout;
+    if (isLayout) {
       if (curated && foundLayout) throw new Error("Duplicate Brands Hatch Indy layout");
       foundLayout = true;
     }
     const data = read(scene);
-    if (scene === selectedLayout) onLayoutScene?.(data, parent);
-    for (const [, object] of fields(data, 2, 2)) {
-      const components = block(object, 50);
-      if (!components) continue;
-      let world: Matrix | undefined;
-      for (const [kind, component] of fields(components, 2, 100, 105, 121)) {
-        const reference = block(component, 1);
-        if (!reference) continue;
-        const path = archiveScenePath(reference.toString());
-        if (kind === 121) {
-          if (!path.endsWith(".scene") || (layout && !layout.includesContainer(path))) continue;
-          if (!curated || (scene === start && path === selectedLayout) || indySceneryScene.test(path)) {
-            walk(path, world ??= compose(parent, transform(block(object, 4))));
-          }
-          continue;
-        }
-        if (!path.endsWith(".mesh") || (layout && !layout.includesMesh(path))) continue;
-        if (kind === 105 ? !isSharedSceneryMesh(path) : isCollisionOnly(component)) continue;
-        if (curated) {
-          if (!path.startsWith(meshRoot) && !isSharedSceneryMesh(path)) continue;
-          const relative = path.slice(meshRoot.length);
-          const isRoad = indyRoad.test(relative);
-          const isBoard = relative === "collidables/brake_main.mesh" ||
-            relative === "collidables/brake_polel.mesh" ||
-            indyDistanceBoards[relative]?.test(block(object, 1)?.toString() ?? "") === true;
-          const isBase = isRoad || isBoard || baseSurfaces.some(pattern => pattern.test(relative));
-          if (isBase || localBoundaries.test(relative)) {
-            let local = curatedBounds.get(path);
-            if (!local) curatedBounds.set(path, local = meshBounds(read(path)));
-            world ??= compose(parent, transform(block(object, 4)));
-            const bounds = worldBounds(local, world, candidate);
-            if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
-            if (corridor.near(bounds, 64, 24)) place(path, world, isBase, isRoad, bounds);
-            continue;
-          }
-        }
-        let selection = selections.get(path);
-        if (selection === undefined) {
-          selection = selectMesh(read, path, curated) ?? null;
-          selections.set(path, selection);
-        }
-        if (!selection) continue;
-        world ??= compose(parent, transform(block(object, 4)));
-        const { bounds: local, road, roadbed, structure: building } = selection;
-        function consider(matrix: Matrix) {
-          const bounds = worldBounds(local, matrix, candidate);
-          if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
-          const nearRacingLine = (road || roadbed) && corridor.near(bounds, 16, 6);
-          // Building roofs and grandstands are farther from the line than ordinary detail.
-          if (nearRacingLine || corridor.near(bounds, building ? 110 : 64, building ? 42 : 24)) {
-            place(path, matrix, nearRacingLine, nearRacingLine && road, bounds);
-          }
-        }
-        if (kind === 105) placeInstances(component, world, consider);
-        else consider(world);
-      }
-    }
+    if (isLayout) onLayoutScene?.(data, parent);
+    for (const [, object] of fields(data, 2, 2)) placeObject(scene, object, parent);
     ancestors.delete(scene);
   }
 

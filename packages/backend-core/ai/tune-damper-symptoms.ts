@@ -74,7 +74,7 @@ export interface DamperSymptoms {
 // heuristic — a well-controlled GT car works roughly this band on a smooth
 // track; widen per-car later if a lookup lands.
 const STIFF_RANGE_PCT = 25;
-const SOFT_RANGE_PCT = 70;
+export const SOFT_RANGE_PCT = 70;
 // Bump/rebound velocity ratio beyond which the damper is called asymmetric
 // rather than "balanced". 1.35 ≈ a third faster one way than the other.
 const DAMPER_ASYM_RATIO = 1.35;

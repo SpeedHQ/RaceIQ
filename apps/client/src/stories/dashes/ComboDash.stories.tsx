@@ -110,6 +110,21 @@ export const ACEvo: Story = {
   render,
 };
 
+export const LowFuelAndTires: Story = {
+  render: () => (
+    <QueryClientProvider client={queryClient}>
+      <div style={{ width: "100vw", height: "100vh", background: "var(--app-bg)" }}>
+        <ComboDash
+          view={VIEWS["all-data"]}
+          sectors={fakeSectors}
+          pit={{ ...fakePit, fuelLapsRemaining: 2.4, tireEstimates: { ...fakePit.tireEstimates, toCliff: [9, 8, 5.5, 6] } }}
+          unitSystem="imperial"
+        />
+      </div>
+    </QueryClientProvider>
+  ),
+};
+
 export const NoData: Story = {
   render: () => (
     <QueryClientProvider client={queryClient}>

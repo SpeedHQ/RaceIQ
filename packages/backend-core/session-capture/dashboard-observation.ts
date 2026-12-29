@@ -6,6 +6,7 @@ import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard
 import { TrackConditionsAccumulator } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ObservedDashboardCaptureFacts } from "./dashboard-processor";
+import { captureRevisionWithPackState } from "./missing-pack-length";
 
 const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
 
@@ -71,12 +72,13 @@ export class DashboardCaptureObservation {
     this.finishSegment();
     if (this.packetCount === 0) this.timingKnown = false;
     const conditions = this.weather.result();
-    const trackLengthMeters = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMeters(this.gameId, this.trackId ?? "");
+    const knownLength = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMeters(this.gameId, this.trackId ?? "");
+    const trackLengthMeters = Number.isFinite(knownLength) && knownLength! > 0 ? knownLength! : null;
     const trackKey = dashboardTrackIdentity(this.gameId, this.trackId);
     const starts = this.layout?.starts ?? null;
     const weatherRevision = conditions ? createHash("sha256").update(JSON.stringify(conditions)).digest("hex") : null;
     return {
-      captureRevision: `packet-pass:${this.packetCount}:${this.timingKnown && this.hasTiming ? this.elapsedSeconds : "untimed"}`,
+      captureRevision: captureRevisionWithPackState(`packet-pass:${this.packetCount}:${this.timingKnown && this.hasTiming ? this.elapsedSeconds : "untimed"}`, this.gameId, trackLengthMeters),
       duration: {
         status: this.timingKnown && this.hasTiming ? "available" : "unavailable",
         elapsedSeconds: this.timingKnown && this.hasTiming ? this.elapsedSeconds : null,
@@ -88,7 +90,7 @@ export class DashboardCaptureObservation {
         starts,
       } : null,
       weather: { status: conditions ? "available" : "unavailable", revision: weatherRevision, conditions },
-      trackLengthMeters: Number.isFinite(trackLengthMeters) && trackLengthMeters! > 0 ? trackLengthMeters! : null,
+      trackLengthMeters,
       sourceSectorStarts: starts,
     };
   }

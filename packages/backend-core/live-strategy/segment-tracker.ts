@@ -314,69 +314,72 @@ export class SegmentTracker {
     return start === null ? null : Math.max(0, now - start);
   }
 
+  private segmentState(index: number, fraction: number): LiveSegmentState {
+    const segment = this.segments[index];
+    if (!isWrapping(segment)) {
+      if (fraction >= segment.endFrac) return "done";
+      return fraction >= segment.startFrac ? "active" : "upcoming";
+    }
+    if (fraction >= segment.startFrac) return "active";
+    if (this.carry[index] === null) return "upcoming";
+    return fraction < segment.endFrac ? "active" : "done";
+  }
+
+  private segmentTime(index: number, state: LiveSegmentState, fraction: number, time: number): number | null {
+    if (state === "done") return this.finishedTime(index);
+    const segment = this.segments[index];
+    if (isWrapping(segment)) return state === "active" ? this.wrappingTime(index, fraction, time) : null;
+    this.doneSet[index] = false;
+    return state === "active" ? this.elapsedSince(segment.startFrac, time) : null;
+  }
+
+  /** Time of a segment behind the car, measured once per pass. */
+  private finishedTime(index: number): number | null {
+    if (!this.doneSet[index]) {
+      const segment = this.segments[index];
+      const doneTime = isWrapping(segment) ? this.wrappedTime(index) : span(this.current, segment.startFrac, segment.endFrac);
+      this.doneTimes[index] = doneTime;
+      this.doneSet[index] = true;
+      if (doneTime !== null) this.recordPass(index, doneTime);
+    }
+    return this.doneTimes[index];
+  }
+
+  private wrappedTime(index: number): number | null {
+    const carried = this.carry[index];
+    const end = this.current.timeAt(this.segments[index].endFrac);
+    return carried === null || end === null ? null : carried + end;
+  }
+
+  /** Running time of a wrapping segment, before or after the line. */
+  private wrappingTime(index: number, fraction: number, time: number): number | null {
+    const segment = this.segments[index];
+    if (fraction < segment.startFrac) {
+      const carried = this.carry[index];
+      return carried === null ? null : Math.max(0, carried + time);
+    }
+    const elapsed = this.elapsedSince(segment.startFrac, time);
+    if (elapsed !== null) {
+      this.carry[index] = null;
+      this.doneSet[index] = false;
+    }
+    return elapsed;
+  }
+
+  private segmentDelta(index: number, state: LiveSegmentState, fraction: number, timeS: number | null): number | null {
+    if (timeS === null || state === "upcoming") return null;
+    const referenceS = state === "done" ? this.reference?.segmentTimes[index] ?? null : this.referenceElapsed(index, fraction);
+    return referenceS === null ? null : timeS - referenceS;
+  }
+
   private snapshot(fraction: number, time: number): LiveSegmentTiming {
     const entries: LiveSegmentTimingEntry[] = new Array(this.segments.length);
     let activeIndex: number | null = null;
     for (let index = 0; index < this.segments.length; index++) {
       const segment = this.segments[index];
-      const referenceS = this.reference?.segmentTimes[index] ?? null;
-      let state: LiveSegmentState = "upcoming";
-      let timeS: number | null = null;
-      let deltaS: number | null = null;
-
-      if (isWrapping(segment)) {
-        if (fraction >= segment.startFrac) {
-          state = "active";
-          const entered = this.current.timeAt(segment.startFrac);
-          if (entered !== null) {
-            this.carry[index] = null;
-            this.doneSet[index] = false;
-            timeS = Math.max(0, time - entered);
-          }
-        } else if (fraction < segment.endFrac) {
-          const carried = this.carry[index];
-          if (carried !== null) {
-            state = "active";
-            timeS = Math.max(0, carried + time);
-          }
-        } else {
-          const carried = this.carry[index];
-          if (carried !== null) {
-            state = "done";
-            if (!this.doneSet[index]) {
-              const end = this.current.timeAt(segment.endFrac);
-              const doneTime = end === null ? null : carried + end;
-              this.doneTimes[index] = doneTime;
-              this.doneSet[index] = true;
-              if (doneTime !== null) this.recordPass(index, doneTime);
-            }
-            timeS = this.doneTimes[index];
-          }
-        }
-      } else if (fraction >= segment.endFrac) {
-        state = "done";
-        if (!this.doneSet[index]) {
-          const doneTime = span(this.current, segment.startFrac, segment.endFrac);
-          this.doneTimes[index] = doneTime;
-          this.doneSet[index] = true;
-          if (doneTime !== null) this.recordPass(index, doneTime);
-        }
-        timeS = this.doneTimes[index];
-      } else {
-        this.doneSet[index] = false;
-        if (fraction >= segment.startFrac) {
-          state = "active";
-          timeS = this.elapsedSince(segment.startFrac, time);
-        }
-      }
-
-      if (state === "done") {
-        if (timeS !== null && referenceS !== null) deltaS = timeS - referenceS;
-      } else if (state === "active") {
-        activeIndex = index;
-        const referenceElapsed = this.referenceElapsed(index, fraction);
-        if (timeS !== null && referenceElapsed !== null) deltaS = timeS - referenceElapsed;
-      }
+      const state = this.segmentState(index, fraction);
+      if (state === "active") activeIndex = index;
+      const timeS = this.segmentTime(index, state, fraction, time);
       entries[index] = {
         key: String(index),
         name: segment.name,
@@ -384,8 +387,8 @@ export class SegmentTracker {
         ...(segment.number !== undefined ? { number: segment.number } : {}),
         state,
         timeS,
-        referenceS,
-        deltaS,
+        referenceS: this.reference?.segmentTimes[index] ?? null,
+        deltaS: this.segmentDelta(index, state, fraction, timeS),
         lastTimeS: this.lastTimes[index],
         lastDeltaS: this.lastDeltas[index],
       };
