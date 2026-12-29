@@ -1,6 +1,6 @@
 import type { ImportedPacketWindow } from "@raceiq/game-sdk/games/types";
 import type { Stats } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { kMaxLength } from "node:buffer";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
@@ -30,7 +30,7 @@ import {
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
 import { isCompactCaptureFile, iterateCompactCaptureChunks, readCompactCaptureBytes } from "@raceiq/capture-formats/session/compact-reader";
-import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { decodeStoredBytes, openStoredStream, storedFileHasDecodedLength, streamFromIterable } from "@raceiq/capture-formats/session/stored-file";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { isKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
 import { isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
@@ -152,26 +152,12 @@ function key(source: SessionCaptureSource): string {
   const live = source.artifact?.liveSnapshot;
   return `${source.rawFile}\0${source.source ?? ""}\0${source.gameId}\0${source.carId}\0${source.trackId}\0${source.captureFormatVersion ?? ""}\0${source.artifact?.archivePath ?? ""}\0${source.artifact?.entryName ?? ""}\0${live ? `${live.captureEpoch}:${live.generation}:${live.member.id}:${live.member.memberOffset}:${live.member.compressedByteLength}:${live.member.byteLength}` : `${member?.memberOffset}:${member?.compressedByteLength}:${member?.byteLength}`}`;
 }
-async function streamForSource(source: SessionCaptureSource, file: SessionCaptureFile): Promise<{ stream: ReadableStream<Uint8Array>; gzip: boolean }> {
-  if (!source.artifact) {
-    const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-    return { stream: file.stream(), gzip: magic[0] === 0x1f && magic[1] === 0x8b };
-  }
+async function streamForSource(source: SessionCaptureSource, file: SessionCaptureFile): Promise<ReadableStream<Uint8Array>> {
+  if (!source.artifact) return openStoredStream(file);
   const archive = source.artifact.liveSnapshot
     ? await openLiveCaptureMember(source.artifact.archivePath, source.artifact.liveSnapshot)
     : await openCaptureArchive(source.artifact.archivePath, source.artifact.manifest);
-  const iterable = archive.readEntry(source.artifact.entryName);
-  const iterator = iterable[Symbol.asyncIterator]();
-  return {
-    gzip: false,
-    stream: new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const item = await iterator.next();
-        if (item.done) controller.close(); else controller.enqueue(item.value);
-      },
-      async cancel() { await iterator.return?.(); },
-    }),
-  };
+  return streamFromIterable(archive.readEntry(source.artifact.entryName));
 }
 const sparseEligibilityCache = new Map<string, { signature: string; sparse: boolean }>();
 export async function isSparseCaptureFile(rawFile: string, info?: Stats): Promise<boolean> {
@@ -180,23 +166,12 @@ export async function isSparseCaptureFile(rawFile: string, info?: Stats): Promis
   const cached = sparseEligibilityCache.get(rawFile);
   if (cached?.signature === signature) return cached.sparse;
   const file = captureFileFactory(rawFile);
-  const sparse = await isCompactCaptureFile(file) || await hasSparseCaptureFormat(file);
+  const sparse = await isCompactCaptureFile(file) || await hasSparseCaptureFormat(await openStoredStream(file));
   if (sparseEligibilityCache.size >= 512) sparseEligibilityCache.clear();
   sparseEligibilityCache.set(rawFile, { signature, sparse });
   return sparse;
 }
-async function hasSparseCaptureFormat(
-  file: SessionCaptureFile,
-  streamOverride?: ReadableStream<Uint8Array>,
-  compressedOverride?: boolean,
-  admission?: () => Promise<boolean>,
-): Promise<boolean> {
-  const prefix = streamOverride ? new Uint8Array() : new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  let stream = streamOverride ?? file.stream();
-  if (compressedOverride ?? (prefix[0] === 0x1f && prefix[1] === 0x8b)) {
-    const decompressor = new DecompressionStream("gzip");
-    stream = stream.pipeThrough(decompressor as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
-  }
+async function hasSparseCaptureFormat(stream: ReadableStream<Uint8Array>, admission?: () => Promise<boolean>): Promise<boolean> {
   const reader = stream.getReader();
   let pending = Buffer.alloc(0);
   try {
@@ -485,15 +460,11 @@ async function openCaptureStream(
   const file = captureFileFactory(source.rawFile);
   if (!options.allowLegacyFullFrames && source.captureFormatVersion !== 1) {
     // Persisted converted captures can contain only full checkpoints; match buffered replay eligibility.
-    const first = await streamForSource(source, file);
-    if (!await hasSparseCaptureFormat(file, first.stream, first.gzip, options.admission)) {
+    if (!await hasSparseCaptureFormat(await streamForSource(source, file), options.admission)) {
       throw new Error("Legacy full-frame captures are not supported; provide a sparse RaceIQ capture.");
     }
   }
-  const { stream, gzip } = await streamForSource(source, file);
-  if (!gzip) return stream;
-  const decompressor = new DecompressionStream("gzip");
-  return stream.pipeThrough(decompressor as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  return streamForSource(source, file);
 }
 
 async function* iterateCompactRecords(
@@ -630,8 +601,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
     if (await isCompactCaptureFile(file)) {
       bytes = await readCompactCaptureBytes(file);
     } else {
-      const storedBytes = Buffer.from(await file.arrayBuffer());
-      bytes = storedBytes[0] === 0x1f && storedBytes[1] === 0x8b ? gunzipSync(storedBytes) : storedBytes;
+      bytes = decodeStoredBytes(Buffer.from(await file.arrayBuffer()), kMaxLength);
     }
   }
   let loaded: LoadedSessionSource;

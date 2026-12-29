@@ -11,7 +11,7 @@ const LENGTH_BYTES = 4;
 const MAX_INDEX_BYTES = 256 * 1024 * 1024;
 
 export interface LapSlice {
-  /** Stored gzip member. */
+  /** Stored zstd frame, or gzip member of a file from an older version. */
   readonly offset: number;
   readonly length: number;
   readonly decodedOffset: number;

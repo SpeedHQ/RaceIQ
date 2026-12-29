@@ -316,7 +316,7 @@ export class LapParseError extends Error {
 }
 
 // Decompressed session-file buffer cache. Every lap fetch used to re-read AND
-// re-gunzip the whole session raw file; a stint of N laps then paid N full
+// re-decompress the whole session raw file; a stint of N laps then paid N full
 
 /** Compatibility hook for callers that clear replay source caches. */
 export function clearRawFileCacheForTest(): void { clearSessionCaptureCache(); }

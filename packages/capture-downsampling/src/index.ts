@@ -9,12 +9,14 @@ import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/frami
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { createHash } from "node:crypto";
 import type { Hash } from "node:crypto";
-import { closeSync, createReadStream, existsSync, fsyncSync, linkSync, openSync, readSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, fsyncSync, linkSync, openSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { createWriteStream } from "node:fs";
-import { createGunzip, createGzip } from "node:zlib";
+import { createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
+import { readStoredFile } from "@raceiq/capture-formats/session/stored-file";
+import { cutStreamedPieces, writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 
 export type DownsampleLapIndex = { lapId: number; rawByteOffset: number | null; rawFrameCount: number | null };
 export type DownsampleRecordingInput = {
@@ -434,11 +436,12 @@ export async function inspectDownsampleRecording(input: DownsampleRecordingInput
   return inspector.finish();
 }
 
+type DownsampleOutputEncoding = "identity" | "gzip" | "zstd";
 export type DownsampleRecordingRewrite = {
   outputPath: string;
   sourceFrameCount: number;
   frameCount: number;
-  gzip: boolean;
+  encoding: DownsampleOutputEncoding;
   lapIndexes: {
     lapId: number;
     expectedRawByteOffset: number;
@@ -448,7 +451,7 @@ export type DownsampleRecordingRewrite = {
   }[];
   validationDigest: string;
 };
-type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; gzip: boolean };
+type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; encoding: DownsampleOutputEncoding };
 function writeAll(fd: number, buf: Buffer, position?: number): void {
   let offset = 0;
   while (offset < buf.length) {
@@ -697,7 +700,7 @@ function remapLapIndex({ lap, rawByteOffset, rawFrameCount }: LapProgress): Down
 /** Paths this rewrite created and must remove if it fails. */
 type CreatedOutputs = { raw: string | null; temp: string | null; target: string | null };
 
-async function publishGzip(created: CreatedOutputs, rawPath: string, tempPath: string, outputPath: string): Promise<void> {
+async function writeGzip(created: CreatedOutputs, rawPath: string, tempPath: string): Promise<void> {
   const compressedFd = openSync(tempPath, "wx");
   created.temp = tempPath;
   try {
@@ -705,6 +708,14 @@ async function publishGzip(created: CreatedOutputs, rawPath: string, tempPath: s
     fsyncSync(compressedFd);
   } finally {
     closeSync(compressedFd);
+  }
+}
+
+async function publishCompressed(created: CreatedOutputs, rawPath: string, tempPath: string, { encoding, outputPath }: DownsampleRecordingRewriteOptions): Promise<void> {
+  if (encoding === "gzip") await writeGzip(created, rawPath, tempPath);
+  else {
+    created.temp = tempPath;
+    await writeVerifiedZstd(tempPath, statSync(rawPath).size, cutStreamedPieces(createReadStream(rawPath)));
   }
   linkSync(tempPath, outputPath);
   created.target = outputPath;
@@ -731,9 +742,10 @@ export async function rewriteDownsampleRecording(
     throw new DownsampleRecordingError("unsupported-format", "Inspection game does not match source");
   }
 
-  const rawPath = options.gzip ? `${options.outputPath}.raw.tmp` : options.outputPath;
+  const compresses = options.encoding !== "identity";
+  const rawPath = compresses ? `${options.outputPath}.raw.tmp` : options.outputPath;
   const tempPath = `${options.outputPath}.tmp`;
-  if (existsSync(options.outputPath) || existsSync(tempPath) || (options.gzip && existsSync(rawPath))) {
+  if (existsSync(options.outputPath) || existsSync(tempPath) || (compresses && existsSync(rawPath))) {
     throw new Error(`Downsample output already exists: ${options.outputPath}`);
   }
 
@@ -758,13 +770,13 @@ export async function rewriteDownsampleRecording(
     closeSync(fd);
     fd = null;
 
-    if (options.gzip) await publishGzip(created, rawPath, tempPath, options.outputPath);
+    if (compresses) await publishCompressed(created, rawPath, tempPath, options);
 
     return {
       outputPath: options.outputPath,
       sourceFrameCount: inspection.frameCount,
       frameCount: rewriter.outputFrameCount,
-      gzip: options.gzip,
+      encoding: options.encoding,
       lapIndexes: rewriter.lapProgress.map(remapLapIndex),
       validationDigest: rewriter.hash.digest("hex"),
     };
@@ -779,52 +791,14 @@ export async function rewriteDownsampleRecording(
 
 async function validateOutputHeader(result: DownsampleRecordingRewrite): Promise<void> {
   const header = Buffer.alloc(12);
-  if (!result.gzip) {
-    const fd = openSync(result.outputPath, "r");
-    try {
-      if (readSync(fd, header, 0, header.length, 0) !== header.length) {
-        throw new DownsampleRecordingError("unsupported-format", "Output header is truncated");
-      }
-    } finally {
-      closeSync(fd);
-    }
-  } else {
-    let received = 0;
-    let stopping = false;
-    let iterationFailure: unknown;
-    let streamFailure: unknown;
-    const source = createReadStream(result.outputPath);
-    const gunzip = createGunzip();
-    source.on("error", (error) => {
-      if (!stopping) streamFailure = error;
-    });
-    gunzip.on("error", (error) => {
-      if (!stopping) streamFailure = error;
-    });
-    const completion = pipeline(source, gunzip).catch((error: unknown) => {
-      if (!stopping) streamFailure = error;
-    });
-    try {
-      for await (const chunk of gunzip) {
-        const take = Math.min(header.length - received, chunk.length);
-        chunk.copy(header, received, 0, take);
-        received += take;
-        if (received === header.length) break;
-      }
-    } catch (error) {
-      iterationFailure = error;
-    } finally {
-      stopping = true;
-      source.destroy();
-      gunzip.destroy();
-    }
-    await completion;
-    if (streamFailure) throw streamFailure;
-    if (iterationFailure) throw iterationFailure;
-    if (received !== header.length) {
-      throw new DownsampleRecordingError("unsupported-format", "Gzipped output header is truncated");
-    }
+  let received = 0;
+  for await (const chunk of readStoredFile(result.outputPath)) {
+    const part = chunk.subarray(0, header.length - received);
+    header.set(part, received);
+    received += part.length;
+    if (received === header.length) break;
   }
+  if (received !== header.length) throw new DownsampleRecordingError("unsupported-format", "Output header is truncated");
   if (header.readUInt32LE(0) !== 0xffffffff || header.readUInt32LE(4) !== 4 || header.readUInt32LE(8) !== result.frameCount) {
     throw new DownsampleRecordingError("unsupported-format", "Output header frame count is invalid");
   }

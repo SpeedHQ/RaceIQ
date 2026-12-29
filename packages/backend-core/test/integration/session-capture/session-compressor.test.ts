@@ -12,6 +12,7 @@ import { client, db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { runCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 import { cleanupOrphanSessionFiles, listSessionCaptureFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
@@ -69,6 +70,20 @@ describe("session-compressor", () => {
 
     const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
     expect(row?.rawFile).toBe(gzPath);
+  });
+
+  test("leaves a downsampled recording that is already stored as zstd under its own name", async () => {
+    const binPath = join(tmpDir, "downsampled.bin");
+    const decoded = Buffer.from("recorded packets ".repeat(100));
+    await writeVerifiedZstd(binPath, decoded.length, [decoded]);
+    const stored = readFileSync(binPath);
+
+    sessionId = await insertSession(binPath, OLD_DATE);
+    await runCompressionNow();
+
+    expect(readFileSync(binPath)).toEqual(stored);
+    expect(existsSync(`${binPath}.gz`)).toBe(false);
+    expect((await db.select().from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile).toBe(binPath);
   });
 
   test("skips .bin files newer than 30 minutes", async () => {

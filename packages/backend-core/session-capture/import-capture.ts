@@ -3,13 +3,13 @@ import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
-  decompressIfGzipSync,
   iterateSessionFrames,
   iterateSessionCaptureRecords,
   SESSION_SEGMENT_BOUNDARY,
   SESSION_SEGMENT_CONTEXT,
   SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
 import { hasKunosDumpMagic } from "@raceiq/capture-formats/kunos/dump";
 import { importSessionFrames, type ImportedLap, type ImportSessionOptions } from "./import-pipeline";
@@ -28,7 +28,7 @@ export function detectGameIdFromFilename(name: string): GameId | null {
 
 /** Detect a gameId from actual capture frame content. */
 export function detectGameIdFromBuffer(bytes: Buffer): GameId | null {
-  const buf = decompressIfGzipSync(bytes);
+  const buf = decodeStoredBytes(bytes);
   if (hasAMS2DumpMagic(buf)) return "ams2";
   if (!containsSparseCaptureFrames(buf) || hasKunosDumpMagic(buf)) return null;
   const games = getAllServerGames();
@@ -84,7 +84,7 @@ export async function importSessionBin(
   gameId: GameId,
   options: ImportSessionOptions = {},
 ): Promise<{ packetCount: number; laps: ImportedLap[] }> {
-  const buf = decompressIfGzipSync(bytes);
+  const buf = decodeStoredBytes(bytes);
   if (!hasAMS2DumpMagic(buf) && !containsSparseCaptureFrames(buf)) {
     throw new Error("Legacy recording imports are no longer supported; provide a sparse RaceIQ capture.");
   }

@@ -1,17 +1,17 @@
-import { lstat, rm } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { replaceFile, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
-import { isCompactCaptureFile } from "@raceiq/capture-formats/session/compact-reader";
-import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
+import { readStoredEncoding, type StoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { runWorkerJob } from "@raceiq/worker-pool/client";
 import { WorkerJobError } from "@raceiq/worker-pool/job";
 import { getLapSliceIndexKeys, saveLapSliceIndex } from "../db/lap-slice-index-queries";
 import { isSessionActive } from "../telemetry/live-pipeline";
-import { fileIdentity } from "./gzip-swap";
-import { lapSliceIndexKey, sameLapSliceIndexKey } from "./lap-slice-index";
+import { fileIdentity, removeTemporaryFile } from "./gzip-swap";
+import { lapSliceIndexKey, sameLapSliceIndexKey, type LapSliceIndexKey } from "./lap-slice-index";
 import { lapSlicingJob, type LapSlicingResult } from "./lap-slice-job";
+import { bundleTempPath, isKeptAsIs, keepFileAsIs } from "./zstd-swap";
 
 export interface LapToSlice {
   readonly lapId: number;
@@ -32,27 +32,43 @@ export type LapSlicingOutcome = "done" | "failed" | "recording" | "unavailable";
 const WHOLE_LAP_GAMES: ReadonlySet<GameId> = new Set<GameId>(["gt7"]);
 const failedPaths = new Set<string>();
 
-async function isSliceableFile(path: string, byteLength: number): Promise<boolean> {
+/** Test seam: forgets failed jobs, as a restart of the app does. */
+export function clearFailedSlicingForTest(): void { failedPaths.clear(); }
+
+async function sliceableEncoding(path: string, byteLength: number): Promise<StoredEncoding | null> {
   const info = await lstat(path).catch(() => null);
-  return info !== null && info.isFile() && (await isGzipFile(path) || (info.size === byteLength && !await isCompactCaptureFile(Bun.file(path))));
+  if (!info?.isFile()) return null;
+  const encoding = await readStoredEncoding(path);
+  return encoding === "compact" || (encoding === "identity" && info.size !== byteLength) ? null : encoding;
 }
 
-/** Lap files of a bundle that have no current index, whether plain, gzipped as one stream or already sliced. */
+function describeLapFile(directory: string, gameId: GameId, chunk: Manifest["chunks"][number]): LapToSlice | null {
+  const { kind, lapId, path, byteLength, ownedFrameByteOffset, ownedFrameCount } = chunk;
+  if (kind !== "lap" || !lapId || ownedFrameByteOffset === undefined || ownedFrameCount === undefined) return null;
+  if (basename(path) !== path || !path.endsWith(".bin")) return null;
+  return { lapId: Number(lapId), gameId, path: join(directory, path), byteLength, frameByteOffset: ownedFrameByteOffset, frameCount: ownedFrameCount };
+}
+
+async function needsSlicing(lap: LapToSlice, stored: LapSliceIndexKey | null): Promise<boolean> {
+  const encoding = await sliceableEncoding(lap.path, lap.byteLength);
+  if (!encoding) return false;
+  const current = lapSliceIndexKey(lap.gameId, await fileIdentity(lap.path), lap.frameByteOffset, lap.frameCount);
+  if (!stored || !sameLapSliceIndexKey(stored, current)) return true;
+  return encoding === "gzip" && !await isKeptAsIs(lap.path);
+}
+
+/** Lap files of a bundle that have no current index, and those that older versions stored as gzip. */
 export async function findLapsToSlice(directory: string, manifest: Manifest): Promise<LapToSlice[]> {
   const { gameId } = manifest;
   if (WHOLE_LAP_GAMES.has(gameId)) return [];
-  const candidates: LapToSlice[] = [];
-  for (const { kind, lapId, path, byteLength, ownedFrameByteOffset, ownedFrameCount } of manifest.chunks) {
-    if (kind !== "lap" || !lapId || ownedFrameByteOffset === undefined || ownedFrameCount === undefined) continue;
-    if (basename(path) !== path || !path.endsWith(".bin") || failedPaths.has(join(directory, path))) continue;
-    candidates.push({ lapId: Number(lapId), gameId, path: join(directory, path), byteLength, frameByteOffset: ownedFrameByteOffset, frameCount: ownedFrameCount });
-  }
+  const candidates = manifest.chunks
+    .flatMap((chunk) => describeLapFile(directory, gameId, chunk) ?? [])
+    .filter(({ path }) => !failedPaths.has(path));
   const keys = await getLapSliceIndexKeys(candidates.map(({ lapId }) => lapId));
   const pending: LapToSlice[] = [];
   for (const lap of candidates) {
     const stored = keys.get(lap.lapId);
-    if (stored === undefined || !await isSliceableFile(lap.path, lap.byteLength)) continue;
-    if (!stored || !sameLapSliceIndexKey(stored, lapSliceIndexKey(gameId, await fileIdentity(lap.path), lap.frameByteOffset, lap.frameCount))) pending.push(lap);
+    if (stored !== undefined && await needsSlicing(lap, stored)) pending.push(lap);
   }
   return pending;
 }
@@ -77,7 +93,7 @@ async function runSlicingJob(lap: LapToSlice, tempPath: string): Promise<LapSlic
  */
 export async function sliceLapFile(lap: LapToSlice, onReplaced: () => void): Promise<LapSlicingOutcome> {
   const { path } = lap;
-  const tempPath = `${path}.${crypto.randomUUID()}.gz.tmp`;
+  const tempPath = bundleTempPath(path);
   const sourceIdentity = await fileIdentity(path);
   try {
     const result = await runSlicingJob(lap, tempPath);
@@ -88,14 +104,14 @@ export async function sliceLapFile(lap: LapToSlice, onReplaced: () => void): Pro
       await replaceFile(tempPath, path);
       onReplaced();
       await syncDirectory(dirname(path));
+    } else {
+      keepFileAsIs(path, sourceIdentity);
     }
     if (result.failure) console.warn(`[Compressor] Lap ${lap.lapId} keeps loading whole: ${result.failure}`);
     const key = lapSliceIndexKey(lap.gameId, await fileIdentity(path), lap.frameByteOffset, lap.frameCount);
     await saveLapSliceIndex(lap.lapId, key, result.index, result.failure);
     return "done";
   } finally {
-    await rm(tempPath, { force: true }).catch((error) => {
-      console.error(`[Compressor] Failed to remove temporary file ${tempPath}:`, error);
-    });
+    await removeTemporaryFile(tempPath);
   }
 }

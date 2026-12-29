@@ -9,7 +9,7 @@ import {
   iterateSessionCaptureRecordsAsync,
   PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
-import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { detectStoredEncoding, readStoredFile, storedFileHasDecodedLength, type StoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
 import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "./capture-member-writer";
@@ -35,9 +35,9 @@ const parseError = (e: unknown) => {
     { cause: e },
   );
 };
-const source = async function* (path: string, compressed: boolean, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
-  const input = createReadStream(path);
-  const stream = compressed ? input.pipe(createGunzip()) : input;
+const source = async function* (path: string, encoding: StoredEncoding, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
+  const input = encoding === "zstd" ? Readable.from(readStoredFile(path)) : createReadStream(path);
+  const stream = encoding === "gzip" ? input.pipe(createGunzip()) : input;
   const abort = () => stream.destroy(signal.reason instanceof Error ? signal.reason : new Error("Split interrupted"));
   signal.addEventListener("abort", abort, { once: true });
   try {
@@ -49,18 +49,18 @@ const source = async function* (path: string, compressed: boolean, signal: Abort
   } finally {
     signal.removeEventListener("abort", abort);
     input.destroy();
-    if (compressed) stream.destroy();
+    if (stream !== input) stream.destroy();
   }
 };
 
-const isGzipFile = async (path: string, code: "FORMAT" | "VERIFY", tooShort: string): Promise<boolean> => {
+const readSourceEncoding = async (path: string, code: "FORMAT" | "VERIFY", tooShort: string): Promise<StoredEncoding> => {
   const probe = await open(path, "r");
-  const magic = Buffer.alloc(2);
+  const magic = Buffer.alloc(16);
   try {
-    const { bytesRead } = await probe.read(magic, 0, 2, 0);
+    const { bytesRead } = await probe.read(magic, 0, magic.length, 0);
     if (bytesRead < 2) throw new SplitFailure(code, tooShort);
   } finally { await probe.close(); }
-  return magic[0] === 0x1f && magic[1] === 0x8b;
+  return detectStoredEncoding(magic);
 };
 
 const validateParserCheckpoint = (gameId: GameId, { lapId, parserCheckpoint }: LapWindow): void => {
@@ -169,9 +169,9 @@ const settleTrailingLap = async (
   await writer.writeHeldBackRecords();
 };
 
-const splitRecords = async (options: SplitOptions, compressed: boolean, writer: CaptureMemberWriter, signal: AbortSignal): Promise<void> => {
+const splitRecords = async (options: SplitOptions, encoding: StoredEncoding, writer: CaptureMemberWriter, signal: AbortSignal): Promise<void> => {
   const cursor = new LapWindowCursor(options.lapWindows);
-  for await (const record of iterateSessionCaptureRecordsAsync(source(options.sourcePath, compressed, signal), { strict: true })) {
+  for await (const record of iterateSessionCaptureRecordsAsync(source(options.sourcePath, encoding, signal), { strict: true })) {
     if (signal.aborted) throw signal.reason;
     const shortened = cursor.endAtSharedFrame(record);
     if (shortened) writer.updateLap(shortened.lapId, { ownedFrameCount: shortened.frameCount - 1 });
@@ -224,12 +224,12 @@ const publishManifest = async (
 export const splitCapture = (options: SplitOptions): Effect.Effect<PublishedManifest, SplitFailure> => Effect.tryPromise({
   try: async (signal) => {
     const fileInfo = await stat(options.sourcePath);
-    const compressed = await isGzipFile(options.sourcePath, "FORMAT", "capture is too short");
+    const encoding = await readSourceEncoding(options.sourcePath, "FORMAT", "capture is too short");
     await mkdir(options.outputDirectory, { recursive: true });
     validateLapWindows(options.gameId, options.lapWindows);
     const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, signal);
     try {
-      await splitRecords(options, compressed, writer, signal);
+      await splitRecords(options, encoding, writer, signal);
       return await publishManifest(options, fileInfo.size, writer, signal);
     } catch (error) {
       await writer.abandon();
@@ -503,9 +503,9 @@ const verifySource = async (
 ): Promise<void> => {
   const sourceInfo = await stat(sourcePath);
   if (sourceInfo.size !== manifest.sourceByteLength) throw new SplitFailure("VERIFY", "source byte length mismatch");
-  const compressed = await isGzipFile(sourcePath, "VERIFY", "source is too short");
+  const encoding = await readSourceEncoding(sourcePath, "VERIFY", "source is too short");
   const consumed = { bytes: 0 };
-  const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, compressed, signal, consumed), { strict: true })[Symbol.asyncIterator]();
+  const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, encoding, signal, consumed), { strict: true })[Symbol.asyncIterator]();
   try {
     const state: Verification = {
       manifest,

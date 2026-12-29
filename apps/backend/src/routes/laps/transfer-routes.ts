@@ -144,7 +144,7 @@ export const transferRoutes = new Hono()
       try {
         gameId = detectGameIdFromBuffer(Buffer.from(bytes));
       } catch {
-        message = "Capture is not a valid bounded gzip stream.";
+        message = "Capture is not a valid compressed recording.";
       }
       return c.json({
         format: "bin" as const,

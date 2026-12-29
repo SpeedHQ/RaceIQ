@@ -10,10 +10,10 @@ import { readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { gzipCaptureFileInPlace } from "./gzip-swap";
 import { bundleRewrittenRecording, isCompactRecording, readRecordedSession, type RecordedSession } from "./recording-pass";
 import { createSplitCodec } from "./split-windows";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
+import { zstdCaptureFileInPlace } from "./zstd-swap";
 
 export type DownsampleCaptureBundle = {
   sessionId: number;
@@ -138,7 +138,7 @@ async function prepareDownsampleCaptureBundles(
       });
       created.push(directory);
       for (const chunk of bundle.manifest.chunks) {
-        await gzipCaptureFileInPlace(join(dirname(bundle.manifestPath), chunk.path), chunk.byteLength);
+        await zstdCaptureFileInPlace(join(dirname(bundle.manifestPath), chunk.path), chunk.byteLength, () => false);
       }
       bundles.push({
         sessionId: row.id, expectedManifestFile: row.captureManifestFile,
