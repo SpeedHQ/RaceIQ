@@ -90,6 +90,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@raceiq/e2e-support": "workspace:*",
         "@raceiq/telemetry-processor": "workspace:*",
         "@raceiq/test-support": "workspace:*",
       },
@@ -1274,6 +1275,10 @@
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "@gltf-transform/functions": "4.5.1",
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -1282,7 +1287,11 @@
         "sharp": "^0.35.6",
       },
       "devDependencies": {
+        "@raceiq/db": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/game-servers": "workspace:*",
         "@raceiq/test-support": "workspace:*",
+        "@raceiq/tracks-catalogue": "workspace:*",
       },
     },
     "packages/tooling-catalog": {

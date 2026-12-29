@@ -5,6 +5,7 @@ import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
 const FRAMES_PER_SECOND = 30;
 
@@ -14,6 +15,8 @@ export interface RecordedFmLap {
   coastFrames: number;
   /** Replaces channels of single frames; anything left out keeps the value above. */
   frame?(index: number): Partial<FmFrameChannels>;
+  /** Canonical car position per frame; without it the car drives straight on. */
+  path?: readonly Point[];
 }
 
 interface FmFrameChannels {
@@ -25,6 +28,10 @@ interface FmFrameChannels {
   steer: number;
   x: number;
   z: number;
+}
+
+function pathPosition(position?: Point): Partial<FmFrameChannels> {
+  return position ? { x: position.x, z: -position.z } : {};
 }
 
 function fmFrame(lapNumber: number, index: number, pedal: number, channels: Partial<FmFrameChannels> = {}): Buffer {
@@ -65,7 +72,7 @@ export async function recordFmSession(laps: readonly RecordedFmLap[], trackId = 
   for (const [lapIndex, lap] of laps.entries()) {
     offsets.push(recorder.getCurrentByteOffset());
     for (let index = 0; index < lap.frames; index++) {
-      recorder.writeRecord(fmFrame(lapIndex + 1, index, index < lap.coastFrames ? 0 : 255, lap.frame?.(index)));
+      recorder.writeRecord(fmFrame(lapIndex + 1, index, index < lap.coastFrames ? 0 : 255, { ...pathPosition(lap.path?.[index]), ...lap.frame?.(index) }));
     }
   }
   await recorder.stop();

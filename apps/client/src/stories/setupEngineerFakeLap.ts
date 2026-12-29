@@ -1,3 +1,4 @@
+import type { CauseEvidence, LapCauseTrees, SymptomCause, SymptomCauseTree } from "@raceiq/shared/racing/tuning/causes";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { fakeAccPacket } from "./fakeData";
@@ -54,8 +55,46 @@ export const fakeSectorTimes = {
 };
 
 export const fakeTuneIssues: TuneIssue[] = [
-  { kind: "brake-lockup", severity: "critical", corner: "T4", distanceFrac: 0.18, detail: "FL locking under braking (-0.24 slip)", lapNumber: 12 },
-  { kind: "oversteer", severity: "warn", corner: "T7", distanceFrac: 0.42, detail: "Rear steps out on corner exit", lapNumber: 12 },
-  { kind: "understeer", severity: "warn", corner: "T9", distanceFrac: 0.61, detail: "Front pushes wide mid-corner", lapNumber: 12 },
+  { kind: "brake-lockup", severity: "critical", corner: "T4", distanceFrac: 0.18, detail: "FL locking under braking (-0.24 slip)", lapNumber: 12, symptomId: "c4:entry:brake-lockup" },
+  { kind: "oversteer", severity: "warn", corner: "T7", distanceFrac: 0.42, detail: "Rear steps out on corner exit", lapNumber: 12, symptomId: "c7:exit:oversteer" },
+  { kind: "understeer", severity: "warn", corner: "T9", distanceFrac: 0.61, detail: "Front pushes wide mid-corner", lapNumber: 12, symptomId: "c9:mid:understeer" },
   { kind: "tyre-pressure", severity: "info", detail: "Average tyre pressure trending low across the stint", lapNumber: 12 },
 ];
+
+const frontSlide: CauseEvidence = { id: "symptom", finding: "present", effect: "neutral", values: [{ value: 0.041, unit: "rad", reference: 0.02 }] };
+const fastCornersOnly = (effect: CauseEvidence["effect"]): CauseEvidence => ({ id: "speed-spread", finding: "fast-only", effect, values: [{ value: 1, unit: "fraction", reference: 0 }] });
+
+export const fakeRankedTree: SymptomCauseTree = {
+  id: "mid-understeer:c9", kind: "mid-understeer", symptomIds: ["c9:mid:understeer"], corner: "T9", distanceFrac: 0.61, verdict: "ranked",
+  causes: [
+    {
+      id: "aero-balance-rearward", category: "aero", score: 1, evidence: [fastCornersOnly("supports")],
+      change: { component: "Rear Wing", direction: "decrease", intent: { magnitude: "small", scope: "symptom" }, noIntentReason: null, sideEffects: ["less-high-speed-stability"] },
+    },
+    {
+      id: "front-mechanical", category: "mechanical", score: -1, evidence: [fastCornersOnly("contradicts")],
+      change: { component: "Front Anti-Roll Bar", direction: "decrease", intent: null, noIntentReason: "not-proposed", sideEffects: ["slower-steering-response"] },
+    },
+  ],
+  undecidedBy: [{ id: "stint-spread", reason: "not-enough-laps" }],
+  unavailable: [],
+};
+
+export const fakeInconclusiveTree: SymptomCauseTree = {
+  ...fakeRankedTree,
+  verdict: "inconclusive",
+  causes: fakeRankedTree.causes.toReversed().map((cause): SymptomCause => ({ ...cause, score: 0, evidence: [frontSlide] })),
+  undecidedBy: [{ id: "speed-spread", reason: "not-enough-corners" }, { id: "stint-spread", reason: "not-enough-laps" }],
+};
+
+export const fakeDrivingTree: SymptomCauseTree = {
+  id: "exit-oversteer:c7", kind: "exit-oversteer", symptomIds: ["c7:exit:oversteer"], corner: "T7", distanceFrac: 0.42, verdict: "ranked",
+  causes: [{ id: "driver-throttle", category: "driver", score: 1, evidence: [{ id: "throttle-rate", finding: "high", effect: "supports", values: [{ value: 0.18, unit: "seconds", reference: 0.3 }] }] }],
+  undecidedBy: [],
+  unavailable: [{ id: "tyre-overheating", missing: "axle-temperature" }, { id: "hybrid-rear-regen", missing: "regen-power" }],
+};
+
+export const fakeLapCauses: LapCauseTrees = {
+  available: true, gameId: "acc", lapId: 12, stintLapIds: [10, 11, 12], trees: [fakeDrivingTree, fakeRankedTree], unmeasurable: ["tyres-cold"],
+};
+

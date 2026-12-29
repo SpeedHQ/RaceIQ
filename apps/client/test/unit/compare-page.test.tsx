@@ -174,6 +174,63 @@ test("pointing at one chart moves the cars on the map to that place, and every c
   expect(new Set(chartsOnPage().map((chart) => chart.options.cursor!.sync!.key)).size).toBe(1);
 });
 
+test("moving the chart cursor or the replay position does not render the page again", async () => {
+  let renders = 0;
+  const { user } = await openCompare(FOCUS, { onRender: () => { renders += 1; } });
+  await channels();
+  expect(renders).toBeGreaterThan(0);
+  drawnTexts();
+  renders = 0;
+  for (const meter of [41, 42, 43]) act(() => chartsOnPage()[0]!.hover(meter));
+  expect(renders).toBe(0);
+  await waitFor(() => expect(drawnTexts()).toContain("43"));
+
+  await user.click(screen.getByRole("tab", { name: "Spectate" }));
+  const position = await screen.findByRole<HTMLInputElement>("slider", { name: "Replay position" });
+  renders = 0;
+  fireEvent.change(position, { target: { value: "1.2" } });
+  expect(renders).toBe(0);
+  await waitFor(() => expect(Number(position.value)).toBeCloseTo(1.2, 1));
+});
+
+test("a link with only two laps fills in their track and cars and compares them", async () => {
+  const page = await openCompare({ lapA: 7, lapB: 8, view: "compare" });
+  await channels();
+  expect([lapSelect("Lap A").value, lapSelect("Lap B").value]).toEqual([LAP_7, LAP_8]);
+  expect([search(page).get("lapA"), search(page).get("lapB")]).toEqual(["7", "8"]);
+  expect(comparedPairs(page)).toEqual([[7, 8]]);
+});
+
+test("straights without a name of their own are numbered in the segment table", async () => {
+  const laps = [compareLap(7), compareLap(8)];
+  const segments = [["straight", ""], ["corner", "Hairpin"], ["straight", "Kemmel"], ["straight", "S?"]].map(([type, name], index) => ({ type, name, startFrac: index / 4, endFrac: (index + 1) / 4 }));
+  await openCompare(FOCUS, { laps, routes: { ...compareRoutes(laps), "GET /api/track-sectors/2": { segments } } });
+  await channels();
+  const row = await screen.findByRole("cell", { name: "Hairpin" });
+  const names = within(row.closest("tbody")!).getAllByRole("row").map((segment) => segment.firstElementChild!.textContent);
+  expect(names).toEqual(["S1", "Hairpin", "Kemmel", "S3"]);
+});
+
+test("the overview opens for two chosen laps, and says what is missing before that", async () => {
+  const missing = await openCompare({ track: "2", carA: "1", carB: "1", lapA: 7, view: "compare" });
+  await waitFor(() => expect(lapSelect("Lap A").value).toBe(LAP_7));
+  const disabled = screen.getByRole<HTMLButtonElement>("button", { name: "Overview" });
+  expect(disabled.disabled).toBe(true);
+  expect(disabled.title).toBe("Select two laps to open the overview");
+  missing.unmount();
+  mock.restore();
+  withoutGraphics();
+  withLayoutWidth(1600);
+
+  const { user } = await openCompare(FOCUS);
+  await channels();
+  await user.click(screen.getByRole("button", { name: "Overview" }));
+  const overview = within(await screen.findByRole("dialog", { name: "Overview" }));
+  expect(overview.getByRole<HTMLInputElement>("combobox", { name: "Lap A" }).value).toBe(LAP_7);
+  expect(overview.getByRole<HTMLInputElement>("combobox", { name: "Lap B" }).value).toBe(LAP_8);
+  expect(overview.queryByText("Select two laps above to compare")).toBeNull();
+});
+
 test("channels come in categories, one chart per wheel with both laps, and the keyboard moves between categories", async () => {
   const wheels = (frame: number) => ({ "tires.tire-wear": [0, 1, 2, 3].map((wheel) => (frame + wheel) / 1000), "motion.speed": 30 + frame });
   const laps = [compareLap(7), compareLap(8)];

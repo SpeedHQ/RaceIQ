@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { getIRacingOvalDirection, getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
-import { iRacingTrackMapPath, parseIRacingTrackMap, serializeIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
-import { gameCatalogDir, USER_TRACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { bundledIRacingTrackMapFile, iRacingTrackMapPath, parseIRacingTrackMap, serializeIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
+import { gamePackRoot } from "@raceiq/shared/platform/runtime/asset-packs";
+import { USER_TRACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { parseIRacingActiveSvg, parseIRacingPitRoadSvg, type IRacingSvgTrackMap } from "./track-map-svg";
 
 interface CachedMapResult {
@@ -16,43 +17,52 @@ const FETCH_TIMEOUT_MS = 4_000;
 const PUBLIC_MAP_PREFIX =
   "https://members-assets.iracing.com/public/track-maps/";
 const memoryCache = new Map<number, Promise<IRacingSvgTrackMap | null>>();
+let memoryCacheRoot: string | null = null;
+
+function dropMapsOfReplacedPack(): void {
+  const root = gamePackRoot("iracing");
+  if (root === memoryCacheRoot) return;
+  memoryCache.clear();
+  memoryCacheRoot = root;
+}
 
 function cachePath(ordinal: number): string {
   return iRacingTrackMapPath(resolve(USER_TRACKS_DIR, "iracing", "official-svg"), ordinal);
 }
 
-function bundledCachePath(ordinal: number): string {
-  return iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), ordinal);
+function readMapFile(path: string | null, mapUrl: string): CachedMapResult | null {
+  if (!path || !existsSync(path)) return null;
+  const parsed = parseIRacingTrackMap(readFileSync(path, "utf8"));
+  if (!parsed || parsed.version !== IRACING_MAP_CACHE_VERSION || parsed.mapUrl !== mapUrl || parsed.points.length < 20) return null;
+  const hasRibbonLayer = parsed.ribbonEdges === null || (
+    parsed.ribbonEdges !== undefined
+    && parsed.ribbonEdges.leftEdge.length === parsed.points.length
+    && parsed.ribbonEdges.rightEdge.length === parsed.points.length
+  );
+  return {
+    map: {
+      points: parsed.points,
+      labels: parsed.labels,
+      pitLines: parsed.pitLines ?? [],
+      startFinishAligned: parsed.startFinishAligned === true,
+      forwardDirectionKnown: parsed.forwardDirectionKnown === true,
+      ribbonEdges: hasRibbonLayer ? parsed.ribbonEdges ?? null : null,
+    },
+    hasPitLineLayer: parsed.pitLines !== undefined,
+    hasRibbonLayer,
+  };
 }
 
+function mapQuality({ map, hasPitLineLayer, hasRibbonLayer }: CachedMapResult): number {
+  return Number(hasPitLineLayer && hasRibbonLayer) * 4 + Number(map.startFinishAligned) * 2 + Number(map.forwardDirectionKnown);
+}
+
+/** The better of the user's copy and the shipped map; the user's copy wins a tie. */
 function readCachedMap(ordinal: number, mapUrl: string): CachedMapResult | null {
-  let incomplete: CachedMapResult | null = null;
-  for (const path of [cachePath(ordinal), bundledCachePath(ordinal)]) {
-    if (!existsSync(path)) continue;
-    const parsed = parseIRacingTrackMap(readFileSync(path, "utf8"));
-    if (!parsed || parsed.version !== IRACING_MAP_CACHE_VERSION || parsed.mapUrl !== mapUrl || parsed.points.length < 20) continue;
-    const hasPitLineLayer = parsed.pitLines !== undefined;
-    const hasRibbonLayer = parsed.ribbonEdges === null || (
-      parsed.ribbonEdges !== undefined
-      && parsed.ribbonEdges.leftEdge.length === parsed.points.length
-      && parsed.ribbonEdges.rightEdge.length === parsed.points.length
-    );
-    const cached: CachedMapResult = {
-      map: {
-        points: parsed.points,
-        labels: parsed.labels,
-        pitLines: parsed.pitLines ?? [],
-        startFinishAligned: parsed.startFinishAligned === true,
-        forwardDirectionKnown: parsed.forwardDirectionKnown === true,
-        ribbonEdges: hasRibbonLayer ? parsed.ribbonEdges ?? null : null,
-      },
-      hasPitLineLayer,
-      hasRibbonLayer,
-    };
-    if (hasPitLineLayer && hasRibbonLayer) return cached;
-    incomplete ??= cached;
-  }
-  return incomplete;
+  const own = readMapFile(cachePath(ordinal), mapUrl);
+  const shipped = readMapFile(bundledIRacingTrackMapFile(ordinal), mapUrl);
+  if (!own || !shipped) return own ?? shipped;
+  return mapQuality(shipped) > mapQuality(own) ? shipped : own;
 }
 
 function writeCachedMap(ordinal: number, mapUrl: string, map: IRacingSvgTrackMap, includePitLines = true): void {
@@ -149,6 +159,7 @@ async function loadMap(ordinal: number): Promise<IRacingSvgTrackMap | null> {
 export function getIRacingSvgTrackMap(
   ordinal: number,
 ): Promise<IRacingSvgTrackMap | null> {
+  dropMapsOfReplacedPack();
   const existing = memoryCache.get(ordinal);
   if (existing) return existing;
   const pending = loadMap(ordinal);

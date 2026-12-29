@@ -121,6 +121,18 @@ test("exporting while comparing asks for the player lap with the chosen opponent
   expect(exports).toEqual([{ ids: "7", opponentLap: "full", opponentRevision: "r1" }]);
 });
 
+test("going back to the own laps forgets the chosen opponent lap", async () => {
+  const catalog = catalogOf({ laps: [opponentLap("full", { mode: "timing-only" })] });
+  const { user } = openComparison(catalog, { search: { opponentLap: "full", opponentRevision: "r1" } });
+  await screen.findByTestId("opponent-comparison");
+  await user.click(screen.getByRole("button", { name: "My laps" }));
+  expect(await screen.findByText("Select two laps above to compare")).toBeDefined();
+  expect(screen.queryByTestId("opponent-comparison")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Opponents" }));
+  await shownState("ready");
+  expect(select("Driver").value).toBe("");
+});
+
 test("in German the opponent choice and the coverage of the chosen lap are labelled in German", async () => {
   overwriteGetLocale(() => "de");
   openComparison(catalogOf({ laps: [opponentLap("full", { mode: "timing-only" })] }), { search: { opponentLap: "full", opponentRevision: "r1" } });

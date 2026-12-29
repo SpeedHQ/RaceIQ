@@ -67,6 +67,8 @@
     "./ai/lap-observations": "./src/ai/lap-observations.ts",
     "./ai/f1-setup-identity": "./src/ai/f1-setup-identity.ts",
     "./ai/ai-types": "./src/ai/ai-types.ts",
+    "./ai/cause-intents": "./src/ai/cause-intents.ts",
+    "./ai/cause-report": "./src/ai/cause-report.ts",
     "./ai/tune-recommend": "./src/ai/tune-recommend.ts",
     "./ai/diagnostic-logging": "./src/ai/diagnostic-logging.ts",
     "./ai/inputs-compare-prompt": "./src/ai/inputs-compare-prompt.ts",
