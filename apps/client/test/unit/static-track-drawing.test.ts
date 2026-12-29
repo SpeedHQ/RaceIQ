@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { drawStaticTrack } from "../../src/components/analyse/track-map/static-drawing";
+import { SceneBuilder } from "../../src/components/analyse/track-map/scene";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { Point, TrackMapBoundaries, TrackTransform } from "../../src/components/analyse/track-map/types";
 import { interpolateReplayPosition, resolveTrackPositions } from "../../src/components/analyse/track-map/path";
@@ -481,3 +482,50 @@ for (const gameId of ["acc", "ac-evo"] as const) {
     }
   });
 }
+
+test("redrawing the map sets a style only when it changes and leaves out what is off screen", () => {
+  const calls: string[] = [];
+  const target = new Proxy({}, {
+    get: (_, key) => (...args: unknown[]) => { calls.push([String(key), ...args.filter((arg) => !(arg instanceof RecordedPath)).map((arg) => JSON.stringify(arg))].join(" ")); },
+    set: (_, key, value) => { calls.push(`${String(key)} = ${value}`); return true; },
+  }) as unknown as CanvasRenderingContext2D;
+  const scene = new SceneBuilder({ font: "", measureText: () => ({ width: 10 }) } as unknown as CanvasRenderingContext2D);
+  const line = (y: number) => {
+    scene.beginPath();
+    scene.moveTo(10, y);
+    scene.lineTo(20, y);
+  };
+  scene.strokeStyle = "red";
+  scene.lineWidth = 2;
+  scene.globalAlpha = 0.5;
+  scene.setLineDash([4, 2]);
+  line(10);
+  scene.stroke();
+  scene.setLineDash([4, 2]);
+  line(12);
+  scene.stroke();
+  scene.strokeStyle = "green";
+  line(900);
+  scene.stroke();
+  scene.strokeStyle = "red";
+  scene.globalAlpha = 1;
+  scene.fillStyle = "blue";
+  line(14);
+  scene.fill();
+  scene.font = "bold";
+  scene.textAlign = "center";
+  scene.fillText("T1", 30, 40);
+  scene.setLineDash([]);
+  line(16);
+  scene.stroke();
+  scene.render(target, 0, 0, 100, 100);
+  expect(calls).toEqual([
+    "save",
+    "globalAlpha = 0.5", "lineWidth = 2", "lineCap = butt", "lineJoin = miter", "strokeStyle = red", "setLineDash [4,2]", "stroke",
+    "stroke",
+    "globalAlpha = 1", "fillStyle = blue", "fill",
+    "font = bold", "textAlign = center", "textBaseline = alphabetic", 'fillText "T1" 30 40',
+    "setLineDash []", "stroke",
+    "restore",
+  ]);
+});

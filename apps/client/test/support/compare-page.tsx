@@ -49,19 +49,22 @@ export function compareRoutes(laps: LapMeta[], channels?: (frame: number) => Rec
   };
 }
 
-function ComparePage() {
+/** The page copies its search on every render, so reading `ai` from that copy counts the renders. */
+const reportingRenders = (search: CompareSearch, onRender: () => void): CompareSearch => ({ ...search, get ai() { onRender(); return search.ai; } });
+
+function ComparePage({ onRender = () => {} }: { onRender?: () => void }) {
   return (
     <LapReplayHostProvider><ChartPlotContext value={chartDouble}>
-      <LapComparison initialSearch={validateCompareSearch(useSearch({ strict: false }))} />
+      <LapComparison initialSearch={reportingRenders(validateCompareSearch(useSearch({ strict: false })), onRender)} />
     </ChartPlotContext></LapReplayHostProvider>
   );
 }
 
-export async function openCompare(search: Partial<CompareSearch>, { laps = [compareLap(7), compareLap(8)], gameId = "acc", routes = compareRoutes(laps), queryClient, settings }: {
-  laps?: LapMeta[]; gameId?: GameId; routes?: Record<string, unknown>; queryClient?: NonNullable<Parameters<typeof renderPage>[1]["queryClient"]>; settings?: Record<string, unknown>;
+export async function openCompare(search: Partial<CompareSearch>, { laps = [compareLap(7), compareLap(8)], gameId = "acc", routes = compareRoutes(laps), queryClient, settings, onRender }: {
+  laps?: LapMeta[]; gameId?: GameId; routes?: Record<string, unknown>; queryClient?: NonNullable<Parameters<typeof renderPage>[1]["queryClient"]>; settings?: Record<string, unknown>; onRender?: () => void;
 } = {}) {
   const calls = answerRequests(routes as never);
   const query = new URLSearchParams(Object.entries(search).map(([name, value]) => [name, String(value)]));
-  const page = await renderPage(ComparePage, { path: `/acc/compare?${query}`, gameId, queryClient, settings });
+  const page = await renderPage(() => <ComparePage onRender={onRender} />, { path: `/acc/compare?${query}`, gameId, queryClient, settings });
   return { ...page, calls };
 }

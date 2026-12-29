@@ -54,6 +54,37 @@ test("iRacing says its track comes from measured GPS and numbers the corners of 
   expect(within(map).getAllByRole("img")).toHaveLength(2);
 });
 
+test("iRacing without GPS or a map says so instead of claiming a measured track", async () => {
+  await openSpectate({ gameId: "iracing", loaded: "parts" });
+  const note = within(scene()).getByRole("note");
+  expect(note.textContent).toBe("Track placement unavailable: this replay needs aligned track geometry and valid lap distance or native position.");
+  expect(note.title).toBe("Uncalibrated official map frame");
+});
+
+test.each([["scene.model-unavailable", "Car model unavailable"], ["scene.pose-unavailable", "Recorded car position unavailable"], ["scene.renderer-init", "3D renderer unavailable"]])("%s is explained, and Retry asks the renderer again", async (message, detail) => {
+  const { user } = await openSpectate({ renderer: true });
+  const renderer = startedRenderer();
+  expect(within(scene()).getByText("Loading recorded cars…")).toBeDefined();
+  renderer.reply({ type: "error", message });
+  const alert = within(scene()).getByRole("alert");
+  expect(alert.textContent).toContain(`Scene unavailable: ${detail}`);
+  expect(within(scene()).queryByText("Loading recorded cars…")).toBeNull();
+  await user.click(within(alert).getByRole("button", { name: "Retry" }));
+  expect(renderer.received.filter(({ type }) => type === "retry")).toHaveLength(1);
+});
+
+test("a comparison names the car it cannot draw and keeps the scene", async () => {
+  const { user } = await openSpectate({ renderer: true });
+  const renderer = startedRenderer();
+  renderer.reply({ type: "dataset", changed: { sideAState: "ready", sideBState: "model-unavailable" } });
+  renderer.reply({ type: "ready", ready: true });
+  const notice = within(scene()).getByText("B: Car model unavailable");
+  expect(scene().dataset.sceneReady).toBe("true");
+  expect(within(scene()).queryByText(/^A: /)).toBeNull();
+  await user.click(within(notice.parentElement!).getByRole("button", { name: "Retry" }));
+  expect(renderer.received.filter(({ type }) => type === "retry")).toHaveLength(1);
+});
+
 test("a drag that leaves the picture still reaches the renderer until the button is released", async () => {
   const { container } = await openSpectate({ renderer: true });
   const renderer = startedRenderer();

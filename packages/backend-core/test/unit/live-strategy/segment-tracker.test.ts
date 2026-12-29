@@ -208,3 +208,28 @@ test("the segment ending at the line keeps its result across the lap change", ()
   expect(alpha.state).toBe("active");
   expect(alpha.lastTimeS).toBeCloseTo(45, 1);
 });
+
+test("joining inside the wraparound segment keeps it untimed through the lap change", () => {
+  const tracker = trackerWithSegments();
+  const joined = live(driveLap(tracker, 1, 100, 0.95, 0.999));
+  expect(joined.activeIndex).toBe(2);
+  expect(joined.segments[2]).toMatchObject({ state: "active", timeS: null, deltaS: null });
+
+  const crossed = live(driveLap(tracker, 2, 100, 0, 0.05, 100));
+  expect(crossed.activeIndex).toBeNull();
+  expect(crossed.segments[2]).toMatchObject({ state: "upcoming", timeS: null, lastTimeS: null });
+});
+
+test("rewinding back into the wraparound segment resumes its running time", () => {
+  const tracker = trackerWithSegments();
+  completeLap(tracker, 1, 100);
+  const done = live(driveLap(tracker, 2, 100, 0, 0.15, 100));
+  expect(done.segments[2].state).toBe("done");
+  expect(done.segments[2].timeS).toBeCloseTo(20, 1);
+
+  const rewound = live(tracker.feed(packet(2, 5, 100), 0.05 * TRACK_LENGTH_M, TRACK_LENGTH_M));
+  expect(rewound.activeIndex).toBe(2);
+  expect(rewound.segments[2].state).toBe("active");
+  expect(rewound.segments[2].timeS).toBeCloseTo(15, 1);
+  expect(rewound.segments[2].lastTimeS).toBeCloseTo(20, 1);
+});

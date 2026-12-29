@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
-import { PitLaneEntrySchema, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { PitLaneEntrySchema, type PaceEvidence, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   boxSuggestionFor,
   createLapTaskQueue,
+  evaluatePlanRemaining,
   evaluateRecalculationOffer,
   matchStopSchedule,
   planInfeasibleForWetness,
@@ -147,6 +148,27 @@ describe("live race plan execution", () => {
     expect(boxSuggestionFor(24, 30, 7.5)).toEqual({ lap: 24, gainSeconds: 7.5 });
     expect(boxSuggestionFor(30, 30, 7.5)).toBeNull();
     expect(boxSuggestionFor(30, null, 0)).toEqual({ lap: 30, gainSeconds: 0 });
+  });
+
+  test("the time left on the current plan counts a tyre change once, and only at stops that change tyres", () => {
+    const lapSeconds = 100;
+    const evidence: PaceEvidence = {
+      cells: [{ compound: "Medium", wetness: "dry", baseLapSeconds: lapSeconds, wearSlope: 0, fuelSlope: 0 } as PaceEvidence["cells"][number]],
+      pitTime: {
+        inLapLossSeconds: 8, outLapLossSeconds: 12, laneLossSeconds: 20, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 4,
+        energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0, stops: 0, source: "settings",
+      },
+      asOf: NOW, backfill: { pending: 0, done: true },
+    };
+    const state = { fuel: null, wear: four(null), fittedCompounds: four("Medium"), tyreAgeLaps: four(null), wetness: "dry" as const };
+    const plan = makePlan();
+    const secondsAtStops = (changesTyres: [boolean, boolean]) => evaluatePlanRemaining({
+      ...plan,
+      stints: [plan.stints[0]!, { ...plan.stints[1]!, changeTires: changesTyres[0] }, { ...plan.stints[2]!, changeTires: changesTyres[1] }],
+    }, makeExecution(), state, 15, evidence, { fuelPerLap: null, wearPerLap: 0 })! - 45 * lapSeconds;
+    expect(secondsAtStops([true, true])).toBe(2 * (20 + 5 + 4));
+    expect(secondsAtStops([true, false])).toBe(2 * (20 + 5) + 4);
+    expect(secondsAtStops([false, false])).toBe(2 * (20 + 5));
   });
 
   test("L12/C12 switching back to the original plan re-anchors from actual stops", async () => {

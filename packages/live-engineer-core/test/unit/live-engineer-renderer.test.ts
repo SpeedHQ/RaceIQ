@@ -386,3 +386,43 @@ test("every hazard and incident line is on the prepared list, in every language"
           expectPrepared(prepared, language, eventKey, { carCount, distanceM, side }, sides);
   }
 });
+
+test("damage to several parts shares one line that keeps the first part's segment", () => {
+  expect(render("damage-reported", { component: "floor", level: 2, others: ["diffuser"] }, { voiceMode: "exact-response" })).toEqual({
+    textKey: "live_engineer_damage_group",
+    phraseId: phrase("damage-group.2"),
+    text: "Heavy damage: floor and diffuser.",
+    segmentIds: ["race-engineer.damage-heavy-floor"],
+    voiceMode: "exact-response",
+  });
+  expect(render("damage-reported", { component: "floor", level: 3, others: ["diffuser", "sidepod", "rear-wing"] })?.text).toBe("Critical damage all over the car. Box for repairs.");
+  expect(phraseOf("damage-reported", { component: "floor", level: 1, others: [] })).toBe(phrase("damage.floor.1"));
+  for (const payload of [{ component: "unknown-part", level: 1 }, { component: "floor", level: 4 }, { component: 7, level: 1 }]) expect(render("damage-reported", payload)).toBeNull();
+});
+
+test("a repeated flag leads with now, except for reminders and cleared flags", () => {
+  const followUp = (payload: RaceEventV1["payload"]) => render("flag-change", { previous: "red", ...payload }, { flagFollowUp: true })?.text;
+  expect(followUp({ current: "yellow" })).toBe("Now yellow flag.");
+  expect(followUp({ current: "yellow", sector: 2 })).toBe("Now yellow flag in sector two.");
+  expect(followUp({ current: "yellow", reminder: true })).toBe("Yellow flag.");
+  expect(followUp({ current: "none", sector: 2 })).toBe(render("flag-change", { previous: "red", current: "none" })?.text);
+});
+
+test("an unknown flag or unusable lap time falls back to the event's fixed line", () => {
+  expect(render("flag-change", { previous: "red", current: "purple" })).toEqual({
+    textKey: "live_engineer_flag-change", phraseId: phrase("flag-change"), text: "Flag changed.", segmentIds: ["race-engineer.flag-change"], voiceMode: "automatic",
+  });
+  const unusableLapTimes: RaceEventV1["payload"][] = [{}, { time: 0 }, { lapTimeMs: 0, time: 92.417 }];
+  for (const payload of unusableLapTimes) {
+    expect(render("lap-completed", payload)).toEqual({
+      textKey: "live_engineer_lap-completed", phraseId: phrase("lap-completed"), text: "Lap done.", segmentIds: ["race-engineer.lap-completed"], voiceMode: "automatic",
+    });
+  }
+});
+
+test("events keep their own text key when they borrow another line's segment", () => {
+  expect(render("race-finished", { position: 1 })).toMatchObject({ textKey: "live_engineer_race-finished", phraseId: phrase("race-finished-p1"), segmentIds: ["race-engineer.race-finished-p1"] });
+  expect(render("race-finished", { position: 4 })).toMatchObject({ phraseId: phrase("race-finished.with-position"), segmentIds: ["race-engineer.race-finished"] });
+  expect(render("race-time-remaining", { minutesRemaining: 5 })).toMatchObject({ textKey: "live_engineer_race-time-remaining", segmentIds: ["race-engineer.race-time-5-minutes"] });
+  expect(render("pit-this-lap")).toMatchObject({ textKey: "live_engineer_pit-this-lap", segmentIds: [] });
+});

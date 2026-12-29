@@ -38,6 +38,8 @@
 
 ### Fixes
 
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
@@ -139,6 +141,7 @@
 - Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
 - Responsive screenshot previews use two CI jobs instead of four.
 - Pull request screenshot comparisons no longer report changes caused by setup file order or a track map that was still loading.
+- The session coaching unit test waits longer for its panel, so a busy machine is less likely to fail it.
 - Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
 - Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
 - Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
@@ -193,3 +196,4 @@
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
 - Lap export, dashboards, recording maintenance, settings, lap insights, race planning and track alignment code is simpler, with the same results and speed.
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script, which reuses installed tools and names the step that failed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
