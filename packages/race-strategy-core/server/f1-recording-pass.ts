@@ -171,7 +171,7 @@ async function rewriteMode(session: RecordedSession): Promise<"always" | "smalle
 
 /** Converts the files of one session and refreshes what is derived from them, reading the recording once. */
 async function passSession(session: RecordedSession, signature: string, previous: StoredPass | null, control: RecordingPassControl): Promise<{ outcome: RecordingPassOutcome; replacedFiles: string[] }> {
-  const conditions = await SessionLapConditions.load(session.id);
+  const conditions = await SessionLapConditions.load(session.id, previous?.outcome === "failed");
   const stints = await hasOldStints(session.id) ? new SessionStints(session) : null;
   const measured = previous?.version === F1_RECORDING_PASS_VERSION ? await lapsWithMetrics(session.id) : new Set<number>();
   const metrics: LapMetrics[] = [];
@@ -231,10 +231,14 @@ async function processLeasedSession(sessionId: number, lease: RecordingLease, op
   }
 }
 
+function isUsable({ outcome }: StoredPass): boolean {
+  return outcome === "compact" || outcome === "kept";
+}
+
 async function isUpToDate(session: RecordedSession, stored: StoredPass | null): Promise<boolean> {
   if (stored?.version !== F1_RECORDING_PASS_VERSION) return false;
   // A reprocess that could not cut new lap files leaves the recording itself as it was.
-  if (stored.outcome === "compact" && lacksLapFiles(session)) return false;
+  if (isUsable(stored) && isRewritableRecording(session) && lacksLapFiles(session)) return false;
   return stored.signature === await recordingSignature(session);
 }
 
@@ -243,7 +247,7 @@ async function resultWithoutPass(session: RecordedSession, { id: sessionId, rows
   const stored = await storedPass(sessionId);
   if (await isUpToDate(session, stored)) {
     // An unusable recording can come back without any change in the database, so its files are checked every time.
-    if (stored!.outcome === "compact" || stored!.outcome === "kept") options.upToDate?.set(sessionId, rows);
+    if (isUsable(stored!)) options.upToDate?.set(sessionId, rows);
     return "current";
   }
   if (!await recordingExists(session)) {

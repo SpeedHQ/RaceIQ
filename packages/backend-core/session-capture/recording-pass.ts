@@ -146,11 +146,16 @@ export async function recordingFiles(session: RecordedSession): Promise<string[]
   return [...files];
 }
 
+/** A lap without packets never gets a lap file. */
+function needsLapFile({ rawByteOffset, rawFrameCount, captureChunkId }: RecordedSession["laps"][number]): boolean {
+  return rawByteOffset !== null && Boolean(rawFrameCount) && !captureChunkId;
+}
+
 /** True when every lap already has its own compact file and nothing else is stored. */
 export async function isCompactRecording(session: RecordedSession): Promise<boolean> {
   const { rawFile } = session;
   if (!rawFile || basename(rawFile) !== MANIFEST_NAME || rawFile !== session.captureManifestFile || session.captureLayoutVersion !== 1) return false;
-  if (session.laps.some((lap) => lap.rawByteOffset !== null && !lap.captureChunkId)) return false;
+  if (session.laps.some(needsLapFile)) return false;
   const manifest = await loadCaptureManifest(rawFile);
   if ("archiveFile" in manifest) return false;
   for (const chunk of manifest.chunks) if (!await isCompactCaptureFile(Bun.file(join(dirname(rawFile), chunk.path)))) return false;
@@ -160,7 +165,7 @@ export async function isCompactRecording(session: RecordedSession): Promise<bool
 /** True when laps can only be read from lap files that do not exist, as after their boundaries moved. */
 export function lacksLapFiles(session: RecordedSession): boolean {
   return session.rawFile !== null && basename(session.rawFile) === MANIFEST_NAME
-    && (session.captureLayoutVersion === null || session.laps.some((lap) => lap.rawByteOffset !== null && !lap.captureChunkId));
+    && (session.captureLayoutVersion === null || session.laps.some(needsLapFile));
 }
 
 /** Bytes that the current files take, counting a file that several sessions use once over all of them. */

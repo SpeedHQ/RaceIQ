@@ -7,7 +7,7 @@ import type { SessionDownsamplePreview, SessionDownsampleRequest, SessionDownsam
 import type { DownsampleLapIndex, DownsampleRecordingInput, DownsampleRecordingInspection } from "@raceiq/capture-downsampling";
 import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "@raceiq/capture-downsampling";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { readDb } from "@raceiq/db";
+import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { isOwnedSessionRawFile } from "../db/session-queries";
 import { clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from "./source-loader";
@@ -581,7 +581,10 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       if (compact) sourceFiles.set(newPath, 0);
       let freedBytes = 0;
       const warnings: string[] = [];
-      for (const [path, bytes] of sourceFiles) {
+      // After a power cut the database could otherwise point to the originals again. Cleanup removes the ones kept here.
+      const flushed = await flushDatabaseToDisk();
+      if (!flushed) warnings.push("the database is in use and could not be saved to disk yet");
+      for (const [path, bytes] of flushed ? sourceFiles : []) {
         if (!isOwnedSessionRawFile(path) || referenced.has(resolve(path)) || referenced.has(dirname(resolve(path)))) continue;
         try {
           await unlink(path);

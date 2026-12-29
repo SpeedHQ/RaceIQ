@@ -14,13 +14,14 @@ import { removeReplacedRecordingFiles } from "@raceiq/backend-core/session-captu
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { isSessionActive, registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { runSessionDownsampleNow } from "@raceiq/backend-core/session-capture/session-downsample";
 import { clearCaptureManifestCache, iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { enableParserInstrumentation, getParserInstrumentation, resetParserInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { backfillLapConditions, backfillSessionStrategies, lapConditionsVersion, registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 import { TELEMETRY_PARSER_VERSIONS } from "@raceiq/shared/telemetry/resolver/versions";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { derivedRows, importF1Sessions, readableContent, runPass, storedSession } from "../../support/session-capture/f1-recording";
+import { addArrivalTimes, derivedRows, importF1Sessions, readableContent, runPass, storedSession } from "../../support/session-capture/f1-recording";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -401,6 +402,56 @@ test.each(Object.keys(UNUSABLE))("a %s recording keeps its laps and results, and
   await rm(before.rawFile!, { force: true });
   await writeFile(before.rawFile!, bytes);
   expect(await runPass()).toEqual({ ...NOTHING_TO_DO, compact: 1 });
+}, 60_000);
+
+test.each(["of an older version", "not calculated yet"])("a damaged recording does not spoil lap conditions that are %s, and a repair completes them", async (start) => {
+  const [id] = await importSessions(1);
+  await backfillLapConditions();
+  const { conditions: fresh } = await derivedRows(id!);
+  expect(fresh).toMatchObject([{ status: "ok" }]);
+  const older = start === "of an older version";
+  await client.execute({
+    sql: older ? "UPDATE lap_conditions SET derivation_version='old', fuel_start=0.123 WHERE session_id=?" : "DELETE FROM lap_conditions WHERE session_id=?",
+    args: [id!],
+  });
+  const { rawFile } = await storedSession(id!);
+  const bytes = await readFile(rawFile!);
+  await truncate(rawFile!, 2_001);
+  expect(await runPass()).toEqual({ ...NOTHING_TO_DO, failed: 1 });
+  await backfillLapConditions(undefined, undefined, ["f1-2025"]);
+  expect((await derivedRows(id!)).conditions).toMatchObject([older ? { status: "ok", fuel_start: 0.123 } : { status: "unavailable" }]);
+  expect(await backfillLapConditions(undefined, undefined, ["f1-2025"])).toMatchObject({ scanned: 0 });
+
+  await writeFile(rawFile!, bytes);
+  expect(await runPass()).toEqual({ ...NOTHING_TO_DO, compact: 1 });
+  expect((await derivedRows(id!)).conditions).toEqual(fresh);
+}, 60_000);
+
+test.each(["compact", "plain"])("a power cut right after a %s recording was stored at a lower rate leaves a session that opens", async (layout) => {
+  const [id] = await importSessions(1);
+  await addArrivalTimes(id!);
+  if (layout === "compact") await runPass();
+  const { rawFile } = await storedSession(id!);
+  await flushDatabaseToDisk();
+  expect(await runSessionDownsampleNow({ mode: "all", targetHz: 50 })).toMatchObject({ convertedFiles: 1, failed: [] });
+  expect(existsSync(rawFile!)).toBeFalse();
+  expect(existsSync(await recordingAfterPowerCut(id!))).toBeTrue();
+}, 60_000);
+
+test("a recording stored at a lower rate keeps its original until the database could be saved to disk", async () => {
+  const [id] = await importSessions(1);
+  await addArrivalTimes(id!);
+  const { rawFile } = await storedSession(id!);
+  const reading = await readClient.transaction("read");
+  await reading.execute("SELECT COUNT(*) FROM sessions");
+  try {
+    expect(await runSessionDownsampleNow({ mode: "all", targetHz: 50 })).toMatchObject({ convertedFiles: 1 });
+    expect(existsSync(rawFile!)).toBeTrue();
+  } finally {
+    await reading.rollback();
+  }
+  await cleanupOrphanSessionFiles();
+  expect(existsSync(rawFile!)).toBeFalse();
 }, 60_000);
 
 const MEANWHILE: Record<string, (id: number) => Promise<unknown>> = {

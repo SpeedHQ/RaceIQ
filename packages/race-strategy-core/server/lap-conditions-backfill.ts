@@ -392,18 +392,21 @@ export class SessionLapConditions {
   /** Conditions of the laps whose stored row is missing or was made by an older version. */
   private readonly conditions: LapConditionsWrite[] = [];
   private readonly source: SessionConditionRows;
+  private readonly repaired: boolean;
   private readonly finder: PitStopFinder;
   private readonly waiting = new Map<number, TelemetryPacket[]>();
   private next = 0;
 
-  private constructor(source: SessionConditionRows) {
+  private constructor(source: SessionConditionRows, repaired: boolean) {
     this.source = source;
+    this.repaired = repaired;
     this.finder = new PitStopFinder(source.session);
   }
 
-  static async load(sessionId: number): Promise<SessionLapConditions | null> {
+  /** Rows saved while the recording was `repaired` from damage may miss or hold wrong values, so all are made again. */
+  static async load(sessionId: number, repaired: boolean): Promise<SessionLapConditions | null> {
     const source = await loadSessionConditionRows(sessionId);
-    return source && new SessionLapConditions(source);
+    return source && new SessionLapConditions(source, repaired);
   }
 
   /** A lap recorded before a lap with a lower number waits for it. */
@@ -428,7 +431,7 @@ export class SessionLapConditions {
     const lap = { ...row, packets };
     const record = { ...lap, cycle: lapCycle(lap) };
     this.finder.accept(record);
-    if (hasCurrentConditions(this.source.session, row)) return;
+    if (hasCurrentConditions(this.source.session, row) && !(this.repaired && packets.length > 0)) return;
     const damaged = packets.length > 0 && lapDamage(packets, this.source.session.gameId).anyDamage;
     this.conditions.push(lapConditionsOf(this.source.session, record, damaged));
   }

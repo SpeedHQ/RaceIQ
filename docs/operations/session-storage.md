@@ -62,7 +62,7 @@ A session takes these steps, one session at a time in ID order:
 | `failed` | The recording is damaged; `message` says why |
 | `missing` | The recording does not exist |
 
-A `failed` or `missing` session keeps its rows and is read again only after its files or the version change.
+A `failed` or `missing` session keeps its rows and is read again only after its files or the version change. Lap conditions that were read before the damage stay, and are calculated again once the recording is repaired.
 A full disk or a locked file leaves no row, so the next pass tries again.
 Unreferenced folders of a stopped app are removed by orphan cleanup, which also flushes the database before it deletes anything.
 After the first run, a session whose rows did not change is skipped without looking at its files; `failed` and `missing` sessions are always checked.

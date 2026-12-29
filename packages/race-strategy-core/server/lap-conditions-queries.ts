@@ -189,21 +189,22 @@ export async function saveLapConditions(input: LapConditionsWrite): Promise<void
   await withDatabaseWrite(() => writeLapConditions(client, input));
 }
 
+const LAP_COLUMNS = ["session_id", "lap_seconds", "valid", "classification", "recorded_at", "derivation_version"];
+const SAMPLED_COLUMNS = [
+  "game_id", "car_id", "track_id", "pi", "compounds", "wetness", "fuel_start", "fuel_end", "fuel_unit",
+  "wear_start", "wear_end", "status", "damaged",
+];
+
+/** What was once read from a recording stays when the recording can no longer be read. */
 export async function writeLapConditions(executor: StatementExecutor, input: LapConditionsWrite): Promise<void> {
+  const updated = input.status === "ok" ? [...LAP_COLUMNS, ...SAMPLED_COLUMNS] : LAP_COLUMNS;
   await executor.execute({
     sql: `INSERT INTO lap_conditions(
       lap_id, session_id, game_id, car_id, track_id, pi, lap_seconds, valid, classification,
       compounds, wetness, fuel_start, fuel_end, fuel_unit, wear_start, wear_end,
       recorded_at, status, derivation_version, damaged
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(lap_id) DO UPDATE SET
-      session_id=excluded.session_id, game_id=excluded.game_id, car_id=excluded.car_id,
-      track_id=excluded.track_id, pi=excluded.pi, lap_seconds=excluded.lap_seconds,
-      valid=excluded.valid, classification=excluded.classification, compounds=excluded.compounds,
-      wetness=excluded.wetness, fuel_start=excluded.fuel_start, fuel_end=excluded.fuel_end,
-      fuel_unit=excluded.fuel_unit, wear_start=excluded.wear_start, wear_end=excluded.wear_end,
-      recorded_at=excluded.recorded_at, status=excluded.status,
-      derivation_version=excluded.derivation_version, damaged=excluded.damaged`,
+    ON CONFLICT(lap_id) DO UPDATE SET ${updated.map((column) => `${column}=excluded.${column}`).join(", ")}`,
     args: [
       input.lapId, input.sessionId, input.gameId, input.carId, input.trackId, input.pi,
       input.lapSeconds, input.valid ? 1 : 0, input.classification,

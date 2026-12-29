@@ -221,6 +221,23 @@ describe("a converted F1 session", () => {
     expect(await isCompactRecording(await storedSession(id))).toBeTrue();
   }, 60_000);
 
+  test("with a lap that has no packets gets lost lap files back, and is not written again after that", async () => {
+    const id = await importOne();
+    const { laps: [before] } = await readableContent(id);
+    await client.execute({ sql: `INSERT INTO laps(session_id, lap_number, lap_time, raw_byte_offset)
+      SELECT session_id, 99, 0, raw_byte_offset FROM laps WHERE session_id=?`, args: [id] });
+    expect(await runPass()).toEqual(ONE_CONVERTED);
+    // An earlier version saved this outcome for such a session.
+    await client.execute({ sql: "UPDATE recording_passes SET outcome='kept' WHERE session_id=?", args: [id] });
+    await client.execute({ sql: "UPDATE laps SET capture_chunk_id=NULL WHERE session_id=?", args: [id] });
+    expect(await runPass()).toEqual(ONE_CONVERTED);
+    const { rawFile } = await storedSession(id);
+    expect((await readableContent(id)).laps[0]!.telemetry!.length).toBe(before!.telemetry!.length);
+    expect(await runPass()).toEqual(NOTHING_TO_DO);
+    expect(await runPass()).toEqual(NOTHING_TO_DO);
+    expect((await storedSession(id)).rawFile).toBe(rawFile);
+  }, 60_000);
+
   test("can be stored at a lower rate and stays compact", async () => {
     const id = await importOne();
     await addArrivalTimes(id);
