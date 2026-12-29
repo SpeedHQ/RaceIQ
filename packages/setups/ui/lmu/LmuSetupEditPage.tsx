@@ -6,7 +6,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { type LmuSetupContent, useLmuSetupContent, useLmuSetupFiles, useSaveLmuSetup } from "../queries/lmu-setups";
-import { SetupEditor } from "../setup-tune/SetupEditor";
+import { SetupEditor, SetupEditorButton } from "../setup-tune/SetupEditor";
 import type { SetupStageProps } from "../setup-tune/setup-parts";
 import { LmuSetupSaveDialog } from "./LmuSetupSaveDialog";
 import { lmuSetupEditorAdapter, lmuSetupSections } from "./lmu-setup-editor-adapter";
@@ -126,8 +126,8 @@ function OpenedSetup({ content, document, stage }: { content: LmuSetupContent; d
           otherSetups={otherSetups}
           onOpenSetup={(path) => void navigate({ to: "/lmu/setups/edit", search: { path } })}
           onCancel={() => void navigate({ to: "/lmu/setups" })}
-          actions={<Button type="button" variant="app-outline" size="app-sm" disabled={!edited || save.isPending} onClick={() => setClicks(original)}>{m.lmu_setup_ws_reset()}</Button>}
-          notice={<p className="px-4 py-2 text-app-detail text-app-text-muted">{document.identityWarning ? `${document.identityWarning} ` : ""}{m.lmu_setup_ws_warning()}</p>}
+          actions={<SetupEditorButton disabled={!edited || save.isPending} onClick={() => setClicks(original)}>{m.lmu_setup_ws_reset()}</SetupEditorButton>}
+          notice={<p className="text-app-detail text-app-text-muted">{document.identityWarning ? `${document.identityWarning} ` : ""}{m.lmu_setup_ws_warning()}</p>}
         />
       </form>
       {saveOpen && (

@@ -55,7 +55,7 @@ export function SetupCarStage({ carId, carSource, parts, partCanvas }: SetupStag
         <circle ref={dotRef} r={4} fill="var(--app-text)" />
       </svg>
       {standIn && (
-        <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right text-app-detail text-app-text-muted">
+        <div className="absolute inset-x-3 top-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-app-detail text-app-text-muted">
           <p role="status">{standInText[standIn]()} {m.setup_editor_generic_car()}</p>
           {standIn === "failed" && retry}
         </div>

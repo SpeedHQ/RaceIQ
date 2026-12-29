@@ -45,7 +45,6 @@
     "@assistant-ui/tap": "0.9.29",
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/assistant-ui": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",

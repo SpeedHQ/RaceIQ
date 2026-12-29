@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { afterEach, describe, test, expect, beforeEach } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { tunes, tuneAssignments, laps, sessions } from "@raceiq/db/schema";
@@ -79,6 +79,96 @@ describe("tune CRUD", () => {
     } finally {
       await db.delete(sessions).where(inArray(sessions.id, sessionIds)).run();
     }
+  });
+
+  describe("lapStats", () => {
+    const data = { gameId: "ac-evo", name: "Setup", author: "t", carId: "100", category: "race", description: "", settings: "{}" };
+    const sessionIds: number[] = [];
+
+    afterEach(async () => {
+      await db.delete(sessions).where(inArray(sessions.id, sessionIds.splice(0))).run();
+    });
+
+    async function addLaps(
+      tuneId: number,
+      session: { trackId: string; gameId?: string; carId?: string },
+      recorded: Pick<typeof laps.$inferInsert, "lapTime" | "isValid" | "classification" | "sectorTimes">[],
+    ) {
+      const { id } = await db.insert(sessions).values({ gameId: "ac-evo", carId: "100", ...session }).returning({ id: sessions.id }).get();
+      sessionIds.push(id);
+      await db.insert(laps).values(recorded.map((lap, index) => ({ sessionId: id, tuneId, lapNumber: index + 1, ...lap }))).run();
+    }
+
+    const statsOf = async (tuneId: number) => (await getTunes()).find((tune) => tune.id === tuneId)?.lapStats;
+
+    test("counts every lap but takes the best from eligible laps", async () => {
+      const tuneId = await insertTune(data);
+      await addLaps(tuneId, { trackId: "1" }, [
+        { lapTime: 90, isValid: true },
+        { lapTime: 80, isValid: false },
+        { lapTime: 70, isValid: true, classification: "out_lap" },
+        { lapTime: 0, isValid: true },
+      ]);
+      expect(await statsOf(tuneId)).toEqual({ lapCount: 4, tracks: [{ trackId: "1", lapCount: 4, bestLapTime: 90, sectorTimes: null }] });
+    });
+
+    test("orders tracks by laps then id and sums them across sessions", async () => {
+      const tuneId = await insertTune(data);
+      await addLaps(tuneId, { trackId: "c" }, [{ lapTime: 90 }]);
+      await addLaps(tuneId, { trackId: "a" }, [{ lapTime: 91 }]);
+      await addLaps(tuneId, { trackId: "b" }, [{ lapTime: 92 }]);
+      await addLaps(tuneId, { trackId: "b" }, [{ lapTime: 89 }]);
+      const stats = await statsOf(tuneId);
+      expect(stats?.tracks.map(({ trackId, lapCount, bestLapTime }) => [trackId, lapCount, bestLapTime])).toEqual([["b", 2, 89], ["a", 1, 91], ["c", 1, 90]]);
+      expect(stats?.lapCount).toBe(4);
+    });
+
+    test("returns the sectors of the best lap, the lowest lap id on equal times", async () => {
+      const tuneId = await insertTune(data);
+      await addLaps(tuneId, { trackId: "1" }, [
+        { lapTime: 95, sectorTimes: [20, 75] },
+        { lapTime: 90, sectorTimes: [20, 20, 25, 25] },
+        { lapTime: 90, sectorTimes: [45, 45] },
+        { lapTime: 80, isValid: false, sectorTimes: [40, 40] },
+      ]);
+      expect((await statsOf(tuneId))?.tracks[0]).toEqual({ trackId: "1", lapCount: 4, bestLapTime: 90, sectorTimes: [20, 20, 25, 25] });
+    });
+
+    test("leaves out laps of another car, game or track and laps without a track", async () => {
+      const anyTrack = await insertTune(data);
+      const oneTrack = await insertTune({ ...data, trackId: "1" });
+      for (const tuneId of [anyTrack, oneTrack]) {
+        await addLaps(tuneId, { trackId: "1" }, [{ lapTime: 90 }]);
+        await addLaps(tuneId, { trackId: "2" }, [{ lapTime: 60 }]);
+        await addLaps(tuneId, { trackId: "1", carId: "200" }, [{ lapTime: 61 }]);
+        await addLaps(tuneId, { trackId: "1", gameId: "acc" }, [{ lapTime: 62 }]);
+        await addLaps(tuneId, { trackId: "" }, [{ lapTime: 63 }]);
+        await addLaps(tuneId, { trackId: "-1" }, [{ lapTime: 64 }]);
+      }
+      const first = { trackId: "1", lapCount: 1, bestLapTime: 90, sectorTimes: null };
+      expect(await statsOf(anyTrack)).toEqual({ lapCount: 2, tracks: [first, { trackId: "2", lapCount: 1, bestLapTime: 60, sectorTimes: null }] });
+      expect(await statsOf(oneTrack)).toEqual({ lapCount: 1, tracks: [first] });
+    });
+
+    test("gives zero without laps and null without an eligible lap", async () => {
+      const unused = await insertTune(data);
+      const invalidOnly = await insertTune(data);
+      await addLaps(invalidOnly, { trackId: "1" }, [{ lapTime: 90, isValid: false, sectorTimes: [45, 45] }]);
+      expect(await statsOf(unused)).toEqual({ lapCount: 0, tracks: [] });
+      expect(await statsOf(invalidOnly)).toEqual({ lapCount: 1, tracks: [{ trackId: "1", lapCount: 1, bestLapTime: null, sectorTimes: null }] });
+    });
+
+    test("keeps the car and game filters", async () => {
+      const wanted = await insertTune(data);
+      const otherCar = await insertTune({ ...data, carId: "200" });
+      const otherGame = await insertTune({ ...data, gameId: "acc" });
+      await addLaps(wanted, { trackId: "1" }, [{ lapTime: 90 }]);
+      await addLaps(otherCar, { trackId: "1", carId: "200" }, [{ lapTime: 91 }, { lapTime: 92 }]);
+      await addLaps(otherGame, { trackId: "1", gameId: "acc" }, [{ lapTime: 93 }]);
+      const listed = await getTunes({ gameId: "ac-evo", carId: "100" });
+      expect(listed.map(({ id, lapStats }) => [id, lapStats.lapCount])).toEqual([[wanted, 1]]);
+      expect((await getTunes({ gameId: "ac-evo" })).map(({ id, lapStats }) => [id, lapStats.lapCount])).toEqual([[otherCar, 2], [wanted, 1]]);
+    });
   });
 
   test("updateTune modifies fields", async () => {

@@ -16,6 +16,7 @@
 - The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page. On wide screens the selected event stays on the left with its track, best laps, best sectors and stints.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
@@ -43,6 +44,7 @@
 
 ### Fixes
 
+- Forza setups show tire pressures entered in psi as psi instead of bar.
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
 - Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.

@@ -11,7 +11,7 @@ for (const { page, gameId, Page } of [
   { page: "ACC", gameId: "acc", Page: () => <SetupTuneBrowser gameId="acc" routePrefix="/acc" cars={[{ id: "2860", name: "Alpha GT" }]} /> },
 ]) {
   test(`${page}: confirming the deletion of a setup in use tells the server so, and the setup leaves the list`, async () => {
-    let setups = [{ id: 1, gameId, name: "Linked setup", author: "Me", category: "circuit", carId: "2860", trackId: null, description: "", settings: {}, bestLapTime: null }];
+    let setups = [{ id: 1, gameId, name: "Linked setup", author: "Me", category: "circuit", carId: "2860", trackId: null, description: "", settings: {}, bestLapTime: null, lapStats: { lapCount: 0, tracks: [] } }];
     const calls = answerRequests({
       "GET /api/tunes": () => setups,
       "GET /api/catalog/tunes": () => [],
@@ -23,12 +23,12 @@ for (const { page, gameId, Page } of [
       },
     });
     const { user } = await openPage(Page);
-    await user.click(await screen.findByText("Linked setup"));
+    await screen.findByRole("heading", { name: "Linked setup" });
     await user.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
     const dialog = within(await screen.findByRole("dialog", { name: "Delete setup?" }));
     await dialog.findByText(/^Session 7/);
     await user.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls.filter(({ method }) => method === "DELETE").map(({ search }) => search.get("confirmInUse"))).toEqual(["true"]));
-    await waitFor(() => expect(screen.queryByText("Linked setup")).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText("Linked setup")).toEqual([]));
   });
 }

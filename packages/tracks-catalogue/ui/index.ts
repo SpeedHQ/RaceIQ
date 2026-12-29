@@ -6,4 +6,4 @@ export { FreeRoamRoutePage } from "./track/free-roam/FreeRoamRoutePage";
 export { TrackDetail } from "./track/TrackDetail";
 export { InlineTrackMap } from "./track/InlineTrackMap";
 export { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "./track/acc/acc-links";
-export { F125SetupValues } from "./track/f1/f125-setup-groups";
+export { SETUP_GROUPS } from "./track/f1/f125-setup-groups";
