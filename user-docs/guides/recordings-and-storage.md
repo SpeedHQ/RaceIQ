@@ -20,6 +20,14 @@ Back up the whole data folder, not just `sessions`. Recordings are linked to the
 
 RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Storage** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
 
+In Le Mans Ultimate, the other cars take up most of a recording. To remove them from older recordings:
+
+1. Open **Settings → Storage**.
+2. Turn on **Automatically remove opponent data**.
+3. Choose the age under **Remove opponent data after**, then select **Save**.
+
+Your own laps stay. Sessions with a favorite, or with a favorite lap, are not changed. Removed opponent data cannot be restored.
+
 ## What RaceIQ cleans up for you
 
 - Sessions where you never completed a lap are removed when RaceIQ starts.

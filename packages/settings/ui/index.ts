@@ -1,6 +1,7 @@
 export { Settings } from "./settings/Settings";
 export { TireThresholdControls } from "./settings/TireThresholdControls";
 export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";
+export { RecordingRetentionControls } from "./settings/RecordingRetentionControls";
 export { OnboardingModal } from "./onboarding/OnboardingModal";
 export { GamesStep } from "./onboarding/steps/GamesStep";
 export { GamePackList } from "./settings/GamePackList";

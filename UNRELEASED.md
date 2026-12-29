@@ -44,6 +44,7 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- Le Mans Ultimate: RaceIQ can remove other cars' data from recordings older than 7 days to a year, and keeps your own laps; turn it on in **Settings → Storage**. It is off by default and skips favorites.
 - Recordings take less disk space, most of all in Le Mans Ultimate: about 1.9 GB instead of 4.1 GB in a sample of our recordings. RaceIQ converts recordings it compressed earlier in the background and pauses while you drive; see the space used in **Settings → Storage**.
 - F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
 - On the Driver page, Details can now show which turns you drive least consistently across sessions.

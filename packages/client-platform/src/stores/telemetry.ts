@@ -57,6 +57,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   liveEngineerCalloutLanguage: "default",
   sessionCleanupEnabled: false,
   sessionCleanupAgeDays: 90,
+  opponentRemovalEnabled: false,
+  opponentRemovalAgeDays: 30,
   sessionDownsampleEnabled: false,
   sessionDownsampleAgeDays: 30,
   sessionDownsampleFrequencyHz: 50,
