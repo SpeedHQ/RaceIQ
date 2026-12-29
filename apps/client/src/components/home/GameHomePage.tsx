@@ -25,7 +25,7 @@ export function GameHomePage({ gameId }: { gameId: GameId }) {
   const isEmpty = state === "ready" && response?.totals.laps === 0;
   return <div className="home-dash game-dash">
     <header className="dash-header">
-      <div className="game-brand"><img src={brand.logo} alt="" /><h1>{brand.name}</h1></div>
+      <div className="game-brand">{brand.logo && <img src={brand.logo} alt="" />}<h1>{brand.name}</h1></div>
       <PeriodSwitch period={period} onPeriodChange={onPeriodChange} />
     </header>
     {state === "error" && <p role="alert" className="game-error">{m.home_insights_analytics_error()}</p>}

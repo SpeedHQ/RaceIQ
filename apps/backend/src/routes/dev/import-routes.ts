@@ -1,3 +1,5 @@
+import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
+import { hasRaceRoomDumpMagic, readRaceRoomDumpFrames } from "@raceiq/capture-formats/raceroom/dump";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -138,6 +140,35 @@ async function replayAms2Dump(path: string, pipeline: LiveTelemetryPipeline): Pr
   return replay;
 }
 
+async function* raceRoomDumpRecords(path: string): AsyncGenerator<{ frame: Buffer; frameTimeMs?: number }> {
+  const bytes = readFileSync(path);
+  if (!hasRaceRoomDumpMagic(bytes)) {
+    yield* iterateSessionFrameRecords(bytes, undefined, { strict: true });
+    return;
+  }
+  for await (const frame of readRaceRoomDumpFrames(path)) yield { frame, frameTimeMs: frame.readDoubleLE(8) };
+}
+
+async function replayRaceRoomDump(path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
+  const serverAdapter = tryGetServerGame("raceroom");
+  if (!serverAdapter) return { error: "RaceRoom adapter is not registered" };
+  const replay: DumpReplay = { packetCount: 0, carModel: null, trackName: null };
+  const parserState = serverAdapter.createParserState?.() ?? null;
+  for await (const { frame, frameTimeMs } of raceRoomDumpRecords(path)) {
+    if (serverAdapter.isSessionEndFrame?.(frame)) {
+      await pipeline.finalizeCurrentSession();
+      continue;
+    }
+    const packet = serverAdapter.tryParse(frame, parserState);
+    if (!packet) continue;
+    replay.carModel ??= serverAdapter.getCarName(packet.carId);
+    replay.trackName ??= packet.raceroom?.trackName || serverAdapter.getTrackName(packet.trackId);
+    await pipeline.processPacket(packet, frame, frameTimeMs);
+    replay.packetCount++;
+  }
+  return replay;
+}
+
 /** Dumps without their own container: each frame is a length prefix and the source bytes. */
 async function replayLengthPrefixedDump(gameId: GameId, path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
   const serverAdapter = tryGetServerGame(gameId);
@@ -167,6 +198,7 @@ function replayDump(gameId: GameId, path: string, pipeline: LiveTelemetryPipelin
     case "ac-evo": return replayAcEvoDump(path, pipeline);
     case "lmu": return replayLmuDump(path, pipeline);
     case "ams2": return replayAms2Dump(path, pipeline);
+    case "raceroom": return replayRaceRoomDump(path, pipeline);
     default: return replayLengthPrefixedDump(gameId, path, pipeline);
   }
 }

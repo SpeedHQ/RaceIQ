@@ -152,6 +152,7 @@ async function trackPromptSectors(
   if (!s1End || !s2End || !lap.gameId || lap.trackId == null) return undefined;
   const times = await (deps.computeLapSectors ?? computeLapSectors)(
     lap.trackId,
+    lap.gameId,
     lap.telemetry,
     lap.lapTime,
     { sectors, policy: tryGetServerGame(lap.gameId)?.lapPolicy },

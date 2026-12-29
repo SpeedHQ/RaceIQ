@@ -6,7 +6,7 @@ import type { LiveRadarData, RadarSideCount } from "@raceiq/shared/telemetry/liv
 import { LiveEngineerVoiceEngine } from "../../../src/live-engineer-voice-engine";
 import { RACE_EVENT_DETECTORS, gameRequirements } from "../../../src/race-events/detector";
 import { raceEventSource, type RaceEventContextV1 } from "../../../src/race-events/contracts";
-import { CALLOUTS, frameHandlerOf, type AnyHandler, type CalloutEventId, type Cell } from "../../../src/race-events/types";
+import { CALLOUTS, CALLOUT_AREAS, allNotBuilt, frameHandlerOf, type AnyHandler, type CalloutEventId, type Cell } from "../../../src/race-events/types";
 import { acEvoOpponents } from "../../../src/race-events/games/ac-evo/opponents";
 import { accOpponents } from "../../../src/race-events/games/acc/opponents";
 import { ams2Opponents } from "../../../src/race-events/games/ams2/opponents";
@@ -23,10 +23,12 @@ type FrameHandler = Extract<AnyHandler, { kind: "frame" }>;
 interface Scenario { name: string; steps: HandlerStep[]; emits: string[][]; drafts?: EmittedDraft[][] }
 
 type AnyCell = Cell<GameId, CalloutEventId>;
+const raceroomUnsupported = allNotBuilt("no-game-branch", "RaceRoom has no verified opponent telemetry.");
 const cellsOf = (area: unknown): Record<string, AnyCell> => area as Record<string, AnyCell>;
 const AREAS: Record<GameId, Record<string, AnyCell>> = {
   "fm-2023": cellsOf(fm2023Opponents), "f1-2025": cellsOf(f12025Opponents), acc: cellsOf(accOpponents), "ac-evo": cellsOf(acEvoOpponents),
   iracing: cellsOf(iracingOpponents), lmu: cellsOf(lmuOpponents), ams2: cellsOf(ams2Opponents), gt7: cellsOf(gt7Opponents),
+  raceroom: Object.fromEntries(CALLOUT_AREAS.opponents.map((event) => [event, raceroomUnsupported[event]])),
 };
 const CELLS = KNOWN_GAME_IDS.flatMap((game) =>
   Object.entries(AREAS[game]).map(([event, cell]) => ({ game, event: event as CalloutEventId, cell })));
@@ -698,6 +700,8 @@ describe("opponents area: cells", () => {
       "iracing:driver-changed",
       "lmu:driver-changed",
       "ams2:lap-pace-neighbour", "fm-2023:lap-pace-neighbour", "gt7:lap-pace-neighbour",
+      "raceroom:battle-ahead", "raceroom:driver-changed", "raceroom:gap-trend", "raceroom:hazard", "raceroom:heavy-traffic-ahead",
+      "raceroom:incident", "raceroom:lap-pace-neighbour", "raceroom:multiclass-traffic", "raceroom:opponent-lap-completed", "raceroom:proximity-spotter", "raceroom:risky-driver-near",
     ].sort());
   });
 

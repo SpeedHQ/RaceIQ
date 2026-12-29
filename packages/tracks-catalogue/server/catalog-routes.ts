@@ -1,3 +1,4 @@
+import { raceRoomTracks } from "@raceiq/game-raceroom-metadata/index";
 import { ams2TrackCatalog, getAMS2CatalogTrack, getAMS2TrackLength, getAMS2DisplayTrackName, getAMS2SharedTrackName, injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
@@ -54,6 +55,22 @@ function countMappedCorners(trackId: string, gameId: GameId): number | null {
   return count || null;
 }
 
+async function listRaceRoomTracks() {
+  const [counts, discovered] = await Promise.all([getLapCountsByTrack("raceroom"), listDiscoveredTracks("raceroom")]);
+  const tracks = new Map(raceRoomTracks.map(track => [track.id, { ...track, createdAt: null as string | null }]));
+  for (const { trackId, name, createdAt } of discovered) {
+    const known = tracks.get(trackId) ?? { id: trackId, name, circuitId: "", circuitName: name, variant: "", commonTrackName: null, maxVehicles: 0 };
+    tracks.set(trackId, { ...known, createdAt });
+  }
+  return [...tracks.values()].map(track => ({
+    ...track, name: track.circuitName, location: "", country: "", category: "",
+    lengthKm: 0,
+    hasOutline: false, hasMap: false, mapUrl: null,
+    outlineSource: null,
+    lapCount: counts.get(track.id) ?? 0,
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export const trackCatalogInfoRoutes = new Hono()
   .get("/api/lmu-assets/tracks/:asset", (c) => {
     const track = getLMUTrackByAssetName(c.req.param("asset"));
@@ -91,7 +108,12 @@ export const trackCatalogInfoRoutes = new Hono()
   .get("/api/tracks/:trackId",
     zValidator("param", TrackIdParamSchema),
     (c) => {
-      const trackId = Number(c.req.valid("param").trackId);
+      const identity = c.req.valid("param").trackId;
+      if (c.req.query("gameId") === "raceroom") {
+        const track = raceRoomTracks.find(track => track.id === identity);
+        return track ? c.json(track) : c.json({ error: "Track not found" }, 404);
+      }
+      const trackId = Number(identity);
       if (!Number.isInteger(trackId)) return c.json({ error: "Track not found" }, 404);
       const track = fmTrackCatalog.get(trackId);
       if (!track) return c.json({ error: "Track not found" }, 404);
@@ -259,6 +281,7 @@ export const trackCatalogRoutes = new Hono()
         return c.json([...tracks, ...discovered].sort((left, right) => left.name.localeCompare(right.name)));
       }
 
+      if (gameId === "raceroom") return c.json(await listRaceRoomTracks());
       if (gameId === "ams2") {
         const counts = await getLapCountsByTrack("ams2");
         const identities = new Map(ams2TrackCatalog.map(track => [track.id, { trackId: track.id, createdAt: null as string | null }]));

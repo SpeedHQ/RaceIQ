@@ -5,7 +5,7 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 const ids = (adapters: readonly { id: string }[]) => adapters.map((adapter) => adapter.id);
 // GT7 metadata is available in the parser foundation; server capture comes later.
-const serverGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+const serverGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"];
 
 describe("game registration", () => {
   test("keeps GT7 out of the default catalog", () => {

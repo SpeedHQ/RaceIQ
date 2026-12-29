@@ -49,7 +49,7 @@ function RecentSessionRow({ session, track, car, showGame, disabled, onOpen }: {
       : <span />}
     <span>
       <b title={track}>{track}</b>
-      <span className="recent-summary">{showGame && <img data-game-brand={session.gameId} src={brand?.logo} alt={brand?.name ?? session.gameId} />}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
+      <span className="recent-summary">{showGame && (brand.logo ? <img data-game-brand={session.gameId} src={brand.logo} alt={brand.name} /> : <span>{brand.name}</span>)}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
     </span>
     <time className="recent-when" dateTime={parseUtcTimestamp(session.createdAt).toISOString()}><span>{formatTimeOfDay(session.createdAt)}</span> <span className="dash-muted">{formatDay(session.createdAt)}</span></time>
     <LapStrip laps={session.laps} bestLapSeconds={session.bestLapSeconds} />

@@ -7,6 +7,8 @@ import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { IRacingTelemetrySource, type IRacingTelemetrySourceOptions } from "@raceiq/game-iracing/source";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { LMUTelemetrySource, type LMUTelemetrySourceOptions } from "@raceiq/game-lmu/source";
+import { RaceRoomTelemetrySource, type SourceOptions as RaceRoomSourceOptions } from "@raceiq/game-raceroom/source";
+import { registerRaceRoomTrack } from "@raceiq/game-raceroom-metadata/index";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { createPreviewParser } from "@raceiq/backend-core/games/packet-dispatch";
 import { failOverflowedRecording, previewLivePacket } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -21,6 +23,7 @@ export interface SourceReaders {
   iracing?: IRacingTelemetrySourceOptions["reader"];
   lmu?: LMUTelemetrySourceOptions["reader"];
   ams2?: AMS2SourceOptions["reader"];
+  raceroom?: RaceRoomSourceOptions["reader"];
 }
 
 export interface GameSource {
@@ -178,6 +181,23 @@ function createAms2Source({ readers, queue }: SourceContext): GameSource {
   }), registrar);
 }
 
+function createRaceRoomSource({ readers, queue }: SourceContext): GameSource {
+  const { identities, ingest } = backendGameHostPorts;
+  const registrar = createIdentityRegistrar(queue);
+  return withRegistrar(new RaceRoomTelemetrySource({
+    reader: readers.raceroom,
+    dispatchRawFrame: dispatchThrough(queue, "raceroom", () => true),
+    async registerTrack(trackId, name) {
+      registerRaceRoomTrack(trackId, name);
+      registrar.register(async () => { await identities.registerTrack("raceroom", trackId, name); });
+    },
+    async finish() {
+      void queue.task(() => ingest.finalizeActiveSession("raceroom"))
+        .catch((error) => console.error("[LiveWorker] Session finalization failed:", error));
+    },
+  }), registrar);
+}
+
 export function createGameSource(game: NativeGame, context: SourceContext): GameSource {
   switch (game) {
     case "acc": return createAccSource(context);
@@ -185,5 +205,6 @@ export function createGameSource(game: NativeGame, context: SourceContext): Game
     case "iracing": return createIRacingSource(context);
     case "lmu": return createLmuSource(context);
     case "ams2": return createAms2Source(context);
+    case "raceroom": return createRaceRoomSource(context);
   }
 }

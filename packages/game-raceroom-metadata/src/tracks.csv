@@ -1,0 +1,192 @@
+id,name,variant,commonTrackName,circuitId
+263,RaceRoom Raceway,Grand Prix,,262
+264,RaceRoom Raceway,Classic,,262
+265,RaceRoom Raceway,Classic Sprint,,262
+266,RaceRoom Raceway,Bridge,,262
+267,RaceRoom Raceway,National,,262
+1671,Autodromo di Monza,Grand Prix,monza,1670
+1672,Autodromo di Monza,Junior,monza,1670
+1674,Mid-Ohio Sports Car Course,Full,mid-ohio,1673
+1675,Mid-Ohio Sports Car Course,Short,mid-ohio-s,1673
+1676,Mid-Ohio Sports Car Course,Chicane,mid-ohio,1673
+1678,Circuit Zandvoort - 2019,Grand Prix,zandvoort,1677
+1679,Circuit Zandvoort - 2019,Club,zandvoort,1677
+1680,Circuit Zandvoort - 2019,National,zandvoort,1677
+1682,Lakeview Hillclimb,Full Run,,1681
+1684,Circuit Zolder,Grand Prix,zolder,1683
+1691,Nürburgring - Grand Prix,Grand Prix,nurburgring,1690
+1693,Hockenheimring - Modern,Grand Prix,hockenheim,1692
+1709,RaceRoom Hillclimb,Full Run,,1705
+1763,Hockenheimring - Modern,National,hockenheim-s,1692
+1764,Hockenheimring - Modern,Short,hockenheim-s2,1692
+1778,Autodromo Internacional do Algarve,Grand Prix,portimao,1771
+1783,Autodromo Internacional do Algarve,Moto,portimao,1771
+1784,Autodromo Internacional do Algarve,Chicane,portimao,1771
+1785,Autodromo Internacional do Algarve,Short,portimao,1771
+1841,Suzuka International Racing Course,Grand Prix,suzuka,1840
+1846,Mount Panorama Circuit,Mount Panorama,mount-panorama,1845
+1850,Autódromo Internazionale Enzo e Dino Ferrari,Grand Prix,imola,1849
+1852,Indianapolis Motor Speedway - 2012,Grand Prix,indianapolis,1851
+1854,Sonoma Raceway,WTCC,,1853
+1856,WeatherTech Raceway Laguna Seca - Modern,Grand Prix,laguna-seca,1855
+1866,Hungaroring,Grand Prix,budapest,1865
+2010,Nürburgring - Grand Prix,Grand Prix Fast Chicane,nurburgring,1690
+2011,Nürburgring - Grand Prix,Sprint Fast Chicane,nurburgring,1690
+2012,Suzuka International Racing Course,East Course,suzuka,1840
+2013,Suzuka International Racing Course,West Course,suzuka,1840
+2014,Indianapolis Motor Speedway - 2012,Moto,indianapolis,1851
+2016,Sonoma Raceway,Sprint,,1853
+2024,Autódromo Fernanda Pires da Silva,Grand Prix,,2018
+2026,Salzburgring,Grand Prix,,2020
+2027,Shanghai International Circuit,Grand Prix,shanghai,2021
+2064,Automotodróm Slovakia Ring,Grand Prix,,2029
+2123,Guia Circuit,Grand Prix,,2122
+2181,Lakeview Hillclimb,Reverse,,1681
+2214,RaceRoom Hillclimb,Reverse,,1705
+2384,Motorsport Arena Oschersleben - Legacy,A Course,,2383
+2468,DEKRA Lausitzring - DEKRA Lausitzring,DTM Short Course,,2467
+2473,Moscow Raceway,Sprint,,2472
+2518,Norisring,Grand Prix,,2517
+2520,Brands Hatch Circuit - Indy,Indy,brands-hatch-indy,2519
+2556,Red Bull Ring Spielberg,Grand Prix Circuit,spielberg,2521
+2813,Nürburgring - Nordschleife,Nordschleife,nurburgring-nord,2812
+2867,Circuit Paul Ricard,Solution 3C,paul-ricard,2866
+3291,DEKRA Lausitzring - DEKRA Lausitzring,Short Course,,2467
+3377,Nürburgring - Grand Prix,Sprint,nurburgring,1690
+3383,Moscow Raceway,Full,,2472
+3464,Zhuhai International Circuit,Grand Prix,,3463
+3538,Sachsenring,Grand Prix,,3537
+3683,Moscow Raceway,FIM,,2472
+3870,Circuit de Spa-Francorchamps - 2015,Grand Prix,spa,3869
+3912,Sonoma Raceway,Long,,1853
+3913,Sonoma Raceway,IRL,,1853
+4039,Silverstone Circuit - Modern,Grand Prix,silverstone,4038
+4041,Shanghai International Circuit,Intermediate (WTCC),shanghai,2021
+4042,Shanghai International Circuit,West Long,shanghai,2021
+4246,Circuit Paul Ricard,Solution 1A-V2,paul-ricard,2866
+4247,Circuit Paul Ricard,Solution 1C-V2,paul-ricard,2866
+4248,Circuit Paul Ricard,Solution 2A short,paul-ricard,2866
+4253,Chang International Circuit,Full Circuit,,4252
+4542,Circuit de Spa-Francorchamps - 2015,Classic,spa,3869
+4543,Circuit de Spa-Francorchamps - 2015,Combined,spa,3869
+4944,Chang International Circuit,D Circuit,,4252
+4975,Nürburgring - Nordschleife,NLS,nordschleife,2812
+5093,Nürburgring - Nordschleife,Tourist,nurburgring-nord,2812
+5095,Nürburgring - Nordschleife,24 Hours,nordschleife,2812
+5276,Road America,Grand Prix,road-america,5275
+5298,CREDITAS Autodrom Brno,Grand Prix,,5297
+5301,Anderstorp Motorbana,Grand Prix,,5300
+5794,Red Bull Ring Spielberg,Südschleife National Circuit,spielberg,2521
+5816,Silverstone Circuit - Modern,International,silverstone-s2,4038
+5817,Silverstone Circuit - Modern,National,silverstone-s,4038
+5862,Silverstone Circuit - Modern,Historic Grand Prix,silverstone,4038
+5925,Gelleråsen Arena,Grand Prix Circuit,,5924
+6010,Mantorp Park,Long Circuit,,6009
+6055,Silverstone Circuit - Stowe Circuit,Long,,6053
+6056,Silverstone Circuit - Stowe Circuit,Short,,6053
+6137,Knutstorp Ring,GP,,6136
+6138,Gelleråsen Arena,Short Circuit,,5924
+6140,Falkenbergs Motorbana,Grand Prix,,6139
+6164,Anderstorp Motorbana,South,,5300
+6166,DEKRA Lausitzring - DEKRA Lausitzring,Grand Prix Course,,2467
+6167,Mantorp Park,Short Circuit,,6009
+6341,Sepang International Circuit,Grand Prix,sepang,6340
+6578,Sepang International Circuit,North,sepang,6340
+6579,Sepang International Circuit,South,sepang,6340
+6587,Dubai Autodrome,Grand Prix Circuit,,6586
+6658,Twin Ring Motegi,Road Course,,6657
+7026,Twin Ring Motegi,West Course,,6657
+7027,Twin Ring Motegi,East Course,,6657
+7112,Autodrom Most,Grand Prix,,7111
+7273,Ningbo International Circuit,Full circuit,,7272
+7753,Motorsport Arena Oschersleben - Legacy,B Course,,2383
+7754,Motorsport Arena Oschersleben - Legacy,Motorcycle A Course,,2383
+7755,Motorsport Arena Oschersleben - Legacy,Motorcycle B Course,,2383
+7819,Bilster Berg,Gesamtstrecke,,7818
+7976,Dubai Autodrome,Club Circuit,,6586
+7977,Dubai Autodrome,National Circuit,,6586
+7978,Dubai Autodrome,International Circuit,,6586
+8069,Bilster Berg,Gesamtstrecke Schikane,,7818
+8070,Bilster Berg,Ostschleife,,7818
+8071,Bilster Berg,Ostschleife Schikane,,7818
+8075,Zhejiang International Circuit,Grand Prix,,8074
+8095,Bilster Berg,Westschleife,,7818
+8309,Ningbo International Circuit,Full circuit no chicane,,7272
+8310,Ningbo International Circuit,Intermediate circuit,,7272
+8311,Ningbo International Circuit,Intermediate circuit no chicane,,7272
+8314,Ningbo International Circuit,Short circuit,,7272
+8327,Zhejiang International Circuit,East circuit,,8074
+8367,Daytona International Speedway,Road Course,daytona,8366
+8648,Daytona International Speedway,Speedway (Not Supported),daytona,8366
+8655,Daytona International Speedway,Road Course Motorcycle (2006),daytona,8366
+8704,Motorland Aragón,Grand Prix,,8703
+9040,Motorland Aragón,Motorcycle Grand Prix,,8703
+9041,Motorland Aragón,National,,8703
+9042,Motorland Aragón,Motorcycle National,,8703
+9043,Motorland Aragón,Fast Circuit,,8703
+9055,DEKRA Lausitzring - DEKRA Lausitzring,DTM Grand Prix Course,,2467
+9177,Watkins Glen International,Short with Inner loop,watkins-glen-s,9176
+9321,Genting Highlands,Stage,,9320
+9324,Watkins Glen International,Grand Prix with Inner Loop,watkins-glen,9176
+9343,Watkins Glen International,Short Circuit,watkins-glen-s,9176
+9344,Watkins Glen International,Grand Prix,watkins-glen,9176
+9360,Genting Highlands,Circuit,,9320
+9465,Vålerbanen,Full Circuit,,9464
+9473,Brands Hatch Circuit - Grand Prix,Grand Prix,brands-hatch,9472
+9483,Motorland Aragón,WTCR,,8703
+9659,Circuit Paul Armagnac,Grand Prix Circuit,,9657
+9796,CREDITAS Autodrom Brno,Grand Prix (Short Pit Entry),,5297
+9839,Twin Forest,Duel,,9838
+9847,Nürburgring - Grand Prix,Müllenbachschleife,nurburgring,1690
+9943,Indianapolis Motor Speedway - Modern,Road Course,indianapolis,9942
+9957,Indianapolis Motor Speedway - Modern,Historic,indianapolis,9942
+9958,Indianapolis Motor Speedway - Modern,Oval,indianapolis-oval,9942
+9985,TT Circuit Assen,Grand Prix,,9984
+10258,Circuit Paul Armagnac,Club Circuit,,9657
+10274,Hockenheimring - DMEC,DMEC,,10273
+10328,DEKRA Lausitzring - DEKRA Lausitzring,GP Course Oval T1,,2467
+10351,TT Circuit Assen,North Course,,9984
+10355,TT Circuit Assen,Motorcycle Course,,9984
+10392,Circuit Paul Armagnac,Caupenne Circuit,,9657
+10394,Donington Park,Grand Prix,donington,10393
+10414,RaceRoom Raceway,Drift Area,,262
+10463,Autódromo José Carlos Pace,Grand Prix,interlagos,10462
+10725,Donington Park,National,donington,10393
+10782,Circuit Zandvoort - Modern,Grand Prix,zandvoort,10781
+10904,Circuit de Charade,Grand Prix,,10903
+11090,Circuit Zandvoort - Modern,Short,zandvoort,10781
+11296,Red Bull Ring Spielberg,Moto,spielberg,2521
+11859,Genting Highlands,Dual Stage,,9320
+11861,Genting Highlands,Short Stage,,9320
+11905,Circuit de Pau-Ville,Grand Prix,,11904
+11908,Circuit de Charade,Classic Racing School,,10903
+11909,Circuit Paul Ricard,Solution 1A,paul-ricard,2866
+12112,Hockenheimring - 2001,Grand Prix,,12111
+12236,Hockenheimring - 2001,Short,,12111
+12268,Silverstone Circuit - 2001,Grand Prix,,12267
+12318,Autódromo Fernanda Pires da Silva,Tanque,,2018
+12389,Silverstone Circuit - 2001,National,,12267
+12390,Silverstone Circuit - 2001,Moto International,,12267
+12395,Fliegerhorst Diepholz,Full Circuit,,12394
+12420,AVUS,1998,,12419
+12500,AVUS,1994,,12419
+12506,Motorsport Arena Oschersleben - Motorsport Arena Oschersleben,Grand Prix,,12505
+12571,Motorsport Arena Oschersleben - Motorsport Arena Oschersleben,Alternate,,12505
+12572,Motorsport Arena Oschersleben - Motorsport Arena Oschersleben,Short,,12505
+12573,Circuit Paul Armagnac,Moto Circuit,,9657
+12938,Alemannenring,Full Circuit,,12936
+13187,Autodromo Vallelunga Piero Taruffi,International,,13186
+13256,Circuit de Spa-Francorchamps - Modern,Grand Prix,spa,13255
+13338,Autodromo Vallelunga Piero Taruffi,Short,,13186
+13339,Autodromo Vallelunga Piero Taruffi,Chicane,,13186
+13340,Autodromo Vallelunga Piero Taruffi,Classic,,13186
+13352,Adria International Raceway - 2003,Full Circuit,,13350
+13368,Circuit de Spa-Francorchamps - Modern,Classic,spa,13255
+13369,Circuit de Spa-Francorchamps - Modern,Combined,spa,13255
+13425,Adria International Raceway - 2021,Full Circuit,,13424
+13428,Circuit de Spa-Francorchamps - 1995,Grand Prix,,13427
+13432,Fliegerhorst Wunstorf,Full Circuit,,13431
+13467,Circuit de Spa-Francorchamps - Modern,Moto,spa,13255
+13533,WeatherTech Raceway Laguna Seca - 1987,Grand Prix,,13532
+13632,Glasbachrennen,Full Run,,13631
+13652,Circuit de Spa-Francorchamps - 1995,Endurance,,13427

@@ -4,7 +4,6 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { CarIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { fmCarCatalog, getFmCarSpecs } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
@@ -15,16 +14,14 @@ import { getLMUCar, lmuCarCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
+import { raceRoomCars } from "@raceiq/game-raceroom-metadata/index";
 import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
 import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
-// Optional local thumbnails extracted from the user's AMS2 installation.
 function ams2CarImagePath(carId: string): string | null {
-  if (!/^\d{1,10}$/.test(carId)) return null;
-  const file = resolve(gameAssetsDir("ams2"), "cars", `${carId}.webp`);
-  return existsSync(file) ? file : null;
+  return /^\d{1,10}$/.test(carId) ? gamePackFile("ams2", `cars/${carId}.webp`) : null;
 }
 
 const CAR_DIMENSIONS_PATH = resolve(gameCatalogDir("fm-2023"), "car-dimensions.csv");
@@ -134,8 +131,12 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
       return c.json(getAllF1Cars());
     }
 
+    if (gameIdResult.data === "raceroom") {
+      return c.json(raceRoomCars.map(car => ({ ...car, path: "", imageUrl: "" }))
+        .sort((a, b) => a.name.localeCompare(b.name)));
+    }
     if (gameIdResult.data === "ams2") {
-      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: ams2CarImagePath(car.id) ? `/api/ams2-assets/cars/${car.id}` : "" }]));
+      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: `/api/ams2-assets/cars/${car.id}` }]));
       for (const { carId, name } of await listDiscoveredCars("ams2")) {
         if (!cars.has(carId)) cars.set(carId, { id: carId, name, path: "", category: "discovered", imageUrl: "" });
       }
@@ -218,6 +219,10 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
       return name
         ? c.json({ id: carId, name })
         : c.json({ error: "Car not found" }, 404);
+    }
+    if (gameIdResult.data === "raceroom") {
+      const car = raceRoomCars.find(car => car.id === carId);
+      return car ? c.json(car) : c.json({ error: "Car not found" }, 404);
     }
     if (gameIdResult.data === "ams2") {
       const car = ams2CarCatalog.find(car => car.id === carId);

@@ -21,6 +21,7 @@ const GAME_LABELS: Record<GameId, string> = {
   lmu: "LMU",
   ams2: "AMS2",
   gt7: "GT7",
+  raceroom: "RaceRoom",
 };
 
 type BaselineRow = readonly [number, string, string, unknown];

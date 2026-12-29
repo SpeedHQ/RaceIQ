@@ -287,7 +287,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
     const gameId = packet.gameId;
     const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
+    const sessionType = packet.raceroom?.sessionType ?? packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
     const sourceEventId = sourceEventIdOf(packet);
     const carId = packet.carId;
     const trackId = packet.trackId;
@@ -375,14 +375,15 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.currentPitCycleReason,
         this.lapPolicy.classifyPitCycle(this.lapBuffer, this.completedLapCount),
       );
-      const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount) ?? null;
-      const detectedCategory = classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
+      const timingSource = this.lapPolicy.timingSource?.(this.lapBuffer, newLapFirstPacket) ?? null;
+      const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount, newLapFirstPacket) ?? null;
+      const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
       const quality = assessLapRecording(this.lapBuffer, lapTime, { closed: !pitReason && detectedCategory !== "grid_start" });
       const invalidReason =
         this.invalidReason ??
         policyReason ??
         (!quality.valid ? quality.reason : null);
-      const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
+      const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
       const valid = this.lapIsValid && policyReason === null && quality.valid;
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
@@ -394,8 +395,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       });
       traceStageAt = performance.now();
 
-      const sectors = await this.computeLapSectors(this.lapBuffer, lapTime);
-      const nativeSectors = this.computeNativeLapSectors(this.lapBuffer, lapTime);
+      const sectors = timingSource === "derived-boundary" ? null : await this.computeLapSectors(this.lapBuffer, lapTime, newLapFirstPacket);
+      const nativeSectors = timingSource === "derived-boundary" ? null : this.computeNativeLapSectors(this.lapBuffer, lapTime);
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
         lapNumber: this.currentLapNumber,
@@ -447,6 +448,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         classification,
         undefined,
         nativeSectors,
+        timingSource,
       ).then(async (lapId) => {
         this.traceCapture(lapPackets[0]?.gameId ?? "unknown", "lap-insert", {
           lapId,
@@ -537,11 +539,12 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   /** Compute s1/s2/s3 sector times from a lap's telemetry buffer. */
   private async computeLapSectors(
     packets: TelemetryPacket[],
-    lapTime: number
+    lapTime: number,
+    nextLapPacket?: TelemetryPacket
   ): Promise<number[] | null> {
     if (!this.currentSession) return null;
     const { trackId, gameId } = this.currentSession;
-    return computeLapSectorsHelper(trackId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy });
+    return computeLapSectorsHelper(trackId, gameId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy, nextLapPacket });
   }
 
   /** Game-defined splits for games whose lap sectors are RaceIQ geometry instead. */

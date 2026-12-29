@@ -11,7 +11,7 @@ import {
   incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutFromLmuLimits, trackCutOnInvalidLap,
 } from "../../../src/race-events/detectors/race-control";
 import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromRainPercent, rainChangedFromWeatherType } from "../../../src/race-events/detectors/conditions";
-import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
+import { CALLOUTS, CALLOUT_AREAS, allNotBuilt, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
 import { fm2023CarHealth } from "../../../src/race-events/games/fm-2023/car-health";
 import { fm2023RaceControl } from "../../../src/race-events/games/fm-2023/race-control";
 import { fm2023Conditions } from "../../../src/race-events/games/fm-2023/conditions";
@@ -470,6 +470,11 @@ const GAME_AREAS: Record<GameId, readonly AreaCells[]> = {
   lmu: areasOf(lmuCarHealth, lmuRaceControl, lmuConditions),
   ams2: areasOf(ams2CarHealth, ams2RaceControl, ams2Conditions),
   gt7: areasOf(gt7CarHealth, gt7RaceControl, gt7Conditions),
+  raceroom: (() => {
+    const unsupported = allNotBuilt("no-game-branch", "RaceRoom has no verified branch for this callout.");
+    const area = (events: readonly CalloutEventId[]) => Object.fromEntries(events.map((event) => [event, unsupported[event]]));
+    return areasOf(area(CALLOUT_AREAS["car-health"]), area(CALLOUT_AREAS["race-control"]), area(CALLOUT_AREAS.conditions));
+  })(),
 };
 const CELLS = (Object.entries(GAME_AREAS) as [GameId, readonly AreaCells[]][]).flatMap(([game, areas]) =>
   areas.flatMap((area) => Object.entries(area).map(([event, cell]) => ({ game, event: event as CalloutEventId, cell }))));

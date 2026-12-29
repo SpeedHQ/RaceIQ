@@ -3,7 +3,7 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
  * Session file cleanup for startup and scheduled maintenance.
  *
  * Removes unreferenced recording files and controlled legacy/indexed bundle artifacts.
- * Protects published references, shared sources, and active split attempts.
+ * Protects published references, shared sources, failed recordings that can be recovered, and active split attempts.
  */
 import { readdir, lstat, unlink, rm, rmdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -12,6 +12,7 @@ import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
+import { hasCaptureFailure } from "./capture-failure";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
@@ -294,6 +295,7 @@ export async function cleanupOrphanSessionFiles(
       try {
         const info = await lstat(filePath);
         if (!info.isFile()) continue;
+        if (hasCaptureFailure(filePath)) continue;
         await unlink(filePath);
         clearSessionCaptureCache(filePath);
         await removeEmptyBundles([filePath]);

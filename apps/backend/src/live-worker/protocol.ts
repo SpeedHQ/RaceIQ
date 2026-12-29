@@ -26,7 +26,7 @@ export interface LiveWorkerData {
 }
 
 /** Games read from shared memory. Forza and F1 arrive over UDP. */
-export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const satisfies readonly GameId[];
+export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"] as const satisfies readonly GameId[];
 export type NativeGame = (typeof NATIVE_GAMES)[number];
 
 export interface UdpAddress {
