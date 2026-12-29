@@ -240,6 +240,7 @@ export const trackSegmentRoutes = new Hono()
         layoutName: existing?.layoutName ?? "Full",
         name: existing?.name ?? slug,
         ...(existing?.source ? { source: existing.source } : {}),
+        skippedTurns: existing?.skippedTurns,
         corners: [...byKey.values()].sort((a, b) => a.number - b.number),
         straights: [...byAfter.values()].sort((a, b) => a.after - b.after),
       });

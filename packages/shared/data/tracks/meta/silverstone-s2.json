@@ -4,7 +4,7 @@
   "layout": "international",
   "layoutName": "International",
   "name": "Silverstone Racing Circuit",
-  "source": "derived from track geometry (layout variant, sequential numbering)",
+  "source": "International Circuit map (https://www.racingcircuits.info/assets/images/maps/Europe/United%20Kingdom/Silverstone/Silverstone-International-2021.png); the map names corners without numbers, so numbers follow lap order",
   "corners": [
     {
       "number": 1,

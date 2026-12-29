@@ -47,6 +47,7 @@
 
 ### Fixes
 
+- Le Mans Ultimate: Bahrain Endurance, Outer and Paddock, COTA National, Paul Ricard 1A-V2-Short and 3A, Lusail Short, Sebring School, and Silverstone International and National now show their real corners and turn numbers on the Tracks page, in lap analysis and in AI coaching.
 - Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
 - Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.

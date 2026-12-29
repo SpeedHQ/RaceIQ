@@ -1,0 +1,24 @@
+{
+  "override": true,
+  "sectors": {
+    "s1End": 0.3245063116577161,
+    "s2End": 0.6302143988171292,
+    "source": "LMU catalog"
+  },
+  "segments": [
+    { "key": "s10", "startFrac": 0, "endFrac": 0.1674 },
+    { "key": "t1", "startFrac": 0.1674, "endFrac": 0.2032 },
+    { "key": "t2", "startFrac": 0.2032, "endFrac": 0.2286 },
+    { "key": "t3", "startFrac": 0.2286, "endFrac": 0.2547 },
+    { "key": "t4", "startFrac": 0.2547, "endFrac": 0.2819 },
+    { "key": "t5", "startFrac": 0.2819, "endFrac": 0.311 },
+    { "key": "s5", "startFrac": 0.311, "endFrac": 0.4635 },
+    { "key": "t6", "startFrac": 0.4635, "endFrac": 0.5542 },
+    { "key": "t7", "startFrac": 0.5542, "endFrac": 0.6272 },
+    { "key": "t8", "startFrac": 0.6272, "endFrac": 0.6897 },
+    { "key": "s8", "startFrac": 0.6897, "endFrac": 0.85 },
+    { "key": "t9", "startFrac": 0.85, "endFrac": 0.8827 },
+    { "key": "t10", "startFrac": 0.8827, "endFrac": 0.9084 },
+    { "key": "s10", "startFrac": 0.9084, "endFrac": 1 }
+  ]
+}
