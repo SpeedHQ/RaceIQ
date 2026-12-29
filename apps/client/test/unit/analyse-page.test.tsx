@@ -64,6 +64,17 @@ test("the guide explains the data panel and closes again", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Data Panel Guide" })).toBeNull());
 });
 
+test("the panel views switch beside the scene and Overview brings the data panel back", async () => {
+  const { user } = await openAnalyse();
+  await metrics();
+  const views = within(screen.getByRole("group", { name: "Dock pages" }));
+  await user.click(views.getByRole("button", { name: "Corner phases" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Metrics at Cursor" })).toBeNull());
+  expect(views.getByRole("button", { name: "Corner phases" }).getAttribute("aria-pressed")).toBe("true");
+  await user.click(views.getByRole("button", { name: "Overview" }));
+  await metrics();
+});
+
 test("without an AI provider the chat and the lap report lead to the AI settings", async () => {
   const { user } = await openAnalyse();
   await metrics();

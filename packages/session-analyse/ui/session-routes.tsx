@@ -20,5 +20,9 @@ export function SessionTimeLossRoute() {
 
 export function SessionCoachingRoute() {
   const { review, focusLap } = useSessionReview();
-  return <CoachingView review={review} focusLap={focusLap} />;
+  return (
+    <FillRest>
+      <CoachingView review={review} focusLap={focusLap} />
+    </FillRest>
+  );
 }

@@ -17,6 +17,7 @@ import { useWorkspaceResize } from "./useWorkspaceResize";
 import { DesktopDock, PhoneDock, type WorkspaceDockProps } from "./WorkspaceDock";
 import { PageUndoToast, WorkspaceDrawer } from "./WorkspaceDrawer";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { WORKSPACE_LOOK, type WorkspaceLook } from "./workspace-look";
 
 export type { WorkspacePagePreset } from "./workspace-layout";
 
@@ -52,7 +53,7 @@ function pageKey(panelTabs: readonly SpectateWorkspacePanel[], { scope, lapKey }
 }
 
 /** Shared scene, resizable right rail, and independently sized panels that can share a column. */
-export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected }: {
+export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected, look: lookName = "plain" }: {
   children: ReactNode;
   panels: readonly SpectateWorkspacePanel[];
   panelHeaderTarget?: HTMLDivElement | null;
@@ -62,7 +63,9 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   pagePresets?: readonly WorkspacePagePreset[];
   /** The driver picked a page; restored layouts do not call it. */
   onPageSelected?: (presetId: string | undefined) => void;
+  look?: WorkspaceLook;
 }) {
+  const look = WORKSPACE_LOOK[lookName];
   const { panels, pagePresets, dockWidgets } = useWorkspacePanels(basePanels, dock, extraPresets);
   const phoneDock = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
@@ -103,17 +106,17 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const undo = usePageUndo({ pages, pagePresets, store, closeRename: rename.close });
   const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo });
 
-  const headers = <WorkspaceHeader strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
+  const headers = <WorkspaceHeader look={look} strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
     rename={rename} pageDrag={pageDrag} goToPage={goToPage} dockHidden={dockHidden} setDockHidden={setDockHidden} menuActions={published ? null : dockActions} />;
   const dockProps: WorkspaceDockProps = {
-    geometry, activePreset: pages.activePreset, ...pageKey(geometry.panelTabs, dockWidgets),
+    look, geometry, activePreset: pages.activePreset, ...pageKey(geometry.panelTabs, dockWidgets),
     emptyPage: !editing && geometry.panelTabs.length === 0 && (narrow || !dockHidden),
     onEdit: edit.beginEdit,
     controls: { editActive, dockDrag, onUndock: undockPanel },
   };
   return <div ref={root} className="relative flex min-h-[32rem] w-full flex-1 flex-col overflow-hidden bg-app-bg @5xl/workspace:min-h-0"
     data-spectate-workspace="" data-spectate-view="" data-panel-width={geometry.railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
-    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className="flex shrink-0 justify-end border-b border-app-border">{headers}</div>}
+    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className={look.headerRow}>{headers}</div>}
     <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
       <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none max-sm:has-[[data-spectate-overview]]:h-auto" : "flex-1"}`}>
         {children}

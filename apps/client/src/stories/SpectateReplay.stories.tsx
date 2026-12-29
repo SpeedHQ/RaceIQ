@@ -88,7 +88,7 @@ function Comparison({ gameId, laps }: { gameId: GameId; laps: readonly [LapMeta,
 function Single({ gameId, lap }: { gameId: GameId; lap: LapMeta }) {
   const [ai, setAi] = useState(false);
   const [replay] = useState(() => recording(1, gameId, lapA));
-  return <SingleReplaySession gameId={gameId} lap={lap} replay={replay} segments={segments} trackLengthM={TRACK_LENGTH} outline={null} ai={() => null} aiOpen={ai} onAiOpenChange={setAi} panelHeaderTarget={null} />;
+  return <SingleReplaySession look="cards" gameId={gameId} lap={lap} replay={replay} segments={segments} trackLengthM={TRACK_LENGTH} outline={null} ai={() => null} aiOpen={ai} onAiOpenChange={setAi} panelHeaderTarget={null} />;
 }
 
 interface ReplayStoryProps { gameId?: GameId; compare?: boolean; renderer?: RendererOutcome }

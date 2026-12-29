@@ -74,7 +74,7 @@ export function SectorLedger({ traces, primaryLapId, sectorBoundaryFracs, cursor
   if (!best || !rows.length) return <div className="text-app-text-dim text-sm">No sector data available for this track.</div>;
   return (
     <div className="space-y-2">
-      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">Sector Ledger</div>
+      <h2 className="text-app-subtext font-semibold text-app-text">Sector Ledger</h2>
         <Table className="w-full min-w-0 text-app-detail text-app-compact [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-1.5 [&_tbody]:divide-y [&_tbody]:divide-app-border/40">
           <THead>
             <TRow className="border-b border-app-border">

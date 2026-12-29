@@ -1,9 +1,11 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { Link, Outlet, useLocation, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Sparkles } from "lucide-react";
+import { type ComponentType, createContext, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supportsCoaching } from "./CoachingView";
 import { ReviewOverviewSkeleton } from "./OverviewSkeleton";
+import { SESSION_CHAT_ID, type SessionAiChatProps, SessionChat } from "./SessionChat";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 import { type LapReview, useLapReview } from "./useLapReview";
 import { IRacingIncidentReport } from "./IRacingIncidentReport";
@@ -38,12 +40,14 @@ interface SessionReviewLayoutProps {
   sessionLabel: string;
   trackName: string;
   laps: LapMeta[];
+  /** The chat about the focus lap. Without one the header has no chat button. */
+  AiChat?: ComponentType<SessionAiChatProps>;
   onBack: () => void;
   onDrillIntoLap: (lap: LapMeta) => void;
 }
 
 /** Shared chrome for the session analyse routes: lap selection, view links and the selected laps' telemetry. */
-export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName, laps, onBack, onDrillIntoLap }: SessionReviewLayoutProps) {
+export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName, laps, AiChat, onBack, onDrillIntoLap }: SessionReviewLayoutProps) {
   const carName = useSessionRecapWithEvidence(sessionId, gameId).data?.carName;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { laps?: string };
@@ -51,6 +55,12 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   const routerIdle = useRouterState({ select: (state) => state.status === "idle" });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [openingAnalyse, setOpeningAnalyse] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatButtonRef = useRef<HTMLButtonElement>(null);
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+    chatButtonRef.current?.focus();
+  }, []);
   const review = useLapReview({ gameId, laps, mode: "session" });
   const { displayedLaps, displayedLapIds, primaryLapId, selectionInvalid, focusLap, aligned } = review;
   const basePath = `${getGameRoute(gameId)}/sessions/${sessionId}/analyse`;
@@ -81,23 +91,30 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <SessionReviewToolbar trackName={trackName} carName={carName} displayedLapCount={displayedLaps.length} focusLap={focusLap} views={views} pathname={pathname} showLapControls={onAnalyse} onBack={onBack} onSelectLaps={() => openLapDialog(false)} onDrillIntoLap={onDrillIntoLap} />
-      <SelectionAlerts loadFailed={aligned.isError} selectionInvalid={selectionInvalid} />
-      <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath }}>
-        <Outlet />
-      </SessionReviewContext>
-      <SessionLapSelectionDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        laps={laps}
-        selectedLapIds={displayedLapIds}
-        primaryLapId={primaryLapId}
-        confirmLabel={openingAnalyse ? m.label_analyse() : undefined}
-        onApply={({ lapIds, primaryLapId: nextPrimary }) =>
-          void navigate({ to: openingAnalyse ? analysePath : ".", search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) } as never)
-        }
-      />
+    <div data-session-review="" data-chat-open={chatOpen ? "" : undefined} className="group/review flex min-h-full">
+      <div className="@container/workspace flex min-w-0 flex-1 flex-col">
+        <SessionReviewHeader
+          trackName={trackName} carName={carName} views={views} pathname={pathname} onBack={onBack}
+          lapControls={onAnalyse ? { displayedLapCount: displayedLaps.length, focusLap, onSelectLaps: () => openLapDialog(false), onDrillIntoLap } : null}
+          chat={AiChat ? { open: chatOpen, buttonRef: chatButtonRef, onToggle: () => (chatOpen ? closeChat() : setChatOpen(true)) } : null}
+        />
+        <SelectionAlerts loadFailed={aligned.isError} selectionInvalid={selectionInvalid} />
+        <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath }}>
+          <Outlet />
+        </SessionReviewContext>
+        <SessionLapSelectionDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          laps={laps}
+          selectedLapIds={displayedLapIds}
+          primaryLapId={primaryLapId}
+          confirmLabel={openingAnalyse ? m.label_analyse() : undefined}
+          onApply={({ lapIds, primaryLapId: nextPrimary }) =>
+            void navigate({ to: openingAnalyse ? analysePath : ".", search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) } as never)
+          }
+        />
+      </div>
+      {AiChat && chatOpen && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName} carName={carName ?? ""} onClose={closeChat} />}
     </div>
   );
 }
@@ -114,26 +131,36 @@ function useDefaultLapSelection(enabled: boolean, selectedLaps: string | undefin
 }
 
 function SelectionAlerts({ loadFailed, selectionInvalid }: { loadFailed: boolean; selectionInvalid: boolean }) {
+  if (!loadFailed && !selectionInvalid) return null;
   return (
-    <>
-      {loadFailed && !selectionInvalid && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_load_selected_laps_error()}</p>}
-      {selectionInvalid && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_selected_laps_session_error()}</p>}
-    </>
+    <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">
+      {selectionInvalid ? m.review_selected_laps_session_error() : m.review_load_selected_laps_error()}
+    </p>
   );
 }
 
-function SessionReviewToolbar({ trackName, carName, displayedLapCount, focusLap, views, pathname, showLapControls, onBack, onSelectLaps, onDrillIntoLap }: {
-  trackName: string;
-  carName: string | undefined;
+const PILL_CLASS = "h-[38px] !rounded-full border-transparent bg-app-card px-3.5 text-app-detail font-medium text-app-text hover:bg-app-card-raised hover:text-app-text";
+
+interface LapControlsProps {
   displayedLapCount: number;
   focusLap: LapMeta;
-  views: ReviewLink[];
-  pathname: string;
-  showLapControls: boolean;
-  onBack: () => void;
   onSelectLaps: () => void;
   onDrillIntoLap: (lap: LapMeta) => void;
-}) {
+}
+
+function LapControls({ displayedLapCount, focusLap, onSelectLaps, onDrillIntoLap }: LapControlsProps) {
+  return (
+    <div className="order-2 flex w-full min-w-0 flex-wrap items-center gap-2 @4xl/workspace:order-none @4xl/workspace:w-auto @4xl/workspace:shrink-0 @4xl/workspace:flex-nowrap">
+      <Button variant="app-ghost" onClick={onSelectLaps} className={PILL_CLASS}>
+        {m.review_selected_laps_primary({ count: displayedLapCount, lap: focusLap.lapNumber })}
+        {!focusLap.isValid && <span className="ml-2 text-status-danger">{m.review_invalid_lap()}</span>}
+      </Button>
+      <Button variant="app-ghost" onClick={() => onDrillIntoLap(focusLap)} className={PILL_CLASS}>{m.review_replay_lap({ lap: focusLap.lapNumber })}</Button>
+    </div>
+  );
+}
+
+function ViewLinks({ views, pathname }: { views: ReviewLink[]; pathname: string }) {
   const navRef = useRef<HTMLElement>(null);
   // scrollIntoView would also scroll the page vertically.
   useEffect(() => {
@@ -145,35 +172,49 @@ function SessionReviewToolbar({ trackName, carName, displayedLapCount, focusLap,
     nav.scrollLeft += activeBox.left - navBox.left - (navBox.width - activeBox.width) / 2;
   }, [pathname]);
   return (
-    <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 border-b border-app-border bg-app-bg px-3 @3xl/workspace:px-4 @4xl/workspace:min-h-12 @4xl/workspace:flex-nowrap">
-      <Button variant="app-ghost" size="app-sm" onClick={onBack} className="my-2">{m.review_back_to_session()}</Button>
-      <div className="min-w-32 flex-1 truncate text-app-subtext font-semibold text-app-text @4xl/workspace:flex-initial">
-        {trackName}
-        {carName && <span className="ml-2 text-app-label font-normal text-app-text-muted">{carName}</span>}
+    <nav ref={navRef} aria-label={m.label_analyse()} className="order-1 flex w-fit max-w-full min-w-0 overflow-x-auto rounded-full bg-app-card p-[3px] @4xl/workspace:order-none">
+      {views.map(({ path, label, keepsLaps, onOpen }) => {
+        const active = pathname === path;
+        return (
+          <Link key={path} to={path as never} search={(keepsLaps ? true : withoutLapSelection) as never} activeOptions={{ exact: true, includeSearch: false }} aria-current={active ? "page" : undefined} aria-haspopup={onOpen ? "dialog" : undefined} onClick={(event) => {
+            if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onOpen();
+          }} className={`flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-app-detail font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent @6xl/workspace:px-3.5 ${active ? "bg-app-selected text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function SessionReviewHeader({ trackName, carName, views, pathname, lapControls, chat, onBack }: {
+  trackName: string;
+  carName: string | undefined;
+  views: ReviewLink[];
+  pathname: string;
+  lapControls: LapControlsProps | null;
+  chat: { open: boolean; buttonRef: RefObject<HTMLButtonElement | null>; onToggle: () => void } | null;
+  onBack: () => void;
+}) {
+  return (
+    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-app-bg px-4 pt-2.5 @4xl/workspace:flex-nowrap @4xl/workspace:px-7">
+      <Button variant="app-ghost" size="icon" onClick={onBack} aria-label={m.review_back_to_sessions()} title={m.review_back_to_sessions()} className="size-[38px] !rounded-full bg-app-card text-app-text hover:bg-app-card-raised">
+        <ArrowLeft aria-hidden="true" />
+      </Button>
+      <div className="flex min-w-0 flex-1 flex-col justify-center @6xl/workspace:flex-row @6xl/workspace:items-baseline @6xl/workspace:justify-start @6xl/workspace:gap-3.5">
+        <h1 title={trackName} className="truncate text-app-title leading-tight font-semibold tracking-tight text-app-text @6xl/workspace:text-app-visualization-emphasis">{trackName}</h1>
+        {carName && <span title={carName} className="truncate text-app-detail leading-tight text-app-text-muted @6xl/workspace:text-app-subtext">{carName}</span>}
       </div>
-      <nav ref={navRef} aria-label={m.label_analyse()} className="order-last flex w-full overflow-x-auto @4xl/workspace:order-none @4xl/workspace:w-auto @4xl/workspace:shrink-0 @4xl/workspace:self-stretch">
-        {views.map(({ path, label, keepsLaps, onOpen }) => {
-          const active = pathname === path;
-          return (
-            <Link key={path} to={path as never} search={(keepsLaps ? true : withoutLapSelection) as never} activeOptions={{ exact: true, includeSearch: false }} aria-current={active ? "page" : undefined} aria-haspopup={onOpen ? "dialog" : undefined} onClick={(event) => {
-              if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              onOpen();
-            }} className={`flex shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-2 text-app-detail focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${active ? "border-app-accent text-app-accent" : "border-transparent text-app-text-muted hover:text-app-text"}`}>
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
-      {showLapControls && (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 py-2">
-          <Button variant="app-outline" size="app-sm" onClick={onSelectLaps}>
-            {m.review_selected_laps_primary({ count: displayedLapCount, lap: focusLap.lapNumber })}
-            {!focusLap.isValid && <span className="ml-2 text-status-danger">{m.review_invalid_lap()}</span>}
-          </Button>
-          <Button variant="app-primary" size="app-sm" onClick={() => onDrillIntoLap(focusLap)}>{m.review_replay_lap({ lap: focusLap.lapNumber })}</Button>
-        </div>
+      <ViewLinks views={views} pathname={pathname} />
+      {lapControls && <LapControls {...lapControls} />}
+      {chat && (
+        <Button ref={chat.buttonRef} variant="app-ghost" onClick={chat.onToggle} aria-expanded={chat.open} aria-controls={chat.open ? SESSION_CHAT_ID : undefined} className={`${PILL_CLASS} shrink-0 gap-2 aria-expanded:bg-app-selected`}>
+          <Sparkles aria-hidden="true" />
+          {m.ai_chat_title()}
+        </Button>
       )}
-    </div>
+    </header>
   );
 }

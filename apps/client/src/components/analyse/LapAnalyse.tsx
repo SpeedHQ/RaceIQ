@@ -232,6 +232,18 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         onBack={handleBackToSessions}
         sessionFocused={sessionId != null}
         panelHeaderRef={setPanelHeaderTarget}
+        report={replay && selectedLap && (
+          <LapReport
+            report={lapReport}
+            lapId={selectedLap.id}
+            carName={carName}
+            trackName={trackName}
+            segments={segments}
+            onJumpToFrac={(frac) => {
+              replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
+            }}
+          />
+        )}
         dockActions={replay && selectedLap ? dockActions : []}
         onAnalyseSession={analyseSessionProcessing?.state === "ready" ? handleAnalyseSession : undefined}
         onExport={() => {
@@ -275,7 +287,9 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
 
       {replay && selectedLap && (
         <DockActionsContext.Provider value={setDockActions}>
+        <div className="flex min-w-0 flex-1 flex-col px-4 pb-4 @4xl/workspace:px-7 @5xl/workspace:min-h-0 @5xl/workspace:pb-7">
         <SingleReplaySession
+          look="cards"
           key={selectedLap.id}
           gameId={gameId}
           lap={selectedLap}
@@ -301,20 +315,8 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
               onReportCleared={lapReport.forget}
             />
           ) : null}
-        >
-          <div className="shrink-0 px-3 py-2">
-            <LapReport
-              report={lapReport}
-              lapId={selectedLap.id}
-              carName={carName}
-              trackName={trackName}
-              segments={segments}
-              onJumpToFrac={(frac) => {
-                replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
-              }}
-            />
-          </div>
-        </SingleReplaySession>
+        />
+        </div>
         </DockActionsContext.Provider>
       )}
       <AnalyseWorkspaceModals

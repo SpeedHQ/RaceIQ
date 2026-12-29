@@ -22,6 +22,7 @@ import { RacingLinePanel } from "./racing-line/RacingLinePanel";
 import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { SpectateWorkspace, type WorkspacePagePreset } from "./SpectateWorkspace"
+import { WORKSPACE_LOOK, type WorkspaceLook } from "./workspace-look";
 import { useSceneMode } from "./useSceneMode";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import type { ReplayField } from "./replay-field-react";
@@ -48,7 +49,7 @@ export function SpectateView({
   chatKeyTerms,
   field,
   loading,
-  children,
+  look = "plain",
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -71,8 +72,8 @@ export function SpectateView({
   field?: ReplayField;
   /** Present when the lap loads in parts. */
   loading?: ReplayPartsLoading;
+  look?: WorkspaceLook;
   /** Shown above the workspace; its corner links play in this replay. */
-  children?: ReactNode;
 }) {
 const { CompareAiPanel, TimeLossPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -127,8 +128,7 @@ useEffect(() => {
 }, [cornerFocus.active, cornerFocus.clear]);
 return (
   <CornerFocusProvider value={cornerFocus}>
-  {children}
-  <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={racingLinePages} onPageSelected={onPageSelected} panels={[
+  <SpectateWorkspace look={look} storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={racingLinePages} onPageSelected={onPageSelected} panels={[
     { id: single ? "replay-telemetry-panel" : "spectate-telemetry-panel", label: m.spectate_telemetry(), open: telemetryOpen, toggle: onTelemetryOpenChange, collapseOnNarrow: true,
       headerControls: <div ref={setTelemetryHeaderControls} className="shrink-0 pr-3" />,
       content: <SpectateTelemetryPanel pair={pair} controller={controller} headerTarget={telemetryHeaderControls} cornerFocus={cornerFocus} /> },
@@ -151,7 +151,7 @@ return (
         lapB={{ id: playerLapB.id, label: `${m.compare_lap_label()} ${playerLapB.lapNumber} (${formatLapTime(playerLapB.lapTime)})`, lapTime: playerLapB.lapTime }}
         segments={segments.map(({ name, startFrac, endFrac }) => ({ name, startFrac, endFrac }))} /> : ai?.(aiHeaderControls)}</div> }] : []),
   ]}>
-    <div ref={view} className="@container/scene relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+28rem)]">
+    <div ref={view} className={WORKSPACE_LOOK[look].scene}>
       <div className="relative min-h-0 flex-1 overflow-hidden">
       <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} fieldStore={field?.store} personalLineRequest={personalLineRequest}
         overview={<SpectateOverview pair={pair} controller={controller} outline={outline} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />

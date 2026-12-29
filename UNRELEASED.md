@@ -8,6 +8,7 @@
 - Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
 - See where a lap loses time against another: the new **Time loss** view in session analysis, Experiments review, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
+- Session **Coaching**: see what to change on your next lap. Your driving is grouped into habits such as braking too early, and each corner shows where to brake, how slow to go and where to be back on full throttle, on the real road in 2D or by driving through it in **3D** beside the suggested lap.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
@@ -42,6 +43,7 @@
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
 - Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
+- Session and single-lap Analyse: the map and findings stay in view beside the charts on wide screens, and **AI chat** opens beside every session page.
 - The sidebar now starts as icons on every page until you expand it, and RaceIQ remembers your choice.
 
 ### Fixes

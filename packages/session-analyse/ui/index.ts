@@ -1,5 +1,6 @@
 export { AnalyseRoute } from "./AnalyseRoute";
 export { SessionProcessingShell } from "./SessionAnalysePage";
+export type { SessionAiChatProps } from "./SessionChat";
 export { ExperimentReviewDashboard } from "./ExperimentReviewDashboard";
 export { SessionDebriefRoute } from "./SessionDebrief";
 export { supportsCoaching } from "./CoachingView";
@@ -14,3 +15,4 @@ export { buildLiveRanges, buildSectorRanges, CornerBars, METRICS, sectorIndexFor
 export { semanticSamples, semanticTuneSampleFromView } from "./review/semantic-tune";
 export { buildGeometry } from "./review/track-map-geometry";
 export { TrackFocusViewInner } from "./review/track-focus/TrackFocusView";
+export { Coaching3DScene } from "./review/track-focus/Coaching3DScene";

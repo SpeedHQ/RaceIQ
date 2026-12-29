@@ -19,7 +19,7 @@ import { ConsistencyLanes } from "./ConsistencyLanes";
 import { SegmentLedger } from "./SegmentLedger";
 import { detectCorners } from "./detect-corners";
 import { GripPanel } from "./GripPanel";
-import { IssuesList } from "./IssuesList";
+import { FindingsCard } from "./FindingsCard";
 import { BrakingPanel } from "./BrakingPanel";
 import { ThrottleExitPanel } from "./ThrottleExitPanel";
 import { SectorLedger } from "./SectorLedger";
@@ -37,6 +37,7 @@ import { useLapInsights } from "@raceiq/client-platform/hooks/laps";
 import { useTrackBoundaries, useTrackCorners, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
 import { useLapIssues } from "@raceiq/client-platform/hooks/tunes";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
@@ -74,14 +75,18 @@ function alignedToLapTrace(t: AlignedLapTrace): TrackFocusTrace {
 
 const TABS = ["consistency", "braking", "throttle", "dynamics", "fuel", "suspension"] as const;
 
-const TAB_LABELS: Record<TuneReviewTrackTab, string> = {
-  consistency: "Consistency",
-  braking: "Braking",
-  throttle: "Throttle",
-  dynamics: "Dynamics",
-  fuel: "Fuel",
-  suspension: "Suspension",
+const TAB_LABELS: Record<TuneReviewTrackTab, () => string> = {
+  consistency: m.trackfocus_consistency,
+  braking: m.label_braking,
+  throttle: m.f1tele_throttle,
+  dynamics: m.analyse_section_dynamics,
+  fuel: m.telemetry_fuel,
+  suspension: m.f1setup_group_suspension,
 };
+
+/** Panels inside a card paint page and surface backgrounds; both take the card's gray here. */
+const CARD_CLASS = "rounded-app-card bg-app-card [--app-bg:var(--app-card)] [--app-surface:var(--app-card)] [&_[data-slot=table-container]]:rounded-none [&_[data-slot=table-container]]:border-0";
+
 /** Data-fetching wrapper: resolves the stint's laps into downsampled traces,
  *  the focus lap's raw telemetry, issues, and track corners, then hands
  *  everything to the presentational `TrackFocusViewInner`. */
@@ -339,13 +344,13 @@ export function TrackFocusViewInner({
   }, [corners, cursorFrac, hoveredIssue, issues]);
 
   return (
-    <div className="flex min-h-full flex-col gap-4 px-4 pb-4" onPointerMove={(event) => {
+    <div className="flex min-h-full flex-col px-4 pt-3.5 pb-4 @4xl/workspace:px-7 @4xl/workspace:pb-7" onPointerMove={(event) => {
       if (!(event.target as Element).closest("[data-track-telemetry-lane]")) setZoomActive(false);
     }}>
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 @5xl/workspace:grid-cols-[460px_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3 @5xl/workspace:sticky @5xl/workspace:top-[2.8125rem] @5xl/workspace:h-[calc(100dvh-3.8125rem)] @5xl/workspace:min-h-0" onMouseEnter={() => setZoomActive(false)} onPointerMove={() => setZoomActive(false)}>
-          <div className="relative w-full flex-none bg-app-bg pt-4">
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 @5xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex min-w-0 flex-col gap-3.5 @5xl/workspace:sticky @5xl/workspace:top-15.5 @5xl/workspace:h-[calc(100cqh-4.75rem)] @5xl/workspace:min-h-0" onMouseEnter={() => setZoomActive(false)} onPointerMove={() => setZoomActive(false)}>
+          <section aria-label={m.streaming_trackmap_title()} className={`relative flex w-full flex-col p-3.5 @5xl/workspace:min-h-75 @5xl/workspace:flex-[56_1_0%] ${CARD_CLASS}`}>
             <InputLegend />
             <Button
               type="button"
@@ -354,7 +359,7 @@ export function TrackFocusViewInner({
               aria-label="Track display settings"
               title="Track display settings"
               onClick={() => setZoomSettingsOpen(true)}
-              className="absolute top-2 right-2 z-10"
+              className="absolute top-3.5 right-3.5 z-10 !rounded-full !border-transparent bg-app-card-raised hover:bg-app-selected"
             >
               <Settings2 className="size-4" />
             </Button>
@@ -382,82 +387,72 @@ export function TrackFocusViewInner({
             </div>
               </DialogContent>
             </Dialog>
-            {(zoomBehavior === "zoomed" ? zoomLines : zoomBehavior === "default" ? (zoomActive ? zoomLines : scopeZoomLines) : []).length > 0 &&
-            zoomBehavior !== "disabled" &&
-            (visibleLaneRange != null || (cursorFrac != null && zoomActive)) ? (
-              <TrackFocusZoom
-                lapLines={zoomBehavior === "zoomed" || zoomActive ? zoomLines : scopeZoomLines}
-                issues={issues}
-                corners={effectiveCorners.corners}
-                cornerFracs={effectiveCorners.fracs}
-                primaryLapId={primaryLapId}
-                cursorFrac={cursorFrac ?? ((visibleLaneRange?.start ?? 0) + (visibleLaneRange?.end ?? 1)) / 2}
-                radiusM={zoomBehavior === "zoomed" || zoomActive ? undefined : visibleLaneRange ? Math.max(2, ((visibleLaneRange.end - visibleLaneRange.start) * nominalSpanMeters) / 2) : undefined}
-                edges={edges}
-              />
-            ) : (
-              <TrackFocusMap
-                telemetry={focusTelemetry}
-                sectorTimes={focusSectorTimes}
-                edges={edges}
-                corners={effectiveCorners.corners}
-                cornerFracs={effectiveCorners.fracs}
-                issues={issues}
-                cursorFrac={cursorFrac}
-                onCursorFrac={(frac) => {
-                  if (frac != null) setZoomActive(false);
-                  setCursorFrac(frac);
-                }}
-                overlayPoints={hoverPoints}
-                highlightRange={issueHoverRange ?? hoverRange}
-                lineSpread={activeTab === "consistency" ? lineSpread : null}
-                visibleRange={visibleLaneRange}
-              />
-            )}
-          </div>
-          <div className="flex min-h-0 flex-col">
-            <div className="mb-1 flex-none text-app-compact font-semibold uppercase tracking-wider text-app-text-muted">Issues</div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <IssuesList issues={issues} onIssueClick={setCursorFrac} onIssueHover={handleIssueHover} highlightedIssue={highlightedIssue} />
-              {insights.length > 0 && (
-                <section className="mt-3 space-y-1" aria-label="Detector findings">
-                  <h3 className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">Detector findings ({insights.length})</h3>
-                  <ul className="space-y-1">
-                    {insights.map((insight) => (
-                      <li key={insight.id} className="rounded border border-app-border px-2 py-1.5 text-sm">
-                        <div className="flex items-start gap-2">
-                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: insight.severity === "critical" ? "var(--status-danger)" : insight.severity === "warning" ? "var(--status-warning)" : "var(--status-info)" }} />
-                          <div>
-                            <div className="text-app-text">{insight.label}</div>
-                            <div className="text-app-caption text-app-text-muted">{insight.detail}</div>
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+            {/* The drawing keeps its 1.1:1 shape, so the shorter side of the card sets its size. */}
+            <div className="@5xl/workspace:grid @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:place-items-center @5xl/workspace:[container-type:size]">
+              <div className="mx-auto w-full max-w-xl @5xl/workspace:w-[min(100cqw,110cqh)] @5xl/workspace:max-w-none">
+                {(zoomBehavior === "zoomed" ? zoomLines : zoomBehavior === "default" ? (zoomActive ? zoomLines : scopeZoomLines) : []).length > 0 &&
+                zoomBehavior !== "disabled" &&
+                (visibleLaneRange != null || (cursorFrac != null && zoomActive)) ? (
+                  <TrackFocusZoom
+                    lapLines={zoomBehavior === "zoomed" || zoomActive ? zoomLines : scopeZoomLines}
+                    issues={issues}
+                    corners={effectiveCorners.corners}
+                    cornerFracs={effectiveCorners.fracs}
+                    primaryLapId={primaryLapId}
+                    cursorFrac={cursorFrac ?? ((visibleLaneRange?.start ?? 0) + (visibleLaneRange?.end ?? 1)) / 2}
+                    radiusM={zoomBehavior === "zoomed" || zoomActive ? undefined : visibleLaneRange ? Math.max(2, ((visibleLaneRange.end - visibleLaneRange.start) * nominalSpanMeters) / 2) : undefined}
+                    edges={edges}
+                  />
+                ) : (
+                  <TrackFocusMap
+                    telemetry={focusTelemetry}
+                    sectorTimes={focusSectorTimes}
+                    edges={edges}
+                    corners={effectiveCorners.corners}
+                    cornerFracs={effectiveCorners.fracs}
+                    issues={issues}
+                    cursorFrac={cursorFrac}
+                    onCursorFrac={(frac) => {
+                      if (frac != null) setZoomActive(false);
+                      setCursorFrac(frac);
+                    }}
+                    overlayPoints={hoverPoints}
+                    highlightRange={issueHoverRange ?? hoverRange}
+                    lineSpread={activeTab === "consistency" ? lineSpread : null}
+                    visibleRange={visibleLaneRange}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          </section>
+          <FindingsCard
+            issues={issues}
+            insights={insights}
+            onIssueClick={setCursorFrac}
+            onIssueHover={handleIssueHover}
+            highlightedIssue={highlightedIssue}
+            className={`@5xl/workspace:min-h-0 @5xl/workspace:flex-[44_1_0%] ${CARD_CLASS}`}
+          />
         </div>
-        <div className="flex min-w-0 flex-col">
-          <div className="flex flex-none flex-wrap items-center gap-1 bg-app-bg pt-4 @5xl/workspace:sticky @5xl/workspace:top-[2.8125rem] @5xl/workspace:z-20">
-            {TABS.map((key) => ({ key, label: TAB_LABELS[key] })).map(({ key, label }) => (
-              <Button
-                key={key}
-                variant="app-ghost"
-                size="app-sm"
-                onClick={() => setActiveTab(key)}
-                data-testid={`track-tab-${key}`}
-                className={`!border text-xs ${activeTab === key ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
-              >
-                {label}
-              </Button>
-            ))}
-            {activeTab !== "consistency" && <div className="ml-auto flex items-center gap-1 pl-2 text-app-caption text-app-text-muted">
+        <div className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3.5 gap-y-2">
+            <div className="max-w-full overflow-x-auto rounded-full">
+              <ToggleGroup03
+                ariaLabel={m.label_analyse()}
+                variant="pills"
+                value={activeTab}
+                onValueChange={(value) => {
+                  const tab = TABS.find((key) => key === value);
+                  if (tab) setActiveTab(tab);
+                }}
+                options={TABS.map((key) => ({ value: key, label: TAB_LABELS[key]() }))}
+              />
+            </div>
+            {activeTab !== "consistency" && <div className="flex max-w-full items-center gap-2 overflow-x-auto text-app-label text-app-text-muted">
               <span className="hidden @md/workspace:inline">Tooltip:</span>
               <ToggleGroup03
                 ariaLabel="Tooltip display"
+                variant="pills"
                 value={tooltipMode}
                 onValueChange={(mode) => {
                   if (mode === "per-lap" || mode === "summary") setTooltipMode(mode);
@@ -470,42 +465,26 @@ export function TrackFocusViewInner({
             </div>}
           </div>
 
-          {/* Lane content participates in the page scroll. */}
-          <div className="min-w-0" onMouseLeave={() => setZoomActive(false)}>
-            <div className="bg-app-bg/95 @5xl/workspace:sticky @5xl/workspace:top-[5.1875rem] @5xl/workspace:z-10">
+          <section aria-label={TAB_LABELS[activeTab]()} className={`min-w-0 px-4 pt-2 pb-5 @4xl/workspace:px-5.5 ${CARD_CLASS}`} onMouseLeave={() => setZoomActive(false)}>
+            <div className="bg-app-card @5xl/workspace:sticky @5xl/workspace:top-12 @5xl/workspace:z-10">
               <TrackZoomHint />
               <TurnMarkers corners={effectiveCorners.corners} cornerFracs={effectiveCorners.fracs} cursorFrac={cursorFrac} nominalSpanMeters={nominalSpanMeters} visibleRange={visibleLaneRange} />
               <IssueMarkers issues={issues} onCursorFrac={setCursorFrac} />
             </div>
             {activeTab === "consistency" && (
-              <>
-                <ConsistencyLanes
-                  traces={resolvedTraces}
-                  primaryLapId={primaryLapId}
-                  cornerFracs={effectiveCorners.fracs}
-                  issues={issues}
-                  cursorFrac={cursorFrac}
-                  onCursorFrac={setChartCursor}
-                  lineSpread={lineSpread}
-                  onZoomHover={setZoomActive}
-                  visibleRange={visibleLaneRange}
-                  onRangeSelect={selectLaneRange}
-                  onZoomOut={onZoomOut}
-                />
-                <SpeedRangeLegend />
-                <SectorLedger traces={resolvedTraces} primaryLapId={primaryLapId} sectorBoundaryFracs={sectorBoundaryFracs} cursorFrac={cursorFrac} onCursorFrac={setCursorFrac} />
-                <SegmentLedger
-                  traces={resolvedTraces}
-                  primaryLapId={primaryLapId}
-                  cornerFracs={effectiveCorners.fracs}
-                  corners={effectiveCorners.corners}
-                  cursorFrac={cursorFrac}
-                  onCursorFrac={setCursorFrac}
-                  onHoverPoints={setHoverPoints}
-                  onHoverRange={setHoverRange}
-                  visibleRange={visibleLaneRange}
-                />
-              </>
+              <ConsistencyLanes
+                traces={resolvedTraces}
+                primaryLapId={primaryLapId}
+                cornerFracs={effectiveCorners.fracs}
+                issues={issues}
+                cursorFrac={cursorFrac}
+                onCursorFrac={setChartCursor}
+                lineSpread={lineSpread}
+                onZoomHover={setZoomActive}
+                visibleRange={visibleLaneRange}
+                onRangeSelect={selectLaneRange}
+                onZoomOut={onZoomOut}
+              />
             )}
             {activeTab === "braking" && (
               <BrakingPanel
@@ -612,7 +591,28 @@ export function TrackFocusViewInner({
                 onZoomOut={onZoomOut}
               />
             )}
-          </div>
+          </section>
+          {activeTab === "consistency" && (
+            <>
+              <section className={`flex min-w-0 flex-col gap-3 px-4 pt-4.5 pb-5 @4xl/workspace:px-5.5 ${CARD_CLASS}`}>
+                <SectorLedger traces={resolvedTraces} primaryLapId={primaryLapId} sectorBoundaryFracs={sectorBoundaryFracs} cursorFrac={cursorFrac} onCursorFrac={setCursorFrac} />
+                <SpeedRangeLegend />
+              </section>
+              <section className={`min-w-0 px-4 pt-4.5 pb-5 @4xl/workspace:px-5.5 ${CARD_CLASS}`}>
+                <SegmentLedger
+                  traces={resolvedTraces}
+                  primaryLapId={primaryLapId}
+                  cornerFracs={effectiveCorners.fracs}
+                  corners={effectiveCorners.corners}
+                  cursorFrac={cursorFrac}
+                  onCursorFrac={setCursorFrac}
+                  onHoverPoints={setHoverPoints}
+                  onHoverRange={setHoverRange}
+                  visibleRange={visibleLaneRange}
+                />
+              </section>
+            </>
+          )}
         </div>
       </div>
     </div>
