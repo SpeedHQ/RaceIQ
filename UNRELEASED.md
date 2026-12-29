@@ -40,6 +40,8 @@
 
 - F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
 - F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
@@ -195,4 +197,4 @@
 - Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
-- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis and settings page code is simpler, with the same results and speed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.

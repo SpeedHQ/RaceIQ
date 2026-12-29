@@ -572,3 +572,52 @@ describe("F1 telemetry contract", () => {
     expect(classifyLapCategory([secondLap], null, undefined, true)).toBe("pace");
   });
 });
+
+test("F1 snapshot before car status, damage and extended motion uses the documented fallbacks", () => {
+  const telemetry = Buffer.alloc(60);
+  telemetry.writeUInt16LE(180, 0);
+  const packet = parseNative(nativeAccumulator(), F1_PACKET_IDS.CAR_TELEMETRY, telemetry, 1)!;
+
+  expect(packet).toMatchObject({
+    EngineMaxRpm: 15000, EngineIdleRpm: 4000, Fuel: 0, Power: 0, DrsActive: 0, TyreCompound: 0,
+    TireWearFL: -1, TireWearRR: -1, AngularVelocityX: 0, TireSlipRatioFL: 0, TireSlipAngleRR: 0,
+    TireCombinedSlipFR: 0, SuspensionTravelMRL: 0, carId: "", Gear: 11,
+  });
+  expect(packet.WheelRotationSpeedFL).toBe(180 / 3.6 / 0.36);
+  expect(packet.FuelCapacity).toBeUndefined();
+  expect(packet.ErsStoreEnergy).toBeUndefined();
+  expect(packet.f1).toMatchObject({
+    drsAllowed: false, tyreCompound: "unknown", tyreVisualCompound: 0, tyreAge: 0, flagStatus: "invalid",
+    frontLeftWingDamage: 0, sidepodDamage: 0, lastS1: 0, lapSectors: {}, resultSource: "lap-data", grid: [],
+  });
+  expect(packet.f1!.vehicleFIAFlags).toBeUndefined();
+  expect(packet.f1!.tyresDamageFL).toBeUndefined();
+  expect(packet.f1!.motionEx).toBeUndefined();
+  expect(Object.keys(packet.f1!).slice(0, 4)).toEqual(["drsAllowed", "drsActivated", "drsZoneApproaching", "isSpectating"]);
+});
+
+test("F1 grid entries fall back to lap data where an old checkpoint has no completed lap", () => {
+  const checkpoint = JSON.parse(new TextDecoder().decode(nativeAccumulator().captureCheckpoint()));
+  checkpoint.participants = [{ driverId: 7, teamId: 2, name: "Driver" }];
+  checkpoint.lapData.allCars[0].currentLapNum = 4;
+  const parse = () => {
+    const state = new F1StateAccumulator();
+    state.restoreCheckpoint(Buffer.from(JSON.stringify(checkpoint)));
+    return parseNative(state, F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60), 1)!;
+  };
+
+  const withoutHistory = parse();
+  expect(withoutHistory.carId).toBe("2");
+  expect(withoutHistory.f1!.grid![0]).toMatchObject({
+    driverId: 7, isPlayer: true, classId: "0", className: "F1", completedLapNumber: 3, lapValidBitFlags: 0,
+    bestLapTime: 0, bestS1: 0, lastS3: 0, tyreCompound: "unknown", tyreAge: 0, posX: 0, speed: 0,
+  });
+  expect(withoutHistory.f1!.grid![0]!.lastLapValid).toBeUndefined();
+
+  checkpoint.driverHistory = [[0, { bestS1: 31, bestS2: 32, bestS3: 33, lastS1: 34, lastS2: 35, lastS3: 36, bestLapTime: 96 }]];
+  const withOldHistory = parse();
+  expect(withOldHistory.f1).toMatchObject({ lastS1: 34, lastS2: 35, lastS3: 36 });
+  expect(withOldHistory.f1!.grid![0]).toMatchObject({
+    completedLapNumber: 3, lapValidBitFlags: 0, lastLapValid: false, bestLapTime: 96, bestS1: 31, bestS2: 32, bestS3: 33, lastS1: 34,
+  });
+});

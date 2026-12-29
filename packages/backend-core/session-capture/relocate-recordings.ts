@@ -386,13 +386,15 @@ async function cleanupOwnedTemporary(entry: Entry, operationId: string, root: st
   if (!info || !isPublishedFile(info, entry.publication)) return;
   if (await holdsRecording(temporary, entry)) await rm(temporary);
 }
-function ignoreMissingFile(error: unknown): void {
-  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-}
+/** A member that no longer exists is skipped, so its manifest and the other members still move. */
 async function addManifestMember(files: Set<string>, oldDirectory: string, manifestPath: string, member: string): Promise<void> {
   const path = resolve(dirname(manifestPath), member);
   if (!isContained(oldDirectory, path) || await hasSymlinkDirectory(oldDirectory, path)) return;
-  if ((await lstat(path)).isFile()) files.add(await realpath(path));
+  try {
+    if ((await lstat(path)).isFile()) files.add(await realpath(path));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 async function addManifestMembers(files: Set<string>, oldDirectory: string, manifestPath: string): Promise<void> {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
@@ -401,11 +403,11 @@ async function addManifestMembers(files: Set<string>, oldDirectory: string, mani
     chunks?: Array<{ path?: unknown }>;
   };
   if (typeof manifest.archiveFile === "string") {
-    await addManifestMember(files, oldDirectory, manifestPath, manifest.archiveFile).catch(ignoreMissingFile);
+    await addManifestMember(files, oldDirectory, manifestPath, manifest.archiveFile);
   }
   const companionFile = manifest.opponentCompanion?.file;
   if (typeof companionFile === "string" && basename(companionFile) === companionFile) {
-    await addManifestMember(files, oldDirectory, manifestPath, companionFile).catch(ignoreMissingFile);
+    await addManifestMember(files, oldDirectory, manifestPath, companionFile);
   }
   for (const chunk of manifest.chunks ?? []) {
     if (typeof chunk.path === "string") await addManifestMember(files, oldDirectory, manifestPath, chunk.path);
@@ -431,8 +433,8 @@ async function collectRelocation(oldDirectory: string, lexicalOldDirectory: stri
       if (!sourceInfo.isFile()) return;
       const canonicalSource = await realpath(rawPath);
       if (!isContained(oldDirectory, canonicalSource) || isContained(newDirectory, canonicalSource)) return;
-      references.push({ sessionId, table, field, oldPath: value, newPath: resolve(newDirectory, relative(oldDirectory, canonicalSource)) });
       if (table === "sessions" && field === "captureManifestFile") await addManifestMembers(files, oldDirectory, canonicalSource);
+      references.push({ sessionId, table, field, oldPath: value, newPath: resolve(newDirectory, relative(oldDirectory, canonicalSource)) });
       files.add(canonicalSource);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -513,11 +515,13 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
   await persistJournal(journal);
   status = { ...status, phase: "copying", totalFiles: entries.length, completedFiles: 0 };
   const temporaryFiles: string[] = [];
-  let referencesUpdated = false;
+  let referencesTouched = false;
   try {
     await publishEntries(journal, temporaryFiles, hooks.copyFile);
     status = { ...status, phase: "committing" };
-    await updateReferences(references, "newPath"); referencesUpdated = true;
+    // Set before the update: it can fail after the database already accepted the new paths.
+    referencesTouched = true;
+    await updateReferences(references, "newPath");
     hooks.saveSettings({ ...loadSettings(), recordingDirectory: newDirectory });
     status = { ...status, directory: newDirectory, phase: "removing-sources" };
     await cleanupSources(journal, hooks.unlink);
@@ -525,7 +529,7 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     if (resolveRecordingDirectory() === newDirectory) {
       throw Object.assign(error instanceof Error ? error : new Error(String(error)), { code: "SOURCE_CLEANUP_FAILED" });
     }
-    if (referencesUpdated) await updateReferences(references, "oldPath");
+    if (referencesTouched) await updateReferences(references, "oldPath");
     for (const temporary of temporaryFiles) await rm(temporary, { force: true });
     await removePublishedDestinations(journal);
     await removeEmptyDestinationDirs(journal);
