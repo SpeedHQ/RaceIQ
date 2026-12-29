@@ -24,7 +24,8 @@
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { cornerNumbers } from "@raceiq/shared/racing/tracks/facts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
-import { listTrackGuideSlugs, loadTrackGuide } from "@raceiq/shared/racing/tracks/guide/data";
+import type { LocaleCode } from "@raceiq/shared/platform/i18n/locales";
+import { listTrackGuideSlugs, loadLocalizedTrackGuide, loadTrackGuide } from "@raceiq/shared/racing/tracks/guide/data";
 import type { ResolvedTrackGuide, TrackGuideCornerFile, TrackGuideFile } from "@raceiq/shared/racing/tracks/guide/types";
 
 function normalise(name: string): string {
@@ -241,21 +242,24 @@ function groupCornersByLabel(corners: TrackGuideCornerFile[], labels: Map<number
 }
 
 /**
- * The same knowledge `buildTrackGuideContext` puts in the prompt, structured.
+ * The same knowledge `buildTrackGuideContext` puts in the prompt, structured,
+ * with its prose in `locale` when a translation ships. Labels stay English.
  *
  * Shares the label resolution and the merge rule with the prompt builder, so
  * what the Info page shows is what the coach was told — if these two could
  * drift, the page would be documenting a guide that doesn't exist.
  */
-export function getTrackGuide(trackName: string, track?: GameTrack): ResolvedTrackGuide | null {
+export function getTrackGuide(trackName: string, track?: GameTrack, locale: LocaleCode = "en"): ResolvedTrackGuide | null {
   const match = matchGuide(trackName, track);
   if (!match) return null;
-  const { guide, labels } = match;
+  const { labels } = match;
+  const { guide, locale: guideLocale } = loadLocalizedTrackGuide(match.guide, locale);
   const isPriority = (c: TrackGuideCornerFile) => guide.priorityCorners.includes(c.key);
   const byLabel = groupCornersByLabel(guide.corners, labels);
 
   return {
     id: guide.id,
+    locale: guideLocale,
     character: guide.character,
     corners: [...byLabel].map(([label, entries]) => ({
       label,

@@ -1,3 +1,4 @@
+import type { SuspensionIdlePacket } from "./suspension-idle";
 import type { TelemetryPacket } from "./types";
 
 /**
@@ -38,4 +39,4 @@ export type LapIndexPacket = Pick<
   | "f1"
   | "acc"
   | "iracing"
-> & Partial<Pick<TelemetryPacket, "PositionY" | "Speed" | "TrackTemp" | "AirTemp" | "RainPercent">>;
+> & Partial<Pick<TelemetryPacket, "PositionY" | "Speed" | "TrackTemp" | "AirTemp" | "RainPercent">> & SuspensionIdlePacket;

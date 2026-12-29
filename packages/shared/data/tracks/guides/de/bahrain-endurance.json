@@ -1,0 +1,63 @@
+{
+  "id": "bahrain-endurance",
+  "locale": "de",
+  "character": "Bahrain mit einer zusätzlichen kurvigen Infield-Schleife nach Kurve 4, genutzt für den Grand Prix 2010: 6,299 km und 24 Kurven.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "sehr enge Rechtskurve mit hartem Bremsen",
+      "technique": "Brems nach dem 150-m-Schild in gerader Linie und sei geduldig am Gas",
+      "trap": "Blockierende Räder, dann durchdrehende Räder am Ausgang"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "Linksknick mit Vollgas",
+      "technique": "Schneide über den inneren Kerb und halt die äußeren Räder innerhalb der weißen Linie",
+      "trap": "Track Limits am Ausgang"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "type": "sanfte Rechtskurve",
+      "technique": "Lenk sanft, um kein Tempo durch Reifenschlupf zu verlieren",
+      "trap": "Track Limits am Ausgang"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "type": "knifflige Rechtskurve über eine Kuppe",
+      "technique": "Brems kurz vor dem 100-m-Schild, brems in die Kurve hinein und halt das Auto über die Kuppe in Balance",
+      "trap": "Übersteuern über die Kuppe am Ausgang"
+    },
+    {
+      "key": "fast-left",
+      "name": "Fast left (Grand Prix Turn 9)",
+      "type": "schnelle Linkskurve, die in eine Bremszone führt",
+      "technique": "Lenk kurz hinter der Kuppe ein, dann brems in gerader Linie",
+      "trap": "Blockierende Räder auf der abfallenden Strecke"
+    },
+    {
+      "key": "tight-left",
+      "name": "Left hairpin (Grand Prix Turn 10)",
+      "type": "sehr enge Links-Haarnadel",
+      "technique": "Brems in die Kurve hinein und lenk früh ein",
+      "trap": "Schlechte Traktion am Ausgang"
+    },
+    {
+      "key": "grand-prix-turn-13",
+      "name": "Late right (Grand Prix Turn 13)",
+      "type": "mittelschnelle Rechtskurve, die am Scheitelpunkt enger wird",
+      "technique": "Brems zuerst hart, brems in die Kurve hinein und bleib eng am Scheitelpunkt, damit du früh ans Gas kannst",
+      "trap": "Die weite Einfahrt verleitet zu zu viel Tempo am Scheitelpunkt"
+    },
+    {
+      "key": "final-corners",
+      "name": "Final double right",
+      "type": "doppelte Rechtskurve auf die Start-Ziel-Gerade",
+      "technique": "Brems kurz vor dem 100-m-Schild hart in gerader Linie, brems in die Kurve hinein und lass dich zwischen den beiden Rechtskurven weit hinaustragen",
+      "trap": "Wer den Kerb am Ausgang zu früh nimmt, dessen Auto wird nach außen gezogen"
+    }
+  ]
+}

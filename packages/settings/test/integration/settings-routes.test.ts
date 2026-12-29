@@ -741,3 +741,193 @@ describe("recording frequency settings", () => {
     expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
   });
 });
+
+describe("LM Studio thinking choice", () => {
+  const MODEL = "qwen/qwen3.5-9b";
+  const OTHER = "gemma-3";
+  const ON_OFF = { allowed_options: ["off", "on"], default: "on" };
+  const routes = createSettingsRoutes({
+    udpListener,
+    chatGptAccounts: null,
+    isTrustedLocalRequest: () => true,
+    hasDirectLocalAiAccess: () => true,
+    checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
+    lmStudioReasoning: { wire: { on: "wire-on", off: "wire-off" }, checkTimeoutMs: 200 },
+  });
+  const thinks = { choices: [{ message: { content: "391", reasoning_content: "17 times 23 is 391." } }] };
+  const answers = { choices: [{ message: { content: "<think>\n\n</think>391" } }] };
+
+  let originalContent: string | null;
+  let getSecret: { mockRestore(): void };
+  let server: ReturnType<typeof Bun.serve>;
+  let native: object;
+  let reply: (body: { reasoning_effort: string }) => Response | Promise<Response>;
+  let checks: { model: string; reasoning_effort: string }[];
+
+  beforeEach(() => {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+    originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
+    getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
+    native = { models: [{ key: MODEL, capabilities: { reasoning: ON_OFF } }, { key: OTHER, capabilities: {} }] };
+    reply = ({ reasoning_effort }) => Response.json(reasoning_effort === "wire-on" ? thinks : answers);
+    checks = [];
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === "/v1/models") return Response.json({ data: [{ id: MODEL }, { id: OTHER }] });
+        if (pathname !== "/v1/chat/completions") return Response.json(native);
+        const body = await request.json() as (typeof checks)[number];
+        checks.push(body);
+        return reply(body);
+      },
+    });
+    saveSettings({
+      ...loadSettings(),
+      udpPort: udpListener.port,
+      localEndpoint: endpoint(),
+      aiProvider: "openai-compatible",
+      aiModel: MODEL,
+      chatProvider: "openai-compatible",
+      chatModel: MODEL,
+      aiLocalReasoning: null,
+      chatLocalReasoning: null,
+    });
+  });
+  afterEach(() => {
+    server.stop(true);
+    getSecret.mockRestore();
+    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
+    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
+    else writeFileSync(SETTINGS_PATH, originalContent);
+  });
+
+  const endpoint = () => `${server.url}v1`;
+  const selection = (option: "on" | "off", model = MODEL) => ({ endpoint: endpoint(), model, option });
+  const send = (method: string, path: string, body: object) => routes.request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const save = (body: object) => send("PUT", "/api/settings", body);
+  const check = async (option: string, model = MODEL) => {
+    const response = await send("POST", "/api/ai-reasoning-check", { model, option });
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  };
+  const list = async (query = "") => {
+    const response = await routes.request(`/api/ai-models?providers=openai-compatible${query}`);
+    return await response.json() as { "openai-compatible": { id: string; reasoning?: unknown }[]; _localEndpoint: string };
+  };
+
+  test("the model list names each model's options, and a refresh reads them again", async () => {
+    const first = await list();
+    expect(first._localEndpoint).toBe(endpoint());
+    expect(first["openai-compatible"].map(({ reasoning }) => reasoning)).toEqual([
+      { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }, null,
+    ]);
+    native = {
+      models: [
+        { key: MODEL, capabilities: { reasoning: { allowed_options: ["low", "on", "turbo"], default: "low" } } },
+        { key: OTHER, capabilities: { reasoning: { allowed_options: ["low"], default: "low" } } },
+      ],
+    };
+    expect((await list("&refresh=1"))["openai-compatible"].map(({ reasoning }) => reasoning)).toEqual([
+      { allowedOptions: ["on"], default: null, selectable: ["on"] }, null,
+    ]);
+  });
+
+  test("a server that stops answering keeps its models without their thinking options", async () => {
+    await list();
+    server.stop(true);
+    const stopped = await list("&refresh=1");
+    expect(stopped["openai-compatible"].map(({ id }) => id).sort()).toEqual([OTHER, MODEL].sort());
+    for (const model of stopped["openai-compatible"]) expect(model).not.toHaveProperty("reasoning");
+  });
+
+  test("an option the server applies can be saved, and other sections keep their own choice", async () => {
+    expect((await save({ aiLocalReasoning: selection("on") })).status).toBe(409);
+    expect(loadSettings().aiLocalReasoning).toBeNull();
+    for (const [option, setting] of [["on", "aiLocalReasoning"], ["off", "chatLocalReasoning"]] as const) {
+      expect(await check(option)).toEqual({ status: 200, body: { ...selection(option), result: "applied", message: null } });
+      expect((await save({ [setting]: selection(option) })).status).toBe(200);
+    }
+    expect(checks.map(({ model, reasoning_effort }) => [model, reasoning_effort])).toEqual([[MODEL, "wire-on"], [MODEL, "wire-off"]]);
+    expect(loadSettings()).toMatchObject({ aiLocalReasoning: selection("on"), chatLocalReasoning: selection("off") });
+  });
+
+  test("an option the server ignores or rejects is reported and cannot be saved", async () => {
+    reply = () => Response.json(answers);
+    expect((await check("on")).body).toMatchObject({ result: "ignored", message: null });
+    reply = () => Response.json(thinks);
+    expect((await check("off")).body).toMatchObject({ result: "ignored" });
+    for (const [body, message] of [
+      [{ error: { message: "reasoning_effort is not supported" } }, "reasoning_effort is not supported"],
+      [{ error: "Unknown value" }, "Unknown value"],
+    ] as const) {
+      reply = () => Response.json(body, { status: 400 });
+      expect(await check("on")).toEqual({ status: 200, body: { ...selection("on"), result: "rejected", message } });
+    }
+    for (const option of ["on", "off"] as const) {
+      const refused = await save({ aiLocalReasoning: selection(option) });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: "reasoning_not_verified" });
+    }
+    expect(loadSettings().aiLocalReasoning).toBeNull();
+  });
+
+  test("a check that cannot finish says why", async () => {
+    reply = () => new Response("busy", { status: 500 });
+    expect(await check("on")).toMatchObject({ status: 502, body: { code: "server_error" } });
+    reply = () => Response.json({ object: "list" });
+    expect(await check("on")).toMatchObject({ status: 502, body: { code: "server_error" } });
+    const held = Promise.withResolvers<Response>();
+    reply = () => held.promise;
+    expect(await check("on")).toMatchObject({ status: 504, body: { code: "check_timeout" } });
+    held.resolve(Response.json(thinks));
+    expect(await check("on", OTHER)).toMatchObject({ status: 409, body: { code: "reasoning_not_advertised" } });
+    server.stop(true);
+    expect(await check("on")).toMatchObject({ status: 503, body: { code: "server_unreachable" } });
+  });
+
+  test("the shipped routes offer no option until a live check has passed", async () => {
+    const response = await settingsRoutes.request("/api/ai-reasoning-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: MODEL, option: "on" }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "reasoning_not_available" });
+    expect(checks).toEqual([]);
+  });
+
+  test("malformed checks and choices are refused", async () => {
+    for (const body of [{ model: MODEL, option: "low" }, { model: "", option: "on" }, { model: MODEL }, { model: MODEL, option: "on", endpoint: "http://elsewhere.test" }]) {
+      const response = await send("POST", "/api/ai-reasoning-check", body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "invalid_request" });
+    }
+    expect((await save({ aiLocalReasoning: { ...selection("on"), option: "low" } })).status).toBe(400);
+    expect(checks).toEqual([]);
+  });
+
+  test("another model, provider or endpoint drops the choice, and changing back does not restore it", async () => {
+    await check("on");
+    const saveOn = () => save({ aiModel: MODEL, chatModel: MODEL, aiProvider: "openai-compatible", localEndpoint: endpoint(), aiLocalReasoning: selection("on"), chatLocalReasoning: selection("on") });
+    const saved = () => [loadSettings().aiLocalReasoning, loadSettings().chatLocalReasoning];
+
+    expect((await saveOn()).status).toBe(200);
+    expect((await save({ aiModel: OTHER })).status).toBe(200);
+    expect(saved()).toEqual([null, selection("on")]);
+    await save({ aiModel: MODEL });
+    expect(saved()).toEqual([null, selection("on")]);
+
+    await saveOn();
+    await save({ aiProvider: "gemini" });
+    expect(saved()).toEqual([null, selection("on")]);
+
+    await saveOn();
+    expect((await save({ localEndpoint: "http://127.0.0.1:9/v1" })).status).toBe(200);
+    expect(saved()).toEqual([null, null]);
+  });
+});

@@ -3,7 +3,7 @@
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
     "packages/capture-formats/src/lmu/opponent-snapshot.ts": "5db9040b866d8b422438fd70448ff5f14e698ff5ab820e6d3b64fca2ce9d0ed3",
-    "packages/game-ac-evo/src/parser.ts": "524042d4d82cb0115d99cc7b10be414ca7e8c49e4fbeb777abd18f6ab34492e7",
+    "packages/game-ac-evo/src/parser.ts": "29bf8805cbf773a14a5e2f6d733adf045050e346eea23a486df94cce352535d0",
     "packages/game-acc/src/parser.ts": "636350824db110dbb8a6811d7329db5f3242fe5bc6ce93ed1c1732bc2baafd28",
     "packages/game-ams2/src/normalizer.ts": "6b71424b6e63d3c11b084722b0b64e126c0addc456be00cc0bf54f19c55747f9",
     "packages/game-f1-2025/src/f1-state.ts": "96c4a5113b5407fc32c40462053368dd826217fdf41661512ec1dc051e2ee117",

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, hasOwnHeight, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
-import { chassisAttitude, replaySpringTravel, resolveLapSuspension, sceneChassisAttitudeFit } from "../../ui/replay-suspension";
+import { chassisAttitude, replaySpringThresholds, replaySpringTravel, resolveLapSuspension, sceneChassisAttitudeFit } from "../../ui/replay-suspension";
 import { meanHeave, sceneSuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import type { SpectateLap, SpectatePose, SpectateSample, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { Group, PerspectiveCamera, Scene, Vector3 } from "three";
@@ -9,6 +9,7 @@ import type { SpectateReading } from "@raceiq/lap-replay-contracts";
 import { createSuspensionSpringResource, disposeSuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import { createAnalysisWheels } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { disposeWheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
+import { suspensionColor } from "@raceiq/scene-3d/wireframe-utils";
 import { CONTACT_DROP_M } from "@raceiq/scene-3d/wireframe/TireTrails";
 
 initGameAdapters();
@@ -23,6 +24,22 @@ test("replay springs reach 1 at the linked setup's bumpstops before game-normali
   // No setup, or one whose stops leave no range on this lap, keeps the game's normalized travel.
   expect(replaySpringTravel(values, lap(null), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
   expect(replaySpringTravel(values, lap({ bumpstopM: [0, 0, 0, 0], source: "car-default" }), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
+});
+
+test("replay springs are green at the parked height on the bumpstop scale and on the game's own scale", () => {
+  const samples = Array.from({ length: 50 }, (_, index) => ({ values: { "suspension.suspension-travel-m": Array(4).fill(-0.045 + index / 1000) } }));
+  const profile = sceneSuspensionHeaveProfile(samples, "ac-evo");
+  const suspensionIdle = { travelM: [-0.034, -0.039, -0.02, -0.016], norm: [0.16, 0.11, 0.3, 0.34] };
+  const parked = { "suspension.suspension-travel-m": suspensionIdle.travelM, "suspension.norm-suspension-travel": suspensionIdle.norm };
+  const colors = (lap: SpectateLap) => {
+    const thresholds = replaySpringThresholds(lap, "ac-evo", profile);
+    return replaySpringTravel(parked, lap, "ac-evo", profile)!.map((travel, wheel) => suspensionColor(travel, thresholds[wheel]!));
+  };
+  for (const suspensionStops of [null, { bumpstopM: [0, 0, 0.01, 0.01], source: "lap-setup" }]) {
+    expect(colors({ samples, replay: { suspensionStops, suspensionIdle } } as unknown as SpectateLap)).toEqual(Array(4).fill("var(--severity-nominal)"));
+  }
+  const uncalibrated = { samples, replay: { suspensionStops: null, suspensionIdle: null } } as unknown as SpectateLap;
+  expect(replaySpringThresholds(uncalibrated, "ac-evo", profile)).toEqual(Array(4).fill([25, 65, 85]));
 });
 
 /** ACC lap at 60 Hz for 60 s: slow road grade and banking plus fast chassis motion on the springs. */

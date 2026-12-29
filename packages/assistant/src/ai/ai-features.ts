@@ -5,6 +5,8 @@ type AiFeatureConfig = {
   providerSetting: "aiProvider" | "chatProvider" | "autoTuneProvider" | "driverProfileProvider" | "raceEngineerProvider";
   modelSetting: "aiModel" | "chatModel" | "autoTuneModel" | "driverProfileModel" | "raceEngineerModel";
   thinkingBudgetSetting: "aiThinkingBudget" | "chatThinkingBudget" | "driverProfileThinkingBudget";
+  /** LM Studio thinking choice; features without one keep their requests unchanged. */
+  localReasoningSetting?: "aiLocalReasoning" | "chatLocalReasoning";
   fallbackFeature?: "analysis" | "chat";
 };
 
@@ -20,11 +22,13 @@ export const AI_FEATURES: Record<AiFeature, AiFeatureConfig> = {
     providerSetting: "aiProvider",
     modelSetting: "aiModel",
     thinkingBudgetSetting: "aiThinkingBudget",
+    localReasoningSetting: "aiLocalReasoning",
   },
   chat: {
     providerSetting: "chatProvider",
     modelSetting: "chatModel",
     thinkingBudgetSetting: "chatThinkingBudget",
+    localReasoningSetting: "chatLocalReasoning",
   },
   autoTune: {
     providerSetting: "autoTuneProvider",

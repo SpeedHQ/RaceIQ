@@ -172,7 +172,7 @@ async function expectSameReplay(gameId: GameId, lapId: number): Promise<{ list: 
   expectSameSamples(parts, list, whole);
   expect({ sectorTimes: list.sectorTimes, sectorStarts: list.sectorStarts }).toEqual({ sectorTimes: whole.sectorTimes, sectorStarts: whole.sectorStarts });
   const summary = await readJson<ReplaySummaryResponse>(get(gameId, `${lapId}/replay-summary?revision=${list.revision}`));
-  expect(summary).toEqual({ insights: whole.insights, detectorCoverage: whole.detectorCoverage, suspensionStops: whole.suspensionStops });
+  expect(summary).toEqual({ insights: whole.insights, detectorCoverage: whole.detectorCoverage, suspensionStops: whole.suspensionStops, suspensionIdle: whole.suspensionIdle });
   return { list, parts };
 }
 

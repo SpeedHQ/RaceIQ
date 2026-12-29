@@ -34,7 +34,7 @@ export function useSaveSettings() {
         const body = await res.json().catch(() => null) as { error?: unknown; code?: unknown } | null;
         const recovery = localizeChatGptRecovery(body);
         const message = typeof body?.error === "string" && body.error !== body.code ? body.error : res.statusText;
-        throw new Error(recovery ?? message);
+        throw Object.assign(new Error(recovery ?? message), { code: body?.code });
       }
       return settings;
     },

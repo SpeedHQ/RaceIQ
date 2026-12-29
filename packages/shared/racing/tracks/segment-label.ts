@@ -50,6 +50,11 @@ export function turnNumbers(seg: Pick<LabelSegment, "number" | "covers">): numbe
   return seg.number === undefined ? [] : [seg.number, ...(seg.covers ?? [])];
 }
 
+/** How many official turns a lap has. Not the highest number: a short layout can skip some of its venue's turns. */
+export function countTurns(segments: readonly Pick<LabelSegment, "type" | "number" | "covers">[]): number {
+  return new Set(segments.flatMap((segment) => (segment.type === "corner" ? turnNumbers(segment) : []))).size;
+}
+
 /** "2-4" for a contiguous run, "1" for one, "2,4" when there's a gap. */
 export function formatTurnNumbers(numbers: number[]): string {
   const nums = [...numbers].sort((a, b) => a - b);

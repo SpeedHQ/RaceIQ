@@ -155,7 +155,7 @@ export function trailColorFromState(wheelStateLabel: string, slipRatio: number, 
   return threeColor(tireStateFromUtilization(wheelStateLabel, slipRatio, lateralUtilization).color);
 }
 
-export function suspensionColor(suspTravel: number, thresholds: number[]): string {
+export function suspensionColor(suspTravel: number, thresholds: readonly number[]): string {
   return operatingRangeColor(suspTravel * 100, thresholds);
 }
 

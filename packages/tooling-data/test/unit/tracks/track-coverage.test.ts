@@ -8,7 +8,7 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { curatedCoverage, renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
+import { renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
 import { fileHash, loadVerified, verifyState } from "@raceiq/shared/racing/tracks/curation/verified";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
@@ -18,6 +18,7 @@ import {
   DETAIL_END,
   DETAIL_START,
   parseVerifyTarget,
+  repositoryCoverage,
   spliceCoverage,
   spliceDetail,
 } from "@raceiq/tooling-data/tracks/track-coverage";
@@ -42,15 +43,21 @@ describe("track curation coverage", () => {
   });
 
   test("committed summary matches the repo — run `bun run tracks:coverage --write`", () => {
-    expect(spliceCoverage(doc, renderCoverageTable())).toBe(doc);
+    expect(spliceCoverage(doc, renderCoverageTable(repositoryCoverage()))).toBe(doc);
   });
 
   test("committed detail tables match the repo — run `bun run tracks:coverage --write`", () => {
-    expect(spliceDetail(doc, renderDetailTables())).toBe(doc);
+    expect(spliceDetail(doc, renderDetailTables(repositoryCoverage()))).toBe(doc);
+  });
+
+  test("every Le Mans Ultimate layout has a curated roster", () => {
+    const lmu = repositoryCoverage().find((row) => row.gameId === "lmu");
+    expect(lmu?.tracks.map((track) => track.slug)).toContain("bahrain-outer");
+    expect(lmu?.uncurated).toEqual([]);
   });
 
   test("detail rows account for every track the summary counts", () => {
-    for (const r of curatedCoverage()) {
+    for (const r of repositoryCoverage()) {
       expect(r.tracks.length, `${r.gameId} detail rows`).toBe(r.total);
       expect(r.tracks.filter((t) => t.curated).length).toBe(r.curated);
       expect(r.tracks.filter((t) => t.meta === "verified").length).toBe(r.metaVerified);
@@ -63,7 +70,7 @@ describe("track curation coverage", () => {
   });
 
   test("every game reports a non-empty roster count", () => {
-    const rows = curatedCoverage();
+    const rows = repositoryCoverage();
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
       expect(r.total, `${r.gameId} ships no centerlines`).toBeGreaterThan(0);
@@ -74,7 +81,7 @@ describe("track curation coverage", () => {
   });
 
   test("verified counts never exceed what the game ships", () => {
-    for (const r of curatedCoverage()) {
+    for (const r of repositoryCoverage()) {
       expect(r.metaVerified + r.metaStale, `${r.gameId} meta`).toBeLessThanOrEqual(r.total);
       expect(r.segmentsVerified + r.segmentsStale, `${r.gameId} segments`).toBeLessThanOrEqual(r.total);
       // Verification is a claim about curated data — you cannot sign off a roster

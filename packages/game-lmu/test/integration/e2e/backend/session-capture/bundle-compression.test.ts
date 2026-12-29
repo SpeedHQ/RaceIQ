@@ -8,6 +8,7 @@ import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
+import { loadLmuOpponentInterval, readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
 import {
   getLmuOpponentIndexStatus,
   preserveLmuOpponentIndex,
@@ -58,6 +59,13 @@ test("compressing an LMU bundle keeps its opponents complete and its index ready
     const before = await getLmuOpponentIndexStatus(source);
     expect(before.indexState).toBe("ready");
     const digestBefore = await replayDigest(source);
+    const readOpponentLap = async () => {
+      const { publicationPath, retention, sourceDependencies } = await getLmuOpponentIndexStatus(source);
+      const index = await readLmuOpponentIndex(publicationPath!, { sourceRevision: retention.sourceRevision, sourceDependencies });
+      const { stats: _stats, ...lap } = await loadLmuOpponentInterval(index, index.manifest.intervals[0]!.opponentLapId);
+      return lap;
+    };
+    const lapBefore = await readOpponentLap();
     // Without the scheduler, any lost index stays visible as "queued" instead of being rebuilt.
     await stopLmuOpponentIndexRuntime();
 
@@ -69,6 +77,7 @@ test("compressing an LMU bundle keeps its opponents complete and its index ready
     const after = await getLmuOpponentIndexStatus(source);
     expect(after).toMatchObject({ indexState: "ready", publicationPath: before.publicationPath });
     expect(after.sourceDependencies).not.toEqual(before.sourceDependencies);
+    expect(await readOpponentLap()).toEqual(lapBefore);
 
     expect(await preserveLmuOpponentIndex(manifestPath, async () => {
       rewriteFile(companionPath);
