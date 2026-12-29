@@ -16,7 +16,8 @@ type DriverProfileSettings = {
   driverProfileMaxOutputTokens?: number;
 };
 
-const geminiBudget = (provider: string, budget: number | null | undefined) => provider === "gemini" ? (budget ?? null) : null;
+/** Kept for Gemini models that cannot think, so the budget is still there when the driver goes back to one that can. */
+export const geminiBudget = (provider: string, budget: number | null | undefined) => provider === "gemini" ? (budget ?? null) : null;
 
 function savedAnalysis(settings: DisplaySettings): SavedAnalysis {
   const provider = settings.aiProvider ?? "";

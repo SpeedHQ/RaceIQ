@@ -134,6 +134,48 @@ test("a failed reasoning save is named, and reopening shows the saved levels", a
   }
 });
 
+test("a refused save is not repeated until the driver changes something", async () => {
+  const saved = savedSettings({ ...openAi, aiReasoningLevel: "high" });
+  const calls = answerRequests({ ...saved.routes, "PUT /api/settings": () => new Response("down", { status: 503, statusText: "Service Unavailable" }) });
+  const { user } = renderAi(saved.settings, openAiModels);
+  const attempts = () => calls.filter(({ method }) => method === "PUT").map(({ body }) => body.aiReasoningLevel);
+  const choose = async (level: string) => {
+    await user.click(picker("ai-analysis-reasoning"));
+    await user.click(screen.getByRole("option", { name: level }));
+  };
+  await choose("Low");
+  expect(await screen.findByText("Service Unavailable")).toBeDefined();
+  await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 50)); });
+  expect(attempts()).toEqual(["low"]);
+  await choose("Max");
+  await waitFor(() => expect(attempts()).toEqual(["low", "max"]));
+});
+
+test("a choice made during a save is saved after it, not beside it", async () => {
+  const saved = savedSettings({ ...openAi, aiReasoningLevel: "high" });
+  let open = 0;
+  let mostOpen = 0;
+  const release: (() => void)[] = [];
+  answerRequests({ ...saved.routes, "PUT /api/settings": async ({ body }: { body: Record<string, unknown> }) => {
+    mostOpen = Math.max(mostOpen, ++open);
+    await new Promise<void>((resolve) => { release.push(resolve); });
+    open--;
+    Object.assign(saved.settings, body);
+    return { ok: true };
+  } });
+  const { user } = renderAi(saved.settings, openAiModels);
+  for (const level of ["Low", "Max"]) {
+    await user.click(picker("ai-analysis-reasoning"));
+    await user.click(screen.getByRole("option", { name: level }));
+    await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 20)); });
+  }
+  release.shift()!();
+  await waitFor(() => expect(release).toHaveLength(1));
+  release.shift()!();
+  await waitFor(() => expect(saved.settings.aiReasoningLevel).toBe("max"));
+  expect(mostOpen).toBe(1);
+});
+
 test("the reasoning level belongs to OpenAI only on a gateway that lists no thinking options", async () => {
   answerRequests({});
   const gateway = { ...openAiModels, "openai-compatible": [{ id: "gateway-model", name: "gateway-model" }], _localEndpoint: LOCAL_ENDPOINT };

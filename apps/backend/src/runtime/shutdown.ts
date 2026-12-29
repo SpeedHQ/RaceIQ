@@ -18,6 +18,7 @@ interface ShutdownOptions {
   stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
   stopLiveEngineerVoicePackChecks?(): void;
+  stopAssetPacks?(): Promise<void>;
 }
 
 export function installShutdown({
@@ -27,6 +28,7 @@ export function installShutdown({
   stopWorkerPool,
   stopLiveEngineerVoicePackChecks,
   stopEventLoopMonitor,
+  stopAssetPacks,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): (signal: NodeJS.Signals) => void {
   let shutdownPromise: Promise<void> | null = null;
@@ -34,6 +36,7 @@ export function installShutdown({
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
     stopLiveEngineerVoicePackChecks?.();
+    const assetPacksStop = stopAssetPacks?.();
     stopLayoutMigrationAdmission();
     void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
@@ -57,6 +60,7 @@ export function installShutdown({
       for (const result of ingress) if (result.status === "rejected") { failed = true; console.error("[Server] Ingress shutdown failed:", result.reason); }
       await settle("Recorder", flushSessionRecorder);
       await settle("Capture splitting", stopSessionCaptureSplitManager);
+      await settle("Asset packs", async () => assetPacksStop);
       const startup = await startupSettled;
       if (!startup.ok) { failed = true; console.error("[Server] Startup worker shutdown failed:", startup.error); }
       const classification = await classificationSettled;

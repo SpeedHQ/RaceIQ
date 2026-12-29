@@ -1,8 +1,8 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardCarTotal, DashboardTrackBest } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
@@ -101,12 +101,10 @@ function CarsPanel({ gameId, response, imperial, carName }: GameHomeProps) {
 
 function CarRow({ car, gameId, imperial, name }: { car: DashboardCarTotal; gameId: GameId; imperial: boolean; name: string }) {
   const catalogCar = useDashboardCar(gameId, car.identity, true);
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const imageUrl = catalogCar?.imageUrl || catalogCar?.specs?.imageUrl;
+  const image = useCarImageSource(gameId, catalogCar?.imageUrl || catalogCar?.specs?.imageUrl);
   const usage = [formatDriven(car.seconds), formatLaps(car.laps), formatDistance(car.distanceMeters, imperial)].join(", ");
-  const hasImage = !!imageUrl && imageUrl !== failedUrl;
-  return <li data-no-image={!hasImage || undefined}>
-    {hasImage && <span className="game-car-frame"><CarArt key={imageUrl} className="game-car-thumb" gameId={gameId} src={imageUrl} onError={() => setFailedUrl(imageUrl)} /></span>}
+  return <li data-no-image={!image.src || undefined}>
+    {image.src && <span className="game-car-frame"><CarArt key={image.key} className="game-car-thumb" gameId={gameId} src={image.src} onError={image.onError} /></span>}
     <div>
       <b>{name}</b>
       <p>{usage}</p>

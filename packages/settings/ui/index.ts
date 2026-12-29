@@ -2,6 +2,8 @@ export { Settings } from "./settings/Settings";
 export { TireThresholdControls } from "./settings/TireThresholdControls";
 export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";
 export { OnboardingModal } from "./onboarding/OnboardingModal";
+export { GamesStep } from "./onboarding/steps/GamesStep";
+export { GamePackList } from "./settings/GamePackList";
 export { E2EViewer } from "./settings/E2EViewer";
 export { AiModelPicker } from "./settings/AiPickers";
 export { useAiModelData } from "./settings/useAiModelData";

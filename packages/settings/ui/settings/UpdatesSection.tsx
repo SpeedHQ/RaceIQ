@@ -4,6 +4,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { fetchVersion } from "../rpc";
 import { ReleaseNotes } from "../ReleaseNotes";
+import { GamePackList } from "./GamePackList";
 import { Button } from "@raceiq/client-ui/button";
 import { ProcessingMaintenance } from "@raceiq/sessions-page/ui";
 import { LiveEngineerVoiceUpdateCard } from "@raceiq/live-engineer/ui";
@@ -80,6 +81,8 @@ export function UpdatesSection() {
           </p>
         )}
       </div>
+
+      <GamePackList />
 
       {/* Update progress */}
       {stage && (

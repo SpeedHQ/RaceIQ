@@ -1,15 +1,12 @@
-import { createReadStream, copyFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { cpSync, createReadStream, statSync } from "node:fs";
 import path from "node:path";
+import { CAR_IMAGE_GAMES, carImageOwner } from "@raceiq/shared/games/car-image-owner";
 import type { Plugin, ResolvedConfig } from "vite";
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "../..");
-const assetRoots = [
-  { match: "car-images/f1/", urlRoot: "car-images/f1", source: "packages/game-f1-2025/assets/public/car-images/f1", filePrefix: "" },
-  { match: "car-images/ac-evo-", urlRoot: "car-images", source: "packages/game-ac-evo/assets/public/car-images", filePrefix: "ac-evo-" },
-  { match: "car-images/acc-", urlRoot: "car-images", source: "packages/game-acc/assets/public/car-images", filePrefix: "acc-" },
-  { match: "car-images/", urlRoot: "car-images", source: "packages/game-fm-2023/assets/public/car-images", filePrefix: "" },
-  { match: "iracing-car-images/", urlRoot: "iracing-car-images", source: "packages/game-iracing/assets/public/iracing-car-images", filePrefix: "" },
-] as const;
+function publicRoot(gameId: string): string {
+  return path.resolve(REPOSITORY_ROOT, "packages", `game-${gameId}`, "assets", "public");
+}
 
 export function gameImagesPlugin(): Plugin {
   let config: ResolvedConfig;
@@ -26,11 +23,10 @@ export function gameImagesPlugin(): Plugin {
           response.end("Bad request");
           return;
         }
-        const mapping = assetRoots.find(({ match }) => pathname.startsWith(`/${match}`));
-        if (!mapping) return next();
-        const root = path.resolve(REPOSITORY_ROOT, mapping.source);
-        const relative = `${mapping.filePrefix}${pathname.slice(mapping.match.length + 1)}`;
-        const file = path.resolve(root, relative);
+        const owner = carImageOwner(pathname);
+        if (!owner) return next();
+        const root = publicRoot(owner);
+        const file = path.resolve(root, pathname.slice(1));
         if (!file.startsWith(`${root}${path.sep}`)) {
           response.statusCode = 404;
           response.end("Not found");
@@ -51,24 +47,9 @@ export function gameImagesPlugin(): Plugin {
     },
     writeBundle(outputOptions) {
       const outDir = path.resolve(config.root, outputOptions.dir ?? config.build.outDir);
-      for (const mapping of assetRoots) {
-        const sourceRoot = path.resolve(REPOSITORY_ROOT, mapping.source);
-        if (!statSync(sourceRoot, { throwIfNoEntry: false })?.isDirectory()) continue;
-        const targetRoot = path.resolve(outDir, mapping.urlRoot);
-        mkdirSync(targetRoot, { recursive: true });
-        const copy = (source: string, target: string): void => {
-          for (const entry of readdirSync(source, { withFileTypes: true })) {
-            const sourcePath = path.join(source, entry.name);
-            const targetPath = path.join(target, entry.name);
-            if (entry.isDirectory()) {
-              mkdirSync(targetPath, { recursive: true });
-              copy(sourcePath, targetPath);
-            } else if (entry.isFile()) {
-              copyFileSync(sourcePath, targetPath);
-            }
-          }
-        };
-        copy(sourceRoot, targetRoot);
+      for (const gameId of CAR_IMAGE_GAMES) {
+        const source = publicRoot(gameId);
+        if (statSync(source, { throwIfNoEntry: false })?.isDirectory()) cpSync(source, outDir, { recursive: true });
       }
     },
   };
