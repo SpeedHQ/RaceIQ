@@ -31,11 +31,13 @@ import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { changeWarnings } from "@raceiq/assistant/ai/cause-report";
 import { formatSymptoms } from "@raceiq/assistant/ai/tune-chat-prompt";
 import { buildAppliedChangesMarkdown } from "@raceiq/backend-core/setups/applied-change-markdown";
 import {
   computeSessionSymptoms,
   computeSessionTrackConditions,
+  representativeLapCauseReport,
 } from "../../experiments/representative-lap";
 import { formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-context";
@@ -178,7 +180,8 @@ function buildSetupEngineerTools() {
     id: "get-symptoms",
     description:
       "Get the deterministic symptom report (balance per corner phase, lockups, bottoming) computed from " +
-      "the session's fastest valid lap. Call this before diagnosing handling problems or proposing setup " +
+      "the session's fastest valid lap, with the competing causes that fit each symptom, the evidence still " +
+      "missing, and what each change makes worse. Call this before diagnosing handling problems or proposing setup " +
       "changes, so recommendations target measured symptoms rather than guesses. Returns 'available: false' " +
       "when no lap has been driven yet — in that case, discuss the setup from the driver's description of " +
       "how the car feels.",
@@ -191,7 +194,8 @@ function buildSetupEngineerTools() {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
       const symptoms = await computeSessionSymptoms(sessionId, { lapIds: branch.lapIds });
       if (!symptoms) return { available: false, summary: "No analysable lap yet for this session." };
-      return { available: true, summary: formatSymptoms(symptoms) };
+      const causes = await representativeLapCauseReport(sessionId, { lapIds: branch.lapIds, signal: execCtx?.abortSignal });
+      return { available: true, summary: [formatSymptoms(symptoms), ...(causes ? [causes] : [])].join("\n\n") };
     },
   });
 
@@ -310,7 +314,7 @@ function buildSetupEngineerTools() {
       "Read-only. Run the deterministic rules engine for ONE candidate change against the active setup and " +
       "return the real resulting value (already clamped to the knob's range) WITHOUT saving anything. Use " +
       "this to state the actual effect of a suggestion before the driver confirms it, or to check whether a " +
-      "knob is already at its limit (noop: true).",
+      "knob is already at its limit (noop: true). `warnings` says what the change makes worse.",
     inputSchema: z.object({
       component: z.string(),
       direction: DirectionEnum,
@@ -327,11 +331,13 @@ function buildSetupEngineerTools() {
       min: z.number().nullable().optional().describe("Lowest value this knob allows; null when the game exposes no range."),
       max: z.number().nullable().optional().describe("Highest value this knob allows; null when the game exposes no range."),
       scale: ChangeScale.optional(),
+      warnings: z.array(z.string()),
     }),
     execute: async (inputData, execCtx) => {
       const { branch } = readSetupEngineerContext(execCtx?.requestContext);
       const ctx = branch.setupContext;
-      if (!ctx.ok) return { ok: false, error: ctx.error };
+      const warnings = changeWarnings(inputData.component, inputData.direction);
+      if (!ctx.ok) return { ok: false, error: ctx.error, warnings };
       const { applied, skipped } = applyIntents(ctx.gameId, ctx.setup, [{
         component: inputData.component,
         direction: inputData.direction as TuneDirection,
@@ -346,9 +352,10 @@ function buildSetupEngineerTools() {
           noop: false,
           ...withKnobRange({ component, from, to }, describeKnobs(ctx.gameId, ctx.setup)),
           scale: changeScale(ctx.gameId),
+          warnings,
         };
       }
-      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect" };
+      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect", warnings };
     },
   });
 

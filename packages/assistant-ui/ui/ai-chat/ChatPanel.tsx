@@ -13,7 +13,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { deleteLapChatMessage } from "../rpc";
 
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
-import { ChatPanelThread } from "./chat-runtime";
+import { ChatPanelThread, type ComposerText } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
 import { ChatModelSwitcher } from "./ChatModelSwitcher";
 
@@ -36,9 +36,13 @@ interface ChatPanelProps {
   compactThreadId?: string;
   /** Track, corner and car names that speech recognition should favour. */
   keyTerms?: string[];
+  /** Filled into the message box for the user to send. */
+  composerText?: ComposerText | null;
+  /** Called once the text is in the box, so the owner can drop it before the chat remounts. */
+  onComposerTextUsed?: () => void;
 }
 
-export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
+export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed }: ChatPanelProps) {
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
   const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
@@ -150,6 +154,8 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       className={className}
       extraBody={extraBody}
       keyTerms={keyTerms}
+      composerText={composerText}
+      onComposerTextUsed={onComposerTextUsed}
       compactThreadId={compactThreadId}
       historyQueryKey={fullHistoryQueryKey}
       generations={generations}

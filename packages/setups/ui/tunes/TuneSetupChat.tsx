@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 
 /**
@@ -36,13 +36,15 @@ export function TuneSetupChat({
   headVersionId,
   extendedContext,
   keyTerms,
+  composerText,
+  onComposerTextUsed,
 }: {
   sessionId: number;
   headVersionId: number | null;
   /** Supplemental review detail; server branch evidence remains authoritative. */
   extendedContext?: string | null;
   keyTerms: (string | null | undefined)[];
-}) {
+} & Pick<ComponentProps<typeof ChatPanel>, "composerText" | "onComposerTextUsed">) {
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
   const [shownHead, setShownHead] = useState(headVersionId);
@@ -64,6 +66,8 @@ export function TuneSetupChat({
       kind="experiment"
       keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
+      composerText={composerText}
+      onComposerTextUsed={onComposerTextUsed}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}
       historyQueryKey={["experiment-chat-history", sessionId]}
       remountKey={`${sessionId}:${shownHead ?? "none"}`}

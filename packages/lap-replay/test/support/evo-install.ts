@@ -84,6 +84,32 @@ function treeMesh(...lods: [material: string, triangles: number][]): Buffer {
   ]);
 }
 
+/** The archive files of a car with the smallest body the game's car format allows. */
+export function installedCar(model: string, name: string): Record<string, Buffer> {
+  const carRoot = `content\\cars\\ks_${model}\\`;
+  const suspension = `${carRoot}data\\axle.suspension`;
+  const number = (id: number, value: number) => Buffer.concat([Buffer.from(uint(id * 8 + 5)), floats(value)]);
+  const min = point([-1, 0, -2]), max = point([1, 1, 2]);
+  return {
+    [`${carRoot}data\\${model}.car`]: Buffer.concat([
+      field(1, field(2, name)),
+      field(2, Buffer.concat([number(2, 2.6), field(22, suspension), field(23, suspension)])),
+    ]),
+    [suspension]: field(1, number(2, 1.6)),
+    [`${carRoot}meshes\\${model}_exterior.mesh`]: Buffer.concat([
+      field(5, Buffer.concat([
+        field(4, Buffer.concat([Buffer.from([24, 3]), field(4, "body.material")])),
+        field(5, floats(-1, 0, -2, 1, 0, -2, 0, 1, 2)),
+        field(6, floats(0, 1, 0, 0, 1, 0, 0, 1, 0)),
+        field(7, floats(0, 0, 1, 0, 0, 1)),
+        field(11, Buffer.from([0, 1, 2])),
+        field(17, min), field(18, max),
+      ])),
+      field(6, min), field(7, max),
+    ]),
+  };
+}
+
 export function makeArchive(layoutOffset = 0, topLevelScenes: Readonly<Record<string, Buffer>> = {}) {
   const raceProps = layout("box_race_3");
   const scenery = Buffer.concat([

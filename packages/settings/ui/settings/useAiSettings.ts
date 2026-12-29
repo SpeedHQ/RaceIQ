@@ -82,10 +82,10 @@ export function useAiSettings(): AiSettingsState {
   const { saveEndpoint, ...providerKeys } = useProviderSetup(qc, saveSettings);
   const saveApiKey = useSaveApiKey();
   const saving = { settingsLoaded, qc, saveSettings, saveApiKey };
-  const analysisSave = useAnalysisSave(analysis, analysisThinking.budget, { ...saving, models: analysisModels.models });
-  const chatSave = useChatSave(chat, chatThinking.budget, { ...saving, models: chatModels.models });
+  const analysisSave = useAnalysisSave(analysis, { ...saving, models: analysisModels.models });
+  const chatSave = useChatSave(chat, { ...saving, models: chatModels.models });
   const autoTuneSave = useAutoTuneSave(autoTune, { ...saving, models: autoTuneModels.models });
-  const profileSave = useDriverProfileSave(profile, profileThinking.budget, { ...saving, models: profileModels.models });
+  const profileSave = useDriverProfileSave(profile, { ...saving, models: profileModels.models });
 
   const clearKey = (providerKeyId: string) => clearStoredKey(saving, providerKeyId, analysis.setSaveError);
   const shared = { keyStatus, aiProviders, aiModelsFetching, modelsRefreshing, refreshModels, isSaving: saveSettings.isPending, aiModelsError };

@@ -1,19 +1,20 @@
-import { resolve } from "node:path";
-import { gameAssetsDir } from "../../../platform/runtime/data-paths";
+import { gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
 import { readDataFile } from "../storage/files";
 import { alignSvgPath, parseSvgPath, resampleSvgPath, svgPathLength } from "./native-svg";
 import type { TrackBoundary } from "./types";
 
-const accTrackDir = resolve(gameAssetsDir("acc"), "tracks");
+/** Keyed by file, so an updated pack is read again. */
 const boundaryCache = new Map<string, TrackBoundary | null>();
 
 export function loadAccSvgBoundaryByName(slug: string): TrackBoundary | null {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
-  const cached = boundaryCache.get(slug);
+  const file = gameTrackSvgFile("acc", slug);
+  if (!file) return null;
+  const cached = boundaryCache.get(file);
   if (cached !== undefined) return cached;
-  const svg = readDataFile(resolve(accTrackDir, `${slug}.track.svg`));
+  const svg = readDataFile(file);
   if (!svg) {
-    boundaryCache.set(slug, null);
+    boundaryCache.set(file, null);
     return null;
   }
   const leftRaw = parseSvgPath(svg, "left"),
@@ -21,7 +22,7 @@ export function loadAccSvgBoundaryByName(slug: string): TrackBoundary | null {
     racing = parseSvgPath(svg, "racing-line"),
     pitRaw = parseSvgPath(svg, "pit-lane");
   if (!leftRaw || !rightRaw || !racing) {
-    boundaryCache.set(slug, null);
+    boundaryCache.set(file, null);
     return null;
   }
   const count = Math.max(3, Math.ceil(Math.max(svgPathLength(leftRaw), svgPathLength(rightRaw)) / 2));
@@ -41,6 +42,6 @@ export function loadAccSvgBoundaryByName(slug: string): TrackBoundary | null {
     })),
     pitLane: pitRaw?.map((p) => ({ x: p.x, z: p.y })) ?? null,
   };
-  boundaryCache.set(slug, result);
+  boundaryCache.set(file, result);
   return result;
 }

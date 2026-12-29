@@ -99,6 +99,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
     "@raceiq/telemetry-processor": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },

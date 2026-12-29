@@ -2,6 +2,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import { brakeTempColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
+import { formatClock } from "../../lib/overlay-widgets/timing-common";
 import { formatFuelCapacity, formatPressure, fuelForDisplay, temperatureReadings, type DisplayFuel } from "./widget-format";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData } from "../../lib/streaming-data";
@@ -78,8 +79,11 @@ function TireGauge({ corner, wheel, thresholds, outerSide, unit }: { corner: Ove
 export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const tires = data.tires;
   const thresholds = tires?.thresholdsC ?? FALLBACK_THRESHOLDS_C;
+  const lastPit = tires?.lastPitUnchangedForMs === undefined ? undefined
+    : m.streaming_tires_last_pit({ age: formatClock(tires.lastPitUnchangedForMs / 1000) });
+  const meta = lastPit === undefined ? tires?.compound : <>{tires?.compound && <span>{tires.compound}</span>}<span>{lastPit}</span></>;
   return (
-    <OverlayPanel title={m.streaming_tires_title()} meta={tires?.compound}>
+    <OverlayPanel title={m.streaming_tires_title()} meta={meta}>
       {data.tiresDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
         : !tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
         <div className="grid h-full grid-cols-2 grid-rows-2 gap-x-5 gap-y-2.5 p-3">

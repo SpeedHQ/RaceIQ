@@ -1,4 +1,5 @@
 export { ExperimentWorkspace } from "./tunes/ExperimentWorkspace";
+export { ImportLapsModal } from "./tunes/ImportLapsModal";
 export { ExperimentList } from "./tunes/experiment/ExperimentList";
 export { TestReviewPage } from "./tunes/review/TestReviewPage";
 export { LiveTestDashboard, LiveTrackConditions } from "./tunes/LiveTestDashboard";
