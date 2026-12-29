@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { analyseRoutes, openAnalyse } from "../support/analyse-page";
 import { compareLap } from "../support/compare-page";
@@ -35,6 +36,18 @@ test("a lap opened from its session offers only that session's laps, and choosin
   await waitFor(() => expect(lapSelect().value).toStartWith("Lap 8"));
   await metrics();
   expect(position().value).toBe("0");
+});
+
+test("the track and car of a session's lap are labelled in the chosen language", async () => {
+  const locale = getLocale();
+  overwriteGetLocale(() => "de");
+  try {
+    await openAnalyse();
+    expect((await screen.findByText(/^Strecke: /)).textContent).not.toBe("Strecke: ");
+    expect((await screen.findByText(/^Auto: /)).textContent).not.toBe("Auto: ");
+  } finally {
+    overwriteGetLocale(() => locale);
+  }
 });
 
 test("a tune chosen for the lap and its notes are saved on that lap", async () => {

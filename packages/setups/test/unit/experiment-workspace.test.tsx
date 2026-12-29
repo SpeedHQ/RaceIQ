@@ -1,5 +1,6 @@
 import { act, answerRequests, screen, waitFor } from "@raceiq/test-dom";
 import { afterEach, beforeAll, expect, mock, test } from "bun:test";
+import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
@@ -57,6 +58,17 @@ test("the workspace says while the experiment loads and when it cannot, and lead
   expect((await screen.findByRole("alert")).textContent).toBe("Could not load experiment. Try again.");
   await user.click(screen.getByRole("button", { name: /Experiments/ }));
   await waitFor(() => expect(at()).toMatch(/\/experiments$/));
+});
+
+test("the way back to the list follows the chosen language", async () => {
+  const locale = getLocale();
+  overwriteGetLocale(() => "de");
+  try {
+    await openWorkspace({}, { [`GET ${EXPERIMENT}`]: () => failure(500, "down") });
+    expect(await screen.findByRole("button", { name: "Experimente" })).toBeDefined();
+  } finally {
+    overwriteGetLocale(() => locale);
+  }
 });
 
 test("an experiment that no longer exists is named as missing", async () => {

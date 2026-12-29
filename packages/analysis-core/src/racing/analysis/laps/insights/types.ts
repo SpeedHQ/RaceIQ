@@ -18,6 +18,10 @@ export class EventRun {
     this.mergeGapSeconds = mergeGapSeconds;
   }
 
+  get isOpen(): boolean {
+    return this.start >= 0;
+  }
+
   feed(index: number, seconds: number, flag: boolean): void {
     if (!flag && this.start < 0) return;
     if (!(seconds > 0) || !Number.isFinite(seconds)) {

@@ -391,6 +391,7 @@ export function createCoreDrivingScan(
     const turnCount = turns.events.length;
     turns.feed(index, seconds, turning);
     if (turns.events.length > turnCount) finishTurn();
+    else if (!turns.isOpen) turnStart = -1;
     if (exitLookahead) confirmDelayedPickup(exitLookahead, seconds, packet);
     if (exit && !turning) trackExit(exit, index, seconds, previousSeconds, packet, wheels);
   };
