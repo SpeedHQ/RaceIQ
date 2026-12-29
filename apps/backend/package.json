@@ -33,6 +33,7 @@
     "test:recording": "bun ../../packages/tooling/test/run-suite.ts recording --package @raceiq/backend"
   },
   "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.2",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@hono/zod-validator": "0.9.3",

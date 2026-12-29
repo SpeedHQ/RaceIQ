@@ -23,7 +23,7 @@ test("official catalog preserves unique model and layout identities and complete
 });
 
 test("generated tracks.csv matches every runtime layout and references existing circuit facts only", () => {
-  const csv = readFileSync(resolve(import.meta.dir, "../../../game-raceroom-metadata/src/tracks.csv"), "utf8");
+  const csv = readFileSync(resolve(import.meta.dir, "../../../game-raceroom-metadata/src/tracks.csv"), "utf8").replaceAll("\r\n", "\n");
   expect(csv).toBe(buildTracksCsv(catalog));
   for (const line of csv.trim().split("\n").slice(1)) {
     const [id, name, variant, slug, circuitId] = parseCsvLine(line);
