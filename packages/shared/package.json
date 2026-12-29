@@ -153,6 +153,7 @@
     "./racing/tracks/geometry/iracing-reference": "./racing/tracks/geometry/iracing-reference.ts",
     "./racing/tracks/geometry/types": "./racing/tracks/geometry/types.ts",
     "./racing/tracks/catalogs/kunos": "./racing/tracks/catalogs/kunos.ts",
+    "./racing/tuning/causes": "./racing/tuning/causes.ts",
     "./racing/tuning/issues": "./racing/tuning/issues.ts",
     "./racing/tuning/types": "./racing/tuning/types.ts",
     "./data/tunes/f1-25/f1laps/*/setups.json": "./data/tunes/f1-25/f1laps/*/setups.json",

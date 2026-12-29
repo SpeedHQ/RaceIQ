@@ -2,7 +2,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { describe, expect, test } from "bun:test";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners"
 import { formatTireTempSymptoms, tireTempSymptoms } from "@raceiq/backend-core/ai/tune-tire-symptoms";
-import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
+import { brakeFrac, telemetryToSymptoms, throttleFrac } from "@raceiq/backend-core/ai/tune-symptoms";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
 import { getTireTempGuide } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -161,4 +161,60 @@ test("AMS2 lap symptoms omit uncalibrated suspension bottoming and damper claims
   expect(symptoms.corners[0].phases.every(phase => !phase.bottoming)).toBe(true);
   expect(symptoms.aggregate.bottomingCorners).toEqual([]);
   expect(symptoms.aggregate.damper).toBeNull();
+});
+
+describe("telemetryToSymptoms — corner events", () => {
+  const corner: Corner = { index: 1, label: "T1", distanceStart: 0, distanceEnd: 100 };
+  /** 21 frames, so each phase has seven. */
+  const lap = (frame: (index: number) => Partial<TelemetryPacket>) =>
+    telemetryToSymptoms(Array.from({ length: 21 }, (_, index) => packet(index * 5, frame(index))), [corner]).corners[0]!;
+
+  test("reads the apex speed from the lap when the corner has none, and keeps the corner's own", () => {
+    const measured = lap((index) => ({ Speed: index === 10 ? 20 : 30 }));
+    expect(measured.minSpeedKph).toBeCloseTo(72, 5);
+    expect(measured.speedBand).toBe("slow");
+    const [given] = telemetryToSymptoms(Array.from({ length: 21 }, (_, index) => packet(index * 5, { Speed: 20 })), [{ ...corner, minSpeedKph: 200 }]).corners;
+    expect([given!.minSpeedKph, given!.speedBand]).toEqual([200, "fast"]);
+  });
+
+  test("names the wheels that locked", () => {
+    const [entry, mid] = lap((index) => (index < 7 ? { Brake: 255, TireSlipRatioFL: -0.3, TireSlipRatioRR: 0.3 } : {})).phases;
+    expect(entry).toMatchObject({ brakeLockup: true, lockupWheels: ["FL", "RR"] });
+    expect(mid!.brakeLockup).toBe(false);
+    expect(mid!.lockupWheels).toBeUndefined();
+  });
+
+  const spinIn = (from: number, count: number, overrides: Partial<TelemetryPacket> = {}) =>
+    lap((index) => (index >= from && index < from + count ? { gameId: "acc", Accel: 255, TireSlipRatioRL: 0.3, ...overrides } : { gameId: "acc" }))
+      .phases.map(({ wheelspin }) => wheelspin === true);
+
+  test("three frames in a row of rear slip under throttle on the exit are wheelspin", () => {
+    expect(spinIn(15, 3)).toEqual([false, false, true]);
+    expect(spinIn(15, 3, { TireSlipRatioRL: -0.3 })).toEqual([false, false, true]);
+    expect(spinIn(15, 2)).toEqual([false, false, false]);
+    expect(spinIn(8, 3)).toEqual([false, false, false]);
+    expect(spinIn(15, 3, { Accel: 102 })).toEqual([false, false, false]);
+    expect(spinIn(15, 3, { Brake: 255 })).toEqual([false, false, false]);
+  });
+
+  test("Forza slip, where 1 is the loss of grip, needs more than 1", () => {
+    const forza = lap((index) => (index >= 15 ? { Accel: 255, TireSlipRatioRL: 1.2 } : {}));
+    expect(forza.phases[2]!.wheelspin).toBe(true);
+    const mild = lap((index) => (index >= 15 ? { Accel: 255, TireSlipRatioRL: 0.9 } : {}));
+    expect(mild.phases[2]!.wheelspin).toBeUndefined();
+  });
+});
+
+test("virtual energy over the lap is reported only for cars that use it", () => {
+  const energyOf = (levels: (number | undefined)[]) => telemetryToSymptoms(levels.map((virtualEnergy, index) =>
+    packet(index * 5, { gameId: "lmu", lmu: { virtualEnergy } as TelemetryPacket["lmu"] })), []).aggregate.energy;
+  expect(energyOf([0.5, 0.25])).toEqual({ startFraction: 0.5, endFraction: 0.25, usedFraction: 0.25 });
+  expect(energyOf([0.25, 0.75])!.usedFraction).toBe(-0.5);
+  expect(energyOf([0, 0])).toBeNull();
+  expect(energyOf([undefined, undefined])).toBeNull();
+});
+
+test("the first step of a pedal is not a full press", () => {
+  expect([throttleFrac(packet(0, { Accel: 1 })), throttleFrac(packet(0, { Accel: 255 }))]).toEqual([1 / 255, 1]);
+  expect([brakeFrac(packet(0, { Brake: 1 })), brakeFrac(packet(0, { Brake: 255 }))]).toEqual([1 / 255, 1]);
 });

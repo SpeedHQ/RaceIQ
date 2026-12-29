@@ -36,6 +36,8 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
+- Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
 
 ### Fixes
 
@@ -68,6 +70,8 @@
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
+- Setup advice now knows which corners are fast on tracks with named corners, so it can suggest the rear wing there instead of the anti-roll bars.
+- Laps from early Le Mans Ultimate imports no longer show every rolling wheel as fully spinning or locked.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.

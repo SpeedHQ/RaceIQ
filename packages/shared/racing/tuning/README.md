@@ -14,7 +14,10 @@ Shared tuning model and tuning-issue contracts for setup workflows and AI advice
 - `issues.ts`
   - `TuneIssueKind`
   - `TuneIssueSeverity`
-  - `TuneIssue`
+  - `TuneIssue`; `symptomId` links it to a cause tree
+- `causes.ts`
+  - `SymptomCauseTree`, `SymptomCause`, `CauseEvidence`: competing causes for one symptom, with ids and numbers only. The UI owns the words.
+  - `LapCauseTrees`: response of `GET /api/laps/:id/causes`
 
 ## Browser vs Node boundary
 - Browser-safe DTOs, no Node APIs.
