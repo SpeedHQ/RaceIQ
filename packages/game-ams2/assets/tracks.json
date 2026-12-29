@@ -2586,6 +2586,25 @@
       "sourceGeometrySha256": "33f1e0b604bd2a359d7acb42bf5c81efe145de2dd7a2221555dd3f0b6f57a783",
       "archiveSha256": "2f3f48b4c08d32f2443484f20155ee17528f77cdfa68427862c8cdbb4b57b251",
       "aiwSha256": "2e67e3309e67996134f073657363a3a55a95b60ea9b5cbbab3f5b35df0b3aa76"
+    },
+    {
+      "layout": "Istanbul_GP",
+      "slug": "istanbul-gp",
+      "lengthM": 5338.592773,
+      "trackSvg": "tracks/istanbul-gp.track.svg",
+      "boundariesSvg": "tracks/istanbul-gp.track.svg",
+      "coordSystem": "ams2-world",
+      "sourceGeometrySha256": "8285ea7825104166f8e2f0a0cd15af8451cafab0d54f18dd1964a21908a0e736",
+      "archiveSha256": "74af7c98792b3d431de432b4120feba9ceae0a628cb44e2fe9c4403e0dbb6b2e",
+      "aiwSha256": "d0d5fe42eb6587888896f16664951f434417f0023615f5735a0fa9e2d8360e9b"
+    }
+  ],
+  "supplementalSources": [
+    {
+      "layout": "Istanbul_GP",
+      "sourceCatalogSha256": "889264486cdda20db723d5a01d63738abf49f62c9295b0d0c18bfaee085aa71e",
+      "coordinateTransform": "x unchanged, z negated to match RaceIQ canonical frame (#632)",
+      "runtimeAlignmentVerified": false
     }
   ]
 }

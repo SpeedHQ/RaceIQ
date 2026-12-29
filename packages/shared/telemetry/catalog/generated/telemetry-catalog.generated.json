@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "48888dae44fe8cfa80a5a5c4a920f45589a7b938a23196be3b76e97116c58c81"
+    "contentHash": "3f077455c5b741cb8f72faa9f102939433ed21c443c3b0b9a7da58cedc86aba7"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -21829,9 +21829,30 @@
           "limitations": []
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+          "kind": "normalized",
+          "nativeUnit": "text",
+          "sources": [
+            "AMS2.mCarClassName"
+          ],
+          "freshness": "continuous",
+          "normalization": "stable RaceIQ ID from the native class name; zero when unavailable or colliding",
+          "description": "ams2 maps 1 native source channel into this value.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:identity.car-class:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "AMS2.mCarClassName"
+            ],
+            "missingDataPolicy": "drop-missing",
+            "codeHash": "f20a051fb86d1848d1736f69735e1a7d6528a1123b4d007a1b21a4e33921cf3b"
+          }
         },
         "gt7": {
           "kind": "unavailable",

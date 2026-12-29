@@ -23,6 +23,7 @@ const MAP_FILE = "data/tracks/spa_2023.track.svg";
 const NEW_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>new</title></svg>';
 const OLD_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>old</title></svg>';
 const IMAGE = "/car-images/acc-1.webp";
+const AMS2_IMAGE = "/api/ams2-assets/cars/1784396736";
 /** Nothing listens here, so the update check fails at once instead of contacting GitHub. */
 const OFFLINE = { HTTPS_PROXY: "http://127.0.0.1:9" };
 
@@ -85,7 +86,7 @@ function seedOlderPack(dataDir: string): void {
 }
 
 test("a server without packs serves every track list and reports missing files as not cacheable", async () => {
-  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [`public${IMAGE}`]: "image" } });
+  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [`public${IMAGE}`]: "image" }, ams2: { "data/cars/1784396736.webp": "thumbnail" } });
   const server = await start(fixture.env);
 
   for (const gameId of KNOWN_GAME_IDS.filter((id) => id !== "gt7")) {
@@ -93,7 +94,9 @@ test("a server without packs serves every track list and reports missing files a
     expect(response.status, gameId).toBe(200);
     if (gameId === "lmu") expect(await response.json()).toContainEqual(expect.objectContaining({ id: "spa_2023/spawec", hasMap: false, mapUrl: null }));
   }
-  for (const path of [IMAGE, MAP]) {
+  const ams2Cars = await (await fetch(`${server.apiURL}/api/cars`, { headers: { "X-Game-Id": "ams2" } })).json();
+  expect(ams2Cars).toContainEqual(expect.objectContaining({ id: "1784396736", imageUrl: AMS2_IMAGE }));
+  for (const path of [IMAGE, MAP, AMS2_IMAGE]) {
     const response = await fetch(`${server.apiURL}${path}`);
     expect(response.status, path).toBe(404);
     expect(response.headers.get("cache-control"), path).toBe("no-store");
@@ -105,6 +108,10 @@ test("a server without packs serves every track list and reports missing files a
   await show(server, "acc");
   await untilState(server, "acc", "ready");
   expect(await (await fetch(`${server.apiURL}${IMAGE}`)).text()).toBe("image");
+
+  await show(server, "ams2");
+  await untilState(server, "ams2", "ready");
+  expect(await (await fetch(`${server.apiURL}${AMS2_IMAGE}`)).text()).toBe("thumbnail");
 }, 120_000);
 
 test("hiding, showing and restarting never download an installed pack again", async () => {

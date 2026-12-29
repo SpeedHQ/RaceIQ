@@ -1,11 +1,11 @@
 {
-  "generatorSourceHash": "0319888100442afae248bdab4a25eee0077346fbc79014bbb84916136828faf3",
+  "generatorSourceHash": "4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8",
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
     "packages/capture-formats/src/lmu/opponent-snapshot.ts": "5db9040b866d8b422438fd70448ff5f14e698ff5ab820e6d3b64fca2ce9d0ed3",
     "packages/game-ac-evo/src/parser.ts": "29bf8805cbf773a14a5e2f6d733adf045050e346eea23a486df94cce352535d0",
     "packages/game-acc/src/parser.ts": "636350824db110dbb8a6811d7329db5f3242fe5bc6ce93ed1c1732bc2baafd28",
-    "packages/game-ams2/src/normalizer.ts": "6b71424b6e63d3c11b084722b0b64e126c0addc456be00cc0bf54f19c55747f9",
+    "packages/game-ams2/src/normalizer.ts": "38cb7394fd9522c1bbabdf828b47b6e3ac87e77569674680737b586484b489a2",
     "packages/game-f1-2025/src/f1-state.ts": "96c4a5113b5407fc32c40462053368dd826217fdf41661512ec1dc051e2ee117",
     "packages/game-fm-2023/src/parser.ts": "c47db468d33a4530d4b6d939481a1336c91797a88dd2f425d6c793a500fec62e",
     "packages/game-gt7/src/parser.ts": "86992cd8c498689041feda7f63390f19ebfc0785c989596f96f28cd7ac917b5c",

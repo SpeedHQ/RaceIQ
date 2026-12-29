@@ -43,20 +43,17 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-/** Parsed values after each MotionEx packet and at each lap change. */
+/** The snapshot of each game frame. */
 function replay(frames: readonly Buffer[]): Array<{ index: number; packet: TelemetryPacket }> {
   const state = f1Parser.createParserState();
   const samples: Array<{ index: number; packet: TelemetryPacket }> = [];
-  let lapNumber: number | undefined;
   for (const [index, frame] of frames.entries()) {
     if (index < FIRST_COMPARED_FRAME) {
       f1Parser.primeParserState(frame, state);
       continue;
     }
     const packet = f1Parser.tryParse(frame, state);
-    if (!packet) continue;
-    if (packet.LapNumber !== lapNumber || frame.readUInt8(6) === F1_PACKET_IDS.MOTION_EX) samples.push({ index, packet });
-    lapNumber = packet.LapNumber;
+    if (packet) samples.push({ index, packet });
   }
   return samples;
 }
@@ -139,6 +136,7 @@ describe("F1 recordings without motion-platform channels", () => {
       last = packet ?? last;
     }
     expect(first?.LapNumber).toBe(2);
-    expect(last?.f1?.motionEx).toEqual(replay(original).at(-1)!.packet.f1!.motionEx!);
+    const sameFrame = replay(original).find(({ packet }) => packet.TimestampMS === last?.TimestampMS);
+    expect(last?.f1?.motionEx).toEqual(sameFrame!.packet.f1!.motionEx!);
   }, 60_000);
 });
