@@ -293,7 +293,12 @@ class CompanionJoiner {
     this.skipFrames = chunk.sourceEnd;
   }
 
-  async join(primary: Buffer): Promise<Buffer> {
+  /** The record's restored frame, or null when it is not a frame. */
+  async joinRecord(record: SessionCaptureRecord): Promise<Buffer | null> {
+    return record.kind === "frame" ? this.join(record.frame) : null;
+  }
+
+  private async join(primary: Buffer): Promise<Buffer> {
     if (!this.source || this.failed || !isLMUPartitionPrimary(primary)) return primary;
     this.keyVersion = 0;
     this.primaryKey = null;
@@ -406,14 +411,43 @@ function atSourceOffset(record: SessionCaptureRecord, frame: Buffer | null, offs
   return { ...record, offset, endOffset, frame: frame! };
 }
 
+interface ManifestIterationOptions {
+  admission?: () => Promise<boolean>;
+  onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
+  countScannedFrames?: boolean;
+}
+
+/** Reads one chunk file: its records at their source offsets, then the frames it declares after them for `onCompletionTail`. */
+async function* iterateChunkRecords(
+  chunkSource: SessionCaptureSource,
+  chunk: Chunk,
+  companion: CompanionJoiner,
+  { admission, onCompletionTail, countScannedFrames }: ManifestIterationOptions,
+): AsyncGenerator<SessionCaptureRecord> {
+  let emitted = 0;
+  let tailFrames = onCompletionTail ? chunk.trailingContextFrameCount ?? 0 : 0;
+  let virtualOffset = chunk.sourceByteStart;
+  for await (const record of iterateSessionCaptureRecordsFromSource(chunkSource, { strict: true, admission, countScannedFrames })) {
+    if (!isChunkSourceRecord(chunk, record.offset, emitted)) continue;
+    if (emitted < chunk.recordCount) {
+      const frame = await companion.joinRecord(record);
+      const endOffset = virtualOffset + sourceWireLength(record);
+      yield atSourceOffset(record, frame, virtualOffset, endOffset);
+      virtualOffset = endOffset;
+      emitted++;
+      continue;
+    }
+    if (tailFrames <= 0) break;
+    if (record.kind !== "frame") continue;
+    onCompletionTail?.(record);
+    tailFrames--;
+  }
+  assertChunkComplete(chunk, emitted, virtualOffset);
+}
+
 async function* iterateStandaloneManifest(
   source: SessionCaptureSource,
-  options: {
-    admission?: () => Promise<boolean>;
-    fromOffset?: number;
-    onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
-    countScannedFrames?: boolean;
-  } = {},
+  options: ManifestIterationOptions & { fromOffset?: number } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   const manifest = await readStandaloneManifest(source, options.admission);
   const directory = await realpath(dirname(source.rawFile));
@@ -434,26 +468,8 @@ async function* iterateStandaloneManifest(
         companion.seekPast(chunk);
         continue;
       }
-      let emitted = 0;
-      let tailFrames = chunk.id === finalLapId ? chunk.trailingContextFrameCount ?? 0 : 0;
-      let virtualOffset = chunk.sourceByteStart;
-      for await (const record of iterateSessionCaptureRecordsFromSource({ ...source, rawFile, artifact: undefined }, { strict: true, admission: options.admission, countScannedFrames: options.countScannedFrames })) {
-        if (!isChunkSourceRecord(chunk, record.offset, emitted)) continue;
-        if (emitted >= chunk.recordCount) {
-          if (tailFrames <= 0) break;
-          if (record.kind === "frame") {
-            options.onCompletionTail?.(record);
-            tailFrames--;
-          }
-          continue;
-        }
-        const frame = record.kind === "frame" ? await companion.join(record.frame) : null;
-        const endOffset = virtualOffset + sourceWireLength(record);
-        yield atSourceOffset(record, frame, virtualOffset, endOffset);
-        virtualOffset = endOffset;
-        emitted++;
-      }
-      assertChunkComplete(chunk, emitted, virtualOffset);
+      const onCompletionTail = chunk.id === finalLapId ? options.onCompletionTail : undefined;
+      yield* iterateChunkRecords({ ...source, rawFile, artifact: undefined }, chunk, companion, { ...options, onCompletionTail });
     }
   } finally {
     for (const release of releases) release();
