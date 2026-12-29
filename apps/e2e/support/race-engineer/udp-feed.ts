@@ -10,6 +10,8 @@ export type DatagramRange = readonly [start: number, end: number];
 export interface UdpRecording {
   datagrams: readonly Buffer[];
   timeS: (datagram: Buffer) => number;
+  /** The same datagram, as the game would send it this many frames later. */
+  framesLater: (datagram: Buffer, frames: number) => Buffer;
 }
 
 /** Sends a recording to the app's UDP port as the game would, and can hold the car still between questions. */
@@ -19,6 +21,7 @@ export class UdpFeed {
   private readonly port: number;
   private next = 0;
   private holding: NodeJS.Timeout | null = null;
+  private heldFrames = 0;
 
   constructor(recording: UdpRecording, port: number) {
     this.recording = recording;
@@ -45,7 +48,10 @@ export class UdpFeed {
       await this.send(datagram);
     }
     const repeated = datagrams.slice(start, end + 1);
-    this.holding = setInterval(() => { for (const datagram of repeated) void this.send(datagram); }, HOLD_INTERVAL_MS);
+    this.holding = setInterval(() => {
+      this.heldFrames++;
+      for (const datagram of repeated) void this.send(datagram);
+    }, HOLD_INTERVAL_MS);
   }
 
   close(): void {
@@ -60,7 +66,7 @@ export class UdpFeed {
 
   private send(datagram: Buffer): Promise<void> {
     const sent = Promise.withResolvers<void>();
-    this.socket.send(datagram, this.port, "127.0.0.1", (error) => error ? sent.reject(error) : sent.resolve());
+    this.socket.send(this.recording.framesLater(datagram, this.heldFrames), this.port, "127.0.0.1", (error) => error ? sent.reject(error) : sent.resolve());
     return sent.promise;
   }
 }
