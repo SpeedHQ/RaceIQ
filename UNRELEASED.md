@@ -46,6 +46,7 @@
 - LM Studio models that can think now use the model's own thinking setting for lap analysis, Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
 - Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
 - Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
+- AMS2: car catalogue cards now show a thumbnail for each car.
 
 ### Fixes
 

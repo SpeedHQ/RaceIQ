@@ -35,6 +35,13 @@ test("a release has one pack for each game with heavy assets and none for Gran T
   expect(readdirSync(join(root, "release")).sort()).toEqual([ASSET_PACK_MANIFEST_FILE, ...GAMES.map((gameId) => `${gameId}-pack.zip`)].sort());
 });
 
+test("the Automobilista 2 pack contains every car image", async () => {
+  const packed = Object.keys(await packContent("ams2")).filter((path) => path.startsWith("data/cars/"));
+  const images = filesBelow(join(gameAssetsDir("ams2"), "cars")).map((file) => `data/cars${file}`);
+  expect(images.length).toBeGreaterThan(0);
+  expect(packed.sort()).toEqual(images.sort());
+});
+
 test("trimming removes every packed file, keeps the rest and can run twice", async () => {
   const dist = join(root, "dist");
   for (const gameId of GAMES) {

@@ -30,7 +30,7 @@ const PACKED_DATA: Partial<Record<GameId, readonly string[]>> = {
   "ac-evo": ["tracks", ...AC_EVO_FREE_ROAM_MAPS.map((map) => map.mapSvg)],
   iracing: ["iracing-track-maps", "track-maps"],
   lmu: ["tracks", "images"],
-  ams2: ["tracks"],
+  ams2: ["tracks", "cars"],
 };
 
 /** Geometry a game takes from another game's track files, so its own pack is enough. */
