@@ -19,7 +19,7 @@ function CornerStrip({ corners, selected, shown, onSelect }: { corners: readonly
     <section aria-label={m.time_loss_corners()} className={cn(CARD_CLASS, "grid shrink-0 grid-cols-[repeat(auto-fit,minmax(4rem,1fr))] gap-1 p-1.5")}>
       {corners.map((corner) => (
         <button key={corner.index} type="button" data-testid="corner-loss-row" title={corner.label} aria-pressed={selected === corner.index} aria-current={shown === corner.index || undefined} onClick={() => onSelect(corner.index)}
-          className="flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center rounded-2xl px-1 hover:bg-app-card-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent aria-[current=true]:bg-app-surface-hover">
+          className="flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center rounded-2xl px-1 hover:bg-app-card-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent aria-[current=true]:bg-app-selected">
           <span className="max-w-full truncate text-app-detail text-app-text-secondary">{corner.label}</span>
           <span className="text-app-heading font-semibold tabular-nums" style={{ color: cornerColor(corner) }}>{signed(corner.lossS)}</span>
         </button>

@@ -30,7 +30,7 @@ const LOOK = {
   pills: {
     list: "flex max-w-full min-w-0 overflow-x-auto rounded-full bg-app-card p-[3px]",
     tab: "h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-[11px] text-app-detail font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
-    selected: "bg-app-surface-hover text-app-text",
+    selected: "bg-app-selected text-app-text",
     idle: "text-app-text-secondary hover:text-app-text",
   },
 } as const;

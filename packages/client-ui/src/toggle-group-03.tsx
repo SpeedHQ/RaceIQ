@@ -22,7 +22,7 @@ const LOOK = {
   },
   pills: {
     group: "rounded-full bg-app-card-raised p-[3px]",
-    item: "!rounded-full h-[30px] bg-transparent px-3 py-1 text-app-text-secondary hover:bg-app-surface-hover aria-pressed:bg-app-surface-hover aria-pressed:text-app-text",
+    item: "!rounded-full h-[30px] bg-transparent px-3 py-1 text-app-text-secondary hover:bg-app-surface-hover aria-pressed:bg-app-selected aria-pressed:text-app-text",
   },
 } as const;
 

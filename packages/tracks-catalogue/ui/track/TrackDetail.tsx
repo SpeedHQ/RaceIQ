@@ -254,7 +254,7 @@ export function TrackDetail({
         <Tabs value={activeTab} onValueChange={onTabChange} className="w-fit max-w-full rounded-app-card bg-app-card p-1">
           <TabsList variant="pills" className="bg-transparent p-0">
             {validTabs.map((tab) => (
-              <TabsTrigger key={tab} value={tab} variant="pills" className="px-2.5 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-surface-hover @3xl/workspace:px-4">
+              <TabsTrigger key={tab} value={tab} variant="pills" className="px-2.5 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-selected @3xl/workspace:px-4">
                 {tab === "laps"
                   ? trackLaps.length > 0 ? `${m.label_laps()} (${trackLaps.length})` : m.label_laps()
                   : tab === "info"

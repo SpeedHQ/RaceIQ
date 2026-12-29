@@ -8,6 +8,7 @@ colors:
   app-surface-hover: "var(--app-surface-hover)"
   app-card: "var(--app-card)"
   app-card-raised: "var(--app-card-raised)"
+  app-selected: "var(--app-selected)"
   app-progress-track: "var(--app-progress-track)"
   app-dropdown: "var(--app-dropdown)"
   app-border: "var(--app-border)"
@@ -158,6 +159,7 @@ A near-black instrument-panel base with one cyan accent doing all the signaling;
 - **App Background** (`app-bg`): The base canvas — near-black, the "cockpit bezel."
 - **App Card** (`app-card`): Every top-level card on a page. One gray for all of them; a card never gets its own tint.
 - **App Card Raised** (`app-card-raised`): A panel, chip or hovered row inside a card.
+- **App Selected** (`app-selected`): The fill of anything selected: list row, tab, segment or navigation item.
 - **App Surface** (`app-surface`): Panel background on screens not yet converted, and dense tool surfaces.
 - **App Surface Alt** (`app-surface-alt`): Nested or inset content, including input wells and secondary panels.
 - **App Surface Hover** (`app-surface-hover`): Neutral interactive hover feedback. It is a state role, not another elevation level.
@@ -272,7 +274,7 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 
 - **Sidebar:** An icon rail by default; a driver's choice to widen it is kept. The current item has a neutral rounded fill and a cyan icon, never a cyan fill.
 - **Tabs:** Page tabs sit in one pill with a neutral fill behind the current tab.
-- **Selection:** A selected card has a 2px cyan ring; a selected row in a list has a neutral fill. Both expose their state (`aria-current` or `aria-pressed`).
+- **Selection:** A selected card has a 2px cyan ring; a selected row, tab, segment or navigation item is filled with `bg-app-selected`. Both expose their state (`aria-current` or `aria-pressed`).
 
 ### Background operations
 

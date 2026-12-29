@@ -51,7 +51,7 @@ export function CarShelves({ gameId, cars }: { gameId: GameId; cars: LogbookCar[
             type="button"
             aria-expanded={name === open}
             onClick={() => setPicked(name === open ? CLOSED : name)}
-            className={`flex w-full justify-between rounded-[4px] px-[6px] py-[5px] hover:bg-(--logbook-row-hover) hover:text-app-accent ${PRESSABLE} ${name === open ? "bg-app-card-raised text-app-accent" : ""}`}
+            className={`flex w-full justify-between rounded-[4px] px-[6px] py-[5px] hover:bg-(--logbook-row-hover) hover:text-app-accent ${PRESSABLE} ${name === open ? "bg-app-selected text-app-accent" : ""}`}
           >
             <span>{name}</span>
             <span className="text-app-text-muted">{shelves.get(name)!.length}</span>

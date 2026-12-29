@@ -55,6 +55,7 @@
   --app-surface-hover: #1e1e1e;
   --app-card: #131415;
   --app-card-raised: #1c1d1f;
+  --app-selected: #232427;
   --app-progress-track: #1a1a1a;
   --app-dropdown: #141414;
   --app-border: #2a2a2a;
@@ -476,6 +477,7 @@
   --color-app-surface-hover: var(--app-surface-hover);
   --color-app-card: var(--app-card);
   --color-app-card-raised: var(--app-card-raised);
+  --color-app-selected: var(--app-selected);
   --radius-app-card: 1.375rem;
   --color-app-progress-track: var(--app-progress-track);
   --color-app-border: var(--app-border);

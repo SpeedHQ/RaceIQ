@@ -71,7 +71,7 @@ export function CompareFocusHeader({ track, laps, tabs, aiPanelOpen, aiPanelDisa
         <CompareViewTabs {...tabs} look="pills" />
         <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
           <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-outline" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={aiPanelDisabled} onClick={onAiPanelToggle}
-            className={`h-[38px] !rounded-full px-[15px] text-app-detail font-semibold !border-app-accent ${aiPanelOpen ? "bg-app-card-raised text-app-accent hover:bg-app-surface-hover hover:text-app-accent" : "bg-app-accent text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled"}`}>
+            className={`h-[38px] !rounded-full px-[15px] text-app-detail font-semibold !border-app-accent ${aiPanelOpen ? "bg-app-selected text-app-accent hover:bg-app-selected hover:text-app-accent" : "bg-app-accent text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled"}`}>
             {m.label_ai_analysis()}
           </Button>
           {aiPanelOpen && <div ref={aiControlsRef} className="shrink-0" />}

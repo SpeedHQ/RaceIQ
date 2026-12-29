@@ -41,7 +41,7 @@
 .ses-seg [aria-pressed="true"] { background: #303030; color: var(--tx); }
 .ses-bar .ses-seg { flex-wrap: wrap; padding: 4px; border-radius: 22px; background: var(--app-card); }
 .ses-bar .ses-seg button { min-height: 30px; padding: 0 15px; border-radius: 18px; font-size: 13px; }
-.ses-bar .ses-seg [aria-pressed="true"] { background: #2a2a2a; }
+.ses-bar .ses-seg [aria-pressed="true"] { background: var(--app-selected); }
 .ses-btn { height: auto; min-width: 0; gap: 0; padding: 5px 12px; border: 1px solid var(--app-border-input); border-radius: 7px; background: transparent; color: var(--tx); font-size: 14px; font-weight: 400; line-height: 1.45; white-space: nowrap; }
 .ses-btn:hover:not(:disabled) { border-color: #666; background: var(--s3); color: var(--tx); }
 .ses-btn:disabled { opacity: .4; cursor: not-allowed; }

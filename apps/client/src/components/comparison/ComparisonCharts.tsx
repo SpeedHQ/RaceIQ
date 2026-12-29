@@ -108,7 +108,7 @@ export function ComparisonCharts({
               setCategory(categories[next]!);
               document.getElementById(`compare-category-${categories[next]}`)?.focus();
             }}
-            className={`h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-app-detail font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${selectedCategory === item ? "bg-app-surface-hover text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>
+            className={`h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-app-detail font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${selectedCategory === item ? "bg-app-selected text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>
             {m[CATEGORY_LABELS[item]]()}
           </button>)}
         </div>}

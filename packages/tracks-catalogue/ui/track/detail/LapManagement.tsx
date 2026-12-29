@@ -213,7 +213,7 @@ export function LapManagement(props: LapManagementProps) {
     const isFastest = isFastestLap(lap);
     const selected = selectedLaps.has(lap.lapId);
     return (
-      <div key={lap.lapId} data-lap-card={lap.lapId} className={`rounded-app-card p-[18px] ${selected ? "bg-app-card-raised ring-1 ring-app-accent" : "bg-app-card"}`} aria-busy={openingPending}>
+      <div key={lap.lapId} data-lap-card={lap.lapId} className={`rounded-app-card p-[18px] ${selected ? "bg-app-selected ring-1 ring-app-accent" : "bg-app-card"}`} aria-busy={openingPending}>
         <div className="flex items-start gap-3">
           <input type="checkbox" checked={selected} onChange={() => toggleLapSelect(lap.lapId)} className="accent-app-accent w-5 h-5 mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">

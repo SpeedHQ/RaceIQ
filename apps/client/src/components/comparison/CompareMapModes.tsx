@@ -26,7 +26,7 @@ export function CompareMapModes({ mode, onModeChange, unavailable, gameName, vie
                 const missing = unavailable.has(option);
                 return (
                   <button key={option} type="button" aria-pressed={option === mode} disabled={missing} onClick={() => onModeChange(option)}
-                    className="min-h-9 cursor-pointer rounded-full px-3 text-left text-app-detail font-medium text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:text-app-text-dim aria-pressed:bg-app-surface-hover aria-pressed:text-app-text @5xl/workspace:min-h-7">
+                    className="min-h-9 cursor-pointer rounded-full px-3 text-left text-app-detail font-medium text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:text-app-text-dim aria-pressed:bg-app-selected aria-pressed:text-app-text @5xl/workspace:min-h-7">
                     {MAP_MODE_LABELS[option]()}
                     {missing && <span className="block pb-1 text-app-label font-normal">{m.compare_map_not_sent({ game: gameName })}</span>}
                   </button>

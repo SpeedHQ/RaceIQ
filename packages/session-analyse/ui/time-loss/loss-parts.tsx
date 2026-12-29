@@ -89,7 +89,7 @@ export function CornerList({ loss, selected, current, onSelect, className }: {
         {m.time_loss_corners()} <span className="text-app-text-dim">{m.time_loss_lost()}</span>
       </h3>
       {loss.corners.map((corner) => (
-        <button key={corner.index} type="button" data-testid="corner-loss-row" aria-pressed={selected === undefined ? undefined : selected === corner.index} aria-current={current === corner.index || undefined} onClick={() => onSelect(corner.index)} className="relative flex h-8 min-h-5 w-full @4xl/workspace:h-7 items-center gap-3 rounded-xs px-2 text-left text-sm text-app-text hover:bg-app-surface-hover aria-pressed:bg-app-surface-hover aria-[current=true]:bg-app-surface-alt">
+        <button key={corner.index} type="button" data-testid="corner-loss-row" aria-pressed={selected === undefined ? undefined : selected === corner.index} aria-current={current === corner.index || undefined} onClick={() => onSelect(corner.index)} className="relative flex h-8 min-h-5 w-full @4xl/workspace:h-7 items-center gap-3 rounded-xs px-2 text-left text-sm text-app-text hover:bg-app-surface-hover aria-pressed:bg-app-selected aria-[current=true]:bg-app-surface-alt">
           <span className="min-w-0 flex-1 truncate text-app-text-secondary">{corner.label}</span>
           <span className="flex w-20 justify-end"><span className="h-0.75" style={{ width: `${Math.max(2, (Math.abs(corner.lossS) / maxLoss) * 100)}%`, background: cornerColor(corner) }} /></span>
           <span className="w-12 text-right" style={{ color: cornerColor(corner) }}>{signed(corner.lossS)}</span>

@@ -66,7 +66,7 @@ type SidebarLinkProps = {
 
 function SidebarLink({ collapsed, exact = false, icon: Icon, label, logoSrc, onClick, to }: SidebarLinkProps) {
   const className = `flex min-h-9 items-center gap-2 px-3 text-xs font-semibold transition-colors ${collapsed ? "mx-auto min-h-11 w-12 justify-center rounded-2xl px-0" : ""}`;
-  const activeProps = { className: `${className} border-app-accent ${collapsed ? "bg-app-surface-hover" : "bg-app-surface-alt"} text-app-accent` };
+  const activeProps = { className: `${className} border-app-accent bg-app-selected text-app-accent` };
   const inactiveProps = { className: `${className} border-transparent text-app-text-muted hover:bg-app-surface-hover hover:text-app-text-secondary` };
   const content = (
     <>
