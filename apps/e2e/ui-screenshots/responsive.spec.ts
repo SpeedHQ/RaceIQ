@@ -322,7 +322,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const pendingOutlines = trackPendingOutlines(p);
         await p.goto(path, { waitUntil: "domcontentloaded" });
         const workspace = p.locator("[data-responsive-workspace]");
-        if (page.name === "lmu-experiments") await expectBranchFeature(workspace);
+        if (page.name === "lmu-experiments" || page.name === "raceroom-landing") await expectBranchFeature(workspace);
         else await expect(workspace).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();

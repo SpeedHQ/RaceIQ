@@ -45,18 +45,18 @@ export const raceroomMigrationRelocations = [
   raceroomSummaryRebuildRelocation,
 ] as const;
 
-type MigrationMove = { sourceVersion: number; version: number; name: string; appliedAt: string; relocation: MigrationRelocation };
+type MigrationMove = { sourceVersion: number; version: number; name: string; relocation: MigrationRelocation };
 
 async function findMove(tx: Transaction, migration: MigrationRelocation): Promise<MigrationMove | null> {
   const matching = await tx.execute({
-    sql: `SELECT version, applied_at FROM schema_migrations
+    sql: `SELECT version FROM schema_migrations
       WHERE version IN (${migration.oldVersions.join(",")}) AND name = ? ORDER BY version`,
     args: [migration.name],
   });
   if (matching.rows.length > 1) throw new Error(`Ambiguous migration history for "${migration.name}"`);
   const row = matching.rows[0];
   if (!row) return null;
-  return { sourceVersion: Number(row.version), version: migration.version, name: migration.name, appliedAt: String(row.applied_at), relocation: migration };
+  return { sourceVersion: Number(row.version), version: migration.version, name: migration.name, relocation: migration };
 }
 
 /** Unknown history and version collisions must leave every source entry untouched. */
@@ -113,17 +113,16 @@ export async function reconcileMigrationHistory(
     // Delete all source versions before inserting targets. This handles the
     // historical v106 -> 107 and v105 -> 106 chain atomically without a
     // transient primary-key collision; rollback restores every original row.
+    const relocated: Array<[version: number, name: string, appliedAt: string]> = [];
     for (const move of moves) {
-      await tx.execute({
-        sql: "DELETE FROM schema_migrations WHERE version = ? AND name = ?",
+      const deleted = await tx.execute({
+        sql: "DELETE FROM schema_migrations WHERE version = ? AND name = ? RETURNING applied_at",
         args: [move.sourceVersion, move.name],
       });
+      relocated.push([move.version, move.name, String(deleted.rows[0]!.applied_at)]);
     }
-    for (const move of moves) {
-      await tx.execute({
-        sql: "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
-        args: [move.version, move.name, move.appliedAt],
-      });
+    for (const args of relocated) {
+      await tx.execute({ sql: "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)", args });
     }
     await tx.commit();
   } catch (error) {
