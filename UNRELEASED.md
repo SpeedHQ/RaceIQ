@@ -38,6 +38,8 @@
 
 ### Fixes
 
+- F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
+- F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
@@ -99,6 +101,7 @@
 
 ### Internal
 
+- F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
 - Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.

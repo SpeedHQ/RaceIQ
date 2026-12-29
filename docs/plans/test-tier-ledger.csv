@@ -169,6 +169,7 @@ apps/backend/test/recording/games/shared/semantic-replay-native.test.ts,recordin
 apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts,recording,integration,recording,@raceiq/backend,,"Exports and imports real recordings through files, processes and the database",shrink,An exported lap or its metadata changes on import,Same assertions; 27 imports become 10
 apps/backend/test/recording/live-strategy/f1-2025-session-sectors.test.ts,recording,integration,recording,@raceiq/backend,,Replays a whole F1 session and checks its lap times,,,
 apps/backend/test/recording/motec-import.test.ts,recording,integration,recording,@raceiq/backend,,Imports a real MoTeC recording through the database and replays its laps,,,
+apps/backend/test/recording/session-capture/f1-frame-snapshots.test.ts,recording,integration,recording,@raceiq/backend,,Records two whole F1 captures and a damaged one through the live pipeline and reads the laps back,,,
 apps/backend/test/recording/session-capture/replay-parts.test.ts,recording,integration,recording,@raceiq/backend,,,,,
 apps/backend/test/recording/session-capture/replay-window.test.ts,recording,integration,recording,@raceiq/backend,,,,,
 apps/backend/test/recording/session-capture/sliced-lap-consumers.test.ts,recording,integration,recording,@raceiq/backend,,,,,
@@ -625,6 +626,7 @@ packages/game-f1-2025/test/integration/f1-telemetry-contract.test.ts,integration
 packages/game-f1-2025/test/recording/catalog/telemetry-catalog-f1-2025-e2e.test.ts,recording,integration,recording,@raceiq/game-f1-2025,,Resolves the telemetry catalog against a recorded F1 session,,,
 packages/game-f1-2025/test/recording/f1-2025-recording.test.ts,recording,integration,recording,@raceiq/game-f1-2025,,Detects the laps of a whole recorded F1 session,,,
 packages/game-f1-2025/test/unit/f1-2026-telemetry.test.ts,unit,unit,,@raceiq/game-f1-2025,,Parses built F1 2026 packets,,,
+packages/game-f1-2025/test/unit/f1-frame-snapshots.test.ts,unit,unit,,@raceiq/game-f1-2025,,Feeds small built datagrams to the F1 parser,,,
 packages/game-f1-2025/test/unit/f1-native-gaps.test.ts,unit,unit,,@raceiq/game-f1-2025,,Decodes built LapData packets,,,
 packages/game-f1-2025/test/unit/f1-opponent-laps.test.ts,unit,unit,,@raceiq/game-f1-2025,,Sends in-memory opponent laps through the engineer,,,
 packages/game-f1-2025/test/unit/f1-overlay-fields.test.ts,unit,unit,,@raceiq/game-f1-2025,,Decodes overlay fields from built packets,,,

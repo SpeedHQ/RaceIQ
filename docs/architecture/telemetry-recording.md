@@ -144,7 +144,7 @@ Current Analyse client copies `observedAt.milliseconds` into its frame model but
 | Game | Canonical raw record |
 |---|---|
 | Forza Motorsport 2023 | UDP datagram accepted by `parseForzaPacket()` |
-| F1 25 | UDP datagram accepted by `F1StateAccumulator` |
+| F1 25 | UDP datagram accepted by `F1StateAccumulator`; five or more make one game frame |
 | ACC | `ACCP` packed physics, graphics, and static pages |
 | AC Evo | `ACEP` packed physics, graphics, and static pages |
 | iRacing | `IRIQ` versioned session or value-delta source frame |
@@ -158,6 +158,8 @@ Shared-memory packed triplets use:
 [graphics length u32][graphics]
 [static length u32][static]
 ```
+
+F1 sends each game frame as separate datagrams for motion, lap data, extended motion, car telemetry and car status. Every datagram is recorded, but the parser gives one snapshot per frame: on the last of the five, or, when one got lost, on the first datagram of another frame. That part then keeps its older value. Slower datagrams only update parser state, a late datagram of a finished frame is ignored, and a final classification gives its snapshot at once, together with the open frame when there is one. `rawFrameCount` counts datagrams, so an F1 lap has about 5.6 times as many records as snapshots. A lap window can start or end inside a frame: parser checkpoints carry the open frame since version 2, version 1 checkpoints load without one, and the trailing record of a lap is read twice: `openFrameSnapshot()` gives the frame it opened, which tells the lap time, and the frame it closed, when that one missed a datagram, stays the lap's last snapshot. The next lap does not start with that closed frame.
 
 The framing keeps `SessionRecorder` game-agnostic. Each server adapter's `tryParse()` recognizes and decodes its own raw records.
 
