@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { client, db } from "@raceiq/db";
@@ -136,4 +137,25 @@ test("original iRacing IBT recording publishes capture facts without BIN framing
   expect(published).toMatchObject({ capture_dirty: 0, capture_ready: 1 });
   expect(published.capture_revision).not.toBeNull();
   expect(Number(published.published_revision)).toBe(Number(published.source_revision));
+});
+
+test.each([
+  { name: "adds up both segments without the gap between them", times: [1_000, 3_000, 10_000, 10_500], expected: { duration_status: "available", elapsed_seconds: 2.5 } },
+  { name: "is unavailable when a segment's clock runs backwards", times: [3_000, 1_000, 10_000, 10_500], expected: { duration_status: "unavailable", elapsed_seconds: null } },
+])("session duration $name", async ({ times, expected }) => {
+  const game = getServerGame("acc");
+  const frames: Buffer[] = [];
+  for (const record of iterateSessionCaptureRecords(gunzipSync(await readFile(fixture)))) {
+    if (record.kind === "frame" && game.tryParse(record.frame, game.createParserState())) frames.push(record.frame);
+    if (frames.length === times.length) break;
+  }
+  const recorded = frames.map((frame, index) => Buffer.concat([encodeFrameLength(frame.length, times[index]!), frame]));
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-dashboard-duration-"));
+  tempDirs.push(directory);
+  const rawFile = join(directory, "capture.bin");
+  await writeFile(rawFile, Buffer.concat([encodeMetaFrame(times.length), ...recorded.slice(0, 2), encodeSegmentBoundaryFrame(), ...recorded.slice(2)]));
+  const sessionId = await seedSession(rawFile);
+  await markDashboardCaptureCheckpoint(sessionId, true);
+  expect(await processDashboardSession(sessionId)).toBe(true);
+  expect(await readSession(sessionId)).toMatchObject(expected);
 });

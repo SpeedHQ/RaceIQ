@@ -73,3 +73,49 @@ test("LMU replay speaks multi-sector yellow and the sector that clears", () => {
     .map((annotation) => annotation.renderedText);
   expect(callouts).toEqual(["Yellow flag in sectors one and two.", "Sector one clear, sector two still yellow."]);
 });
+
+const lapPackets = (gameId: "fm-2023" | "acc", laps: readonly number[], perLap: number, extra: (index: number) => Record<string, unknown> = () => ({})): TelemetryPacket[] =>
+  laps.flatMap((lap) => Array.from({ length: perLap }, () => lap)).map((LapNumber, index) => ({
+    gameId, TimestampMS: index * 10, LapNumber, LastLap: 90, Speed: 20, ...extra(index),
+  } as unknown as TelemetryPacket));
+
+test("a scheduled pit scenario calls the stop early in the last lap and again just before its end", () => {
+  const replay = runLiveEngineerSessionReplay({
+    session: { id: 1, gameId: "acc" }, laps: [], scenario: "scheduled-pit-sequence", sourceProfile: profile("acc", true),
+    packets: lapPackets("acc", [1, 2, 3], 5, () => ({ acc: { fuelPerLap: 2 } })),
+  });
+  const pitCalls = replay.annotations.filter((annotation) => annotation.audioLineId && annotation.decisionId === null);
+  expect(pitCalls.map(({ stage, action, frameIndex, priority, renderedText, audioLineId, payload }) => ({ stage, action, frameIndex, priority, renderedText, audioLineId, payload }))).toEqual(
+    ([["pit-this-lap", 12, "warning", "Box this lap."], ["pit-pit-pit", 13, "critical", "Box box box."]] as const).flatMap(([action, frameIndex, priority, renderedText]) =>
+      (["trigger", "voice-line"] as const).map((stage) => ({ stage, action, frameIndex, priority, renderedText, audioLineId: action, payload: { scenario: "scheduled-pit-sequence", sequenceStep: action } }))),
+  );
+});
+
+test("replay rejects empty sessions and pit scenarios without three laps", () => {
+  const session = { id: 1, gameId: "acc" } as const;
+  const scenario = "scheduled-pit-sequence" as const;
+  expect(() => runLiveEngineerSessionReplay({ session, laps: [], packets: [], scenario, sourceProfile: profile("acc") })).toThrow("Session has no replayable packets");
+  expect(() => runLiveEngineerSessionReplay({ session, laps: [], packets: lapPackets("acc", [1, 2], 5), scenario, sourceProfile: profile("acc") })).toThrow("Synthetic scenarios require at least three replayable laps");
+});
+
+test("simulated fuel burns with recorded distance and is named in the warnings", () => {
+  const replay = (scenario: "critical-fuel-pit-sequence" | "sufficient-fuel-control") => runLiveEngineerSessionReplay({
+    session: { id: 1, gameId: "fm-2023" }, laps: [], scenario, sourceProfile: profile("fm-2023"),
+    packets: lapPackets("fm-2023", [1], 3, (index) => ({ DistanceTraveled: index * 2_000 })),
+  });
+  const volumes = (result: ReturnType<typeof replay>) => result.frames.map((frame) => frame.values["fuel.remaining-volume"]);
+  const critical = replay("critical-fuel-pit-sequence");
+  expect(volumes(critical)).toEqual([5.5, 4.5, 3.5]);
+  expect(critical.warnings).toEqual(["Synthetic fuel: 2 L per 4 km, starting at 5.5 L. Simulated pit entry at 11000 m of recorded driving distance; not a measured track landmark."]);
+  expect(volumes(replay("sufficient-fuel-control"))).toEqual([12, 11, 10]);
+});
+
+test("a compact timeline restarts system readiness when the recorded session changes", () => {
+  const sessions = ["first", "first", "second", "second"];
+  const replay = (compactTimeline: boolean) => runLiveEngineerSessionReplay({
+    session: { id: 1, gameId: "fm-2023" }, laps: [], compactTimeline, sourceProfile: profile("fm-2023"),
+    packets: lapPackets("fm-2023", [1], 4, (index) => ({ sessionUID: sessions[index] })),
+  }).systems.find((system) => system.systemId === "race-engineer:LapTimes")!.transitions.map(({ frameIndex, lifecycle }) => [frameIndex, lifecycle]);
+  expect(replay(true)).toEqual([[0, "baseline"], [1, "ready"], [2, "baseline"], [3, "ready"]]);
+  expect(replay(false)).toEqual([[0, "baseline"], [1, "ready"]]);
+});
