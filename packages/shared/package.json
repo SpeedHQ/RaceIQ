@@ -88,6 +88,7 @@
     "./telemetry/live/contracts": "./telemetry/live/contracts.ts",
     "./telemetry/live/radar": "./telemetry/live/radar.ts",
     "./telemetry/live/gap-trend": "./telemetry/live/gap-trend.ts",
+    "./telemetry/live/last-pit-tires": "./telemetry/live/last-pit-tires.ts",
     "./telemetry/world-frame": "./telemetry/world-frame.ts",
     "./telemetry/live/race-engineer-callout-contract": "./telemetry/live/race-engineer-callout-contract.ts",
     "./telemetry/live/race-engineer-coverage": "./telemetry/live/race-engineer-coverage.ts",

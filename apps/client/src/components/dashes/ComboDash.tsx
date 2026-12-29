@@ -3,6 +3,7 @@ import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryVi
 import { formatGear } from "@raceiq/frontend-pure/gear";
 import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { TireGrid } from "../telemetry/TireGrid";
+import { LastPitTiresPanel } from "../iracing/LastPitTiresPanel";
 import { DashShell } from "./dash-shell";
 import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
@@ -57,7 +58,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
             )}
           </div>
           <div className="flex-[2] min-w-0 min-h-0 rounded-md border border-app-text/10 bg-app-text/[0.02] overflow-hidden">
-            <TirePanel tires={view?.tires} healthThresholds={tireHealthThresholds} />
+            <TirePanel tires={view?.tires} lastPitTires={view?.lastPitTires} healthThresholds={tireHealthThresholds} />
           </div>
         </div>
       </div>
@@ -129,7 +130,14 @@ function LapTile({ timing }: { timing: LiveTelemetryView["timing"] | undefined }
   );
 }
 
-function TirePanel({ tires, healthThresholds = { green: 0.7, yellow: 0.4 } }: { tires: Tires | undefined; healthThresholds: ComboDashProps["tireHealthThresholds"] }) {
+function TirePanel({ tires, lastPitTires, healthThresholds = { green: 0.7, yellow: 0.4 } }: { tires: Tires | undefined; lastPitTires: LiveTelemetryView["lastPitTires"]; healthThresholds: ComboDashProps["tireHealthThresholds"] }) {
+  if (lastPitTires) {
+    return (
+      <FitToViewport padding={4} maxScale={5}>
+        <div style={{ width: 400 }}><LastPitTiresPanel tires={lastPitTires} /></div>
+      </FitToViewport>
+    );
+  }
   if (!tires) return <WaitingMessage>{m.dash_waiting_tire_data()}</WaitingMessage>;
   return (
     <FitToViewport padding={4} maxScale={5}>

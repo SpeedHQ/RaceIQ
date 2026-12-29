@@ -116,6 +116,7 @@
 - Track guides and AI advice in iRacing, F1 25 and Automobilista 2 no longer use corner notes from another circuit, layout or direction. A layout without its own guide, such as Silverstone 1975 or Silverstone Reverse, now shows none.
 - iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line. Corner names now appear at the right corners on Miami, Misano, Silverstone, Spa, Circuit of the Americas, Imola, VIR, Fuji, both Nürburgring circuits and more.
 - iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
+- On the iRacing Live page, tire overlay and Combo Dash 1, tire readings from your last pit stop now stay visible for the whole stint, marked as last-pit readings with their age, instead of disappearing after 30 seconds.
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
 
 ### Internal

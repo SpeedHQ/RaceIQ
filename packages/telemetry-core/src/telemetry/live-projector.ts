@@ -12,6 +12,7 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
+import { LastPitTiresTracker } from "./live/last-pit-tires";
 export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; segments?: LiveSegmentTiming | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
 interface LiveTelemetryProjectorOptions { engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; semanticFrame: LiveResolvedSemanticFrame; radarFrame?: LiveResolvedSemanticFrame; }
@@ -75,6 +76,7 @@ export class LiveTelemetryProjector {
   private radarValues: ResolvedValue<unknown>[] = [];
   private publicValues: ResolvedValue<unknown>[] = [];
   private engineerValues: ResolvedValue<unknown>[] = [];
+  private readonly lastPitTires = new LastPitTiresTracker();
 
   project(input: LiveProjectionInput): LiveProjection {
     const gameId = input.packet.gameId as GameId;
@@ -99,7 +101,8 @@ export class LiveTelemetryProjector {
     const sequence = this.sequence + 1;
     this.sequence = sequence;
     const opponentSource = gameId === "acc" ? input.packet.acc?.broadcastSource ?? { source: "acc-broadcast" as const, state: "unavailable" as const, reasonCode: "not-connected" } : undefined;
-    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.segments ? { segments: input.segments } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}) } });
+    const lastPitTires = gameId === "iracing" ? this.lastPitTires.update(input.packet, sessionId, observedMs) : undefined;
+    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.segments ? { segments: input.segments } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}), ...(lastPitTires ? { lastPitTires } : {}) } });
     return {
       ...(sequence === 0 ? { schema: this.schema } : {}),
       frame,
