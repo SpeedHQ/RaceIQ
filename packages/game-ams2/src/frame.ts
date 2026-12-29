@@ -1,6 +1,6 @@
 import { AMS2_MEMORY_SIZE } from "./layout";
 import { AMS2_MAX_MEMORY_BYTES } from "@raceiq/capture-formats/ams2/dump";
-export const AMS2_FRAME_MAGIC = Buffer.from("RQAMS201", "ascii");
+const AMS2_FRAME_MAGIC = Buffer.from("RQAMS201", "ascii");
 export const AMS2_FRAME_HEADER_SIZE = 24;
 export function encodeAMS2Frame(memory: Buffer, timestampMs: number, epoch: number): Buffer {
   if (memory.length < AMS2_MEMORY_SIZE || memory.length > AMS2_MAX_MEMORY_BYTES || !Number.isSafeInteger(timestampMs) || timestampMs < 0) throw new Error("Invalid AMS2 snapshot");

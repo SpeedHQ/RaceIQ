@@ -1,8 +1,9 @@
 import { KNOWN_GAME_IDS, type GameId } from "../../games/ids";
-import type { TelemetryPacket } from "../types";
 import type {
   TelemetryCatalogData,
+  TelemetryStructuredValueSchema,
   TelemetryValueCardinality,
+  TelemetryVariableDefinition,
 } from "./contracts";
 import {
   TELEMETRY_CATALOG,
@@ -50,6 +51,388 @@ function sameCardinality(
   );
 }
 
+type AvailableTelemetryLink = Exclude<
+  TelemetryVariableDefinition["games"][GameId],
+  { kind: "unavailable" }
+>;
+
+interface KnownInputs {
+  packetFields: ReadonlySet<string>;
+  sourcePathsByGame: Record<GameId, ReadonlySet<string>>;
+}
+
+function hasFixedOrder(
+  variable: TelemetryVariableDefinition,
+  count: number,
+  order: string,
+): boolean {
+  return (
+    variable.cardinality.kind === "fixed" &&
+    variable.cardinality.count === count &&
+    variable.ordering?.join(",") === order
+  );
+}
+
+function hasStructuredLayout(variable: TelemetryVariableDefinition): boolean {
+  const { cardinality, ordering, structuredSchema } = variable;
+  return (
+    !!ordering?.length &&
+    !!structuredSchema?.indices.length &&
+    !!structuredSchema.fields.length &&
+    sameCardinality(cardinality, structuredSchema.indices[0].cardinality)
+  );
+}
+
+function hasShapeLayout(variable: TelemetryVariableDefinition): boolean {
+  switch (variable.shape) {
+    case "scalar":
+      return variable.cardinality.kind === "scalar";
+    case "per-wheel":
+      return hasFixedOrder(variable, 4, "FL,FR,RL,RR");
+    case "vector":
+      return hasFixedOrder(variable, 3, "x,y,z");
+    case "array":
+      return variable.cardinality.kind === "variable" && !!variable.ordering?.length;
+    case "structured":
+      return hasStructuredLayout(variable);
+    default:
+      return true;
+  }
+}
+
+function hasCompatibleShape(variable: TelemetryVariableDefinition): boolean {
+  const isStructured = variable.shape === "structured";
+  if (isStructured !== (variable.valueType === "structured")) return false;
+  if (!isStructured && variable.structuredSchema) return false;
+  return hasShapeLayout(variable);
+}
+
+function hasValidEnumDomain(value: {
+  valueType: string;
+  enumDomain?: readonly string[];
+}): boolean {
+  return value.valueType === "enum"
+    ? hasFiniteEnumDomain(value.enumDomain)
+    : !value.enumDomain;
+}
+
+/** Adds the id; false when it is empty or already taken. */
+function addUniqueId(ids: Set<string>, id: string): boolean {
+  if (!id || ids.has(id)) return false;
+  ids.add(id);
+  return true;
+}
+
+function hasValidIndices(schema: TelemetryStructuredValueSchema): boolean {
+  const ids = new Set<string>();
+  return schema.indices.every(
+    (index) => addUniqueId(ids, index.id) && validCardinality(index.cardinality),
+  );
+}
+
+function hasValidFields(schema: TelemetryStructuredValueSchema): boolean {
+  const ids = new Set<string>();
+  return schema.fields.every(
+    (field) =>
+      addUniqueId(ids, field.id) &&
+      field.dimensions.length !== 0 &&
+      hasValidEnumDomain(field),
+  );
+}
+
+function hasValidRange({ range }: TelemetryVariableDefinition): boolean {
+  return (
+    !range ||
+    (Number.isFinite(range.min) &&
+      Number.isFinite(range.max) &&
+      range.min <= range.max)
+  );
+}
+
+/** Checked in order: later rules read fields that earlier rules require. */
+const VARIABLE_RULES: readonly {
+  problem: string;
+  isMet: (variable: TelemetryVariableDefinition) => boolean;
+}[] = [
+  {
+    problem: "must declare label, unit, and description",
+    isMet: ({ label, description, canonicalUnit }) =>
+      !!label && !!description && !!canonicalUnit,
+  },
+  {
+    problem: "has incomplete value contract",
+    isMet: ({ valueType, dimensions, cardinality, limitations }) =>
+      !!valueType &&
+      dimensions.length !== 0 &&
+      !!cardinality &&
+      Array.isArray(limitations),
+  },
+  {
+    problem: "has incompatible cardinality or ordering",
+    isMet: hasCompatibleShape,
+  },
+  {
+    problem: "has invalid cardinality",
+    isMet: ({ cardinality }) => validCardinality(cardinality),
+  },
+  {
+    problem: "has invalid structured index schema",
+    isMet: ({ structuredSchema }) =>
+      !structuredSchema || hasValidIndices(structuredSchema),
+  },
+  {
+    problem: "has invalid structured field schema",
+    isMet: ({ structuredSchema }) =>
+      !structuredSchema || hasValidFields(structuredSchema),
+  },
+  { problem: "has invalid enum domain", isMet: hasValidEnumDomain },
+  { problem: "has invalid range", isMet: hasValidRange },
+];
+
+function assertVariableContract(variable: TelemetryVariableDefinition): void {
+  for (const { problem, isMet } of VARIABLE_RULES) {
+    if (!isMet(variable)) throw new Error(`${variable.id} ${problem}`);
+  }
+}
+
+/** Path the source inventory must list for this input, if it is catalogued. */
+function cataloguedSourcePath(
+  gameId: GameId,
+  input: string,
+): string | undefined {
+  if (/^(?:f1|acc|iracing|lmu)\./.test(input)) return input;
+  if (gameId !== "iracing" || !input.startsWith("iRacing.")) return undefined;
+  const path = input.slice("iRacing.".length);
+  const isUncataloguedSessionInfo =
+    path.startsWith("SessionInfo.") &&
+    !/^[A-Z]/.test(path.slice("SessionInfo.".length));
+  return isUncataloguedSessionInfo ? undefined : path;
+}
+
+function hasCompatibleExecution(
+  mapping: AvailableTelemetryLink,
+  executionKind: string,
+): boolean {
+  switch (mapping.kind) {
+    case "normalized":
+      return executionKind === "conversion";
+    case "derived":
+      return executionKind === "derivation";
+    case "simplified":
+      return (
+        executionKind === "simplification" &&
+        mapping.limitations.length > 0 &&
+        mapping.provenance.origin === "projection"
+      );
+    default:
+      return true;
+  }
+}
+
+type MappingExecution = NonNullable<AvailableTelemetryLink["execution"]>;
+
+function isExecutable(
+  execution: MappingExecution | undefined,
+  sources: readonly string[],
+): execution is MappingExecution {
+  return (
+    !!execution?.id &&
+    !!execution.version &&
+    !!execution.deterministic &&
+    /^[a-f0-9]{64}$/.test(execution.codeHash) &&
+    execution.declaredInputs.length !== 0 &&
+    execution.declaredInputs.every((input) => sources.includes(input))
+  );
+}
+
+function assertMappingExecution(
+  variableId: string,
+  gameId: GameId,
+  mapping: AvailableTelemetryLink,
+  sources: readonly string[],
+  known: KnownInputs,
+): void {
+  const execution = mapping.execution;
+  if (!isExecutable(execution, sources)) {
+    throw new Error(`${variableId} ${gameId} lacks executable mapping identity`);
+  }
+  if (!hasCompatibleExecution(mapping, execution.kind)) {
+    throw new Error(
+      `${variableId} ${gameId} has incompatible execution contract`,
+    );
+  }
+  for (const input of execution.declaredInputs) {
+    if (
+      input.startsWith("TelemetryPacket.") &&
+      !known.packetFields.has(input.slice("TelemetryPacket.".length))
+    ) {
+      throw new Error(
+        `${variableId} ${gameId} references missing packet input ${input}`,
+      );
+    }
+    const sourcePath = cataloguedSourcePath(gameId, input);
+    if (sourcePath && !known.sourcePathsByGame[gameId].has(sourcePath)) {
+      throw new Error(
+        `${variableId} ${gameId} references missing source input ${input}`,
+      );
+    }
+  }
+}
+
+const CONVERTED_KINDS: readonly string[] = [
+  "normalized",
+  "derived",
+  "simplified",
+];
+
+function isCompleteReview(
+  review: AvailableTelemetryLink["compatibilityReview"],
+): boolean {
+  return (
+    !!review &&
+    typeof review.id === "string" &&
+    !!review.id.trim() &&
+    typeof review.rationale === "string" &&
+    !!review.rationale.trim()
+  );
+}
+
+function assertMappingDocumentation(
+  variableId: string,
+  gameId: GameId,
+  mapping: AvailableTelemetryLink,
+): void {
+  if (CONVERTED_KINDS.includes(mapping.kind) && !mapping.normalization) {
+    throw new Error(
+      `${variableId} ${gameId} ${mapping.kind} mapping lacks normalization`,
+    );
+  }
+  if (
+    !mapping.provenance.artifact ||
+    !mapping.provenance.origin ||
+    !Array.isArray(mapping.limitations)
+  ) {
+    throw new Error(`${variableId} ${gameId} lacks mapping provenance`);
+  }
+  if (
+    mapping.compatibilityReview !== undefined &&
+    !isCompleteReview(mapping.compatibilityReview)
+  ) {
+    throw new Error(`${variableId} ${gameId} has invalid compatibility review`);
+  }
+}
+
+function mappingSources({
+  sources,
+}: AvailableTelemetryLink): readonly string[] {
+  return Array.isArray(sources) ? sources : Object.values(sources).flat();
+}
+
+function assertGameMapping(
+  variable: TelemetryVariableDefinition,
+  gameId: GameId,
+  known: KnownInputs,
+): void {
+  const mapping = variable.games[gameId];
+  if (!mapping) {
+    throw new Error(`${variable.id} missing ${gameId} mapping`);
+  }
+  if (mapping.kind === "unavailable") return;
+  const sources = mappingSources(mapping);
+  if (sources.length === 0 || sources.some((source) => !source)) {
+    throw new Error(`${variable.id} has empty ${gameId} source mapping`);
+  }
+  assertMappingDocumentation(variable.id, gameId, mapping);
+  if (mapping.kind !== "direct") {
+    assertMappingExecution(variable.id, gameId, mapping, sources, known);
+  } else if (mapping.nativeUnit !== variable.canonicalUnit) {
+    throw new Error(
+      `${variable.id} ${gameId} direct mapping requires unit conversion`,
+    );
+  } else if (mapping.execution) {
+    throw new Error(`${variable.id} ${gameId} direct mapping has execution`);
+  }
+  if (sources.some((source) => source.startsWith("RaceIQ.ParserState."))) {
+    throw new Error(
+      `${variable.id} ${gameId} still uses broad parser-state fallback`,
+    );
+  }
+}
+
+type GameSources = TelemetryCatalogData["sources"][GameId];
+
+function assertSourceCounts(
+  gameId: GameId,
+  sources: GameSources,
+  coverage: TelemetryCatalogData["coverage"]["sourceCounts"][GameId],
+): void {
+  const expected = coverage.total;
+  if (sources.length !== expected) {
+    throw new Error(
+      `${gameId} source coverage expected ${expected}, found ${sources.length}`,
+    );
+  }
+  for (const sourceKind of [
+    "packet",
+    "extension",
+    "sdk",
+    "yaml",
+    "setup",
+  ] as const) {
+    const actual = sources.filter(
+      (source) => source.sourceKind === sourceKind,
+    ).length;
+    if (actual !== coverage[sourceKind]) {
+      throw new Error(
+        `${gameId} ${sourceKind} coverage expected ${coverage[sourceKind]}, found ${actual}`,
+      );
+    }
+  }
+  const recorded = sources.filter(
+    (source) => source.recordedByRaceIQ,
+  ).length;
+  if (recorded !== coverage.recorded) {
+    throw new Error(
+      `${gameId} recorded coverage expected ${coverage.recorded}, found ${recorded}`,
+    );
+  }
+}
+
+function isFullyLinked(
+  source: GameSources[number],
+  variableIds: ReadonlySet<string>,
+): boolean {
+  return (
+    !!source.path &&
+    !!source.unit &&
+    !!source.description &&
+    !!source.retention &&
+    variableIds.has(source.semanticId)
+  );
+}
+
+function assertSourceCoverage(
+  catalog: TelemetryCatalogData,
+  gameId: GameId,
+  variableIds: ReadonlySet<string>,
+): void {
+  const sources = catalog.sources[gameId];
+  assertSourceCounts(gameId, sources, catalog.coverage.sourceCounts[gameId]);
+  for (const source of sources) {
+    if (!isFullyLinked(source, variableIds)) {
+      throw new Error(`${gameId} source ${source.path} is not fully linked`);
+    }
+    if (
+      (source.retention === "exact" && !source.recordedByRaceIQ) ||
+      (source.retention === "not-recorded" && source.recordedByRaceIQ)
+    ) {
+      throw new Error(
+        `${gameId} source ${source.path} has inconsistent retention`,
+      );
+    }
+  }
+}
+
 export function assertTelemetryCatalogComplete(
   catalog: TelemetryCatalogData = TELEMETRY_CATALOG,
 ): void {
@@ -82,9 +465,13 @@ export function assertTelemetryCatalogComplete(
     ]),
   ) as Record<GameId, Set<string>>;
   const groupsById = new Map(catalog.groups.map((group) => [group.id, group]));
-  const variablesById = new Map(
-    catalog.variables.map((variable) => [variable.id, variable]),
+  const variableIds = new Set(
+    catalog.variables.map((variable) => variable.id),
   );
+  const known: KnownInputs = {
+    packetFields: normalizedFields,
+    sourcePathsByGame,
+  };
 
   const nodeIds = new Set<string>();
   for (const group of catalog.groups) {
@@ -97,222 +484,13 @@ export function assertTelemetryCatalogComplete(
   for (const variable of catalog.variables) {
     if (nodeIds.has(variable.id)) throw new Error(`Duplicate node ${variable.id}`);
     nodeIds.add(variable.id);
-    if (
-      !variable.label ||
-      !variable.description ||
-      !variable.canonicalUnit
-    ) {
-      throw new Error(`${variable.id} must declare label, unit, and description`);
-    }
-    if (
-      !variable.valueType ||
-      variable.dimensions.length === 0 ||
-      !variable.cardinality ||
-      !Array.isArray(variable.limitations)
-    ) {
-      throw new Error(`${variable.id} has incomplete value contract`);
-    }
-    const structuredSchema = variable.structuredSchema;
-    if (
-      (variable.shape === "structured") !==
-        (variable.valueType === "structured") ||
-      (variable.shape === "scalar" &&
-        variable.cardinality.kind !== "scalar") ||
-      (variable.shape === "per-wheel" &&
-        (variable.cardinality.kind !== "fixed" ||
-          variable.cardinality.count !== 4 ||
-          variable.ordering?.join(",") !== "FL,FR,RL,RR")) ||
-      (variable.shape === "vector" &&
-        (variable.cardinality.kind !== "fixed" ||
-          variable.cardinality.count !== 3 ||
-          variable.ordering?.join(",") !== "x,y,z")) ||
-      (variable.shape === "array" &&
-        (variable.cardinality.kind !== "variable" ||
-          !variable.ordering?.length)) ||
-      (variable.shape === "structured" &&
-        (!variable.ordering?.length ||
-          !structuredSchema?.indices.length ||
-          !structuredSchema.fields.length ||
-          !sameCardinality(
-            variable.cardinality,
-            structuredSchema.indices[0].cardinality,
-          ))) ||
-      (variable.shape !== "structured" && structuredSchema)
-    ) {
-      throw new Error(`${variable.id} has incompatible cardinality or ordering`);
-    }
-    if (!validCardinality(variable.cardinality)) {
-      throw new Error(`${variable.id} has invalid cardinality`);
-    }
-    if (structuredSchema) {
-      const indexIds = new Set<string>();
-      for (const index of structuredSchema.indices) {
-        if (
-          !index.id ||
-          indexIds.has(index.id) ||
-          !validCardinality(index.cardinality)
-        ) {
-          throw new Error(`${variable.id} has invalid structured index schema`);
-        }
-        indexIds.add(index.id);
-      }
-      const fieldIds = new Set<string>();
-      for (const field of structuredSchema.fields) {
-        if (
-          !field.id ||
-          fieldIds.has(field.id) ||
-          field.dimensions.length === 0 ||
-          (field.valueType === "enum" &&
-            !hasFiniteEnumDomain(field.enumDomain)) ||
-          (field.valueType !== "enum" && field.enumDomain)
-        ) {
-          throw new Error(`${variable.id} has invalid structured field schema`);
-        }
-        fieldIds.add(field.id);
-      }
-    }
-    if (
-      (variable.valueType === "enum" &&
-        !hasFiniteEnumDomain(variable.enumDomain)) ||
-      (variable.valueType !== "enum" && variable.enumDomain)
-    ) {
-      throw new Error(`${variable.id} has invalid enum domain`);
-    }
-    if (
-      variable.range &&
-      (!Number.isFinite(variable.range.min) ||
-        !Number.isFinite(variable.range.max) ||
-        variable.range.min > variable.range.max)
-    ) {
-      throw new Error(`${variable.id} has invalid range`);
-    }
+    assertVariableContract(variable);
     const parent = groupsById.get(variable.parentId);
     if (!parent?.children.includes(variable.id)) {
       throw new Error(`${variable.id} has invalid parent ${variable.parentId}`);
     }
     for (const gameId of KNOWN_GAME_IDS) {
-      const mapping = variable.games[gameId];
-      if (!mapping) {
-        throw new Error(`${variable.id} missing ${gameId} mapping`);
-      }
-      if (mapping.kind === "unavailable") continue;
-      const sources = Array.isArray(mapping.sources)
-        ? mapping.sources
-        : Object.values(mapping.sources).flat();
-      if (sources.length === 0 || sources.some((source) => !source)) {
-        throw new Error(`${variable.id} has empty ${gameId} source mapping`);
-      }
-      if (
-        (mapping.kind === "normalized" ||
-          mapping.kind === "derived" ||
-          mapping.kind === "simplified") &&
-        !mapping.normalization
-      ) {
-        throw new Error(
-          `${variable.id} ${gameId} ${mapping.kind} mapping lacks normalization`,
-        );
-      }
-      if (
-        !mapping.provenance.artifact ||
-        !mapping.provenance.origin ||
-        !Array.isArray(mapping.limitations)
-      ) {
-        throw new Error(`${variable.id} ${gameId} lacks mapping provenance`);
-      }
-      const compatibilityReview = mapping.compatibilityReview;
-      if (
-        compatibilityReview !== undefined &&
-        (!compatibilityReview ||
-          typeof compatibilityReview.id !== "string" ||
-          !compatibilityReview.id.trim() ||
-          typeof compatibilityReview.rationale !== "string" ||
-          !compatibilityReview.rationale.trim())
-      ) {
-        throw new Error(
-          `${variable.id} ${gameId} has invalid compatibility review`,
-        );
-      }
-      if (
-        mapping.kind === "direct" &&
-        mapping.nativeUnit !== variable.canonicalUnit
-      ) {
-        throw new Error(
-          `${variable.id} ${gameId} direct mapping requires unit conversion`,
-        );
-      }
-      if (mapping.kind === "direct" && mapping.execution) {
-        throw new Error(`${variable.id} ${gameId} direct mapping has execution`);
-      }
-      if (mapping.kind !== "direct") {
-        const execution = mapping.execution;
-        if (
-          !execution?.id ||
-          !execution.version ||
-          !execution.deterministic ||
-          !/^[a-f0-9]{64}$/.test(execution.codeHash) ||
-          execution.declaredInputs.length === 0 ||
-          execution.declaredInputs.some((input) => !sources.includes(input))
-        ) {
-          throw new Error(
-            `${variable.id} ${gameId} lacks executable mapping identity`,
-          );
-        }
-        if (
-          (mapping.kind === "normalized" &&
-            execution.kind !== "conversion") ||
-          (mapping.kind === "simplified" &&
-            (execution.kind !== "simplification" ||
-              mapping.limitations.length === 0 ||
-              mapping.provenance.origin !== "projection")) ||
-          (mapping.kind === "derived" &&
-            execution.kind !== "derivation")
-        ) {
-          throw new Error(
-            `${variable.id} ${gameId} has incompatible execution contract`,
-          );
-        }
-        for (const input of execution.declaredInputs) {
-          if (
-            input.startsWith("TelemetryPacket.") &&
-            !normalizedFields.has(
-              input.slice("TelemetryPacket.".length) as keyof TelemetryPacket,
-            )
-          ) {
-            throw new Error(
-              `${variable.id} ${gameId} references missing packet input ${input}`,
-            );
-          }
-          const extensionInput =
-            /^(?:f1|acc|iracing|lmu)\./.test(input) ? input : undefined;
-          const iracingInput =
-            gameId === "iracing" && input.startsWith("iRacing.")
-              ? input.slice("iRacing.".length)
-              : undefined;
-          const cataloguedIRacingInput =
-            iracingInput &&
-            (!iracingInput.startsWith("SessionInfo.") ||
-              /^[A-Z]/.test(iracingInput.slice("SessionInfo.".length)))
-              ? iracingInput
-              : undefined;
-          if (
-            (extensionInput &&
-              !sourcePathsByGame[gameId].has(extensionInput)) ||
-            (cataloguedIRacingInput &&
-              !sourcePathsByGame.iracing.has(cataloguedIRacingInput))
-          ) {
-            throw new Error(
-              `${variable.id} ${gameId} references missing source input ${input}`,
-            );
-          }
-        }
-      }
-      if (
-        sources.some((source) => source.startsWith("RaceIQ.ParserState."))
-      ) {
-        throw new Error(
-          `${variable.id} ${gameId} still uses broad parser-state fallback`,
-        );
-      }
+      assertGameMapping(variable, gameId, known);
     }
   }
 
@@ -331,57 +509,7 @@ export function assertTelemetryCatalogComplete(
   }
 
   for (const gameId of KNOWN_GAME_IDS) {
-    const sources = catalog.sources[gameId];
-    const coverage = catalog.coverage.sourceCounts[gameId];
-    const expected = coverage.total;
-    if (sources.length !== expected) {
-      throw new Error(
-        `${gameId} source coverage expected ${expected}, found ${sources.length}`,
-      );
-    }
-    for (const sourceKind of [
-      "packet",
-      "extension",
-      "sdk",
-      "yaml",
-      "setup",
-    ] as const) {
-      const actual = sources.filter(
-        (source) => source.sourceKind === sourceKind,
-      ).length;
-      if (actual !== coverage[sourceKind]) {
-        throw new Error(
-          `${gameId} ${sourceKind} coverage expected ${coverage[sourceKind]}, found ${actual}`,
-        );
-      }
-    }
-    const recorded = sources.filter(
-      (source) => source.recordedByRaceIQ,
-    ).length;
-    if (recorded !== coverage.recorded) {
-      throw new Error(
-        `${gameId} recorded coverage expected ${coverage.recorded}, found ${recorded}`,
-      );
-    }
-    for (const source of sources) {
-      if (
-        !source.path ||
-        !source.unit ||
-        !source.description ||
-        !source.retention ||
-        !variablesById.has(source.semanticId)
-      ) {
-        throw new Error(`${gameId} source ${source.path} is not fully linked`);
-      }
-      if (
-        (source.retention === "exact" && !source.recordedByRaceIQ) ||
-        (source.retention === "not-recorded" && source.recordedByRaceIQ)
-      ) {
-        throw new Error(
-          `${gameId} source ${source.path} has inconsistent retention`,
-        );
-      }
-    }
+    assertSourceCoverage(catalog, gameId, variableIds);
   }
 
   if (normalizedFields.size !== catalog.coverage.normalizedPacketFields) {

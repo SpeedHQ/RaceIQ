@@ -29,7 +29,8 @@ import { telemetryToSymptoms, type TuneSymptoms, type TyreDeltas } from "@raceiq
 import { telemetryToTrackConditions, type TrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import { computeLapConsistencyDelta, computeLineSpreadTrace, type CornerConsistency, type LineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
 import { stddevPopulation } from "@raceiq/backend-core/lap-analysis/stats";
-import { medianSorted, percentileSorted as percentile } from "@raceiq/experiments/statistics";
+import { percentileSorted as percentile } from "@raceiq/analysis-core/racing/laps/percentile";
+import { medianSorted } from "@raceiq/experiments/statistics";
 import { MIN_TELEMETRY_FRAMES } from "@raceiq/experiments/lap-policy";
 
 /** Overall confidence in the clean-lap pool backing an aggregate. */

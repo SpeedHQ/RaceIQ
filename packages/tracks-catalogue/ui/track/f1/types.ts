@@ -24,11 +24,21 @@ interface F125GuideEntry {
   drivingTips: string;
 }
 
+interface F125LeaderboardEntry {
+  rank: number;
+  date: string;
+  lapTime: string;
+  player: string;
+  team: string;
+  sessionType: string;
+}
+
 export interface F125TrackData {
   trackSlug: string;
   trackName: string;
   trackId: string;
   trackGuide?: F125GuideEntry[];
+  leaderboard?: F125LeaderboardEntry[];
   setups: F125Setup[];
 }
 

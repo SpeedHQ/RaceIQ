@@ -14,7 +14,7 @@ export const LAP_CONDITIONS_DERIVATION_VERSION = `lap-conditions-v1:${TELEMETRY_
 export const ACTIVE_CAPTURE_STATUSES = ["recording", "finalizing", "recovering"] as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
 
-export interface LapConditionSample {
+interface LapConditionSample {
   gameId: GameId;
   carId: string;
   trackId: string;
@@ -28,14 +28,14 @@ export interface LapConditionSample {
   wearEnd: FourWheels<number | null>;
 }
 
-export interface LapConditionsIdentity {
+interface LapConditionsIdentity {
   gameId: GameId;
   carId: string;
   trackId: string;
   pi: number | null;
 }
 
-export interface LapConditionsWrite {
+interface LapConditionsWrite {
   lapId: number;
   sessionId: number;
   gameId: GameId;

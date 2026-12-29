@@ -42,12 +42,12 @@ const GAME_ORDER: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo"];
  * (`brands-hatch-860.track.svg`), and that ordinal is not part of the slug
  * the meta roster is keyed by. Every other game names the file after the slug.
  */
-export function canonicalSlug(gameId: GameId, centerlineSlug: string): string {
+function canonicalSlug(gameId: GameId, centerlineSlug: string): string {
   return gameId === "fm-2023" ? centerlineSlug.replace(/-\d+$/, "") : centerlineSlug;
 }
 
 /** One track's state within one game — the per-track detail behind a `CoverageRow`. */
-export interface TrackCoverage {
+interface TrackCoverage {
   slug: string;
   /** Hand-authored roster exists (`meta/<slug>.json` with corners). Shared across games. */
   curated: boolean;
@@ -57,7 +57,7 @@ export interface TrackCoverage {
   segments: VerifyState;
 }
 
-export interface CoverageRow {
+interface CoverageRow {
   gameId: GameId;
   label: string;
   curated: number;

@@ -6,7 +6,7 @@ export interface UiState {
   onboardingOpen: boolean;
   uiLocale: string;
 }
-export interface UiActions extends StoreActionMap {
+interface UiActions extends StoreActionMap {
   openSettings: (section?: string) => void;
   closeSettings: () => void;
   openOnboarding: () => void;

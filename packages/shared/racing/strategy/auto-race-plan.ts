@@ -4,10 +4,10 @@ import { RacePlanGenerationMissingSchema, type RacePlanGenerationMissing } from 
 /** Measured fuel and tyre laps at which an automatic plan stops regenerating each lap. */
 export const AUTO_PLAN_LOCK_LAPS = 3;
 
-export const AutoRacePlanStateSchema = z.enum(["disabled", "unavailable", "waiting", "provisional", "locked", "kept", "replaced", "failed"]);
-export type AutoRacePlanState = z.infer<typeof AutoRacePlanStateSchema>;
+const AutoRacePlanStateSchema = z.enum(["disabled", "unavailable", "waiting", "provisional", "locked", "kept", "replaced", "failed"]);
+type AutoRacePlanState = z.infer<typeof AutoRacePlanStateSchema>;
 
-export const AutoRacePlanReasonSchema = z.enum([
+const AutoRacePlanReasonSchema = z.enum([
   "game",
   "not-race",
   "race-length",
@@ -17,7 +17,7 @@ export const AutoRacePlanReasonSchema = z.enum([
   "limit-cannot-be-met",
   "no-feasible-plan",
 ]);
-export type AutoRacePlanReason = z.infer<typeof AutoRacePlanReasonSchema>;
+type AutoRacePlanReason = z.infer<typeof AutoRacePlanReasonSchema>;
 
 export interface AutoRacePlanStatus {
   state: AutoRacePlanState;
@@ -40,7 +40,6 @@ export const AutoRacePlanStatusSchema: z.ZodType<AutoRacePlanStatus> = z.object(
 }).strict();
 
 export const KeepRacePlanRequestSchema = z.object({ activate: z.boolean() }).strict();
-export type KeepRacePlanRequest = z.infer<typeof KeepRacePlanRequestSchema>;
 
 /** Fuel reserve and safety margin shared by the quick race plan dialog and automatic plan generation. */
 export const QUICK_PLAN_DEFAULTS = {

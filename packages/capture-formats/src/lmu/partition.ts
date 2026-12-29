@@ -19,11 +19,11 @@ function fail(): never { throw new Error("Invalid LMU source partition"); }
 function space(byte: number): boolean { return byte === 32 || byte === 9 || byte === 10 || byte === 13; }
 
 /** Scan a fully parsed JSON root, rejecting duplicate names before selecting raw spans. */
-export function lmuContextProperty(json: Buffer, property: string, keyRange?: Range): { property: Range; value: Range } | null {
+function lmuContextProperty(json: Buffer, property: string, keyRange?: Range): { property: Range; value: Range } | null {
   return scanContextProperty(json, property, keyRange, false);
 }
 
-export function probeLmuContextKey(json: Buffer): Range | undefined {
+function probeLmuContextKey(json: Buffer): Range | undefined {
   return scanContextProperty(json, "key", undefined, true)?.value;
 }
 

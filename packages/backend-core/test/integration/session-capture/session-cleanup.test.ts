@@ -495,6 +495,23 @@ describe("session cleanup edge cases", () => {
     expect(existsSync(archiveFile)).toBe(false);
     expect(existsSync(manifestFile)).toBe(false);
   });
+  test("groups sessions that only reference the same archive and counts it once", async () => {
+    const archiveFile = capturePath("archive-only.bin.gz");
+    const archiveBytes = gzipSync(Buffer.from("archive without manifest or source"));
+    writeFileSync(archiveFile, archiveBytes);
+    const firstId = await createSession({ rawFile: null });
+    const secondId = await createSession({ rawFile: null });
+    await db.update(sessions).set({ captureArchiveFile: archiveFile }).where(inArray(sessions.id, [firstId, secondId])).run();
+
+    const partial = await previewSessionCleanup({ mode: "selected", sessionIds: [firstId] });
+    expect(partial.candidateSessionIds).toEqual([]);
+    expect(partial.unavailableSessionIds).toEqual([firstId]);
+
+    const complete = await previewSessionCleanup({ mode: "selected", sessionIds: [firstId, secondId] });
+    expect(complete.candidateSessionIds).toEqual([firstId, secondId]);
+    expect(complete.fileCount).toBe(1);
+    expect(complete.reclaimableBytes).toBe(archiveBytes.length);
+  });
   test("reports committed cleanup and accurate bytes when a bundle member cannot be removed", async () => {
     const directory = dirname(capturePath("partial-cleanup.bin"));
     const rawFile = join(directory, "partial-cleanup.bin");

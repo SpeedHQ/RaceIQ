@@ -34,10 +34,10 @@ export const RacePlanSaveSchema = RacePlanInputSchema.safeExtend({
   projection: PlanProjectionSchema.nullable().optional(),
   derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
 }).strict();
-export type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
+type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
 
 /** Coordinate with live capture without wrapping domain errors in Effect failures. */
-export async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
+async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
   const result = await withDatabaseWrite(async () => {
     const tx = await client.transaction("write");
     try {
@@ -213,7 +213,7 @@ function generationCandidate(evidence: StintSummary, weather: RacePlanWeather): 
     && weatherMatches(evidence.gameId, classifyRacePlanWeather(evidence.compatibility.conditions.weather), weather);
 }
 
-export type GenerationEvidenceInput = { gameId: string; carId: string; trackId: string; weather: RacePlanWeather; liveSessionId?: number | null; fuelOnly?: boolean };
+type GenerationEvidenceInput = { gameId: string; carId: string; trackId: string; weather: RacePlanWeather; liveSessionId?: number | null; fuelOnly?: boolean };
 
 function hasUsableTires(stint: StintSummary): boolean {
   return stint.tires.every((rate) => usableRate(rate, "wearFraction/lap"));

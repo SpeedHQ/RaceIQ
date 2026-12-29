@@ -1,18 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { posix, resolve } from "node:path";
 import { remoteFixturePaths } from "./remote-fixtures";
 
 // Loaded by the root test preload and by the pre-install seed key: Bun and Node built-ins only.
-
-export interface ImportGraph {
-  /** repo-relative posix path -> resolved repo-relative posix import targets (runtime imports only) */
-  edges: Map<string, string[]>;
-  /** repo-relative posix path -> specifiers that could not be resolved */
-  unresolved: Map<string, string[]>;
-  /** repo-relative posix path -> bare npm package names imported (workspace packages and builtins excluded) */
-  packages: Map<string, string[]>;
-}
 
 export interface Workspace {
   name: string;
@@ -24,12 +15,11 @@ export const SOURCE_EXTENSIONS = /\.(ts|tsx|mts)$/;
 const REFERENCE_SOURCE_EXTENSIONS = /\.(ts|tsx|js|mjs)$/;
 const FILE_EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".js", ".json", "/index.ts", "/index.tsx"];
 const CONDITIONS = ["bun", "import", "default", "types"];
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist"]);
 const PARAGLIDE = /(^|\/)paraglide(\/|$)/;
 const CLIENT_SOURCE = "apps/client/src";
 
 const BUILTIN_MODULES = new Set(builtinModules);
-export const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
+const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
 const NPM_SPECIFIER = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(\/|$)/i;
 
 function isFile(root: string, path: string): boolean {
@@ -150,7 +140,7 @@ function matchStarExport(key: string, target: unknown, subpath: string): StarExp
   return { prefix: prefix.length, captured: subpath.slice(prefix.length, subpath.length - suffix.length), target };
 }
 
-export function exportMap(exports: unknown): Record<string, unknown> {
+function exportMap(exports: unknown): Record<string, unknown> {
   const isMap = exports && typeof exports === "object" && !Array.isArray(exports) &&
     Object.keys(exports).some((key) => key.startsWith("."));
   return isMap ? (exports as Record<string, unknown>) : { ".": exports };
@@ -184,22 +174,6 @@ export function resolveWorkspaceSpecifier(root: string, workspaces: Workspace[],
   if (target === undefined) return null;
   const base = posix.normalize(posix.join(workspace.dir, target));
   return resolveFile(root, base) ?? null;
-}
-
-function walk(root: string, directory: string, out: string[]): void {
-  let entries;
-  try {
-    entries = readdirSync(resolve(root, directory), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) walk(root, `${directory}/${entry.name}`, out);
-    } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.m?ts$/.test(entry.name)) {
-      out.push(`${directory}/${entry.name}`);
-    }
-  }
 }
 
 type SpecifierResult =
@@ -265,7 +239,7 @@ function scanFileImports(
   }
 }
 
-export interface FileImports {
+interface FileImports {
   targets: Set<string>;
   packages: Set<string>;
   missing: string[];
@@ -342,7 +316,7 @@ export function workspaceOf(workspaces: Workspace[], path: string): string | und
 }
 
 /** Scans one repo-relative source file; `undefined` when it cannot be parsed. */
-export function createImportScanner(root: string): (file: string) => FileImports | undefined {
+function createImportScanner(root: string): (file: string) => FileImports | undefined {
   const workspaces = loadWorkspaces(root);
   const scripts = scriptResolver(root, workspaces);
   const tsx = new Bun.Transpiler({ loader: "tsx" });
@@ -352,27 +326,6 @@ export function createImportScanner(root: string): (file: string) => FileImports
     const imports = scanFileImports(file, source, tsx, ts);
     return imports && analyzeFileImports(root, workspaces, scripts, file, source, imports);
   };
-}
-
-export function buildImportGraph(root: string): ImportGraph {
-  const scan = createImportScanner(root);
-  const files: string[] = [];
-  for (const top of ["apps", "packages"]) walk(root, top, files);
-  const edges = new Map<string, string[]>();
-  const unresolved = new Map<string, string[]>();
-  const packages = new Map<string, string[]>();
-  for (const file of files) {
-    const result = scan(file);
-    if (!result) {
-      unresolved.set(file, ["<unparseable source>"]);
-      edges.set(file, []);
-      continue;
-    }
-    edges.set(file, [...result.targets]);
-    if (result.packages.size > 0) packages.set(file, [...result.packages]);
-    if (result.missing.length > 0) unresolved.set(file, result.missing);
-  }
-  return { edges, unresolved, packages };
 }
 
 const TEST_SIDE = /(^|\/)(test|tests|e2e|e2e-support|test-support|benchmarks)\//;

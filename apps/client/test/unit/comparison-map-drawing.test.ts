@@ -266,3 +266,40 @@ test("iRacing direction handles repeated samples and one-sided lap endpoints", (
     expect(a.points[1][0]).toBeGreaterThan(a.points[0][0]);
   }
 });
+
+test("the overview paints the road, the outline, both laps, the hovered position and the corners in that order", () => {
+  const painted: string[] = [];
+  let shape: string[] = [];
+  const ctx = {
+    fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1,
+    clearRect() {},
+    beginPath: () => { shape = []; },
+    moveTo: (x: number, y: number) => { shape.push(`M${x},${y}`); },
+    lineTo: (x: number, y: number) => { shape.push(`L${x},${y}`); },
+    closePath: () => { shape.push("Z"); },
+    arc: (x: number, y: number, radius: number) => { shape.push(`O${x},${y},${radius}`); },
+    stroke: () => { painted.push(`stroke ${ctx.strokeStyle} ${ctx.lineWidth} ${ctx.globalAlpha}: ${shape.join(" ")}`); },
+    fill: () => { painted.push(`fill ${ctx.fillStyle}: ${shape.join(" ")}`); },
+  };
+  const traces = makeTraces();
+  traces.positionXA = [10, 60];
+  traces.positionZA = [5, 5];
+  traces.positionXB = [20, 70];
+  traces.positionZB = [6, 6];
+  // With 24 px margins, the 100 m map is drawn at one pixel per metre and mirrored left to right.
+  drawTrackCanvas(ctx as unknown as CanvasRenderingContext2D, 148, 148, [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }], traces, 10, null,
+    [{ x: 100, z: 100, type: "corner", label: "Turn 1" }], false,
+    { leftEdge: [{ x: 10, z: 0 }, { x: 10, z: 50 }], rightEdge: [{ x: 20, z: 0 }, { x: 20, z: 50 }], centerLine: [], pitLane: null, coordSystem: "standard-xyz" });
+  expect(painted).toEqual([
+    "fill color-mix(in srgb, var(--track-surface) 18%, transparent): M114,24 L114,74 L104,74 L104,24 Z",
+    "stroke color-mix(in srgb, var(--track-edge) 30%, transparent) 1 1: M114,24 L114,74",
+    "stroke color-mix(in srgb, var(--track-edge) 30%, transparent) 1 1: M104,24 L104,74",
+    "stroke var(--track-outline) 5 1: M124,24 L24,24 L24,124 Z",
+    "stroke var(--track-outline-strong) 2 1: M124,24 L24,24 L24,124 Z",
+    "fill var(--track-start): O124,24,4",
+    "stroke var(--comparison-lap-a) 2 0.8: M114,29 L64,29",
+    "stroke var(--comparison-lap-b) 2 0.8: M104,30 L54,30",
+    "fill var(--app-text): O64,29,5",
+    "fill var(--track-corner-marker): O24,124,3.5",
+  ]);
+});

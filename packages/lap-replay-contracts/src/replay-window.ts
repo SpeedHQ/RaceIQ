@@ -41,7 +41,7 @@ export interface ReplayWindowReadyLap {
   channels: ReplayWindowChannels;
 }
 
-export interface ReplayWindowUnavailableLap {
+interface ReplayWindowUnavailableLap {
   lapId: number;
   status: "unavailable";
   reason: ReplayWindowUnavailableReason;

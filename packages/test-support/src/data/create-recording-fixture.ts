@@ -28,7 +28,7 @@ import {
 
 const root = resolve(import.meta.dir, "../../../..");
 
-export interface CreateRecordingFixtureOptions {
+interface CreateRecordingFixtureOptions {
   dumpPath: string;
   /** Directory that receives `<name>/fixture.json`. */
   outDir: string;

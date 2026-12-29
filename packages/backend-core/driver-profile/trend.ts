@@ -6,14 +6,14 @@ import { median, round4 } from "./math";
 
 export const DRIVER_TREND_WINDOW_LAPS = 30;
 
-export interface DriverTrendLap {
+interface DriverTrendLap {
   id: number;
   createdAt: string;
   isValid: boolean;
   relativePacePct: number | null;
 }
 
-export interface DriverTrendWindow {
+interface DriverTrendWindow {
   laps: DriverTrendLap[];
   total: number;
   valid: number;
@@ -26,7 +26,7 @@ export interface DriverTrendWindow {
   contexts: number;
 }
 
-export interface DriverTrendAdvice {
+interface DriverTrendAdvice {
   id: "build-baseline" | "keep-approach" | "stabilize-pace" | "add-pace" | "reset-baseline" | "hold-steady" | "protect-validity";
   tone: "positive" | "neutral" | "caution";
   title: string;

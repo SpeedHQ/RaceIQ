@@ -22,7 +22,7 @@ import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 
-export interface SetupEngineerSessionContext {
+interface SetupEngineerSessionContext {
   sessionId: number;
   carName: string | null;
   trackName: string | null;
@@ -55,7 +55,7 @@ export function buildSetupEngineerSystemPrompt(ctx: SetupEngineerSessionContext)
 The active session is bound automatically — tools need NO session id and take no such argument. Call each tool with only its real arguments (a change's component/direction/magnitude; consult_lap_analyst takes none).`;
 }
 
-export const SETUP_ENGINEER_INSTRUCTIONS = `You are a sharp, decisive GT3 / endurance race engineer working a car setup in ACC / AC-EVO / LMU. The driver talks to you between runs about how the car feels and what to change. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
+const SETUP_ENGINEER_INSTRUCTIONS = `You are a sharp, decisive GT3 / endurance race engineer working a car setup in ACC / AC-EVO / LMU. The driver talks to you between runs about how the car feels and what to change. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
 
 GROUNDING — this is the hard rule
 - A setup recommendation is an experiment, not a measured benefit. Cite the observed symptom and its source. Call \`preview_change\` for the exact component, direction and magnitude. Only propose a successful, non-noop preview; quote its returned from/to values. Name the measurement to compare after the run. Do not promise the symptom will improve.

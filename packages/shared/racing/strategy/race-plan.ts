@@ -10,7 +10,7 @@ const nonemptyTrimmed = (max: number) => z.string().trim().min(1).max(max);
 
 export const RacePlanWeatherSchema = z.enum(["any", "dry", "wet"]);
 export type RacePlanWeather = z.infer<typeof RacePlanWeatherSchema>;
-export const RacePlanWeatherCategorySchema = z.enum(["dry", "wet", "unknown"]);
+const RacePlanWeatherCategorySchema = z.enum(["dry", "wet", "unknown"]);
 export type RacePlanWeatherCategory = z.infer<typeof RacePlanWeatherCategorySchema>;
 
 export const RacePlanBaselineSchema = z.object({
@@ -24,7 +24,7 @@ export type RacePlanBaseline = z.infer<typeof RacePlanBaselineSchema>;
 export const RacePlanGenerationMissingSchema = z.enum(["laps", "fuel", "tires", "energy", "pace", "weather", "compound", "pi"]);
 export type RacePlanGenerationMissing = z.infer<typeof RacePlanGenerationMissingSchema>;
 const lapCount = z.number().int().nonnegative();
-export const RacePlanGenerationReadinessSchema = z.object({
+const RacePlanGenerationReadinessSchema = z.object({
   sessionsConsidered: lapCount, stintsConsidered: lapCount, completedLaps: lapCount, fuelLaps: lapCount, tireLaps: lapCount, paceLaps: lapCount,
   liveStintIncluded: z.boolean(),
   exclusions: z.array(z.object({ reason: z.string(), count: lapCount }).strict()),
@@ -169,7 +169,7 @@ export type RacePlanInput = {
   stints: RacePlanStintInput[];
 };
 
-export const RacePlanStintSchema = RacePlanStintInputSchema.safeExtend({
+const RacePlanStintSchema = RacePlanStintInputSchema.safeExtend({
   evidence: StintSummarySchema.nullable(),
   baseline: RacePlanBaselineSchema.nullable().optional(),
 }).strict();
@@ -182,9 +182,8 @@ export const RacePlanDerivedFromSchema = z.object({
   lap: z.number().int().nonnegative(),
   reason: OffPlanReasonSchema,
 }).strict();
-export type RacePlanDerivedFrom = z.infer<typeof RacePlanDerivedFromSchema>;
-export const RacePlanOriginSchema = z.enum(["driver", "auto"]);
-export type RacePlanOrigin = z.infer<typeof RacePlanOriginSchema>;
+const RacePlanOriginSchema = z.enum(["driver", "auto"]);
+type RacePlanOrigin = z.infer<typeof RacePlanOriginSchema>;
 export const RacePlanSchema = RacePlanInputSchema.safeExtend({
   id: z.string().min(1),
   createdAt: utcIsoDate,
@@ -205,21 +204,19 @@ export type RacePlan = Omit<RacePlanInput, "stints"> & {
   origin?: RacePlanOrigin;
 };
 
-export const RacePlanComboSchema = z.object({
+const RacePlanComboSchema = z.object({
   gameId: GameIdSchema,
   carId: nonemptyTrimmed(200),
   trackId: nonemptyTrimmed(200),
 }).strict();
-export type RacePlanCombo = z.infer<typeof RacePlanComboSchema>;
 export const SetActiveRacePlanInputSchema = RacePlanComboSchema.extend({
   planId: nonemptyTrimmed(200).nullable(),
 }).strict();
 export type SetActiveRacePlanInput = z.infer<typeof SetActiveRacePlanInputSchema>;
 export const ActiveRacePlansResponseSchema = z.object({ plans: z.array(RacePlanSchema) }).strict();
-export const RacePlansResponseSchema = z.object({ plans: z.array(RacePlanSchema) }).strict();
 export const ActiveRacePlanResponseSchema = z.object({ plan: RacePlanSchema.nullable() }).strict();
 export interface SessionRaceStrategy { plan: RacePlan; driverKey: string }
-export const SessionRaceStrategySchema: z.ZodType<SessionRaceStrategy> = z.object({ plan: RacePlanSchema, driverKey: z.string().min(1) }).strict();
+const SessionRaceStrategySchema: z.ZodType<SessionRaceStrategy> = z.object({ plan: RacePlanSchema, driverKey: z.string().min(1) }).strict();
 export const SessionRaceStrategyResponseSchema: z.ZodType<{ strategy: SessionRaceStrategy | null }> = z.object({ strategy: SessionRaceStrategySchema.nullable() }).strict();
 export const RacePlanRecalculationResponseSchema = z.object({
   draft: RacePlanInputSchema,
@@ -242,6 +239,3 @@ export const RacePlanSummarySchema = z.object({
 }).strict();
 export type RacePlanSummary = z.infer<typeof RacePlanSummarySchema>;
 export const RacePlanSummariesResponseSchema = z.object({ plans: z.array(RacePlanSummarySchema) }).strict();
-
-/** Broadcast after any saved-plan or active-plan mutation commits. */
-export interface RacePlansUpdatedMessage { type: "race-plans-updated"; gameId: GameId }

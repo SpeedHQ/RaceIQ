@@ -28,6 +28,13 @@ type E2eLap = {
   isValid: boolean;
 };
 
+interface LapRange {
+  start: number;
+  end: number;
+  lapTime: number;
+  maxCurrentLap: number;
+}
+
 interface E2eLapResult {
   laps: E2eLap[];
   totalPackets: number;
@@ -161,8 +168,25 @@ export function parseUdpRecordingPacketsWithSpeed(
   }));
 }
 
+function toLapResult(lapRanges: Map<number, LapRange>, totalPackets: number): E2eLapResult {
+  const laps = Array.from(lapRanges.entries())
+    .map(([lapNumber, range]) => ({
+      lapNumber,
+      startPacketIndex: range.start,
+      endPacketIndex: range.end,
+      lapTime: range.lapTime,
+      isValid: true,
+    }))
+    .sort((a, b) => a.lapNumber - b.lapNumber);
+
+  return {
+    laps,
+    totalPackets,
+  };
+}
+
 export function parseAccRecordingLaps(frames: KunosRecordingFrame[]): E2eLapResult {
-  const lapRanges = new Map<number, { start: number; end: number; lapTime: number; maxCurrentLap: number }>();
+  const lapRanges = new Map<number, LapRange>();
   let packetIndex = 0;
   let currentLap = -1;
   for (const { packet } of parseAccFrames(frames)) {
@@ -202,30 +226,14 @@ export function parseAccRecordingLaps(frames: KunosRecordingFrame[]): E2eLapResu
     packetIndex++;
   }
 
-  const laps = Array.from(lapRanges.entries())
-    .map(([lapNumber, range]) => ({
-      lapNumber,
-      startPacketIndex: range.start,
-      endPacketIndex: range.end,
-      lapTime: range.lapTime,
-      isValid: true,
-    }))
-    .sort((a, b) => a.lapNumber - b.lapNumber);
-
-  return {
-    laps,
-    totalPackets: packetIndex,
-  };
+  return toLapResult(lapRanges, packetIndex);
 }
 
 export function parseUdpRecordingLaps(
   gameId: GameId,
   binPath: string,
 ): E2eLapResult {
-  const lapRanges = new Map<
-    number,
-    { start: number; end: number; lapTime: number; maxCurrentLap: number }
-  >();
+  const lapRanges = new Map<number, LapRange>();
   let packetIndex = 0;
   let currentLap = -1;
 
@@ -272,20 +280,7 @@ export function parseUdpRecordingLaps(
     packetIndex++;
   }
 
-  const laps = Array.from(lapRanges.entries())
-    .map(([lapNumber, range]) => ({
-      lapNumber,
-      startPacketIndex: range.start,
-      endPacketIndex: range.end,
-      lapTime: range.lapTime,
-      isValid: true,
-    }))
-    .sort((a, b) => a.lapNumber - b.lapNumber);
-
-  return {
-    laps,
-    totalPackets: packetIndex,
-  };
+  return toLapResult(lapRanges, packetIndex);
 }
 
 export function generateTrackSVG(packets: Point2D[]): string {

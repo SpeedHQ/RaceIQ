@@ -45,10 +45,6 @@ export class IRacingRecorder {
     return this._writer?.recording ?? false;
   }
 
-  get frameCount(): number {
-    return this._frameCount;
-  }
-
   get path(): string | null {
     return this._path;
   }

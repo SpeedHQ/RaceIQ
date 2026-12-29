@@ -23,7 +23,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
-export interface DirectCaptureRecordingOptions {
+interface DirectCaptureRecordingOptions {
   writerOptions?: PreopenedFileWriterOptions;
   recordLmuOpponents?: boolean;
   opponentRetentionOverride?: "retained" | "removed" | "not-recorded";
@@ -33,6 +33,9 @@ export interface DirectCaptureRecordingOptions {
 type Owner = { binding?: PersistedLapBinding; startOrdinal: number; count: number; trailing: number; finalized: boolean; abandoned: boolean; ownedByteOffset: number; lapNumber: number | null; complete: boolean; nextLapOffset: number | null };
 type Part = { info: PreopenedFileInfo; encoder: SparseCaptureEncoder | null; localOffset: number; prefixBytes: number; records: number; firstOrdinal: number; sourceStart: number; sourceEnd: number; kind: "lap" | "auxiliary"; owner?: Owner; bootstrapHash?: string; firstTimestamp?: number; lastTimestamp?: number; trailingContextFrameCount?: number; closed?: boolean; chunkId?: string };
 type FrameRef = { frame: Buffer; timestamp?: number; start: number; end: number; ordinal: number; localOffset: number; capturePrefixes?: readonly Buffer[]; captureContext?: () => readonly Buffer[]; captureContextRecords?: readonly Buffer[]; prefixRecordCount?: number };
+type OwnershipWindow = NonNullable<DetectorOwnershipTransition["window"]>;
+type OwnedWindow = { ordinal: number; window: OwnershipWindow };
+type PendingCandidate = { frame: FrameRef; window: OwnershipWindow; locator: ParserReplayLocator | null; suffix: FrameRef[] };
 type DirectCaptureStopTestBarrier = (point: "before-writer-close" | "before-final-seal" | "index-enqueued" | "index-skipped-non-lmu" | "index-skipped-retention" | "index-skipped-companion-failure" | "index-skipped-deferred", detail?: string) => Promise<void> | void;
 let directCaptureStopTestBarrier: DirectCaptureStopTestBarrier | null = null;
 export function setDirectCaptureStopTestBarrierForTest(barrier: DirectCaptureStopTestBarrier | null): () => void {
@@ -43,6 +46,10 @@ export function setDirectCaptureStopTestBarrierForTest(barrier: DirectCaptureSto
 
 async function waitAtDirectCaptureStopTestBarrier(point: Parameters<DirectCaptureStopTestBarrier>[0], detail?: string): Promise<void> {
   await directCaptureStopTestBarrier?.(point, detail);
+}
+
+function endsWindow(kind: DetectorOwnershipTransition["kind"]): boolean {
+  return kind === "window-finalized" || kind === "final-incomplete" || kind === "window-abandoned";
 }
 
 const openRecordings = new Map<number, DirectCaptureRecording>();
@@ -81,8 +88,8 @@ export class DirectCaptureRecording {
   private current: Part;
   private closedLapPart: Part | null = null;
   private lastFrame: FrameRef | null = null;
-  private pendingCandidate: { frame: FrameRef; window: NonNullable<DetectorOwnershipTransition["window"]>; locator: ParserReplayLocator | null; suffix: FrameRef[] } | null = null;
-  private readonly windows = new Map<number, { ordinal: number; window: NonNullable<DetectorOwnershipTransition["window"]> }>();
+  private pendingCandidate: PendingCandidate | null = null;
+  private readonly windows = new Map<number, OwnedWindow>();
   private readonly ignoredUncapturedWindows = new Set<string>();
   private readonly bindings = new Map<number, PersistedLapBinding>();
   private readonly publishedLapIds = new Set<number>();
@@ -247,6 +254,7 @@ export class DirectCaptureRecording {
   fail(value: unknown): void {
     if (this.failure) return;
     this.failure = value instanceof Error ? value : new Error(String(value));
+    console.error(`[DirectCapture] Recording of session ${this.sessionId} failed:`, this.failure);
     this.notify({ type: "recording-failed", sessionId: this.sessionId, error: this.failure.message });
   }
   private failCompanion(value: unknown): void {
@@ -264,99 +272,146 @@ export class DirectCaptureRecording {
 
   processTransitions(transitions: readonly DetectorOwnershipTransition[], locator: ParserReplayLocator | null): void {
     if (!this.active || transitions.length === 0) return;
-    let publishClosedPrefix = false;
+    try { if (this.applyTransitions(transitions, locator)) this.schedulePublication(); }
+    catch (error) { this.fail(error); }
+  }
+
+  /** Returns whether a part whose file is already closed changed. */
+  private applyTransitions(transitions: readonly DetectorOwnershipTransition[], locator: ParserReplayLocator | null): boolean {
+    let changedClosedPart = false;
     let lapFinalized = false;
-    try {
-      for (const transition of transitions) {
-        const window = transition.window;
-        if (!window || window.startOffset == null) continue;
-        if (transition.kind === "candidate-start") {
-          if (!this.pendingCandidate && this.lastFrame?.start === window.startOffset) {
-            this.lastFrame.captureContextRecords ??= this.lastFrame.captureContext?.();
-            this.pendingCandidate = { frame: this.lastFrame, window, locator, suffix: [this.lastFrame] };
-          }
-        } else if (transition.kind === "window-start") {
-          const known = this.windows.get(window.startOffset);
-          if (known) {
-            if (window.startOrdinal !== null && window.startOrdinal !== known.ordinal) throw new Error("Ownership promotion changed source ordinal");
-            known.window = window;
-            if (this.current.owner?.startOrdinal === known.ordinal) this.current.owner.lapNumber = window.lapNumber;
-            continue;
-          }
-          const candidate = this.pendingCandidate?.frame.start === window.startOffset ? this.pendingCandidate : null;
-          const ordinal = candidate?.frame.ordinal ?? this.ordinalAt(window.startOffset);
-          if (ordinal === null) throw new Error(`Ownership start offset ${window.startOffset} is not a captured native frame`);
-          if (window.startOrdinal !== null && window.startOrdinal !== ordinal) {
-            if (window.startOrdinal === this.nativeFrameCount && this.lastFrame?.start === window.startOffset && ordinal === this.lastFrame.ordinal) {
-              this.ignoredUncapturedWindows.add(`${window.startOffset}:${window.startOrdinal}`);
-              continue;
-            }
-            throw new Error("Ownership start ordinal does not match captured native frame");
-          }
-          if (candidate) {
-            const suffix = candidate.suffix;
-            this.current.records -= suffix.reduce((count, frame, index) => count + 1 + (index === 0 ? 0 : frame.prefixRecordCount ?? 0), 0);
-            if (this.recordsTrailingContext) this.current.trailingContextFrameCount = suffix.length;
-            if (this.current.owner) {
-              this.current.owner.trailing = Math.max(this.current.owner.trailing, suffix.length);
-              if (!this.current.owner.finalized) this.current.owner.count = Math.max(0, this.current.owner.count - suffix.length);
-            }
-            this.current.sourceEnd = window.startOffset;
-            this.lastFrame = candidate.frame;
-            this.rotate(window.startOffset, candidate.locator, ordinal, "record");
-            for (let index = 1; index < suffix.length; index++) this.appendStoredFrame(suffix[index]!);
-            this.pendingCandidate = null;
-          } else if (this.current.records > 0 &&
-            (this.recordsTrailingContext ? this.current.sourceStart < window.startOffset : this.windows.size > 0)) {
-            if (this.recordsTrailingContext) this.current.trailingContextFrameCount = 1;
-            if (this.current.owner && !this.current.owner.abandoned) this.current.owner.trailing = 1;
-            this.current.records--;
-            this.current.sourceEnd = window.startOffset;
-            this.rotate(window.startOffset, locator, ordinal, "record");
-          }
-          if (this.pendingCandidate && this.pendingCandidate.frame.start < window.startOffset) {
-            this.pendingCandidate = null;
-          }
-          const binding = this.bindings.get(window.startOffset);
-          this.current.owner ??= { binding, startOrdinal: ordinal, count: 1, trailing: 0, finalized: false, abandoned: false, ownedByteOffset: this.lastFrame!.localOffset, lapNumber: window.lapNumber, complete: false, nextLapOffset: null };
-          this.current.owner.lapNumber = window.lapNumber;
-          this.current.owner.binding ??= binding;
-          this.bindings.delete(window.startOffset);
-          this.windows.set(window.startOffset, { ordinal, window });
-        } else if (transition.kind === "window-finalized" || transition.kind === "final-incomplete") {
-          const ignoredKey = `${window.startOffset}:${window.startOrdinal}`;
-          if (this.ignoredUncapturedWindows.delete(ignoredKey)) continue;
-          const owned = this.windows.get(window.startOffset);
-          if (!owned) throw new Error(`Authoritative ownership lacks recorded start ${window.startOffset}`);
-          const part = [...this.parts.values()].find((item) => item.owner?.startOrdinal === owned.ordinal);
-          if (!part?.owner) throw new Error(`Authoritative ownership lacks recording part ${window.startOffset}`);
-          part.owner.count = window.frameCount; part.owner.trailing = Math.max(part.owner.trailing, window.trailingContextFrameCount); part.owner.finalized = true;
-          part.owner.lapNumber = window.lapNumber; part.owner.complete = transition.kind === "window-finalized";
-          lapFinalized ||= transition.kind === "window-finalized";
-          publishClosedPrefix ||= !!part.closed;
-        } else if (transition.kind === "window-abandoned") {
-          const ignoredKey = `${window.startOffset}:${window.startOrdinal}`;
-          if (this.ignoredUncapturedWindows.delete(ignoredKey)) continue;
-          if (this.pendingCandidate?.frame.start === window.startOffset) {
-            this.pendingCandidate = null;
-            continue;
-          }
-          const abandoned = this.windows.get(window.startOffset);
-          for (const part of this.parts.values()) {
-            if (!part.owner || part.owner.startOrdinal !== abandoned?.ordinal) continue;
-            if (this.recordsTrailingContext) {
-              part.trailingContextFrameCount = Math.max(part.trailingContextFrameCount ?? 0, part.owner.trailing);
-            }
-            part.owner.abandoned = true; part.owner = undefined; part.kind = "auxiliary";
-            publishClosedPrefix ||= !!part.closed;
-          }
-          this.bindings.delete(window.startOffset);
-          this.windows.delete(window.startOffset);
-        }
+    for (const { kind, window } of transitions) {
+      if (window?.startOffset == null) continue;
+      if (!endsWindow(kind)) this.applyWindowStart(kind, window, window.startOffset, locator);
+      else if (!this.ignoredUncapturedWindows.delete(`${window.startOffset}:${window.startOrdinal}`)) {
+        if (this.endWindow(kind, window, window.startOffset)) changedClosedPart = true;
+        if (kind === "window-finalized") lapFinalized = true;
       }
-      if (lapFinalized) this.closeFinalizedLapPart(locator);
-      if (publishClosedPrefix) this.schedulePublication();
-    } catch (error) { this.fail(error); }
+    }
+    if (lapFinalized) this.closeFinalizedLapPart(locator);
+    return changedClosedPart;
+  }
+
+  private applyWindowStart(kind: DetectorOwnershipTransition["kind"], window: OwnershipWindow, startOffset: number, locator: ParserReplayLocator | null): void {
+    if (kind === "candidate-start") this.holdCandidate(window, startOffset, locator);
+    else if (kind === "window-start") this.startWindow(window, startOffset, locator);
+  }
+
+  /** Returns whether a part whose file is already closed changed. */
+  private endWindow(kind: DetectorOwnershipTransition["kind"], window: OwnershipWindow, startOffset: number): boolean {
+    return kind === "window-abandoned"
+      ? this.abandonWindow(startOffset)
+      : this.finalizeWindow(window, startOffset, kind === "window-finalized");
+  }
+
+  private holdCandidate(window: OwnershipWindow, startOffset: number, locator: ParserReplayLocator | null): void {
+    if (this.pendingCandidate || this.lastFrame?.start !== startOffset) return;
+    this.lastFrame.captureContextRecords ??= this.lastFrame.captureContext?.();
+    this.pendingCandidate = { frame: this.lastFrame, window, locator, suffix: [this.lastFrame] };
+  }
+
+  private startWindow(window: OwnershipWindow, startOffset: number, locator: ParserReplayLocator | null): void {
+    const known = this.windows.get(startOffset);
+    if (known) {
+      this.updateKnownWindow(known, window);
+      return;
+    }
+    const candidate = this.candidateAt(startOffset);
+    const ordinal = candidate ? candidate.frame.ordinal : this.ordinalAt(startOffset);
+    if (ordinal === null) throw new Error(`Ownership start offset ${startOffset} is not a captured native frame`);
+    if (window.startOrdinal !== null && window.startOrdinal !== ordinal) {
+      this.ignoreUncapturedWindow(window.startOrdinal, startOffset, ordinal);
+      return;
+    }
+    if (candidate) this.rotateToCandidate(candidate, startOffset, ordinal);
+    else if (this.hasRecordsBefore(startOffset)) this.rotateToLastFrame(startOffset, locator, ordinal);
+    this.claimCurrentPart(window, startOffset, ordinal);
+  }
+
+  private updateKnownWindow(known: OwnedWindow, window: OwnershipWindow): void {
+    if (window.startOrdinal !== null && window.startOrdinal !== known.ordinal) throw new Error("Ownership promotion changed source ordinal");
+    known.window = window;
+    if (this.current.owner?.startOrdinal === known.ordinal) this.current.owner.lapNumber = window.lapNumber;
+  }
+
+  private candidateAt(startOffset: number): PendingCandidate | null {
+    return this.pendingCandidate?.frame.start === startOffset ? this.pendingCandidate : null;
+  }
+
+  private ignoreUncapturedWindow(startOrdinal: number, startOffset: number, capturedOrdinal: number): void {
+    const startsAfterLastFrame = startOrdinal === this.nativeFrameCount
+      && this.lastFrame?.start === startOffset && capturedOrdinal === this.lastFrame.ordinal;
+    if (!startsAfterLastFrame) throw new Error("Ownership start ordinal does not match captured native frame");
+    this.ignoredUncapturedWindows.add(`${startOffset}:${startOrdinal}`);
+  }
+
+  private rotateToCandidate(candidate: PendingCandidate, startOffset: number, ordinal: number): void {
+    const suffix = candidate.suffix;
+    this.current.records -= suffix.reduce((count, frame, index) => count + 1 + (index === 0 ? 0 : frame.prefixRecordCount ?? 0), 0);
+    if (this.recordsTrailingContext) this.current.trailingContextFrameCount = suffix.length;
+    const owner = this.current.owner;
+    if (owner) {
+      owner.trailing = Math.max(owner.trailing, suffix.length);
+      if (!owner.finalized) owner.count = Math.max(0, owner.count - suffix.length);
+    }
+    this.current.sourceEnd = startOffset;
+    this.lastFrame = candidate.frame;
+    this.rotate(startOffset, candidate.locator, ordinal, "record");
+    for (let index = 1; index < suffix.length; index++) this.appendStoredFrame(suffix[index]!);
+    this.pendingCandidate = null;
+  }
+
+  private hasRecordsBefore(startOffset: number): boolean {
+    if (this.current.records <= 0) return false;
+    return this.recordsTrailingContext ? this.current.sourceStart < startOffset : this.windows.size > 0;
+  }
+
+  private rotateToLastFrame(startOffset: number, locator: ParserReplayLocator | null, ordinal: number): void {
+    if (this.recordsTrailingContext) this.current.trailingContextFrameCount = 1;
+    if (this.current.owner && !this.current.owner.abandoned) this.current.owner.trailing = 1;
+    this.current.records--;
+    this.current.sourceEnd = startOffset;
+    this.rotate(startOffset, locator, ordinal, "record");
+  }
+
+  private claimCurrentPart(window: OwnershipWindow, startOffset: number, ordinal: number): void {
+    if (this.pendingCandidate && this.pendingCandidate.frame.start < startOffset) this.pendingCandidate = null;
+    const binding = this.bindings.get(startOffset);
+    this.current.owner ??= { binding, startOrdinal: ordinal, count: 1, trailing: 0, finalized: false, abandoned: false, ownedByteOffset: this.lastFrame!.localOffset, lapNumber: window.lapNumber, complete: false, nextLapOffset: null };
+    this.current.owner.lapNumber = window.lapNumber;
+    this.current.owner.binding ??= binding;
+    this.bindings.delete(startOffset);
+    this.windows.set(startOffset, { ordinal, window });
+  }
+
+  private finalizeWindow(window: OwnershipWindow, startOffset: number, complete: boolean): boolean {
+    const owned = this.windows.get(startOffset);
+    if (!owned) throw new Error(`Authoritative ownership lacks recorded start ${startOffset}`);
+    const part = [...this.parts.values()].find((item) => item.owner?.startOrdinal === owned.ordinal);
+    if (!part?.owner) throw new Error(`Authoritative ownership lacks recording part ${startOffset}`);
+    part.owner.count = window.frameCount; part.owner.trailing = Math.max(part.owner.trailing, window.trailingContextFrameCount); part.owner.finalized = true;
+    part.owner.lapNumber = window.lapNumber; part.owner.complete = complete;
+    return !!part.closed;
+  }
+
+  private abandonWindow(startOffset: number): boolean {
+    if (this.candidateAt(startOffset)) {
+      this.pendingCandidate = null;
+      return false;
+    }
+    let changedClosedPart = false;
+    const abandoned = this.windows.get(startOffset);
+    for (const part of this.parts.values()) {
+      if (!part.owner || part.owner.startOrdinal !== abandoned?.ordinal) continue;
+      if (this.recordsTrailingContext) {
+        part.trailingContextFrameCount = Math.max(part.trailingContextFrameCount ?? 0, part.owner.trailing);
+      }
+      part.owner.abandoned = true; part.owner = undefined; part.kind = "auxiliary";
+      changedClosedPart ||= !!part.closed;
+    }
+    this.bindings.delete(startOffset);
+    this.windows.delete(startOffset);
+    return changedClosedPart;
   }
 
   writeMetaFrame(): void {}
@@ -770,6 +825,7 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
   override get epoch(): number { return this.directEpoch; }
   override get sourceOrdinal(): number | undefined { return this.directCapture?.sourceOrdinal; }
   override get workerRecorder(): null { return null; }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   override get supportsLiveSplitting(): false { return false; }
   get capture(): DirectCaptureRecording | null { return this.directCapture; }
   override lapSnapshots(): LiveLapSnapshots { return this.directCapture?.lapSnapshots() ?? NO_LAP_SNAPSHOTS; }
@@ -782,11 +838,7 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
     });
     this.directEpoch++;
   }
-  attachSession(sessionId: number, sourceRegistered: Promise<void>, notify: (event: Record<string, unknown>) => void): void { this.directCapture?.attachSession(sessionId, sourceRegistered, notify); }
   detachCapture(): DirectCaptureRecording | null { const capture = this.directCapture; this.directCapture = null; if (capture) capture.retiring = true; return capture; }
-  bindLap(binding: PersistedLapBinding): void { this.directCapture?.bindLap(binding); }
-  invalidateLap(lapId: number): void { this.directCapture?.invalidateLap(lapId); }
-  processTransitions(transitions: readonly DetectorOwnershipTransition[], locator: ParserReplayLocator | null): void { this.directCapture?.processTransitions(transitions, locator); }
   override writeMetaFrame(): void { this.directCapture?.writeMetaFrame(); }
   override writeRecord(buf: Buffer, frameTimeMs?: number): void { this.directCapture?.writeRecord(buf, frameTimeMs); }
   writePrefixedRecord(frame: Buffer, timestamp: number | undefined, prefixes: readonly Buffer[], context?: () => readonly Buffer[]): number {

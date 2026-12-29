@@ -6,12 +6,12 @@
  * already canonical, so no axis is mirrored here.
  */
 
-export interface Pt {
+interface Pt {
   x: number;
   z: number;
 }
 
-export interface ProjectionOptions {
+interface ProjectionOptions {
   /** Output box width in SVG units. */
   width: number;
   /** Output box height in SVG units. */
@@ -25,6 +25,7 @@ export interface ProjectionOptions {
   padFrac?: number;
 }
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lossMapGeometry in session-analyse
 export interface TrackProjection {
   project: (p: Pt) => { x: number; y: number };
   /** SVG units per world unit. */

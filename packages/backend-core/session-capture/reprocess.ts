@@ -136,7 +136,7 @@ interface PersistReprocessInput {
   preserveCurrentStrategy?: boolean;
 }
 
-export interface ReprocessSessionOptions {
+interface ReprocessSessionOptions {
   preserveCurrentStrategy?: boolean;
 }
 

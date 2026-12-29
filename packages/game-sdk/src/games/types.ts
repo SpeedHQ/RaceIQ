@@ -13,7 +13,7 @@ export interface ImportedTelemetryRow {
   nativeValues: Readonly<Record<string, unknown>>;
 }
 /** Server-only runtime behavior owned by each game implementation. */
-export interface ServerGameRuntimePolicy {
+interface ServerGameRuntimePolicy {
   /** Pit strategy behavior and history seeding strategy. */
   pit: {
     /** Seed fuel history from prior sessions for this game. */
@@ -31,8 +31,8 @@ export interface ServerGameRuntimePolicy {
   createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
-export interface CarSetupRange { min: number; max: number; step: number }
-export interface FixedSetupRange { status: "fixed" }
+interface CarSetupRange { min: number; max: number; step: number }
+interface FixedSetupRange { status: "fixed" }
 export type SetupRange = CarSetupRange | FixedSetupRange | null;
 
 /** Game-owned per-car setup ranges, addressed by slug or display name. */
@@ -137,7 +137,7 @@ export interface TrackOutlineDetails {
   source: "free-roam-route" | "bundled" | "none";
 }
 
-export interface TrackOutlineMap {
+interface TrackOutlineMap {
   points: Point[];
   labels: (Point & { text: string })[];
   pitLines: { kind: "pit-road" | "merge-line"; points: Point[] }[];

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 
-export interface F1TrackInfo {
+interface F1TrackInfo {
   name: string;
   location: string;
   country: string;

@@ -60,7 +60,7 @@ beforeAll(async () => {
     for (const [index, input] of fixtureFrames(await readFile(FIXTURE), "f1-2025", 1_000_000).entries()) {
       const bytes = Buffer.from(input.bytes);
       const parsed = parsePacket(bytes, input.timestampMs);
-      if ((index & 127) === 127) await new Promise((done) => setImmediate(done));
+      if ((index & 127) === 127) await recorder.drainWrites();
       if (!parsed) continue;
       await pipeline.processPacket(parsed, bytes, input.timestampMs);
       if (packet && packet.LapNumber !== parsed.LapNumber) fastestMps = packet.Speed;

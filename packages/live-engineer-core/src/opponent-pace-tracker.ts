@@ -1,4 +1,4 @@
-export type OpponentFactSourceQualityV1 = "native-validity" | "conservative-inference";
+type OpponentFactSourceQualityV1 = "native-validity" | "conservative-inference";
 export interface OpponentLapFactV1 {
   factId: string;
   gameId: string;
@@ -30,9 +30,9 @@ export interface PlayerLapForPaceV1 {
   inPit?: boolean;
   caution?: boolean;
 }
-export interface OpponentPaceTrackerOptionsV1 { recentLapCount?: number; withinPercent?: number; offPercent?: number; outlierPercent?: number; cooldownMs?: number; }
-export type OpponentPaceRelation = "fastest-in-class" | "setting-race-pace" | "within-class-pace" | "off-class-pace" | "outlier-lap";
-export interface OpponentPaceCandidateV1 { candidateId: string; decisionId: string; relation: OpponentPaceRelation; priority: "high" | "normal" | "low"; benchmarkFactId: string; benchmarkLapTimeMs: number; player: PlayerLapForPaceV1; deltaMs: number; deltaPercent: number; }
+interface OpponentPaceTrackerOptionsV1 { recentLapCount?: number; withinPercent?: number; offPercent?: number; outlierPercent?: number; cooldownMs?: number; }
+type OpponentPaceRelation = "fastest-in-class" | "setting-race-pace" | "within-class-pace" | "off-class-pace" | "outlier-lap";
+interface OpponentPaceCandidateV1 { candidateId: string; decisionId: string; relation: OpponentPaceRelation; priority: "high" | "normal" | "low"; benchmarkFactId: string; benchmarkLapTimeMs: number; player: PlayerLapForPaceV1; deltaMs: number; deltaPercent: number; }
 
 const MAX_FACTS_PER_PARTICIPANT = 20;
 const MAX_EMITTED = 256;

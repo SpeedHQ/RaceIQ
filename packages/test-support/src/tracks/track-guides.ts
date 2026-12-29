@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { listTrackGuideSlugs, loadTrackGuide } from "@raceiq/shared/racing/tracks/guide/data";
 
-export const META_DIR = resolve(ROOT_DIR, "packages/shared/data/tracks/meta");
-export type Corner = { number: number; covers?: number[]; name: string; direction?: string; group?: string };
-export type Facts = { corners?: Corner[] };
+const META_DIR = resolve(ROOT_DIR, "packages/shared/data/tracks/meta");
+type Corner = { number: number; covers?: number[]; name: string; direction?: string; group?: string };
+type Facts = { corners?: Corner[] };
 export const numsOf = (c: Corner) => turnNumbers({ number: c.number, covers: c.covers });
 export function loadFacts(slug: string): Facts | null {
   const p = resolve(META_DIR, `${slug}.json`);
@@ -18,7 +18,7 @@ export function knownTurns(facts: Facts): Set<number> {
   for (const c of facts.corners ?? []) for (const n of numsOf(c)) out.add(n);
   return out;
 }
-export type GuideAnchor = { slug: string; name: string; numbers: number[] };
+type GuideAnchor = { slug: string; name: string; numbers: number[] };
 export function guideAnchors(): GuideAnchor[] {
   const out: GuideAnchor[] = [];
   for (const slug of listTrackGuideSlugs()) {
@@ -36,9 +36,9 @@ export const KNOWN_ANCHOR_GAPS: Record<string, string[]> = {
   sochi: ["Turn 2", "Turn 3", "Turn 4", "Turn 12-13"], portimao: ["Primeira", "Turn 4", "Torre Vip", "Turn 15"], hanoi: ["Turn 1", "Turn 6-9", "Turn 11"],
 };
 /** Fujimi Kaido has no turn data, so its guide describes sections of the road instead. */
-export const UNNUMBERED_ROUTE_SLUGS = new Set(["fujimi-kaido"]);
+const UNNUMBERED_ROUTE_SLUGS = new Set(["fujimi-kaido"]);
 /** Published sources give these layouts no agreed turn numbering, so their guides name corners instead. */
-export const UNNUMBERED_LAYOUT_SLUGS = new Set([
+const UNNUMBERED_LAYOUT_SLUGS = new Set([
   "austin-national",
   "bahrain-endurance",
   "bahrain-outer",
@@ -85,7 +85,7 @@ export const KNOWN_MERGES: Record<string, string[][]> = {
   imola: [["Rivazza 1", "Rivazza 2"]],
   "road-atlanta": [["Turn 10a", "Turn 10b"]],
 };
-export type GuideEntry = { slug: string; name: string; numbers: number[]; type: string };
+type GuideEntry = { slug: string; name: string; numbers: number[]; type: string };
 export function guideEntries(): GuideEntry[] {
   const out: GuideEntry[] = [];
   for (const slug of listTrackGuideSlugs()) {

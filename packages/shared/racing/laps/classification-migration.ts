@@ -4,7 +4,7 @@ export const ClassificationMigrationCursorSchema = z.object({
   after: z.string().min(1),
 }).strict();
 
-export const ClassificationMigrationStatusSchema = z.object({
+const ClassificationMigrationStatusSchema = z.object({
   version: z.number().int().nonnegative(),
   revision: z.number().int().nonnegative(),
   status: z.enum(["idle", "running", "complete", "attention"]),
@@ -18,7 +18,7 @@ export const ClassificationMigrationStatusSchema = z.object({
 });
 export type ClassificationMigrationStatus = z.infer<typeof ClassificationMigrationStatusSchema>;
 
-export const ClassificationMigrationRecordingSchema = z.object({
+const ClassificationMigrationRecordingSchema = z.object({
   recordingId: z.string(),
   sessionIds: z.array(z.number().int()),
   state: z.enum(["pending", "running", "completed", "limited", "failed"]),
@@ -27,20 +27,9 @@ export const ClassificationMigrationRecordingSchema = z.object({
 });
 export type ClassificationMigrationRecording = z.infer<typeof ClassificationMigrationRecordingSchema>;
 
-export const ClassificationMigrationRecordingsPageSchema = z.object({
-  revision: z.number().int().nonnegative(),
-  recordings: z.array(ClassificationMigrationRecordingSchema),
-  nextCursor: z.string().nullable(),
-});
-export type ClassificationMigrationRecordingsPage = z.infer<typeof ClassificationMigrationRecordingsPageSchema>;
 
-export const ClassificationMigrationRetryResponseSchema = z.object({
-  recordingId: z.string(),
-  state: z.enum(["pending", "running", "completed"]),
-});
-export type ClassificationMigrationRetryResponse = z.infer<typeof ClassificationMigrationRetryResponseSchema>;
 
-export const ClassificationMigrationStatusNotificationSchema = ClassificationMigrationStatusSchema.extend({
+const ClassificationMigrationStatusNotificationSchema = ClassificationMigrationStatusSchema.extend({
   type: z.literal("classification-migration-status"),
 });
 export type ClassificationMigrationStatusNotification = z.infer<typeof ClassificationMigrationStatusNotificationSchema>;

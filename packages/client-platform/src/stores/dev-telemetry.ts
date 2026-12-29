@@ -6,7 +6,7 @@ export interface DevTelemetryState {
   error: "not-available" | "invalid-message" | null;
   packet: TelemetryPacket | null;
 }
-export interface DevTelemetryActions extends StoreActionMap {
+interface DevTelemetryActions extends StoreActionMap {
   setSubscriptionWanted: (wanted: boolean) => void;
   setSubscription: (subscribed: boolean, error?: DevTelemetryState["error"]) => void;
   setPacket: (packet: TelemetryPacket | null) => void;

@@ -2,11 +2,13 @@ import { act, answerRequests, render, screen, waitFor } from "@raceiq/test-dom";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { routeTree } from "../../src/routeTree.gen";
-import { authStatus } from "../support/app-page";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 
+initGameAdapters();
 Object.assign(globalThis, { __RACEIQ_DEV_WS_TARGET__: undefined });
 const nativeSocket = globalThis.WebSocket;
 const sockets: SilentSocket[] = [];

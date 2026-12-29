@@ -1,6 +1,6 @@
 import type { AlignedTrace } from "@raceiq/backend-core/lap-analysis/comparison";
 
-export type CornerPhase = "entry" | "apex" | "exit";
+type CornerPhase = "entry" | "apex" | "exit";
 export type CornerCue = { kind: "brake" | "line"; phase: CornerPhase; changeM: number; atM: number };
 type LineSource = { gameId?: string | null; source?: string | null };
 

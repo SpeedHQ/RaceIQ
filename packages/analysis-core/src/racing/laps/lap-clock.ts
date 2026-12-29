@@ -7,7 +7,7 @@ export const MAX_CARRIED_FRAMES = 8;
 /** Games whose position wraps a frame or two before the lap clock resets. */
 const CARRIED_FRAME_GAMES: Partial<Record<GameId, true>> = { acc: true, "ac-evo": true };
 
-export function hasCarriedFrames(gameId: string | undefined): boolean {
+function hasCarriedFrames(gameId: string | undefined): boolean {
   return gameId !== undefined && CARRIED_FRAME_GAMES[gameId as GameId] === true;
 }
 

@@ -1,10 +1,11 @@
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
+import { hotkeyFromEvent } from "@raceiq/runtime-config/overlay-hotkey-event";
 import { type KeyboardEvent, useState } from "react";
 import type { ZeroArgMessageKey } from "../message-key";
 import { useOverlayTalkKeyStatus } from "../overlay-host";
-import { isReservedTalkKey, talkKeyFromEvent } from "../radio/talk-key";
+import { isReservedTalkKey } from "../radio/talk-key";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 const CHIP = "rounded border border-app-border bg-app-surface-alt px-1.5 py-0.5 font-mono text-xs text-app-text";
@@ -14,7 +15,7 @@ type TalkKeyAttempt = { key: string } | { problem: ZeroArgMessageKey } | null;
 /** Null while only a modifier is down. */
 export function readTalkKey(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">, hideHotkey: string | undefined): TalkKeyAttempt {
   if (MODIFIER_KEYS.has(event.key)) return null;
-  const key = talkKeyFromEvent(event);
+  const key = hotkeyFromEvent(event);
   if (!key) return { problem: "race_engineer_talk_key_bad_key" };
   return isReservedTalkKey(key, hideHotkey) ? { problem: "race_engineer_talk_key_reserved" } : { key };
 }

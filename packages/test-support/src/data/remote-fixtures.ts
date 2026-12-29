@@ -17,13 +17,13 @@ interface RemoteFixturePin {
   commit: string;
 }
 
-export interface RemoteFixtureOptions {
+interface RemoteFixtureOptions {
   root?: string;
   cacheDir?: string;
   overrideDir?: string;
 }
 
-export interface PullResult {
+interface PullResult {
   matched: number;
   downloaded: number;
 }

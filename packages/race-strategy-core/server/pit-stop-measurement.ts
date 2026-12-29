@@ -1,6 +1,6 @@
 import type { PitStopMeasurement } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
-export interface MeasurePitStopInput {
+interface MeasurePitStopInput {
   inLapSeconds: number | null | undefined;
   outLapSeconds: number | null | undefined;
   cleanStintLapSeconds: readonly number[];
@@ -9,7 +9,7 @@ export interface MeasurePitStopInput {
   stationaryIn?: "in-lap" | "out-lap";
 }
 
-export function median(values: readonly number[]): number | null {
+function median(values: readonly number[]): number | null {
   const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
   if (sorted.length === 0) return null;
   const middle = Math.floor(sorted.length / 2);

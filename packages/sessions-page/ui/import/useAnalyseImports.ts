@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { downloadResponse } from "@raceiq/client-platform/media/lap-export";
 import type { IbtImportPreview } from "../../contracts";
 
 interface ImportedLap {
@@ -58,18 +59,7 @@ export function useAnalyseImports(args: {
         window.alert(err?.error ?? `Export failed (${res.status})`);
         return;
       }
-      const blob = await res.blob();
-      const cd = res.headers.get("Content-Disposition") ?? "";
-      const match = cd.match(/filename="?([^"]+)"?/);
-      const filename = match?.[1] ?? `lap-${selectedLapId}.bin`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await downloadResponse(res, `lap-${selectedLapId}.bin`);
     } catch (e) {
       window.alert(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {

@@ -46,7 +46,7 @@ export function detectSessionBoundary(
   return null;
 }
 
-export type LapBoundaryResult =
+type LapBoundaryResult =
   | { action: "complete" }
   | { action: "complete-skip"; invalidReason: string }
   | { action: "reset-rewind" };

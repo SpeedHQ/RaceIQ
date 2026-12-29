@@ -16,7 +16,7 @@ import { acEvoFreeRoamRacelineKey, ams2LayoutRacelineKey, generatedRacelineSourc
 import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
-export interface RacingLineCorridor {
+interface RacingLineCorridor {
   gameId: string;
   /** Key the line is stored under: track id, AMS2 layout key, or free-roam route key. */
   key: string;

@@ -49,6 +49,17 @@ function safeParseAnalysis(raw: string): AnalysisData | null {
   return null;
 }
 
+function reportForLap(analysis: string | object | null, lapId: number): AnalysisData | null {
+  const parsed = (typeof analysis === "string"
+    ? safeParseAnalysis(analysis)
+    : parseLapAnalysisObjectForDisplay(analysis) ?? analysis) as AnalysisData | null;
+  return parsed && { ...parsed, lapId: parsed.lapId ?? lapId };
+}
+
+function cornerSegments(cornerFracs: { label: string; startFrac: number; endFrac: number }[]): Segment[] {
+  return cornerFracs.map((c) => ({ type: "corner", name: c.label, startFrac: c.startFrac, endFrac: c.endFrac }));
+}
+
 interface AiPanelProps {
   lapId: number;
   carName: string;
@@ -168,25 +179,14 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           if (typeof data.analysis === "string" && data.analysis.trim().length === 0) {
             throw new Error(m.aipanel_no_text_error());
           }
-          const parsed = (typeof data.analysis === "string"
-            ? safeParseAnalysis(data.analysis)
-            : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
-          setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
+          const parsed = reportForLap(data.analysis, lapId);
+          setAnalysis(parsed);
           setReportOutdated(data.outdated === true);
           setReportStaleReason(data.staleReason);
           if (data.usage) setUsage(data.usage);
-          if (data.cornerFracs) {
-            setCornerFracs(
-              data.cornerFracs.map((c) => ({
-                type: "corner",
-                name: c.label,
-                startFrac: c.startFrac,
-                endFrac: c.endFrac,
-              })),
-            );
-          }
+          if (data.cornerFracs) setCornerFracs(cornerSegments(data.cornerFracs));
           setHasTune(!!data.hasTune);
-          const segs: Segment[] = data.cornerFracs ? data.cornerFracs.map((c) => ({ type: "corner", name: c.label, startFrac: c.startFrac, endFrac: c.endFrac })) : (segments ?? []);
+          const segs: Segment[] = data.cornerFracs ? cornerSegments(data.cornerFracs) : (segments ?? []);
 
           const searchSegs = segs.length ? segs : null;
           const hl: AnalysisHighlight[] = [];
@@ -280,23 +280,11 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         hasTune?: boolean;
       };
       if (!data.cached) return;
-      const parsed = (typeof data.analysis === "string"
-        ? safeParseAnalysis(data.analysis)
-        : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
-      setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
+      setAnalysis(reportForLap(data.analysis, lapId));
       setReportOutdated(data.outdated === true);
       setReportStaleReason(data.staleReason);
       if (data.usage) setUsage(data.usage);
-      if (data.cornerFracs) {
-        setCornerFracs(
-          data.cornerFracs.map((c) => ({
-            type: "corner" as const,
-            name: c.label,
-            startFrac: c.startFrac,
-            endFrac: c.endFrac,
-          })),
-        );
-      }
+      if (data.cornerFracs) setCornerFracs(cornerSegments(data.cornerFracs));
       setHasTune(!!data.hasTune);
     } catch {}
   }, [lapId]);

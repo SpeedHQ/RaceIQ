@@ -1,6 +1,6 @@
 import type { TelemetryPacket } from "../../telemetry/types";
 
-export const LAP_PATH_SEMANTIC_IDS = [
+const LAP_PATH_SEMANTIC_IDS = [
   "motion.position-x",
   "motion.position-z",
   "motion.speed",
@@ -157,7 +157,7 @@ function pathFromLapFraction(
   return { x, z };
 }
 
-export interface LapFractionPose extends LapPathPoint {
+interface LapFractionPose extends LapPathPoint {
   /** Heading in the outline's coordinate frame, not measured vehicle yaw. */
   yaw: number;
 }

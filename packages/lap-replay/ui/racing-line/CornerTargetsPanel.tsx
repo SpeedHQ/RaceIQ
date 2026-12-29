@@ -6,7 +6,8 @@ import { useLapRacingLine, usePersonalRacingLine } from "@raceiq/client-platform
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
-import { racingLineStatusText, RacingLineError, RacingLineSkeleton } from "./racing-line-status";
+import { racingLineStatusText } from "@raceiq/client-platform/format/racing-line-status";
+import { RacingLineError, RacingLineSkeleton } from "./racing-line-status";
 
 type Tone = "loss" | "gain" | "neutral";
 

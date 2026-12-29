@@ -1,10 +1,6 @@
 import { ROOT_DIR as REPO_ROOT } from "../root";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { NodeIO } from "@gltf-transform/core";
-import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { openSourceModel } from "./open-source-model";
 import { writeGeometryModel } from "./write-geometry-model";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
@@ -35,28 +31,8 @@ interface PeugeotOptimizationReport {
   imageCount: number;
 }
 
-function createIO(): NodeIO {
-  return new NodeIO()
-    .registerExtensions([...KHRONOS_EXTENSIONS, EXTMeshoptCompression])
-    .registerDependencies({
-      "meshopt.decoder": MeshoptDecoder,
-      "meshopt.encoder": MeshoptEncoder,
-    });
-}
-
 export async function optimizePeugeotModel(inputPath: string, outputPath: string): Promise<PeugeotOptimizationReport> {
-  const input = resolve(inputPath);
-  const output = resolve(outputPath);
-  if (input === output) throw new Error("Input and output paths must differ");
-
-  const sourceBytes = await readFile(input);
-  if (createHash("sha256").update(sourceBytes).digest("hex") !== PEUGEOT_SOURCE_SHA256) {
-    throw new Error(`Unexpected Peugeot source SHA-256 for ${input}`);
-  }
-
-  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-  const io = createIO();
-  const document = await io.readBinary(sourceBytes);
+  const { io, document, output, sourceBytes } = await openSourceModel(inputPath, outputPath, PEUGEOT_SOURCE_SHA256, "Peugeot");
   const root = document.getRoot();
   const sourceNodeCount = root.listNodes().length;
   const removedNodeNames: string[] = [];
@@ -72,7 +48,7 @@ export async function optimizePeugeotModel(inputPath: string, outputPath: string
   const geometry = await writeGeometryModel(io, document, output);
 
   return {
-    sourceBytes: sourceBytes.byteLength,
+    sourceBytes,
     ...geometry,
     sourceNodeCount,
     outputNodeCount: root.listNodes().length,

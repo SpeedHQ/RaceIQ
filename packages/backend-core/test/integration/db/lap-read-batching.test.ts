@@ -58,6 +58,7 @@ afterEach(async () => {
   pendingParses.splice(0).forEach((resolve) => resolve());
   parseRawLapFrames.mockClear();
   parseSessionLapsBatched.mockClear();
+  replayStorage._telemetryCacheForTest.clear();
   for (const sessionId of sessionIds.splice(0)) {
     await db.delete(laps).where(eq(laps.sessionId, sessionId)).run();
     await db.delete(sessions).where(eq(sessions.id, sessionId)).run();
@@ -209,4 +210,59 @@ test("getLapsByIds decodes different sessions in parallel and preserves order", 
   const result = await resultPromise;
   expect(parseSessionLapsBatched).toHaveBeenCalledTimes(2);
   expect(result.map(({ id }) => id)).toEqual(requestedIds);
+});
+
+async function insertRecordedLaps(rawFile: string): Promise<number[]> {
+  const session = await db.insert(sessions).values({ carId: "1", trackId: "2", gameId: "ac-evo", rawFile }).returning({ id: sessions.id }).get();
+  sessionIds.push(session.id);
+  const inserted = await db.insert(laps).values([
+    { sessionId: session.id, lapNumber: 1, lapTime: 90, isValid: true, rawByteOffset: 12, rawFrameCount: 100 },
+    { sessionId: session.id, lapNumber: 2, lapTime: 91, isValid: true, rawByteOffset: 1_012, rawFrameCount: 100 },
+  ]).returning({ id: laps.id }).all();
+  return inserted.map(({ id }) => id);
+}
+
+test("a session that cannot be decoded in one pass reports each lap's own read error", async () => {
+  stubsActive = true;
+  const ids = await insertRecordedLaps("/virtual/broken-session.bin");
+  for (const parallelSessionDecodes of [false, true]) {
+    parseSessionLapsBatched.mockImplementationOnce(async () => { throw new Error("broken batch"); });
+    const result = await getLapsByIds([ids[1]!, ids[0]!], { parallelSessionDecodes });
+    expect(result.map(({ lapNumber, telemetry, parseError }) => [lapNumber, telemetry.length, parseError])).toEqual([
+      [2, 0, "per-lap fallback should not run"],
+      [1, 0, "per-lap fallback should not run"],
+    ]);
+  }
+  expect(parseRawLapFrames).toHaveBeenCalledTimes(4);
+});
+
+test("bulk reads leave the lap cache alone, while other reads of the same laps share one decode", async () => {
+  stubsActive = true;
+  const ids = await insertRecordedLaps("/virtual/shared-session.bin");
+  for (let read = 1; read <= 2; read++) {
+    const bulk = await getLapsByIds(ids, { cacheTelemetry: false });
+    expect(bulk.map(({ telemetry }) => telemetry.length)).toEqual([1, 1]);
+    expect(parseSessionLapsBatched).toHaveBeenCalledTimes(read);
+  }
+
+  const [first, second] = await Promise.all([getLapsByIds(ids), getLapsByIds(ids)]);
+  expect(parseSessionLapsBatched).toHaveBeenCalledTimes(3);
+  expect(second.map(({ telemetry }) => telemetry)).toEqual(first.map(({ telemetry }) => telemetry));
+  expect((await getLapById(ids[0]!))?.telemetry).toEqual(first[0]!.telemetry);
+  expect(parseRawLapFrames).not.toHaveBeenCalled();
+});
+
+test("unreadable published layouts say what is wrong instead of returning an empty lap", async () => {
+  const inserted = await db.insert(sessions).values([
+    { carId: "1", trackId: "2", gameId: "ac-evo", captureLayoutVersion: 9, captureManifestFile: "/captures/future/manifest.json" },
+    { carId: "1", trackId: "2", gameId: "ac-evo", captureLayoutVersion: 2, captureManifestFile: "/captures/no-archive/manifest.json" },
+  ]).returning({ id: sessions.id }).all();
+  sessionIds.push(...inserted.map(({ id }) => id));
+  const [future, noArchive] = await db.insert(laps).values(inserted.map(({ id }, index) => ({
+    sessionId: id, lapNumber: index + 1, lapTime: 90 + index, isValid: true, captureChunkId: "lap-1",
+  }))).returning({ id: laps.id }).all();
+
+  expect(await getLapById(future!.id)).toMatchObject({ telemetry: [], parseError: "Unsupported capture layout version: 9" });
+  expect(await getLapById(noArchive!.id)).toMatchObject({ telemetry: [], parseError: "Incomplete capture bundle references" });
+  expect(await getLapsByIds([noArchive!.id])).toMatchObject([{ telemetry: [], parseError: "Incomplete capture bundle references" }]);
 });

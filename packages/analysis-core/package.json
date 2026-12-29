@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./racing/laps/percentile": "./src/racing/laps/percentile.ts",
     "./racing/analysis/metric-values": "./src/racing/analysis/metric-values.ts",
     "./racing/analysis/live-dynamics": "./src/racing/analysis/live-dynamics.ts",
     "./racing/analysis/laps/time-loss": "./src/racing/analysis/laps/time-loss.ts",

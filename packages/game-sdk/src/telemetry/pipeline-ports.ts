@@ -190,6 +190,7 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
+  // fallow-ignore-next-line unused-class-member -- implements the optional DbAdapter method
   fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session) session.sourceEventId ??= sourceEventId;

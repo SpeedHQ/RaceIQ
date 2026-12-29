@@ -14,7 +14,7 @@ import { isCurrentRemoteFixture, pullRemoteFixtures, remoteFixturePaths } from "
 const root = resolve(import.meta.dir, "../../../..");
 
 /** Legacy fixture: decoded frames re-framed as a session capture; the raw dump is rebuilt from them. */
-export interface RecordingFixtureIndexV2 {
+interface RecordingFixtureIndexV2 {
   version: 2;
   gameId: GameId;
   rawHeader: string;

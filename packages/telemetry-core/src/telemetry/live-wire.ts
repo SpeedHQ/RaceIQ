@@ -1,11 +1,8 @@
-import type { GameId } from "@raceiq/shared/games/ids";
-import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
-import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { CanonicalTelemetryScalar } from "@raceiq/shared/telemetry/replay/contracts";
 import type { LiveTelemetryDefinitionV1, LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 
-export function encodeCanonicalLiveValue(value: unknown, semanticId = "value"): CanonicalTelemetryScalar {
+function encodeCanonicalLiveValue(value: unknown, semanticId = "value"): CanonicalTelemetryScalar {
   if (value === null || typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "number") { if (Number.isFinite(value)) return value; throw new TypeError(`Non-finite live value: ${semanticId}`); }
   if (Array.isArray(value)) return value.map((v) => encodeCanonicalLiveValue(v, semanticId));
@@ -30,6 +27,3 @@ export function encodeLiveFrame(input: Omit<LiveTelemetryFrameMessageV1, "type" 
   });
   return { type: "telemetry-frame", protocolVersion: 1, ...input, values };
 }
-
-export type LiveWireContext = { sectors?: LiveSectorData; pit?: unknown; liveIssues?: readonly TuneIssue[] };
-export type { GameId };

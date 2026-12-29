@@ -59,7 +59,7 @@ export interface DriverPaceWindow {
   cleanRate: number | null;
 }
 
-export interface DriverPaceWeek {
+interface DriverPaceWeek {
   from: string;
   paceLaps: number;
   medianPacePct: number | null;

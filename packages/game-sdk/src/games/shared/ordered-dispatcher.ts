@@ -2,7 +2,7 @@
 export const STALL_PREVIEW_MS = 30;
 const DRAIN_YIELD_MS = 8;
 
-export interface OrderedDispatcherOptions<Item> {
+interface OrderedDispatcherOptions<Item> {
   /** Capacity in `sizeOf` units; items beyond it are dropped. Unlimited when omitted. */
   maxPending?: number;
   /** Counts items when omitted. */

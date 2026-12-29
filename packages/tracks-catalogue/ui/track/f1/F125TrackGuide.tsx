@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { F125TrackData, F125TrackSummary } from "./types";
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
 import { Table, TableBody, TableCell, TableRow } from "@raceiq/client-ui/table";
 import { Button } from "@raceiq/client-ui/button";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 
 function sourceDisplayName(url: string): string {
@@ -24,16 +22,8 @@ function toEmbedUrl(url: string): string {
 }
 
 export function F125TrackGuide({ trackId }: { trackId: string }) {
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-  const { data: trackData } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData } = useF125TrackData(trackSlug);
 
   const guides = trackData?.trackGuide ?? [];
   const [selectedSource, setSelectedSource] = useState<string | null>(null);

@@ -240,6 +240,7 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
   }
   /** The lap being recorded and the last one that ended; only per-lap recordings have them. */
   lapSnapshots(): LiveLapSnapshots { return NO_LAP_SNAPSHOTS; }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   get supportsLiveSplitting(): boolean { return this.mode === "live" && liveCaptureWorkerFactory !== null; }
 
   start(gameId: GameId): void {
@@ -263,6 +264,7 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
   writeRawCaptureBytes(bytes: Buffer): void { this.inner?.writeRawCaptureBytes(bytes); }
   getCurrentByteOffset(): number { return this.inner?.getCurrentByteOffset() ?? 0; }
   flush(): void { this.inner?.flush(); }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   detachRecorder(): WorkerSessionRecorder | null {
     const recorder = this.inner;
     if (recorder && !(recorder instanceof WorkerSessionRecorder)) throw new Error("Cannot detach an offline recorder as a live worker");

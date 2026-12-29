@@ -108,6 +108,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     return id;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the Pick<ImportCaptureAdapter> capture parameter in this file
   continueSessionOnNextInsert(): void {
     if (this.sessionIds.size === 0) {
       throw new Error("Cannot continue import segment before a session has started");

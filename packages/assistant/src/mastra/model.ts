@@ -227,7 +227,7 @@ export function modelFromRequestContext(
 }
 
 
-export type MastraProviderConfig = {
+type MastraProviderConfig = {
   provider: string;
   model: string;
   localEndpoint?: string;

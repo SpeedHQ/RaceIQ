@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { db } from "@raceiq/db";
+import { experimentVersions, laps, sessions } from "@raceiq/db/schema";
 import { createExperiment, getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import {
   createExperimentVersion,
@@ -153,6 +156,95 @@ describe("undoLastAction", () => {
 
     const third = await undoLastAction(sid);
     expect(third.undone).toBe(false);
+  });
+
+  async function experimentLap(experimentId: number, experimentVersionId: number): Promise<{ lapId: number; remove: () => Promise<unknown> }> {
+    const session = await db.insert(sessions).values({ gameId: "acc", carId: "1", trackId: "2" }).returning({ id: sessions.id }).get();
+    const lap = await db.insert(laps).values({ sessionId: session!.id, lapNumber: 1, lapTime: 90, experimentId, experimentVersionId })
+      .returning({ id: laps.id }).get();
+    return { lapId: lap!.id, remove: async () => {
+      await db.delete(laps).where(eq(laps.id, lap!.id)).run();
+      await db.delete(sessions).where(eq(sessions.id, session!.id)).run();
+    } };
+  }
+
+  test("undoing a version that was driven and branched trashes the branch and says so", async () => {
+    const sid = await createExperiment({ gameId: "acc", name: "undo-apply" });
+    const base = await createExperimentVersion({ experimentId: sid, version: 1, label: "base", parentVersionId: null });
+    const applied = await createExperimentVersion({ experimentId: sid, version: 2, label: "applied", parentVersionId: base });
+    const branch = await createExperimentVersion({ experimentId: sid, version: 3, label: "branch", parentVersionId: applied });
+    const lap = await experimentLap(sid, applied);
+    try {
+      await setSessionHead(sid, branch);
+      await recordAction(sid, "apply-changes", { versionId: applied, prevHeadTestId: base });
+
+      const result = await undoLastAction(sid);
+
+      expect(result.warning).toBe("This version has 1 lap and child branches — undoing trashes them too; they're restorable from the trash.");
+      expect(result.headVersionId).toBe(base);
+      expect((await getExperimentVersion(base))!.status).toBe("active");
+      expect((await getExperimentVersion(applied))!.status).toBe("deleted");
+      expect((await getExperimentVersion(branch))!.status).toBe("deleted");
+    } finally {
+      await lap.remove();
+    }
+  });
+
+  test("undoing an unused version gives no warning", async () => {
+    const sid = await createExperiment({ gameId: "acc", name: "undo-unused" });
+    const base = await createExperimentVersion({ experimentId: sid, version: 1, label: "base", parentVersionId: null });
+    await setSessionHead(sid, base);
+    await recordAction(sid, "add-base", { versionId: base, prevHeadTestId: null });
+
+    const result = await undoLastAction(sid);
+
+    expect(result.undone).toBe(true);
+    expect(result.warning).toBeUndefined();
+    expect((await getExperimentVersion(base))!.status).toBe("deleted");
+    expect((await getExperiment(sid))!.headVersionId).toBeNull();
+  });
+
+  test("undoing a lap import takes the laps out of the experiment", async () => {
+    const sid = await createExperiment({ gameId: "acc", name: "undo-import" });
+    const version = await createExperimentVersion({ experimentId: sid, version: 1, label: "v1", parentVersionId: null });
+    const lap = await experimentLap(sid, version);
+    try {
+      await recordAction(sid, "import-laps", { lapIds: [lap.lapId] });
+      await undoLastAction(sid);
+      expect(await db.select({ experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId }).from(laps).where(eq(laps.id, lap.lapId)).get())
+        .toEqual({ experimentId: null, experimentVersionId: null });
+    } finally {
+      await lap.remove();
+    }
+  });
+
+  test("undoing a rename restores the name and leaves fields the action did not record", async () => {
+    const sid = await createExperiment({ gameId: "acc", name: "new name" });
+    const before = (await getExperiment(sid))!;
+    await recordAction(sid, "rename-note", { name: "old name" });
+    await undoLastAction(sid);
+    const after = (await getExperiment(sid))!;
+    expect(after.name).toBe("old name");
+    expect(after.notes).toBe(before.notes);
+    expect(after.status).toBe(before.status);
+  });
+
+  test.each([
+    ["delete", "deleted", "active"],
+    ["restore", "active", "deleted"],
+  ] as const)("undoing a %s without recorded versions covers the root's whole subtree", async (kind, before, after) => {
+    const sid = await createExperiment({ gameId: "acc", name: `undo-legacy-${kind}` });
+    const root = await createExperimentVersion({ experimentId: sid, version: 1, label: "root", parentVersionId: null });
+    const child = await createExperimentVersion({ experimentId: sid, version: 2, label: "child", parentVersionId: root });
+    const sibling = await createExperimentVersion({ experimentId: sid, version: 3, label: "sibling", parentVersionId: null });
+    await db.update(experimentVersions).set({ status: before }).where(eq(experimentVersions.experimentId, sid)).run();
+    await recordAction(sid, kind, { rootTestId: root });
+
+    await undoLastAction(sid);
+
+    expect((await getExperimentVersion(root))!.status).toBe(after);
+    expect((await getExperimentVersion(child))!.status).toBe(after);
+    expect((await getExperimentVersion(sibling))!.status).toBe(before);
   });
   test("stale branch head leaves inverse effects and action log untouched", async () => {
     const sid = await createExperiment({ gameId: "acc", name: "undo-stale-head" });

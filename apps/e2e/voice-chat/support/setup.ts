@@ -23,6 +23,7 @@ async function installed(url: string, route: string): Promise<void> {
   throw new Error(`${route} install timed out`);
 }
 
+// fallow-ignore-next-line unused-export -- Playwright runs this globalSetup through its default export by path
 export default async function setup(): Promise<void> {
   mkdirSync(speechDir, { recursive: true });
   execFileSync("bun", ["run", "fixtures:raw"], { cwd: repoDir, stdio: "inherit" });

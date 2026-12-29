@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { copyFile as fsCopyFile, link as fsLink, lstat, mkdir, mkdtemp, readFile, realpath, readdir, rm, symlink, unlink as fsUnlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } fr
 import { openLiveCaptureMember, openCaptureArchive, type ArchiveManifest } from "@raceiq/capture-splitting";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@raceiq/db";
+import { db, readDb } from "@raceiq/db";
 import { enqueueSessionCaptureSplit, insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { sessions, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, laps } from "@raceiq/db/schema";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
@@ -396,6 +396,71 @@ describe("recording-directory relocation", () => {
       await rm(destination, { recursive: true, force: true });
     }
   });
+  test("moves opponent data named by a manifest and tolerates a missing archive", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "raceiq-companion-relocation-")));
+    const source = join(root, "source");
+    const destination = join(root, "destination");
+    const manifest = { archiveFile: "missing-archive.dat", opponentCompanion: { file: "opponents.dat" }, chunks: [{ path: "lap.dat" }] };
+    const manifestFile = join(source, "game", "capture-manifest.json");
+    let sessionId: number | undefined;
+    await mkdir(join(source, "game"), { recursive: true });
+    await mkdir(destination);
+    await writeFile(manifestFile, JSON.stringify(manifest));
+    await writeFile(join(source, "game", "opponents.dat"), "opponent bytes");
+    await writeFile(join(source, "game", "lap.dat"), "lap bytes");
+    saveSettings({ ...loadSettings(), recordingDirectory: source });
+    try {
+      sessionId = await insertSession("companion-car", "companion-track", "fm-2023");
+      await db.update(sessions).set({ captureManifestFile: manifestFile }).where(eq(sessions.id, sessionId)).run();
+      await startRecordingDirectoryMove(destination);
+      await waitForMove();
+      const movedManifest = join(destination, "game", "capture-manifest.json");
+      expect((await db.select().from(sessions).where(eq(sessions.id, sessionId)).get())?.captureManifestFile).toBe(movedManifest);
+      expect(JSON.parse(await readFile(movedManifest, "utf8"))).toEqual(manifest);
+      expect(await readFile(join(destination, "game", "opponents.dat"), "utf8")).toBe("opponent bytes");
+      expect(await readFile(join(destination, "game", "lap.dat"), "utf8")).toBe("lap bytes");
+      await expect(readFile(join(source, "game", "opponents.dat"))).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      if (sessionId !== undefined) await deleteSession(sessionId);
+      saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("recovery accepts only fields that belong to the referenced table", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "raceiq-journal-fields-")));
+    const source = join(root, "source");
+    const destination = join(root, "destination");
+    const journalPath = join(resolveDataDir(), "recording-directory-move.json");
+    const reference = { sessionId: 999999999, oldPath: join(source, "gone.bin"), newPath: join(destination, "gone.bin") };
+    const writeReference = (table: string, field: string) => writeFile(journalPath, JSON.stringify({
+      version: 1, operationId: "22222222-2222-4222-8222-222222222222", oldDirectory: source, newDirectory: destination,
+      oldSetting: source, entries: [], references: [{ ...reference, table, field }],
+    }));
+    await mkdir(source);
+    await mkdir(destination);
+    saveSettings({ ...loadSettings(), recordingDirectory: source });
+    try {
+      for (const [table, field] of [
+        ["sessions", "sourcePath"], ["sessionCaptureSplitJobs", "archivePath"], ["liveCaptures", "stagingPath"], ["constructor", "rawFile"],
+      ] as const) {
+        await writeReference(table, field);
+        await expect(recoverRecordingDirectoryMove()).rejects.toThrow("relocation journal is invalid");
+      }
+      for (const [table, field] of [
+        ["sessions", "captureArchiveFile"], ["sessionCaptureSplitJobs", "stagingPath"], ["liveCaptures", "archivePath"],
+      ] as const) {
+        await writeReference(table, field);
+        await recoverRecordingDirectoryMove();
+        await expect(readFile(journalPath)).rejects.toMatchObject({ code: "ENOENT" });
+      }
+    } finally {
+      saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
+      await rm(journalPath, { force: true });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("recovers both sides of the settings commit marker idempotently", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "raceiq-recording-recovery-")));
     const source = join(root, "source");
@@ -627,6 +692,91 @@ describe("recording-directory relocation", () => {
     } finally {
       if (sessionId !== undefined) await deleteSession(sessionId);
       saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a manifest whose chunk file is gone still moves, and an interrupted move still recovers", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "raceiq-missing-chunk-")));
+    const source = join(root, "source");
+    const destination = join(root, "destination");
+    const journalPath = join(resolveDataDir(), "recording-directory-move.json");
+    const manifest = { chunks: [{ path: "deleted.dat" }, { path: "kept.dat" }] };
+    const manifestFile = join(source, "game", "capture-manifest.json");
+    let sessionId: number | undefined;
+    await mkdir(join(source, "game"), { recursive: true });
+    await mkdir(destination);
+    await writeFile(manifestFile, JSON.stringify(manifest));
+    await writeFile(join(source, "game", "kept.dat"), "kept bytes");
+    await writeFile(join(source, "game", "other.bin"), "other recording");
+    saveSettings({ ...loadSettings(), recordingDirectory: source });
+    try {
+      sessionId = await insertSession("missing-chunk-car", "missing-chunk-track", "fm-2023");
+      await db.update(sessions).set({ captureManifestFile: manifestFile }).where(eq(sessions.id, sessionId)).run();
+      let interruptedJournal = "";
+      await startRecordingDirectoryMove(destination, {
+        copyFile: async () => {
+          interruptedJournal = await readFile(journalPath, "utf8");
+          throw new Error("power loss");
+        },
+      });
+      await waitForMoveError("STORAGE_IO_ERROR");
+      await writeFile(journalPath, interruptedJournal);
+      await recoverRecordingDirectoryMove();
+      await expect(readFile(journalPath)).rejects.toMatchObject({ code: "ENOENT" });
+
+      await startRecordingDirectoryMove(destination);
+      await waitForMove();
+      const movedManifest = join(destination, "game", "capture-manifest.json");
+      expect((await db.select().from(sessions).where(eq(sessions.id, sessionId)).get())?.captureManifestFile).toBe(movedManifest);
+      expect(JSON.parse(await readFile(movedManifest, "utf8"))).toEqual(manifest);
+      expect(await readFile(join(destination, "game", "kept.dat"), "utf8")).toBe("kept bytes");
+    } finally {
+      if (sessionId !== undefined) await deleteSession(sessionId);
+      saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
+      await rm(journalPath, { force: true });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a failure right after the database accepts the new paths restores the old ones", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "raceiq-late-reference-failure-")));
+    const source = join(root, "source");
+    const destination = join(root, "destination");
+    const capture = join(source, "game", "capture.bin");
+    const target = join(destination, "game", "capture.bin");
+    const pathAtFailure: (string | null | undefined)[] = [];
+    let sessionId: number | undefined;
+    await mkdir(join(source, "game"), { recursive: true });
+    await mkdir(destination);
+    await writeFile(capture, "late failure source");
+    saveSettings({ ...loadSettings(), recordingDirectory: source });
+    const select = readDb.select.bind(readDb);
+    const failingRead = spyOn(readDb, "select");
+    try {
+      sessionId = await insertSession("late-failure-car", "track", "fm-2023");
+      await db.update(sessions).set({ rawFile: capture }).where(eq(sessions.id, sessionId)).run();
+      const session = eq(sessions.id, sessionId);
+      failingRead.mockImplementation(((...fields: Parameters<typeof select>) => {
+        if (getRecordingDirectoryMoveStatus().phase !== "committing" || pathAtFailure.length) return select(...fields);
+        pathAtFailure.push(undefined);
+        const failure = async () => {
+          pathAtFailure[0] = (await select().from(sessions).where(session).get())?.rawFile;
+          throw new Error("database read failed");
+        };
+        return { from: () => ({ where: () => ({ all: failure }) }) };
+      }) as unknown as typeof readDb.select);
+      await startRecordingDirectoryMove(destination);
+      await waitForMoveError("STORAGE_IO_ERROR");
+      expect(pathAtFailure).toEqual([target]);
+      expect((await db.select().from(sessions).where(session).get())?.rawFile).toBe(capture);
+      expect(await readFile(capture, "utf8")).toBe("late failure source");
+      await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      failingRead.mockRestore();
+      if (sessionId !== undefined) await deleteSession(sessionId);
+      saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
+      await rm(join(resolveDataDir(), "recording-directory-move.json"), { force: true });
       await rm(root, { recursive: true, force: true });
     }
   });

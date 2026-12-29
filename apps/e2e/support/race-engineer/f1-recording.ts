@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
+import { f1FrameRange } from "@raceiq/test-support/recordings/f1-frame-range";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import type { DatagramRange, UdpRecording } from "./udp-feed";
 
@@ -41,11 +42,7 @@ export class F1Recording implements UdpRecording {
 
   /** Every datagram the game sent for this frame. */
   range({ index }: RawFrame): DatagramRange {
-    const id = this.datagrams[index]!.readUInt32LE(19);
-    let [start, end] = [index, index];
-    while (this.datagrams[start - 1]?.readUInt32LE(19) === id) start--;
-    while (this.datagrams[end + 1]?.readUInt32LE(19) === id) end++;
-    return [start, end];
+    return f1FrameRange(this.datagrams, index);
   }
 
   find(matches: (data: RawLapData) => boolean): RawFrame {

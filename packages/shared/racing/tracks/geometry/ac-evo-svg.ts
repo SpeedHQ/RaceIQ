@@ -4,11 +4,11 @@ import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
 /** AC Evo world position in metres: X/Z plan, Y up. */
-export interface Point3 extends Point {
+interface Point3 extends Point {
   y: number;
 }
 
-export interface AcEvoWorldBoundary extends TrackBoundary {
+interface AcEvoWorldBoundary extends TrackBoundary {
   leftEdge: Point3[];
   rightEdge: Point3[];
   centerLine: Point3[];

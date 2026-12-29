@@ -1,12 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProviderBadge } from "./ProviderBadge";
 import { setupId } from "./setup-utils";
-import type { F125TrackData, F125TrackSummary } from "./types";
+import { compareSetupLapTime } from "../compare-setup-lap-time";
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
 import { Button } from "@raceiq/client-ui/button";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 
 /* ── Compare tab: setup list + aggregated range bars ── */
@@ -38,27 +37,13 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
     return () => carouselEl.removeEventListener("scroll", onScroll);
   }, [carouselEl]);
 
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-
-  const { data: trackData, isLoading } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const allWeatherSetups = useMemo(() => {
     if (!trackData?.setups) return [];
-    return (weather === "Dry" ? trackData.setups.filter((s) => s.weather !== "Wet") : trackData.setups.filter((s) => s.weather === "Wet")).sort((a, b) => {
-      if (!a.lapTime) return 1;
-      if (!b.lapTime) return -1;
-      return a.lapTime.localeCompare(b.lapTime);
-    });
+    return (weather === "Dry" ? trackData.setups.filter((s) => s.weather !== "Wet") : trackData.setups.filter((s) => s.weather === "Wet")).sort(compareSetupLapTime);
   }, [trackData?.setups, weather]);
 
   const filteredSetups = useMemo(() => {

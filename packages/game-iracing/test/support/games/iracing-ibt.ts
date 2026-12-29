@@ -14,7 +14,7 @@ export const DISK_HEADER_SIZE = 144;
 
 export const ROW_LENGTH = 56;
 
-export interface SyntheticRow {
+interface SyntheticRow {
   sessionTime: number;
   sessionTick: number;
   speed: number;
@@ -123,7 +123,7 @@ SplitTimeInfo:
 `;
 }
 
-export function writeSyntheticIbt(
+function writeSyntheticIbt(
   path: string,
   suppliedRows?: SyntheticRow[],
   identity: SyntheticIdentity = DEFAULT_IDENTITY,

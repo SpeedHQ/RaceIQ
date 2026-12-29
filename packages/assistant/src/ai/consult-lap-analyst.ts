@@ -24,6 +24,7 @@ import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-comp
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of consultLapAnalystForSession in the backend
 export interface LapAnalystConsult {
   available: boolean;
   summary: string;

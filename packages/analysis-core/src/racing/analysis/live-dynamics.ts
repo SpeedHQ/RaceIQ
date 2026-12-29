@@ -25,9 +25,9 @@ import {
   type SemanticMetricFrame,
 } from "./metric-values";
 
-export type WheelNumbers = readonly [number | null, number | null, number | null, number | null];
+type WheelNumbers = readonly [number | null, number | null, number | null, number | null];
 
-export interface FrameDynamics {
+interface FrameDynamics {
   balance: SteerBalance | null;
   wheelStates: readonly [WheelState | null, WheelState | null, WheelState | null, WheelState | null];
   gripUse: WheelNumbers;

@@ -5,17 +5,17 @@ export const RUN_MAX_TARGET_LAPS = 20;
 const SHORT_LAP_MAX_SEC = 90;
 const SHORT_LAP_TARGET = 5;
 
-export const RUN_GAMES = ["ac-evo", "acc", "f1-2025"] as const;
+const RUN_GAMES = ["ac-evo", "acc", "f1-2025"] as const;
 export type RunGameId = (typeof RUN_GAMES)[number];
 
-export const RUN_STATES = ["waiting-setup", "recording", "paused", "ended"] as const;
+const RUN_STATES = ["waiting-setup", "recording", "paused", "ended"] as const;
 export type RunState = (typeof RUN_STATES)[number];
 
 export type RunPauseReason = "game-disconnected" | "restarted" | "identity-unknown";
 export type RunEndReason = "driver" | "identity-changed";
 export type RunVerdict = "faster" | "slower" | "no-difference" | "not-enough-data";
 
-export const LAP_REJECT_REASONS = [
+const LAP_REJECT_REASONS = [
   "track-limits",
   "car-reset",
   "incomplete",
@@ -57,10 +57,6 @@ export interface ExperimentRunView {
 }
 
 export const EXPERIMENT_RUN_UPDATED = "experiment-run-updated";
-export interface ExperimentRunUpdatedMessage {
-  type: typeof EXPERIMENT_RUN_UPDATED;
-  run: ExperimentRunView;
-}
 
 export type ExperimentRunErrorCode =
   | "experiment-not-found"

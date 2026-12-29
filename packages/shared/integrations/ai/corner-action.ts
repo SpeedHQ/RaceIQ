@@ -8,7 +8,7 @@ import { z } from "zod";
  * See SpeedHQ/RaceIQ#515.
  */
 
-export const CORNER_ACTION_TARGETS = ["solo", "A", "B", "linked"] as const;
+const CORNER_ACTION_TARGETS = ["solo", "A", "B", "linked"] as const;
 export type CornerActionTarget = (typeof CORNER_ACTION_TARGETS)[number];
 
 /** Hard cap so a runaway response cannot flood the renderer. */
@@ -21,7 +21,7 @@ const SpanSchema = z
   })
   .refine((span) => span.end > span.start, { message: "span.end must exceed span.start" });
 
-export const CornerActionSchema = z.object({
+const CornerActionSchema = z.object({
   /** Stable per response; used to discard stale actions. */
   id: z.string().min(1).max(64),
   /** Canonical turn key or exact prompt label from the track roster. */
@@ -39,8 +39,6 @@ export const CornerActionSchema = z.object({
 });
 
 export type CornerAction = z.infer<typeof CornerActionSchema>;
-
-export const CornerActionsSchema = z.array(CornerActionSchema).max(MAX_CORNER_ACTIONS);
 
 /**
  * Tolerant structured-output field: invalid entries are dropped individually so
@@ -61,7 +59,7 @@ export function parseCornerActions(value: unknown): CornerAction[] {
   return actions;
 }
 
-export type CornerActionSpanPart =
+type CornerActionSpanPart =
   | { kind: "text"; text: string }
   | { kind: "action"; action: CornerAction; text: string };
 

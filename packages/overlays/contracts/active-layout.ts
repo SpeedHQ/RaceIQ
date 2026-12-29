@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { isRecord, type OverlayLayoutV1 } from "./layout";
 import { OVERLAY_STARTER_KINDS, type OverlayStarterKind } from "./overlay-starter-presets";
 
-export type OverlayStarterSelection = `starter:${OverlayStarterKind}`;
+type OverlayStarterSelection = `starter:${OverlayStarterKind}`;
 
 /** A starter supplied by RaceIQ, or the id of one of the game's saved layouts. */
 export type OverlayLayoutSelection = string;

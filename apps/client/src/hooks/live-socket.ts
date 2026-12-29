@@ -25,7 +25,7 @@ export function buildLiveSocketUrl(mainUrl: string, pageProtocol: string, port: 
   return url.href;
 }
 
-export interface LiveSocketOptions {
+interface LiveSocketOptions {
   mainUrl: string;
   pageProtocol: string;
   onMessage(data: string): void;

@@ -212,7 +212,7 @@ export function placeIRacingSpectateLaps(laps: readonly [RecordedSpectateLap, Re
   return [place(laps[0], poses[0]!), place(laps[1], poses[1]!)];
 }
 
-export function spectateSamplePose(sample: SpectateSample, opponent = false): SpectatePose | null {
+function spectateSamplePose(sample: SpectateSample, opponent = false): SpectatePose | null {
   return sample.scenePose === undefined ? poseOf(sample.values, opponent && sample.frame?.simulator === "lmu") : sample.scenePose;
 }
 export function spectateSamplePosition(sample: SpectateSample): Pick<SpectatePose, "x" | "y" | "z"> | null {

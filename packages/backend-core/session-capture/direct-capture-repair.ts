@@ -17,7 +17,7 @@ import { persistCaptureManifest } from "./manifest-persistence";
 import { classificationSourceSignature } from "./classification-migration";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 
-export interface DirectCaptureRepairResult { repaired: number; failed: number; deferred: boolean }
+interface DirectCaptureRepairResult { repaired: number; failed: number; deferred: boolean }
 type SessionRow = typeof sessions.$inferSelect;
 type LapRow = typeof laps.$inferSelect;
 type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
@@ -79,6 +79,18 @@ function mayUseRecovery(error: unknown): boolean {
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
   return error instanceof SyntaxError || (error instanceof Error && error.name === "SchemaError");
 }
+/** Encoded size of the frame in the original recording, before any opponent data was moved out. */
+function nativeFrameByteLength(record: FrameRecord): number {
+  const frameLength = getLMUPartitionSourceLength(record.frame) ?? record.frame.length;
+  return encodeFrameLength(frameLength, record.frameTimeMs).length + frameLength;
+}
+function acceptsTrailingFrames(chunk: Manifest["chunks"][number], gameId: GameId, trailingFrames: number, hasLegacyTrailingFrame: boolean): boolean {
+  const declared = chunk.trailingContextFrameCount ?? (hasLegacyTrailingFrame ? 1 : 0);
+  if (trailingFrames === declared) return true;
+  // Older recorders declared one trailing frame for a lap even when a multi-frame candidate suffix stayed in its file.
+  return chunk.kind === "lap" && !TRAILING_CONTEXT_GAME_IDS.has(gameId) &&
+    declared === 1 && trailingFrames > 1 && trailingFrames <= MAX_CANDIDATE_SUFFIX_FRAMES;
+}
 async function validateChunk(path: string, chunk: Manifest["chunks"][number], gameId: GameId, lap: LapRow | undefined, nativeFrameStart: number, previousTail?: FrameRecord): Promise<{ nativeFrameCount: number; ownedNativeOrdinal?: number; legacyTrailingFrame?: FrameRecord; trailingFrame?: FrameRecord; trailingFrames: number }> {
   if (!await storedFileHasDecodedLength(path, chunk.byteLength)) fail(`Chunk ${chunk.id} byte length mismatch`);
   const source = { rawFile: path, source: null, gameId, carId: "", trackId: "", captureFormatVersion: 1 };
@@ -126,8 +138,7 @@ async function validateChunk(path: string, chunk: Manifest["chunks"][number], ga
         nativeFrameCount++;
         if (ownedNativeOffset !== undefined) ownedFrames++;
       }
-      const nativeLength = getLMUPartitionSourceLength(record.frame) ?? record.frame.length;
-      nativeOffset += encodeFrameLength(nativeLength, record.frameTimeMs).length + nativeLength;
+      nativeOffset += nativeFrameByteLength(record);
     } else {
       if (record.kind === "segment-context") inParserContext = true;
       if (record.kind === "segment-context-end") inParserContext = false;
@@ -141,11 +152,7 @@ async function validateChunk(path: string, chunk: Manifest["chunks"][number], ga
     fail(`Lap ${lap.id} ownership mismatch`);
   }
   if (previousTail && nativeFrameCount === 0) fail(`Chunk ${chunk.id} lacks the preceding auxiliary boundary frame`);
-  const declaredTrailing = chunk.trailingContextFrameCount ?? (legacyTrailingFrame ? 1 : 0);
-  // Older recorders declared one trailing frame for a lap even when a multi-frame candidate suffix stayed in its file.
-  const undercountedCandidateSuffix = chunk.kind === "lap" && !TRAILING_CONTEXT_GAME_IDS.has(gameId) &&
-    declaredTrailing === 1 && trailingFrames > 1 && trailingFrames <= MAX_CANDIDATE_SUFFIX_FRAMES;
-  if (trailingFrames !== declaredTrailing && !undercountedCandidateSuffix) fail(`Chunk ${chunk.id} trailing context mismatch`);
+  if (!acceptsTrailingFrames(chunk, gameId, trailingFrames, legacyTrailingFrame !== undefined)) fail(`Chunk ${chunk.id} trailing context mismatch`);
   return { nativeFrameCount, ownedNativeOrdinal, legacyTrailingFrame, trailingFrame, trailingFrames };
 }
 /** Describes a closed lap file that starts with the frame that ended the previous file, or null when it is another file. */
@@ -174,8 +181,7 @@ async function describeUnpublishedLap(
     if (record.kind !== "frame") return null;
     if (++frames > ownedFrameCount + MAX_CANDIDATE_SUFFIX_FRAMES) return null;
     if (frames > ownedFrameCount) continue;
-    const nativeLength = getLMUPartitionSourceLength(record.frame) ?? record.frame.length;
-    sourceByteEnd += encodeFrameLength(nativeLength, record.frameTimeMs).length + nativeLength;
+    sourceByteEnd += nativeFrameByteLength(record);
     lastTimestamp = record.frameTimeMs;
   }
   if (!first || frames < ownedFrameCount) return null;
@@ -368,6 +374,45 @@ export async function restoreUnpublishedSessionLaps(sessionId: number): Promise<
     console.error("[CaptureRepair] Failed to restore unpublished laps", path, error);
   }
 }
+function groupOwnersByManifest(sessionRows: SessionRow[]): { references: Map<string, SessionRow[]>; ownerIds: Set<number> } {
+  const references = new Map<string, SessionRow[]>();
+  const ownerIds = new Set<number>();
+  for (const row of sessionRows) {
+    for (const path of new Set([row.captureManifestFile, row.rawFile].filter((value): value is string => value !== null && value.endsWith("capture-manifest.json")))) {
+      const key = resolve(path);
+      const owners = references.get(key) ?? [];
+      owners.push(row);
+      references.set(key, owners);
+      ownerIds.add(row.id);
+    }
+  }
+  return { references, ownerIds };
+}
+/** Falls back to the recovery copy when the manifest is missing or unreadable. Null means there is nothing to repair. */
+async function loadRepairCandidate(path: string, owners: SessionRow[]): Promise<{ manifest: Manifest; fromRecovery: boolean } | null> {
+  let primaryMissing: boolean;
+  try {
+    const primary = await parseManifest(path);
+    if (primary.version !== 3 || primary.sourceCoordinates !== "native-wire-v1") return null;
+    return { manifest: primary, fromRecovery: false };
+  } catch (error) {
+    if (!mayUseRecovery(error)) throw error;
+    primaryMissing = (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+  try {
+    return { manifest: await parseRecoveryManifest(`${path}.recovery`), fromRecovery: true };
+  } catch (error) {
+    if (!primaryMissing || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    // Startup cleanup in another worker can remove a capture after this pass lists it.
+    const remaining = await readDb.select({ id: sessions.id }).from(sessions).where(or(
+      inArray(sessions.id, owners.map(({ id }) => id)),
+      eq(sessions.rawFile, path),
+      eq(sessions.captureManifestFile, path),
+    )).get();
+    if (remaining) throw error;
+    return null;
+  }
+}
 export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepairResult> {
   if (isSessionActive()) return { repaired: 0, failed: 0, deferred: true };
   return withSessionCaptureMaintenanceLock(async () => {
@@ -382,17 +427,7 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
       settledInspections.clear();
       return { repaired, failed, deferred: false };
     }
-    const references = new Map<string, SessionRow[]>();
-    const ownerIds = new Set<number>();
-    for (const row of sessionRows) {
-      for (const path of new Set([row.captureManifestFile, row.rawFile].filter((value): value is string => value !== null && value.endsWith("capture-manifest.json")))) {
-        const key = resolve(path);
-        const owners = references.get(key) ?? [];
-        owners.push(row);
-        references.set(key, owners);
-        ownerIds.add(row.id);
-      }
-    }
+    const { references, ownerIds } = groupOwnersByManifest(sessionRows);
     for (const path of settledInspections.keys()) {
       if (!references.has(path)) settledInspections.delete(path);
     }
@@ -414,48 +449,20 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
       let publishing = false;
       try {
         await recordFileIdentities(files, [dirname(path), path, `${path}.recovery`]);
-        let primary: PublishedManifest | null = null;
-        let backupRequired = false;
-        let primaryMissing = false;
-        try { primary = await parseManifest(path); }
-        catch (error) {
-          if (!mayUseRecovery(error)) throw error;
-          backupRequired = true;
-          primaryMissing = (error as NodeJS.ErrnoException).code === "ENOENT";
-        }
-        let candidate: Manifest;
-        if (primary && primary.version !== 3) continue;
-        if (primary?.version === 3 && primary.sourceCoordinates !== "native-wire-v1") continue;
-        if (primary) candidate = primary;
-        else {
-          try {
-            candidate = await parseRecoveryManifest(`${path}.recovery`);
-          } catch (error) {
-            if (primaryMissing && (error as NodeJS.ErrnoException).code === "ENOENT") {
-              // Startup cleanup in another worker can remove a capture after this pass lists it.
-              const remaining = await readDb.select({ id: sessions.id }).from(sessions).where(or(
-                inArray(sessions.id, owners.map(({ id }) => id)),
-                eq(sessions.rawFile, path),
-                eq(sessions.captureManifestFile, path),
-              )).get();
-              if (!remaining) continue;
-            }
-            throw error;
-          }
-        }
+        const candidate = await loadRepairCandidate(path, owners);
+        if (!candidate) continue;
         if (owners.length !== 1) fail("Manifest is referenced by multiple sessions");
         if (owner.rawFile !== path && owner.captureManifestFile !== path) fail("Manifest reference changed");
-        const restored = await restoreUnpublishedLaps(path, candidate, ownedLaps);
-        if (!restored && primary?.version === 3 && fullyPublished(owner, primary, ownedLaps, path)) continue;
-        const evidence = candidate.chunks.map((chunk) => chunk.path);
-        if (candidate.opponentCompanion) evidence.push(candidate.opponentCompanion.file);
+        const restored = await restoreUnpublishedLaps(path, candidate.manifest, ownedLaps);
+        if (!restored && !candidate.fromRecovery && fullyPublished(owner, candidate.manifest, ownedLaps, path)) continue;
+        const evidence = candidate.manifest.chunks.map((chunk) => chunk.path);
+        if (candidate.manifest.opponentCompanion) evidence.push(candidate.manifest.opponentCompanion.file);
         await recordFileIdentities(files, evidence.map((file) => resolve(dirname(path), file)));
-        const inspected = restored ?? await inspect(path, candidate, owner, ownedLaps);
+        const inspected = restored ?? await inspect(path, candidate.manifest, owner, ownedLaps);
         if (!inspected) return { repaired, failed, deferred: true };
-        const ownedOrdinals = inspected.ownedOrdinals;
-        const manifestCorrected = inspected.manifest !== candidate;
-        candidate = inspected.manifest;
-        if (!backupRequired && !manifestCorrected && fullyPublished(owner, candidate, ownedLaps, path, ownedOrdinals)) {
+        const { manifest, ownedOrdinals } = inspected;
+        const manifestNeedsWrite = candidate.fromRecovery || manifest !== candidate.manifest;
+        if (!manifestNeedsWrite && fullyPublished(owner, manifest, ownedLaps, path, ownedOrdinals)) {
           settledInspections.set(path, { rows, files });
           continue;
         }
@@ -463,8 +470,8 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
         if (isSessionActive()) return { repaired, failed, deferred: true };
         await withDatabaseWrite(() => db.transaction(async (tx) => recheck(tx, owner, ownedLaps, path)));
         if (isSessionActive()) return { repaired, failed, deferred: true };
-        if (backupRequired || manifestCorrected) await persistCaptureManifest(path, candidate);
-        await publishManifest(owner, ownedLaps, path, candidate, ownedOrdinals, () => {
+        if (manifestNeedsWrite) await persistCaptureManifest(path, manifest);
+        await publishManifest(owner, ownedLaps, path, manifest, ownedOrdinals, () => {
           if (isSessionActive()) fail("Capture became active before publication");
         });
         repaired++;

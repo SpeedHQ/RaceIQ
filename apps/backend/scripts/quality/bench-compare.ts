@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
-import { pairedHierarchicalMedianChange, type HierarchicalPair, type RelativeEstimate } from "../../test/benchmarks/benchmark-statistics";
+import { median, pairedHierarchicalMedianChange, type HierarchicalPair, type RelativeEstimate } from "../../test/benchmarks/benchmark-statistics";
 import type { ProcessBenchmarkConfig, ProcessBenchmarkContext, ProcessBenchmarkReport } from "../../test/benchmarks/process-bench-contracts";
 
 const args = process.argv.slice(2);
@@ -83,7 +83,6 @@ function classify(result: RelativeEstimate | null, threshold: number, errorBudge
   if (result.ci95[1] <= threshold && result.marginPct <= errorBudget) return "PASS";
   return "INCONCLUSIVE";
 }
-function median(values: readonly number[]): number { const sorted = [...values].sort((a, b) => a - b); const middle = Math.floor(sorted.length / 2); return sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!; }
 
 const rows: string[] = [];
 let inconclusive = false;

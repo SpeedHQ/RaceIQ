@@ -22,9 +22,9 @@ export const DriverProfileSummarySchema = z
 const UngroundedDriverProfileSummarySchema = DriverProfileSummarySchema.omit({ advice: true });
 
 export type DriverProfileSummary = z.infer<typeof DriverProfileSummarySchema>;
-export type DriverProfileSummaryParseResult = z.ZodSafeParseResult<DriverProfileSummary>;
+type DriverProfileSummaryParseResult = z.ZodSafeParseResult<DriverProfileSummary>;
 /** `grounded` is false for runs stored before advice existed. */
-export type StoredDriverProfileSummaryParseResult =
+type StoredDriverProfileSummaryParseResult =
   | { success: true; data: DriverProfileSummary; grounded: boolean }
   | { success: false; error: z.ZodError };
 

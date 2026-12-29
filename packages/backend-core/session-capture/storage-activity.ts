@@ -24,7 +24,7 @@ export function getActiveLmuOpponentSourcePaths(): string[] {
 }
 
 /** Main owns the opponent index, so a live worker reports the sources it writes and closes. */
-export interface LmuOpponentSourceHost {
+interface LmuOpponentSourceHost {
   register(path: string, kind: "live" | "import"): () => void;
   enqueueIndex(path: string): void;
 }
@@ -127,11 +127,6 @@ export async function reserveRecordingStorageOperationWhenIdle(kind: StorageOper
       await waitForStorageActivityChange(signal);
     }
   }
-}
-
-export async function reserveRecordingStorageOperationAfterOpponentIndex(kind: StorageOperation): Promise<() => void> {
-  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
-  return reserveRecordingStorageOperation(kind);
 }
 
 export async function waitForOpponentIndexStorageOperation(): Promise<void> {

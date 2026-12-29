@@ -55,7 +55,7 @@ export function requiresLapInsightsLookup(requestContext?: { get: (key: string) 
 }
 
 /** Questions about other laps need the session roster, which also unlocks those laps for the read-only tools. */
-export function requiresSessionLapsLookup(requestContext?: { get: (key: string) => unknown }): boolean {
+function requiresSessionLapsLookup(requestContext?: { get: (key: string) => unknown }): boolean {
   const text = getLatestChatTurnText(requestContext);
   return !isGeneralPaceQuestion(text) &&
     /\b(?:(?:other|another|different|previous|earlier|all|every|each)\s+(?:(?:of\s+)?(?:the|my)\s+)?(?:\w+\s+)?laps?|laps?\s*#?\d+|(?:in|across|over|throughout|during)\s+(?:this|the|my)\s+(?:\w+\s+)?(?:session|stint))\b/i.test(text);
@@ -87,7 +87,7 @@ export function lapChatPrepareStep(requestContext: { get: (key: string) => unkno
   };
 }
 
-export type LapChatGroundingProcessor = Processor & Required<Pick<Processor, "processLLMRequest">>;
+type LapChatGroundingProcessor = Processor & Required<Pick<Processor, "processLLMRequest">>;
 
 /** Fresh model-facing context without changing persisted conversation or system-role ordering. */
 export const lapChatGroundingProcessor: LapChatGroundingProcessor = {

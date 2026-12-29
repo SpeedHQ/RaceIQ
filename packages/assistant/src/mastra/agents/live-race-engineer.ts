@@ -6,7 +6,7 @@ import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { engineerTurn } from "../tools/race-engineer-live";
 
-export const LIVE_RACE_ENGINEER_MAX_STEPS = 3;
+const LIVE_RACE_ENGINEER_MAX_STEPS = 3;
 const FINAL_ANSWER_MAX_TOKENS = 150;
 
 const INSTRUCTIONS = `You are the driver's race engineer, talking over the radio during a live session. Your words are read aloud while they drive.

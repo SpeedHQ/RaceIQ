@@ -24,7 +24,7 @@ export interface RecapSessionInput {
   ownership?: "mine" | "others";
 }
 
-export interface ComputeRecapInput {
+interface ComputeRecapInput {
   session: RecapSessionInput;
   laps: RecapLapInput[];
   carName: string;

@@ -8,7 +8,7 @@ import { pitEvents, sessionResults, sessions } from "@raceiq/db/schema";
 
 // Results are materialized when a session completes or through explicit
 // backfill. Read endpoints never derive incomplete live sessions.
-export interface ResultAggregateScope {
+interface ResultAggregateScope {
   gameId: GameId;
   carId?: string;
   trackId?: string;

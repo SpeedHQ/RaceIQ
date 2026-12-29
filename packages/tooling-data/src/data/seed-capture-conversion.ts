@@ -12,7 +12,7 @@ import {
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
-export type SeedCaptureFrame =
+type SeedCaptureFrame =
   | Buffer
   | { frame: Buffer; frameTimeMs?: number }
   | typeof SESSION_SEGMENT_BOUNDARY

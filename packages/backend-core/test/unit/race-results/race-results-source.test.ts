@@ -113,6 +113,69 @@ describe("race result source extraction", () => {
     expect(derived.evidence.decisions?.classification.alternatives.map((alternative) => alternative.value)).toEqual(["finished", "dnf"]);
   });
 
+  test("later lap data does not replace the final position, grid slot or classification", () => {
+    const f1Packet = (RacePosition: number, f1: Record<string, unknown>) =>
+      packet({ gameId: "f1-2025", RacePosition, f1: { sessionType: "race", ...f1 } as never });
+    const result = extractRaceSource("f1-2025", [
+      f1Packet(5, { gridPosition: 7 }),
+      f1Packet(2, { gridPosition: 3, resultStatus: 3, resultSource: "final-classification", resultReason: 0 }),
+      f1Packet(4, { gridPosition: 6, resultStatus: 4, resultSource: "lap-data" }),
+    ]);
+    expect(result).toMatchObject({ classification: "finished", finishingPosition: 2, qualifyingPosition: 3 });
+    expect(result.evidence.fieldStatus).toMatchObject({
+      classification: "direct", finishingPosition: "direct", qualifyingPosition: "direct",
+    });
+  });
+
+  test("keeps the last known grid slot when F1 stops reporting it", () => {
+    const result = extractRaceSource("f1-2025", [
+      packet({ gameId: "f1-2025", f1: { sessionType: "race", gridPosition: 7 } as never }),
+      packet({ gameId: "f1-2025", f1: { sessionType: "race", gridPosition: 0 } as never }),
+      packet({ gameId: "f1-2025" }),
+    ]);
+    expect(result.qualifyingPosition).toBe(7);
+    expect(result.evidence.fieldStatus.qualifyingPosition).toBe("simplified");
+  });
+
+  test.each([
+    { name: "faster than the grid", bestLaps: [0, 92, 91], expected: true },
+    { name: "slower than the grid", bestLaps: [91, 89, 0], expected: false },
+    { name: "no timed grid laps", bestLaps: [0, 0], expected: null },
+  ])("compares the player's best lap with the F1 grid: $name", ({ bestLaps, expected }) => {
+    const grid = bestLaps.map((bestLapTime) => ({ bestLapTime }));
+    const result = extractRaceSource("f1-2025", [
+      packet({ gameId: "f1-2025", BestLap: 90, f1: { sessionType: "race", grid } as never }),
+    ]);
+    expect(result.isFastestLap).toBe(expected);
+  });
+
+  test.each([
+    { name: "ACC over the AC Evo channel", gameId: "acc", channels: { acc: { sessionType: "race", acEvo: { sessionType: "cruise" } } }, expected: "race" },
+    { name: "AC Evo channel when ACC is unknown", gameId: "acc", channels: { acc: { sessionType: "unknown", acEvo: { sessionType: "cruise" } } }, expected: "cruise" },
+    { name: "AC Evo ignores the ACC field", gameId: "ac-evo", channels: { acc: { sessionType: "race", acEvo: { sessionType: "hot_stint" } } }, expected: "hot_stint" },
+    { name: "LMU", gameId: "lmu", channels: { lmu: { sessionType: "practice" } }, expected: "practice" },
+  ] as const)("reads the session type from its game: $name", ({ gameId, channels, expected }) => {
+    const result = extractRaceSource(gameId, [
+      packet({ gameId, ...channels } as never),
+      packet({ gameId, acc: { sessionType: "unknown" }, lmu: { sessionType: "unknown" } } as never),
+    ]);
+    expect(result.sessionType).toBe(expected);
+  });
+
+  test("reports conflicting F1 session types once, ignoring case", () => {
+    const result = extractRaceSource("f1-2025", ["race", "Race", "unknown", "qualifying"].map((sessionType) =>
+      packet({ gameId: "f1-2025", f1: { sessionType } as never })));
+    expect(result.sessionType).toBe("qualifying");
+    expect(result.evidence.conflicts).toEqual(["session-type:Race|qualifying"]);
+  });
+
+  test("keeps the first valid tyre and fuel strategy values", () => {
+    const frame = (tireCompound: string, fuelPerLap: number) => packet({ acc: { tireCompound, fuelPerLap } as never });
+    const result = extractRaceSource("acc", [frame("", 0), frame("dry", Number.NaN), frame("wet", 2.5), frame("wet", 3)]);
+    expect(result.tyreStrategy).toBe("dry");
+    expect(result.fuelStrategy).toEqual({ fuelPerLap: 2.5 });
+  });
+
   test("consolidates position changes at lap boundaries", () => {
     const result = extractRaceSource("f1-2025", [
       packet({ gameId: "f1-2025", LapNumber: 1, RacePosition: 5 }),

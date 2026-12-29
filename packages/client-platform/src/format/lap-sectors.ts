@@ -1,8 +1,8 @@
-export interface StoredSectorTimes {
+interface StoredSectorTimes {
   sectorTimes?: number[] | null;
 }
 
-export interface IdentifiedSectorTimes extends StoredSectorTimes {
+interface IdentifiedSectorTimes extends StoredSectorTimes {
   id: number;
   lapNumber: number;
 }
@@ -28,15 +28,6 @@ export function bestSectorLapIds(laps: readonly IdentifiedSectorTimes[], sectorC
   }
 
   return bestLapIds;
-}
-
-export interface SectorTimeline {
-  times: number[];
-  sectorCount: number;
-  boundaryIndices: number[];
-  sectorStarts: number[];
-  firstDist: number;
-  lapDist: number;
 }
 
 function storedLapSectorCount(lap: StoredSectorTimes): number {

@@ -504,16 +504,8 @@ function memberPath(node: AstNode): string | undefined {
 }
 export {
   ast,
-  walk,
-  propertyName,
   objectProperties,
-  objectCandidate,
-  largestReturnObject,
-  variableInitializers,
   parserOutput,
-  cleanComment,
-  fieldDescription,
-  typeText,
   interfaceFields,
   interfaceLeafFields,
   humanize,

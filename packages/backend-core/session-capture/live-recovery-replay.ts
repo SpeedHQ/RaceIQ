@@ -7,7 +7,7 @@ import { and, asc, eq, gte, gt, isNull, lte, notExists, or, sql } from "drizzle-
 import {
   LiveMemberReadyMessageSchema, LiveReplayAckSchema, LiveArchiveMemberSchema,
 } from "@raceiq/capture-splitting";
-import type { GameId, LiveParserPlan } from "@raceiq/capture-splitting";
+import type { GameId, LiveArchiveMember, LiveParserPlan } from "@raceiq/capture-splitting";
 import { GameIdSchema, type GameId as SharedGameId } from "@raceiq/shared/games/ids";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
@@ -59,6 +59,12 @@ function toReplayRecord(record: SessionCaptureRecord, sequence: number): ReplayR
   return { ...common, kind: "raw", bytes };
 }
 
+/** A member can keep the last frames of the window as trailing context instead of owning them. */
+function hasWindowFrameCount({ ownedFrameCount, trailingContextFrameCount }: LiveArchiveMember, frameCount: number): boolean {
+  if (ownedFrameCount === undefined) return false;
+  return ownedFrameCount === frameCount || ownedFrameCount + (trailingContextFrameCount ?? 0) === frameCount;
+}
+
 /** Replay durable journaled windows and bounded source suffix. Called by backend runtime registration. */
 export async function replayLiveCaptureTail(
   captureEpoch: string,
@@ -89,6 +95,17 @@ export async function replayLiveCaptureTail(
     retainedCandidateBytes -= candidateReservations.get(candidateId) ?? 0;
     candidateReservations.delete(candidateId);
   };
+  const isCommittedWindow = async (window: WindowEntry, lapMatchesWindow: boolean): Promise<boolean> => {
+    const committedRow = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
+      .where(and(eq(liveCaptureMembers.captureEpoch, captureEpoch), eq(liveCaptureMembers.lapId, window.lapId))).get();
+    if (!committedRow) return false;
+    const committed = Schema.decodeUnknownSync(LiveArchiveMemberSchema)(JSON.parse(committedRow.descriptor));
+    if (!lapMatchesWindow || committed.kind !== "lap" || committed.lapId !== String(window.lapId) ||
+        committed.sourceByteStart !== window.startByteOffset || !hasWindowFrameCount(committed, window.frameCount)) {
+      throw new Error("Committed recovery member differs from delayed ownership window");
+    }
+    return true;
+  };
   async function* journalControls(): AsyncGenerator<ReplayControl> {
     const effectiveStart = sql<number>`coalesce(cast(json_extract(${liveCaptureJournal.payload}, '$.startByteOffset') as integer), ${liveCaptureJournal.sourceByteEnd})`;
     const payloadBytes = sql<number>`length(cast(${liveCaptureJournal.payload} as blob))`;
@@ -104,64 +121,54 @@ export async function replayLiveCaptureTail(
       if (!page.length) return;
       for (const entry of page) {
         if (typeof entry.payload !== "string" || entry.payloadBytes > MAX_RECOVERY_JOURNAL_BYTES) throw new Error("Live recovery journal entry exceeds bounded replay capacity");
-        if (!Number.isSafeInteger(entry.sequence) || entry.sequence < 1 || entry.sequence > capture.durableSequence ||
-            !Number.isSafeInteger(entry.sourceByteEnd) || entry.sourceByteEnd < replayOffset || entry.sourceByteEnd > capture.metadataDurableWatermark ||
-            !Number.isSafeInteger(entry.effectiveStart) || entry.effectiveStart < 0 || entry.effectiveStart > entry.sourceByteEnd) {
-          throw new Error("Live ownership journal lies outside durable metadata");
-        }
+        const invalidSequence = !Number.isSafeInteger(entry.sequence) || entry.sequence < 1 || entry.sequence > capture.durableSequence;
+        const invalidSourceEnd = !Number.isSafeInteger(entry.sourceByteEnd) || entry.sourceByteEnd < replayOffset || entry.sourceByteEnd > capture.metadataDurableWatermark;
+        const invalidStart = !Number.isSafeInteger(entry.effectiveStart) || entry.effectiveStart < 0 || entry.effectiveStart > entry.sourceByteEnd;
+        if (invalidSequence || invalidSourceEnd || invalidStart) throw new Error("Live ownership journal lies outside durable metadata");
         cursorStart = entry.effectiveStart; cursorSequence = entry.sequence;
         const decoded = Schema.decodeUnknownSync(RecoveryEntrySchema)(JSON.parse(entry.payload));
         if (decoded.kind === "candidate") {
-          const payload: CandidateEntry = decoded;
-          if (!payload.candidateId || candidates.has(payload.candidateId) || candidateWindows.has(payload.candidateId) ||
-              !Number.isSafeInteger(payload.startByteOffset) || payload.startByteOffset !== entry.sourceByteEnd ||
-              !Number.isSafeInteger(payload.lapNumber)) throw new Error("Malformed live candidate journal entry");
+          const candidate: CandidateEntry = decoded;
+          const { candidateId } = candidate;
+          const alreadyKnown = candidates.has(candidateId) || candidateWindows.has(candidateId);
+          if (!candidateId || alreadyKnown || !Number.isSafeInteger(candidate.startByteOffset) ||
+              candidate.startByteOffset !== entry.sourceByteEnd || !Number.isSafeInteger(candidate.lapNumber)) throw new Error("Malformed live candidate journal entry");
           if (candidateReservations.size >= 4 || retainedCandidateBytes + entry.payloadBytes > MAX_RECOVERY_JOURNAL_BYTES) throw new Error("Live recovery active candidate budget exhausted");
-          candidateReservations.set(payload.candidateId, entry.payloadBytes);
+          candidateReservations.set(candidateId, entry.payloadBytes);
           retainedCandidateBytes += entry.payloadBytes;
-          candidates.set(payload.candidateId, payload);
-          yield { sourceByteEnd: payload.startByteOffset, kind: "candidate", candidate: payload };
-        } else if (decoded.kind === "candidate-promote") {
+          candidates.set(candidateId, candidate);
+          yield { sourceByteEnd: candidate.startByteOffset, kind: "candidate", candidate };
+          continue;
+        }
+        if (decoded.kind === "candidate-promote") {
           const candidate = candidates.get(decoded.candidateId);
           if (!candidate || !candidate.preparationOnly || entry.sourceByteEnd !== candidate.startByteOffset ||
               !Number.isSafeInteger(decoded.lapNumber)) throw new Error("Live candidate promotion cannot be restored");
           candidate.preparationOnly = false; candidate.lapNumber = decoded.lapNumber;
           yield { sourceByteEnd: candidate.startByteOffset, kind: "candidate-promote", candidateId: decoded.candidateId, lapNumber: decoded.lapNumber };
-        } else if (decoded.kind === "candidate-discard") {
+          continue;
+        }
+        const beforeReplay = decoded.startByteOffset < replayOffset;
+        if (decoded.kind === "candidate-discard") {
           const candidate = candidates.get(decoded.candidateId);
-          if (!candidate && decoded.startByteOffset < replayOffset) continue;
+          if (!candidate && beforeReplay) continue;
           if (!candidate || candidate.startByteOffset !== decoded.startByteOffset || candidateWindows.has(decoded.candidateId)) throw new Error("Abandoned ownership conflicts with a persisted window");
           yield { sourceByteEnd: decoded.startByteOffset, kind: "candidate-discard", candidateId: decoded.candidateId };
           candidates.delete(decoded.candidateId); releaseCandidate(decoded.candidateId);
-        } else {
-          const payload = decoded;
-          const lap = await readDb.select({ lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
-            .from(laps).where(and(eq(laps.id, payload.lapId), eq(laps.sessionId, capture.sessionId))).get();
-          let candidate: CandidateEntry | undefined;
-          for (const value of candidates.values()) if (value.startByteOffset === payload.startByteOffset) { candidate = value; break; }
-          if (!candidate && payload.startByteOffset < replayOffset) {
-            const committedRow = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
-              .where(and(eq(liveCaptureMembers.captureEpoch, captureEpoch), eq(liveCaptureMembers.lapId, payload.lapId))).get();
-            if (committedRow) {
-              const committed = Schema.decodeUnknownSync(LiveArchiveMemberSchema)(JSON.parse(committedRow.descriptor));
-              const normalized = committed.ownedFrameCount !== undefined &&
-                committed.ownedFrameCount + (committed.trailingContextFrameCount ?? 0) === payload.frameCount;
-              if (!lap || committed.kind !== "lap" || committed.lapId !== String(payload.lapId) ||
-                  committed.sourceByteStart !== payload.startByteOffset || lap.rawByteOffset !== payload.startByteOffset ||
-                  lap.rawFrameCount !== payload.frameCount || (committed.ownedFrameCount !== payload.frameCount && !normalized)) {
-                throw new Error("Committed recovery member differs from delayed ownership window");
-              }
-              continue;
-            }
-          }
-          if (!candidate || candidateWindows.has(candidate.candidateId) || !lap ||
-              !Number.isSafeInteger(payload.frameCount) || payload.frameCount < 1 || !Number.isSafeInteger(payload.revision) ||
-              lap.rawByteOffset !== payload.startByteOffset || lap.rawFrameCount !== payload.frameCount) throw new Error("Live ownership journal cannot restore candidate/window identity");
-          const item: PendingWindow = { journalSequence: entry.sequence, sourceByteEnd: entry.sourceByteEnd, candidate, window: payload, lapNumber: lap.lapNumber };
-          candidateWindows.set(candidate.candidateId, item);
-          candidates.delete(candidate.candidateId);
-          yield { sourceByteEnd: payload.startByteOffset, kind: "window", item };
+          continue;
         }
+        const lap = await readDb.select({ lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
+          .from(laps).where(and(eq(laps.id, decoded.lapId), eq(laps.sessionId, capture.sessionId))).get();
+        const lapMatchesWindow = lap !== undefined && lap.rawByteOffset === decoded.startByteOffset && lap.rawFrameCount === decoded.frameCount;
+        let candidate: CandidateEntry | undefined;
+        for (const value of candidates.values()) if (value.startByteOffset === decoded.startByteOffset) { candidate = value; break; }
+        if (!candidate && beforeReplay && await isCommittedWindow(decoded, lapMatchesWindow)) continue;
+        if (!candidate || candidateWindows.has(candidate.candidateId) || !lapMatchesWindow ||
+            !Number.isSafeInteger(decoded.frameCount) || decoded.frameCount < 1 || !Number.isSafeInteger(decoded.revision)) throw new Error("Live ownership journal cannot restore candidate/window identity");
+        const item: PendingWindow = { journalSequence: entry.sequence, sourceByteEnd: entry.sourceByteEnd, candidate, window: decoded, lapNumber: lap.lapNumber };
+        candidateWindows.set(candidate.candidateId, item);
+        candidates.delete(candidate.candidateId);
+        yield { sourceByteEnd: decoded.startByteOffset, kind: "window", item };
       }
     }
   }
