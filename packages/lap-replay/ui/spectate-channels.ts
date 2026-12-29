@@ -164,84 +164,115 @@ function buildWearHistory(samples: ReplaySession["a"]["samples"], semanticId: st
   return result;
 }
 
+const finiteOrNull = (value: unknown): number | null => (numeric(value) ? value : null);
+
+/** Time delta at a lap distance, interpolated between the comparison grid's points. */
+function deltaValue(distance: number | null | undefined, delta: SpectateChannel["delta"]): number | null {
+  if (distance == null || !delta?.distance.length) return null;
+  const { distance: grid, values } = delta;
+  if (distance < grid[0]! || distance > grid.at(-1)!) return null;
+  const after = firstReaching(grid, distance);
+  if (grid[after] === distance) return finiteOrNull(values[after]);
+  return interpolate(grid, values, after - 1, distance);
+}
+
+/** Index of the first grid point at or past `position`. */
+function firstReaching(grid: readonly number[], position: number): number {
+  let lo = 0,
+    hi = grid.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (grid[mid]! < position) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function interpolate(grid: readonly number[], values: readonly number[], before: number, position: number): number | null {
+  const after = before + 1,
+    left = values[before],
+    right = values[after];
+  if (!numeric(left) || !numeric(right) || grid[after]! <= grid[before]!) return null;
+  return left + ((right - left) * (position - grid[before]!)) / (grid[after]! - grid[before]!);
+}
+
+const derivedBinding = (metric: AnalysisTelemetryMetric) => (metric.source === "derived" && metric.binding?.kind === "derived" ? metric.binding : null);
+
+/** The signals behind a derived metric, or null when it is not derived in the expected way. */
+function requiredSignals(metric: AnalysisTelemetryMetric, derivation: string): readonly string[] | null {
+  const binding = derivedBinding(metric);
+  return binding?.derivation === derivation ? binding.requires : null;
+}
+
+function wearRateValue(reading: SpectateReading, channel: SpectateChannel, metric: AnalysisTelemetryMetric, component: string, side: "a" | "b"): number | null {
+  const required = requiredSignals(metric, "wear-rate-v1");
+  if (!required || !channel.wearRate || !finiteWheels(reading.values[required[0]!])) return null;
+  const entry = wearEntryAt(channel.wearRate[side], reading.time);
+  return entry && finiteOrNull(entry.rates[Number(component)]);
+}
+
+type WearEntry = NonNullable<SpectateChannel["wearRate"]>["a"][number];
+
+/** The recorded interval that holds `time`; null before the first sample, after the last one and between two runs. */
+function wearEntryAt(history: readonly WearEntry[], time: number): WearEntry | null {
+  let lo = 0,
+    hi = history.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (history[mid]!.time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  if (history[lo]?.time === time) return history[lo]!;
+  const current = history[lo - 1],
+    next = history[lo];
+  return current && next && current.run === next.run ? current : null;
+}
+
+function compressionBiasValue(reading: SpectateReading, metric: AnalysisTelemetryMetric, component: string): number | null {
+  const required = requiredSignals(metric, "compression-bias-v1");
+  const raw = required && reading.values[required[0]!];
+  if (!finiteWheels(raw)) return null;
+  const values = suspensionCompressionBias([raw[0]!, raw[1]!, raw[2]!, raw[3]!]);
+  if (component === "front") return values.front;
+  return component === "left" ? values.left : null;
+}
+
+function gForceValue(reading: SpectateReading, metric: AnalysisTelemetryMetric): number | null {
+  const required = derivedBinding(metric)?.requires;
+  if (!required || required.some((id) => !numeric(reading.values[id]))) return null;
+  const x = reading.values[required[0]!],
+    z = reading.values[required[1]!];
+  return typeof x === "number" && typeof z === "number" ? Math.hypot(x, z) / 9.80665 : null;
+}
+
+function balanceValue(reading: SpectateReading, metric: AnalysisTelemetryMetric): number | null {
+  if (!derivedBinding(metric)) return null;
+  return resolveBalance({ values: reading.values }, metric)?.balance ?? null;
+}
+
+function derivedValue(reading: SpectateReading, channel: SpectateChannel, component: string, side: "a" | "b"): number | null {
+  const metric = channel.metric;
+  if (!metric || metric.source === "unavailable") return null;
+  switch (channel.derived) {
+    case "grip": return finiteOrNull(resolveGripDemand({ values: reading.values }, metric)[Number(component)]);
+    case "wear-rate": return wearRateValue(reading, channel, metric, component, side);
+    case "compression-bias": return compressionBiasValue(reading, metric, component);
+    case "g-force": return gForceValue(reading, metric);
+    default: return balanceValue(reading, metric);
+  }
+}
+
+/** A recorded scalar for the empty component, otherwise one entry of a per-wheel or vector reading. */
+function recordedValue(raw: unknown, component: string): number | null {
+  if (component === "") return finiteOrNull(raw);
+  if (Array.isArray(raw)) return finiteOrNull(raw[Number(component)]);
+  if (!raw || typeof raw !== "object") return null;
+  const values = raw as Record<string, unknown>;
+  return finiteOrNull(values[component] ?? values[["FL", "FR", "RL", "RR"][Number(component)] ?? component]);
+}
+
 export function channelValue(reading: SpectateReading | null, channel: SpectateChannel, component: string, side: "a" | "b" = "a"): number | null {
-  if (channel.derived === "delta") {
-    const distance = reading?.distance,
-      grid = channel.delta?.distance,
-      values = channel.delta?.values;
-    if (distance == null || !grid?.length || !values || distance < grid[0]! || distance > grid.at(-1)!) return null;
-    let lo = 0,
-      hi = grid.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (grid[mid]! < distance) lo = mid + 1;
-      else hi = mid;
-    }
-    if (grid[lo] === distance) return numeric(values[lo]) ? values[lo]! : null;
-    const before = lo - 1,
-      left = values[before],
-      right = values[lo];
-    if (!numeric(left) || !numeric(right) || grid[lo]! <= grid[before]!) return null;
-    return left + ((right - left) * (distance - grid[before]!)) / (grid[lo]! - grid[before]!);
-  }
-  if (channel.derived && reading) {
-    const metric = channel.metric;
-    if (!metric || metric.source === "unavailable") return null;
-    const frame = { values: reading.values };
-    if (channel.derived === "grip") {
-      const values = resolveGripDemand(frame, metric);
-      const value = values[Number(component)];
-      return numeric(value) ? value : null;
-    }
-    if (channel.derived === "wear-rate") {
-      if (metric.source !== "derived" || metric.binding?.kind !== "derived" || metric.binding.derivation !== "wear-rate-v1" || !channel.wearRate) return null;
-      if (!finiteWheels(reading.values[metric.binding.requires[0]!])) return null;
-      const history = channel.wearRate[side];
-      let lo = 0,
-        hi = history.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (history[mid]!.time < reading.time) lo = mid + 1;
-        else hi = mid;
-      }
-      const index = history[lo]?.time === reading.time ? lo : lo - 1;
-      const current = history[index],
-        next = history[index + 1];
-      if (!current || reading.time < current.time) return null;
-      if (reading.time !== current.time && (!next || current.run !== next.run || reading.time > next.time)) return null;
-      const value = current.rates[Number(component)];
-      return numeric(value) ? value : null;
-    }
-    if (channel.derived === "compression-bias") {
-      const binding = metric.binding;
-      if (metric.source !== "derived" || binding?.kind !== "derived" || binding.derivation !== "compression-bias-v1") return null;
-      const raw = reading.values[binding.requires[0]!];
-      if (!finiteWheels(raw)) return null;
-      const values = suspensionCompressionBias([raw[0]!, raw[1]!, raw[2]!, raw[3]!]);
-      return component === "front" ? values.front : component === "left" ? values.left : null;
-    }
-    if (metric.source !== "derived" || metric.binding?.kind !== "derived") return null;
-    const required = metric.binding.requires;
-    if (channel.derived === "g-force") {
-      if (required.some((id) => !numeric(reading.values[id]))) return null;
-      const x = reading.values[required[0]],
-        z = reading.values[required[1]];
-      return typeof x === "number" && typeof z === "number" ? Math.hypot(x, z) / 9.80665 : null;
-    }
-    return resolveBalance(frame, metric)?.balance ?? null;
-  }
-  const raw = reading?.values[channel.id];
-  if (component === "") return numeric(raw) ? raw : null;
-  if (Array.isArray(raw)) {
-    const value = raw[Number(component)];
-    return numeric(value) ? value : null;
-  }
-  if (raw && typeof raw === "object") {
-    const index = Number(component);
-    const key = Number.isInteger(index) ? (["FL", "FR", "RL", "RR"][index] ?? component) : component;
-    const values = raw as Record<string, unknown>;
-    const value = values[component] ?? values[key];
-    return numeric(value) ? value : null;
-  }
-  return null;
+  if (channel.derived === "delta") return deltaValue(reading?.distance, channel.delta);
+  if (channel.derived && reading) return derivedValue(reading, channel, component, side);
+  return recordedValue(reading?.values[channel.id], component);
 }

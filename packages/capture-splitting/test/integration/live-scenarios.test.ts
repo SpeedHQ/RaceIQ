@@ -151,3 +151,47 @@ test("bounded progress consumption leaves ownership visible to ordered replay an
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+const boundaryFailures: [string, (splitter: StreamingCaptureSplitter) => void, "frame" | "segment-boundary", string][] = [
+  ["a lap whose ownership is unresolved when the next lap starts", (splitter) => {
+    splitter.startCandidate("first", 1, 0, new Uint8Array());
+    splitter.startCandidate("second", 2, 32, new Uint8Array());
+  }, "frame", "Ownership must resolve before advancing to the next candidate"],
+  ["a lap that overlaps the next by two frames", (splitter) => {
+    splitter.startCandidate("first", 1, 0, new Uint8Array());
+    splitter.finalizeCandidate("first", window("lap-first", 1, 0, 4), 1);
+    splitter.startCandidate("second", 2, 32, new Uint8Array());
+  }, "frame", "Lap ownership overlaps beyond one completion frame"],
+  ["a lap interrupted by a session boundary", (splitter) => {
+    splitter.startCandidate("first", 1, 0, new Uint8Array());
+    splitter.finalizeCandidate("first", window("lap-first", 1, 0, 4), 1);
+  }, "segment-boundary", "Lap source window crosses a reset or unaligned boundary"],
+  ["a completion context that is not a frame", (splitter) => {
+    splitter.startCandidate("first", 1, 0, new Uint8Array());
+    splitter.finalizeCandidate("first", { ...window("lap-first", 1, 0, 2), trailingContextFrameCount: 1 }, 1);
+  }, "segment-boundary", "Lap completion context is not a native frame"],
+];
+for (const [name, configure, thirdRecord, message] of boundaryFailures) {
+  test(`live splitter stops on ${name}`, async () => {
+    const root = mkdtempSync(join(tmpdir(), "raceiq-live-boundary-"));
+    const committed: string[] = [];
+    const host = new FileStreamingSplitterHost({
+      archivePath: join(root, "capture.bin.gz"), maxQueuedBytes: 1024 * 1024, maxUnresolvedBytes: 1024 * 1024,
+      commit: async (descriptor) => { committed.push(descriptor.id); },
+    });
+    const splitter = new StreamingCaptureSplitter({ gameId: "fm-2023", host });
+    try {
+      configure(splitter);
+      for (const offset of [0, 16]) splitter.enqueue({ kind: "frame", offset, endOffset: offset + 16, frame: Buffer.from([offset]) });
+      splitter.enqueue(thirdRecord === "frame"
+        ? { kind: "frame", offset: 32, endOffset: 48, frame: Buffer.from([32]) }
+        : { kind: "segment-boundary", offset: 32, endOffset: 48 });
+      splitter.advanceWatermark(48);
+      await expect(splitter.drain()).rejects.toThrow(message);
+      expect(committed).toEqual([]);
+    } finally {
+      await splitter.close().catch(() => undefined);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
