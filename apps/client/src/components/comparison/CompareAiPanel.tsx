@@ -3,14 +3,14 @@ import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { Button } from "@raceiq/client-ui/button";
 import { Trash2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { type CompareAiPanelProps, fetchCompareChatHistory } from "./compare-ai-types";
 
 const COMPARE_CHAT_COMPONENTS = { Text: LapAnalysisText };
 
 /** The chat about two laps. */
-export function CompareAiPanel({ lapA, lapB, headerTarget, segments = [], keyTerms = [] }: CompareAiPanelProps) {
+export function CompareAiPanel({ lapA, lapB, headerTarget, segments = [], keyTerms = [], ...page }: CompareAiPanelProps & Pick<ComponentProps<typeof ChatPanel>, "closed" | "headerActions" | "onChanged">) {
   const [clearCount, setClearCount] = useState(0);
   const clearChat = useCallback(() => {
     authenticatedFetch(`/api/laps/${lapA.id}/compare/${lapB.id}/chat`, { method: "DELETE" })
@@ -26,6 +26,7 @@ export function CompareAiPanel({ lapA, lapB, headerTarget, segments = [], keyTer
         headerTarget,
       )}
       <ChatPanel
+        {...page}
         kind="compare"
         keyTerms={[...keyTerms, ...segments.map((segment) => segment.name)]}
         key={`${lapA.id}:${lapB.id}:${clearCount}`}

@@ -98,6 +98,10 @@ export function ChatPanelThread({
   onRemoveFailedTurn,
   modelPicker,
   keyTerms = [],
+  closed,
+  headerActions,
+  onChanged,
+  onHeadChecked,
 }: {
   kind: ThreadProps["kind"];
   api: string;
@@ -128,7 +132,12 @@ export function ChatPanelThread({
   onClearChat: () => void;
   modelPicker?: React.ReactNode;
   keyTerms?: string[];
+  closed?: React.ReactNode;
+  headerActions?: React.ReactNode;
+  onChanged?: () => void;
+  onHeadChecked?: (stale: boolean) => void;
 }) {
+  const isClosed = closed !== undefined;
   const [requestError, setRequestError] = useState<unknown>(null);
   const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     setRequestError(null);
@@ -137,7 +146,12 @@ export function ChatPanelThread({
       const body = await response.clone().json().catch(() => null) as { code?: string } | null;
       if (body?.code === "stale_experiment_head" || body?.code === "experiment_chat_run_branch_conflict") {
         setRequestError("stale-experiment-head");
+        onHeadChecked?.(true);
       }
+    }
+    if (response.ok && init?.method === "POST") {
+      onHeadChecked?.(false);
+      onChanged?.();
     }
     return response;
   }, fetch);
@@ -254,9 +268,10 @@ export function ChatPanelThread({
             onExport={() => void exportChat()}
             exportDisabled={!compactThreadId || exporting}
             onClear={onClearChat}
-            onCompact={compactThreadId ? () => void compactChat() : undefined}
+            onCompact={compactThreadId && !isClosed ? () => void compactChat() : undefined}
             compacting={compacting}
           />
+          {headerActions}
         </div>
       </div>
       <ChatActionStatus exportError={exportError} compacting={compacting} compactError={compactError} />
@@ -267,18 +282,20 @@ export function ChatPanelThread({
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <PendingRegeneration messageId={regenerateMessageId} onSubmitted={onSubmitted} />
-        <Thread kind={kind} components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} onRegenerate={readOnly ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
+        <Thread kind={kind} components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} closed={closed} onRegenerate={readOnly || isClosed ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
           await onRemoveFailedTurn(messageId);
           await runtime.thread.deleteMessage(messageId);
         }} />
       </div>
-      <TokenUsageFooter
-        generations={generations}
-        viewingGen={viewingGen}
-        activeGen={activeGen}
-        onViewGen={onViewGen}
-        start={modelPicker}
-      />
+      {(!isClosed || generations.length > 1) && (
+        <TokenUsageFooter
+          generations={generations}
+          viewingGen={viewingGen}
+          activeGen={activeGen}
+          onViewGen={onViewGen}
+          start={isClosed ? undefined : modelPicker}
+        />
+      )}
     </>
   );
 
@@ -289,7 +306,7 @@ export function ChatPanelThread({
           runtime={runtime}
           api={api}
           keyTerms={keyTerms}
-          disabled={compacting || readOnly || !!inputDisabled}
+          disabled={compacting || readOnly || !!inputDisabled || isClosed}
           activeRef={voiceActiveRef}
           cancelServerRun={async () => {
             if (activeThreadId) await authenticatedFetch(`/api/chats/${encodeURIComponent(activeThreadId)}/run/cancel`, { method: "POST", signal: AbortSignal.timeout(5000) });

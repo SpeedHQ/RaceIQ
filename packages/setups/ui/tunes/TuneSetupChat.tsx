@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
+import { type ComponentProps, useRef, useState } from "react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 
 /**
@@ -35,25 +36,41 @@ export function TuneSetupChat({
   headVersionId,
   extendedContext,
   keyTerms,
+  onStaleHead,
+  ...page
 }: {
   sessionId: number;
   headVersionId: number | null;
   /** Supplemental review detail; server branch evidence remains authoritative. */
   extendedContext?: string | null;
   keyTerms: (string | null | undefined)[];
-}) {
+  /** Load the experiment again here. The refused message then stays on screen and can be sent with the new version. */
+  onStaleHead?: () => void;
+} & Pick<ComponentProps<typeof ChatPanel>, "closed" | "headerActions" | "onChanged">) {
   const queryClient = useQueryClient();
+  const [thread, setThread] = useState({ head: headVersionId, key: headVersionId, refused: false });
+  if (thread.head !== headVersionId) {
+    setThread({ head: headVersionId, key: thread.refused ? thread.key : headVersionId, refused: false });
+  }
+  const body = { headVersionId, ...(extendedContext ? { extendedContext } : {}) };
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
 
   return (
     <ChatPanel
+      {...page}
       kind="experiment"
       keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}
       historyQueryKey={["experiment-chat-history", sessionId]}
-      remountKey={`${sessionId}:${headVersionId ?? "none"}`}
+      remountKey={`${sessionId}:${thread.key ?? "none"}`}
       compactThreadId={`tune-session-${sessionId}`}
-      extraBody={{ headVersionId, ...(extendedContext ? { extendedContext } : {}) }}
+      extraBody={() => bodyRef.current}
+      onHeadChecked={onStaleHead && ((stale) => {
+        setThread((current) => ({ ...current, refused: stale }));
+        if (stale) onStaleHead();
+      })}
       onFinish={() => {
         queryClient.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
         queryClient.invalidateQueries({ queryKey: ["experiment", sessionId] });

@@ -1,5 +1,7 @@
 export { ExperimentWorkspace } from "./tunes/ExperimentWorkspace";
 export { ExperimentList } from "./tunes/experiment/ExperimentList";
+export { TuneSetupChat } from "./tunes/TuneSetupChat";
+export { useExperiment } from "./queries/experiments";
 export { TestReviewPage } from "./tunes/review/TestReviewPage";
 export { LiveTestDashboard, LiveTrackConditions } from "./tunes/LiveTestDashboard";
 export { CurrentLapTireStrip } from "./tunes/CurrentLapTireStrip";

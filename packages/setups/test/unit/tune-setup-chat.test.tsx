@@ -2,6 +2,7 @@ import { act, answerRequests, screen, waitFor } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { useState } from "react";
 import { TuneSetupChat } from "../../ui/tunes/TuneSetupChat";
 import { openPage } from "../support/setups-page";
 
@@ -38,4 +39,22 @@ test("a race engineer reply shows while it is still coming in, then the finished
   expect(await screen.findByText("First chunk second chunk")).toBeDefined();
   expect(await screen.findByRole("button", { name: "Send message" })).toBeDefined();
   expect(queryClient.getQueryState(["experiment-tests", 5])!.isInvalidated).toBe(true);
+});
+
+test("a message refused for an old version stays on screen, and the next one uses the version loaded since", async () => {
+  const calls = answerRequests({
+    "GET /api/experiments/5/chat": () => ({ messages: [] }),
+    "POST /api/experiments/5/chat": () => Response.json({ code: "stale_experiment_head" }, { status: 409 }),
+  });
+  const { user, queryClient } = await openPage(function Page() {
+    const [head, setHead] = useState(31);
+    return <TuneSetupChat sessionId={5} headVersionId={head} keyTerms={[]} onStaleHead={() => setHead(32)} />;
+  });
+  act(() => { queryClient.setQueryData(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "openai-compatible", chatModel: "local", localEndpoint: "http://127.0.0.1:9/v1" }); });
+  const sentVersions = () => calls.filter(({ method }) => method === "POST").map(({ body }) => body.headVersionId);
+  await user.type(await screen.findByRole("textbox", { name: "Message input" }), "Try less wing{Enter}");
+  expect(await screen.findByText(/^Experiment version changed/)).toBeDefined();
+  expect(screen.getByText("Try less wing")).toBeDefined();
+  await user.type(screen.getByRole("textbox", { name: "Message input" }), "Once more{Enter}");
+  await waitFor(() => expect(sentVersions()).toEqual([31, 32]));
 });

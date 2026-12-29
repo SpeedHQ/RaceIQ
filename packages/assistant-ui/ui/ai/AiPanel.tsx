@@ -1,6 +1,6 @@
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { UIMessage } from "ai";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type ComponentProps, type Ref, useImperativeHandle, useState } from "react";
 import { ChatPanel } from "../ai-chat/ChatPanel";
 import { LapAnalysisText } from "../ai-chat/LapAnalysisText";
 
@@ -21,13 +21,13 @@ export interface AiPanelHandle {
 const LAP_CHAT_COMPONENTS = { Text: LapAnalysisText };
 
 /** The chat about one lap. */
-export function AiPanel({ ref, lapId, carName, trackName, segments }: {
+export function AiPanel({ ref, lapId, carName, trackName, segments, ...page }: {
   ref?: Ref<AiPanelHandle>;
   lapId: number;
   carName: string;
   trackName: string;
   segments?: { name: string }[] | null;
-}) {
+} & Pick<ComponentProps<typeof ChatPanel>, "closed" | "headerActions" | "onChanged">) {
   const [clearCount, setClearCount] = useState(0);
   useImperativeHandle(ref, () => {
     const clear = (query: string) => {
@@ -40,6 +40,7 @@ export function AiPanel({ ref, lapId, carName, trackName, segments }: {
 
   return (
     <ChatPanel
+      {...page}
       kind="lap"
       keyTerms={[trackName, carName, ...(segments ?? []).map(({ name }) => name)].filter(Boolean)}
       key={`${lapId}:${clearCount}`}

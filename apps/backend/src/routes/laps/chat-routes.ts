@@ -182,7 +182,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     }
     await configureProvider(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
     const threadId = await activeThread(chatThreadId(id));
-    await saveSystemPrompt(threadId, systemPrompt);
+    await saveSystemPrompt(threadId, systemPrompt, lap.gameId);
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id], lap.gameId, lap.trackId);

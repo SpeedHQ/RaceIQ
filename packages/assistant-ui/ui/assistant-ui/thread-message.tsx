@@ -13,7 +13,7 @@ import { TooltipIconButton } from "./tooltip-icon-button";
 
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { EditComposer } from "./thread-composer";
-import { RegenerateContext, ThreadComponentsContext } from "./thread-context";
+import { ClosedContext, RegenerateContext, ThreadComponentsContext } from "./thread-context";
 import { ReasoningGroupFallback, ReasoningPart, ReasoningTimeLabel } from "./thread-reasoning";
 import { m } from "@raceiq/client-platform/messages";
 import { localizeChatGptRecovery } from "@raceiq/client-platform/settings/chatgpt-recovery";
@@ -119,6 +119,7 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const closed = useContext(ClosedContext);
   return (
     <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-2 flex duration-200 [&_button]:size-8 [&_button]:!rounded-full [&_button]:text-app-text-muted [&_button:hover]:bg-app-selected [&_button:hover]:text-app-text pointer-coarse:[&_button]:size-11">
       <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip={m.ai_chat_copy()} />}>
@@ -129,10 +130,14 @@ const AssistantActionBar: FC = () => {
           <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
         </AuiIf>
       </ActionBarPrimitive.Copy>
-      <PlayReplyButton />
-      <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip={m.ai_chat_refresh()} />}>
-        <RefreshCwIcon />
-      </ActionBarPrimitive.Reload>
+      {!closed && (
+        <>
+          <PlayReplyButton />
+          <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip={m.ai_chat_refresh()} />}>
+            <RefreshCwIcon />
+          </ActionBarPrimitive.Reload>
+        </>
+      )}
       <ActionBarMorePrimitive.Root>
         <ActionBarMorePrimitive.Trigger render={<TooltipIconButton tooltip={m.ai_chat_more()} />}>
           <MoreHorizontalIcon />
@@ -199,12 +204,14 @@ const UserMessage: FC = () => (
 
 
 const UserActionBar: FC = () => {
+  const closed = useContext(ClosedContext);
   const onRegenerate = useContext(RegenerateContext);
   const message = useAuiState((s) => s.message);
   const prompt = message.content
     .filter((part) => part.type === "text")
     .map((part) => part.text)
     .join("");
+  if (closed) return null;
   return (
     <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="aui-user-action-bar-root flex flex-col items-end">
       {onRegenerate && (

@@ -19,6 +19,14 @@ import { ChatModelSwitcher } from "./ChatModelSwitcher";
 
 
 interface ChatPanelProps {
+  /** Replaces the message box. The conversation can then be read without an AI provider, and nothing can be sent. */
+  closed?: React.ReactNode;
+  /** Extra buttons after the chat's own menu. */
+  headerActions?: React.ReactNode;
+  /** Called when a message was accepted, an answer ended or the chat was cleared. */
+  onChanged?: () => void;
+  /** Called after each message to an experiment: whether the server refused it because the version is no longer current. */
+  onHeadChecked?: (stale: boolean) => void;
   kind: ThreadProps["kind"];
   api: string;
   clearChatApi?: string;
@@ -37,7 +45,7 @@ interface ChatPanelProps {
   keyTerms?: string[];
 }
 
-export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
+export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms, closed, headerActions, onChanged, onHeadChecked }: ChatPanelProps) {
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
   const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
@@ -50,6 +58,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       const response = await authenticatedFetch(clearChatApi ?? api, { method: "DELETE" });
       if (!response.ok) throw new Error(m.ai_chat_regenerate_failed());
       await queryClient.invalidateQueries({ queryKey: historyQueryKey });
+      onChanged?.();
     } finally {
       setClearVersion((version) => version + 1);
     }
@@ -115,7 +124,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
     }
   };
 
-  if (!aiConfigured) {
+  if (!aiConfigured && closed === undefined) {
     return (
       <ChatCard className={className}>
         {emptyState ?? (
@@ -145,7 +154,14 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       kind={kind}
       initialMessages={history ?? []}
       api={api}
-      onFinish={onFinish}
+      onFinish={() => {
+        onFinish?.();
+        onChanged?.();
+      }}
+      closed={closed}
+      headerActions={headerActions}
+      onChanged={onChanged}
+      onHeadChecked={onHeadChecked}
       components={components}
       className={className}
       extraBody={extraBody}

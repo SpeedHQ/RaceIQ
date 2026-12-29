@@ -6,6 +6,7 @@ import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemet
 import { type ControlLabels, ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { UIMessage } from "ai";
+import type { ComponentProps } from "react";
 import { ChatPanel } from "../../ui/ai-chat/ChatPanel";
 
 const THREAD = "tune-session-5";
@@ -52,13 +53,13 @@ beforeEach(() => {
 
 afterEach(() => mock.restore());
 
-async function open() {
+async function open(props: Partial<ComponentProps<typeof ChatPanel>> = {}, settings: Record<string, unknown> = {}) {
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, {
-    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true,
+    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true, ...settings,
   });
   const routeTree = createRootRoute({
-    component: () => <ChatPanel kind="experiment" api="/api/experiments/5/chat" compactThreadId={THREAD} historyQueryKey={["chat", 5]} fetchHistory={async (generation) => generation ? [] : history} />,
+    component: () => <ChatPanel kind="experiment" api="/api/experiments/5/chat" compactThreadId={THREAD} historyQueryKey={["chat", 5]} fetchHistory={async (generation) => generation ? [] : history} {...props} />,
   });
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
@@ -96,4 +97,18 @@ test("a sent prompt gets its streamed reply with thinking time, tokens and cost,
   expect(await screen.findByText("gen 2/2")).toBeDefined();
   expect(screen.queryByText("Streamed reply")).toBeNull();
   expect(screen.queryByText(/^Estimated API cost/)).toBeNull();
+});
+
+test("a closed chat can be read without an AI provider, but nothing in it can be sent", async () => {
+  const sendingActions = () => [m.ai_chat_refresh(), m.ai_chat_play_reply(), m.ai_voice_start(), m.ai_chat_send_message()].filter((name) => screen.queryAllByRole("button", { name }).length > 0);
+  const opened = await open();
+  expect(sendingActions()).toHaveLength(4);
+  opened.unmount();
+
+  await open({ closed: <p>Reading only</p> }, { chatProvider: "", chatModel: "" });
+  expect(screen.getByText("Reading only")).toBeDefined();
+  expect(screen.getByRole("button", { name: m.ai_chat_copy() })).toBeDefined();
+  expect(sendingActions()).toEqual([]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByText(m.ai_chat_add_provider_key())).toBeNull();
 });
