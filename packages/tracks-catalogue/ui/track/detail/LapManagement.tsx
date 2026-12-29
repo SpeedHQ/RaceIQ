@@ -314,7 +314,7 @@ export function LapManagement(props: LapManagementProps) {
           </div>
         </TableCell>
         <TableCell className="text-right tabular-nums whitespace-nowrap text-app-text-secondary">
-          {fastestTime === null || isFastest ? "—" : signedSeconds(lap.lapTime - fastestTime)}
+          {fastestTime === null || isFastest || lap.lapTime < fastestTime ? "—" : signedSeconds(lap.lapTime - fastestTime)}
         </TableCell>
         {Array.from({ length: splitCount }, (_, index) => splitTimes(lap)?.[index]).map((time, index) => (
           <TableCell key={index} className="text-right tabular-nums text-app-text" style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>

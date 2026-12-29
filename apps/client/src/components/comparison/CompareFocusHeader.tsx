@@ -4,7 +4,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Sparkles } from "lucide-react";
 import type { ComponentProps } from "react";
 import { CompareLapPicker, LAP_SIDES, type LapSide } from "./CompareLapPicker";
 import { CompareViewTabs, type CompareViewTabsProps } from "./CompareViewTabs";
@@ -70,8 +70,9 @@ export function CompareFocusHeader({ track, laps, tabs, aiPanelOpen, aiPanelDisa
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
         <CompareViewTabs {...tabs} look="pills" />
         <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
-          <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-outline" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={aiPanelDisabled} onClick={onAiPanelToggle}
-            className={`h-[38px] !rounded-full px-[15px] text-app-detail font-semibold !border-app-accent ${aiPanelOpen ? "bg-app-selected text-app-accent hover:bg-app-selected hover:text-app-accent" : "bg-app-accent text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled"}`}>
+          <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-ghost" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={aiPanelDisabled} onClick={onAiPanelToggle}
+            className="h-[38px] gap-2 !rounded-full border-transparent bg-app-card px-3.5 text-app-detail font-medium text-app-text hover:bg-app-card-raised hover:text-app-text aria-expanded:bg-app-selected">
+            <Sparkles aria-hidden="true" />
             {m.ai_chat_title()}
           </Button>
           {aiPanelOpen && <div ref={aiControlsRef} className="shrink-0" />}

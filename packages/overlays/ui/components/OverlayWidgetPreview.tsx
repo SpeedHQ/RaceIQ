@@ -15,6 +15,6 @@ export function OverlayWidgetPreview({ config, reference, mapZoom, mapZoomLevel 
   const sample = liveData.status !== "live";
   return <div className="relative aspect-video overflow-hidden rounded-md" style={{ backgroundColor: "transparent", backgroundImage: CHECKERBOARD, backgroundSize: "16px 16px", backgroundPosition: "0 0,0 8px,8px -8px,-8px 0" }}>
     <div className="absolute inset-0 origin-top-left" style={{ transform: "scale(.55)", width: "182%", height: "182%" }}><StreamOverlay config={config} data={liveData} recapSample={SAMPLE_RECAP} sample={sample} fill={false} reference={reference} mapZoom={mapZoom} mapZoomLevel={mapZoomLevel} /></div>
-    {sample && config.widget !== "recap" && <span className="absolute right-2 top-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}
+    {sample && config.widget !== "recap" && <span className="absolute bottom-2 right-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}
   </div>;
 }
