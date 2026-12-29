@@ -123,7 +123,7 @@ describe("RaceRoom migration history reconciliation", () => {
     const client = await createHistoricalLocal104105Db();
     try {
       await reconcile(client);
-      const moved = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const moved = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       expect(moved.rows.map((row) => ({ version: Number(row.version), name: String(row.name), applied_at: String(row.applied_at) })))
         .toEqual([
           { version: 106, name: "lap timing provenance", applied_at: "local-provenance-time" },
@@ -132,7 +132,7 @@ describe("RaceRoom migration history reconciliation", () => {
       expect((await client.execute("SELECT session_id, capture_dirty, capture_ready FROM dashboard_summary_state WHERE session_id=1")).rows.map((row) => ({
         sessionId: Number(row.session_id), captureDirty: Number(row.capture_dirty), captureReady: Number(row.capture_ready),
       }))).toEqual([{ sessionId: 1, captureDirty: 1, captureReady: 1 }]);
-      expect(await runMigrations(client)).toBe(2);
+      expect(await runMigrations(client, 107)).toBe(2);
       expect((await client.execute("SELECT name FROM schema_migrations WHERE version=104")).rows.map((row) => String(row.name)))
         .toEqual(["lap slice indexes"]);
       expect((await client.execute("SELECT id, lap_time, timing_source FROM laps WHERE id=7")).rows.map((row) => ({
@@ -158,7 +158,7 @@ describe("RaceRoom migration history reconciliation", () => {
         (105, 'lap timing provenance', 'preview-provenance-time'),
         (106, 'requeue RaceRoom summaries for native track metadata', 'preview-summary-time')`);
       await reconcile(client);
-      expect(await runMigrations(client)).toBe(1);
+      expect(await runMigrations(client, 107)).toBe(1);
       const history = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 105 ORDER BY version");
       expect(history.rows.map((row) => ({ version: Number(row.version), name: String(row.name), applied_at: String(row.applied_at) })))
         .toEqual([
@@ -242,7 +242,7 @@ describe("RaceRoom migration history reconciliation", () => {
 
       const inspect = createClient({ url: `file:${databasePath}` });
       try {
-        const history = await inspect.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+        const history = await inspect.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
         expect(history.rows.map((row) => ({ version: Number(row.version), name: String(row.name), appliedAt: String(row.applied_at) })))
           .toEqual([
             { version: 104, name: "lap slice indexes", appliedAt: expect.any(String) },
@@ -313,9 +313,9 @@ describe("RaceRoom migration history reconciliation", () => {
     const client = await createHistoricalLocal104105Db();
     try {
       await client.execute("UPDATE schema_migrations SET name='unexpected local v104' WHERE version=104");
-      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       await expect(reconcile(client)).rejects.toThrow("Migration history conflict at v104");
-      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       expect(after.rows).toEqual(before.rows);
     } finally {
       client.close();
@@ -326,9 +326,9 @@ describe("RaceRoom migration history reconciliation", () => {
     const client = await createHistoricalLocal104105Db();
     try {
       await client.execute("DELETE FROM dashboard_summary_state WHERE session_id=1");
-      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       await expect(reconcile(client)).rejects.toThrow("RaceRoom summary state is missing for session 1");
-      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       expect(after.rows).toEqual(before.rows);
     } finally {
       client.close();
@@ -358,9 +358,9 @@ describe("RaceRoom migration history reconciliation", () => {
     try {
       await client.execute(`CREATE TRIGGER reject_local_summary_history_delete BEFORE DELETE ON schema_migrations
         WHEN OLD.version = 105 BEGIN SELECT RAISE(ABORT, 'injected local summary relocation failure'); END`);
-      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       await expect(reconcile(client)).rejects.toThrow("injected local summary relocation failure");
-      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
+      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version BETWEEN 104 AND 107 ORDER BY version");
       expect(after.rows).toEqual(before.rows);
     } finally {
       client.close();
