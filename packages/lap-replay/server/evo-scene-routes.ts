@@ -8,7 +8,8 @@ import { groundResponse } from "./evo-scene/ground-tile";
 import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
-import { evoCarBumpstops, evoCarGlb, installedEvoCarModel } from "./evo-scene/car-glb";
+import { evoCarBumpstops, installedEvoCarModel } from "./evo-scene/car-glb";
+import { createEvoCarModels } from "./evo-scene/car-models";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
@@ -28,6 +29,7 @@ const scenePrefix = "/api/replay/evo-scene";
 interface EvoInstall extends SceneInstall {
   path: string;
   archive: EvoSceneArchive;
+  carModel: ReturnType<typeof createEvoCarModels>;
 }
 
 const venues = createSceneVenues<EvoInstall>({
@@ -43,6 +45,7 @@ const venues = createSceneVenues<EvoInstall>({
     const archive = openEvoSceneArchive(path);
     return {
       path, archive,
+      carModel: createEvoCarModels(async (model, full) => (await decodeSceneOnPool("evo-car", { archive: path, model, full })).glb),
       current: () => installRevision === gameInstallRevision("ac-evo")
         && archiveOverride === evoArchiveOverride() && archiveIdentity(path) === identity,
       close: () => archive.close(),
@@ -51,6 +54,7 @@ const venues = createSceneVenues<EvoInstall>({
 });
 
 const noInstalledCar = () => sceneError(404, "No installed EVO car for this recording");
+const installationChanged = () => sceneError(503, "EVO installation changed");
 
 /** The installed car's model for a single `carId` query value, or the error response to return. */
 function requestedCarModel(archive: EvoSceneArchive, ids: string[] | undefined): string | Response {
@@ -145,17 +149,20 @@ export const evoSceneRoutes = new Hono()
       return sceneError(422, "Cannot read EVO road chart");
     }
   })
-  .get(`${scenePrefix}/car.glb`, c => {
+  .get(`${scenePrefix}/car.glb`, async c => {
+    let install: EvoInstall | undefined;
     try {
-      const install = venues.install();
+      install = venues.install();
       if (!install) return noInstalledCar();
       const car = requestedCarModel(install.archive, c.req.queries("carId"));
       if (car instanceof Response) return car;
-      const glb = evoCarGlb(install.archive, car, c.req.query("detail") === "full");
+      const glb = await install.carModel(car, c.req.query("detail") === "full");
+      if (!install.current()) return installationChanged();
       return glb
         ? new Response(glb, { headers: { ...sceneHeaders, "Content-Type": "model/gltf-binary" } })
         : noInstalledCar();
     } catch {
+      if (install && !install.current()) return installationChanged();
       return sceneError(422, "Cannot decode installed EVO car");
     }
   })
