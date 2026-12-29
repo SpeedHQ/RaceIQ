@@ -39,6 +39,13 @@
 ### Fixes
 
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.
+- Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
+- AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
+- Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.
+- Older Assetto Corsa Competizione recordings with broadcast data can now be split into laps.
+- Loading several Le Mans Ultimate laps at once no longer leaves out opponents, and laps that cannot be opened say why.
+- Track maps no longer fail to draw when the last segment is very short.
 - Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.

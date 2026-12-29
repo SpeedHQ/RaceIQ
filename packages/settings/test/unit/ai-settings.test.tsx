@@ -94,6 +94,39 @@ test.each(Object.keys(FEATURES))("%s keeps a typed key that could not be saved a
   expect(failed.map(([failedName]) => failedName)).toEqual([name]);
 });
 
+test("opening the settings with a model that cannot think keeps the saved thinking budget", async () => {
+  const { result } = await openAiSettings({ geminiApiKeySet: true, aiProvider: "gemini", aiModel: "gemma-3-27b", aiThinkingBudget: 2048 });
+  expect(result.current.analysis.effectiveThinkingBudget).toBeNull();
+  expect(result.current.analysis.canSaveAnalysis).toBe(false);
+});
+
+test("a key typed while another one is being saved is kept", async () => {
+  const { result, sent } = await openAiSettings(allFeatures);
+  act(() => result.current.analysis.setApiKey("first-key"));
+  await act(async () => {
+    const saving = result.current.analysis.handleSave();
+    await Promise.resolve();
+    result.current.analysis.setApiKey("second-key");
+    await saving;
+  });
+  expect(result.current.analysis.apiKey).toBe("second-key");
+  await act(async () => { await result.current.analysis.handleSave(); });
+  expect(sent("/api/ai-key").map(({ apiKey }) => apiKey)).toEqual(["first-key", "second-key"]);
+  expect(result.current.analysis.apiKey).toBe("");
+});
+
+test("a provider key typed while the previous one is being saved is kept", async () => {
+  const { result } = await openAiSettings({});
+  const { setKey, saveKey } = result.current.providerSetup;
+  act(() => setKey("openai", "first-key"));
+  await act(async () => {
+    const saving = saveKey("openai", "first-key");
+    setKey("openai", "second-key");
+    await saving;
+  });
+  expect(result.current.providerSetup.keys.openai).toBe("second-key");
+});
+
 test("the thinking budget applies only to Gemini models that can think", async () => {
   const { result, sent } = await openAiSettings({
     geminiApiKeySet: true, aiProvider: "gemini", aiModel: "gemma-3-27b", aiThinkingBudget: 2048, chatProvider: "gemini", chatModel: "gemini-flash-latest", chatThinkingBudget: 1024,

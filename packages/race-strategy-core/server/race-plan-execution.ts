@@ -10,7 +10,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
-import { optimizeRacePlanResult, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
+import { optimizeRacePlanResult, pitLossForService, planServiceRates, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
 import {
   RacePlanInputSchema,
   RacePlanSchema,
@@ -374,7 +374,14 @@ function rateFromPace(evidence: PaceEvidence, compound: string | null, wetness: 
   return { base: cell.baseLapSeconds, wearSlope: cell.wearSlope ?? 0, fuelSlope: cell.fuelSlope ?? 0 };
 }
 
-export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: { fuelPerLap: number | null; wearPerLap: number }): number | null {
+interface RemainingPlanRates {
+  fuelPerLap: number | null;
+  wearPerLap: number;
+  energyPerLap: number | null;
+  fuelReserve: number;
+}
+
+export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: RemainingPlanRates): number | null {
   const remainingLaps = plan.totalLaps - completedLaps;
   if (remainingLaps <= 0) return 0;
   const stops = execution.remainingStopLaps.filter((lap) => lap > completedLaps && lap < plan.totalLaps);
@@ -384,8 +391,9 @@ export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecuti
   let fuel = state.fuel ?? 0;
   let stintIndex = execution.currentPlanStintIndex;
   let total = 0;
-  const pitLoss = evidence.pitTime.laneLossSeconds + evidence.pitTime.serviceBaseSeconds;
-  for (const end of endLaps) {
+  const fuelPerLap = rates.fuelPerLap ?? 0;
+  const service = { refueling: supportsRaceRefueling(plan.gameId), pitTime: evidence.pitTime };
+  for (const [index, end] of endLaps.entries()) {
     const stint = plan.stints[Math.min(stintIndex, plan.stints.length - 1)]!;
     const compound = state.fittedCompounds.find((value) => value != null) ?? stint.compounds.find((value) => value != null) ?? null;
     const model = rateFromPace(evidence, compound, state.wetness) ?? rateFromPace(evidence, null, state.wetness);
@@ -394,13 +402,16 @@ export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecuti
     for (let step = 0; step < length; step++) {
       total += model.base + model.wearSlope * wear + model.fuelSlope * fuel;
       wear = Math.max(0, wear + rates.wearPerLap);
-      fuel = Math.max(0, fuel - (rates.fuelPerLap ?? 0));
+      fuel = Math.max(0, fuel - fuelPerLap);
     }
     lap = end;
     if (end < plan.totalLaps) {
       const next = plan.stints[Math.min(stintIndex + 1, plan.stints.length - 1)];
       const changesTyres = next?.changeTires !== false;
-      total += pitLoss + (changesTyres ? evidence.pitTime.tyreChangeSeconds : 0);
+      const nextLength = endLaps[index + 1]! - end;
+      const fuelAdded = nextLength * fuelPerLap;
+      total += pitLossForService(service, fuelAdded, changesTyres, nextLength * (rates.energyPerLap ?? 0)).loss;
+      if (service.refueling && fuelAdded > 0) fuel = rates.fuelReserve + fuelAdded;
       if (changesTyres) wear = rates.wearPerLap;
       stintIndex = Math.min(stintIndex + 1, plan.stints.length - 1);
     }
@@ -895,8 +906,9 @@ async function applyRecalculationOffer(
   const context = await loadOptimizeContext(plan, sessionInfo.id, sessionInfo.gameId, currentState);
   const input = cleanPlanInput(plan, currentState.wetness, currentState.pitWindowIdealLap ?? null);
   const rates = await fallbackRates(sessionInfo.id, plan, currentState, completedLaps);
+  const liveInput = { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(sessionInfo.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, evidence, rates.wearPerLap) } };
   const optimization = optimizeLivePlan(
-    { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(sessionInfo.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, evidence, rates.wearPerLap) } },
+    liveInput,
     context,
     optimizerState(currentState, completedLaps, execution.stops.length, damage),
   );
@@ -904,7 +916,12 @@ async function applyRecalculationOffer(
   if (!result.ok || result.plans.length === 0) return { execution, changed: false, offer: null, optimization };
   const recommended = result.plans[0]!;
   if (recommended.projection.raceSeconds == null) return { execution, changed: false, offer: null, optimization };
-  const activeRemaining = evaluatePlanRemaining(plan, execution, currentState, completedLaps, evidence, rates);
+  const serviceRates = planServiceRates(liveInput, context.evidence);
+  const activeRemaining = evaluatePlanRemaining(plan, execution, currentState, completedLaps, evidence, {
+    ...serviceRates,
+    fuelPerLap: rates.fuelPerLap ?? serviceRates.fuelPerLap,
+    wearPerLap: rates.wearPerLap,
+  });
   if (activeRemaining == null) return { execution, changed: false, offer: null, optimization };
   const gain = activeRemaining - recommended.projection.raceSeconds;
   const hasExisting = execution.recalculated != null && execution.active === "recalculated";

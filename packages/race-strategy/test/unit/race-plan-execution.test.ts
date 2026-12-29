@@ -165,10 +165,32 @@ describe("live race plan execution", () => {
     const secondsAtStops = (changesTyres: [boolean, boolean]) => evaluatePlanRemaining({
       ...plan,
       stints: [plan.stints[0]!, { ...plan.stints[1]!, changeTires: changesTyres[0] }, { ...plan.stints[2]!, changeTires: changesTyres[1] }],
-    }, makeExecution(), state, 15, evidence, { fuelPerLap: null, wearPerLap: 0 })! - 45 * lapSeconds;
+    }, makeExecution(), state, 15, evidence, { fuelPerLap: null, wearPerLap: 0, energyPerLap: null, fuelReserve: 0 })! - 45 * lapSeconds;
     expect(secondsAtStops([true, true])).toBe(2 * (20 + 5 + 4));
     expect(secondsAtStops([true, false])).toBe(2 * (20 + 5) + 4);
     expect(secondsAtStops([false, false])).toBe(2 * (20 + 5));
+  });
+
+  test("the time left on the current plan prices the fuel and energy each stop adds", () => {
+    const lapSeconds = 100;
+    const evidence = (serviceComposition: "sum" | "max", fuelSlope = 0): PaceEvidence => ({
+      cells: [{ compound: "Medium", wetness: "dry", baseLapSeconds: lapSeconds, wearSlope: 0, fuelSlope } as PaceEvidence["cells"][number]],
+      pitTime: {
+        inLapLossSeconds: 8, outLapLossSeconds: 12, laneLossSeconds: 20, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0.5, tyreChangeSeconds: 4,
+        energySecondsPerFraction: 60, serviceComposition, standardError: 0, stops: 0, source: "settings",
+      },
+      asOf: NOW, backfill: { pending: 0, done: true },
+    });
+    const state = { fuel: 15, wear: four(null), fittedCompounds: four("Medium"), tyreAgeLaps: four(null), wetness: "dry" as const };
+    const secondsAdded = (gameId: "lmu" | "f1-2025", priced: PaceEvidence, energyPerLap: number | null) =>
+      evaluatePlanRemaining({ ...makePlan(), gameId }, makeExecution(), state, 15, priced, { fuelPerLap: 3, wearPerLap: 0, energyPerLap, fuelReserve: 2 })! - 45 * lapSeconds;
+    const twoTyreStops = 2 * (20 + 5 + 4);
+    const refuelling = 40 * 3 * 0.5;
+    expect(secondsAdded("lmu", evidence("sum"), 0.025)).toBeCloseTo(twoTyreStops + refuelling + 40 * 0.025 * 60);
+    expect(secondsAdded("lmu", evidence("max"), null)).toBeCloseTo(2 * (20 + 5) + refuelling);
+    expect(secondsAdded("f1-2025", evidence("sum"), null)).toBeCloseTo(twoTyreStops);
+    const fuelCarried = 15 + 12 + 9 + 6 + 3 + 2 * (20 * 2 + 3 * (20 * 21) / 2);
+    expect(secondsAdded("lmu", evidence("sum", 0.01), null)).toBeCloseTo(twoTyreStops + refuelling + 0.01 * fuelCarried);
   });
 
   test("L12/C12 switching back to the original plan re-anchors from actual stops", async () => {
