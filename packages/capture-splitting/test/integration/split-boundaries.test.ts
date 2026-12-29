@@ -7,6 +7,7 @@ import {
   encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame,
   iterateSessionCaptureRecords,
 } from "@raceiq/capture-formats/session/framing";
+import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { splitCapturePromise, verifyManifest, type LapWindow } from "../../src/index";
 
 const directories: string[] = [];
@@ -66,6 +67,24 @@ test("a lap without its completion frame leaves the held-back markers in source 
     .toEqual([["lap", 1, 0], ["auxiliary", 4, undefined]]);
   const auxiliary = [...iterateSessionCaptureRecords(readFileSync(join(outputDirectory, manifest.chunks[1]!.path)))];
   expect(auxiliary.map(({ kind }) => kind)).toEqual(["segment-context", "segment-context-end", "segment-boundary", "frame"]);
+});
+
+test("ACC broadcast messages stay in the recording, inside a lap and around its completion frame", async () => {
+  const broadcast = (frameReceivedAtMs: number) => encodeAccBroadcastCaptureRecord({ frameReceivedAtMs, events: [] });
+  const { sourcePath, outputDirectory, offsets } = capture([
+    broadcast(1), frame(1), broadcast(2), frame(2), broadcast(3), frame(3), broadcast(4),
+  ]);
+  const manifest = await splitCapturePromise({
+    sourcePath, outputDirectory, gameId: "acc", sourceRevision: "broadcast", lapWindows: [lap(1, offsets[1]!, 2, 1)],
+  });
+  if (manifest.version !== 3) throw new Error("Expected directory manifest");
+  const contents = manifest.chunks.map(({ kind, path }) => [kind, [...iterateSessionCaptureRecords(readFileSync(join(outputDirectory, path)))].map((record) =>
+    record.kind === "frame" ? record.frame[0] : record.kind === "acc-broadcast" ? `at ${record.batch.frameReceivedAtMs}` : record.kind)]);
+  expect(contents).toEqual([
+    ["auxiliary", ["at 1"]],
+    ["lap", [1, "at 2", 2, 3]],
+    ["auxiliary", ["at 3", 3, "at 4"]],
+  ]);
 });
 
 const manifestFaults: [string, (manifest: ReturnType<typeof JSON.parse>) => void, string][] = [

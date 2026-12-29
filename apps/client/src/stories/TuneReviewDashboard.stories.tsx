@@ -4,7 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { GameStoryScope } from "./GameStoryScope";
 import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
 import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
-import { fakeSectorTimes, fakeTuneIssues, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
+import { fakeLapCauses, fakeSectorTimes, fakeTuneIssues, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -13,6 +13,7 @@ const focusLap = fakeSessionLaps[fakeSessionLaps.length - 1];
 const lapId = focusLap.id;
 queryClient.setQueryData(["lap-telemetry", lapId], { telemetry: generateFakeLapTelemetry(), sectorTimes: fakeSectorTimes });
 queryClient.setQueryData(["lap-issues", lapId], fakeTuneIssues);
+queryClient.setQueryData(["lap-causes", lapId], fakeLapCauses);
 queryClient.setQueryData(["setup-files", "acc"], { baseDir: "C:/setups", files: [{ carModel: "Huracan GT3", trackName: "Spa", fileName: "race_dry.json", absolutePath: "C:/setups/race_dry.json" }] });
 queryClient.setQueryData(["acc-car-class", String(focusLap.carId)], "GT3");
 queryClient.setQueryData(["resolve-names", "acc", JSON.stringify(["7"]), JSON.stringify(["42"])], { trackNames: { "7": "Spa-Francorchamps" }, carNames: { "42": "Huracan GT3" } });

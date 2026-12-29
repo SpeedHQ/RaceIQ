@@ -1,4 +1,4 @@
-import { evoAssetDecoder, evoGroundTileDecoder, evoSatelliteDecoder } from "../evo-scene-resources";
+import { evoAssetDecoder, evoCarDecoder, evoGroundTileDecoder, evoSatelliteDecoder } from "../evo-scene-resources";
 import { f1CircuitDecoder } from "../f1-scene-resources";
 import type { AssetManifestRibbon } from "../fm-scene";
 import { fmTextureDecoder, type FmTextureInput } from "../fm-scene/surfaces";
@@ -30,6 +30,7 @@ interface FmSceneDecoders {
 /** Every scene decoder a pool worker can run. A game adds its decoders here. */
 export const sceneDecoders = {
   "evo-asset": evoAssetDecoder,
+  "evo-car": evoCarDecoder,
   "evo-ground-tile": evoGroundTileDecoder,
   "evo-satellite": evoSatelliteDecoder,
   "f1-circuit": f1CircuitDecoder,

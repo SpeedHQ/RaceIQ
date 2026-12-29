@@ -107,6 +107,7 @@ export function formatSymptoms(symptoms: TuneSymptoms): string {
           const flags = [
             p.balance !== "neutral" ? p.balance : null,
             p.brakeLockup ? "brake lockup" : null,
+            p.wheelspin ? "wheelspin" : null,
             p.bottoming ? "bottoming" : null,
           ].filter(Boolean);
           return `${p.phase}: ${flags.length ? flags.join("/") : "neutral"}`;

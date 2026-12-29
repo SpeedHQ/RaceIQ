@@ -18,6 +18,7 @@ import { insertSession, updateSessionRawFile, deleteSession } from "@raceiq/back
 import { getSessionRawFile, getSessionTelemetryReplaySource, parseRawLapFrames, parseRawLapFramesFromBuffer, parseSessionLapsBatched } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { AccBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
 import { AccBroadcastCaptureBuffer } from "@raceiq/game-acc/broadcast-capture";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { encodeAccBroadcastCaptureRecord, type AccBroadcastCaptureBatch, type AccBroadcastCaptureEvent } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { parseAccBroadcastMessage } from "@raceiq/capture-formats/acc/broadcast-protocol";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -32,7 +33,7 @@ initGameAdapters();
 initServerGameAdapters();
 afterAll(stopMaintenanceTasks);
 
-function playerFrame(currentLapMs = 45_000): Buffer {
+function playerFrame(currentLapMs = 45_000, penaltySeconds = 0): Buffer {
   const physics = Buffer.alloc(PHYSICS.SIZE);
   physics.writeFloatLE(180, PHYSICS.speedKmh.offset);
   const graphics = Buffer.alloc(GRAPHICS.SIZE);
@@ -41,6 +42,7 @@ function playerFrame(currentLapMs = 45_000): Buffer {
   graphics.writeInt32LE(7, GRAPHICS.playerCarID.offset);
   graphics.writeInt32LE(currentLapMs, GRAPHICS.iCurrentTime.offset);
   graphics.writeInt32LE(90_000, GRAPHICS.iLastTime.offset);
+  graphics.writeFloatLE(penaltySeconds, GRAPHICS.penaltyTime.offset);
   const staticData = Buffer.alloc(STATIC.SIZE);
   staticData.write("bmw_m4_gt3", STATIC.carModel.offset, "utf16le");
   staticData.write("monza", STATIC.track.offset, "utf16le");
@@ -81,9 +83,13 @@ function completeGrid(sessionIndex = 1): Buffer[] {
   return [datagram("session", 7, sessionIndex), datagram("entries"), datagram("entry", 7), datagram("entry", 9), datagram("car", 7), datagram("car", 9)];
 }
 
-function capture(batches: readonly AccBroadcastCaptureBatch[]): Buffer {
+function capture(batches: readonly AccBroadcastCaptureBatch[], version?: number): Buffer {
   const frame = playerFrame();
-  return Buffer.concat([encodeMetaFrame(batches.length), ...batches.flatMap((batch) => [encodeAccBroadcastCaptureRecord(batch), encodeFrameLength(frame.length), frame])]);
+  return Buffer.concat([encodeMetaFrame(batches.length), ...batches.flatMap((batch) => {
+    const record = encodeAccBroadcastCaptureRecord(batch);
+    if (version !== undefined) record.writeUInt32LE(version, 12);
+    return [record, encodeFrameLength(frame.length), frame];
+  })]);
 }
 
 async function withCapture<T>(bytes: Buffer, run: (sessionId: number, source: SessionCaptureSource) => Promise<T>, compressed = false): Promise<T> {
@@ -134,6 +140,25 @@ test("ACC replay matches live snapshots across zero-event clocks, stale, socket 
     expect(replay.packets.map((packet) => packet.acc?.broadcastSource?.state)).toEqual(["available", "stale", "available", "unavailable", "available"]);
   });
 });
+
+for (const [version, reasonCode] of [[1, "ready"], [2, "ready"], [3, "incomplete-grid"]] as const) {
+  test(`version ${version} recording of a restart with the same index and no new entry list replays as ${reasonCode}`, async () => {
+    let sequence = 0;
+    const events = (at: number, payloads: Buffer[]): AccBroadcastCaptureEvent[] => payloads.map((payload) => ({ sequence: sequence++, receivedAtMs: at, kind: "datagram", payload }));
+    const restarted = Buffer.from(datagram("session"));
+    restarted[6] = 1;
+    restarted.writeFloatLE(10, 7);
+    const batches: AccBroadcastCaptureBatch[] = [
+      { frameReceivedAtMs: 1_000, events: [{ sequence: sequence++, receivedAtMs: 990, kind: "socket-open", payload: Buffer.alloc(0) }, ...events(995, [datagram("registration"), ...completeGrid()])] },
+      { frameReceivedAtMs: 3_000, events: events(3_000, [restarted, datagram("car", 7), datagram("car", 9)]) },
+    ];
+    await withCapture(capture(batches, version), async (sessionId) => {
+      const { packets } = await getSessionTelemetryReplaySource(sessionId, "acc");
+      expect(packets.map(({ acc }) => acc?.broadcastSource?.reasonCode)).toEqual(["ready", reasonCode]);
+      expect(packets[1]!.acc?.broadcastConnected).toEqual(reasonCode === "ready" ? [true, true] : undefined);
+    });
+  });
+}
 
 test("sequence gaps and overflow clear opponents until complete fresh evidence", async () => {
   let sequence = 10;
@@ -333,6 +358,69 @@ test("second independently recorded ACC session retains raw Broadcast baseline a
       expect(importedIds).toHaveLength(1);
       const importedReplay = await getSessionTelemetryReplaySource(importedIds[0]!, "acc");
       expect(importedReplay.packets.map((packet) => packet.acc?.broadcastSource?.state)).toEqual(Array(11).fill("available"));
+    });
+  } finally {
+    await pipeline.finalizeCurrentSession();
+    for (const sessionId of sessionIds) await deleteSession(sessionId);
+  }
+});
+
+test("live opponents and penalty time replay the same for every frame, also after export and import", async () => {
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), new NullWsAdapter(), {
+    bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, engineerEnabled: false,
+  });
+  const live: TelemetryPacket["acc"][] = [];
+  const source = new AccBroadcastCaptureBuffer();
+  const startedAt = 100_000;
+  const receive = (at: number, payloads: readonly Buffer[]): void => { for (const payload of payloads) source.recordDatagram(payload, at); };
+  const sessionIds: number[] = [];
+  try {
+    source.recordLifecycle("socket-open", startedAt);
+    receive(startedAt, [datagram("registration"), ...completeGrid()]);
+    for (let index = 0; index < 12; index++) {
+      const frameTimeMs = startedAt + index * 1_000;
+      if (index === 3) receive(frameTimeMs, [datagram("session", 7, 2), datagram("car", 7), datagram("car", 9)]);
+      if (index >= 5 && index !== 8) receive(frameTimeMs, completeGrid(2));
+      // Arrives while its frame still waits, so it belongs to the next one.
+      if (index === 7) receive(frameTimeMs + 1, [Buffer.from([255])]);
+      const rawFrame = playerFrame(index * 1_000, index * 0.5);
+      const packet = getServerGame("acc").tryParse(rawFrame, null)!;
+      const cursor = source.prepare(frameTimeMs);
+      attachAccBroadcastSnapshot(packet, 7, source.snapshotForFrame(cursor, 7));
+      packet.TimestampMS = frameTimeMs;
+      live.push(structuredClone(packet.acc));
+      await pipeline.processPacket(packet, {
+        frame: rawFrame,
+        capturePrefixRecords: () => [source.encode(cursor)],
+        captureSessionContextRecords: () => source.encodeSessionContext(cursor),
+        acknowledgeRecorded: () => source.acknowledge(cursor, 7),
+      }, frameTimeMs);
+    }
+    const recordedId = pipeline.lapDetector!.session!.sessionId;
+    sessionIds.push(recordedId);
+    await pipeline.finalizeCurrentSession();
+
+    expect(live.map((acc) => acc?.penaltyTime)).toEqual(Array.from({ length: 12 }, (_, index) => index * 0.5));
+    expect(live.map((acc) => acc?.broadcastSource?.reasonCode)).toEqual([
+      "ready", "ready", "source-timeout", "incomplete-grid", "incomplete-grid", "ready", "ready", "ready", "malformed-datagram", "ready", "ready", "ready",
+    ]);
+    const replay = await getSessionTelemetryReplaySource(recordedId, "acc");
+    expect(replay.packets.map(({ acc }) => acc)).toEqual(live);
+
+    const rawFile = await getSessionRawFile(recordedId, "acc");
+    const loaded = await loadSessionSource({ rawFile: rawFile!, source: null, gameId: "acc", carId: "1", trackId: "1", captureFormatVersion: 1 });
+    if (loaded.kind !== "capture") throw new Error("Expected canonical ACC capture");
+    await withCapture(loaded.buffer, async (sessionId) => {
+      await reprocessSession(sessionId);
+      const lap = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).get();
+      const exported = await buildLapsZip([lap!.id]);
+      const files = await readZip(exported.bytes);
+      const imported = await importSessionBin(gunzipSync(files[exported.manifest.entries[0]!.file]!), "acc", { notifyDriverProfile: false });
+      const importedIds = [...new Set(imported.laps.map((importedLap) => importedLap.sessionId))];
+      sessionIds.push(...importedIds);
+      expect(importedIds).toHaveLength(1);
+      const importedReplay = await getSessionTelemetryReplaySource(importedIds[0]!, "acc");
+      expect(importedReplay.packets.map(({ acc }) => acc)).toEqual(live);
     });
   } finally {
     await pipeline.finalizeCurrentSession();

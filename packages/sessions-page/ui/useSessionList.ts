@@ -14,6 +14,9 @@ type SessionListInput = {
   names: SessionNames;
   tab: SessionsTab;
   activity: SessionsActivity;
+  query: string;
+  favoriteOnly: boolean;
+  clearFilters: (() => void) | null;
   setPage: (page: number) => void;
 };
 
@@ -38,29 +41,17 @@ function useSessionSort() {
   return { sortKey, sortDir, toggleSort };
 }
 
-function useSessionFilters(setPage: (page: number) => void) {
-  const [search, setSearch] = useState("");
-  const [favoriteOnly, setFavoriteOnly] = useState(false);
+export function useSessionList({ sessions, allLaps, lapsBySession, names, tab, activity, query, favoriteOnly, clearFilters, setPage }: SessionListInput) {
+  const { sortKey, sortDir, toggleSort } = useSessionSort();
   const [showEmpty, setShowEmpty] = useState(false);
-  const chooseFavoriteOnly = (value: boolean) => {
-    setFavoriteOnly(value);
+  const chooseShowEmpty = (value: boolean) => {
+    setShowEmpty(value);
     setPage(0);
   };
-  const clearFilters = () => {
-    setSearch("");
-    chooseFavoriteOnly(false);
-  };
-  const isFiltered = search.trim() !== "" || favoriteOnly;
-  return { search, setSearch, favoriteOnly, chooseFavoriteOnly, showEmpty, setShowEmpty, clearFilters: isFiltered ? clearFilters : null };
-}
-
-export function useSessionList({ sessions, allLaps, lapsBySession, names, tab, activity, setPage }: SessionListInput) {
-  const { sortKey, sortDir, toggleSort } = useSessionSort();
-  const { search, setSearch, favoriteOnly, chooseFavoriteOnly, showEmpty, setShowEmpty, clearFilters } = useSessionFilters(setPage);
   const allRows = useMemo(() => buildSessionRows(sessions, lapsBySession), [sessions, lapsBySession]);
   const rows = useMemo(() => showEmpty ? allRows : allRows.filter((row) => !isEmptySessionRow(row, lapsBySession)), [allRows, showEmpty, lapsBySession]);
   const sorted = useMemo(() => sortSessionRows(rows, sortKey, sortDir, names), [rows, sortKey, sortDir, names]);
-  const filtered = useMemo(() => filterSessionRows(sorted, search, tab, names, favoriteOnly, activity), [sorted, search, tab, names, favoriteOnly, activity]);
+  const filtered = useMemo(() => filterSessionRows(sorted, query, tab, names, favoriteOnly, activity), [sorted, query, tab, names, favoriteOnly, activity]);
   const events = useMemo(() => buildSessionEvents(sessions, lapsBySession), [sessions, lapsBySession]);
   const records = useMemo(() => trackRecords(allLaps), [allLaps]);
   const eventItems = useMemo(() => buildEventItems(events, filtered), [events, filtered]);
@@ -69,5 +60,5 @@ export function useSessionList({ sessions, allLaps, lapsBySession, names, tab, a
     message: sessionsEmptyMessage(allRows.length > rows.length && listedSessions === 0, tab),
     clearFilters,
   };
-  return { sortKey, sortDir, toggleSort, search, setSearch, favoriteOnly, chooseFavoriteOnly, showEmpty, setShowEmpty, sorted, filtered, records, eventItems, empty };
+  return { sortKey, sortDir, toggleSort, showEmpty, setShowEmpty: chooseShowEmpty, sorted, filtered, records, eventItems, empty };
 }

@@ -37,7 +37,7 @@ function pkt(overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
     Speed: 50,
     PositionX: 0,
     PositionZ: 0,
-    Brake: 1,
+    Brake: 255,
     TireSlipRatioFL: 0.3,
     TireSlipRatioFR: 0,
     TireSlipRatioRL: 0,
@@ -91,7 +91,7 @@ describe("LiveTelemetryPipeline live issue gating", () => {
     pipeline.setLiveIssuesEnabled(true);
     expect(pipeline.liveIssuesEnabled).toBe(true);
     // Braking with a locked front-left wheel — detectLiveIssues should flag it.
-    await pipeline.processPacket(pkt({ Brake: 1, TireSlipRatioFL: 0.3 }));
+    await pipeline.processPacket(pkt({ Brake: 255, TireSlipRatioFL: 0.3 }));
     expect(ws.broadcastedPackets).toHaveLength(1);
     const liveIssues = ws.broadcastedPackets[0].liveIssues;
     expect(liveIssues).toBeDefined();
@@ -355,7 +355,7 @@ function completedPackets(): TelemetryPacket[] {
     gameId: "acc", TimestampMS: i * 16, CurrentLap: i / 60,
     DistanceTraveled: i * 2, Speed: i < 40 ? 50 : 20,
     VelocityX: i < 40 ? 50 : 20, VelocityY: 0, VelocityZ: 0,
-    Steer: i < 40 ? 0 : 50, Brake: 1, Accel: 0,
+    Steer: i < 40 ? 0 : 50, Brake: 255, Accel: 0,
     TireSlipAngleFL: 0.1, TireSlipAngleFR: 0.1, TireSlipAngleRL: 0, TireSlipAngleRR: 0,
     TireSlipRatioFL: 0.3, TireSlipRatioFR: 0.3, TireSlipRatioRL: 0, TireSlipRatioRR: 0,
     NormSuspensionTravelFL: 0.5, NormSuspensionTravelFR: 0.5,

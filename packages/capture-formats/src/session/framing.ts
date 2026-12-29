@@ -4,7 +4,7 @@ import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } 
 import { gzip, gzipSync, gunzip, gunzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
-import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type AccBroadcastCaptureBatch } from "../acc/broadcast-capture";
+import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type RecordedAccBroadcastBatch } from "../acc/broadcast-capture";
 
 function isLmuSourceFrame(frame: Buffer): boolean {
   return isLmuSparseSourceFrame(frame);
@@ -44,7 +44,7 @@ export type SessionCaptureRecord =
   | { kind: "segment-boundary"; offset: number; endOffset: number }
   | { kind: "segment-context"; offset: number; endOffset: number }
   | { kind: "segment-context-end"; offset: number; endOffset: number }
-  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: AccBroadcastCaptureBatch }
+  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: RecordedAccBroadcastBatch }
   | { kind: "acc-broadcast-malformed"; offset: number; endOffset: number; bytes: Buffer; reason: string }
   | { kind: "metadata"; offset: number; endOffset: number; bytes: Buffer }
   | (ParserBootstrapRecord & { endOffset: number });

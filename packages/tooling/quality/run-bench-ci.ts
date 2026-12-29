@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pairedReports, pipelineRounds, rounds, type Round } from "./bench-rounds";
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -21,7 +24,16 @@ const common = [
   "--min-samples=10",
   "--max-samples=100",
 ];
+// The FM recording opens with menus: 5,000 frames give no accepted packet, 6,000 do.
+const pipelineOptions = ["--frames=6000", "--trials=3", "--memory=on"];
+// Four rounds at this limit plus the replay rounds stay under the 30 minute job timeout.
+const PIPELINE_ROUND_TIMEOUT_MS = 270_000;
 const harnessFiles = [
+  "apps/backend/test/benchmarks/benchmark-metrics.ts",
+  "apps/backend/test/benchmarks/pipeline-stages.bench.ts",
+  "apps/backend/test/benchmarks/pipeline-stages-memory.ts",
+  "apps/backend/test/benchmarks/pipeline-stages-memory-sampler.ts",
+  "apps/backend/test/benchmarks/pipeline-stages-metrics.ts",
   "apps/backend/scripts/quality/process-bench.ts",
   "apps/backend/test/benchmarks/process-bench-contracts.ts",
   "apps/backend/test/benchmarks/process-bench-runtime.ts",
@@ -29,16 +41,9 @@ const harnessFiles = [
   "apps/backend/test/benchmarks/replay-process-bench.ts",
   "apps/backend/test/benchmarks/mitata-harness.ts",
 ] as const;
-const rounds = [
-  { revision: "base-1", checkout: "base", caseOrder: "forward" },
-  { revision: "current-1", checkout: "current", caseOrder: "forward" },
-  { revision: "current-2", checkout: "current", caseOrder: "reverse" },
-  { revision: "base-2", checkout: "base", caseOrder: "reverse" },
-  { revision: "current-3", checkout: "current", caseOrder: "reverse" },
-  { revision: "base-3", checkout: "base", caseOrder: "reverse" },
-  { revision: "base-4", checkout: "base", caseOrder: "forward" },
-  { revision: "current-4", checkout: "current", caseOrder: "forward" },
-] as const;
+const checkoutDir = (round: Round): string => round.checkout === "base" ? baseDir : currentDir;
+const replayReport = (round: Round): string => join(reportsDir, `${round.revision}.json`);
+const pipelineReport = (round: Round): string => join(reportsDir, `pipeline-${round.revision}.json`);
 
 function requireDirectory(path: string, label: string): void {
   if (!existsSync(path)) throw new Error(`${label} directory does not exist: ${path}`);
@@ -102,6 +107,27 @@ async function run(command: string[], cwd: string): Promise<void> {
   const exitCode = await child.exited;
   if (exitCode !== 0) throw new Error(`Command failed (${exitCode}): ${command.join(" ")}`);
 }
+/** Stops a round together with its memory profiler, which would otherwise keep running into the next round. */
+function killProcessTree(pid: number): void {
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+  else process.kill(-pid, "SIGKILL");
+}
+/** A failed or timed-out round leaves its metrics out of the report, and the comparator names them. */
+async function runPipelineRound(round: Round): Promise<void> {
+  const reportPath = pipelineReport(round);
+  rmSync(reportPath, { force: true });
+  const checkout = checkoutDir(round);
+  const script = legacyBase && round.checkout === "base" ? "test/benchmarks/pipeline-stages.bench.ts" : "apps/backend/test/benchmarks/pipeline-stages.bench.ts";
+  const child = spawn(bun, ["run", script, ...pipelineOptions, `--output=${reportPath}`], {
+    cwd: checkout,
+    stdio: "inherit",
+    // Makes the round its own process group, so killProcessTree can signal all of it.
+    detached: process.platform !== "win32",
+  });
+  const deadline = setTimeout(() => { if (child.pid) killProcessTree(child.pid); }, PIPELINE_ROUND_TIMEOUT_MS);
+  const [exitCode] = await once(child, "close").finally(() => clearTimeout(deadline));
+  if (exitCode !== 0) console.warn(`Pipeline round ${round.revision} exited with ${exitCode}`);
+}
 
 requireOptionValue("--base", option("--base"));
 requireOptionValue("--current", option("--current"));
@@ -111,11 +137,10 @@ mkdirSync(reportsDir, { recursive: true });
 await syncHarness();
 
 for (const round of rounds) {
-  const checkout = round.checkout === "base" ? baseDir : currentDir;
+  const checkout = checkoutDir(round);
   const benchmarkScript = existsSync(join(checkout, "apps/backend/src/games/init.ts"))
     ? "apps/backend/scripts/quality/process-bench.ts"
     : "scripts/quality/process-bench.ts";
-  const reportPath = join(reportsDir, `${round.revision}.json`);
   await run([
     bun,
     "run",
@@ -124,24 +149,20 @@ for (const round of rounds) {
     `--revision=${round.revision}`,
     ...common,
     `--case-order=${round.caseOrder}`,
-    `--output=${reportPath}`,
+    `--output=${replayReport(round)}`,
   ], checkout);
 }
+for (const round of pipelineRounds) await runPipelineRound(round);
 
-const pairs = rounds.reduce<string[]>((paths, round, index) => {
-  if (index % 2 === 0) {
-    paths.push(join(reportsDir, `${round.revision}.json`));
-    paths.push(join(reportsDir, `${rounds[index + 1]!.revision}.json`));
-  }
-  return paths;
-}, []);
 const comparisonPath = join(reportsDir, "comparison.md");
 const comparator = join(currentDir, "apps/backend/scripts/quality/bench-compare.ts");
 const comparisonArgs = [
   bun,
   "run",
   comparator,
-  ...pairs,
+  ...pairedReports(rounds, replayReport),
+  ...pairedReports(pipelineRounds, pipelineReport),
+  "--expect-suites=replay,pipeline",
   "--median-threshold=10",
   "--retained-heap-threshold=10",
   "--max-cpu-error=10",

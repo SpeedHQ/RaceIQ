@@ -164,10 +164,19 @@ export function encodeAccBroadcastRegistration(
   writeString(bytes, commandPassword);
   return Uint8Array.from(bytes);
 }
-export function encodeAccBroadcastEntryListRequest(connectionId: number): Uint8Array {
+function encodeConnectionCommand(opcode: number, connectionId: number): Uint8Array {
   const buffer = new ArrayBuffer(5);
   const bytes = new Uint8Array(buffer);
-  bytes[0] = 10;
+  bytes[0] = opcode;
   new DataView(buffer).setInt32(1, connectionId, true);
   return bytes;
+}
+
+/** The SDK names opcode 9 but not its body, so this uses the layout of the other connection commands. Not confirmed on the real game. */
+export function encodeAccBroadcastUnregister(connectionId: number): Uint8Array {
+  return encodeConnectionCommand(9, connectionId);
+}
+
+export function encodeAccBroadcastEntryListRequest(connectionId: number): Uint8Array {
+  return encodeConnectionCommand(10, connectionId);
 }

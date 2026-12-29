@@ -1,14 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readFileSync } from "node:fs";
+import { createPackCache, gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { lmuTrackCatalog, resolveLMUTrack } from "./catalog";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { loadTrackGeometryCenterline } from "@raceiq/shared/racing/tracks/storage/meta";
 
-const cache = new Map<string, (TrackBoundary & { raceLine: Point[] | null }) | null>();
+type LMUTrackBoundaries = TrackBoundary & { raceLine: Point[] | null };
+
+const boundaryCache = createPackCache<string, LMUTrackBoundaries>("lmu");
 const tracksById = new Map(lmuTrackCatalog.map((track) => [track.id, track]));
-const outlineCache = new Map<string, Point[] | null>();
+const outlineCache = createPackCache<string, Point[]>("lmu");
 
 type PathPoint = Point & { y?: number };
 
@@ -78,26 +79,25 @@ function parsePath(svg: string, id: string): PathPoint[] | null {
   return points.length > 10 ? points : null;
 }
 
-/** Load LMU's shipped track limits in native game-world meters, without trajectory fitting. */
-export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceLine: Point[] | null }) | null {
-  if (cache.has(trackId)) return cache.get(trackId)!;
+function loadBoundaries(trackId: string): LMUTrackBoundaries | null {
   const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
-  if (!track) { cache.set(trackId, null); return null; }
-  const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
-  if (!existsSync(file)) { cache.set(trackId, null); return null; }
+  const file = track ? gamePackFile("lmu", track.boundariesSvg) : null;
+  if (!file) return null;
   try {
     const svg = readFileSync(file, "utf8");
     const leftEdge = parsePath(svg, "left");
     const rightEdge = parsePath(svg, "right");
     const centerLine = parsePath(svg, "center-line");
-    if (!leftEdge || !rightEdge || !centerLine) { cache.set(trackId, null); return null; }
-    const result = { leftEdge, rightEdge: rightEdge.reverse(), centerLine, pitLane: parsePath(svg, "pit-lane"), raceLine: parsePath(svg, "racing-line") };
-    cache.set(trackId, result);
-    return result;
+    if (!leftEdge || !rightEdge || !centerLine) return null;
+    return { leftEdge, rightEdge: rightEdge.reverse(), centerLine, pitLane: parsePath(svg, "pit-lane"), raceLine: parsePath(svg, "racing-line") };
   } catch {
-    cache.set(trackId, null);
     return null;
   }
+}
+
+/** Load LMU's shipped track limits in native game-world meters, without trajectory fitting. */
+export function getLMUTrackBoundaries(trackId: string): LMUTrackBoundaries | null {
+  return boundaryCache.resolve(trackId, () => loadBoundaries(trackId));
 }
 
 /**
@@ -143,23 +143,27 @@ function startAt(native: Point[], start: Point, ahead: Point | null, toleranceM 
  * Track-limit edge pairing remains untouched.
  */
 export function getLMUTrackOutline(trackId: string): Point[] | null {
-  if (outlineCache.has(trackId)) return outlineCache.get(trackId)!;
+  return outlineCache.resolve(trackId, () => loadOutline(trackId));
+}
+
+function loadOutline(trackId: string): Point[] | null {
   const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
-  const native = getLMUTrackBoundaries(track?.id ?? trackId)?.centerLine ?? null;
-  const slug = track?.commonTrackName;
-  const reference = slug ? loadTrackGeometryCenterline(slug, "lmu") : null;
-  const alignment = native && reference ? computeAlignment(reference, native) : null;
-  let outline = native;
-  if (native && reference && alignment) {
-    outline = startAt(native, applyAlignment(reference[0], alignment), applyAlignment(reference[1], alignment));
-  } else if (native) {
-    for (const start of venueStarts(trackId)) {
-      const started = startAt(native, start, null, VENUE_START_TOLERANCE_M);
-      if (!started) continue;
-      outline = started;
-      break;
-    }
+  const native = getLMUTrackBoundaries(track?.id ?? trackId)?.centerLine;
+  if (!native) return null;
+  const aligned = track?.commonTrackName ? alignToCommonGeometry(native, track.commonTrackName) : null;
+  return aligned ?? startAtVenueLine(native, trackId);
+}
+
+function alignToCommonGeometry(native: Point[], slug: string): Point[] | null {
+  const reference = loadTrackGeometryCenterline(slug, "lmu");
+  const alignment = reference && computeAlignment(reference, native);
+  return alignment ? startAt(native, applyAlignment(reference[0], alignment), applyAlignment(reference[1], alignment)) : null;
+}
+
+function startAtVenueLine(native: Point[], trackId: string): Point[] {
+  for (const start of venueStarts(trackId)) {
+    const outline = startAt(native, start, null, VENUE_START_TOLERANCE_M);
+    if (outline) return outline;
   }
-  outlineCache.set(trackId, outline);
-  return outline;
+  return native;
 }

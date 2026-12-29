@@ -2,9 +2,9 @@ import { m } from "@raceiq/client-platform/messages";
 import type { useSaveSettings } from "@raceiq/client-platform/hooks/settings";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { useMutation, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PROVIDER_KEY_MAP } from "./ai-state";
-import type { useAnalysisDraft, useAutoTuneDraft, useChatDraft, useDriverProfileDraft } from "./useAiSettingDrafts";
+import { geminiBudget, type useAnalysisDraft, type useAutoTuneDraft, type useChatDraft, type useDriverProfileDraft } from "./useAiSettingDrafts";
 
 type SaveSettings = ReturnType<typeof useSaveSettings>;
 type SaveApiKey = ReturnType<typeof useSaveApiKey>;
@@ -48,7 +48,7 @@ export function useProviderSetup(qc: QueryClient, saveSettings: SaveSettings) {
     async (providerKeyId: string, apiKey: string) => {
       await putApiKey({ provider: providerKeyId, apiKey });
       updateKeyStatusInSettingsCache(qc, providerKeyId, apiKey.trim().length > 0);
-      setKeys((previous) => ({ ...previous, [providerKeyId]: "" }));
+      setKeys((previous) => previous[providerKeyId] === apiKey ? { ...previous, [providerKeyId]: "" } : previous);
       qc.invalidateQueries({ queryKey: ["settings"] });
     },
     [qc],
@@ -96,7 +96,7 @@ async function saveFeature({ qc, saveSettings, saveApiKey }: Savers, draft: Feat
     await Promise.all([saveSettings.mutateAsync(updates), keyPromise]);
     if (keyPromise) {
       updateKeyStatusInSettingsCache(qc, providerKeyId, true);
-      draft.setApiKey("");
+      if (draft.apiKeyRef.current === typedKey) draft.setApiKey("");
     }
     onSaved();
   } catch (err) {
@@ -114,20 +114,34 @@ function startSaveLog(feature: string) {
   };
 }
 
-/** Starts the save after a pause without changes and returns the function that cancels it. */
-function saveAfterPause(ready: boolean, save: () => Promise<void>) {
-  if (!ready) return;
-  const timeout = setTimeout(() => void save(), 500);
-  return () => clearTimeout(timeout);
+/**
+ * Saves after a pause without changes. Saves run one after another, and a failed one is not repeated until the driver changes something.
+ * Returns the save for callers that do not wait for the pause.
+ */
+function useAutoSave(ready: boolean, values: Record<string, unknown>, apiKey: string, save: () => Promise<void>) {
+  const latestSave = useRef(save);
+  latestSave.current = save;
+  const lastSave = useRef(Promise.resolve());
+  const saveNext = useCallback(() => {
+    lastSave.current = lastSave.current.then(() => latestSave.current());
+    return lastSave.current;
+  }, []);
+  const edited = JSON.stringify([values, apiKey]);
+  useEffect(() => {
+    if (!ready) return;
+    const timeout = setTimeout(() => void saveNext(), 500);
+    return () => clearTimeout(timeout);
+  }, [ready, edited, saveNext]);
+  return saveNext;
 }
 
-export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, effectiveThinkingBudget: number | null, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
-  const { provider, model, thinkingBudget, reasoningLevel, apiKey, baseline } = draft;
-  const current = { provider, model, thinkingBudget: effectiveThinkingBudget, reasoningLevel };
+export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
+  const { provider, model, reasoningLevel, apiKey, baseline } = draft;
+  const current = { provider, model, thinkingBudget: geminiBudget(provider, draft.thinkingBudget), reasoningLevel };
   const canSave = (hasChanges(current, baseline) || apiKey.trim().length > 0) && isSelectable(draft, models);
-  const save = useCallback(async () => {
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
     const log = startSaveLog("analysis");
-    const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: effectiveThinkingBudget };
+    const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: current.thinkingBudget };
     if (reasoningLevel !== baseline.reasoningLevel) updates.aiReasoningLevel = reasoningLevel;
     const onSaved = () => {
       log.completed();
@@ -135,17 +149,16 @@ export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, effe
       draft.setBaseline(current);
     };
     await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed: log.failed, failureText: m.ai_save_settings_failed });
-  }, [baseline.reasoningLevel, apiKey, model, effectiveThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
-  useEffect(() => saveAfterPause(settingsLoaded && canSave, save), [apiKey, canSave, save, model, provider, settingsLoaded, thinkingBudget]);
+  });
   return { canSave, save };
 }
 
-export function useChatSave(draft: ReturnType<typeof useChatDraft>, effectiveThinkingBudget: number | null, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
-  const { provider, model, thinkingBudget, reasoningLevel, subscriptionReasoningLevel, apiKey, baseline } = draft;
-  const current = { provider, model, thinkingBudget: effectiveThinkingBudget, reasoningLevel, subscriptionReasoningLevel };
+export function useChatSave(draft: ReturnType<typeof useChatDraft>, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
+  const { provider, model, reasoningLevel, subscriptionReasoningLevel, apiKey, baseline } = draft;
+  const current = { provider, model, thinkingBudget: geminiBudget(provider, draft.thinkingBudget), reasoningLevel, subscriptionReasoningLevel };
   const canSave = (hasChanges(current, baseline) || apiKey.trim().length > 0) && isSelectable(draft, models);
-  const save = useCallback(async () => {
-    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: effectiveThinkingBudget };
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
+    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: current.thinkingBudget };
     if (reasoningLevel !== baseline.reasoningLevel) updates.chatReasoningLevel = reasoningLevel;
     if (subscriptionReasoningLevel !== baseline.subscriptionReasoningLevel) updates.chatSubscriptionReasoningLevel = subscriptionReasoningLevel;
     const onSaved = () => {
@@ -153,8 +166,7 @@ export function useChatSave(draft: ReturnType<typeof useChatDraft>, effectiveThi
       draft.setBaseline(current);
     };
     await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, failureText: m.ai_save_chat_settings_failed });
-  }, [apiKey, baseline.reasoningLevel, baseline.subscriptionReasoningLevel, model, provider, reasoningLevel, subscriptionReasoningLevel, effectiveThinkingBudget, qc, saveApiKey, saveSettings]);
-  useEffect(() => saveAfterPause(settingsLoaded && canSave, save), [canSave, apiKey, model, provider, thinkingBudget, save, settingsLoaded]);
+  });
   return { canSave, save };
 }
 
@@ -162,29 +174,28 @@ export function useAutoTuneSave(draft: ReturnType<typeof useAutoTuneDraft>, { se
   const { provider, model, apiKey, baseline } = draft;
   const current = { provider, model };
   const canSave = (hasChanges(current, baseline) || apiKey.trim().length > 0) && isSelectable(draft, models);
-  const save = useCallback(async () => {
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
     const onSaved = () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       draft.setBaseline(current);
     };
     await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates: { autoTuneProvider: provider, autoTuneModel: model }, onSaved, failureText: m.ai_save_chat_settings_failed });
-  }, [apiKey, model, provider, qc, saveApiKey, saveSettings]);
-  useEffect(() => saveAfterPause(settingsLoaded && canSave, save), [apiKey, model, provider, canSave, save, settingsLoaded]);
+  });
   return { canSave, save };
 }
 
-export function useDriverProfileSave(draft: ReturnType<typeof useDriverProfileDraft>, effectiveThinkingBudget: number | null, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
-  const { backgroundEnabled, provider, model, thinkingBudget, maxOutputTokens, apiKey, baseline } = draft;
-  const current = { backgroundEnabled, provider, model, thinkingBudget: effectiveThinkingBudget, maxOutputTokens };
+export function useDriverProfileSave(draft: ReturnType<typeof useDriverProfileDraft>, { settingsLoaded, models, qc, saveSettings, saveApiKey }: SaveContext) {
+  const { backgroundEnabled, provider, model, maxOutputTokens, apiKey, baseline } = draft;
+  const current = { backgroundEnabled, provider, model, thinkingBudget: geminiBudget(provider, draft.thinkingBudget), maxOutputTokens };
   const disabling = !backgroundEnabled && baseline.backgroundEnabled && provider === baseline.provider && model === baseline.model;
   const canSave = (hasChanges(current, baseline) || apiKey.trim().length > 0) && (disabling || isSelectable(draft, models));
-  const save = useCallback(async () => {
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
     const log = startSaveLog("driver profile");
     const updates = {
       driverProfileBackgroundEnabled: backgroundEnabled,
       driverProfileProvider: provider,
       driverProfileModel: model,
-      driverProfileThinkingBudget: effectiveThinkingBudget,
+      driverProfileThinkingBudget: current.thinkingBudget,
       driverProfileMaxOutputTokens: maxOutputTokens,
     };
     const onSaved = () => {
@@ -193,7 +204,6 @@ export function useDriverProfileSave(draft: ReturnType<typeof useDriverProfileDr
       log.completed();
     };
     await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed: log.failed, failureText: m.ai_save_settings_failed });
-  }, [apiKey, backgroundEnabled, maxOutputTokens, model, provider, effectiveThinkingBudget, qc, saveApiKey, saveSettings]);
-  useEffect(() => saveAfterPause(settingsLoaded && canSave, save), [canSave, apiKey, backgroundEnabled, maxOutputTokens, model, provider, thinkingBudget, save]);
+  });
   return { canSave, save };
 }

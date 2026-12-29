@@ -33,5 +33,5 @@ export function useFocusLapDetail({ gameId, focusLap, aligned }: LapReview) {
   const metric = metrics.find((candidate) => candidate.key === metricKey) ?? metrics[0] ?? METRICS[0];
   const ranges = useMemo(() => buildSectorRanges(telemetry, sectorTimes, metric), [telemetry, sectorTimes, metric]);
   const issuesQuery = useLapIssues(focusLap?.id ?? null);
-  return { telemetry, sectorTimes, sectorCount, corners, metrics, metric, metricKey, setMetricKey, ranges, issues: issuesQuery.data, issuesQuery };
+  return { gameId, lapId: focusLap?.id ?? null, telemetry, sectorTimes, sectorCount, corners, metrics, metric, metricKey, setMetricKey, ranges, issues: issuesQuery.data, issuesQuery };
 }
