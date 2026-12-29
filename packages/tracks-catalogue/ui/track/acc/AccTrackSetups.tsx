@@ -338,31 +338,3 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
     </div>
   );
 }
-
-/* ── Track guide videos keyed by native track ID ── */
-
-const ACC_GUIDE_VIDEOS: Record<string, string> = {
-  "6": "https://www.youtube.com/embed/8eNe6VacNbQ", // Spa-Francorchamps
-};
-
-export function AccTrackGuide({ trackId, trackName }: { trackId: string; trackName: string }) {
-  const embedUrl = ACC_GUIDE_VIDEOS[trackId];
-
-  if (!embedUrl) {
-    return <div className="text-app-text-dim text-sm py-4 text-center">{m.f1setup_no_guide()}</div>;
-  }
-
-  return (
-    <div className="flex items-start justify-center h-full p-4">
-      <Card className="w-full max-w-4xl rounded-lg border-0 bg-transparent p-0 ring-app-border/20">
-        <iframe
-          src={embedUrl}
-          title={`${trackName} ${m.f1setup_track_guide()}`}
-          className="w-full aspect-video"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
-      </Card>
-    </div>
-  );
-}

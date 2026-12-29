@@ -27,20 +27,22 @@ export function HomePage() {
       <PeriodSwitch period={period} onPeriodChange={onPeriodChange} />
     </header>
     {state === "error" && <p role="alert" className="dash-note">{m.home_insights_analytics_error()}</p>}
-    <div className="dash-grid">
+    <div className="home-layout">
       <TotalsStrip {...data} imperial={imperial} />
-      <GameStrip {...data} hiddenGames={hiddenGames} />
-      <LatestActivityPanel response={response} state={state} latest={latest} imperial={imperial} onRefreshProcessing={onRefreshProcessing} />
-      <SessionLapsPanel latest={latest} state={state} />
-      <CleanLapsPanel {...data} span={3} />
-      <ConsistencyPanel {...data} span={3} />
-      <PodiumPanel {...data} span={3} />
-      <FavouriteTrackPanel {...data} span={6} imperial={imperial} trackName={trackName} />
-      <FavouriteCarPanel {...data} span={6} imperial={imperial} carName={carName} />
-      <TrackTimePanel {...data} span={6} title={m.home_dash_track_time()} trackName={trackName} />
-      <SessionTimePanel {...data} span={6} />
-      <RecentSessionsPanel title={m.home_recent_sessions()} showGame {...data} trackName={trackName} carName={carName} canOpenSession={canOpenSession} onOpenSession={onOpenSession} />
-      <ActivityPanel {...data} span={4} />
+      <div className="dash-grid">
+        <GameStrip {...data} hiddenGames={hiddenGames} />
+        <LatestActivityPanel response={response} state={state} latest={latest} imperial={imperial} onRefreshProcessing={onRefreshProcessing} />
+        <SessionLapsPanel latest={latest} state={state} />
+        <CleanLapsPanel {...data} span={3} />
+        <ConsistencyPanel {...data} span={3} />
+        <PodiumPanel {...data} span={3} />
+        <FavouriteTrackPanel {...data} span={6} imperial={imperial} trackName={trackName} />
+        <FavouriteCarPanel {...data} span={6} imperial={imperial} carName={carName} />
+        <TrackTimePanel {...data} span={6} title={m.home_dash_track_time()} trackName={trackName} />
+        <SessionTimePanel {...data} span={6} />
+        <RecentSessionsPanel title={m.home_recent_sessions()} showGame {...data} trackName={trackName} carName={carName} canOpenSession={canOpenSession} onOpenSession={onOpenSession} />
+        <ActivityPanel {...data} span={4} />
+      </div>
     </div>
   </div>;
 }

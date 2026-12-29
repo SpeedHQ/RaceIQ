@@ -1,16 +1,17 @@
 /*
- * All-games home: games strip and session laps.
+ * All-games home: totals column, games strip and session laps.
  * Shared shell and panels live in home-dashboard.css.
  */
-.dash-games { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--dash-games), minmax(0, 1fr)); background: var(--app-surface); }
-.dash-games a { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 12px 16px; border-left: 1px solid var(--dash-line); transition: background 0.15s; }
-.dash-games a:first-child { border: 0; }
+.home-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 28px; }
+.home-layout > .dash-grid { margin-top: 0; }
+
+.dash-games { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--dash-games), minmax(0, 1fr)); gap: 14px; }
+.dash-games a { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--app-card); transition: background 0.15s; }
 .dash-games a:hover { background: var(--app-surface-hover); }
-.home-dash .dash-games a:focus-visible { outline-offset: -2px; }
-.dash-games img { display: block; width: 100%; max-width: 72px; height: 26px; object-fit: contain; object-position: left center; }
+.dash-games img { display: block; width: 48px; height: 26px; object-fit: contain; object-position: left center; }
 .dash-games a[data-idle] img { filter: grayscale(1); opacity: 0.45; }
-.dash-games a > span { font-size: var(--text-app-label); color: var(--dash-muted); text-align: right; white-space: nowrap; }
-.home-dash .dash-games b { font-weight: var(--font-weight-bold); display: block; font-size: var(--text-app-subtext); color: var(--app-text); }
+.dash-games a > span { font-size: var(--text-app-label); color: var(--dash-muted); white-space: nowrap; }
+.home-dash .dash-games b { font-weight: var(--font-weight-medium); display: block; font-size: var(--text-app-subtext); color: var(--app-text); }
 
 .dash-laps { display: flex; align-items: end; height: 84px; margin-top: 12px; }
 .dash-laps > div { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: end; font-size: var(--text-app-label); color: var(--dash-muted); }
@@ -21,10 +22,21 @@
 .dash-laps [data-highlight] { color: var(--app-text); }
 .dash-laps [data-highlight] i { background: var(--app-accent); }
 
-@container workspace (max-width: 980px) {
+@container workspace (min-width: 981px) {
+  .home-layout { grid-template-columns: 208px minmax(0, 1fr); }
+  .home-layout > .dash-totals { grid-column: auto; display: flex; flex-direction: column; }
+  .home-layout > .dash-totals > div { flex: 1; }
+}
+@container workspace (max-width: 1320px) {
   .dash-games { grid-template-columns: repeat(var(--dash-games-medium), minmax(0, 1fr)); }
-  .dash-games a { border-bottom: 1px solid var(--dash-line); }
+}
+/* The totals column leaves too little room for four small panels in a row, then for a wide panel beside a narrow one. */
+@container workspace (min-width: 981px) and (max-width: 1320px) {
+  .home-layout .dash-panel[data-span="3"] { grid-column: span 6; }
+}
+@container workspace (min-width: 981px) and (max-width: 1180px) {
+  .home-layout .dash-panel:not([data-span="3"], .dash-favourite) { grid-column: 1 / -1; }
 }
 @container workspace (max-width: 700px) {
-  .dash-games { grid-template-columns: repeat(var(--dash-games-small), minmax(0, 1fr)); }
+  .dash-games { grid-template-columns: repeat(var(--dash-games-small), minmax(0, 1fr)); gap: 8px; }
 }

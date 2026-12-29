@@ -1,5 +1,6 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { DashboardRecentSession, DashboardSessionLap } from "@raceiq/shared/racing/sessions/dashboard";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
@@ -53,7 +54,7 @@ function RecentSessionRow({ session, track, car, showGame, disabled, onOpen }: {
     </span>
     <time className="recent-when" dateTime={parseUtcTimestamp(session.createdAt).toISOString()}><span>{formatTimeOfDay(session.createdAt)}</span> <span className="dash-muted">{formatDay(session.createdAt)}</span></time>
     <LapStrip laps={session.laps} bestLapSeconds={session.bestLapSeconds} />
-    <span className="recent-lap">{formatBestLap(session.bestLapSeconds)}{session.isPersonalBest && <small>{m.home_dash_new_pb()}</small>}</span>
+    <span className="recent-lap"><DotNumber value={formatBestLap(session.bestLapSeconds)} />{session.isPersonalBest && <small>{m.home_dash_new_pb()}</small>}</span>
   </button>;
 }
 

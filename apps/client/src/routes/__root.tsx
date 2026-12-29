@@ -190,7 +190,7 @@ function AppShell() {
   const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", true);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
   const pathname = useRenderedPathname();
   useGameFromRoute(pathname, gameIdForPathname(pathname));

@@ -53,6 +53,8 @@
   --app-surface: #0d0d0d;
   --app-surface-alt: #141414;
   --app-surface-hover: #1e1e1e;
+  --app-card: #131415;
+  --app-card-raised: #1c1d1f;
   --app-progress-track: #1a1a1a;
   --app-dropdown: #141414;
   --app-border: #2a2a2a;
@@ -65,19 +67,15 @@
   --app-on-filled: #000000;
 
   /* Home dashboard sizes without a shared type-scale step */
-  --dashboard-text-19: 1.1875rem;
-  --dashboard-text-21: 1.3125rem;
   --dashboard-text-24: 1.5rem;
   --dashboard-text-26: 1.625rem;
   --dashboard-text-30: 1.875rem;
   --dashboard-text-34: 2.125rem;
   --dashboard-text-42: 2.625rem;
-  --dashboard-text-52: 3.25rem;
 
   /* Tracks and Cars logbook pages */
   --logbook-line: #8a8a8a;
-  --logbook-placeholder: #757575;
-  --logbook-row-hover: var(--app-surface-alt);
+  --logbook-row-hover: var(--app-card-raised);
   --logbook-start-line: #ffffff;
   --logbook-turn-left: #fbbf24;
   --logbook-pi-e: #8b8b8b;
@@ -423,7 +421,8 @@
 
   --tracking-app-label: 0.15em;
 
-  --text-logbook-title: 2rem;
+  --text-logbook-heading: 1.75rem;
+  --text-logbook-title: 2.125rem;
   --text-logbook-title-compact: 1.625rem;
   --text-logbook-figure: 2.75rem;
   --tracking-logbook-heading: -0.01em;
@@ -475,6 +474,9 @@
   --color-app-surface: var(--app-surface);
   --color-app-surface-alt: var(--app-surface-alt);
   --color-app-surface-hover: var(--app-surface-hover);
+  --color-app-card: var(--app-card);
+  --color-app-card-raised: var(--app-card-raised);
+  --radius-app-card: 1.375rem;
   --color-app-progress-track: var(--app-progress-track);
   --color-app-border: var(--app-border);
   --color-app-border-input: var(--app-border-input);

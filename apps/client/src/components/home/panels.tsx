@@ -1,6 +1,7 @@
 import type { DashboardConsistency, DashboardFavourite, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useState } from "react";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
@@ -20,7 +21,7 @@ interface PanelData { response: DashboardResponse | null; state: DashboardState 
 
 /** One cell of the dashboard grid; `span` is its width out of twelve columns. */
 export function Panel({ span, className = "", label, children }: { span: Span; className?: string; label?: string; children: ReactNode }) {
-  return <section aria-label={label} className={`dash-panel ${className}`} style={{ "--dash-span": span } as CSSProperties}>{children}</section>;
+  return <section aria-label={label} className={`dash-panel rounded-app-card ${className}`} data-span={span} style={{ "--dash-span": span } as CSSProperties}>{children}</section>;
 }
 
 export function PanelTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -62,7 +63,7 @@ export function TotalsStrip({ response, state, imperial }: PanelData & { imperia
     [m.home_dash_new_pbs(), totals ? formatCount(totals.newPersonalBests) : NO_VALUE],
   ];
   return <dl className="dash-totals" aria-busy={state === "loading"}>
-    {items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Skeleton loading={state === "loading"}>{value}</Skeleton></dd></div>)}
+    {items.map(([label, value]) => <div key={label} className="rounded-app-card"><dt>{label}</dt><dd><Skeleton loading={state === "loading"}><DotNumber value={value} /></Skeleton></dd></div>)}
   </dl>;
 }
 

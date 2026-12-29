@@ -1,10 +1,9 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { useId, type CSSProperties } from "react";
+import { useId } from "react";
 import { AnalyseButton } from "./AnalyseButton";
-import { analysisSession, type SessionEvent, type SessionRun, type SessionStage } from "./events";
-import { formatDay, formatList, formatPosition, formatTime } from "./format";
-import { sessionCarName, sessionTrackName } from "./helpers";
+import { analysisSession, isRunBlocked, type SessionEvent, type SessionRun, type SessionStage } from "./events";
+import { formatTime } from "./format";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { SessionTrackOutline } from "./SessionTrackOutline";
 import { m } from "@raceiq/client-platform/messages";
@@ -13,75 +12,37 @@ import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { NoteCell } from "./NoteCell";
 import type { SessionEventListProps } from "./SessionEventList";
 import { SessionLapPanel, type LapTableControls } from "./SessionLapPanel";
-import { resultPosition, useRetirementLabel } from "./SessionResultMeta";
 import { SessionStageCard } from "./SessionStageCard";
 import { useStageLabel } from "./SessionType";
 import { useCountLabels } from "./useCountLabels";
+import { useEventHeading, useEventSummary } from "./useEventSummary";
+import type { CardSelection } from "./useSelectedItem";
 
 type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "gameId" | "setOpenSessionId" | "selectedSessions" | "toggleRunSelection" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & {
   event: SessionEvent;
   open: { stage: SessionStage; run: SessionRun } | null;
-  highlighted: boolean;
+  selection: CardSelection;
   lapTable: LapTableControls;
 };
 
-export function SessionEventCard(props: SessionEventCardProps) {
-  const { event, highlighted } = props;
+export function SessionEventCard({ selection, ...props }: SessionEventCardProps) {
+  const { event, names } = props;
   const headingId = useId();
-  const Content = highlighted ? HighlightedEvent : ListedEvent;
+  const { trackName, carName, when } = useEventHeading(event, names, "short");
+  const summary = useEventSummary(event);
+  const { trackId } = event.sessions[0]!;
   return (
-    <article aria-labelledby={headingId} data-session-event={event.id} className={highlighted ? "ses-hero" : "ses-ev"}>
-      <Content {...props} headingId={headingId} />
-    </article>
-  );
-}
-
-type EventContentProps = SessionEventCardProps & { headingId: string };
-
-function HighlightedEvent({ headingId, ...props }: EventContentProps) {
-  const { trackName, carName, when } = useEventHeading(props, "long");
-  const summary = useEventSummary(props.event);
-  return (
-    <>
-      <EventOutline event={props.event} />
-      <h2 id={headingId}>{trackName}</h2>
-      <p className="ses-lead">{summary}<br />{when}, {carName}<br /><MergeButton {...props} /></p>
-      <EventDetails {...props} />
-    </>
-  );
-}
-
-function ListedEvent({ headingId, ...props }: EventContentProps) {
-  const { trackName, carName, when } = useEventHeading(props, "short");
-  const summary = useEventSummary(props.event);
-  return (
-    <>
-      <div className="ses-ev-trk"><EventOutline event={props.event} /></div>
+    <article aria-labelledby={headingId} data-session-event={event.id} className="ses-ev rounded-app-card bg-app-card" {...selection}>
+      <div className="ses-ev-trk">{trackId && <SessionTrackOutline trackId={trackId} className="ses-trk" />}</div>
       <div>
         <h2 id={headingId}>{trackName}</h2>
         <p>{summary}</p>
-        <p className="ses-dim">{when}</p>
-        <p className="ses-dim">{carName}</p>
+        <p className="ses-dim">{when}, {carName}</p>
         <MergeButton {...props} />
       </div>
-      <div><EventDetails {...props} /></div>
-    </>
+      <div className="ses-ev-stages"><EventDetails {...props} /></div>
+    </article>
   );
-}
-
-function useEventHeading({ event, names }: Pick<SessionEventCardProps, "event" | "names">, dayStyle: "long" | "short") {
-  const first = event.sessions[0]!;
-  const startedAt = parseUtcTimestamp(first.createdAt);
-  return {
-    trackName: sessionTrackName(first, names) || "–",
-    carName: sessionCarName(first, names),
-    when: `${formatDay(startedAt, getLocale(), dayStyle)}, ${formatTime(startedAt, getLocale())}`,
-  };
-}
-
-function EventOutline({ event }: { event: SessionEvent }) {
-  const { trackId } = event.sessions[0]!;
-  return trackId && <SessionTrackOutline trackId={trackId} className="ses-trk" />;
 }
 
 function MergeButton({ event, changeBoundary }: Pick<SessionEventCardProps, "event" | "changeBoundary">) {
@@ -89,7 +50,7 @@ function MergeButton({ event, changeBoundary }: Pick<SessionEventCardProps, "eve
   return <button type="button" className="ses-link ses-merge" onClick={() => changeBoundary(event.sessions[0]!.id, "join")}>{m.sessions_event_merge()}</button>;
 }
 
-function EventDetails({ event, open, records, gameId, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: SessionEventCardProps) {
+function EventDetails({ event, open, records, gameId, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: Omit<SessionEventCardProps, "selection">) {
   const panelId = useId();
   const openRun = open && !isRunBlocked(open.run) ? open : null;
   return (
@@ -98,49 +59,6 @@ function EventDetails({ event, open, records, gameId, setOpenSessionId, selected
       {openRun && <EventPanel id={panelId} event={event} stage={openRun.stage} run={openRun.run} gameId={gameId} lapTable={lapTable} setOpenSessionId={setOpenSessionId} saveSessionNotes={saveSessionNotes} analyseSession={analyseSession} changeBoundary={changeBoundary} />}
     </>
   );
-}
-
-/** One line on how the event went. Only a confirmed result is called a finish; otherwise it is where the recording last saw the car. */
-function useEventSummary(event: SessionEvent): string {
-  const lapsSummary = useLapsSummary();
-  const raceSummary = useRaceSummary();
-  if (event.sessions.every((session) => session.processing.state === "queued" || session.processing.state === "processing")) return m.sessions_event_processing();
-  const race = event.stages.find((stage) => stage.kind === "race")?.bestRun;
-  return race ? raceSummary(race) : lapsSummary(event);
-}
-
-function useLapsSummary(): (event: SessionEvent) => string {
-  const stageLabel = useStageLabel();
-  const counts = useCountLabels();
-  return (event) => {
-    const locale = getLocale();
-    const lapCount = event.sessions.reduce((total, session) => total + (session.lapCount ?? 0), 0);
-    const labels = event.stages.map((stage) => stageLabel(stage.kind, stage.runs[0]!.sessions[0]!.sessionType));
-    return m.sessions_event_laps_of({ laps: counts.laps(lapCount), stages: formatList(locale === "en" ? labels.map((label) => label.toLowerCase()) : labels, locale) });
-  };
-}
-
-function useRaceSummary(): (race: SessionRun) => string {
-  const retirementLabel = useRetirementLabel();
-  return (race) => {
-    const locale = getLocale();
-    const result = race.sessions.findLast((session) => resultPosition(session) !== null);
-    if (result?.finishingPosition == null) return m.sessions_event_no_position();
-    const position = formatPosition(result.finishingPosition, locale);
-    const retirement = retirementLabel(result);
-    if (retirement) return `${retirement}, P${result.finishingPosition}`;
-    if (result.resultOutcomeStatus !== "confirmed" || result.resultClassification !== "finished") return m.sessions_event_last_seen({ position });
-    return finishSummary(result.finishingPosition, position, result.qualifyingPosition == null ? null : formatPosition(result.qualifyingPosition, locale));
-  };
-}
-
-function finishSummary(place: number, position: string, qualified: string | null): string {
-  if (place === 1) {
-    if (qualified === null) return m.sessions_event_won();
-    return qualified === position ? m.sessions_event_won_held({ qualified }) : m.sessions_event_won_from({ qualified });
-  }
-  if (qualified === null) return m.sessions_event_finished({ position });
-  return qualified === position ? m.sessions_event_finished_held({ position, qualified }) : m.sessions_event_finished_from({ position, qualified });
 }
 
 type EventStagesProps = Pick<SessionEventCardProps, "event" | "records" | "selectedSessions" | "toggleRunSelection" | "setOpenSessionId" | "analyseSession"> & {
@@ -153,7 +71,7 @@ type EventStagesProps = Pick<SessionEventCardProps, "event" | "records" | "selec
 function EventStages({ event, open, panelId, records, selectedSessions, toggleRunSelection, setOpenSessionId, refreshProcessingStatus, selectedLaps, analyseSession }: EventStagesProps) {
   const { trackId } = event.sessions[0]!;
   return (
-    <div className="ses-stages" style={{ "--n": event.stages.length } as CSSProperties}>
+    <div className="ses-stages">
       {event.stages.map((stage) => {
         const isOpen = open?.stage === stage;
         const run = isOpen ? open.run : stage.bestRun;
@@ -164,7 +82,6 @@ function EventStages({ event, open, panelId, records, selectedSessions, toggleRu
             isOpen={isOpen}
             isBlocked={isRunBlocked(run)}
             panelId={panelId}
-            wide={event.stages.length === 1}
             record={trackId ? records.get(trackId) : undefined}
             selected={run.sessions.every((session) => selectedSessions.has(session.id))}
             selectedLaps={selectedLaps}
@@ -177,10 +94,6 @@ function EventStages({ event, open, panelId, records, selectedSessions, toggleRu
       })}
     </div>
   );
-}
-
-function isRunBlocked(run: SessionRun): boolean {
-  return run.sessions.every((session) => session.processing.state !== "ready");
 }
 
 type EventPanelProps = Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & { id: string; stage: SessionStage; run: SessionRun };

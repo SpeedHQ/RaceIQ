@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { SECTOR_COLORS, sectorLabel } from "@/components/sector-status";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { m } from "@raceiq/client-platform/messages";
 import { CarArt } from "./CarArt";
@@ -12,7 +13,6 @@ import { Facts, Panel, PanelTitle } from "./panels";
 import type { HomeDashboardProps, LatestActivity } from "./types";
 import "./latest-activity.css";
 
-const LONG_TITLE = 19;
 const SECTORS_PER_ROW = 3;
 /** Room around the outline for the road's edge and the sector labels, in drawing units. */
 const MAP_MARGIN = 80;
@@ -50,7 +50,7 @@ function LatestCard({ response, state, latest, imperial, onRefreshProcessing, sp
     <PanelTitle>{m.home_dash_latest()}</PanelTitle>
     <div className="latest-card-main">
       <div className="latest-card-session">
-        <h3 data-long={latest.trackName.length > LONG_TITLE || undefined}>{latest.trackName}</h3>
+        <h3>{latest.trackName}</h3>
         <p className="dash-secondary">{summary}</p>
         {imageUrl && <CarArt key={imageUrl} className="latest-car" gameId={session.gameId} src={imageUrl} onError={() => setFailedUrl(imageUrl)} />}
       </div>
@@ -92,7 +92,7 @@ function LatestResult({ latest: { session, recap }, imperial }: { latest: Latest
   const bestLap = formatBestLap(run ? run.lapTime : recap ? recap.bestLapSec : session.bestLapSeconds);
   return <div className="latest-card-result">
     <div className="dash-time-row">
-      <span className="dash-time" data-missing={bestLap === NO_VALUE || undefined}>{bestLap}</span>
+      <span className="dash-time" data-missing={bestLap === NO_VALUE || undefined}><DotNumber value={bestLap} /></span>
       {recap?.personalBest?.isNew && <span className="dash-pb">{m.home_dash_new_pb()}</span>}
     </div>
     {sectors.length > 0 && <div className="dash-sectors" data-wrap={sectors.length > SECTORS_PER_ROW || undefined}>
@@ -163,7 +163,7 @@ function SectorGapsPanel({ recap }: { recap: LatestActivity["recap"] }) {
               </li>)
             : [1, 2, 3].map((row) => <li key={row}><span><Skeleton className="w-24" /></span><b><Skeleton className="w-12" /></b><i /></li>)}
         </ul>}
-    {gaps && <p className="dash-gaps-total"><span>{m.home_dash_sector_gaps_total()}</span><b>{formatBestLap(gaps.bestSectorsSec)}</b></p>}
+    {gaps && <p className="dash-gaps-total"><span>{m.home_dash_sector_gaps_total()}</span><b><DotNumber value={formatBestLap(gaps.bestSectorsSec)} /></b></p>}
   </Panel>;
 }
 

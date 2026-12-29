@@ -9,14 +9,17 @@ const PAIR = { track: "2", carA: "1", carB: "1", lapA: 7, lapB: 8 };
 const FOCUS = { ...PAIR, view: "compare" as const };
 const LAP_7 = "Lap 7 — 1:27.000 — Mine · #7";
 const LAP_8 = "Lap 8 — 1:28.000 — Mine · #8";
-const lapSelect = (name: "Lap A" | "Lap B") => screen.getByRole<HTMLInputElement>("combobox", { name });
+const lapPill = (name: "Lap A" | "Lap B") => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+/** The lap a pill of the Focus View names, such as "Lap 7 · 1:27.000". */
+const shownLap = (name: "Lap A" | "Lap B") => /Lap \d+ · [\d:.]+/.exec(lapPill(name).getAttribute("aria-label")!)?.[0] ?? null;
 const channels = () => screen.findByTestId("compare-telemetry-channels");
 const shownRanges = () => new Set(chartsOnPage().map((chart) => chart.range && `${chart.range.min}-${chart.range.max}`));
 
 type Page = Awaited<ReturnType<typeof openCompare>>;
 const comparedPairs = ({ calls }: Page) => calls.filter((call) => call.path.endsWith("/aligned-telemetry") && call.body.step === 1).map((call) => call.body.ids);
 async function pickLap({ user }: Page, name: "Lap A" | "Lap B", label: string) {
-  await user.click(lapSelect(name));
+  await user.click(lapPill(name));
+  await user.click(await screen.findByRole("combobox", { name }));
   await user.click(await screen.findByRole("option", { name: label }));
 }
 const search = (page: Page) => new URL(page.address(), "http://localhost").searchParams;
@@ -71,14 +74,15 @@ test("the same lap twice asks for another one, and swapped laps are compared in 
   await channels();
   expect(comparedPairs(page)).toEqual([[7, 8], [8, 7]]);
   expect([search(page).get("lapA"), search(page).get("lapB")]).toEqual(["8", "7"]);
-  expect([lapSelect("Lap A").value, lapSelect("Lap B").value]).toEqual([LAP_8, LAP_7]);
+  expect([shownLap("Lap A"), shownLap("Lap B")]).toEqual(["Lap 8 · 1:28.000", "Lap 7 · 1:27.000"]);
 });
 
 test("the lap list tells laps with the same number and time apart", async () => {
   const laps = [7, 8, 9].map((id) => compareLap(id, { lapNumber: 1, lapTime: 90 }));
   const page = await openCompare(FOCUS, { laps });
   await channels();
-  await page.user.click(lapSelect("Lap B"));
+  await page.user.click(lapPill("Lap B"));
+  await page.user.click(await screen.findByRole("combobox", { name: "Lap B" }));
   const names = (await screen.findAllByRole("option")).map((option) => option.textContent);
   expect(new Set(names).size).toBe(3);
 });
@@ -196,7 +200,7 @@ test("moving the chart cursor or the replay position does not render the page ag
 test("a link with only two laps fills in their track and cars and compares them", async () => {
   const page = await openCompare({ lapA: 7, lapB: 8, view: "compare" });
   await channels();
-  expect([lapSelect("Lap A").value, lapSelect("Lap B").value]).toEqual([LAP_7, LAP_8]);
+  expect([shownLap("Lap A"), shownLap("Lap B")]).toEqual(["Lap 7 · 1:27.000", "Lap 8 · 1:28.000"]);
   expect([search(page).get("lapA"), search(page).get("lapB")]).toEqual(["7", "8"]);
   expect(comparedPairs(page)).toEqual([[7, 8]]);
 });
@@ -213,7 +217,7 @@ test("straights without a name of their own are numbered in the segment table", 
 
 test("the overview opens for two chosen laps, and says what is missing before that", async () => {
   const missing = await openCompare({ track: "2", carA: "1", carB: "1", lapA: 7, view: "compare" });
-  await waitFor(() => expect(lapSelect("Lap A").value).toBe(LAP_7));
+  await waitFor(() => expect(shownLap("Lap A")).toBe("Lap 7 · 1:27.000"));
   const disabled = screen.getByRole<HTMLButtonElement>("button", { name: "Overview" });
   expect(disabled.disabled).toBe(true);
   expect(disabled.title).toBe("Select two laps to open the overview");
@@ -254,13 +258,13 @@ test("channels come in categories, one chart per wheel with both laps, and the k
 test("the views are Spectate, Focus View and Time loss, and the keyboard opens and focuses them", async () => {
   const page = await openCompare(FOCUS);
   await channels();
-  const tabs = within(screen.getByRole("tablist", { name: "Comparison views" }));
-  expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Spectate", "Focus View", "Time loss"]);
-  act(() => tabs.getByRole("tab", { name: "Focus View" }).focus());
+  const tabs = () => within(screen.getByRole("tablist", { name: "Comparison views" }));
+  expect(tabs().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Spectate", "Focus View", "Time loss"]);
+  act(() => tabs().getByRole("tab", { name: "Focus View" }).focus());
   for (const [key, name, view] of [["{Home}", "Spectate", "spectate"], ["{ArrowLeft}", "Time loss", "time-loss"], ["{ArrowRight}", "Spectate", "spectate"], ["{End}", "Time loss", "time-loss"]] as const) {
     await page.user.keyboard(key);
-    await waitFor(() => expect(tabs.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true"));
-    expect(document.activeElement).toBe(tabs.getByRole("tab", { name }));
+    await waitFor(() => expect(tabs().getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true"));
+    expect(document.activeElement).toBe(tabs().getByRole("tab", { name }));
     expect(search(page).get("view")).toBe(view);
   }
 });
@@ -307,9 +311,9 @@ test.each(["acc", "ac-evo", "f1-2025", "iracing", "fm-2023"] satisfies GameId[])
 
 test("a linked lap the game does not have leaves Lap A empty, and choosing one compares", async () => {
   const page = await openCompare({ ...FOCUS, lapA: 99 });
-  await waitFor(() => expect(lapSelect("Lap B").value).toBe(LAP_8));
+  await waitFor(() => expect(shownLap("Lap B")).toBe("Lap 8 · 1:28.000"));
   expect(screen.getByText("Select two laps above to compare")).toBeDefined();
-  expect(lapSelect("Lap A").value).toBe("");
+  expect(shownLap("Lap A")).toBeNull();
   expect(comparedPairs(page)).toEqual([]);
   await pickLap(page, "Lap A", LAP_7);
   await channels();

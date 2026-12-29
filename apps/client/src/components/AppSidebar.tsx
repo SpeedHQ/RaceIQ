@@ -65,8 +65,8 @@ type SidebarLinkProps = {
 };
 
 function SidebarLink({ collapsed, exact = false, icon: Icon, label, logoSrc, onClick, to }: SidebarLinkProps) {
-  const className = `flex min-h-9 items-center gap-2 px-3 text-xs font-semibold transition-colors ${collapsed ? "justify-center px-0" : ""}`;
-  const activeProps = { className: `${className} border-app-accent bg-app-surface-alt text-app-accent` };
+  const className = `flex min-h-9 items-center gap-2 px-3 text-xs font-semibold transition-colors ${collapsed ? "mx-auto min-h-11 w-12 justify-center rounded-2xl px-0" : ""}`;
+  const activeProps = { className: `${className} border-app-accent ${collapsed ? "bg-app-surface-hover" : "bg-app-surface-alt"} text-app-accent` };
   const inactiveProps = { className: `${className} border-transparent text-app-text-muted hover:bg-app-surface-hover hover:text-app-text-secondary` };
   const content = (
     <>
@@ -102,7 +102,7 @@ function SidebarLink({ collapsed, exact = false, icon: Icon, label, logoSrc, onC
 }
 
 function SidebarAction({ children, collapsed, label, onClick, className: customClassName }: { children: ReactNode; collapsed: boolean; label: string; onClick: () => void; className?: string }) {
-  const className = `w-full min-h-9 justify-start px-3 py-0 text-xs font-semibold ${collapsed ? "justify-center px-0" : "px-3"} ${customClassName ?? ""}`;
+  const className = `w-full min-h-9 justify-start px-3 py-0 text-xs font-semibold ${collapsed ? "mx-auto flex min-h-11 w-12 justify-center rounded-2xl px-0" : "px-3"} ${customClassName ?? ""}`;
 
   if (!collapsed) {
     return (
@@ -237,14 +237,14 @@ function GameSelector({ activeGame, visibleGames, selectItems, showCollapsed, op
   showCollapsed: boolean;
 }) {
   return (
-      <div className="border-b border-app-border py-2">
-        <div className={`flex px-2 ${showCollapsed ? "flex-col items-stretch gap-1" : "items-center gap-1"}`}>
+      <div className={showCollapsed ? "py-1" : "border-b border-app-border py-2"}>
+        <div className={`flex px-2 ${showCollapsed ? "flex-col items-center gap-1" : "items-center gap-1"}`}>
           <Link
             to="/"
             onClick={onClose}
             aria-label={m.nav_home()}
             className={`flex min-h-9 min-w-0 items-center gap-2 border-l-2 border-transparent px-1 text-xs font-semibold text-app-text-muted transition-colors hover:bg-app-surface-hover hover:text-app-text-secondary ${
-              showCollapsed ? "size-9 justify-center px-0" : "flex-1"
+              showCollapsed ? "h-11 w-12 justify-center rounded-2xl px-0" : "flex-1"
             }`}
           >
             <House className="size-4 shrink-0" />
@@ -255,8 +255,8 @@ function GameSelector({ activeGame, visibleGames, selectItems, showCollapsed, op
               aria-label={m.label_games()}
               onPointerEnter={openOnHover}
               onPointerLeave={scheduleClose}
-              className={`flex min-h-9 min-w-0 items-center gap-2 rounded border border-app-border-input bg-app-surface px-2 text-xs font-semibold text-app-text transition-colors hover:border-app-accent focus-visible:border-app-accent focus-visible:outline-none ${
-                showCollapsed ? "size-9 justify-center px-0" : "max-w-[11rem] flex-1"
+              className={`flex min-h-9 min-w-0 items-center gap-2 border text-xs font-semibold text-app-text transition-colors hover:border-app-accent focus-visible:border-app-accent focus-visible:outline-none ${
+                showCollapsed ? "h-11 w-12 justify-center rounded-2xl border-transparent bg-app-card px-0" : "max-w-[11rem] flex-1 rounded border-app-border-input bg-app-surface px-2"
               }`}
             >
               <GameTriggerIcon gameId={activeGame.id} />
@@ -339,6 +339,7 @@ export function AppSidebar({
   };
 
   const toggleLabel = collapsed ? m.nav_expand_sidebar() : m.nav_collapse_sidebar();
+  const linkGroup = `min-h-0 flex-1 overflow-y-auto py-2 ${showCollapsed ? "flex flex-col gap-1.5" : ""}`;
   const updateLabel = updateVersion ? `${m.root_update_available()} · v${updateVersion}` : m.root_update_available();
 
   return (
@@ -347,17 +348,17 @@ export function AppSidebar({
         aria-label={m.nav_navigation()}
         data-collapsed={mobile ? false : collapsed}
         className={`flex h-full shrink-0 flex-col bg-app-bg text-app-text ${
-          mobile ? "w-64 max-w-[80vw] border-l border-app-border" : collapsed ? "w-14 border-r border-app-border" : "w-52 border-r border-app-border"
+          mobile ? "w-64 max-w-[80vw] border-l border-app-border" : collapsed ? "w-18" : "w-52 border-r border-app-border"
         } transition-[width] duration-200 motion-reduce:transition-none`}
       >
-        <div className={`flex h-14 items-center border-b border-app-border ${showCollapsed ? "justify-center" : "justify-between px-3"}`}>
+        <div className={`flex h-14 items-center ${showCollapsed ? "justify-center" : "justify-between border-b border-app-border px-3"}`}>
           {!showCollapsed && <span className="text-sm font-semibold text-app-text">RaceIQ</span>}
           {mobile ? (
             <Button variant="app-ghost" size="icon-sm" onClick={onClose} aria-label="Close navigation">
               <X className="size-4" />
             </Button>
           ) : (
-            <SidebarAction collapsed={showCollapsed} label={toggleLabel} onClick={() => onCollapsedChange?.(!collapsed)} className="w-auto">
+            <SidebarAction collapsed={showCollapsed} label={toggleLabel} onClick={() => onCollapsedChange?.(!collapsed)} className={showCollapsed ? undefined : "w-auto"}>
               {showCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
             </SidebarAction>
           )}
@@ -367,11 +368,11 @@ export function AppSidebar({
             onOpenChange={setGameSelectOpen} onValueChange={handleGameChange} openOnHover={openOnHover} scheduleClose={scheduleClose} onClose={onClose} />
         ) : (
           <>
-            <div className="border-b border-app-border py-2">
+            <div className={showCollapsed ? "py-1" : "border-b border-app-border py-2"}>
               <SidebarLink collapsed={showCollapsed} exact icon={House} label={m.nav_home()} to="/" onClick={onClose} />
             </div>
             {showGameLinks && (
-              <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.label_games()}>
+              <div className={linkGroup} aria-label={m.label_games()}>
                 {visibleGames.map((game) => (
                   <SidebarLink key={game.id} collapsed={showCollapsed} icon={Gamepad2} logoSrc={GAME_LOGO_SRC[game.id]} label={game.displayName} to={`/${game.routePrefix}`} onClick={onClose} />
                 ))}
@@ -382,7 +383,7 @@ export function AppSidebar({
         )}
 
         {isDevRoute ? (
-          <div className="min-h-0 flex-1 overflow-y-auto py-2">
+          <div className={linkGroup}>
             {DEV_LINKS.map((link) => (
               <div key={link.segment}>
                 <SidebarLink collapsed={showCollapsed} icon={link.icon} label={link.label} to={`/dev/${link.segment}`} onClick={onClose} />
@@ -395,7 +396,7 @@ export function AppSidebar({
             ))}
           </div>
         ) : activeGame ? (
-          <div className="min-h-0 flex-1 overflow-y-auto py-2">
+          <div className={linkGroup}>
             <SidebarLink collapsed={showCollapsed} exact icon={House} label={m.nav_dashboard()} to={`/${activeGame.routePrefix}`} onClick={onClose} />
             {visibleFeatures.map((feature) => (
               <SidebarLink key={feature.segment} collapsed={showCollapsed} icon={feature.icon} label={feature.label()} exact={feature.segment === "setups" && location.pathname.startsWith("/lmu/setups/guides")} to={`/${activeGame.routePrefix}/${feature.segment}`} onClick={onClose} />
@@ -404,7 +405,7 @@ export function AppSidebar({
           </div>
         ) : null}
 
-        <div className="mt-auto border-t border-app-border py-2 pr-2 pl-0">
+        <div className={`mt-auto py-2 ${showCollapsed ? "" : "border-t border-app-border pr-2 pl-0"}`}>
           <SidebarLink collapsed={showCollapsed} icon={Radio} label={m.tab_live()} to="/live" onClick={onClose} />
           {import.meta.env.DEV && <SidebarLink collapsed={showCollapsed} icon={Code2} label={m.nav_dev()} to="/dev" onClick={onClose} />}
           {updateAvailable && (

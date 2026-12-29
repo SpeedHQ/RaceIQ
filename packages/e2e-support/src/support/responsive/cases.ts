@@ -87,9 +87,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "iracing-seeded-laps", path: "/iracing/tracks/99/laps", viewports: DESKTOP_ONLY, readyText: "Road America", requiresSeed: true },
   { name: "fm23-track-setups", path: "/fm23/tracks/860/setups", viewports: DESKTOP_ONLY, readyText: "Brand Hatch" },
   { name: "f125-track-setups", path: "/f125/tracks/19/setups", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
-  { name: "f125-track-guide", path: "/f125/tracks/19/guide", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
   { name: "acc-track-setups", path: "/acc/tracks/2/setups", viewports: DESKTOP_ONLY, readyText: "Brands Hatch" },
-  { name: "acc-track-guide", path: "/acc/tracks/2/guide", viewports: DESKTOP_ONLY, readyText: "Brands Hatch" },
   { name: "f125-experiment-detail", path: "/f125/experiments/1", viewports: DESKTOP_ONLY, readyText: "Demo setup experiment", requiresSeed: true },
   { name: "iracing-raw", path: "/iracing/raw", viewports: DESKTOP_ONLY },
 ];

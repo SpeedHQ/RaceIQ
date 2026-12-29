@@ -1,7 +1,9 @@
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import { useCarImage } from "../useCarImage";
+import { CARD_CLASS } from "./shared";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 
 const STUDIO_CAR_IMAGE_CLASS = "object-cover object-[50%_52%] [mask-image:linear-gradient(to_right,transparent,black_35%),linear-gradient(to_bottom,black_75%,transparent)] [mask-composite:intersect]";
 
@@ -38,12 +40,12 @@ export function KpiStrip({ recap }: { recap: SessionRecap }) {
   return (
     <section aria-label={m.recap_best_lap()}>
       <h1 className="sr-only">{recap.trackName}</h1>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-app-border bg-app-border @2xl/workspace:grid-cols-4 @4xl/workspace:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]">
-        <div className="relative col-span-2 flex min-h-36 min-w-0 items-center overflow-hidden bg-app-bg px-4 py-3 @2xl/workspace:col-span-4 @2xl/workspace:min-h-44 @4xl/workspace:col-span-1 @4xl/workspace:row-span-2">
+      <div className="grid grid-cols-2 gap-3.5 @2xl/workspace:grid-cols-4 @4xl/workspace:grid-cols-2">
+        <div className={`${CARD_CLASS} relative col-span-full flex min-h-48 items-end overflow-hidden p-4.5 @4xl/workspace:min-h-57.5 @4xl/workspace:px-7 @4xl/workspace:pb-6`}>
           <div className="relative z-10 min-w-0">
-            <div className="text-app-compact text-app-text-muted">{m.recap_best_lap()}</div>
-            <div data-testid="debrief-best-lap" className="font-mono text-app-visualization-emphasis font-semibold leading-tight tabular-nums text-app-text">{recap.bestLapSec == null ? "—" : formatLapTime(recap.bestLapSec)}</div>
-            {personalBest && <div className={`text-app-compact ${recap.personalBest?.isNew ? "text-status-success" : "text-app-text-muted"}`}>{personalBest}</div>}
+            <div className="text-app-detail text-app-text-muted">{m.recap_best_lap()}</div>
+            <div data-testid="debrief-best-lap" className="my-2 text-[2rem] leading-none text-app-text @4xl/workspace:text-[2.875rem]"><DotNumber value={recap.bestLapSec == null ? "—" : formatLapTime(recap.bestLapSec)} /></div>
+            {personalBest && <div className={`text-app-detail ${recap.personalBest?.isNew ? "text-status-success" : "text-app-text-muted"}`}>{personalBest}</div>}
           </div>
           {carImage && (
             <img
@@ -52,16 +54,16 @@ export function KpiStrip({ recap }: { recap: SessionRecap }) {
               alt=""
               aria-hidden="true"
               onError={(event) => { event.currentTarget.style.display = "none"; }}
-              className={`pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 ${carImage.studio ? STUDIO_CAR_IMAGE_CLASS : "object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)]"}`}
+              className={`pointer-events-none absolute top-0 right-0 h-24 w-7/10 @4xl/workspace:h-32.5 @4xl/workspace:w-31/50 ${carImage.studio ? STUDIO_CAR_IMAGE_CLASS : "object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)]"}`}
             />
           )}
         </div>
         <dl className="contents">
           {facts.map((fact) => (
-            <div key={fact.label} className="flex min-w-0 flex-col justify-center bg-app-bg px-4 py-2">
-              <dt className="text-app-compact text-app-text-muted">{fact.label}</dt>
-              <dd className="font-mono text-app-title font-semibold tabular-nums text-app-text">{fact.value}</dd>
-              {fact.sub && <dd className="text-app-compact text-app-text-muted">{fact.sub}</dd>}
+            <div key={fact.label} className={`${CARD_CLASS} p-4.5 @4xl/workspace:px-5.5 @4xl/workspace:py-5`}>
+              <dt className="text-app-detail text-app-text-muted">{fact.label}</dt>
+              <dd className="my-2 text-2xl leading-none text-app-text"><DotNumber value={fact.value} /></dd>
+              {fact.sub && <dd className="text-app-detail text-app-text-muted">{fact.sub}</dd>}
             </div>
           ))}
         </dl>

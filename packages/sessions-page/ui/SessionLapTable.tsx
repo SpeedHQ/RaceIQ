@@ -11,6 +11,7 @@ import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { Button } from "@raceiq/client-ui/button";
+import { formatSectorTime } from "./format";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useGameRoute } from "@raceiq/client-platform/stores/game";
@@ -163,8 +164,7 @@ function LapTimeCells({ lap, best }: { lap: LapMeta; best: number }) {
 }
 
 function SectorCell({ value, best }: { value: number; best: number | undefined }) {
-  const time = value < 60 ? value.toFixed(3) : formatLapTime(value);
-  return <TableCell className={value > 0 && value === best ? "ses-best" : ""}>{value <= 0 ? "–" : time}</TableCell>;
+  return <TableCell className={value > 0 && value === best ? "ses-best" : ""}>{value <= 0 ? "–" : formatSectorTime(value)}</TableCell>;
 }
 
 function LapTypeLabel({ lap, classificationLabels }: { lap: LapMeta; classificationLabels: ClassificationLabels }) {

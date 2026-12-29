@@ -17,6 +17,8 @@ export const Closed: Story = {
   },
 };
 
+export const Pill: Story = { args: { look: "pill" } };
+
 export const Open: Story = {
   args: { open: true },
   play: async () => {

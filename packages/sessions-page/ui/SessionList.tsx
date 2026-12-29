@@ -81,7 +81,7 @@ export function SessionList(props: SessionListProps) {
               <small>{counts.laps(group.reduce((total, row) => total + (row.kind === "run" ? 1 : row.session.lapCount ?? 0), 0))}</small>
             </h2>
           )}
-          <div className={byDate ? "ses-list" : "ses-list mt-3"}>
+          <div className={`ses-list rounded-app-card bg-app-card ${byDate ? "" : "mt-3"}`}>
             {group.map((row) => row.kind === "run"
               ? <SessionRunRow key={sessionRowKey(row)} session={row.session} lap={row.lap} names={props.names} records={props.records} lapTable={props.lapTable} showDay={!byDate} />
               : <SessionItem key={sessionRowKey(row)} {...props} session={row.session} showDay={!byDate} />)}

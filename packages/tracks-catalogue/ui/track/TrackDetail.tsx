@@ -10,8 +10,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { isDevelopment } from "../env";
 import { fetchSectorBounds, fetchTrackBoundaries, fetchTrackLaps, fetchTrackOutline, fetchTrackSectors } from "../rpc";
-import { AccTrackGuide, AccTrackSetups } from "./acc/AccTrackSetups";
-import { F125TrackGuide } from "./f1/F125TrackGuide";
+import { AccTrackSetups } from "./acc/AccTrackSetups";
 import { F125SetupsWithGuide } from "./f1/F125TrackSetups";
 import { CatalogTrackSetups, type SetupSettingsPanelComponent } from "./CatalogTrackSetups";
 import { TrackDebugPanel } from "./debug/TrackDebugPanel";
@@ -223,9 +222,9 @@ export function TrackDetail({
   const straights = displaySectors?.segments.filter((s) => s.type === "straight") ?? [];
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto p-4 @3xl/workspace:overflow-hidden">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto p-4 @3xl/workspace:overflow-hidden @4xl/workspace:px-7 @4xl/workspace:pt-6 @4xl/workspace:pb-[14px]">
       {/* Header */}
-      <div className="mb-4 flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row @3xl/workspace:items-center">
+      <div className="mb-4 flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row @3xl/workspace:flex-wrap @3xl/workspace:items-center @4xl/workspace:mb-7">
         <div className="flex items-center gap-3 min-w-0">
           <Button
             type="button"
@@ -237,7 +236,7 @@ export function TrackDetail({
             &larr; {m.common_back()}
           </Button>
           <div className="min-w-0">
-            <div className="text-app-heading font-semibold text-app-text">
+            <div className="text-app-visualization-emphasis font-medium leading-tight tracking-logbook-figure text-app-text">
               {track.name}{track.variant ? ` - ${track.variant}` : ""}
             </div>
           </div>
@@ -252,16 +251,14 @@ export function TrackDetail({
           />
         )}
         {/* View mode tabs */}
-        <Tabs value={activeTab} onValueChange={onTabChange}>
-          <TabsList>
+        <Tabs value={activeTab} onValueChange={onTabChange} className="w-fit max-w-full rounded-app-card bg-app-card p-1">
+          <TabsList variant="pills" className="bg-transparent p-0">
             {validTabs.map((tab) => (
-              <TabsTrigger key={tab} value={tab}>
+              <TabsTrigger key={tab} value={tab} variant="pills" className="px-2.5 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-surface-hover @3xl/workspace:px-4">
                 {tab === "laps"
                   ? trackLaps.length > 0 ? `${m.label_laps()} (${trackLaps.length})` : m.label_laps()
                   : tab === "info"
                     ? m.track_detail_info_tab()
-                    : tab === "guide"
-                      ? m.track_detail_guides_tab()
                       : tab === "setups"
                         ? m.track_detail_setup_tab()
                         : m.trackdetail_debug_tab()}
@@ -323,7 +320,7 @@ export function TrackDetail({
             {/* Track map — reference views only; laps and setups use the full workspace. */}
             {activeTab !== "setups" && activeTab !== "laps" && (
               <div className={activeTab === "info"
-                ? "grid shrink-0 grid-cols-1 gap-3 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl/workspace:grid-rows-[minmax(0,1fr)] @3xl/workspace:overflow-hidden"
+                ? "grid shrink-0 grid-cols-1 content-start gap-3.5 *:first:h-[380px] *:first:overflow-hidden *:first:rounded-app-card *:first:border-0 *:first:bg-app-card @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:overflow-y-auto @4xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl/workspace:grid-rows-[minmax(0,1fr)] @4xl/workspace:content-stretch @4xl/workspace:overflow-hidden @4xl/workspace:*:first:h-auto"
                 : `flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row ${isF125 ? "@3xl/workspace:h-[min(160px,35%)]" : "@3xl/workspace:h-[min(320px,45%)]"}`}>
                 <TrackCanvasPanel
                   track={track}
@@ -347,7 +344,7 @@ export function TrackDetail({
                   hasRacingLineChoice={hasRacingLineChoice}
                 />
                 {activeTab === "info" && (
-                  <div className="min-w-0 @3xl/workspace:min-h-0 @3xl/workspace:overflow-auto">
+                  <div className="min-w-0 @4xl/workspace:min-h-0 @4xl/workspace:overflow-y-auto">
                     <TrackInfoPanel track={track} sectors={displaySectors} sectorBounds={sectorBounds} segSource={segSource} gameId={gameId} onSegmentHover={outline ? setHoveredSegments : undefined} onSectorHover={outline ? setHoveredSector : undefined} />
                   </div>
                 )}
@@ -365,18 +362,7 @@ export function TrackDetail({
                 </div>
               )}
 
-              {activeTab === "guide" && isAcc && (
-                <div className="flex-1 min-h-0">
-                  <AccTrackGuide trackId={track.id} trackName={track.name} />
-                </div>
-              )}
-              {activeTab === "guide" && isF125 && (
-                <div className="flex-1 min-h-0 p-2">
-                  <F125TrackGuide trackId={track.id} />
-                </div>
-              )}
-
-              <div className={`@3xl/workspace:min-h-0 @3xl/workspace:flex-1 ${activeTab === "laps" ? "@3xl/workspace:overflow-hidden" : "@3xl/workspace:overflow-auto"} ${activeTab === "setups" || activeTab === "guide" ? "hidden" : ""}`}>
+              <div className={`@3xl/workspace:min-h-0 @3xl/workspace:flex-1 ${activeTab === "laps" ? "@3xl/workspace:overflow-hidden" : "@3xl/workspace:overflow-auto"} ${activeTab === "setups" ? "hidden" : ""}`}>
 
                 {activeTab === "laps" && <TrackLaps track={track} laps={trackLaps} onRefresh={() => void refetchLaps()} title={m.label_laps()} showCommunity />}
               </div>

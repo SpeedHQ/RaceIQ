@@ -1,13 +1,17 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionEventBoundary, SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { CSSProperties, ReactNode } from "react";
 import type { SessionNames } from "../contracts";
 import { findOpenRun, type SessionRun } from "./events";
-import { sessionRowKey, type SessionListItem } from "./helpers";
+import type { SessionListItem } from "./helpers";
 import { m } from "@raceiq/client-platform/messages";
 import { SessionEventCard } from "./SessionEventCard";
+import { SessionFocusCard } from "./SessionFocusCard";
 import type { LapTableControls } from "./SessionLapPanel";
 import { SessionRunCard } from "./SessionRunRow";
 import { SessionsEmpty, type SessionsEmptyState } from "./SessionsEmpty";
+import type { StintTable } from "./types";
+import { listItemKey, useSelectedItem, type CardSelection } from "./useSelectedItem";
 
 export type SessionEventListProps = {
   items: SessionListItem[];
@@ -17,8 +21,13 @@ export type SessionEventListProps = {
   sessionsError: boolean;
   empty: SessionsEmptyState;
   gameId: GameId | null;
-  /** Highlights the first event as the latest drive. */
-  highlightFirst: boolean;
+  StintTable: StintTable;
+  /** Shows the selected item in full beside the list. */
+  isSplit: boolean;
+  /** Height above the list in pixels; the selected item fills the rest of the workspace. */
+  headHeight: number;
+  /** Ends the list column, so the selected item stays in view down to the end of the page. */
+  pager: ReactNode;
   openSessionId: number | undefined;
   setOpenSessionId: (id: number | undefined) => void;
   selectedSessions: Set<number>;
@@ -29,17 +38,27 @@ export type SessionEventListProps = {
   changeBoundary: (sessionId: number, boundary: SessionEventBoundary) => void;
 };
 
-export function SessionEventList({ items, names, isLoading, sessionsError, empty, highlightFirst, openSessionId, lapTable, ...card }: SessionEventListProps) {
+export function SessionEventList({ items, names, isLoading, sessionsError, empty, isSplit, headHeight, pager, openSessionId, lapTable, StintTable, ...card }: SessionEventListProps) {
+  const { selected, select } = useSelectedItem(items, openSessionId);
   if (sessionsError) return null;
   if (isLoading) return <div className="ses-empty">{m.common_loading()}</div>;
-  if (items.length === 0) return <SessionsEmpty {...empty} />;
+  if (!selected) return <SessionsEmpty {...empty} />;
+  const selection = (item: SessionListItem): CardSelection => ({
+    "aria-current": isSplit && item === selected ? "true" : undefined,
+    onClickCapture: () => select(item),
+    onFocusCapture: () => select(item),
+  });
   return (
-    <div className="ses-events">
-      {items.map((item, index) => item.kind === "event" ? (
-        <SessionEventCard key={`event-${item.event.id}`} {...card} event={item.event} open={findOpenRun(item.event, openSessionId)} names={names} highlighted={highlightFirst && index === 0} lapTable={lapTable} />
-      ) : (
-        <SessionRunCard key={sessionRowKey(item)} session={item.session} lap={item.lap} names={names} records={card.records} highlighted={highlightFirst && index === 0} lapTable={lapTable} />
-      ))}
+    <div className="ses-events" data-split={isSplit ? "" : undefined} style={{ "--ses-head-height": `${headHeight}px` } as CSSProperties}>
+      {isSplit && <SessionFocusCard key={listItemKey(selected)} item={selected} names={names} records={card.records} gameId={card.gameId} StintTable={StintTable} />}
+      <div className="ses-cards">
+        {items.map((item) => item.kind === "event" ? (
+          <SessionEventCard key={listItemKey(item)} {...card} event={item.event} open={findOpenRun(item.event, openSessionId)} names={names} selection={selection(item)} lapTable={lapTable} />
+        ) : (
+          <SessionRunCard key={listItemKey(item)} session={item.session} lap={item.lap} names={names} records={card.records} selection={selection(item)} lapTable={lapTable} />
+        ))}
+        {pager}
+      </div>
     </div>
   );
 }

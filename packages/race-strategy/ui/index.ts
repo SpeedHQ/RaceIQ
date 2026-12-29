@@ -3,6 +3,7 @@ export { RacePlanOptions } from "./RacePlanOptions";
 export { plannerMessages } from "./planner-messages";
 export { LiveRaceStrategy, CompactRaceStrategy } from "./LiveRaceStrategy";
 export { StrategyHistory } from "./StrategyHistory";
+export { StintSummaryTable } from "./StintSummaryTable";
 export { StrategyStints } from "./StrategyStints";
 export { SessionRaceStrategy } from "./SessionRaceStrategy";
 export { LiveRaceStatus, PitEstimate, PitFuelGauge, PitTireGauges } from "./PitEstimate";

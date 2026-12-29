@@ -1,7 +1,6 @@
 /* The latest activity card and its sector gaps, shared by both home pages. */
 .latest-card { display: flex; flex-direction: column; }
-.latest-card h3 { margin: 10px 0 8px; font-size: var(--dashboard-text-34); letter-spacing: -0.04em; line-height: 1.05; }
-.latest-card h3[data-long] { font-size: var(--dashboard-text-26); line-height: 1.1; }
+.latest-card h3 { margin: 14px 0 12px; font-size: var(--text-app-instrument-value); letter-spacing: -0.04em; line-height: 1.02; }
 .home-dash .latest-card h3[data-missing] { color: var(--dash-muted); font-size: var(--text-app-visualization-emphasis); font-weight: var(--font-weight-normal); }
 .latest-card > .dash-actions { position: absolute; top: 16px; right: 18px; }
 .latest-card-none { margin: auto; padding: 34px 0; color: var(--app-text-secondary); text-align: center; }
@@ -17,7 +16,6 @@
 
 .latest-card-processing { margin-top: 18px; }
 .latest-card-result { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 28px; margin-top: 18px; }
-.latest-card-result .dash-time { font-size: var(--dashboard-text-52); }
 .latest-card-result .dash-time[data-missing] { color: var(--dash-muted); font-size: var(--text-app-visualization-emphasis); font-weight: var(--font-weight-normal); }
 .latest-card-result .dash-sectors { flex: 1 1 270px; max-width: 460px; margin: 0; }
 .latest-card-result .dash-facts { flex-basis: 100%; column-gap: 28px; margin: 0; }
@@ -36,12 +34,11 @@
 .dash-gaps ul[data-dense] li b { font-size: var(--text-app-subtext); letter-spacing: 0; }
 .dash-gaps-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 16px; font-size: var(--text-app-detail); }
 .dash-gaps-total span { color: var(--app-text-secondary); }
-.dash-gaps-total b { font-size: var(--dashboard-text-21); font-weight: var(--font-weight-semibold); letter-spacing: -0.035em; }
+.dash-gaps-total b { min-width: 0; font-size: var(--text-app-title); }
 
 @container workspace (max-width: 700px) {
   .latest-card-main { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .latest-card h3 { font-size: var(--dashboard-text-30); }
-  .latest-card h3[data-long] { font-size: var(--dashboard-text-24); }
   .latest-car { max-width: 220px; margin: 12px 0 0; }
   .latest-card-track { height: 230px; margin-top: 16px; }
   .latest-card-track text { font-size: var(--dashboard-text-42); }

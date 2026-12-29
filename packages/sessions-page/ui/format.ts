@@ -1,3 +1,5 @@
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+
 /** The app's English copy is British, so English dates are too. */
 function dateLocale(locale: string): string {
   return locale === "en" ? "en-GB" : locale;
@@ -27,4 +29,8 @@ export function formatPosition(position: number, locale: string): string {
 
 export function formatList(items: string[], locale: string): string {
   return new Intl.ListFormat(dateLocale(locale), { type: "conjunction" }).format(items);
+}
+
+export function formatSectorTime(seconds: number): string {
+  return seconds < 60 ? seconds.toFixed(3) : formatLapTime(seconds);
 }

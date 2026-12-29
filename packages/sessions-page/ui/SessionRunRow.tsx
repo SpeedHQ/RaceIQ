@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
@@ -11,6 +11,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { SessionTrackOutline } from "./SessionTrackOutline";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { Button } from "@raceiq/client-ui/button";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { useGameRoute } from "@raceiq/client-platform/stores/game";
 import { patchLapNotes } from "./rpc";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
@@ -24,6 +25,7 @@ import type { LapTableControls } from "./SessionLapPanel";
 import { SessionLapTable } from "./SessionLapTable";
 import { SessionType } from "./SessionType";
 import { useCountLabels } from "./useCountLabels";
+import type { CardSelection } from "./useSelectedItem";
 
 /** One AC EVO free-roam run: a lap of a free-roam visit, listed on its own. */
 type SessionRunProps = {
@@ -40,37 +42,44 @@ function useRunRoutePath({ session, lap }: Pick<SessionRunProps, "session" | "la
   return run ? `${gameRoute}/tracks/${encodeURIComponent(session.trackId)}/${run.kind}/${encodeURIComponent(run.routeId)}` : null;
 }
 
-function useRun({ session, lap, records }: SessionRunProps) {
-  const [isOpenRequested, setIsOpenRequested] = useState(false);
-  const { state } = lap.processing;
-  const isBlocked = state !== "ready";
+/** The run's time when it counts, and the record of its route. */
+export function runBest({ session, lap, records }: Pick<SessionRunProps, "session" | "lap" | "records">) {
   const key = lapRecordKey(lap, session);
   return {
-    isBlocked,
-    isBusy: state === "queued" || state === "processing",
-    isOpen: isOpenRequested && !isBlocked,
-    toggle: () => { if (!isBlocked) setIsOpenRequested((open) => !open); },
     best: lap.isValid && lap.lapTime > 0 ? lap.lapTime : null,
     record: key === undefined ? undefined : records.get(key),
   };
 }
 
+function useRun({ session, lap, records }: SessionRunProps) {
+  const [isOpenRequested, setIsOpenRequested] = useState(false);
+  const { state } = lap.processing;
+  const isBlocked = state !== "ready";
+  return {
+    isBlocked,
+    isBusy: state === "queued" || state === "processing",
+    isOpen: isOpenRequested && !isBlocked,
+    toggle: () => { if (!isBlocked) setIsOpenRequested((open) => !open); },
+    ...runBest({ session, lap, records }),
+  };
+}
+
 /** The run's route, linked to its page on the Tracks catalogue. */
-function RunRoute(props: Pick<SessionRunProps, "session" | "lap">) {
+export function RunRoute(props: Pick<SessionRunProps, "session" | "lap">) {
   const path = useRunRoutePath(props);
   if (!path) return m.sessions_run_no_route();
   return <Link to={path as never} className="hover:text-app-accent hover:underline" onClick={(event) => event.stopPropagation()}>{props.lap.freeRoamRun!.routeName}</Link>;
 }
 
-function RunOutline({ session, lap }: Pick<SessionRunProps, "session" | "lap">) {
+export function RunOutline({ session, lap }: Pick<SessionRunProps, "session" | "lap">) {
   return session.trackId && <SessionTrackOutline trackId={session.trackId} routeId={lap.freeRoamRun?.routeId} className="ses-trk" />;
 }
 
-function RunInvalid({ lap }: { lap: LapMeta }) {
+export function RunInvalid({ lap }: { lap: LapMeta }) {
   return !lap.isValid && <small title={lap.invalidReason}>{m.sessions_lap_invalid()}</small>;
 }
 
-function RunType({ session, lap }: { session: SessionMeta; lap: LapMeta }) {
+export function RunType({ session, lap }: { session: SessionMeta; lap: LapMeta }) {
   const kind = lap.freeRoamRun?.kind;
   const label = kind === "time-attack" ? m.sessions_activity_time_attack() : kind === "sprint-race" ? m.sessions_activity_sprint_race() : undefined;
   return <SessionType type={rowType({ kind: "run", session, lap })} label={label} />;
@@ -159,36 +168,19 @@ export function SessionRunRow(props: SessionRunProps & { /** Rows outside a day 
 }
 
 /** A run as an event card, laid out like a session event with one stage. */
-export function SessionRunCard(props: SessionRunProps & { highlighted: boolean }) {
-  const { session, lap, names, highlighted } = props;
+export function SessionRunCard({ selection, ...props }: SessionRunProps & { selection: CardSelection }) {
+  const { session, lap, names } = props;
   const headingId = useId();
   const startedAt = parseUtcTimestamp(lap.createdAt);
-  const when = `${formatDay(startedAt, getLocale(), highlighted ? "long" : "short")}, ${formatTime(startedAt, getLocale())}`;
-  const outline = <RunOutline session={session} lap={lap} />;
-  const heading = <h2 id={headingId}><RunRoute session={session} lap={lap} /></h2>;
-  const trackName = sessionTrackName(session, names);
-  const carName = sessionCarName(session, names);
   return (
-    <article aria-labelledby={headingId} data-session-run={lap.id} className={highlighted ? "ses-hero" : "ses-ev"}>
-      {highlighted ? (
-        <>
-          {outline}
-          {heading}
-          <p className="ses-lead">{trackName}<br />{when}, {carName}</p>
-          <RunStage {...props} />
-        </>
-      ) : (
-        <>
-          <div className="ses-ev-trk">{outline}</div>
-          <div>
-            {heading}
-            <p>{trackName}</p>
-            <p className="ses-dim">{when}</p>
-            <p className="ses-dim">{carName}</p>
-          </div>
-          <div><RunStage {...props} /></div>
-        </>
-      )}
+    <article aria-labelledby={headingId} data-session-run={lap.id} className="ses-ev rounded-app-card bg-app-card" {...selection}>
+      <div className="ses-ev-trk"><RunOutline session={session} lap={lap} /></div>
+      <div>
+        <h2 id={headingId}><RunRoute session={session} lap={lap} /></h2>
+        <p>{sessionTrackName(session, names)}</p>
+        <p className="ses-dim">{formatDay(startedAt, getLocale(), "short")}, {formatTime(startedAt, getLocale())}, {sessionCarName(session, names)}</p>
+      </div>
+      <div className="ses-ev-stages"><RunStage {...props} /></div>
     </article>
   );
 }
@@ -200,14 +192,14 @@ function RunStage(props: SessionRunProps) {
   const { isBlocked, isBusy, isOpen, toggle, best, record } = useRun(props);
   return (
     <>
-      <div className="ses-stages" style={{ "--n": 1 } as CSSProperties}>
+      <div className="ses-stages">
         {/* oxlint-disable-next-line a11y/noStaticElementInteractions, a11y/useKeyWithClickEvents: the lap-count button is the keyboard control */}
-        <div className="ses-stage" data-free-roam-run={lap.freeRoamRun?.kind ?? "none"} data-state={isOpen ? "open" : "closed"} data-wide="" data-blocked={isBlocked ? "" : undefined} aria-busy={isBusy || undefined} onClick={toggle}>
+        <div className="ses-stage" data-free-roam-run={lap.freeRoamRun?.kind ?? "none"} data-state={isOpen ? "open" : "closed"} data-blocked={isBlocked ? "" : undefined} aria-busy={isBusy || undefined} onClick={toggle}>
           <div className="ses-head">
             <div className="ses-line"><RunType session={session} lap={lap} /></div>
             {!isBlocked && (
               <>
-                <span className={`ses-time ${best !== null && best === record ? "ses-best" : ""}`}>{formatLapTime(lap.lapTime)}</span>
+                <span className={`ses-time ${best !== null && best === record ? "ses-best" : ""}`}><DotNumber value={formatLapTime(lap.lapTime)} /></span>
                 <span className="ses-sub"><RunInvalid lap={lap} />{best && <RecordGap best={best} record={record} />}</span>
               </>
             )}
