@@ -120,6 +120,7 @@
 - iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
 - On the iRacing Live page, tire overlay and Combo Dash 1, tire readings from your last pit stop now stay visible for the whole stint, marked as last-pit readings with their age, instead of disappearing after 30 seconds.
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
+- Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
 - In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
 
 ### Internal

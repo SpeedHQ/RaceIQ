@@ -75,6 +75,7 @@
     "./telemetry/lmu-context": "./telemetry/lmu-context.ts",
     "./telemetry/lmu-rest-channels": "./telemetry/lmu-rest-channels.ts",
     "./telemetry/parser": "./telemetry/parser.ts",
+    "./telemetry/suspension-idle": "./telemetry/suspension-idle.ts",
     "./telemetry/types": "./telemetry/types.ts",
     "./telemetry/version": "./telemetry/version.ts",
     "./telemetry/catalog/contracts": "./telemetry/catalog/contracts.ts",

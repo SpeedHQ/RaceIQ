@@ -69,6 +69,7 @@ export const replayRoutes = new Hono()
           semanticIds: "semanticIds" in selection ? selection.semanticIds : [], motionOnly, compact,
           unit: motionOnly ? "metric" : loadSettings().unit,
           suspensionStops: motionOnly ? null : await resolveSuspensionStops(meta),
+          suspensionIdle: meta.suspensionIdle,
           ...failures,
         });
         return result.ok
