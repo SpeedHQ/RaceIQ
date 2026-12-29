@@ -1,6 +1,7 @@
 import { act, answerRequests, fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
+import type { LapCauseTrees } from "@raceiq/shared/racing/tuning/causes";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { SessionDebriefRoute } from "../../ui/SessionDebrief";
 import { lapMeta, openReview, sessionRecap, sessionRoutes } from "../support/review-page";
@@ -103,6 +104,28 @@ test("one issue is pinned at a time, also when two share a corner", async () => 
   expect(pinned()).toEqual(["T1: Understeer on exit"]);
   await pin("T1: Understeer on exit");
   expect(pinned()).toEqual([]);
+});
+
+test("a pinned issue and a lap-wide issue open their causes without a way to change the setup", async () => {
+  const issues = ISSUES.map((issue, index) => ({ ...issue, symptomId: `symptom-${index}` }));
+  const causes: LapCauseTrees = {
+    available: true, gameId: "acc", lapId: 101, stintLapIds: [101], unmeasurable: [],
+    trees: [{
+      id: "entry-understeer:c1", kind: "entry-understeer", symptomIds: ["symptom-0", "symptom-3"], corner: "T1", distanceFrac: 0.1, verdict: "ranked", undecidedBy: [], unavailable: [],
+      causes: [{
+        id: "front-mechanical", category: "mechanical", score: 1, evidence: [{ id: "symptom", finding: "present", effect: "neutral", values: [{ value: 0.04, unit: "rad", reference: 0.02 }] }],
+        change: { component: "Front Anti-Roll Bar", direction: "decrease", intent: { magnitude: "small", scope: "symptom" }, noIntentReason: null, sideEffects: ["slower-steering-response"] },
+      }],
+    }],
+  };
+  const { debrief, user } = await openDebrief({ "GET /api/laps/101/issues": issues, "GET /api/laps/101/causes": causes });
+  await user.click(await debrief.findByRole("button", { name: "Possible causes: Pressures low all lap" }));
+  expect(await debrief.findAllByText("Front too stiff")).toHaveLength(1);
+  expect(debrief.queryByRole("button", { name: "Possible causes: Understeer on entry" })).toBeNull();
+  await user.click(debrief.getByRole("button", { name: "T1: Understeer on entry" }));
+  await user.click(debrief.getByRole("button", { name: "Possible causes: Understeer on entry" }));
+  expect(debrief.getAllByText("Gets worse: Steering response")).toHaveLength(2);
+  expect(debrief.queryByRole("button", { name: "Preview with Setup Engineer" })).toBeNull();
 });
 
 test("pointing at or focusing an issue marks its spot on the map", async () => {

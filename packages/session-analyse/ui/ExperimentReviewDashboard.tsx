@@ -5,6 +5,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useMemo } from "react";
 import type { ReviewExperiment } from "../contracts/ui";
+import type { PreviewChange } from "./causes/CauseTree";
 import { CoachingView, supportsCoaching } from "./CoachingView";
 import { IssuesView } from "./IssuesView";
 import { groupIssuesBySector } from "./issue-groups";
@@ -34,12 +35,14 @@ interface ExperimentReviewDashboardProps {
   /** Shown on the consistency tab. The experiment owner loads it. */
   lineSpread?: LineSpreadTrace | null;
   onOpenLapContextChange?: (text: string | null) => void;
+  /** Hands a setup change to the Setup Engineer chat. Without it, cause trees are read-only. */
+  onPreviewChange?: (change: PreviewChange) => void;
 }
 
 type ReviewView = "overview" | "issues" | "track" | "time-loss" | "coaching" | `s${number}`;
 
 /** Post-test review of one experiment version, with the view held in the `view` search param beside the persistent engineer chat. */
-export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, test, lineSpread, onOpenLapContextChange }: ExperimentReviewDashboardProps) {
+export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, test, lineSpread, onOpenLapContextChange, onPreviewChange }: ExperimentReviewDashboardProps) {
   const navigate = useNavigate();
   const units = useUnits(gameId);
   const review = useLapReview({ gameId, laps, mode: "experiment" });
@@ -70,7 +73,7 @@ export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, tes
       />
       {aligned.isError && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_load_selected_laps_error()}</p>}
       {test && <ArmHeadline kind={test.kind} laps={validLaps} />}
-      <ReviewBody view={view} sectorIndex={sectorIndex} review={review} detail={detail} focusLap={focusLap} gameId={gameId} lineSpread={lineSpread} test={test} />
+      <ReviewBody view={view} sectorIndex={sectorIndex} review={review} detail={detail} focusLap={focusLap} gameId={gameId} lineSpread={lineSpread} test={test} onPreviewChange={onPreviewChange} />
     </div>
   );
 }
@@ -207,7 +210,7 @@ function ReviewBody({ test, ...props }: ComponentProps<typeof ReviewDetailView> 
   );
 }
 
-function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId, lineSpread }: {
+function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId, lineSpread, onPreviewChange }: {
   view: ReviewView;
   sectorIndex: number | null;
   review: LapReview;
@@ -215,12 +218,13 @@ function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId,
   focusLap: LapMeta;
   gameId: GameId;
   lineSpread?: LineSpreadTrace | null;
+  onPreviewChange: ExperimentReviewDashboardProps["onPreviewChange"];
 }) {
   const { telemetry, sectorTimes, issues } = detail;
   if (view === "coaching") return <CoachingView review={review} focusLap={focusLap} />;
   if (view === "time-loss") return <FillRest><TimeLossView key={focusLap.id} review={review} focusLap={focusLap} /></FillRest>;
   if (view === "track") return <TrackView review={review} lineSpread={lineSpread} />;
-  if (view === "issues") return <IssuesView detail={detail} />;
+  if (view === "issues") return <IssuesView detail={detail} onPreviewChange={onPreviewChange} />;
   if (sectorIndex == null) return null;
   return <SectorDetailView gameId={gameId} telemetry={telemetry} sectorTimes={sectorTimes} sectorIndex={sectorIndex} trackId={focusLap.trackId} issues={groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector[sectorIndex] ?? []} />;
 }

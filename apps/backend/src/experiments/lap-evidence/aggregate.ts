@@ -263,7 +263,7 @@ function medianTyrePressure(perLap: TuneSymptoms[]): TyreDeltas | null {
  * Aggregate each clean lap's deterministic symptom report into one report.
  * Corner-name lists use a majority vote (>= half the laps); the flat
  * tyrePressure leaf is median'd per field. The deeper structured leaves
- * (tyreTemp/damper/weightTransfer) are pragmatically taken from the fastest
+ * (tyreTemp/damper/weightTransfer/energy) are pragmatically taken from the fastest
  * lap that reports them, rather than deep-medianed field-by-field — those
  * shapes nest per-corner objects with mixed derived-classification fields
  * (e.g. camberBias) that don't have a meaningful median.
@@ -274,6 +274,7 @@ export function aggregateSymptoms(perLap: TuneSymptoms[]): TuneSymptoms {
   const tyreTemp = perLap.find((s) => s.aggregate.tyreTemp != null)?.aggregate.tyreTemp ?? null;
   const damper = perLap.find((s) => s.aggregate.damper != null)?.aggregate.damper ?? null;
   const weightTransfer = perLap.find((s) => s.aggregate.weightTransfer != null)?.aggregate.weightTransfer ?? null;
+  const energy = perLap.find((s) => s.aggregate.energy != null)?.aggregate.energy ?? null;
 
   return {
     corners: fastest.corners,
@@ -287,6 +288,7 @@ export function aggregateSymptoms(perLap: TuneSymptoms[]): TuneSymptoms {
       tyreTemp,
       damper,
       weightTransfer,
+      energy,
     },
   };
 }

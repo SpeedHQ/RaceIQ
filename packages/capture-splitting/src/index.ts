@@ -12,7 +12,7 @@ import {
 import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
-import { CaptureMemberWriter, isContextMarker } from "./capture-member-writer";
+import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "./capture-member-writer";
 import { isNextLapWindow } from "./prepare";
 import { SplitFailure } from "./split-failure";
 import { matchesNativeRecord } from "./streaming";
@@ -106,6 +106,7 @@ class LapWindowCursor {
   /** End the current lap one frame early when the next lap starts on its last frame, and return the shortened lap. */
   endAtSharedFrame(record: SessionCaptureRecord): LapWindow | null {
     if (!this.remaining) return null;
+    if (isSourceNote(record)) return null;
     if (record.kind !== "frame") throw new SplitFailure("FORMAT", "lap window crosses a parser or segment boundary");
     const next = this.windows[this.index + 1];
     if (!next || record.offset < next.startByteOffset) return null;
@@ -129,6 +130,7 @@ class LapWindowCursor {
   }
 
   ownerOf(record: SessionCaptureRecord): LapWindow | null {
+    if (this.remaining && isSourceNote(record)) return this.windows[this.index]!;
     if (record.kind !== "frame" || this.index >= this.windows.length) return null;
     const window = this.windows[this.index]!;
     if (this.remaining) return window;
@@ -139,9 +141,9 @@ class LapWindowCursor {
     return window;
   }
 
-  countOwnedFrame(lap: LapWindow, endOffset: number): void {
-    if (--this.remaining > 0) return;
-    this.endOffset = endOffset;
+  countOwned(lap: LapWindow, record: SessionCaptureRecord): void {
+    if (record.kind !== "frame" || --this.remaining > 0) return;
+    this.endOffset = record.endOffset;
     this.trailingLap = lap;
     this.index++;
   }
@@ -154,7 +156,7 @@ class LapWindowCursor {
 const endsTrailingContext = (record: SessionCaptureRecord): boolean =>
   record.kind === "frame" || record.kind === "segment-boundary" || record.kind === "parser-bootstrap" || isContextMarker(record);
 
-/** Copy the completion frame into the finished lap when it has one, then release the markers held back for it. */
+/** Copy the completion frame into the finished lap when it has one, then release the records held back for it. */
 const settleTrailingLap = async (
   trailingLap: LapWindow, record: SessionCaptureRecord, cursor: LapWindowCursor, writer: CaptureMemberWriter,
 ): Promise<void> => {
@@ -164,7 +166,7 @@ const settleTrailingLap = async (
     writer.updateLap(trailingLap.lapId, { trailingContextFrameCount: 1 });
   } else if (startsWindow || !endsTrailingContext(record)) return;
   cursor.trailingLap = null;
-  await writer.writeDeferredMarkers();
+  await writer.writeHeldBackRecords();
 };
 
 const splitRecords = async (options: SplitOptions, compressed: boolean, writer: CaptureMemberWriter, signal: AbortSignal): Promise<void> => {
@@ -173,21 +175,21 @@ const splitRecords = async (options: SplitOptions, compressed: boolean, writer: 
     if (signal.aborted) throw signal.reason;
     const shortened = cursor.endAtSharedFrame(record);
     if (shortened) writer.updateLap(shortened.lapId, { ownedFrameCount: shortened.frameCount - 1 });
-    if (isContextMarker(record) && cursor.awaitsTrailingFrame()) {
-      writer.deferMarker(record);
+    if (isHeldBack(record) && cursor.awaitsTrailingFrame()) {
+      writer.holdBack(record);
       continue;
     }
     const lap = cursor.ownerOf(record);
     if (cursor.trailingLap) await settleTrailingLap(cursor.trailingLap, record, cursor, writer);
     await writer.openMember(lap, record);
     await writer.writeRecord(lap, record);
-    if (lap) cursor.countOwnedFrame(lap, record.endOffset);
+    if (lap) cursor.countOwned(lap, record);
     options.onProgress?.({
       phase: "write", records: writer.recordCount, frames: writer.frameCount, bytes: writer.outputBytes,
       completedLapArtifacts: writer.completedLaps, totalLapArtifacts: options.lapWindows.length,
     });
   }
-  await writer.writeDeferredMarkers();
+  await writer.writeHeldBackRecords();
   await writer.closeMember();
   cursor.assertComplete();
 };
@@ -437,7 +439,7 @@ const verifyTrailingContext = async (source: SourceRecordReader, member: Verifie
   const deferredSourceRecords: SessionCaptureRecord[] = [];
   for (let index = 0; index < (chunk.trailingContextFrameCount ?? 0); index++) {
     let original = await source.read();
-    while (original && isContextMarker(original)) {
+    while (original && isHeldBack(original)) {
       deferredSourceRecords.push(original);
       original = await source.read();
     }

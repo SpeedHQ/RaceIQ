@@ -410,12 +410,6 @@ function failedLapResult(row: StoredLapRow, err: unknown): LapWithTelemetry {
   return emptyLapResult(row, err instanceof Error ? err.message : String(err));
 }
 
-function parsedLapResult(row: StoredLapRow, telemetry: TelemetryPacket[], publicationIdentity?: string): LapWithTelemetry {
-  if (telemetry.length === 0) return emptyLapResult(row);
-  cacheSet(row.id, telemetry, publicationIdentity);
-  return buildLapResult(row, telemetry);
-}
-
 async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   if (!hasDirectCapture(row)) return buildLapResult(row, []);
   try {
@@ -423,7 +417,9 @@ async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
       { rawFile: row.rawFile, source: row.source === "motec" || row.source === "ibt" ? row.source : null, gameId: decodeGameId(row.gameId), carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion },
       row.rawByteOffset, row.rawFrameCount,
     );
-    return parsedLapResult(row, telemetry);
+    if (telemetry.length === 0) return emptyLapResult(row);
+    cacheSet(row.id, telemetry);
+    return buildLapResult(row, telemetry);
   } catch (err) {
     if (err instanceof LapParseError) console.error(`[DB] Lap ${row.id} parse failed (${err.details.reason}): ${err.message}`, err.details);
     else console.error(`[DB] Failed to parse raw frames for lap ${row.id}:`, err);
@@ -431,21 +427,32 @@ async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   }
 }
 
-async function loadBundleLap(row: StoredLapRow, resolveBundle: () => LapBundle | Promise<LapBundle>): Promise<LapWithTelemetry> {
+type BundleLapRow = Pick<LapMetadataRow, "id" | "sessionId" | "gameId" | "carId" | "trackId" | "captureManifestFile" | "captureChunkId" | "captureLayoutVersion" | "captureArchiveFile">;
+
+async function resolveLapBundle(row: BundleLapRow): Promise<LapBundle | null> {
+  if (row.captureLayoutVersion !== 3) return resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
+  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+  return live && resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+}
+
+/** Player data only: an LMU recording keeps its opponents in the opponent index. */
+async function readBundleTelemetry(row: BundleLapRow, cacheTelemetry: boolean): Promise<TelemetryPacket[]> {
+  const bundle = await resolveLapBundle(row);
+  if (!bundle) return [];
+  const cached = cacheGet(row.id, bundle.publicationIdentity);
+  if (cached) return cached;
+  const telemetry = await parseBundleLap(row, bundle);
+  if (cacheTelemetry && telemetry.length > 0) cacheSet(row.id, telemetry, bundle.publicationIdentity);
+  return telemetry;
+}
+
+async function loadBundleLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   try {
-    const bundle = await resolveBundle();
-    const cached = cacheGet(row.id, bundle.publicationIdentity);
-    if (cached) return buildLapResult(row, cached);
-    return parsedLapResult(row, await parseBundleLap(row, bundle), bundle.publicationIdentity);
+    const telemetry = await readBundleTelemetry(row, true);
+    return telemetry.length > 0 ? buildLapResult(row, telemetry) : emptyLapResult(row);
   } catch (err) {
     return failedLapResult(row, err);
   }
-}
-
-async function loadLiveLap(row: StoredLapRow): Promise<LapWithTelemetry> {
-  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-  if (!live) return emptyLapResult(row);
-  return loadBundleLap(row, () => resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot));
 }
 
 function bundleReferenceError(row: StoredLapRow): string | null {
@@ -454,13 +461,11 @@ function bundleReferenceError(row: StoredLapRow): string | null {
   return isComplete ? null : "Incomplete capture bundle references";
 }
 
-/** Player data only: an LMU recording keeps its opponents in the opponent index. */
 async function loadPublishedLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   const referenceError = bundleReferenceError(row);
   if (referenceError) return emptyLapResult(row, referenceError);
   if (!row.captureChunkId) return buildLapResult(row, []);
-  const chunkId = row.captureChunkId;
-  return loadBundleLap(row, () => resolveLapCaptureArtifact(row.captureManifestFile!, chunkId, row.id, row));
+  return loadBundleLap(row);
 }
 
 export async function getLapById(
@@ -474,7 +479,7 @@ export async function getLapById(
     : (await withLapProcessingMetadata([storedRow]))[0]!;
   const cached = cacheGet(id);
   if (row.captureLayoutVersion == null) return cached ? buildLapResult(row, cached) : loadDirectLap(row);
-  return row.captureLayoutVersion === 3 ? loadLiveLap(row) : loadPublishedLap(row);
+  return row.captureLayoutVersion === 3 ? loadBundleLap(row) : loadPublishedLap(row);
 }
 
 type LapResultRow = FreeRoamRunRow & {
@@ -605,27 +610,15 @@ function hasBundleReferences(row: LapBatchRow): boolean {
   return (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) && Boolean(row.captureManifestFile) && Boolean(row.captureChunkId);
 }
 
-async function findLiveBundle(row: LapBatchRow): Promise<LapBundle | null> {
-  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-  return live && resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-}
-
-/** Undefined when the bundle cannot be read, which leaves the lap to the per-lap fallback. */
-async function loadBundleTelemetry(row: LapBatchRow, cacheTelemetry: boolean): Promise<TelemetryPacket[] | undefined> {
+/** Empty when the bundle cannot be read, which leaves the lap to the per-lap fallback. */
+async function loadBundleTelemetry(row: LapBatchRow, cacheTelemetry: boolean): Promise<TelemetryPacket[]> {
+  if (!hasBundleReferences(row)) return [];
   const isLive = row.captureLayoutVersion === 3;
   try {
-    const bundle = isLive
-      ? await findLiveBundle(row)
-      : await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-    if (!bundle) return undefined;
-    const cached = cacheGet(row.id, bundle.publicationIdentity);
-    if (cached) return cached;
-    const telemetry = await parseBundleLap(row, bundle);
-    if (cacheTelemetry) cacheSet(row.id, telemetry, bundle.publicationIdentity);
-    return telemetry;
+    return await readBundleTelemetry(row, cacheTelemetry);
   } catch (err) {
     console.error(`[DB] ${isLive ? "Live bundle" : "Bundle"} decode failed for lap ${row.id}:`, err);
-    return undefined;
+    return [];
   }
 }
 
@@ -687,8 +680,8 @@ async function decodeLapBatch(rows: readonly LapBatchRow[], cacheTelemetry: bool
   const bySession = new Map<string, SessionDecodeGroup>();
   for (const row of rows) {
     if (row.captureLayoutVersion != null) {
-      const telemetry = hasBundleReferences(row) ? await loadBundleTelemetry(row, cacheTelemetry) : [];
-      if (telemetry) decoded.set(row.id, telemetry);
+      const telemetry = await loadBundleTelemetry(row, cacheTelemetry);
+      if (telemetry.length > 0) decoded.set(row.id, telemetry);
       continue;
     }
     if (!hasDirectCapture(row)) {

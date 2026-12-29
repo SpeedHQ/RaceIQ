@@ -180,18 +180,12 @@ function fillIn(current: string | null, linked: string | null | undefined, previ
 export function useDependentSelection(selection: CompareSelection) {
   const { contextLap, storedLapA, storedLapB, selectedTrack, carAId, carBId, prevTrackRef, prevCarARef, prevCarBRef } = selection;
   const { setSelectedTrack, setCarAId, setCarBId, setLapAId, setLapBId } = selection;
-  // Saved chat links carry lap IDs only; restore their track/car context once laps load.
-  useEffect(() => {
-    fillIn(selectedTrack, contextLap?.trackId, prevTrackRef, setSelectedTrack);
-    fillIn(carAId, storedLapA?.carId, prevCarARef, setCarAId);
-    fillIn(carBId, storedLapB?.carId, prevCarBRef, setCarBId);
-  }, [contextLap, storedLapA, storedLapB, selectedTrack, carAId, carBId]);
-
   // Reset car/lap selections when track changes (skip initial mount to preserve URL params)
   useEffect(() => {
     if (prevTrackRef.current === undefined) {
       prevTrackRef.current = selectedTrack;
     } else if (prevTrackRef.current !== selectedTrack) {
+      prevTrackRef.current = selectedTrack;
       setCarAId(null);
       setCarBId(null);
       setLapAId(null);
@@ -221,4 +215,12 @@ export function useDependentSelection(selection: CompareSelection) {
       setLapBId(null);
     }
   }, [carBId]);
+
+  // Saved chat links carry lap IDs only; restore their track/car context once laps load.
+  // Runs after the resets above, which would take a value filled in during the same pass for a change by the driver.
+  useEffect(() => {
+    fillIn(selectedTrack, contextLap?.trackId, prevTrackRef, setSelectedTrack);
+    fillIn(carAId, storedLapA?.carId, prevCarARef, setCarAId);
+    fillIn(carBId, storedLapB?.carId, prevCarBRef, setCarBId);
+  }, [contextLap, storedLapA, storedLapB, selectedTrack, carAId, carBId]);
 }

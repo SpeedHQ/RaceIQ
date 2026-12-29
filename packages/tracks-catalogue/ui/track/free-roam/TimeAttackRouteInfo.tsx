@@ -27,7 +27,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** A route's road map with its generated facts: length, corners, per-leg figures and the corner/straight segments. */
-export function TimeAttackRouteInfo({ route, mapUrl, mapAlt }: { route: TimeAttackRouteResponse["route"]; mapUrl: string; mapAlt: string }) {
+export function TimeAttackRouteInfo({ route, mapUrl, mapAlt }: { route: TimeAttackRouteResponse["route"]; mapUrl: string | null; mapAlt: string }) {
   /** Inclusive `path` index range of the hovered segment or leg, drawn over the route line. */
   const [hovered, setHovered] = useState<{ startIndex: number; endIndex: number } | null>(null);
   const { path, gates, segments, legs } = route;
@@ -76,7 +76,7 @@ export function TimeAttackRouteInfo({ route, mapUrl, mapAlt }: { route: TimeAtta
 
   return (
     <div className="grid shrink-0 grid-cols-1 gap-3 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl/workspace:grid-rows-[minmax(0,1fr)] @3xl/workspace:overflow-hidden" data-testid="time-attack-route-info">
-      <InlineTrackMap
+      {mapUrl ? <InlineTrackMap
         src={mapUrl}
         alt={mapAlt}
         layers="roads"
@@ -140,7 +140,7 @@ export function TimeAttackRouteInfo({ route, mapUrl, mapAlt }: { route: TimeAtta
             </>
           );
         }}
-      />
+      /> : <div className="flex h-72 items-center justify-center rounded-lg border border-app-border bg-app-bg text-app-subtext text-app-text-dim @3xl/workspace:h-full">{m.trackdetail_no_outline_available()}</div>}
       <div className="min-w-0 space-y-4 @3xl/workspace:min-h-0 @3xl/workspace:overflow-auto" data-testid="time-attack-route-facts">
         <div className="grid grid-cols-1 gap-2 @3xl/workspace:grid-cols-2">
           <Stat label={m.trackinfo_length()} value={`${(route.lengthM / 1000).toFixed(2)} km`} />

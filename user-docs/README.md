@@ -32,6 +32,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 
 - [No telemetry in RaceIQ](troubleshooting/no-telemetry.md) — your game is running but nothing records.
 - [Can't open the dashboard from another device](troubleshooting/other-device.md) — phone, tablet or second PC can't connect.
+- [Track maps or car images are missing](troubleshooting/missing-maps.md) — a game shows no maps or car pictures.
 - [Forgot dashboard password](troubleshooting/forgot-password.md) — reset it from a terminal.
 - [AI features not working](troubleshooting/ai-errors.md) — missing keys, empty model lists and slow answers.
 - [Get help](troubleshooting/get-help.md) — send a diagnostic export or logs to the team.

@@ -115,6 +115,7 @@ try {
   // build:browser enables the experiments the E2E suite needs; installers ship production feature flags.
   await run(["bun", "run", "build"]);
   await run(["bun", "packages/tooling-build/src/build/optimize-client-images.ts"]);
+  if (process.env.RACEIQ_ASSET_PACKS) await run(["bun", "packages/tooling-build/src/build/asset-packs.ts", "trim", process.env.RACEIQ_ASSET_PACKS]);
   if (macos && identity !== "-") await signBackend();
   const bundleConfig = {
     // Tauri refuses to build updater artifacts without the private key, so unsigned local builds skip them.

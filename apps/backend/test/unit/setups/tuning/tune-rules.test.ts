@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { causeIntentLookup } from "@raceiq/assistant/ai/cause-intents";
+import { buildCauseTrees } from "@raceiq/backend-core/ai/tune-causes";
+import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { applyIntents } from "@raceiq/backend-core/setups/rules/engine";
 import { knownComponents } from "@raceiq/game-sdk/setups/rules/catalog";
 import type { TuneIntent } from "@raceiq/game-sdk/ai/schemas";
@@ -204,4 +207,25 @@ describe("applyIntents / knownComponents — per-car narrowing (ac-evo)", () => 
     const components = knownComponents("acc", "ferrari_296_gt3");
     expect(components).toEqual(knownComponents("acc"));
   });
+});
+
+test("cause trees propose only what the lap's AC Evo car can adjust", () => {
+  const phases = (["entry", "mid", "exit"] as const).map((phase) => ({
+    phase, balance: phase === "mid" ? "understeer" : "neutral", balanceMagnitude: phase === "mid" ? 0.06 : 0, brakeLockup: false, bottoming: false,
+  } as const));
+  const symptoms: TuneSymptoms = {
+    corners: [{ index: 1, label: "T1", speedBand: "fast", phases }],
+    aggregate: {
+      balance: "understeer", understeerCorners: ["T1"], oversteerCorners: [], lockupCorners: [], bottomingCorners: [],
+      tyrePressure: null, tyreTemp: null, damper: null, weightTransfer: null, energy: null,
+    },
+  };
+  const wingChange = (carModel: string) => {
+    const intentFor = causeIntentLookup(symptoms, "ac-evo", carModel);
+    const { trees } = buildCauseTrees({ gameId: "ac-evo", carModel, lapId: 1, packets: [], corners: [], symptoms, stint: null }, intentFor);
+    const cause = trees[0]!.causes.find(({ id }) => id === "aero-balance-rearward")!;
+    return { component: cause.change?.component, direct: intentFor(["c1:mid:understeer"], "Rear Wing", "decrease").intent };
+  };
+  expect(wingChange("abarth_695_biposto")).toEqual({ component: null, direct: null });
+  expect(wingChange("not_a_real_car")).toEqual({ component: "Rear Wing", direct: { magnitude: "medium", scope: "symptom" } });
 });
