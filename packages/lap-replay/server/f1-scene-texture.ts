@@ -34,7 +34,59 @@ function stringAt(data: Buffer, start: number, limit: number): string | undefine
   return end > start && end < limit ? data.toString("utf8", start, end) : undefined;
 }
 
-function materialColor(data: Buffer): MaterialColor | undefined {
+interface MaterialTables {
+  count: number;
+  valueBase: number;
+  valueEnd: number;
+  shader: string | undefined;
+  nameBase: number;
+  textureBase: number;
+  textureEnd: number;
+}
+
+/** Parameter names a track shader draws its color from. */
+interface ShaderSlots {
+  texture: string;
+  tint: string;
+  u?: string;
+  v?: string;
+  /** Selects world XZ over authored UV0. */
+  worldSpace?: string;
+  /** The shader squares its authored color factor. */
+  squaredTint?: true;
+  paint?: true;
+}
+
+interface MaterialParameters {
+  name?: string;
+  priority: number;
+  tint?: Rgb;
+  u?: number;
+  v?: number;
+  worldSpace?: number;
+}
+
+const ribbonSlots: ShaderSlots = {
+  texture: "me_albedoMap", tint: "me_baseMapTint", u: "me_baseMapUScale", v: "me_baseMapVScale", worldSpace: "me_baseMapWSM",
+};
+const shaderSlots: ReadonlyMap<string | undefined, ShaderSlots> = new Map([
+  ["eaid://shader_package/track/ts_ribbon.nefx2", ribbonSlots],
+  ["eaid://shader_package/track/ts_off_ribbon.nefx2", ribbonSlots],
+  ["eaid://shader_package/track_surface/track_local.nefx2", {
+    texture: "me_smoothTarmacMap", tint: "me_smoothTintColour", squaredTint: true,
+  }],
+  ["eaid://shader_package/track/ts_painted_line.nefx2", {
+    texture: "me_paintLineMap", tint: "me_paintLineColour", u: "me_paintLineMapUScale", v: "me_paintLineMapVScale",
+    squaredTint: true, paint: true,
+  }],
+]);
+
+const floatType = 3;
+const uintType = 6;
+const float3Type = 0x30003;
+const valueBytes: Readonly<Record<number, number>> = { [floatType]: 4, [uintType]: 4, [float3Type]: 12 };
+
+function readMaterialTables(data: Buffer): MaterialTables | undefined {
   if (data.length < materialHeaderBytes) return undefined;
   const count = data.readUInt32LE(0);
   const valueBase = materialHeaderBytes + count * parameterBytes;
@@ -45,20 +97,42 @@ function materialColor(data: Buffer): MaterialColor | undefined {
   const textureEnd = valueBase + data.readUInt32LE(24);
   if (valueEnd > shaderBase || shaderBase > nameBase || nameBase > textureBase
     || textureBase > textureEnd || textureEnd > data.length) return undefined;
-  const shader = stringAt(data, shaderBase, nameBase);
-  const ribbon = shader === "eaid://shader_package/track/ts_ribbon.nefx2"
-    || shader === "eaid://shader_package/track/ts_off_ribbon.nefx2";
-  const local = shader === "eaid://shader_package/track_surface/track_local.nefx2";
-  const paint = shader === "eaid://shader_package/track/ts_painted_line.nefx2";
-  const selectedSlot = paint ? "me_paintLineMap" : local ? "me_smoothTarmacMap" : ribbon ? "me_albedoMap" : undefined;
-  const tintSlot = paint ? "me_paintLineColour" : local ? "me_smoothTintColour" : ribbon ? "me_baseMapTint" : undefined;
-  const uSlot = paint ? "me_paintLineMapUScale" : ribbon ? "me_baseMapUScale" : undefined;
-  const vSlot = paint ? "me_paintLineMapVScale" : ribbon ? "me_baseMapVScale" : undefined;
-  let tint: Rgb | undefined;
+  return { count, valueBase, valueEnd, shader: stringAt(data, shaderBase, nameBase), nameBase, textureBase, textureEnd };
+}
 
-  let best = colorSlots.length;
-  let name: string | undefined;
-  let u: number | undefined, v: number | undefined, worldMapping: number | undefined;
+function texturePriority(slot: string, slots: ShaderSlots | undefined): number {
+  if (!slots) return colorSlots.indexOf(slot);
+  return slot === slots.texture ? 0 : -1;
+}
+
+function textureUri(data: Buffer, start: number, size: number, limit: number): string | undefined {
+  if (size < 8 || start + size > limit || data[start + size - 1] !== 0) return undefined;
+  const uri = data.toString("utf8", start, start + size - 1);
+  return uri.startsWith("eaid://") && !uri.includes("\0") ? uri : undefined;
+}
+
+function readTint(data: Buffer, at: number, squared: true | undefined, found: MaterialParameters): void {
+  const rgb: Rgb = [data.readFloatLE(at), data.readFloatLE(at + 4), data.readFloatLE(at + 8)];
+  if (!rgb.every(c => Number.isFinite(c) && c >= 0 && c <= 4)) return;
+  const tint: Rgb = squared ? [rgb[0] ** 2, rgb[1] ** 2, rgb[2] ** 2] : rgb;
+  found.tint = tint.every(c => c === 1) ? undefined : tint;
+}
+
+function readShaderValue(
+  data: Buffer, at: number, size: number, type: number, slot: string, slots: ShaderSlots, found: MaterialParameters,
+): void {
+  if (size !== valueBytes[type]) return;
+  if (type === floatType) {
+    if (slot === slots.u) found.u = data.readFloatLE(at);
+    else if (slot === slots.v) found.v = data.readFloatLE(at);
+  } else if (type === uintType) {
+    if (slot === slots.worldSpace) found.worldSpace = data.readUInt32LE(at);
+  } else if (slot === slots.tint) readTint(data, at, slots.squaredTint, found);
+}
+
+function readParameters(data: Buffer, tables: MaterialTables, slots: ShaderSlots | undefined): MaterialParameters {
+  const { count, valueBase, valueEnd, nameBase, textureBase, textureEnd } = tables;
+  const found: MaterialParameters = { priority: colorSlots.length };
   // Parameter records address the value, name and active texture string tables separately.
   for (let i = 0; i < count; i++) {
     const at = materialHeaderBytes + i * parameterBytes;
@@ -68,38 +142,40 @@ function materialColor(data: Buffer): MaterialColor | undefined {
     const offset = data.readUInt32LE(at + 28);
     const slot = stringAt(data, nameBase + data.readUInt32LE(at), textureBase);
     if (!slot) continue;
-    if (kind === 2 && type === 2) {
-      const priority = selectedSlot ? (slot === selectedSlot ? 0 : -1) : colorSlots.indexOf(slot);
-      if (priority < 0 || priority >= best) continue;
-      const start = textureBase + offset;
-      if (size < 8 || start + size > textureEnd || data[start + size - 1] !== 0) continue;
-      const uri = data.toString("utf8", start, start + size - 1);
-      if (!uri.startsWith("eaid://") || uri.includes("\0")) continue;
-      best = priority;
-      name = uri;
-    } else if (kind === 1 && valueBase + offset + size <= valueEnd) {
-      const value = valueBase + offset;
-      if (size === 4 && type === 3 && slot === uSlot) u = data.readFloatLE(value);
-      else if (size === 4 && type === 3 && slot === vSlot) v = data.readFloatLE(value);
-      else if (size === 4 && type === 6 && ribbon && slot === "me_baseMapWSM") worldMapping = data.readUInt32LE(value);
-      else if (size === 12 && type === 0x30003 && slot === tintSlot) {
-        const rgb: Rgb = [data.readFloatLE(value), data.readFloatLE(value + 4), data.readFloatLE(value + 8)];
-        // The local and painted-line shaders square their authored color factors.
-        if (rgb.every(c => Number.isFinite(c) && c >= 0 && c <= 4)) {
-          tint = local || paint ? [rgb[0] ** 2, rgb[1] ** 2, rgb[2] ** 2] : rgb;
-          if (tint.every(c => c === 1)) tint = undefined;
-        }
-      }
+    if (kind === 2 && type === 2) readTexture(data, textureBase + offset, size, textureEnd, texturePriority(slot, slots), found);
+    else if (slots && kind === 1 && valueBase + offset + size <= valueEnd) {
+      readShaderValue(data, valueBase + offset, size, type, slot, slots, found);
     }
   }
-  if (!name) return undefined;
-  let mapping: TextureMapping | undefined;
-  if (u !== undefined && v !== undefined && Number.isFinite(u) && Number.isFinite(v) && u > 0 && v > 0) {
-    // Ribbons select world XZ or authored UV0 before scaling; paint always uses UV0.
-    if (worldMapping) mapping = { worldSpace: true, repeat: [u, v] };
-    else if (u !== 1 || v !== 1) mapping = { repeat: [u, v] };
-  }
-  return { name, mapping, tint, paint: paint || undefined };
+  return found;
+}
+
+function readTexture(data: Buffer, start: number, size: number, limit: number, priority: number, found: MaterialParameters): void {
+  if (priority < 0 || priority >= found.priority) return;
+  const uri = textureUri(data, start, size, limit);
+  if (!uri) return;
+  found.priority = priority;
+  found.name = uri;
+}
+
+function isScale(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value > 0;
+}
+
+function textureMapping({ u, v, worldSpace }: MaterialParameters): TextureMapping | undefined {
+  if (!isScale(u) || !isScale(v)) return undefined;
+  // Ribbons select world XZ or authored UV0 before scaling; paint always uses UV0.
+  if (worldSpace) return { worldSpace: true, repeat: [u, v] };
+  return u !== 1 || v !== 1 ? { repeat: [u, v] } : undefined;
+}
+
+function materialColor(data: Buffer): MaterialColor | undefined {
+  const tables = readMaterialTables(data);
+  if (!tables) return undefined;
+  const slots = shaderSlots.get(tables.shader);
+  const found = readParameters(data, tables, slots);
+  if (!found.name) return undefined;
+  return { name: found.name, mapping: textureMapping(found), tint: found.tint, paint: slots?.paint };
 }
 
 async function readBounded({ archive, resource }: ArchiveEntry, index: number, limit: number): Promise<Buffer | undefined> {

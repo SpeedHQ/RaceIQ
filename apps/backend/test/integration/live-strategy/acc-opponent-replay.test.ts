@@ -364,3 +364,43 @@ test("compacted source context still rejects duplicate event sequences", async (
     expect(replay.packets[0]!.Speed).toBe(50);
   });
 });
+
+test("unreadable datagrams, socket errors and resets each clear opponents until fresh evidence", async () => {
+  let sequence = 0;
+  const lifecycle = (at: number, kind: "socket-open" | "socket-error" | "explicit-reset"): AccBroadcastCaptureEvent => ({ sequence: sequence++, receivedAtMs: at, kind, payload: Buffer.alloc(0) });
+  const datagrams = (at: number, payloads: Buffer[]): AccBroadcastCaptureEvent[] => payloads.map((payload) => ({ sequence: sequence++, receivedAtMs: at, kind: "datagram", payload }));
+  const batches: AccBroadcastCaptureBatch[] = [
+    { frameReceivedAtMs: 1_000, events: [lifecycle(990, "socket-open"), ...datagrams(995, [datagram("registration"), ...completeGrid()])] },
+    { frameReceivedAtMs: 1_010, events: datagrams(1_010, [Buffer.from([99])]) },
+    { frameReceivedAtMs: 1_020, events: datagrams(1_020, completeGrid()) },
+    { frameReceivedAtMs: 1_030, events: [lifecycle(1_030, "socket-error")] },
+    { frameReceivedAtMs: 1_040, events: [lifecycle(1_035, "socket-open"), ...datagrams(1_040, [datagram("registration"), ...completeGrid()])] },
+    { frameReceivedAtMs: 1_050, events: [lifecycle(1_050, "explicit-reset")] },
+  ];
+  await withCapture(capture(batches), async (sessionId) => {
+    const { packets } = await getSessionTelemetryReplaySource(sessionId, "acc");
+    expect(packets.map((packet) => packet.acc?.broadcastSource?.reasonCode)).toEqual([
+      "ready", "malformed-datagram", "ready", "not-connected", "ready", "not-connected",
+    ]);
+  });
+});
+
+test("one pass over a session returns overlapping laps as separate copies and keeps a lap cut short", async () => {
+  const frames = [40_000, 41_000, 42_000, 43_000].map(playerFrame);
+  const bytes = Buffer.concat([encodeMetaFrame(frames.length), ...frames.flatMap((frame) => [encodeFrameLength(frame.length), frame])]);
+  const offsets = [...iterateSessionCaptureRecords(bytes)].filter((record) => record.kind === "frame").map((record) => record.offset);
+  await withCapture(bytes, async (_sessionId, source) => {
+    const batched = await parseSessionLapsBatched(source, [
+      { id: 3, rawByteOffset: offsets[3]!, rawFrameCount: 5 },
+      { id: 2, rawByteOffset: offsets[1]!, rawFrameCount: 2 },
+      { id: 4, rawByteOffset: offsets[0]! + 1, rawFrameCount: 1 },
+      { id: 1, rawByteOffset: offsets[0]!, rawFrameCount: 2 },
+    ]);
+    expect([...batched.keys()].sort()).toEqual([1, 2, 3]);
+    expect(batched.get(1)).toEqual(await parseRawLapFrames(source, offsets[0]!, 2));
+    expect(batched.get(2)).toEqual(await parseRawLapFrames(source, offsets[1]!, 2));
+    expect(batched.get(3)?.map((packet) => packet.CurrentLap)).toEqual([43]);
+    expect(batched.get(1)![1]!.CurrentLap).toBe(41);
+    expect(batched.get(2)![0]).not.toBe(batched.get(1)![1]);
+  });
+});

@@ -21,6 +21,7 @@
     "./hooks/dashboard": "./src/hooks/dashboard.ts",
     "./hooks/dashboard-cars": "./src/hooks/dashboard-cars.ts",
     "./hooks/feature-flags": "./src/hooks/feature-flags.ts",
+    "./hooks/game-packs": "./src/hooks/game-packs.ts",
     "./hooks/laps": "./src/hooks/laps.ts",
     "./hooks/opponents": "./src/hooks/opponents.ts",
     "./hooks/racing-line": "./src/hooks/racing-line.ts",
