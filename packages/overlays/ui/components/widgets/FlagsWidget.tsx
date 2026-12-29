@@ -69,17 +69,17 @@ export function FlagsWidget({ unit }: { unit: "metric" | "imperial" }) {
   return (
     <TimingWidgetFrame status={status}>
       {projection?.state === "live" && (
-        <section className={`${TIMING_PANEL} flex w-full items-center gap-4 p-3`} aria-label={m.overlays_car_flags_title()}>
+        <section className={`${TIMING_PANEL} flex w-full items-center gap-4 px-3.5 py-3`} aria-label={m.overlays_car_flags_title()}>
           {flags === undefined
-            ? <span className="text-2xl font-bold text-app-text-muted">—</span>
+            ? <span className="text-2xl text-app-text-muted">—</span>
             : primary === undefined
               ? <span className="text-lg font-semibold text-app-text-muted">{m.overlays_car_flag_none()}</span>
               : (
                 <>
                   <div className={`h-14 w-24 shrink-0 ${FLAG_SWATCH[primary].className}`} style={FLAG_SWATCH[primary].style} aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-2xl font-bold">{FLAG_LABEL[primary]()}</div>
-                    {others.length > 0 && <div className="truncate text-xs text-app-text-muted">{others.map((flag) => FLAG_LABEL[flag]()).join(" · ")}</div>}
+                    <div className="truncate text-2xl font-semibold">{FLAG_LABEL[primary]()}</div>
+                    {others.length > 0 && <div className="truncate text-app-label text-app-text-muted">{others.map((flag) => FLAG_LABEL[flag]()).join(" · ")}</div>}
                   </div>
                 </>
               )}

@@ -31,10 +31,9 @@ export function OverlayPanel({ title, meta, children, className, bodyClassName }
   return (
     <section aria-label={title} className={cn("flex h-full w-full min-w-0 flex-col overflow-hidden text-app-text", className)}>
       {title && (
-        <header className="flex h-8 shrink-0 items-center gap-2 border-b border-app-border px-3">
-          <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-app-accent" />
-          <h2 className="truncate text-app-label font-semibold uppercase tracking-(--tracking-app-label) text-app-text-secondary">{title}</h2>
-          {meta !== undefined && <div className="ml-auto flex shrink-0 items-center gap-2 font-mono text-app-label tabular-nums text-app-text-muted">{meta}</div>}
+        <header className="flex h-8 shrink-0 items-center gap-2 px-3.5">
+          <h2 className="truncate text-app-detail font-medium text-app-text-secondary">{title}</h2>
+          {meta !== undefined && <div className="ml-auto flex shrink-0 items-center gap-2 text-app-label tabular-nums text-app-text-muted">{meta}</div>}
         </header>
       )}
       <div className={cn("min-h-0 flex-1", bodyClassName)}>{children}</div>
@@ -43,7 +42,7 @@ export function OverlayPanel({ title, meta, children, className, bodyClassName }
 }
 
 export function OverlayLabel({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-app-caption font-semibold uppercase tracking-(--tracking-app-label) text-app-text-muted", className)}>{children}</div>;
+  return <div className={cn("text-app-label text-app-text-muted", className)}>{children}</div>;
 }
 
 export function OverlayNotice({ children }: { children: ReactNode }) {
@@ -58,9 +57,9 @@ export function OverlayMeter({ value, color, className, label }: { value: number
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={value === undefined ? undefined : Math.round(value)}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-app-progress-track", value === undefined && "border border-dashed border-app-border bg-transparent", className)}
+      className={cn("h-1.5 w-full overflow-hidden bg-app-selected", className)}
     >
-      {value !== undefined && <div className="h-full rounded-full transition-[width] duration-100 ease-linear" style={{ width: `${Math.max(0, Math.min(100, value))}%`, backgroundColor: color }} />}
+      {value !== undefined && <div className="h-full transition-[width] duration-100 ease-linear" style={{ width: `${Math.max(0, Math.min(100, value))}%`, backgroundColor: color }} />}
     </div>
   );
 }
@@ -76,9 +75,9 @@ export function OverlayStat({ label, value, unit, color, className, valueClassNa
   return (
     <div className={cn("min-w-0", className)}>
       <OverlayLabel>{label}</OverlayLabel>
-      <div className={cn("mt-1 truncate font-mono text-app-visualization-value font-semibold leading-none tabular-nums", valueClassName)} style={color ? { color } : undefined}>
+      <div className={cn("mt-1 truncate text-app-visualization-value font-semibold leading-none tabular-nums", valueClassName, value === DASH && "font-light text-app-text-muted")} style={color ? { color } : undefined}>
         {value}
-        {unit && <span className="ml-1 font-sans text-app-label font-medium text-app-text-muted">{unit}</span>}
+        {unit && <span className="ml-1 text-app-label font-normal text-app-text-muted">{unit}</span>}
       </div>
     </div>
   );

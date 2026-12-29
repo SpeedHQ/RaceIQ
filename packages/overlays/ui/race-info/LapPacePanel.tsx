@@ -45,26 +45,26 @@ export function LapPacePanel() {
   const derived = [playerPace, aheadPace, behindPace, fastest].some((entry) => entry?.source === "derived");
 
   return (
-    <section data-testid="lap-pace-panel" className="border-b border-app-border p-3">
+    <section data-testid="lap-pace-panel" className="px-3.5 pb-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.lap_pace_title()}</h2>
+        <h2 className="text-app-detail font-medium text-app-text-secondary">{m.lap_pace_title()}</h2>
         {derived && <Badge data-testid="lap-pace-derived-badge" variant="info" size="compact">{m.lap_pace_timed_by_raceiq()}</Badge>}
       </div>
-      <div className="grid grid-cols-[auto_1fr_1fr_1fr_1fr] items-baseline gap-x-3 gap-y-1 font-mono text-sm tabular-nums text-app-text">
+      <div className="grid grid-cols-[auto_1fr_1fr_1fr_1fr] items-baseline gap-x-3 gap-y-1 text-sm tabular-nums text-app-text">
         <span />
-        <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_last()}</span>
-        <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_best()}</span>
-        <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.lap_pace_delta_last()}</span>
-        <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.lap_pace_delta_best()}</span>
+        <span className="text-app-label text-app-text-muted">{m.label_last()}</span>
+        <span className="text-app-label text-app-text-muted">{m.label_best()}</span>
+        <span className="text-app-label text-app-text-muted">{m.lap_pace_delta_last()}</span>
+        <span className="text-app-label text-app-text-muted">{m.lap_pace_delta_best()}</span>
         <PaceRow id="ahead" label={m.lap_pace_ahead()} pace={aheadPace} showDeltas />
         <PaceRow id="player" label={m.lap_pace_you()} pace={playerPace} showDeltas={false} />
         <PaceRow id="behind" label={m.lap_pace_behind()} pace={behindPace} showDeltas />
       </div>
-      <div data-testid="lap-pace-fastest" className="mt-2 flex items-baseline justify-between gap-2 border-t border-app-border pt-2">
+      <div data-testid="lap-pace-fastest" className="mt-2 flex items-baseline justify-between gap-2">
         <span className="text-xs text-app-text-secondary">{fastest?.scope === "class" ? m.lap_pace_fastest_class() : m.lap_pace_fastest_overall()}</span>
-        <span className="flex items-baseline gap-2 font-mono text-sm tabular-nums text-app-text">
+        <span className="flex items-baseline gap-2 text-sm tabular-nums text-app-text">
           <span data-testid="lap-pace-fastest-time">{lapCell(fastest?.lapS)}</span>
-          <span data-testid="lap-pace-fastest-holder" className="font-sans text-xs text-app-text-secondary">{fastest ? fastestLapHolder(fastest) : EM_DASH}</span>
+          <span data-testid="lap-pace-fastest-holder" className="text-xs text-app-text-secondary">{fastest ? fastestLapHolder(fastest) : EM_DASH}</span>
         </span>
       </div>
     </section>

@@ -268,6 +268,11 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 - **Shadow Strategy:** None — see Elevation. Separation comes from the black gap between cards.
 - **Border:** None around a card. `app-border` hairlines only divide rows inside one; inputs use `app-border-input`, while neutral interactive feedback uses `app-border-hover`.
 
+### Overlay widgets
+
+- **Surface:** `bg-app-card` to every edge of the widget window, square corners, no border, shadow or outer gap, so widgets placed against each other read as one panel. One hairline on top of a widget that sits under another.
+- **Figures:** One dot-matrix headline figure per widget (Driving has gear and speed); all other values are plain tabular figures.
+
 ### Inputs / Fields
 
 - **Style:** `app-surface-alt` background, 1px `app-border-input` stroke, matching button radius.

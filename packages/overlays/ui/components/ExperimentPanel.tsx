@@ -128,9 +128,9 @@ export function ExperimentPanel({ run, variant, interactive }: { run: Experiment
   const { value, lines } = confirming ? endQuestion(run) : summary(run);
   const size = menu ? "sm" : "app-sm";
   return (
-    <section aria-label={m.overlays_experiment_title()} className="flex h-full min-h-0 flex-col gap-1.5 p-3 text-app-text">
+    <section aria-label={m.overlays_experiment_title()} className="flex h-full min-h-0 flex-col gap-1.5 px-3.5 pt-2 pb-3 text-app-text [&_button]:rounded-none">
       <header className="flex items-center justify-between gap-2 text-app-detail">
-        <span className="truncate font-medium">{menu ? run.experimentName : m.overlays_experiment_title()}</span>
+        <span className="truncate font-medium text-app-text-secondary">{menu ? run.experimentName : m.overlays_experiment_title()}</span>
         <span className={`shrink-0 ${TONE_CLASS[statusLine(run).tone]}`}>{headerBadge(run, menu)}</span>
       </header>
       <div className="min-h-0 flex-1 overflow-hidden">
@@ -139,7 +139,7 @@ export function ExperimentPanel({ run, variant, interactive }: { run: Experiment
         {actions.failure && interactive ? <p role="alert" className="truncate text-app-detail text-status-danger">{actions.failure}</p> : null}
       </div>
       {!confirming && run.state !== "waiting-setup" ? (
-        <progress aria-label={m.overlays_experiment_progress({ clean: run.cleanLaps, target: run.targetLaps })} className="h-1.5 w-full shrink-0 accent-app-accent" value={Math.min(run.cleanLaps, run.targetLaps)} max={run.targetLaps} />
+        <progress aria-label={m.overlays_experiment_progress({ clean: run.cleanLaps, target: run.targetLaps })} className="h-1.5 w-full shrink-0 appearance-none [&::-webkit-progress-bar]:bg-app-selected [&::-webkit-progress-value]:bg-app-accent" value={Math.min(run.cleanLaps, run.targetLaps)} max={run.targetLaps} />
       ) : null}
       {interactive && run.state !== "ended" ? (
         <div className="pointer-events-auto flex shrink-0 flex-wrap items-center gap-2">

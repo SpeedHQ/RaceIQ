@@ -85,7 +85,7 @@ function WholeNumberInput({ label, value, onCommit }: { label: string; value: nu
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => { if (event.key === "Enter") commit(); }}
-      className="h-8 w-20 text-center font-mono font-semibold tabular-nums"
+      className="h-8 w-20 text-center font-semibold tabular-nums"
     />
   );
 }
@@ -93,7 +93,7 @@ function WholeNumberInput({ label, value, onCommit }: { label: string; value: nu
 function RaceTimeStepper({ minutes, onChange }: { minutes: number; onChange: (minutes: number) => void }) {
   const label = m.overlays_fuelcalc_race_minutes();
   const step = (delta: number, text: string) => (
-    <Button type="button" variant="default" size="sm" className="px-2 font-mono tabular-nums" disabled={minutes + delta < 1} onClick={() => onChange(minutes + delta)}>{text}</Button>
+    <Button type="button" variant="default" size="sm" className="px-2 tabular-nums" disabled={minutes + delta < 1} onClick={() => onChange(minutes + delta)}>{text}</Button>
   );
   return (
     <div className="flex items-center justify-between gap-2">
@@ -101,7 +101,7 @@ function RaceTimeStepper({ minutes, onChange }: { minutes: number; onChange: (mi
       <div className="flex items-center gap-1.5">
         {step(-HOUR_MINUTES, m.overlays_fuelcalc_minus_hour())}
         {step(-1, m.overlays_fuelcalc_minus_minute())}
-        <span className="flex items-center"><WholeNumberInput label={label} value={minutes} onCommit={onChange} /><span className="ml-1 font-sans text-app-label font-medium text-app-text-muted">{m.overlays_fuelcalc_minutes_unit()}</span></span>
+        <span className="flex items-center"><WholeNumberInput label={label} value={minutes} onCommit={onChange} /><span className="ml-1 text-app-label text-app-text-muted">{m.overlays_fuelcalc_minutes_unit()}</span></span>
         {step(1, m.overlays_fuelcalc_plus_minute())}
         {step(HOUR_MINUTES, m.overlays_fuelcalc_plus_hour())}
       </div>
@@ -110,7 +110,7 @@ function RaceTimeStepper({ minutes, onChange }: { minutes: number; onChange: (mi
 }
 
 function Stepper({ label, value, unit, onStep, canDecrease, onInput }: { label: string; value: string; unit?: string; onStep: (direction: -1 | 1) => void; canDecrease: boolean; onInput?: (value: number) => void }) {
-  const unitLabel = unit && <span className="ml-1 font-sans text-app-label font-medium text-app-text-muted">{unit}</span>;
+  const unitLabel = unit && <span className="ml-1 text-app-label text-app-text-muted">{unit}</span>;
   return (
     <div className="flex items-center justify-between gap-2">
       <OverlayLabel>{label}</OverlayLabel>
@@ -118,7 +118,7 @@ function Stepper({ label, value, unit, onStep, canDecrease, onInput }: { label: 
         <Button type="button" variant="default" size="icon-sm" aria-label={m.overlays_fuelcalc_decrease({ field: label })} disabled={!canDecrease} onClick={() => onStep(-1)}><Minus /></Button>
         {onInput
           ? <span className="flex items-center"><WholeNumberInput label={label} value={Number(value)} onCommit={onInput} />{unitLabel}</span>
-          : <span className="min-w-14 text-center font-mono text-app-heading font-semibold tabular-nums">{value}{unitLabel}</span>}
+          : <span className="min-w-14 text-center text-app-heading font-semibold tabular-nums">{value}{unitLabel}</span>}
         <Button type="button" variant="default" size="icon-sm" aria-label={m.overlays_fuelcalc_increase({ field: label })} onClick={() => onStep(1)}><Plus /></Button>
       </div>
     </div>
@@ -188,7 +188,7 @@ export function FuelCalculatorPanel({ data, unit }: { data: OverlayData; unit: O
     <OverlayPanel
       title={m.overlays_streaming_widget_fuelcalc_title()}
       meta={source}
-      bodyClassName="flex flex-col gap-2.5 p-3"
+      bodyClassName="flex flex-col gap-2.5 px-3.5 pb-3"
     >
       <ModeToggle mode={stored.mode} onChange={(mode) => update({ mode })} />
       {stored.mode === "laps"
@@ -198,7 +198,7 @@ export function FuelCalculatorPanel({ data, unit }: { data: OverlayData; unit: O
       {timeNeedsLapTime
         ? <p role="status" className="text-app-detail text-app-text-muted">{m.overlays_fuelcalc_time_needs_lap_time()}</p>
         : (
-          <div className={cn("grid grid-cols-4 gap-3 border-t border-app-border pt-2.5")}>
+          <div className={cn("grid grid-cols-4 gap-3")}>
             <OverlayStat label={m.overlays_fuelcalc_laps_to_cover()} value={result ? result.lapsToCover : DASH} valueClassName="text-app-heading" />
             <OverlayStat label={m.overlays_fuelcalc_fuel_needed()} value={needed.text} unit={needed.unit} valueClassName="text-app-heading" />
             <OverlayStat label={m.overlays_fuelcalc_fuel_to_add()} value={toAdd.text} unit={toAdd.unit} valueClassName="text-app-heading" />

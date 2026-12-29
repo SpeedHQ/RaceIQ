@@ -19,7 +19,7 @@ export function TimingWidgetFrame({ status, children }: { status: WidgetStatus; 
     <div className="flex h-full w-full items-stretch justify-start overflow-hidden text-app-text">
       {status === "live"
         ? children
-        : <div className={`${TIMING_PANEL} flex h-full w-full items-center justify-center p-3 text-center text-xs font-medium text-app-text-muted`} role="status">{statusText(status)}</div>}
+        : <div className={`${TIMING_PANEL} flex h-full w-full items-center justify-center p-3 text-center text-app-detail text-app-text-muted`} role="status">{statusText(status)}</div>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { SessionMeta, SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import { DASH, formatOverlayDelta, formatOverlayLapTime, OverlayLabel, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
@@ -54,7 +55,7 @@ function LapChart({ recap }: { recap: SessionRecap }) {
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={CHART.left} x2={CHART.width - CHART.right} y1={y(tick)} y2={y(tick)} stroke="var(--app-border)" strokeDasharray={tick === best ? undefined : "4 6"} />
-          <text x={CHART.left - 10} y={y(tick) + 5} textAnchor="end" fontSize="15" fontFamily="var(--font-mono)" fill={tick === best ? "var(--lap-record)" : "var(--app-text-muted)"}>{formatOverlayLapTime(tick)}</text>
+          <text x={CHART.left - 10} y={y(tick) + 5} textAnchor="end" fontSize="15" fill={tick === best ? "var(--lap-record)" : "var(--app-text-muted)"}>{formatOverlayLapTime(tick)}</text>
         </g>
       ))}
       {laps.map((lap, index) => {
@@ -64,9 +65,9 @@ function LapChart({ recap }: { recap: SessionRecap }) {
         const fill = !lap.isValid ? "var(--app-text-dim)" : isBest ? "var(--lap-record)" : "var(--app-accent)";
         return (
           <g key={lap.lapId}>
-            <rect x={x} y={barTop} width={barWidth} height={CHART.height - CHART.bottom - barTop} rx="3" fill={fill} opacity={lap.isValid ? 1 : 0.45} />
+            <rect x={x} y={barTop} width={barWidth} height={CHART.height - CHART.bottom - barTop} fill={fill} opacity={lap.isValid ? 1 : 0.45} />
             {(laps.length <= 30 || index % Math.ceil(laps.length / 30) === 0) && (
-              <text x={x + barWidth / 2} y={CHART.height - CHART.bottom + 24} textAnchor="middle" fontSize="14" fontFamily="var(--font-mono)" fill={isBest ? "var(--lap-record)" : "var(--app-text-muted)"}>{lap.lapNumber}</text>
+              <text x={x + barWidth / 2} y={CHART.height - CHART.bottom + 24} textAnchor="middle" fontSize="14" fill={isBest ? "var(--lap-record)" : "var(--app-text-muted)"}>{lap.lapNumber}</text>
             )}
           </g>
         );
@@ -88,24 +89,24 @@ function RecapHeader({ recap, session }: { recap: SessionRecap; session: RecapSe
   return (
     <div className="flex items-stretch gap-6">
       {position != null && (
-        <div className="flex w-44 shrink-0 flex-col items-center justify-center border border-app-accent bg-app-bg">
+        <div className="flex w-44 shrink-0 flex-col items-center justify-center bg-app-card-raised">
           <OverlayLabel>{m.streaming_finish()}</OverlayLabel>
-          <div className="font-mono text-8xl font-bold leading-none tabular-nums text-app-accent">P{position}</div>
+          <div className="text-8xl font-semibold leading-none tabular-nums text-app-accent">P{position}</div>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
         <OverlayLabel>{session.sessionType ?? m.recap_latest_session()}</OverlayLabel>
-        <h1 className="truncate text-6xl font-bold leading-tight">{recap.trackName}</h1>
+        <h1 className="truncate text-6xl font-semibold leading-tight">{recap.trackName}</h1>
         <p className="truncate text-3xl text-app-text-secondary">{recap.carName}</p>
       </div>
-      <div className="flex w-[30rem] shrink-0 flex-col justify-center border border-app-border bg-app-bg px-6">
+      <div className="flex w-[30rem] shrink-0 flex-col justify-center bg-app-card-raised px-6">
         <div className="flex items-center gap-3">
           <OverlayLabel>{m.recap_best_lap()}</OverlayLabel>
-          {recap.personalBest?.isNew === true && <span className="px-2 py-0.5 text-app-label font-bold" style={{ backgroundColor: "var(--lap-record)", color: "var(--app-bg)" }}>{m.recap_new_pb()}</span>}
+          {recap.personalBest?.isNew === true && <span className="px-2 py-0.5 text-app-label font-semibold" style={{ backgroundColor: "var(--lap-record)", color: "var(--app-bg)" }}>{m.recap_new_pb()}</span>}
         </div>
-        <div className="mt-2 font-mono text-7xl font-bold leading-none tabular-nums" style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(recap.bestLapSec ?? undefined)}</div>
+        <div className="mt-2 text-7xl leading-none" style={{ color: "var(--lap-record)" }}><DotNumber value={formatOverlayLapTime(recap.bestLapSec ?? undefined)} /></div>
         {previousBest != null && recap.bestLapSec !== null && (
-          <div className="mt-2 font-mono text-app-heading tabular-nums text-app-text-muted">{m.streaming_previous_best()} {formatOverlayLapTime(previousBest)} ({formatOverlayDelta(recap.bestLapSec - previousBest)})</div>
+          <div className="mt-2 text-app-heading tabular-nums text-app-text-muted">{m.streaming_previous_best()} {formatOverlayLapTime(previousBest)} ({formatOverlayDelta(recap.bestLapSec - previousBest)})</div>
         )}
       </div>
     </div>
@@ -132,22 +133,22 @@ function RecapSectors({ recap }: { recap: SessionRecap }) {
       {recap.sectors.map((sector) => {
         const status = SECTOR_STATUS[sector.status];
         return (
-          <div key={sector.index} className="grid grid-cols-[4rem_minmax(0,1fr)_8rem] items-center gap-4 border-b border-app-border pb-3 last:border-b-0">
-            <span className="font-mono text-2xl font-bold text-app-text-secondary">S{sector.index}</span>
+          <div key={sector.index} className="grid grid-cols-[4rem_minmax(0,1fr)_8rem] items-center gap-4 pb-3">
+            <span className="text-2xl font-semibold text-app-text-secondary">S{sector.index}</span>
             <div className="min-w-0">
-              <div className="font-mono text-3xl font-bold tabular-nums" style={{ color: status.color }}>{sector.bestLapSec.toFixed(3)}</div>
-              <div className="truncate text-app-detail font-semibold uppercase tracking-(--tracking-app-label)" style={{ color: status.color }}>{status.label()}</div>
+              <div className="text-3xl font-semibold tabular-nums" style={{ color: status.color }}>{sector.bestLapSec.toFixed(3)}</div>
+              <div className="truncate text-app-detail" style={{ color: status.color }}>{status.label()}</div>
             </div>
             <div className="text-right">
               <OverlayLabel>{m.streaming_session_best()}</OverlayLabel>
-              <div className="font-mono text-app-heading tabular-nums">{sector.sessionBestSec.toFixed(3)}</div>
+              <div className="text-app-heading tabular-nums">{sector.sessionBestSec.toFixed(3)}</div>
             </div>
           </div>
         );
       })}
       {recap.theoretical && recap.theoretical.deltaToBestSec > 0 && (
         <p className="text-app-subtext text-app-text-muted">
-          <span className="font-mono font-bold text-app-text">{recap.theoretical.deltaToBestSec.toFixed(3)}s</span> {m.recap_left_on_table()}
+          <span className="font-semibold text-app-text">{recap.theoretical.deltaToBestSec.toFixed(3)}s</span> {m.recap_left_on_table()}
         </p>
       )}
     </div>
@@ -156,24 +157,24 @@ function RecapSectors({ recap }: { recap: SessionRecap }) {
 
 function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: RecapSession; unit: OverlayConfig["unit"] }) {
   return (
-    <div className="flex h-full flex-col gap-6 p-8">
+    <div className="flex h-full flex-col gap-6 px-3.5 pb-3.5">
       <RecapHeader recap={recap} session={session} />
 
       <div className="grid grid-cols-6 gap-4">
         {recapStats(recap, unit).map((stat) => (
-          <div key={stat.label} className="border border-app-border bg-app-bg px-5 py-4">
+          <div key={stat.label} className="bg-app-card-raised px-5 py-4">
             <OverlayStat label={stat.label} value={stat.value} color={stat.color} valueClassName="text-4xl" />
-            {stat.unit && <div className="mt-1 font-mono text-app-detail tabular-nums text-app-text-muted">{stat.unit}</div>}
+            {stat.unit && <div className="mt-1 text-app-detail tabular-nums text-app-text-muted">{stat.unit}</div>}
           </div>
         ))}
       </div>
 
       <div className="flex min-h-0 flex-1 gap-6">
-        <div className="flex min-w-0 flex-1 flex-col border border-app-border bg-app-bg p-4">
+        <div className="flex min-w-0 flex-1 flex-col bg-app-card-raised p-4">
           <OverlayLabel>{m.recap_pace()}</OverlayLabel>
           <div className="min-h-0 flex-1 pt-2"><LapChart recap={recap} /></div>
         </div>
-        <div className="flex w-[36rem] shrink-0 flex-col border border-app-border bg-app-bg p-4">
+        <div className="flex w-[36rem] shrink-0 flex-col bg-app-card-raised p-4">
           <OverlayLabel>{m.recap_sectors()}</OverlayLabel>
           <RecapSectors recap={recap} />
         </div>
