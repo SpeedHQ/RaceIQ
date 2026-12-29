@@ -431,17 +431,21 @@ async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   }
 }
 
-async function loadLiveLap(row: StoredLapRow): Promise<LapWithTelemetry> {
-  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-  if (!live) return emptyLapResult(row);
+async function loadBundleLap(row: StoredLapRow, resolveBundle: () => LapBundle | Promise<LapBundle>): Promise<LapWithTelemetry> {
   try {
-    const bundle = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+    const bundle = await resolveBundle();
     const cached = cacheGet(row.id, bundle.publicationIdentity);
     if (cached) return buildLapResult(row, cached);
     return parsedLapResult(row, await parseBundleLap(row, bundle), bundle.publicationIdentity);
   } catch (err) {
     return failedLapResult(row, err);
   }
+}
+
+async function loadLiveLap(row: StoredLapRow): Promise<LapWithTelemetry> {
+  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+  if (!live) return emptyLapResult(row);
+  return loadBundleLap(row, () => resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot));
 }
 
 function bundleReferenceError(row: StoredLapRow): string | null {
@@ -455,14 +459,8 @@ async function loadPublishedLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   const referenceError = bundleReferenceError(row);
   if (referenceError) return emptyLapResult(row, referenceError);
   if (!row.captureChunkId) return buildLapResult(row, []);
-  try {
-    const bundle = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId, row.id, row);
-    const cached = cacheGet(row.id, bundle.publicationIdentity);
-    if (cached) return buildLapResult(row, cached);
-    return parsedLapResult(row, await parseBundleLap(row, bundle), bundle.publicationIdentity);
-  } catch (err) {
-    return failedLapResult(row, err);
-  }
+  const chunkId = row.captureChunkId;
+  return loadBundleLap(row, () => resolveLapCaptureArtifact(row.captureManifestFile!, chunkId, row.id, row));
 }
 
 export async function getLapById(
