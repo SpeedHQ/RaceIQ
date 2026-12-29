@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Przenieś stronę w lewo",
   "spectate_dock_page_move_right": "Przenieś stronę w prawo",
   "spectate_dock_page_restore_all": "Przywróć wbudowane strony",
+  "spectate_dock_reset_layout": "Zresetuj układ paneli",
+  "spectate_dock_reset_done": "Zresetowano układ paneli",
   "spectate_dock_pages_more": "Więcej stron",
   "spectate_dock_page_empty_title": "Ta strona jest pusta",
   "spectate_dock_page_empty_hint": "Dodaj widżety, aby stworzyć własny widok okrążenia.",

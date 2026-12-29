@@ -164,6 +164,12 @@ export function useWorkspaceResize({ layout, geometry, store }: { layout: Replay
     },
   });
 
-  return { weightOf, columnHandlers, stackHandlers, pinnedHandlers };
+  const cancelResize = () => {
+    drag.current = null;
+    stackDrag.current = null;
+    pinnedDrag.current = null;
+  };
+
+  return { weightOf, columnHandlers, stackHandlers, pinnedHandlers, cancelResize };
 }
 export type WorkspaceResize = ReturnType<typeof useWorkspaceResize>;

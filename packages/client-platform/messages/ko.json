@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "페이지 왼쪽으로 이동",
   "spectate_dock_page_move_right": "페이지 오른쪽으로 이동",
   "spectate_dock_page_restore_all": "기본 제공 페이지 복원",
+  "spectate_dock_reset_layout": "패널 레이아웃 초기화",
+  "spectate_dock_reset_done": "패널 레이아웃이 초기화되었습니다",
   "spectate_dock_pages_more": "더 많은 페이지",
   "spectate_dock_page_empty_title": "이 페이지는 비어 있습니다",
   "spectate_dock_page_empty_hint": "위젯을 추가해 나만의 랩 화면을 만드세요.",

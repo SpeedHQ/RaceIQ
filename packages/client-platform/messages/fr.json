@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Déplacer la page vers la gauche",
   "spectate_dock_page_move_right": "Déplacer la page vers la droite",
   "spectate_dock_page_restore_all": "Restaurer les pages intégrées",
+  "spectate_dock_reset_layout": "Réinitialiser la disposition des panneaux",
+  "spectate_dock_reset_done": "Disposition des panneaux réinitialisée",
   "spectate_dock_pages_more": "Plus de pages",
   "spectate_dock_page_empty_title": "Cette page est vide",
   "spectate_dock_page_empty_hint": "Ajoutez des widgets pour créer votre propre vue du tour.",

@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Перемістити сторінку ліворуч",
   "spectate_dock_page_move_right": "Перемістити сторінку праворуч",
   "spectate_dock_page_restore_all": "Відновити вбудовані сторінки",
+  "spectate_dock_reset_layout": "Скинути розташування панелей",
+  "spectate_dock_reset_done": "Розташування панелей скинуто",
   "spectate_dock_pages_more": "Інші сторінки",
   "spectate_dock_page_empty_title": "Ця сторінка порожня",
   "spectate_dock_page_empty_hint": "Додавайте віджети, щоб налаштувати власний вигляд кола.",

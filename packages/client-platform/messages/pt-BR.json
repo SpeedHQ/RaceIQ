@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Mover página para a esquerda",
   "spectate_dock_page_move_right": "Mover página para a direita",
   "spectate_dock_page_restore_all": "Restaurar páginas integradas",
+  "spectate_dock_reset_layout": "Redefinir layout dos painéis",
+  "spectate_dock_reset_done": "Layout dos painéis redefinido",
   "spectate_dock_pages_more": "Mais páginas",
   "spectate_dock_page_empty_title": "Esta página está vazia",
   "spectate_dock_page_empty_hint": "Adicione widgets para montar sua própria visão da volta.",

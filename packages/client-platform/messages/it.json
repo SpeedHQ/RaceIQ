@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Sposta pagina a sinistra",
   "spectate_dock_page_move_right": "Sposta pagina a destra",
   "spectate_dock_page_restore_all": "Ripristina pagine predefinite",
+  "spectate_dock_reset_layout": "Ripristina layout pannelli",
+  "spectate_dock_reset_done": "Layout pannelli ripristinato",
   "spectate_dock_pages_more": "Altre pagine",
   "spectate_dock_page_empty_title": "Questa pagina è vuota",
   "spectate_dock_page_empty_hint": "Aggiungi widget per creare una vista personale del giro.",

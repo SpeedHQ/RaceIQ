@@ -3221,6 +3221,8 @@
   "spectate_dock_page_move_left": "Move page left",
   "spectate_dock_page_move_right": "Move page right",
   "spectate_dock_page_restore_all": "Restore built-in pages",
+  "spectate_dock_reset_layout": "Reset panel layout",
+  "spectate_dock_reset_done": "Panel layout reset",
   "spectate_dock_pages_more": "More pages",
   "spectate_dock_page_empty_title": "This page is empty",
   "spectate_dock_page_empty_hint": "Add widgets to build your own view of the lap.",

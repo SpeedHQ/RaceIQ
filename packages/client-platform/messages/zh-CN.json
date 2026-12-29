@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "页面左移",
   "spectate_dock_page_move_right": "页面右移",
   "spectate_dock_page_restore_all": "恢复内置页面",
+  "spectate_dock_reset_layout": "重置面板布局",
+  "spectate_dock_reset_done": "面板布局已重置",
   "spectate_dock_pages_more": "更多页面",
   "spectate_dock_page_empty_title": "此页面为空",
   "spectate_dock_page_empty_hint": "添加组件，自定义此圈的视图。",

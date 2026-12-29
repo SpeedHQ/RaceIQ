@@ -3118,6 +3118,8 @@
   "spectate_dock_page_move_left": "Переместить страницу влево",
   "spectate_dock_page_move_right": "Переместить страницу вправо",
   "spectate_dock_page_restore_all": "Восстановить встроенные страницы",
+  "spectate_dock_reset_layout": "Сбросить расположение панелей",
+  "spectate_dock_reset_done": "Расположение панелей сброшено",
   "spectate_dock_pages_more": "Другие страницы",
   "spectate_dock_page_empty_title": "Эта страница пуста",
   "spectate_dock_page_empty_hint": "Добавьте виджеты, чтобы настроить отображение круга.",
