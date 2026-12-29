@@ -374,7 +374,7 @@ function rateFromPace(evidence: PaceEvidence, compound: string | null, wetness: 
   return { base: cell.baseLapSeconds, wearSlope: cell.wearSlope ?? 0, fuelSlope: cell.fuelSlope ?? 0 };
 }
 
-function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: { fuelPerLap: number | null; wearPerLap: number }): number | null {
+export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: { fuelPerLap: number | null; wearPerLap: number }): number | null {
   const remainingLaps = plan.totalLaps - completedLaps;
   if (remainingLaps <= 0) return 0;
   const stops = execution.remainingStopLaps.filter((lap) => lap > completedLaps && lap < plan.totalLaps);
@@ -384,7 +384,7 @@ function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, sta
   let fuel = state.fuel ?? 0;
   let stintIndex = execution.currentPlanStintIndex;
   let total = 0;
-  const pitLoss = evidence.pitTime.laneLossSeconds + evidence.pitTime.serviceBaseSeconds + evidence.pitTime.tyreChangeSeconds;
+  const pitLoss = evidence.pitTime.laneLossSeconds + evidence.pitTime.serviceBaseSeconds;
   for (const end of endLaps) {
     const stint = plan.stints[Math.min(stintIndex, plan.stints.length - 1)]!;
     const compound = state.fittedCompounds.find((value) => value != null) ?? stint.compounds.find((value) => value != null) ?? null;

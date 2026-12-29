@@ -111,9 +111,50 @@ function terrainMesh(name: string, kind: TerrainKind, draws: Draw[], streams: Re
   return { name, kind, positions, indices, uvs, groups };
 }
 
-export async function decodeF1Terrain(name: string, read: ReadF1Resource): Promise<F1SceneMesh[]> {
-  const metadata = await read(name, "TerrainRes");
-  if (!metadata || metadata.length < 16) throw new Error(`Missing F1 terrain metadata: ${name}`);
+function terrainKind(uri: string, shader: string): TerrainKind | undefined {
+  // These decals need layered blending; drawing them opaque hides the underlying road.
+  if (unsupportedTerrainOverlays[shader] === true) return undefined;
+  const filename = uri.slice(uri.lastIndexOf("/") + 1);
+  if (trackSurface.test(filename)) return "road";
+  const isKerb = shader === "eaid://shader_package/track/ts_rumble.nefx2"
+    || (localKerbShaders[shader] === true && kerbSurface.test(filename));
+  return isKerb ? "kerb" : "terrain";
+}
+
+/** Entry counts and byte offsets of the tables in a terrain resource. */
+interface TerrainTables {
+  tiles: number;
+  materials: number;
+  draws: number;
+  buffers: number;
+  tileTable: number;
+  drawTable: number;
+  drawMaterials: number;
+  bindings: number;
+  strides: number;
+  references: number;
+  strings: number;
+}
+
+interface TerrainSource {
+  name: string;
+  read: ReadF1Resource;
+  metadata: Buffer;
+  tables: TerrainTables;
+  streams: Map<number, Buffer>;
+  uvStreams: Map<number, TerrainUvStream>;
+}
+
+interface TerrainSurface {
+  uri: string;
+  kind: TerrainKind;
+  stream: number;
+  uv?: TerrainUvStream;
+}
+
+type TerrainBatches = Record<TerrainKind, Map<string, Draw[]>>;
+
+function terrainTables(name: string, metadata: Buffer): TerrainTables {
   const tiles = metadata.readUInt32LE(0);
   const materials = metadata.readUInt32LE(4);
   const draws = metadata.readUInt32LE(8);
@@ -128,91 +169,121 @@ export async function decodeF1Terrain(name: string, read: ReadF1Resource): Promi
   if (!tiles || !materials || !draws || !buffers || strings >= metadata.length) {
     throw new Error(`Unsupported F1 terrain tables: ${name}`);
   }
-  const reference = (index: number): string => {
-    const start = strings + metadata.readUInt32LE(references + 4 * index);
-    const end = metadata.indexOf(0, start);
-    if (end <= start || !metadata.toString("ascii", start, start + 7).startsWith("eaid://")) {
-      throw new Error(`Invalid F1 terrain resource reference: ${name}`);
-    }
-    return metadata.toString("utf8", start, end);
-  };
-  const indexData = await read(reference(0), "GfxBufferRes");
-  if (!indexData || indexData.length % 2) throw new Error(`Missing F1 terrain index buffer: ${name}`);
-  const surfaces = new Map<number, { uri: string; kind: TerrainKind } | null>();
-  const streams = new Map<number, Buffer>();
-  const uvStreams = new Map<number, TerrainUvStream>();
-  const stride = (stream: number) => stream < buffers ? metadata.readUInt32LE(strides + 4 * stream) : 0;
-  // Spatially batch smaller terrain tiles, keeping draws without UVs out of textured batches.
-  const batches = { road: new Map<string, Draw[]>(), kerb: new Map<string, Draw[]>(), terrain: new Map<string, Draw[]>() };
-  for (let tile = 0; tile < tiles; tile++) {
-    const tileOffset = tileTable + 16 * tile;
-    const length = metadata.readUInt32LE(tileOffset);
-    const first = metadata.readUInt32LE(tileOffset + 4);
-    const firstMaterial = metadata.readUInt32LE(tileOffset + 8);
-    if (first + length > draws || firstMaterial + length > draws) throw new Error(`Invalid F1 terrain tile: ${name}`);
-    const bounds = 16 + 48 * tile;
-    const cell = `${Math.floor(metadata.readFloatLE(bounds) / 256)},${Math.floor(metadata.readFloatLE(bounds + 8) / 256)}`;
+  return { tiles, materials, draws, buffers, tileTable, drawTable, drawMaterials, bindings, strides, references, strings };
+}
+
+function terrainReference({ name, metadata, tables }: TerrainSource, index: number): string {
+  const start = tables.strings + metadata.readUInt32LE(tables.references + 4 * index);
+  const end = metadata.indexOf(0, start);
+  if (end <= start || !metadata.toString("ascii", start, start + 7).startsWith("eaid://")) {
+    throw new Error(`Invalid F1 terrain resource reference: ${name}`);
+  }
+  return metadata.toString("utf8", start, end);
+}
+
+function streamStride({ metadata, tables }: TerrainSource, stream: number): number {
+  return stream < tables.buffers ? metadata.readUInt32LE(tables.strides + 4 * stream) : 0;
+}
+
+async function readTerrainUvs(source: TerrainSource, binding: number, vertexCount: number): Promise<TerrainUvStream | undefined> {
+  const { name, read, metadata, uvStreams } = source;
+  // Terrain UV0 is the first pair of float4 in slot 4, or half4 in slot 3 on packed layouts.
+  const floatStream = metadata.readUInt32LE(binding + 16);
+  const halfStream = metadata.readUInt32LE(binding + 12);
+  const isFloat = streamStride(source, floatStream) === 16;
+  if (!isFloat && streamStride(source, halfStream) !== 8) return undefined;
+  const index = isFloat ? floatStream : halfStream;
+  const stride = isFloat ? 16 : 8;
+  let uv = uvStreams.get(index);
+  if (!uv) {
+    const payload = await read(terrainReference(source, 1 + index), "GfxBufferRes");
+    if (!payload || payload.length % stride) throw new Error(`Missing F1 terrain UV buffer: ${name}`);
+    uv = { index, view: new DataView(payload.buffer, payload.byteOffset, payload.byteLength), stride };
+    uvStreams.set(index, uv);
+  }
+  if (uv.view.byteLength / stride !== vertexCount) throw new Error(`F1 terrain UV count mismatch: ${name}`);
+  return uv;
+}
+
+/** Resolves a material and the vertex streams bound to it, or null for a surface that is not drawn. */
+async function readTerrainSurface(source: TerrainSource, material: number): Promise<TerrainSurface | null> {
+  const { name, read, metadata, tables, streams } = source;
+  const uri = terrainReference(source, 1 + tables.buffers + material);
+  const kind = terrainKind(uri, terrainShader(await read(uri, "GfxMaterialRes")));
+  if (!kind) return null;
+  const binding = tables.bindings + 32 * material;
+  const stream = metadata.readUInt32LE(binding);
+  if (streamStride(source, stream) !== 12) throw new Error(`Unsupported F1 terrain position stream: ${name}`);
+  let positions = streams.get(stream);
+  if (!positions) {
+    positions = await read(terrainReference(source, 1 + stream), "GfxBufferRes");
+    if (!positions || positions.length % 12) throw new Error(`Missing F1 terrain position buffer: ${name}`);
+    streams.set(stream, positions);
+  }
+  return { uri, kind, stream, uv: await readTerrainUvs(source, binding, positions.length / 12) };
+}
+
+function readTerrainTile({ name, metadata, tables }: TerrainSource, tile: number) {
+  const offset = tables.tileTable + 16 * tile;
+  const length = metadata.readUInt32LE(offset);
+  const firstDraw = metadata.readUInt32LE(offset + 4);
+  const firstMaterial = metadata.readUInt32LE(offset + 8);
+  if (firstDraw + length > tables.draws || firstMaterial + length > tables.draws) throw new Error(`Invalid F1 terrain tile: ${name}`);
+  const bounds = 16 + 48 * tile;
+  const cell = `${Math.floor(metadata.readFloatLE(bounds) / 256)},${Math.floor(metadata.readFloatLE(bounds + 8) / 256)}`;
+  return { length, firstDraw, firstMaterial, cell };
+}
+
+function addTerrainDraw(batches: TerrainBatches, name: string, cell: string, surface: TerrainSurface, start: number, count: number, base: number) {
+  const { uri, kind, stream, uv } = surface;
+  const meshName = `${name}${kind === "terrain" ? `:${cell}` : kind === "kerb" ? ":kerb" : ""}${uv ? "" : ":no-uv"}`;
+  const batch = batches[kind];
+  let range = batch.get(meshName);
+  if (!range) batch.set(meshName, range = []);
+  range.push({ stream, uv, material: uri, start, count, base });
+}
+
+function isValidDraw({ materials }: TerrainTables, material: number, start: number, count: number, indexCount: number): boolean {
+  return material < materials && count % 3 === 0 && start + count <= indexCount;
+}
+
+/** Spatially batches smaller terrain tiles, keeping draws without UVs out of textured batches. */
+async function batchTerrainDraws(source: TerrainSource, indexCount: number): Promise<TerrainBatches> {
+  const { name, metadata, tables } = source;
+  const batches: TerrainBatches = { road: new Map(), kerb: new Map(), terrain: new Map() };
+  const surfaces = new Map<number, TerrainSurface | null>();
+  for (let tile = 0; tile < tables.tiles; tile++) {
+    const { length, firstDraw, firstMaterial, cell } = readTerrainTile(source, tile);
     for (let j = 0; j < length; j++) {
-      const drawOffset = drawTable + 16 * (first + j);
+      const drawOffset = tables.drawTable + 16 * (firstDraw + j);
       const start = metadata.readUInt32LE(drawOffset);
       const count = metadata.readUInt32LE(drawOffset + 4);
       const base = metadata.readUInt32LE(drawOffset + 8);
-      const material = metadata.readUInt32LE(drawMaterials + 4 * (firstMaterial + j));
-      if (material >= materials || count % 3 || start + count > indexData.length / 2) {
-        throw new Error(`Invalid F1 terrain triangle range: ${name}`);
-      }
+      const material = metadata.readUInt32LE(tables.drawMaterials + 4 * (firstMaterial + j));
+      if (!isValidDraw(tables, material, start, count, indexCount)) throw new Error(`Invalid F1 terrain triangle range: ${name}`);
       if (!count) continue;
       let surface = surfaces.get(material);
       if (surface === undefined) {
-        const uri = reference(1 + buffers + material);
-        const shader = terrainShader(await read(uri, "GfxMaterialRes"));
-        const filename = uri.slice(uri.lastIndexOf("/") + 1);
-        const isKerb = shader === "eaid://shader_package/track/ts_rumble.nefx2"
-          || (localKerbShaders[shader] === true && kerbSurface.test(filename));
-        // These decals need layered blending; drawing them opaque hides the underlying road.
-        surface = unsupportedTerrainOverlays[shader] === true ? null : {
-          uri,
-          kind: trackSurface.test(filename) ? "road" : isKerb ? "kerb" : "terrain",
-        };
+        surface = await readTerrainSurface(source, material);
         surfaces.set(material, surface);
       }
-      if (!surface) continue;
-      const binding = bindings + 32 * material;
-      const stream = metadata.readUInt32LE(binding);
-      if (stride(stream) !== 12) throw new Error(`Unsupported F1 terrain position stream: ${name}`);
-      let positions = streams.get(stream);
-      if (!positions) {
-        positions = await read(reference(1 + stream), "GfxBufferRes");
-        if (!positions || positions.length % 12) throw new Error(`Missing F1 terrain position buffer: ${name}`);
-        streams.set(stream, positions);
-      }
-      // Terrain UV0 is the first pair of float4 in slot 4, or half4 in slot 3 on packed layouts.
-      const floatStream = metadata.readUInt32LE(binding + 16);
-      const halfStream = metadata.readUInt32LE(binding + 12);
-      const uvStride = stride(floatStream) === 16 ? 16 : stride(halfStream) === 8 ? 8 : 0;
-      const uvIndex = uvStride === 16 ? floatStream : halfStream;
-      let uv: TerrainUvStream | undefined;
-      if (uvStride) {
-        uv = uvStreams.get(uvIndex);
-        if (!uv) {
-          const payload = await read(reference(1 + uvIndex), "GfxBufferRes");
-          if (!payload || payload.length % uvStride) throw new Error(`Missing F1 terrain UV buffer: ${name}`);
-          uv = { index: uvIndex, view: new DataView(payload.buffer, payload.byteOffset, payload.byteLength), stride: uvStride };
-          uvStreams.set(uvIndex, uv);
-        }
-        if (uv.view.byteLength / uvStride !== positions.length / 12) throw new Error(`F1 terrain UV count mismatch: ${name}`);
-      }
-      const { uri, kind } = surface;
-      const meshName = `${name}${kind === "terrain" ? `:${cell}` : kind === "kerb" ? ":kerb" : ""}${uv ? "" : ":no-uv"}`;
-      const batch = batches[kind];
-      let range = batch.get(meshName);
-      if (!range) batch.set(meshName, range = []);
-      range.push({ stream, uv, material: uri, start, count, base });
+      if (surface) addTerrainDraw(batches, name, cell, surface, start, count, base);
     }
   }
+  return batches;
+}
+
+export async function decodeF1Terrain(name: string, read: ReadF1Resource): Promise<F1SceneMesh[]> {
+  const metadata = await read(name, "TerrainRes");
+  if (!metadata || metadata.length < 16) throw new Error(`Missing F1 terrain metadata: ${name}`);
+  const tables = terrainTables(name, metadata);
+  const source: TerrainSource = { name, read, metadata, tables, streams: new Map(), uvStreams: new Map() };
+  const indexData = await read(terrainReference(source, 0), "GfxBufferRes");
+  if (!indexData || indexData.length % 2) throw new Error(`Missing F1 terrain index buffer: ${name}`);
+  const batches = await batchTerrainDraws(source, indexData.length / 2);
   const meshes: F1SceneMesh[] = [];
   for (const kind of ["terrain", "road", "kerb"] as const) {
-    for (const [meshName, range] of batches[kind]) meshes.push(terrainMesh(meshName, kind, range, streams, buffers, indexData));
+    for (const [meshName, range] of batches[kind]) meshes.push(terrainMesh(meshName, kind, range, source.streams, tables.buffers, indexData));
   }
   return meshes;
 }

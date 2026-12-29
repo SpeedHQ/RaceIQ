@@ -39,6 +39,8 @@
 ### Fixes
 
 - Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
@@ -140,6 +142,7 @@
 - Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
 - Responsive screenshot previews use two CI jobs instead of four.
 - Pull request screenshot comparisons no longer report changes caused by setup file order or a track map that was still loading.
+- The session coaching unit test waits longer for its panel, so a busy machine is less likely to fail it.
 - Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
 - Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
 - Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
@@ -192,4 +195,4 @@
 - Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
-- Lap export, dashboards, recording maintenance, settings, lap insights, race planning and track alignment code is simpler, with the same results and speed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
