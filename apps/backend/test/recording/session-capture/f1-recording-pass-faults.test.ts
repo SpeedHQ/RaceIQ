@@ -1,13 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rename, rm, truncate, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { createClient } from "@libsql/client/sqlite3";
 import { client, DB_PATH, flushDatabaseToDisk, readClient } from "@raceiq/db";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { isCompactRecording } from "@raceiq/backend-core/session-capture/recording-pass";
+import type { ReplacedRecording } from "@raceiq/backend-core/session-capture/recording-owner";
 import { removeReplacedRecordingFiles } from "@raceiq/backend-core/session-capture/replaced-files";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { isSessionActive, registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
@@ -50,8 +52,15 @@ async function recordingEntries(rawFile: string): Promise<string[]> {
   return (await readdir(root)).sort();
 }
 
-async function killPassAt(step: string): Promise<void> {
-  const child = Bun.spawn([process.execPath, KILLED_PASS, step], { cwd: REPOSITORY, env: { ...process.env }, stdout: "pipe", stderr: "inherit" });
+/** Runs the pass and returns the files that are ready to be deleted, without deleting them. */
+async function passKeepingReplacedFiles(): Promise<ReplacedRecording> {
+  let replaced: ReplacedRecording | undefined;
+  await runPass({ removeFiles: (recording) => { replaced = recording; } });
+  return replaced!;
+}
+
+async function killPassAt(step: string, rebuiltSession?: number): Promise<void> {
+  const child = Bun.spawn([process.execPath, KILLED_PASS, step, ...(rebuiltSession ? [String(rebuiltSession)] : [])], { cwd: REPOSITORY, env: { ...process.env }, stdout: "pipe", stderr: "inherit" });
   const output = await new Response(child.stdout).text();
   await child.exited;
   expect(output).toEndWith(`reached ${step}`);
@@ -93,6 +102,121 @@ test("a session stays readable when the app is killed at any step, and the next 
   expect(await isCompactRecording(await storedSession(second!))).toBeTrue();
   expect(Bun.deepEquals(await readableContent(second!), before.get(second!))).toBeTrue();
 }, 120_000);
+
+test("lap files that are cut again after a reprocess survive a kill at any step", async () => {
+  const [id] = await importSessions(1);
+  await runPass();
+  const before = await readableContent(id!);
+  const forgetLapFiles = () => client.execute({ sql: "UPDATE laps SET capture_chunk_id=NULL WHERE session_id=?", args: [id!] });
+  for (const step of ["reading", "written", "verified", "renamed", "publishing"]) {
+    await forgetLapFiles();
+    const { rawFile } = await storedSession(id!);
+    await killPassAt(step, id!);
+    await cleanupOrphanSessionFiles();
+    expect((await storedSession(id!)).rawFile).toBe(rawFile);
+    expect(await runPass()).toEqual({ ...NOTHING_TO_DO, compact: 1 });
+    expect(Bun.deepEquals(await readableContent(id!), before)).toBeTrue();
+  }
+  for (const step of ["committed", "published"]) {
+    await forgetLapFiles();
+    await killPassAt(step, id!);
+    await cleanupOrphanSessionFiles();
+    expect(await isCompactRecording(await storedSession(id!))).toBeTrue();
+    expect(Bun.deepEquals(await readableContent(id!), before)).toBeTrue();
+  }
+}, 120_000);
+
+test.each(["saved", "refused"])("a session stays readable when the reply to its commit is lost and the commit was %s", async (commit) => {
+  const [id] = await importSessions(1);
+  const before = await readableContent(id!);
+  const { rawFile } = await storedSession(id!);
+  const transaction = client.transaction;
+  client.transaction = (async (...args: Parameters<typeof transaction>) => {
+    const tx = await transaction.apply(client, args);
+    const send = tx.commit.bind(tx);
+    tx.commit = async () => {
+      if (commit === "saved") await send();
+      throw new Error("The reply was lost");
+    };
+    return tx;
+  }) as typeof transaction;
+  try {
+    expect(await runPass()).toEqual({ ...NOTHING_TO_DO, postponed: 1 });
+  } finally {
+    client.transaction = transaction;
+  }
+  expect(await isCompactRecording(await storedSession(id!))).toBe(commit === "saved");
+  expect(Bun.deepEquals(await readableContent(id!), before)).toBeTrue();
+  await runPass();
+  await cleanupOrphanSessionFiles();
+  expect(existsSync(rawFile!)).toBeFalse();
+  expect(Bun.deepEquals(await readableContent(id!), before)).toBeTrue();
+  expect((await recordingEntries(rawFile!)).filter((name) => name.startsWith("20"))).toEqual([basename(dirname((await storedSession(id!)).rawFile!))]);
+}, 60_000);
+
+/** Ways the new recording of a session can be incomplete while the old one is still there. */
+const INCOMPLETE: Record<string, (directory: string) => Promise<() => Promise<void>>> = {
+  "is still in its temporary folder after a power cut": async (directory) => {
+    await rename(directory, `${directory}.staging`);
+    return () => rename(`${directory}.staging`, directory);
+  },
+  "lacks a lap file": async (directory) => {
+    const file = join(directory, (await readdir(directory)).find((name) => name.endsWith(".bin"))!);
+    await rename(file, `${file}.away`);
+    return () => rename(`${file}.away`, file);
+  },
+  "has a lap file that is too short": async (directory) => {
+    const file = join(directory, (await readdir(directory)).find((name) => name.endsWith(".bin"))!);
+    const bytes = await readFile(file);
+    await truncate(file, bytes.length - 100);
+    return () => writeFile(file, bytes);
+  },
+};
+
+test.each(Object.keys(INCOMPLETE))("the old recording stays while the new one %s", async (state) => {
+  const [id] = await importSessions(1);
+  const before = await readableContent(id!);
+  const replaced = await passKeepingReplacedFiles();
+  const [original] = replaced.files;
+  const repair = await INCOMPLETE[state]!(dirname((await storedSession(id!)).rawFile!));
+  clearCaptureManifestCache();
+  const entries = await recordingEntries(original!);
+  expect(await removeReplacedRecordingFiles(replaced)).toEqual([...replaced.files]);
+  await cleanupOrphanSessionFiles();
+  expect(await recordingEntries(original!)).toEqual(entries);
+  expect(existsSync(original!)).toBeTrue();
+  await repair();
+  clearCaptureManifestCache();
+  expect(Bun.deepEquals(await readableContent(id!), before)).toBeTrue();
+  await cleanupOrphanSessionFiles();
+  expect(existsSync(original!)).toBeFalse();
+}, 60_000);
+
+test.if(process.platform === "win32")("a recording is not deleted when a session names it in other letter case", async () => {
+  const [id] = await importSessions(1);
+  const { rawFile } = await storedSession(id!);
+  const otherCase = join(dirname(rawFile!), basename(rawFile!).toUpperCase());
+  await client.execute({ sql: "UPDATE sessions SET raw_file=? WHERE id=?", args: [otherCase, id!] });
+  await client.execute({ sql: "DELETE FROM session_capture_split_jobs WHERE session_id=?", args: [id!] });
+  expect(await removeReplacedRecordingFiles({ sessionId: id!, files: [rawFile!] })).toEqual([]);
+  await cleanupOrphanSessionFiles();
+  expect(existsSync(rawFile!)).toBeTrue();
+}, 60_000);
+
+test("a recording outside the app's folders is converted but not deleted", async () => {
+  const [id] = await importSessions(1);
+  const { rawFile } = await storedSession(id!);
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-own-recording-"));
+  const outside = join(directory, "mine.bin");
+  await rename(rawFile!, outside);
+  await client.execute({ sql: "UPDATE sessions SET raw_file=? WHERE id=?", args: [outside, id!] });
+  try {
+    expect(await runPass()).toEqual({ ...NOTHING_TO_DO, compact: 1 });
+    expect(existsSync(outside)).toBeTrue();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 60_000);
 
 test("the regular cleanup clears what a killed pass left behind", async () => {
   const [id] = await importSessions(1);
@@ -150,12 +274,11 @@ test("a recording that something still reads is deleted only after that reader c
   const original = (await storedSession(id!)).rawFile!;
   const reader = iterateSessionCaptureRecordsFromSource({ rawFile: original, source: null, captureFormatVersion: 1, gameId: "f1-2025", carId: "", trackId: "" });
   await reader.next();
-  let left: readonly string[] = [];
-  await runPass({ removeFiles: async (paths) => { left = await removeReplacedRecordingFiles(paths); } });
-  expect(left.map((path) => resolve(path))).toContain(resolve(original));
+  const replaced = await passKeepingReplacedFiles();
+  expect(await removeReplacedRecordingFiles(replaced)).toContain(resolve(original));
   expect(existsSync(original)).toBeTrue();
   await reader.return(undefined);
-  expect(await removeReplacedRecordingFiles(left)).toEqual([]);
+  expect(await removeReplacedRecordingFiles(replaced)).toEqual([]);
   expect(existsSync(original)).toBeFalse();
 }, 60_000);
 
@@ -174,12 +297,12 @@ test("the old recording stays until the database could be saved to disk", async 
   const original = (await storedSession(id!)).rawFile!;
   const reading = await readClient.transaction("read");
   await reading.execute("SELECT COUNT(*) FROM sessions");
-  let left: readonly string[] = [];
-  await runPass({ removeFiles: async (paths) => { left = await removeReplacedRecordingFiles(paths); } });
+  const replaced = await passKeepingReplacedFiles();
+  expect(await removeReplacedRecordingFiles(replaced)).toContain(resolve(original));
   await cleanupOrphanSessionFiles();
   expect(existsSync(original)).toBeTrue();
   await reading.rollback();
-  expect(await removeReplacedRecordingFiles(left)).toEqual([]);
+  expect(await removeReplacedRecordingFiles(replaced)).toEqual([]);
   expect(existsSync(original)).toBeFalse();
 }, 60_000);
 
@@ -196,7 +319,7 @@ test("lap files stay when another session uses them through a manifest that cann
   const manifest = await readFile(rawFile!);
   await writeFile(rawFile!, "{");
   clearCaptureManifestCache();
-  expect(await removeReplacedRecordingFiles(lapFiles)).toEqual(lapFiles);
+  expect(await removeReplacedRecordingFiles({ sessionId: id!, files: lapFiles })).toEqual(lapFiles);
   expect(lapFiles.every((path) => existsSync(path))).toBeTrue();
   await writeFile(rawFile!, manifest);
 }, 60_000);

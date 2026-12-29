@@ -15,9 +15,9 @@ import { commitSessionDownsample, commitSessionDownsampleCap } from "../db/lap-r
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
-import { listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
+import { listSessionCaptureFiles, loadReferencedCapturePaths, removeEmptyBundles } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
-import { downsampleSourceFiles, prepareDownsampleCaptureBundles, type DownsampleCaptureBundle } from "./downsample-bundles";
+import { compactDownsampleSession, discardDownsampleBundles, downsampleSourceFiles, prepareDownsampleReplacement, type DownsampleReplacement } from "./downsample-bundles";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { Cause, Deferred, Effect, Fiber, Ref } from "effect";
@@ -505,12 +505,15 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       rawByteOffset: lap.expectedRawByteOffset,
       rawFrameCount: lap.expectedRawFrameCount,
     }));
-    const gzip = group.path.endsWith("manifest.json") || await isGzipCapture(group.path);
-    const newPath = join(dirname(group.path), `${group.source.gameId}.downsample-${randomUUID()}.bin${gzip ? ".gz" : ""}`);
+    const compact = await compactDownsampleSession(sessionIds);
+    const gzip = !compact && (group.path.endsWith("manifest.json") || await isGzipCapture(group.path));
+    // Lap files are cut from a plain copy beside their folder, where cleanup finds it when the app stops.
+    const directory = compact ? dirname(dirname(group.path)) : dirname(group.path);
+    const newPath = join(directory, `${group.source.gameId}.downsample-${randomUUID()}.bin${gzip ? ".gz" : ""}`);
     let outputCreated = false;
     let committed = false;
     let derivedFreedBytes = 0;
-    let captureBundles: DownsampleCaptureBundle[] = [];
+    let replacement: DownsampleReplacement | null = null;
     const sourceFiles = await downsampleSourceFiles(group.path, sessionIds);
     try {
       const result = await rewriteDownsampleRecording(createSessionDownsampleRecordingInput(group.source, oldIndexes), group.inspection, { targetHz: request.targetHz, outputPath: newPath, gzip });
@@ -539,23 +542,8 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
         });
         return { kind: "cap-only", sessionIds };
       }
-      const outputState = await stat(newPath);
-      if (outputState.size >= group.size) {
-        await unlink(newPath);
-        outputCreated = false;
-        notSmallerSources.set(planned.path, rewriteIdentity);
-        return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
-      }
-      captureBundles = await prepareDownsampleCaptureBundles(
-        { ...group.source, rawFile: newPath }, sessionIds, result.lapIndexes,
-      );
-      let outputBytes = outputState.size;
-      for (const bundle of captureBundles) {
-        outputBytes += (await stat(bundle.manifestPath)).size;
-        for (const chunk of bundle.manifest.chunks) outputBytes += (await stat(join(dirname(bundle.manifestPath), chunk.path))).size;
-      }
-      if (outputBytes >= group.size) {
-        for (const bundle of captureBundles) await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
+      replacement = await prepareDownsampleReplacement(group.source, sessionIds, compact, result, group.size);
+      if (!replacement) {
         await unlink(newPath);
         outputCreated = false;
         notSmallerSources.set(planned.path, rewriteIdentity);
@@ -568,11 +556,11 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       }
       await commitSessionDownsample({
         oldRawFile: group.path,
-        newRawFile: newPath,
-        captureBundles,
+        newRawFile: replacement.rawFile,
+        captureBundles: replacement.bundles,
         sessionIds,
         targetHz: request.targetHz,
-        lapIndexes: result.lapIndexes,
+        lapIndexes: replacement.lapIndexes,
       });
       committed = true;
       const indexInventory = await inventoryLmuOpponentIndex(resolve(`${group.path}.opponent-index`));
@@ -590,6 +578,7 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
         clearSessionCaptureCache(path);
       }
       const referenced = await loadReferencedCapturePaths();
+      if (compact) sourceFiles.set(newPath, 0);
       let freedBytes = 0;
       const warnings: string[] = [];
       for (const [path, bytes] of sourceFiles) {
@@ -601,8 +590,9 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
           warnings.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
+      await removeEmptyBundles([...sourceFiles.keys()]);
       return {
-        kind: "converted", sessionIds, freedBytes: Math.max(0, freedBytes - outputBytes) + derivedFreedBytes,
+        kind: "converted", sessionIds, freedBytes: Math.max(0, freedBytes - replacement.bytes) + derivedFreedBytes,
         warning: warnings.length ? `Replacement committed; original files could not be removed: ${warnings.join("; ")}` : null,
       };
     } catch (error) {
@@ -618,11 +608,9 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
           });
         }
         const manifestRefs = await readDb.select({ path: sessions.captureManifestFile }).from(sessions).all();
-        for (const bundle of captureBundles) {
-          if (!manifestRefs.some((row) => row.path !== null && resolve(row.path) === resolve(bundle.manifestPath))) {
-            await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
-          }
-        }
+        await discardDownsampleBundles((replacement?.bundles ?? []).filter((bundle) => (
+          !manifestRefs.some((row) => row.path !== null && resolve(row.path) === resolve(bundle.manifestPath))
+        )));
       }
       throw error;
     }

@@ -7,7 +7,7 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
  */
 import { readdir, lstat, unlink, rm, rmdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { basename, dirname, resolve, join } from "node:path";
+import { basename, dirname, relative, resolve, join, sep } from "node:path";
 import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
@@ -15,7 +15,8 @@ import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runti
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
-import { openRecordings } from "./open-recordings";
+import { CapturePathSet, openRecordings } from "./open-recordings";
+import { gamesWithIncompleteBundles } from "./recording-integrity";
 import { clearCaptureManifestCache, clearSessionCaptureCache, loadCaptureManifest } from "./source-loader";
 const OPPONENT_INDEX_SUFFIX = ".opponent-index";
 
@@ -85,7 +86,7 @@ export async function loadReferencedCapturePaths(excludeCleanupPendingForManifes
     readDb.select({ sourcePath: liveCaptures.sourcePath, archivePath: liveCaptures.archivePath, status: liveCaptures.status, committedArchiveLength: liveCaptures.committedArchiveLength })
       .from(liveCaptures).all(),
   ]);
-  const referenced = new Set<string>(openRecordings());
+  const referenced = new CapturePathSet(openRecordings());
   const opponentIndexSources = new Set<string>();
   const lmuSessionIds = new Set(sessionRows.filter((row) => row.gameId === "lmu").map((row) => row.id));
   for (const row of sessionRows) {
@@ -241,6 +242,30 @@ async function removeEmptyStaging(root: string): Promise<void> {
   }
 }
 
+function isReferenced(referenced: ReadonlySet<string>, path: string): boolean {
+  const directory = dirname(path);
+  // An active or interrupted direct capture can contain an unpublished file.
+  return referenced.has(path) || referenced.has(directory) || referenced.has(join(directory, "capture-manifest.json"));
+}
+
+/**
+ * The listed files that can be deleted. The database is on disk and read again after that, so a file that a session
+ * started to use since, or could return to after a power cut, is not among them.
+ */
+async function removableFiles(files: readonly string[], sessionsDir: string): Promise<string[]> {
+  const referenced = await loadReferencedCapturePaths();
+  const candidates = files.filter((path) => !isReferenced(referenced, path));
+  // After a power cut the database could otherwise point to these files again.
+  if (candidates.length === 0 || !await flushDatabaseToDisk()) return [];
+  const current = await loadReferencedCapturePaths();
+  const gameOf = (path: string): string => relative(sessionsDir, path).split(sep, 1)[0]!;
+  const incomplete = await gamesWithIncompleteBundles(new Set(candidates.map(gameOf)));
+  if (incomplete.size > 0) {
+    console.warn(`[Cleanup] Unused recordings of ${[...incomplete].join(", ")} are kept, because lap files of a session are missing`);
+  }
+  return candidates.filter((path) => !isReferenced(current, path) && !incomplete.has(gameOf(path)));
+}
+
 export async function cleanupOrphanSessionFiles(
   sessionActive: () => boolean = () => false,
 ): Promise<number> {
@@ -262,21 +287,13 @@ export async function cleanupOrphanSessionFiles(
     const sessionsDir = resolveRecordingDirectory();
     if (!existsSync(sessionsDir)) return 0;
 
-    const referenced = await loadReferencedCapturePaths();
     const captureFiles = [...await listSessionCaptureFiles(), ...await listBundleFiles()];
     let removed = 0;
-    let flushed = false;
-    for (const filePath of captureFiles) {
+    for (const filePath of await removableFiles(captureFiles, sessionsDir)) {
       if (sessionActive()) break;
       try {
         const info = await lstat(filePath);
         if (!info.isFile()) continue;
-        if (referenced.has(resolve(filePath)) || referenced.has(resolve(dirname(filePath)))) continue;
-        // An active or interrupted direct capture can contain an unpublished file.
-        if (referenced.has(resolve(dirname(filePath), "capture-manifest.json"))) continue;
-        // After a power cut the database could otherwise point to this file again.
-        flushed ||= await flushDatabaseToDisk();
-        if (!flushed) break;
         await unlink(filePath);
         clearSessionCaptureCache(filePath);
         await removeEmptyBundles([filePath]);
@@ -287,7 +304,7 @@ export async function cleanupOrphanSessionFiles(
     }
     if (!sessionActive()) {
       await removeEmptyStaging(sessionsDir);
-      removed += await cleanupOrphanOpponentIndexes(sessionsDir, referenced);
+      removed += await cleanupOrphanOpponentIndexes(sessionsDir, await loadReferencedCapturePaths());
     }
     if (removed > 0) clearCaptureManifestCache();
     return removed;

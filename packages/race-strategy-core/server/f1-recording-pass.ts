@@ -10,7 +10,8 @@ import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/s
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapMetrics } from "@raceiq/backend-core/lap-analysis/metrics";
 import { computeStoredLapMetrics, lapMetricsWrite } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { acquireRecordingLease, type RecordingLease } from "@raceiq/backend-core/session-capture/recording-lease";
+import { acquireRecordingLease } from "@raceiq/backend-core/session-capture/recording-lease";
+import type { RecordingLease, ReplacedRecording } from "@raceiq/backend-core/session-capture/recording-owner";
 import {
   finishInterruptedSwitches,
   isCompactRecording,
@@ -30,7 +31,7 @@ import {
 } from "@raceiq/backend-core/session-capture/recording-pass";
 import { scheduleReplacedRecordingRemoval } from "@raceiq/backend-core/session-capture/replaced-files";
 import { SessionLapConditions } from "./lap-conditions-backfill";
-import { ACTIVE_CAPTURE_STATUSES, F1_RECORDING_PASS_VERSION, writeLapConditions, writePitStopMeasurement } from "./lap-conditions-queries";
+import { ACTIVE_CAPTURE_STATUSES, F1_RECORDING_PASS_VERSION } from "./lap-conditions-queries";
 import { clearPaceEvidenceCache } from "./pace-evidence";
 import { hasOldStints, markStrategyRebuildFailed } from "./strategy-backfill";
 import { publishStrategyChanges } from "./strategy-queries";
@@ -40,10 +41,8 @@ import { StrategyLapMismatchError, StrategyRebuild } from "./strategy-rebuild";
 const SETTLE_MS = 30 * 60 * 1000;
 
 interface F1RecordingPassOptions {
-  /** Gets sole use of the recordings; null while a session records. */
-  acquire?: () => Promise<RecordingLease | null>;
-  /** Deletes the files that converted sessions no longer use. */
-  removeFiles?: (paths: readonly string[]) => Promise<void> | void;
+  /** Deletes the files that a converted session no longer uses. */
+  removeFiles?: (replaced: ReplacedRecording) => Promise<void> | void;
   shouldStop?: () => boolean;
   settleMs?: number;
   /** Sessions found up to date by earlier runs, with their rows at that time. Their files are not looked at again until the rows change. */
@@ -148,6 +147,18 @@ class SessionStints {
   }
 }
 
+/** What the stints need to see while the recording is read. */
+function stintHooks({ rebuild, ordinals }: SessionStints): Pick<RecordedLapConsumer, "observer" | "callbacks" | "onFrame"> {
+  return {
+    observer: rebuild,
+    callbacks: (detected) => ({
+      onLapComplete: (event) => rebuild.prepare(event),
+      onLapSaved: (event) => rebuild.saved(event, detected.getCapturedLap(event.lapId)),
+    }),
+    onFrame: (offset, ordinal) => { ordinals.set(offset, ordinal); },
+  };
+}
+
 async function lapsWithMetrics(sessionId: number): Promise<Set<number>> {
   const result = await readClient.execute({ sql: "SELECT m.lap_id FROM lap_metrics m JOIN laps l ON l.id=m.lap_id WHERE l.session_id=?", args: [sessionId] });
   return new Set(result.rows.map((row) => Number(row.lap_id)));
@@ -171,23 +182,16 @@ async function passSession(session: RecordedSession, signature: string, previous
         metrics.push(await computeStoredLapMetrics({ id, gameId: session.gameId, trackId: session.trackId, carId: session.carId, telemetry }));
       }
     },
-    observer: stints?.rebuild,
-    callbacks: stints ? (detected) => ({
-      onLapComplete: (event) => stints.rebuild.prepare(event),
-      onLapSaved: (event) => stints.rebuild.saved(event, detected.getCapturedLap(event.lapId)),
-    }) : undefined,
-    onFrame: stints ? (offset, ordinal) => { stints.ordinals.set(offset, ordinal); } : undefined,
+    ...(stints ? stintHooks(stints) : {}),
   };
   const read = await rewriteMode(session).then((mode) => readRecording(session, consumer, control, mode)).catch((error) => {
     throw !control.signal.aborted && isDamagedRecording(error) ? new DamagedRecordingError(error) : error;
   });
   stints?.rebuild.finish();
-  const pitStops = await conditions?.finish() ?? [];
   const { derived, replacedFiles } = await publishRecordingPass({
     session, signature, version: F1_RECORDING_PASS_VERSION, read, control,
     async writeDerived(tx) {
-      for (const condition of conditions?.conditions ?? []) await writeLapConditions(tx, condition);
-      for (const stop of pitStops) await writePitStopMeasurement(tx, stop);
+      await conditions?.write(tx);
       for (const lap of metrics) await executeTransactionStatement(tx, lapMetricsWrite(lap));
       return stints ? stints.write(tx, read.capturingDb) : [];
     },
@@ -227,12 +231,19 @@ async function processLeasedSession(sessionId: number, lease: RecordingLease, op
   }
 }
 
+async function isUpToDate(session: RecordedSession, stored: StoredPass | null): Promise<boolean> {
+  if (stored?.version !== F1_RECORDING_PASS_VERSION) return false;
+  // A reprocess that could not cut new lap files leaves the recording itself as it was.
+  if (stored.outcome === "compact" && lacksLapFiles(session)) return false;
+  return stored.signature === await recordingSignature(session);
+}
+
 /** Decides what it can without reading the recording. Null when the session needs a pass. */
 async function resultWithoutPass(session: RecordedSession, { id: sessionId, rows }: Candidate, options: F1RecordingPassOptions): Promise<SessionResult | null> {
   const stored = await storedPass(sessionId);
-  if (stored?.version === F1_RECORDING_PASS_VERSION && stored.signature === await recordingSignature(session)) {
+  if (await isUpToDate(session, stored)) {
     // An unusable recording can come back without any change in the database, so its files are checked every time.
-    if (stored.outcome === "compact" || stored.outcome === "kept") options.upToDate?.set(sessionId, rows);
+    if (stored!.outcome === "compact" || stored!.outcome === "kept") options.upToDate?.set(sessionId, rows);
     return "current";
   }
   if (!await recordingExists(session)) {
@@ -251,10 +262,10 @@ async function processSession(candidate: Candidate, options: F1RecordingPassOpti
   if (!session) return "current";
   const known = await resultWithoutPass(session, candidate, options);
   if (known) return known;
-  const lease = await (options.acquire ?? acquireRecordingLease)();
+  const lease = await acquireRecordingLease();
   if (!lease) return "busy";
   const { result, replacedFiles } = await processLeasedSession(candidate.id, lease, options).finally(() => lease.release());
-  if (replacedFiles.length > 0) await (options.removeFiles ?? scheduleReplacedRecordingRemoval)(replacedFiles);
+  if (replacedFiles.length > 0) await (options.removeFiles ?? scheduleReplacedRecordingRemoval)({ sessionId: candidate.id, files: replacedFiles });
   return lease.signal.aborted && result === "postponed" ? "busy" : result;
 }
 
@@ -264,7 +275,7 @@ async function processSession(candidate: Candidate, options: F1RecordingPassOpti
  */
 export async function runF1RecordingPass(options: F1RecordingPassOptions = {}): Promise<F1RecordingPassCounts> {
   const counts: F1RecordingPassCounts = { compact: 0, kept: 0, failed: 0, missing: 0, postponed: 0 };
-  await finishInterruptedSwitches(options.acquire ?? acquireRecordingLease);
+  await finishInterruptedSwitches();
   for (const candidate of await f1Sessions()) {
     if (options.shouldStop?.()) break;
     if (options.upToDate?.get(candidate.id) === candidate.rows) continue;

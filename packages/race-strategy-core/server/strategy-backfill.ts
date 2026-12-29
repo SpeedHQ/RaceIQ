@@ -1,4 +1,4 @@
-import { and, eq, exists, gt, inArray, isNotNull, lte, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNotNull, lte, notExists, or, sql } from "drizzle-orm";
 import type { Transaction } from "@libsql/client";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { TELEMETRY_PARSER_VERSIONS } from "@raceiq/shared/telemetry/resolver/versions";
@@ -6,6 +6,7 @@ import { client, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps, liveCaptures, sessions, strategySessionState, strategyStints } from "@raceiq/db/schema";
 import { backfillSessionStrategy, SessionRawFileMissingError, type ReprocessResult } from "@raceiq/backend-core/session-capture/reprocess";
+import { notLeftToRecordingPass } from "./lap-conditions-queries";
 import { STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 
 const F1_STINT_VERSION = `f1-2025:${TELEMETRY_PARSER_VERSIONS["f1-2025"]}:`;
@@ -46,7 +47,7 @@ const BACKFILL_PAGE_SIZE = 100;
 function backfillCandidates(afterSessionId: number, upperSessionId: number, excludedGames: readonly GameId[]) {
   return readDb.select({ id: sessions.id }).from(sessions).where(and(
     gt(sessions.id, afterSessionId), lte(sessions.id, upperSessionId), isNotNull(sessions.rawFile),
-    excludedGames.length ? notInArray(sessions.gameId, [...excludedGames]) : undefined,
+    notLeftToRecordingPass(excludedGames),
     exists(readDb.select({ value: sql`1` }).from(laps).where(eq(laps.sessionId, sessions.id))),
     notExists(readDb.select({ value: sql`1` }).from(strategySessionState).where(and(
       eq(strategySessionState.sessionId, sessions.id), eq(strategySessionState.backfillFailedVersion, STRATEGY_ALGORITHM_VERSION),

@@ -43,7 +43,7 @@ The startup worker reads each stored F1 session once and refreshes everything th
 
 - It writes one compact file per lap, plus files for what lies between laps, and switches the session to them.
   The session then has no copy of the whole recording, like a session recorded live: `rawFile` is `capture-manifest.json`.
-- It refreshes lap conditions, pit stops, stints and lap insights in the same read. The separate startup backfills skip F1.
+- It refreshes lap conditions, pit stops, stints and lap insights in the same read. The separate backfills handle only the F1 sessions that are `failed`.
 
 A session takes these steps, one session at a time in ID order:
 
@@ -53,7 +53,7 @@ A session takes these steps, one session at a time in ID order:
 4. Read the new files back, each alone and all through their manifest, and compare every record.
 5. Rename the folder and switch all rows in one transaction, after checking that the session did not change.
 6. Force the database to disk with `flushDatabaseToDisk()`. A commit alone can be lost in a power cut, and the session would then need its old files.
-7. Delete the old files that no session uses, once their readers have closed them. When the flush or a delete is not possible yet, try again later.
+7. Delete the old files on the main thread, once their readers have closed them. Files outside the recording folders always stay. The rest stays while another session uses it, or while the manifest or a lap file of the new recording is missing or too short. When the flush or a delete is not possible yet, try again later.
 
 | `recording_passes.outcome` | Meaning |
 | --- | --- |
@@ -67,7 +67,7 @@ A full disk or a locked file leaves no row, so the next pass tries again.
 Unreferenced folders of a stopped app are removed by orphan cleanup, which also flushes the database before it deletes anything.
 After the first run, a session whose rows did not change is skipped without looking at its files; `failed` and `missing` sessions are always checked.
 
-A reprocess that moves lap boundaries writes new lap files at once, because no other copy of the recording exists.
+A reprocess that moves lap boundaries writes new lap files at once, because no other copy of the recording exists. In the startup worker it also needs sole use of the recordings from the main thread; when that is refused, the next pass writes the files.
 
 ## Published per-lap files
 
@@ -164,6 +164,9 @@ filenames inside attempt directories are not removed.
 
 Unreadable or concurrently removed files are skipped.
 
+The folders are listed before the references are read, and the references are read again right before anything is deleted.
+When a session's manifest or lap files are missing or too short, all unused files of that game are kept and a warning is logged, because they may be all that is left of that session.
+
 ## Operational boundaries
 
 - Active recordings are not compressed or deleted.
@@ -175,4 +178,4 @@ Unreadable or concurrently removed files are skipped.
 
 Intervals and age thresholds are code constants, not user settings.
 
-Downsampling stores both the reduced recording and its per-lap files. For an already compressed live recording this often saves nothing, so the recording is skipped as `not-smaller` and kept at full detail.
+Downsampling keeps compact F1 sessions compact. For other sessions it stores both the reduced recording and its per-lap files. For an already compressed live recording this often saves nothing, so the recording is skipped as `not-smaller` and kept at full detail.

@@ -233,7 +233,7 @@ Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scr
 
 ### Compact captures
 
-A compact capture stores the same records as a `.bin` capture in much less space. It was made for F1, where the packet types of one frame alternate: the sparse recorder compares a packet with the one before it, so it seldom finds a match. The readers understand compact files, but nothing in the app writes them yet. Older app versions cannot read them.
+A compact capture stores the same records as a `.bin` capture in much less space. It was made for F1, where the packet types of one frame alternate: the sparse recorder compares a packet with the one before it, so it seldom finds a match. The [F1 recording pass](../operations/session-storage.md#f1-recording-pass) stores F1 sessions this way, one compact file per lap, about 30 minutes after they were recorded. Older app versions cannot read them.
 
 A compact file replaces a `.bin` file under the same name; readers detect it from its first four bytes. All numbers are little-endian:
 

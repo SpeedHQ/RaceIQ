@@ -434,7 +434,7 @@ export async function inspectDownsampleRecording(input: DownsampleRecordingInput
   return inspector.finish();
 }
 
-type DownsampleRecordingRewrite = {
+export type DownsampleRecordingRewrite = {
   outputPath: string;
   sourceFrameCount: number;
   frameCount: number;

@@ -1,4 +1,5 @@
-import { acquireRecordingLease, type RecordingLease } from "@raceiq/backend-core/session-capture/recording-lease";
+import { acquireRecordingLease } from "@raceiq/backend-core/session-capture/recording-lease";
+import type { RecordingLease } from "@raceiq/backend-core/session-capture/recording-owner";
 
 /** The startup worker asks the main thread for the recordings, because only that thread knows when a session records. */
 export type RecordingLeaseRequest = { type: "recording-lease-request" | "recording-lease-release"; leaseId: number };

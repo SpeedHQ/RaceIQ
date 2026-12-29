@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Row, Transaction } from "@libsql/client";
 import { client, readClient } from "@raceiq/db";
@@ -21,7 +21,8 @@ import { carryClassificationSource, readClassificationSource } from "./classific
 import { releaseDashboardCaptureCheckpoint, republishPersistedDashboardCaptureFacts } from "./dashboard-processor";
 import { persistCaptureManifest } from "./manifest-persistence";
 import { RecordedLapCursor, type RecordedLap, type RecordPlacement } from "./recorded-lap-cursor";
-import type { RecordingLease } from "./recording-lease";
+import { acquireRecordingLease } from "./recording-lease";
+import { recordingOwner, type ReplacedRecording } from "./recording-owner";
 import { scheduleReplacedRecordingRemoval } from "./replaced-files";
 import { clearCaptureManifestCache, clearSessionCaptureCache, loadCaptureManifest } from "./source-loader";
 
@@ -239,9 +240,40 @@ class RecordingReader implements CaptureReplayRecorder {
   }
 }
 
+/**
+ * The compact lap files of a recording that was rewritten at a lower rate, and where its laps start in them. The
+ * session still uses its old files.
+ */
+export async function bundleRewrittenRecording(
+  session: RecordedSession, rawFile: string, indexes: readonly { lapId: number; rawByteOffset: number; rawFrameCount: number }[],
+): Promise<{ manifestPath: string; bundle: CaptureBundle }> {
+  const windows = new Map(indexes.map(({ lapId, rawByteOffset, rawFrameCount }) => [lapId, { rawByteOffset, rawFrameCount }]));
+  const source: RecordedSession = {
+    ...session, rawFile, captureManifestFile: null, captureArchiveFile: null, captureLayoutVersion: null,
+    laps: session.laps.map((lap) => ({ ...lap, ...windows.get(lap.id) })),
+  };
+  const { rewritten } = await readRecording(source, {}, { signal: new AbortController().signal }, "always");
+  return { manifestPath: await placeBundle(rewritten!), bundle: rewritten!.bundle };
+}
+
 function bundleDirectory(session: RecordedSession): string {
   const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
   return join(resolveRecordingGameDirectory(session.gameId, session.ownership), name);
+}
+
+/** Moves a finished bundle to its final place and returns its manifest. */
+async function placeBundle({ staging, directory }: RewrittenRecording): Promise<string> {
+  await rename(staging, directory);
+  const manifestPath = join(directory, MANIFEST_NAME);
+  // Windows cannot sync a folder, but syncing a file in it also saves the new name of the folder.
+  const manifest = await open(manifestPath, "r+");
+  try {
+    await manifest.sync();
+  } finally {
+    await manifest.close();
+  }
+  await syncDirectory(dirname(directory));
+  return manifestPath;
 }
 
 async function saveManifest(directory: string, bundle: CaptureBundle): Promise<void> {
@@ -355,7 +387,9 @@ interface RecordingPublication<T> {
   writeDerived(tx: Transaction): Promise<T>;
 }
 
-async function commitPublication<T>({ session, signature, version, read, control, writeDerived }: RecordingPublication<T>): Promise<T> {
+async function commitPublication<T>(
+  { session, signature, version, read, control, writeDerived }: RecordingPublication<T>, beforeCommit: () => void,
+): Promise<T> {
   const { rewritten } = read;
   return withDatabaseWrite(async () => {
     const tx = await client.transaction("write");
@@ -370,6 +404,7 @@ async function commitPublication<T>({ session, signature, version, read, control
       }
       await control.onStep?.("publishing");
       control.signal.throwIfAborted();
+      beforeCommit();
       await tx.commit();
       return derived;
     } catch (error) {
@@ -383,14 +418,14 @@ async function commitPublication<T>({ session, signature, version, read, control
  * Finishes the switch of sessions whose pass was cut off right after it was saved. Until then the dashboard
  * waits for them.
  */
-export async function finishInterruptedSwitches(acquire: () => Promise<RecordingLease | null>): Promise<void> {
+export async function finishInterruptedSwitches(): Promise<void> {
   const waiting = await readClient.execute(`SELECT d.session_id FROM dashboard_summary_state d
     JOIN recording_passes p ON p.session_id=d.session_id
     WHERE d.capture_dirty=1 AND d.capture_ready=0 AND d.deleted=0 AND NOT EXISTS (
       SELECT 1 FROM live_captures c WHERE c.session_id=d.session_id AND c.status IN ('recording','finalizing','recovering'))`);
   if (waiting.rows.length === 0) return;
   // Compression and downsampling hold this flag for a moment too; none of them runs under the lease.
-  const lease = await acquire();
+  const lease = await acquireRecordingLease();
   if (!lease) return;
   try {
     for (const row of waiting.rows) await keepDashboardFacts(Number(row.session_id));
@@ -403,20 +438,27 @@ async function keepDashboardFacts(sessionId: number): Promise<void> {
   if (!await republishPersistedDashboardCaptureFacts([sessionId])) await releaseDashboardCaptureCheckpoint(sessionId);
 }
 
+/** Deletes the files of a publication that failed, unless the session may use them already. */
+async function discardBundle(sessionId: number, { staging, directory }: RewrittenRecording): Promise<void> {
+  await rm(staging, { recursive: true, force: true });
+  const inUse = await readRecordedSession(sessionId).then((session) => (
+    [session?.rawFile, session?.captureManifestFile].some((path) => path && resolve(dirname(path)) === resolve(directory))
+  ), () => true);
+  if (!inUse) await rm(directory, { recursive: true, force: true });
+}
+
 /** Saves the new files and everything derived from them together. Returns the files nothing uses any more. */
 export async function publishRecordingPass<T>(publication: RecordingPublication<T>): Promise<{ derived: T; replacedFiles: string[] }> {
   const { session, signature, read: { rewritten }, control } = publication;
-  let committed = false;
+  let commitSent = false;
   try {
     await assertUnchanged(session, signature);
     const replacedFiles = rewritten ? await recordingFiles(session) : [];
     if (rewritten) {
-      await rename(rewritten.staging, rewritten.directory);
-      await syncDirectory(dirname(rewritten.directory));
+      await placeBundle(rewritten);
       await control.onStep?.("renamed");
     }
-    const derived = await commitPublication(publication);
-    committed = true;
+    const derived = await commitPublication(publication, () => { commitSent = true; });
     await control.onStep?.("committed");
     for (const lap of session.laps) cacheDelete(lap.id);
     if (rewritten) {
@@ -426,23 +468,48 @@ export async function publishRecordingPass<T>(publication: RecordingPublication<
     }
     await control.onStep?.("published");
     return { derived, replacedFiles };
-  } finally {
-    if (!committed && rewritten) {
-      await rm(rewritten.staging, { recursive: true, force: true });
-      await rm(rewritten.directory, { recursive: true, force: true });
-    }
+  } catch (error) {
+    // An error after the commit was sent does not say whether it was saved. Cleanup deletes the files if it was not.
+    if (rewritten && !commitSent) await discardBundle(session.id, rewritten);
+    throw error;
   }
 }
 
-/** Cuts new lap files after a reprocess moved the laps of a session that has no other recording. */
-export async function rebuildLapFiles(sessionId: number): Promise<void> {
+async function sessionWithoutLapFiles(sessionId: number): Promise<RecordedSession | null> {
   const session = await readRecordedSession(sessionId);
-  if (session?.gameId !== "f1-2025" || !lacksLapFiles(session)) return;
+  return session?.gameId === "f1-2025" && lacksLapFiles(session) ? session : null;
+}
+
+async function cutLapFiles(sessionId: number, control: RecordingPassControl): Promise<ReplacedRecording | null> {
+  const session = await sessionWithoutLapFiles(sessionId);
+  if (!session) return null;
   const signature = await recordingSignature(session);
-  const control = { signal: new AbortController().signal };
   const read = await readRecording(session, {}, control, "always");
   const { replacedFiles } = await publishRecordingPass({ session, signature, version: null, read, control, writeDerived: async () => undefined });
-  scheduleReplacedRecordingRemoval(replacedFiles);
+  return { sessionId, files: replacedFiles };
+}
+
+/** The maintenance lock of this thread does not hold off the main thread, so other threads need its lease. */
+async function cutLapFilesUnderLease(sessionId: number, onStep: RecordingPassControl["onStep"]): Promise<ReplacedRecording | null> {
+  const lease = await acquireRecordingLease();
+  if (!lease) throw new Error("The recordings are in use");
+  try {
+    return await cutLapFiles(sessionId, { signal: lease.signal, onStep });
+  } finally {
+    lease.release();
+  }
+}
+
+/**
+ * Cuts new lap files after a reprocess moved the laps of a session that has no other recording. On the main thread the
+ * caller holds the maintenance lock.
+ */
+export async function rebuildLapFiles(sessionId: number, onStep?: RecordingPassControl["onStep"]): Promise<void> {
+  if (!await sessionWithoutLapFiles(sessionId)) return;
+  const replaced = await (recordingOwner()
+    ? cutLapFilesUnderLease(sessionId, onStep)
+    : cutLapFiles(sessionId, { signal: new AbortController().signal, onStep }));
+  if (replaced) scheduleReplacedRecordingRemoval(replaced);
 }
 
 /** True when a pass failed because of the recording itself, so trying again cannot help before the file changes. */

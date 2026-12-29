@@ -5,6 +5,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
+import { setRecordingOwner } from "@raceiq/backend-core/session-capture/recording-owner";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
 import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
@@ -24,6 +25,10 @@ import { createStartupStageRunner, orderStartupStages, registerStartupStage } fr
 type StartupStageId = keyof typeof startupStages;
 const port = parentPort!;
 const recordingLeases = new RecordingLeaseClient((message) => port.postMessage(message));
+setRecordingOwner({
+  acquireLease: () => recordingLeases.acquire(),
+  removeReplaced: (replaced) => port.postMessage({ type: "recording-files-replaced", replaced }),
+});
 /** New sessions join after the same time the compressor waits; a session that records delays the pass until it ends. */
 const F1_PASS_INTERVAL_MS = 5 * 60 * 1000;
 const F1_PASS_GAMES = ["f1-2025"] as const;
@@ -99,16 +104,27 @@ async function nextF1Pass(): Promise<void> {
   clearTimeout(timer);
 }
 
+/** F1 sessions get their conditions, stints and insights from the pass that rewrites their recording, unless that failed. */
+async function backfillDerivedRows(): Promise<void> {
+  const lapConditionsBackfill = backfillLapConditions(undefined, () => stopping, F1_PASS_GAMES).then(
+    (counts) => { if (!stopping) console.log("[LapConditionsBackfill] Complete:", counts); },
+    (error) => { if (!stopping) console.warn("[LapConditionsBackfill] Failed:", error); },
+  );
+  const counts = await backfillSessionStrategies((reprocessed) => {
+    if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
+  }, () => stopping, F1_PASS_GAMES).finally(() => lapConditionsBackfill);
+  console.log("[StrategyBackfill] Complete:", counts);
+}
+
 /** Repeats for the rest of the run, because sessions recorded now are converted once they have settled. */
 async function keepF1RecordingsCurrent(): Promise<void> {
   const upToDate = new Map<number, string>();
   while (!stopping) {
     const counts = await runF1RecordingPass({
       upToDate,
-      acquire: () => recordingLeases.acquire(),
-      removeFiles: (paths) => port.postMessage({ type: "recording-files-replaced", paths: [...paths] }),
       shouldStop: () => stopping,
     });
+    if (counts.failed > 0 && !stopping) await backfillDerivedRows();
     if (counts.compact + counts.kept + counts.failed + counts.missing > 0) console.log("[F1RecordingPass] Complete:", counts);
     await nextF1Pass();
   }
@@ -221,16 +237,8 @@ async function start(): Promise<void> {
         const unsubscribeHistory = subscribeStrategyHistory((event) => {
           if (!stopping) port.postMessage({ type: "strategy-history-updated", event });
         });
-        // F1 sessions get their conditions, stints and insights from the pass that rewrites their recording.
-        const lapConditionsBackfill = backfillLapConditions(undefined, () => stopping, F1_PASS_GAMES).then(
-          (counts) => { if (!stopping) console.log("[LapConditionsBackfill] Complete:", counts); },
-          (error) => { if (!stopping) console.warn("[LapConditionsBackfill] Failed:", error); },
-        );
         try {
-          const counts = await backfillSessionStrategies((reprocessed) => {
-            if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-          }, () => stopping, F1_PASS_GAMES).finally(() => lapConditionsBackfill);
-          console.log("[StrategyBackfill] Complete:", counts);
+          await backfillDerivedRows();
           await keepF1RecordingsCurrent();
         } finally {
           unsubscribeHistory();

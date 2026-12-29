@@ -11,6 +11,7 @@ import { runF1RecordingPass } from "@raceiq/race-strategy-core/server";
 import { recordingFrames } from "./record-capture";
 
 const APRIL_9 = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
+const APRIL_22 = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz";
 /** The recording holds two sessions. This is enough for the first lap of each. */
 const TWO_SESSIONS = 90_000;
 /** The first lap of the first session, and nothing of the second. */
@@ -30,6 +31,59 @@ export async function importF1Sessions(count: 1 | 2): Promise<number[]> {
   const ids = [...new Set(laps.map(({ sessionId }) => sessionId))];
   if (ids.length !== count) throw new Error(`Expected ${count} sessions, got ${ids.length}`);
   return ids;
+}
+
+const HEADER_BYTES = 29;
+/** Bytes of one car in the packets that change with a pit stop. */
+const LAP_DATA = { packetId: 2, bytes: 57 };
+const CAR_STATUS = { packetId: 7, bytes: 55 };
+const CAR_DAMAGE = { packetId: 10, bytes: 46 };
+
+/** Changes a packet to what it would hold when the driver pits at the end of the given lap. */
+class PitStopWriter {
+  private lap = 0;
+  private distance = 0;
+  private readonly pitLap: number;
+
+  constructor(pitLap: number) {
+    this.pitLap = pitLap;
+  }
+
+  apply(frame: Buffer): Buffer {
+    const packet = Buffer.from(frame);
+    const car = (bytes: number): number => HEADER_BYTES + packet[27]! * bytes;
+    if (packet[6] === LAP_DATA.packetId) this.writeLapData(packet, car(LAP_DATA.bytes));
+    const { lap, pitLap } = this;
+    if (packet[6] === CAR_STATUS.packetId) packet[car(CAR_STATUS.bytes) + 27] = lap > pitLap ? lap - pitLap - 1 : lap + 5;
+    if (packet[6] === CAR_DAMAGE.packetId) {
+      const wear = lap > pitLap ? (lap - pitLap) * 2 : (lap + 10) * 2.5;
+      for (let wheel = 0; wheel < 4; wheel++) packet.writeFloatLE(wear, car(CAR_DAMAGE.bytes) + wheel * 4);
+    }
+    return packet;
+  }
+
+  private writeLapData(packet: Buffer, car: number): void {
+    this.lap = packet[car + 33]!;
+    this.distance = packet.readFloatLE(car + 20);
+    const entering = this.lap === this.pitLap && this.distance > 4200;
+    const leaving = this.lap === this.pitLap + 1 && this.distance < 300;
+    if (entering || leaving) {
+      packet[car + 34] = 1;
+      packet[car + 46] = 1;
+    }
+    packet[car + 35] = this.lap > this.pitLap ? 1 : 0;
+  }
+}
+
+async function* packetsWithPitStop(pitLap: number): AsyncGenerator<Buffer> {
+  const writer = new PitStopWriter(pitLap);
+  for await (const { frame } of recordingFrames("f1-2025", APRIL_22)) yield writer.apply(frame);
+}
+
+/** Imports a real race with a pit stop that is too early for two clean laps before it. */
+export async function importEarlyPitStop(): Promise<number[]> {
+  const { laps } = await importSessionFrames(packetsWithPitStop(2), "f1-2025", { notifyDriverProfile: false });
+  return [...new Set(laps.map(({ sessionId }) => sessionId))];
 }
 
 export async function storedSession(sessionId: number): Promise<RecordedSession> {
@@ -102,5 +156,5 @@ export async function derivedRows(sessionId: number) {
 
 /** Runs the pass on sessions that would otherwise still count as just recorded. */
 export function runPass(options: Parameters<typeof runF1RecordingPass>[0] = {}) {
-  return runF1RecordingPass({ settleMs: 0, removeFiles: async (paths) => { await removeReplacedRecordingFiles(paths); }, ...options });
+  return runF1RecordingPass({ settleMs: 0, removeFiles: async (replaced) => { await removeReplacedRecordingFiles(replaced); }, ...options });
 }

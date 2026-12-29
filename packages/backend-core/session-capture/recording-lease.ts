@@ -1,15 +1,10 @@
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
+import { recordingOwner, type RecordingLease } from "./recording-owner";
 import { isSessionActive } from "./session-activity";
-import { beginRecordingStorageImport, getRecordingStorageActivity } from "./storage-activity";
+import { beginRecordingStorageImport, getRecordingStorageActivity, waitForOpponentIndexStorageOperation } from "./storage-activity";
 
 const RECORDING_CHECK_MS = 50;
-
-/** Sole use of the stored recordings. The signal aborts as soon as a new recording starts. */
-export interface RecordingLease {
-  readonly signal: AbortSignal;
-  release(): void;
-}
 
 function recordingsAreBusy(): boolean {
   return isSessionActive() || getRecordingStorageActivity().relocating;
@@ -25,9 +20,13 @@ function holdMaintenanceLock(): Promise<() => void> {
   return granted.promise;
 }
 
-/** Null while a session records or recordings are being moved. Call it on the thread that records. */
+/** Null while a session records or recordings are being moved. A cleanup sweep is short, so it is waited for. */
 export async function acquireRecordingLease(): Promise<RecordingLease | null> {
-  if (recordingsAreBusy() || await hasPendingLayoutMigration() || recordingsAreBusy()) return null;
+  const owner = recordingOwner();
+  if (owner) return owner.acquireLease();
+  if (await hasPendingLayoutMigration()) return null;
+  while (getRecordingStorageActivity().sweeping) await waitForOpponentIndexStorageOperation();
+  if (recordingsAreBusy()) return null;
   const endImport = beginRecordingStorageImport();
   const unlock = await holdMaintenanceLock().catch((error) => {
     endImport();

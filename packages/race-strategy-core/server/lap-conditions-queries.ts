@@ -5,10 +5,11 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/derivations/builtins";
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import type { Transaction } from "@libsql/client";
-import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { STATIC_LAP_ANALYSIS_VERSION } from "@raceiq/backend-core/lap-analysis/insights";
 import { LAP_METRICS_ALGO_VERSION } from "@raceiq/backend-core/lap-analysis/metrics";
-import { client, readClient } from "@raceiq/db";
+import { client, readClient, readDb } from "@raceiq/db";
+import { recordingPasses, sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { PitStopMeasurement, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
@@ -29,6 +30,14 @@ export function currentLapConditionsVersion(sessionGameId: SQLWrapper): SQL<stri
 
 /** Changes whenever F1 recordings must be read again, for their storage format or for what is worked out from them. */
 export const F1_RECORDING_PASS_VERSION = `compact-1:${F1_VERSION}:${STRATEGY_ALGORITHM_VERSION}:insights-${STATIC_LAP_ANALYSIS_VERSION}.${LAP_METRICS_ALGO_VERSION}`;
+
+/** Sessions a backfill must handle itself. The recording pass handles these games, except where it could not read the recording. */
+export function notLeftToRecordingPass(games: readonly GameId[]): SQL | undefined {
+  if (games.length === 0) return undefined;
+  return or(notInArray(sessions.gameId, [...games]), exists(readDb.select({ value: sql`1` }).from(recordingPasses).where(and(
+    eq(recordingPasses.sessionId, sessions.id), eq(recordingPasses.version, F1_RECORDING_PASS_VERSION), eq(recordingPasses.outcome, "failed"),
+  ))));
+}
 
 export const ACTIVE_CAPTURE_STATUSES = ["recording", "finalizing", "recovering"] as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
@@ -253,7 +262,7 @@ export async function getLapConditionsBackfillProgress(): Promise<{ pending: num
         WHERE c.lap_id = l.id AND c.derivation_version = CASE s.game_id WHEN 'f1-2025' THEN ? ELSE ? END
       )
       AND NOT EXISTS (
-        SELECT 1 FROM recording_passes p WHERE p.session_id = s.id AND p.version = ?
+        SELECT 1 FROM recording_passes p WHERE p.session_id = s.id AND p.version = ? AND p.outcome <> 'failed'
       )
       AND NOT EXISTS (
         SELECT 1 FROM live_captures lc

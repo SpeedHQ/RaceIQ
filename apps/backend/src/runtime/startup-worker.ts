@@ -7,11 +7,12 @@ import { createDatabaseWriteLeaseAuthority, installDatabaseWriteTestHooks, type 
 import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
 import { holdManualStaleReprocess } from "@raceiq/backend-core/session-capture/reprocess-stale";
+import type { ReplacedRecording } from "@raceiq/backend-core/session-capture/recording-owner";
 import { scheduleReplacedRecordingRemoval } from "@raceiq/backend-core/session-capture/replaced-files";
 import { isRecordingLeaseRequest, RecordingLeaseHost, type RecordingLeaseRequest } from "./recording-lease-port";
 import { createStartupReadiness } from "./startup-readiness";
 
-type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "strategy-history-updated"; event: StrategyHistoryUpdatedMessage } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | { type: "recording-files-replaced"; paths: string[] } | RecordingLeaseRequest | WriteLeaseRequest;
+type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "strategy-history-updated"; event: StrategyHistoryUpdatedMessage } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | { type: "recording-files-replaced"; replaced: ReplacedRecording } | RecordingLeaseRequest | WriteLeaseRequest;
 export interface StartupWorkerHandle { stop(): Promise<void>; }
 
 export function startStartupWorker(
@@ -76,7 +77,7 @@ export function startStartupWorker(
     const handleMessage = (message: WorkerMessage): void => {
       if (message.type.startsWith("write-lease-")) { authority.receive(message as WriteLeaseRequest); return; }
       if (isRecordingLeaseRequest(message)) { recordingLeases.receive(message); return; }
-      if (message.type === "recording-files-replaced") { scheduleReplacedRecordingRemoval(message.paths); return; }
+      if (message.type === "recording-files-replaced") { scheduleReplacedRecordingRemoval(message.replaced); return; }
       if (message.type === "queue-finished") { releaseManualReprocess(); return; }
       if (message.type === "error") { console.error(`[StartupWorker] ${message.task} failed: ${message.error}`); return; }
       if (message.type === "stopped") { acknowledged = true; return; }

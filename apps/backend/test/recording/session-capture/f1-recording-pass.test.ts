@@ -23,7 +23,7 @@ import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
 import { settledRecordingDirectoryMove } from "../../support/recording-directory-move";
-import { addArrivalTimes, derivedRows, importF1Sessions, readableContent, recordingSize, runPass, storedSession } from "../../support/session-capture/f1-recording";
+import { addArrivalTimes, derivedRows, importEarlyPitStop, importF1Sessions, readableContent, recordingSize, runPass, storedSession } from "../../support/session-capture/f1-recording";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -125,6 +125,29 @@ describe("an F1 session recorded by an earlier release", () => {
     expect(getParserInstrumentation().sourceFramesScanned).toBe(0);
   }, 60_000);
 
+  test.each(["without earlier conditions", "with conditions of an older version"])("measures an early pit stop like the regular backfill, %s", async (start) => {
+    const ids = await importEarlyPitStop();
+    for (const id of ids) created.add(id);
+    const measuredRows = async () => {
+      const rows = [];
+      for (const id of ids) {
+        const { conditions, stops } = await derivedRows(id);
+        rows.push({ conditions, stops });
+      }
+      // The pace model weighs laps by their age, so the last digits depend on when it runs.
+      return JSON.parse(JSON.stringify(rows, (_, value) => (typeof value === "number" ? Number(value.toFixed(9)) : value))) as typeof rows;
+    };
+    await backfillLapConditions();
+    const fresh = await measuredRows();
+    expect(fresh.flatMap(({ stops }) => stops)).toHaveLength(1);
+    await client.execute("DELETE FROM pit_stop_measurements");
+    await client.execute(start === "without earlier conditions"
+      ? "DELETE FROM lap_conditions"
+      : "UPDATE lap_conditions SET derivation_version='old', lap_seconds=lap_seconds+30");
+    expect(await runPass()).toEqual({ ...NOTHING_TO_DO, compact: ids.length });
+    expect(await measuredRows()).toEqual(fresh);
+  }, 120_000);
+
   test("stays as it is when the new files would not be smaller, but still gets new conditions", async () => {
     const id = await importOne();
     await client.execute({ sql: "UPDATE lap_conditions SET derivation_version='old', fuel_start=1 WHERE session_id=?", args: [id] });
@@ -198,7 +221,7 @@ describe("a converted F1 session", () => {
     expect(await isCompactRecording(await storedSession(id))).toBeTrue();
   }, 60_000);
 
-  test("can be stored at a lower rate, after which the next pass shrinks it again", async () => {
+  test("can be stored at a lower rate and stays compact", async () => {
     const id = await importOne();
     await addArrivalTimes(id);
     await runPass();
@@ -206,10 +229,14 @@ describe("a converted F1 session", () => {
     const bytes = await recordingSize(id);
     expect(await runSessionDownsampleNow({ mode: "all", targetHz: 50 })).toMatchObject({ convertedFiles: 1, failed: [] });
     const lower = await readableContent(id);
-    expect(lower.packets).toBeLessThan(full.packets * 0.8);
+    expect(lower.packets).toBeLessThan(full.packets * 0.95);
+    expect(await isCompactRecording(await storedSession(id))).toBeTrue();
+    const lowerBytes = await recordingSize(id);
+    expect(lowerBytes).toBeLessThan(bytes);
+    expect((await readdir(dirname(dirname((await storedSession(id)).rawFile!)))).filter((name) => name.includes("downsample"))).toEqual([]);
     expect(await runPass()).toEqual(ONE_CONVERTED);
     expect(Bun.deepEquals(await readableContent(id), lower)).toBeTrue();
-    expect(await recordingSize(id)).toBeLessThan(bytes);
+    expect(await recordingSize(id)).toBe(lowerBytes);
   }, 60_000);
 
   test("opens the same after its folder moves", async () => {

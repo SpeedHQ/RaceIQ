@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, exists, inArray, isNull, notExists, notInArray, sql } from "drizzle-orm";
+import type { Transaction } from "@libsql/client";
+import { and, asc, desc, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -14,14 +15,17 @@ import {
   isoTimestamp,
   currentLapConditionsVersion,
   lapConditionsVersion,
+  notLeftToRecordingPass,
   sampleLapConditions,
   saveLapConditions,
   savePitStopMeasurement,
+  writeLapConditions,
+  writePitStopMeasurement,
   type LapConditionsWrite,
   type PitStopMeasurementWrite,
 } from "./lap-conditions-queries";
 import { measurePitStop } from "./pit-stop-measurement";
-import { clearPaceEvidenceCache, getPaceEvidence, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
+import { clearPaceEvidenceCache, getPaceEvidence, getUncommittedPaceCells, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
 import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState, tyresChanged } from "./strategy-context";
 
 interface LapConditionsBackfillCounts {
@@ -88,7 +92,7 @@ function lapHasFrames(session: SessionRow, lap: LapRow): boolean {
 
 function candidateSessionIds(excludedGames: readonly GameId[]) {
   return readDb.select({ id: sessions.id }).from(sessions).where(and(
-    excludedGames.length ? notInArray(sessions.gameId, [...excludedGames]) : undefined,
+    notLeftToRecordingPass(excludedGames),
     exists(readDb.select({ value: sql`1` }).from(laps).where(eq(laps.sessionId, sessions.id))),
     exists(readDb.select({ value: sql`1` }).from(laps).leftJoin(lapConditions, and(
       eq(lapConditions.lapId, laps.id),
@@ -357,11 +361,14 @@ class PitStopFinder {
     this.previous = record;
   }
 
-  async measure(rows: readonly LapRow[]): Promise<{ measured: number; missing: PitStopMeasurementWrite[] }> {
+  /** The pace model needs the conditions of this session, so they are saved before; `tx` when they are not committed yet. */
+  async measure(rows: readonly LapRow[], tx?: Transaction): Promise<{ measured: number; missing: PitStopMeasurementWrite[] }> {
     clearPaceEvidenceCache();
+    if (this.drafts.length === 0) return { measured: 0, missing: [] };
     const { gameId, carId, trackId } = this.session;
     const existingStops = new Set(rows.filter((row) => Boolean(row.hasMeasurement)).map((row) => row.lapNumber));
-    const evidence = await getPaceEvidence({ gameId, carId, trackId, pi: rows[0]?.pi ?? null }).catch(() => null);
+    const key = { gameId, carId, trackId, pi: rows[0]?.pi ?? null };
+    const evidence = await (tx ? getUncommittedPaceCells(key, tx) : getPaceEvidence(key)).catch(() => null);
     const paceLap = (query: PaceLapQuery) => evidence ? paceModelLapSeconds(evidence, query) : null;
     let measured = 0;
     const missing: PitStopMeasurementWrite[] = [];
@@ -383,7 +390,7 @@ interface SessionConditionRows {
 /** Works out the conditions and pit stops of one session from laps that another reader decoded. */
 export class SessionLapConditions {
   /** Conditions of the laps whose stored row is missing or was made by an older version. */
-  readonly conditions: LapConditionsWrite[] = [];
+  private readonly conditions: LapConditionsWrite[] = [];
   private readonly source: SessionConditionRows;
   private readonly finder: PitStopFinder;
   private readonly waiting = new Map<number, TelemetryPacket[]>();
@@ -406,11 +413,12 @@ export class SessionLapConditions {
     while (this.next < rows.length && (rows[this.next]!.rawByteOffset === null || this.waiting.has(rows[this.next]!.id))) this.process(rows[this.next]!);
   }
 
-  /** Returns the pit stops that have no stored measurement yet. */
-  async finish(): Promise<PitStopMeasurementWrite[]> {
+  /** Saves the conditions, then the pit stops that have no stored measurement yet. */
+  async write(tx: Transaction): Promise<void> {
     const { rows } = this.source;
     while (this.next < rows.length) this.process(rows[this.next]!);
-    return (await this.finder.measure(rows)).missing;
+    for (const condition of this.conditions) await writeLapConditions(tx, condition);
+    for (const stop of (await this.finder.measure(rows, tx)).missing) await writePitStopMeasurement(tx, stop);
   }
 
   private process(row: LapRow): void {
