@@ -61,7 +61,7 @@ class RecordedSession {
       for (; this.next <= lastDatagram; this.next++) {
         const bytes = Buffer.from(this.datagrams[this.next]!);
         const parsed = parsePacket(bytes);
-        if ((this.next & 127) === 127) await new Promise((done) => setImmediate(done));
+        if ((this.next & 127) === 127) await this.recorder.drainWrites();
         if (parsed) await this.pipeline.processPacket(parsed, bytes);
       }
       await this.recorder.drainWrites();

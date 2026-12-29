@@ -42,10 +42,12 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- On the Driver page, Details can now show which turns you drive least consistently across sessions.
 - AI chats: lap comparisons, setup changes, brake-point and line advice, drills and F1 25 community setups now show as small charts and cards inside the reply.
 - LM Studio models that can think now use the model's own thinking setting for lap analysis, Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
 - Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
 - Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
+- AMS2: car catalogue cards now show a thumbnail for each car.
 
 ### Fixes
 
