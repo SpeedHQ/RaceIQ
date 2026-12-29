@@ -35,6 +35,7 @@
 - Replay and Compare: show your installed Le Mans Ultimate track around the cars, in simplified colors, and see hills and banking on Le Mans Ultimate tracks even without it.
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
+- Track info: the expert guide is now shown in German when the app is set to German; corner names stay in English.
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.

@@ -1,0 +1,31 @@
+{
+  "id": "sebring",
+  "locale": "de",
+  "character": "Wellige, raue ehemalige Militärflugplatz-Strecke aus dem Zweiten Weltkrieg in Florida — einer der rauesten Beläge im Rennsport, mit einem Mix aus Beton-Landebahnabschnitten und Asphalt. Präzision über die Bodenwellen und ein starker Ausgang aus der letzten Kurve prägen die Runde.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Kurve mit hartem Anbremsen nach der Start-Ziel-Gerade",
+      "technique": "Brems hart auf dem welligen Belag, später Scheitelpunkt",
+      "trap": "Die Bodenwellen beim Bremsen führen häufig zu blockierenden Rädern"
+    },
+    {
+      "key": "hairpin",
+      "name": "Hairpin",
+      "numbers": [7],
+      "type": "enge, langsame Kurve (Kurve 7) mit berüchtigt welliger Bremszone",
+      "technique": "Brems präzise über die Bodenwellen, geh sanft ans Gas",
+      "trap": "Der wellige Belag bringt das Auto genau am Bremspunkt aus der Ruhe"
+    },
+    {
+      "key": "sunset-bend",
+      "name": "Sunset Bend",
+      "numbers": [17],
+      "type": "schnelle, wellige Rechtskurve auf die Start-Ziel-Gerade (Kurve 17)",
+      "technique": "Fahr entschlossen durch die Bodenwellen — eng am Ausgang, wenn du sie richtig nimmst",
+      "trap": "Die harte Bremszone mit unterschiedlichen Ideallinien macht sie zu der Kurve, für die Sebring am bekanntesten ist"
+    }
+  ]
+}

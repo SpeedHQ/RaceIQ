@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { fetchTrackGuide } from "../rpc";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -62,9 +63,10 @@ export function TrackInfoPanel({
 }) {
   // The expert guide the AI analyst is given for this track, if we have one.
   const trackKey = track.id;
+  const locale = getLocale();
   const { data: guide } = useQuery<ResolvedTrackGuide | null>({
-    queryKey: ["track-guide", trackKey, gameId ?? null],
-    queryFn: () => fetchTrackGuide(trackKey, gameId ?? undefined),
+    queryKey: ["track-guide", trackKey, gameId ?? null, locale],
+    queryFn: () => fetchTrackGuide(trackKey, gameId ?? undefined, locale),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
@@ -176,7 +178,7 @@ export function TrackInfoPanel({
         <div>
           <div className="text-app-label text-app-text-muted mb-1.5">{m.trackinfo_guide()}</div>
           <div className="rounded-lg border border-app-border bg-app-surface/50 px-3 py-2">
-            <div className="text-app-subtext text-app-text-secondary">{guide.character}</div>
+            <div lang={guide.locale} className="text-app-subtext text-app-text-secondary">{guide.character}</div>
           </div>
           {guide.corners.length > 0 && (
             <div className="mt-2 grid grid-cols-1 gap-2 @5xl/workspace:grid-cols-2">
@@ -196,17 +198,17 @@ export function TrackInfoPanel({
                     className="flex flex-col rounded-lg border border-app-border bg-app-surface/50 px-3 py-2 hover:bg-app-surface-hover focus-visible:outline focus-visible:outline-app-accent focus-visible:-outline-offset-2"
                   >
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-app-body font-medium text-app-text">{c.label}</span>
+                      <span lang="en" className="text-app-body font-medium text-app-text">{c.label}</span>
                       {c.priority && (
                         <span className="text-app-caption px-1.5 py-0.5 rounded border font-mono leading-none bg-status-warning/15 border-status-warning/50 text-status-warning">
                           {m.trackinfo_priority()}
                         </span>
                       )}
-                      <span className="text-app-label text-app-text-dim">{c.type}</span>
+                      <span lang={guide.locale} className="text-app-label text-app-text-dim">{c.type}</span>
                     </div>
-                    <div className="text-app-subtext text-app-text-secondary mt-1">{c.technique}</div>
+                    <div lang={guide.locale} className="text-app-subtext text-app-text-secondary mt-1">{c.technique}</div>
                     <div className="mt-auto pt-2 text-app-label text-app-text-dim">
-                      <span className="text-status-warning/80">{m.trackinfo_trap()}</span> {c.trap}
+                      <span className="text-status-warning/80">{m.trackinfo_trap()}</span> <span lang={guide.locale}>{c.trap}</span>
                     </div>
                   </div>
                 );

@@ -1,0 +1,47 @@
+{
+  "id": "le-mans",
+  "locale": "de",
+  "character": "Mischung aus permanenter Rennstrecke und gesperrten öffentlichen Straßen, Heimat der 24 Hours of Le Mans. Lange Geraden (einschließlich der Mulsanne) belohnen wenig Luftwiderstand und Zuverlässigkeit; die Porsche Curves belohnen pure Entschlossenheit am Ende eines langen Stints.",
+  "corners": [
+    {
+      "key": "dunlop-curve",
+      "name": "Dunlop Curve",
+      "numbers": [1],
+      "type": "schneller, geschwungener Abschnitt unter der berühmten Brücke der Strecke",
+      "technique": "Fahr entschlossen und mit sanfter Lenkung durch die Kompression",
+      "trap": "Jedes Zögern hier kostet früh in der Runde Tempo"
+    },
+    {
+      "key": "tertre-rouge",
+      "name": "Tertre Rouge",
+      "numbers": [7],
+      "type": "schnelle Rechtskurve, die auf die Mulsanne Straight führt",
+      "technique": "Ein schneller, sauberer Ausgang ist entscheidend — er führt auf die längste Gerade der Runde",
+      "trap": "Wer hier Ausgangstempo einbüßt, verliert Zeit über die gesamte Mulsanne Straight"
+    },
+    {
+      "key": "mulsanne-corner",
+      "name": "Mulsanne Corner",
+      "numbers": [14],
+      "type": "harte Bremskurve am Ende der Mulsanne Straight",
+      "technique": "Brems hart aus sehr hohem Tempo, von etwa 300 auf 75 km/h",
+      "trap": "Den Bremsweg aus dem extremen Geradeaustempo falsch einschätzen"
+    },
+    {
+      "key": "arnage",
+      "name": "Arnage",
+      "numbers": [17],
+      "type": "langsamste Kurve der Strecke, eine enge, rechtwinklige Rechtskurve",
+      "technique": "Geduldig und präzise bei niedrigem Tempo, priorisiere einen sauberen Ausgang",
+      "trap": "Zu viel Tempo in die Kurve mitnehmen und am Ausgang weit hinausgetragen werden"
+    },
+    {
+      "key": "porsche-curves",
+      "name": "Porsche Curves",
+      "numbers": [18, 19, 20, 21, 22],
+      "type": "schnelle, flüssige Kurvenfolge, von den mutigsten Fahrern nahezu voll gefahren",
+      "technique": "Fahr entschlossen, mit sanften, minimalen Lenkkorrekturen",
+      "trap": "Jede Korrektur bei diesem Tempo kommt hier extrem teuer"
+    }
+  ]
+}

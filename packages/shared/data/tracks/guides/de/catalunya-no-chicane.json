@@ -1,0 +1,71 @@
+{
+  "id": "catalunya-no-chicane",
+  "locale": "de",
+  "character": "Technische Grand-Prix-Strecke mit 4,657 km und 14 Kurven, ohne die letzte Schikane. Schnelle Rechtskurven belasten die linken Reifen; die letzten zwei Rechtskurven führen direkt auf die Start-Ziel-Gerade.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "mittelschnelle Rechtskurve (Elf)",
+      "technique": "Kontrollier das Eingangstempo für die Rechts-Links-Kombination zum Auftakt. Ein stabiler Ausgang bereitet T2 und T3 vor",
+      "trap": "Zu aggressiv über den Kerb in die Rechts-Links-Kombination"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "schnelle Rechtskurve",
+      "technique": "Nimm den Schwung aus T1-T2 mit, ein sauberer Ausgang führt zu T4",
+      "trap": "Eine zu aggressive Einfahrt in T1 beeinträchtigt den gesamten ersten Kurvenkomplex"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "mittelschnelle Rechtskurve (Repsol)",
+      "technique": "Früher Scheitelpunkt und langsamster Punkt, bau das Tempo früh in der Kurve ab",
+      "trap": "Zu tiefes Hineinfahren bei der Einfahrt beeinträchtigt den Ausgang und die Vorbereitung auf T5"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "numbers": [5],
+      "type": "langsame Linkskurve (Seat)",
+      "technique": "Kontrollier das Einfahrtstempo in der Bergab-Anfahrt und geh am Ausgang progressiv ans Gas",
+      "trap": "Zu viel Tempo in T5 mitnehmen und am Ausgang weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-7",
+      "name": "Turn 7",
+      "numbers": [7],
+      "type": "Linkskurve bergauf, gefolgt von einer Rechtskurve in T8",
+      "technique": "Nutz die Querneigung für Grip und bleib beim Richtungswechsel sanft. Bereite den Ausgang für T8-T9 vor",
+      "trap": "Schlagartiges Übersteuern beim Gasgeben am Scheitelpunkt von T7"
+    },
+    {
+      "key": "turn-9",
+      "name": "Turn 9",
+      "numbers": [9],
+      "type": "schnelle Rechtskurve auf die Gegengerade",
+      "technique": "Entscheidende Kurve — das Ausgangstempo nimmst du mit auf die Gegengerade. Später Scheitelpunkt, progressiv ans Gas",
+      "trap": "Den Ausgang von T9 beeinträchtigen, weil du T7-T8 zu aggressiv fährst"
+    },
+    {
+      "key": "turn-10",
+      "name": "Turn 10",
+      "numbers": [10],
+      "type": "Linkskurve (La Caixa)",
+      "technique": "Schließ die Hauptbremsphase ab, bevor du in die Linkskurve einlenkst, und halt das Auto bis T11 ausbalanciert",
+      "trap": "Blockierende Räder in der Einfahrt oder zu viel genutzte Streckenbreite am Ausgang vor T11"
+    },
+    {
+      "key": "turn-14",
+      "name": "Turn 14",
+      "numbers": [14],
+      "type": "schnelle Rechtskurve auf die Start-Ziel-Gerade",
+      "technique": "Priorisier das Ausgangstempo auf die Start-Ziel-Gerade. Lenk sanft und nutz die verfügbare Streckenbreite am Ausgang",
+      "trap": "Am Ausgang weit hinausgetragen werden oder ein instabiles Auto aus T13 mitnehmen"
+    }
+  ]
+}
