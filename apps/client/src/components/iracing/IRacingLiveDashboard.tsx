@@ -9,20 +9,13 @@ import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { selectFreshIRacingLiveView } from "./live-state";
+import { LastPitTiresPanel } from "./LastPitTiresPanel";
+import { Metric } from "./Metric";
 
 import { LapPacePanel } from "@raceiq/overlays/lap-pace-panel";
 import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
-
-function Metric({ label, value, unit, prominent = false }: { label: string; value: string; unit?: string; prominent?: boolean }) {
-  return <div className="flex min-w-0 flex-col justify-center rounded-lg border border-app-border bg-app-surface/40 p-3">
-    <div className="text-xs uppercase tracking-wide text-app-text-muted">{label}</div>
-    <div className="mt-1 flex items-baseline gap-1 truncate font-mono tabular-nums text-app-text">
-      <span className={`${prominent ? "text-4xl" : "text-xl"} font-semibold`}>{value}</span>{unit && <span className="text-xs text-app-text-dim">{unit}</span>}
-    </div>
-  </div>;
-}
 
 function InputMeter({ label, value, color }: { label: string; value: number | undefined; color: string }) {
   const pct = value === undefined ? undefined : controlInputPercent(value);
@@ -107,6 +100,7 @@ export function IRacingLiveDashboard() {
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.iracing_live_suspension()}</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{(["fl", "fr", "rl", "rr"] as const).map((wheel) => <Metric key={wheel} label={wheel.toUpperCase()} value={(view.tires.suspensionTravelM![wheel] * 1000).toFixed(1)} unit="mm" />)}</div>
       </section>}
+      {view.lastPitTires && <LastPitTiresPanel tires={view.lastPitTires} />}
       {(view.weather.airTemperatureC !== undefined || view.weather.trackTemperatureC !== undefined) && <section className="grid grid-cols-2 gap-3">
         {view.weather.airTemperatureC !== undefined && <Metric label={m.analyse_air()} value={units.temp(view.weather.airTemperatureC).toFixed(1)} unit={units.tempLabel} />}
         {view.weather.trackTemperatureC !== undefined && <Metric label={m.analyse_track()} value={units.temp(view.weather.trackTemperatureC).toFixed(1)} unit={units.tempLabel} />}

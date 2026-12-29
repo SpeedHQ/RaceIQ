@@ -7,6 +7,7 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { countryName } from "@raceiq/client-platform/format/country-names";
 import { getGame } from "@raceiq/shared/games/registry";
+import { GamePackNotice } from "@raceiq/tracks-catalogue/ui";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
 import type { LogbookCar } from "./cars";
@@ -221,6 +222,7 @@ export function TracksLogbook({ gameId }: { gameId: GameId }) {
   return (
     <LogbookPage>
       <TitleBar title={m.logbook_tracks_title()} placeholder={m.logbook_search_tracks()} query={query} onQuery={setQuery} />
+      <GamePackNotice gameId={gameId} className="mb-4" />
       {isError || isPending ? (
         <PageStatus isError={isError} loading={m.trackviewer_loading()} retry={retry} />
       ) : (

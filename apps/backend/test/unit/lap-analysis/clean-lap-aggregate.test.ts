@@ -199,6 +199,12 @@ describe("aggregateSymptoms", () => {
     expect(result.aggregate.tyrePressure).toEqual({ FL: 2.0, FR: 2.0, RL: 2.0, RR: 2.0 });
   });
 
+  test("energy comes from the fastest lap that reports it", () => {
+    const energy = { startFraction: 0.5, endFraction: 0.4, usedFraction: 0.1 };
+    expect(aggregateSymptoms([tuneSymptoms({ energy: null }), tuneSymptoms({ energy })]).aggregate.energy).toEqual(energy);
+    expect(aggregateSymptoms([tuneSymptoms({})]).aggregate.energy).toBeNull();
+  });
+
   test("null tyrePressure when no lap reports it", () => {
     const perLap = [tuneSymptoms({}), tuneSymptoms({})];
 

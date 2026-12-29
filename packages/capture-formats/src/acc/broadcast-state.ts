@@ -2,6 +2,9 @@ import { getAccCarClass } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import type { AccBroadcastCar, AccBroadcastEntry, AccBroadcastExtension, AccBroadcastMessage, AccBroadcastSnapshot, AccBroadcastSourceReason } from "@raceiq/shared/telemetry/acc-broadcast";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AccBroadcastCaptureEvent } from "./broadcast-capture";
+import { parseAccBroadcastMessage } from "./broadcast-protocol";
+
+type MessageOf<Type extends AccBroadcastMessage["type"]> = Extract<AccBroadcastMessage, { type: Type }>;
 
 const SESSION_TYPE: Record<number, string> = { 0: "practice", 4: "qualifying", 9: "superpole", 10: "race", 11: "hotlap", 12: "hotstint", 13: "hotlap_superpole", 14: "replay" };
 const LOCATION: Record<number, string> = { 1: "track", 2: "pit_lane", 3: "pit_entry", 4: "pit_exit" };
@@ -9,11 +12,17 @@ const location = (value: number): string => LOCATION[value] ?? "unknown";
 const validCarIndex = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 0xffff;
 const validDriverIndex = (value: number, count: number): boolean => Number.isInteger(value) && value >= 0 && value < count;
 
+/** A driver swap keeps the car; another model, number or team is another car under the same index. */
+function isAnotherCar(known: AccBroadcastEntry, next: AccBroadcastEntry): boolean {
+  return known.carModelType !== next.carModelType || known.raceNumber !== next.raceNumber || known.teamName !== next.teamName;
+}
+
 export class AccBroadcastState {
   private eventIndex = -1;
   private sessionIndex = -1;
   private sessionTypeValue = "unknown";
   private phaseValue = 0;
+  private sessionTimeMs = -1;
   private playerCarIndex = -1;
   private connected = false;
   private registered = false;
@@ -24,6 +33,10 @@ export class AccBroadcastState {
   private readonly cars = new Map<number, AccBroadcastCar>();
   private readonly carUpdatedAt = new Map<number, number>();
   private readonly rawEvidence = new Map<string, AccBroadcastCaptureEvent>();
+  /** The entry list each kept row was accepted under, which a later list may have replaced. */
+  private readonly acceptedUnder = new Map<string, AccBroadcastCaptureEvent>();
+  /** Whether a phase or clock that goes back starts a new session. Replay turns it off for recorders that did not do this. */
+  detectsRestarts = true;
   private malformedPrerequisites: readonly AccBroadcastCaptureEvent[] = [];
   private readonly now: () => number;
   private readonly competitorStaleMs: number;
@@ -56,6 +69,7 @@ export class AccBroadcastState {
     // way in a new recording (for example, driver index versus entry identity).
     this.malformedPrerequisites = evidence
       ? [...this.rawEvidence].filter(([key]) => key !== "socket" && key !== "registration" && key !== "malformed").map(([, event]) => event)
+        .concat(...this.acceptedUnder.values())
       : [];
     this.clearEvidence();
     this.malformedReason = reason;
@@ -63,66 +77,101 @@ export class AccBroadcastState {
   }
 
   apply(message: AccBroadcastMessage, receivedAt = this.now(), evidence?: AccBroadcastCaptureEvent): void {
-    if (message.type === "registration-result") {
-      this.setRegistered(message.success, evidence);
-      return;
+    switch (message.type) {
+      case "registration-result": return this.setRegistered(message.success, evidence);
+      case "realtime-update": return this.applySession(message, receivedAt, evidence);
+      case "entry-list": return this.applyEntryList(message, evidence);
+      case "entry-list-car": return this.applyEntry(message, evidence);
+      case "realtime-car-update": return this.applyCar(message, receivedAt, evidence);
     }
-    if (message.type === "realtime-update") {
-      if (this.sessionIndex >= 0 && (this.sessionIndex !== message.sessionIndex || this.eventIndex !== message.eventIndex)) this.clearEvidence();
-      this.eventIndex = message.eventIndex;
-      this.sessionIndex = message.sessionIndex;
-      this.sessionTypeValue = SESSION_TYPE[message.sessionType] ?? "unknown";
-      this.phaseValue = message.phase;
-      this.lastRealtimeAt = receivedAt;
-      this.setPlayerCarIndex(message.focusedCarIndex);
-      if (evidence) this.rawEvidence.set("session", evidence);
-      return;
+  }
+
+  private applySession(message: MessageOf<"realtime-update">, receivedAt: number, evidence?: AccBroadcastCaptureEvent): void {
+    if (this.startsNewSession(message)) this.clearEvidence();
+    this.eventIndex = message.eventIndex;
+    this.sessionIndex = message.sessionIndex;
+    this.sessionTypeValue = SESSION_TYPE[message.sessionType] ?? "unknown";
+    this.phaseValue = message.phase;
+    if (message.sessionTimeMs >= 0) {
+      this.sessionTimeMs = message.sessionTimeMs;
+      if (evidence) this.rawEvidence.set("session-clock", evidence);
     }
-    if (message.type === "entry-list") {
-      if (message.carIndexes.length > 64) { this.markMalformed("too-many-competitors", evidence); return; }
-      const allowed = new Set(message.carIndexes);
-      if (allowed.size !== message.carIndexes.length || message.carIndexes.some((index) => !validCarIndex(index))) {
-        this.markMalformed("duplicate-car-index", evidence); return;
-      }
-      this.membership = allowed;
-      if (evidence) this.rawEvidence.set("membership", evidence);
-      for (const carIndex of this.entries.keys()) if (!allowed.has(carIndex)) {
-        this.entries.delete(carIndex);
-        this.rawEvidence.delete(`entry:${carIndex}`);
-      }
-      for (const carIndex of this.cars.keys()) if (!allowed.has(carIndex)) {
-        this.cars.delete(carIndex);
-        this.carUpdatedAt.delete(carIndex);
-        this.rawEvidence.delete(`car:${carIndex}`);
-      }
-      return;
+    this.lastRealtimeAt = receivedAt;
+    this.setPlayerCarIndex(message.focusedCarIndex);
+    if (evidence) this.rawEvidence.set("session", evidence);
+  }
+
+  /** A restarted session can keep both indexes, but its phase or clock goes back. */
+  private startsNewSession(message: MessageOf<"realtime-update">): boolean {
+    if (this.sessionIndex < 0) return false;
+    if (this.sessionIndex !== message.sessionIndex || this.eventIndex !== message.eventIndex) return true;
+    if (!this.detectsRestarts) return false;
+    return message.phase < this.phaseValue || (message.sessionTimeMs >= 0 && message.sessionTimeMs < this.sessionTimeMs);
+  }
+
+  private applyEntryList({ carIndexes }: MessageOf<"entry-list">, evidence?: AccBroadcastCaptureEvent): void {
+    if (carIndexes.length > 64) return this.markMalformed("too-many-competitors", evidence);
+    const allowed = new Set(carIndexes);
+    if (allowed.size !== carIndexes.length || carIndexes.some((index) => !validCarIndex(index))) return this.markMalformed("duplicate-car-index", evidence);
+    this.membership = allowed;
+    if (evidence) this.rawEvidence.set("membership", evidence);
+    for (const carIndex of this.entries.keys()) if (!allowed.has(carIndex)) {
+      this.entries.delete(carIndex);
+      this.forgetEvidence(`entry:${carIndex}`);
     }
-    if (message.type !== "entry-list-car" && message.type !== "realtime-car-update") return;
-    if (!validCarIndex(message.carIndex)) { this.markMalformed("malformed-datagram", evidence); return; }
-    if (this.membership && !this.membership.has(message.carIndex)) return;
-    if (message.type === "entry-list-car") {
-      const car = this.cars.get(message.carIndex);
-      if (!validDriverIndex(message.currentDriverIndex, message.drivers.length) || (car && !validDriverIndex(car.driverIndex, message.drivers.length))) {
-        this.markMalformed("invalid-driver-index", evidence); return;
-      }
-      if (!this.entries.has(message.carIndex) && this.entries.size >= 64) { this.markMalformed("too-many-competitors", evidence); return; }
-      this.entries.set(message.carIndex, message);
-      if (evidence) this.rawEvidence.set(`entry:${message.carIndex}`, evidence);
-    } else {
-      const entry = this.entries.get(message.carIndex);
-      if (!validDriverIndex(message.driverIndex, message.driverCount) || (entry && !validDriverIndex(message.driverIndex, entry.drivers.length))) {
-        this.markMalformed("invalid-driver-index", evidence); return;
-      }
-      if (!this.cars.has(message.carIndex) && this.cars.size >= 64) { this.markMalformed("too-many-competitors", evidence); return; }
-      this.cars.set(message.carIndex, message);
-      this.carUpdatedAt.set(message.carIndex, receivedAt);
-      if (evidence) this.rawEvidence.set(`car:${message.carIndex}`, evidence);
+    for (const carIndex of this.cars.keys()) if (!allowed.has(carIndex)) this.forgetCar(carIndex);
+  }
+
+  private applyEntry(message: MessageOf<"entry-list-car">, evidence?: AccBroadcastCaptureEvent): void {
+    const { carIndex, currentDriverIndex, drivers } = message;
+    if (!validCarIndex(carIndex)) return this.markMalformed("malformed-datagram", evidence);
+    if (this.membership && !this.membership.has(carIndex)) return;
+    const known = this.entries.get(carIndex);
+    if (known && isAnotherCar(known, message)) this.forgetCar(carIndex);
+    const car = this.cars.get(carIndex);
+    if (!validDriverIndex(currentDriverIndex, drivers.length) || (car && !validDriverIndex(car.driverIndex, drivers.length))) {
+      return this.markMalformed("invalid-driver-index", evidence);
     }
+    if (!known && this.entries.size >= 64) return this.markMalformed("too-many-competitors", evidence);
+    this.entries.set(carIndex, message);
+    if (evidence) this.keepRowEvidence(`entry:${carIndex}`, evidence);
+  }
+
+  /** Car updates name no session. Only an entry list requested after a session change proves that they belong to the new one. */
+  private applyCar(message: MessageOf<"realtime-car-update">, receivedAt: number, evidence?: AccBroadcastCaptureEvent): void {
+    const { carIndex, driverIndex, driverCount } = message;
+    if (!validCarIndex(carIndex)) return this.markMalformed("malformed-datagram", evidence);
+    if (!this.membership?.has(carIndex)) return;
+    const entry = this.entries.get(carIndex);
+    if (!validDriverIndex(driverIndex, driverCount) || (entry && !validDriverIndex(driverIndex, entry.drivers.length))) {
+      return this.markMalformed("invalid-driver-index", evidence);
+    }
+    this.cars.set(carIndex, message);
+    this.carUpdatedAt.set(carIndex, receivedAt);
+    if (evidence) this.keepRowEvidence(`car:${carIndex}`, evidence);
+  }
+
+  private forgetCar(carIndex: number): void {
+    this.cars.delete(carIndex);
+    this.carUpdatedAt.delete(carIndex);
+    this.forgetEvidence(`car:${carIndex}`);
+  }
+
+  private keepRowEvidence(key: string, evidence: AccBroadcastCaptureEvent): void {
+    this.rawEvidence.set(key, evidence);
+    const list = this.rawEvidence.get("membership");
+    if (list) this.acceptedUnder.set(key, list);
+    else this.acceptedUnder.delete(key);
+  }
+
+  private forgetEvidence(key: string): void {
+    this.rawEvidence.delete(key);
+    this.acceptedUnder.delete(key);
   }
 
   hasEntry(carIndex: number): boolean { return this.entries.has(carIndex); }
   needsEntryList(): boolean {
-    if (this.malformedReason || !this.membership) return true;
+    if (!this.membership) return true;
     for (const index of this.membership) if (!this.entries.has(index)) return true;
     return false;
   }
@@ -163,7 +212,8 @@ export class AccBroadcastState {
   }
 
   captureContext(): readonly AccBroadcastCaptureEvent[] {
-    return [...this.malformedPrerequisites, ...this.rawEvidence.values()].sort((a, b) => a.sequence - b.sequence);
+    const events = new Set([...this.malformedPrerequisites, ...this.rawEvidence.values(), ...this.acceptedUnder.values()]);
+    return [...events].sort((a, b) => a.sequence - b.sequence);
   }
 
   snapshot(): AccBroadcastSnapshot {
@@ -204,12 +254,14 @@ export class AccBroadcastState {
     this.sessionIndex = -1;
     this.sessionTypeValue = "unknown";
     this.phaseValue = 0;
+    this.sessionTimeMs = -1;
     this.lastRealtimeAt = -Infinity;
     this.membership = null;
     this.entries.clear();
     this.cars.clear();
     this.carUpdatedAt.clear();
     this.playerCarIndex = -1;
+    this.acceptedUnder.clear();
     for (const key of this.rawEvidence.keys()) {
       if (key !== "socket" && key !== "registration" && key !== "malformed") this.rawEvidence.delete(key);
     }
@@ -247,4 +299,19 @@ export function attachAccBroadcastSnapshot(packet: TelemetryPacket, playerCarInd
   });
 }
 
-export const accBroadcastState = new AccBroadcastState();
+/** Applies one received or recorded event. Returns the message of a readable datagram. */
+export function applyAccBroadcastEvent(state: AccBroadcastState, event: AccBroadcastCaptureEvent): AccBroadcastMessage | null {
+  switch (event.kind) {
+    case "socket-open": state.setSocketConnected(true, event); return null;
+    case "socket-close":
+    case "socket-error": state.setSocketConnected(false, event); return null;
+    case "explicit-reset": state.reset(event); return null;
+    case "queue-overflow": state.markMalformed("capture-overflow", event); return null;
+    case "datagram": {
+      const message = parseAccBroadcastMessage(event.payload);
+      if (message) state.apply(message, event.receivedAtMs, event);
+      else state.markMalformed("malformed-datagram", event);
+      return message;
+    }
+  }
+}

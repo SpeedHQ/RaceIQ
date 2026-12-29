@@ -30,6 +30,12 @@ export function gameAssetsDir(gameId: string): string {
 export const USER_TRACKS_DIR = IS_COMPILED
   ? join(process.env.APPDATA ?? homedir(), "RaceIQ", "userdata")
   : resolve(process.env.DATA_DIR ?? resolve(sourceDir, "..", "..", "..", "..", "data"), "userdata");
+/** Downloaded per-game asset packs, below the same folder as the database and settings. */
+export const ASSET_PACKS_DIR = process.env.DATA_DIR
+  ? resolve(process.env.DATA_DIR, "asset-packs")
+  : IS_COMPILED
+    ? join(process.env.APPDATA ?? homedir(), "RaceIQ", "asset-packs")
+    : resolve(sourceDir, "..", "..", "..", "..", "data", "asset-packs");
 /** Live-engineer downloads: per-user app data when installed, a dev cache shared by every worktree otherwise. */
 export const LIVE_ENGINEER_SHARED_DIR = process.env.RACEIQ_LIVE_ENGINEER_DIR
   ?? (IS_COMPILED

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { f1Parser } from "../../src/game-parser";
 import { F1StateAccumulator } from "../../src/f1-state";
+import { omitF1MotionPlatformChannels } from "@raceiq/capture-formats/f1-2025/stored-frame";
 import { decodeGenericSparseFrame, encodeGenericSparseFrame, genericFrameIdentity } from "@raceiq/capture-formats/session/generic-sparse";
 import { getTelemetryVariable, isTelemetryEnumValue } from "@raceiq/shared/telemetry/catalog/query";
 import { f1ServerAdapter } from "../../src/index";
@@ -61,6 +62,22 @@ function snapshotAfter(state: F1StateAccumulator, ...datagrams: Buffer[]) {
   if (!datagrams.some((buf) => [0, 2, 6, 7].includes(buf[6]!))) send(baseFrames()[2]!, lastFrame);
   return send(frame(3, F1_2026_PACKET_SIZES[3]!), lastFrame + 1);
 }
+
+test("a saved 2026 MotionEx packet replays the same wheel and chassis values as the live one", () => {
+  const live = frame(13, 273);
+  for (let offset = 29; offset < live.length; offset += 4) live.writeFloatLE(offset / 4, offset);
+  const stored = omitF1MotionPlatformChannels(live);
+  expect(stored.equals(live)).toBe(false);
+
+  const parse = (motionEx: Buffer) => {
+    const state = f1Parser.createParserState();
+    lastFrame = 0;
+    return snapshotAfter(state, ...baseFrames(), motionEx);
+  };
+  const replayed = parse(stored);
+  expect(replayed?.f1?.motionEx?.frontWheelsAngle).toBe((29 + 168) / 4);
+  expect(replayed).toEqual(parse(live));
+});
 
 test("AI context distinguishes 2026 UDP from cars not using 2026 regulations", () => {
   const state = f1Parser.createParserState();

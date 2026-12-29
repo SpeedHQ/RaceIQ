@@ -9,6 +9,7 @@ import type { FreshnessState, ResolutionState } from "../resolver/contracts";
 import type { CanonicalTelemetryScalar } from "../replay/contracts";
 import type { LiveRadarData } from "./radar";
 import type { LiveGapTrendData } from "./gap-trend";
+import type { LastPitTires } from "./last-pit-tires";
 
 export const LIVE_TELEMETRY_PROTOCOL_VERSION = 1 as const;
 type OpponentSourceStateV1 = "available" | "unavailable" | "stale" | "malformed";
@@ -17,7 +18,7 @@ export interface LiveTelemetryDefinitionV1 { semanticId: string; unit: string | 
 export interface LiveTelemetrySchemaMessageV1 { type: "telemetry-schema"; protocolVersion: 1; schemaId: string; simulator: GameId; catalogVersion: string; catalogHash: string; catalogSchemaVersion: string; parserVersion: string; resolverVersion: string; derivationVersion: string; definitions: readonly LiveTelemetryDefinitionV1[]; }
 /** The Time Attack or Sprint route of the free-roam run in progress. */
 export interface LiveRunRoute { mapName: string; routeName: string; routeId?: string; }
-export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; }; }
+export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; /** Present only for games that report tires at pit stops; empty until a valid reading arrives. */ lastPitTires?: LastPitTires; }; }
 type DevChannelV1 = "dev-telemetry" | "dev-state" | "dev-events" | "lmu-context";
 export type DevTelemetryControlMessageV1 = { type: "subscribe"; channel: DevChannelV1 } | { type: "unsubscribe"; channel: DevChannelV1 };
 export interface DevTelemetrySubscriptionMessageV1 { type: "subscription"; channel: DevChannelV1; subscribed: boolean; error?: "not-available" | "invalid-message"; }

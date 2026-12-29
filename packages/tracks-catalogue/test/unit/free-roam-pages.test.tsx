@@ -43,14 +43,14 @@ afterEach(() => restore());
 // happy-dom has no layout, so SVG geometry has no extent of its own.
 Object.assign(SVGSVGElement.prototype, { getBBox: () => ({ x: 0, y: 0, width: 400, height: 100 }) });
 
-async function openEvo(path: string, laps: TimeAttackRouteResponse["laps"] = []) {
+async function openEvo(path: string, laps: TimeAttackRouteResponse["laps"] = [], eifel: Omit<typeof EIFEL, "mapUrl"> & { mapUrl: string | null } = EIFEL) {
   ({ restore } = serve({
     [MAP_URL]: MAP_SVG,
     [`${API}/time-attack`]: TIME_ATTACK, [`${API}/sprint-race`]: SPRINTS,
     [`${API}/time-attack/ta_a`]: { route: ROUTE, laps }, [`${API}/sprint-race/sr_a`]: { route: { ...ROUTE, name: "Adenau Rennen" }, laps: [] },
   }));
   const queryClient = testQueryClient();
-  queryClient.setQueryData(["tracks", "ac-evo"], [EIFEL, trackInfo()]);
+  queryClient.setQueryData(["tracks", "ac-evo"], [eifel, trackInfo()]);
   const list = (tab: TrackViewerTab) => () => <TrackViewer tab={tab}>{tab === "circuits" ? <p>Circuits page</p> : <FreeRoamRouteTab kind={tab} />}</TrackViewer>;
   const page = (kind: "time-attack" | "sprint-race", tab: "info" | "runs") => () => {
     const routeId = decodeURIComponent(location(kind));
@@ -85,6 +85,14 @@ test("the free-roam card counts recordings, not laps, and stays above the route 
   await screen.findByText("Circuits page");
   await user.click(screen.getByTestId("free-roam-hero"));
   await waitFor(() => expect(address()).toBe("/ac-evo/tracks/eifel"));
+});
+
+test("routes stay listed and open with their facts while the map is not installed", async () => {
+  const { user, address } = await openEvo("/ac-evo/tracks/time-attack", [], { ...EIFEL, mapUrl: null });
+  await user.click(await screen.findByTestId("free-roam-route-ta_a"));
+  await waitFor(() => expect(address()).toBe("/ac-evo/tracks/eifel/time-attack/ta_a"));
+  expect(await screen.findByText("No outline available")).toBeDefined();
+  expect(screen.queryByTestId("free-roam-hero")).toBeNull();
 });
 
 test("route cards count runs and name the best one, and sprints show neither", async () => {

@@ -17,16 +17,25 @@ const MAX_AUXILIARY_MEMBER_BYTES = 64 * 1024 * 1024;
 type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
 type ContextMarker = Extract<SessionCaptureRecord, { kind: "segment-context" | "segment-context-end" }>;
 
+type SourceNote = Extract<SessionCaptureRecord, { bytes: Buffer }>;
+type HeldBackRecord = ContextMarker | SourceNote;
+
 export const isContextMarker = (record: SessionCaptureRecord): record is ContextMarker =>
   record.kind === "segment-context" || record.kind === "segment-context-end";
 
-const markerBytes = (record: SessionCaptureRecord): Buffer | null => {
+/** Records copied byte for byte: game data that arrived between frames, such as ACC broadcast messages. */
+export const isSourceNote = (record: SessionCaptureRecord): record is SourceNote => "bytes" in record;
+
+/** Records that may sit between a lap's last frame and its completion frame. */
+export const isHeldBack = (record: SessionCaptureRecord): record is HeldBackRecord => isContextMarker(record) || isSourceNote(record);
+
+const markerBytes = (record: Exclude<SessionCaptureRecord, FrameRecord>): Buffer => {
+  if (isSourceNote(record)) return record.bytes;
   switch (record.kind) {
     case "segment-boundary": return encodeSegmentBoundaryFrame();
     case "segment-context": return encodeSegmentContextFrame();
     case "segment-context-end": return encodeSegmentContextEndFrame();
     case "parser-bootstrap": return encodeParserBootstrapFrame(record.gameId, record.payload);
-    default: return null;
   }
 };
 
@@ -60,7 +69,7 @@ export class CaptureMemberWriter {
   private readonly signal: AbortSignal;
   private readonly encoder: SparseCaptureEncoder;
   private readonly lapChunkIndex = new Map<string, number>();
-  private readonly deferredMarkers: ContextMarker[] = [];
+  private readonly heldBackRecords: HeldBackRecord[] = [];
   private readonly pendingWrites: Buffer[] = [];
   private pendingWriteBytes = 0;
   private handle: FileHandle | null = null;
@@ -93,8 +102,7 @@ export class CaptureMemberWriter {
       this.frameCount++;
     } else {
       if (record.kind === "segment-boundary" || record.kind === "segment-context-end" || record.kind === "parser-bootstrap") this.encoder.reset();
-      const data = markerBytes(record);
-      if (data) await this.write(data);
+      await this.write(markerBytes(record));
     }
     this.countRecord(record.endOffset);
   }
@@ -111,19 +119,19 @@ export class CaptureMemberWriter {
     this.activeLastTimestamp = record.frameTimeMs;
   }
 
-  /** Hold a context marker until the completion frame behind it has reached the lap file. */
-  deferMarker(marker: ContextMarker): void {
-    this.deferredMarkers.push(marker);
-    if (marker.kind === "segment-context-end") this.encoder.reset();
+  /** Hold a record until the completion frame behind it has reached the lap file. */
+  holdBack(record: HeldBackRecord): void {
+    this.heldBackRecords.push(record);
+    if (record.kind === "segment-context-end") this.encoder.reset();
   }
 
-  async writeDeferredMarkers(): Promise<void> {
-    for (const marker of this.deferredMarkers) {
-      await this.openMember(null, marker);
-      await this.write(markerBytes(marker)!);
-      this.countRecord(marker.endOffset);
+  async writeHeldBackRecords(): Promise<void> {
+    for (const record of this.heldBackRecords) {
+      await this.openMember(null, record);
+      await this.write(markerBytes(record));
+      this.countRecord(record.endOffset);
     }
-    this.deferredMarkers.length = 0;
+    this.heldBackRecords.length = 0;
   }
 
   isLapOpen(lapId: string): boolean {

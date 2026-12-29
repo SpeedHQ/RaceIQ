@@ -132,6 +132,14 @@ export function withActivePage(layout: ReplayPanelLayout, presets: readonly Dock
   return fromPages(layout, presets, pages, index);
 }
 
+function withDefaultSizing({ docked, preset, edited, name }: ReplayPanelPage): ReplayPanelPage {
+  return { widths: {}, railWidth: null, docked, preset, edited, name };
+}
+/** Drops every page's sizes, order and stacks; the pages, the panels on them and the open page stay. */
+export function resetPanelLayout(layout: ReplayPanelLayout): ReplayPanelLayout {
+  return { ...withDefaultSizing(layout), pages: layout.pages?.map(withDefaultSizing), activePage: layout.activePage, knownPresets: layout.knownPresets };
+}
+
 export function setActivePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number): ReplayPanelLayout {
   return customizedFirstPage(layout) ? fromPages(layout, presets, storedPages(layout, presets), index) : { ...layout, activePage: index };
 }

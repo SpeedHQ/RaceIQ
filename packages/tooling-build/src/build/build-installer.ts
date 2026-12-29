@@ -50,6 +50,7 @@ console.log("→ Copied client assets to dist/public");
 // 4. Copy shared data
 run("bun packages/tooling-build/src/build/copy-shared-data.ts", "Copying shared data");
 run("bun packages/tooling-build/src/build/optimize-client-images.ts", "Optimizing packaged images");
+if (process.env.RACEIQ_ASSET_PACKS) runArgs("bun", ["packages/tooling-build/src/build/asset-packs.ts", "trim", process.env.RACEIQ_ASSET_PACKS], "Trimming packed assets");
 
 // 5. Compile server binary
 runArgs(

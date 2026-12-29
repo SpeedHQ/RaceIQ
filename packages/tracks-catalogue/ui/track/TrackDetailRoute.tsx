@@ -4,6 +4,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { trackRoutePath, tracksIndexPath } from "@raceiq/client-platform/routes/track-routes";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { GamePackNotice } from "../GamePackNotice";
 import { FreeRoamDetail } from "./FreeRoamDetail";
 import type { SetupSettingsPanelComponent } from "./CatalogTrackSetups";
 import { TrackDetail } from "./TrackDetail";
@@ -50,5 +51,12 @@ export function TrackDetailRoute({ tab, SetupSettingsPanel }: { tab: string; Set
 
   if (track.category === "free-roam" && track.mapUrl) return <FreeRoamDetail track={{ ...track, mapUrl: track.mapUrl }} onBack={onBack} />;
   const layouts = tracks.filter((candidate) => candidate.name === track.name && candidate.category !== "free-roam");
-  return <TrackDetail key={track.id} track={track} onBack={onBack} tab={tab} onTabChange={onTabChange} layouts={layouts} onLayoutChange={onLayoutChange} SetupSettingsPanel={SetupSettingsPanel} />;
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <GamePackNotice gameId={gameId} className="mx-4 mt-4" />
+      <div className="min-h-0 flex-1">
+        <TrackDetail key={track.id} track={track} onBack={onBack} tab={tab} onTabChange={onTabChange} layouts={layouts} onLayoutChange={onLayoutChange} SetupSettingsPanel={SetupSettingsPanel} />
+      </div>
+    </div>
+  );
 }

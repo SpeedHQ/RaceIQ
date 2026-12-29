@@ -3,15 +3,15 @@ import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildTrackGuideContext, getTrackGuide } from "@raceiq/assistant/ai/track-guides";
+import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 
-/** Minimal CSV row parser (no embedded commas/quotes in these files) */
 function parseCsv(path: string): Record<string, string>[] {
   const lines = readFileSync(path, "utf-8").trim().split(/\r?\n/);
-  const headers = lines[0].split(",");
+  const headers = parseCsvLine(lines[0]);
   return lines.slice(1).map((line) => {
-    const cells = line.split(",");
+    const cells = parseCsvLine(line);
     const row: Record<string, string> = {};
     headers.forEach((h, i) => {
       row[h] = cells[i] ?? "";
@@ -97,20 +97,83 @@ describe("names that contain another circuit", () => {
     expect(getTrackGuide(name)?.id).toBe("homestead");
     expect(getTrackGuide("Miami International Autodrome")?.id).toBe("miami");
   });
+
+  test.each(["Las Vegas Motor Speedway", "Lucas Oil Indianapolis Raceway Park"])("%s has no guide", (name) => {
+    expect(getTrackGuide(name)).toBeNull();
+  });
+
+  test("a 24-hour race name keeps its own circuit", () => {
+    expect(getTrackGuide("Le Mans 24h 2005")?.id).toBe("le-mans");
+    expect(getTrackGuide("Nürburgring 24h")?.id).toBe("nordschleife");
+    expect(getTrackGuide("Nürburgring Combined - Gesamtstrecke 24h")?.id).toBe("nordschleife");
+  });
 });
+
+/** Tracks under the names the app shows; iRacing adds the layout to the name. */
+function gameTracks(game: string): { id: string; layout: string; name: string; slug: string }[] {
+  return parseCsv(join(root, `packages/game-${game}-metadata/src/tracks.csv`)).map((r) => ({
+    id: r.ordinal ?? r.id,
+    layout: r.layout ?? r.variant,
+    name: game === "iracing" && r.variant ? `${r.name} - ${r.variant}` : r.name,
+    slug: r.commonTrackName,
+  }));
+}
 
 describe("alternate layouts", () => {
   test.each(["ac-evo", "acc", "ams2", "f1-2025", "fm-2023", "iracing"])("%s layouts show their own guide or none", (game) => {
-    const rows = parseCsv(join(root, `packages/game-${game}-metadata/src/tracks.csv`))
-      .map((r) => ({ name: r.name.replaceAll('"', ""), slug: r.commonTrackName.replaceAll('"', "") }))
-      .filter((r) => r.slug);
+    const rows = gameTracks(game);
     const borrowed = rows.flatMap((r) => {
       const id = getTrackGuide(r.name, { slug: r.slug })?.id;
-      return id && id !== r.slug ? [[r.slug, id]] : [];
+      return id && id !== r.slug ? [[r.slug || r.name, id]] : [];
     });
     expect(rows.length).toBeGreaterThan(0);
     expect(Object.fromEntries(borrowed)).toEqual(
       game === "ac-evo" ? { "paul-ricard-1c-v2": "paul-ricard", "watkins-glen-inner-loop": "watkins-glen" } : {}
     );
+  });
+
+  test.each([
+    ["Road_Atlanta_2005", "road-atlanta"],
+    ["Interlagos_1991", "interlagos"],
+    ["Nordschleife_2020", "nurburgring-nord"],
+    ["Nordschleife_2025_tourist", "nurburgring-nord"],
+    ["Nordschleife_2025_24hr", "nordschleife"],
+    ["Silverstone_Natl_2019", "silverstone-national"],
+    ["Sebring_School", "sebring-school"],
+    ["Watkins_Glen_S", "watkins-glen-s"],
+    ["Watkins_Glen_STT", "watkins-glen-s-inner-loop"],
+    ["Barcelona_1991", null],
+    ["Silverstone_1975_No_Chicane", null],
+    ["Silverstone_1991", null],
+    ["Silverstone_2001", null],
+    ["Watkins_Glen_GP", null],
+    ["Le_Mans_24h_2005", null],
+  ])("AMS2 %s shows %p", (layout, expected) => {
+    const track = gameTracks("ams2").find((r) => r.layout === layout)!;
+    expect(getTrackGuide(track.name, { slug: track.slug })?.id ?? null).toBe(expected);
+  });
+
+  test.each([
+    ["iracing", "509", "portimao"],
+    ["iracing", "255", "nurburgring"],
+    ["iracing", "244", "monza-curva-grande"],
+    ["iracing", "174", "suzuka-east"],
+    ["iracing", "103", null],
+    ["iracing", "232", null],
+    ["iracing", "148", null],
+    ["f1-2025", "25", "hanoi"],
+    ["f1-2025", "42", "madrid"],
+    ["f1-2025", "18", "sochi"],
+    ["f1-2025", "22", null],
+    ["f1-2025", "39", null],
+    ["f1-2025", "40", null],
+    ["f1-2025", "41", null],
+  ])("%s track %s shows %p", (game, id, expected) => {
+    const track = gameTracks(game).find((r) => r.id === id)!;
+    expect(getTrackGuide(track.name, { slug: track.slug })?.id ?? null).toBe(expected);
+  });
+
+  test("a layout named after its own guide shows it without a slug", () => {
+    expect(getTrackGuide("Silverstone National Circuit", { slug: undefined })?.id).toBe("silverstone-national");
   });
 });
