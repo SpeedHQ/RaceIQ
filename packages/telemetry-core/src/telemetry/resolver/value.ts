@@ -174,80 +174,61 @@ const SPARSE_COMPETITOR_ARRAYS: Record<string, true> = {
   "motion.competitor.speed": true, "motion.competitor.yaw": true, "race.competitor.in-pits": true,
 };
 
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+function canonicalPrimitive(
+  input: unknown,
+  valueType: TelemetryVariableDefinition["valueType"],
+  enumDomain?: readonly string[],
+): unknown | typeof INVALID_VALUE {
+  if (valueType === "number") return isFiniteNumber(input) ? input : INVALID_VALUE;
+  if (valueType === "boolean") {
+    if (typeof input === "boolean") return input;
+    return isFiniteNumber(input) ? input !== 0 : INVALID_VALUE;
+  }
+  if (valueType === "string") return typeof input === "string" ? input : INVALID_VALUE;
+  return valueType === "enum" ? canonicalEnum(input, enumDomain) : INVALID_VALUE;
+}
+
+function canonicalStructured(
+  variable: TelemetryVariableDefinition,
+  input: unknown,
+  allowNullEntries: boolean,
+): unknown | typeof INVALID_VALUE {
+  const sparse = SPARSE_COMPETITOR_ARRAYS[variable.id] === true;
+  if (sparse && Array.isArray(input)) {
+    for (let index = 0; index < input.length; index += 1) {
+      if (input[index] === undefined) input[index] = null;
+    }
+  }
+  return structuredValueAccepts(variable, input, allowNullEntries || sparse) ? input : INVALID_VALUE;
+}
+
+function collectionLengthAccepts(count: number, { shape, cardinality, ordering }: TelemetryVariableDefinition): boolean {
+  return cardinalityAccepts(count, cardinality) && (shape === "array" || ordering === undefined || count === ordering.length);
+}
+
+function canonicalCollection(variable: TelemetryVariableDefinition, input: unknown[]): unknown[] | typeof INVALID_VALUE {
+  if (!collectionLengthAccepts(input.length, variable)) return INVALID_VALUE;
+  const { valueType, enumDomain } = variable;
+  if (valueType === "structured") return input;
+  const converts = valueType === "boolean" || valueType === "enum";
+  for (let index = 0; index < input.length; index += 1) {
+    const value = canonicalPrimitive(input[index], valueType, enumDomain);
+    if (value === INVALID_VALUE) return INVALID_VALUE;
+    if (converts) input[index] = value;
+  }
+  return input;
+}
+
 export function canonicalValue(
   variable: TelemetryVariableDefinition,
   input: unknown,
   allowNullEntries = false,
 ): unknown | typeof INVALID_VALUE {
-  const expectsCollection =
-    variable.shape === "per-wheel" ||
-    variable.shape === "vector" ||
-    variable.shape === "array";
-  if (expectsCollection && !Array.isArray(input)) return INVALID_VALUE;
-  if (
-    !expectsCollection &&
-    variable.shape !== "structured" &&
-    Array.isArray(input)
-  ) {
-    return INVALID_VALUE;
-  }
-  if (variable.shape === "structured") {
-    if (SPARSE_COMPETITOR_ARRAYS[variable.id] && Array.isArray(input)) {
-      for (let index = 0; index < input.length; index += 1) {
-        if (input[index] === undefined) input[index] = null;
-      }
-    }
-    return structuredValueAccepts(variable, input, allowNullEntries || SPARSE_COMPETITOR_ARRAYS[variable.id] === true) ? input : INVALID_VALUE;
-  }
-  if (Array.isArray(input)) {
-    if (
-      !cardinalityAccepts(input.length, variable.cardinality) ||
-      (variable.shape !== "array" &&
-        variable.ordering !== undefined &&
-        input.length !== variable.ordering.length)
-    ) {
-      return INVALID_VALUE;
-    }
-    for (let index = 0; index < input.length; index += 1) {
-      const value = input[index];
-      if (variable.valueType === "number") {
-        if (typeof value !== "number" || !Number.isFinite(value)) {
-          return INVALID_VALUE;
-        }
-      } else if (variable.valueType === "boolean") {
-        if (
-          typeof value !== "boolean" &&
-          (typeof value !== "number" || !Number.isFinite(value))
-        ) {
-          return INVALID_VALUE;
-        }
-        input[index] = typeof value === "boolean" ? value : value !== 0;
-      } else if (variable.valueType === "string") {
-        if (typeof value !== "string") return INVALID_VALUE;
-      } else if (variable.valueType === "enum") {
-        const canonical = canonicalEnum(value, variable.enumDomain);
-        if (canonical === INVALID_VALUE) return INVALID_VALUE;
-        input[index] = canonical;
-      }
-    }
-    return input;
-  }
-  if (variable.valueType === "number") {
-    return typeof input === "number" && Number.isFinite(input)
-      ? input
-      : INVALID_VALUE;
-  }
-  if (variable.valueType === "boolean") {
-    if (typeof input === "boolean") return input;
-    return typeof input === "number" && Number.isFinite(input)
-      ? input !== 0
-      : INVALID_VALUE;
-  }
-  if (variable.valueType === "string") {
-    return typeof input === "string" ? input : INVALID_VALUE;
-  }
-  if (variable.valueType === "enum") {
-    return canonicalEnum(input, variable.enumDomain);
-  }
-  return INVALID_VALUE;
+  const { shape } = variable;
+  if (shape === "structured") return canonicalStructured(variable, input, allowNullEntries);
+  const expectsCollection = shape === "per-wheel" || shape === "vector" || shape === "array";
+  if (Array.isArray(input)) return expectsCollection ? canonicalCollection(variable, input) : INVALID_VALUE;
+  return expectsCollection ? INVALID_VALUE : canonicalPrimitive(input, variable.valueType, variable.enumDomain);
 }

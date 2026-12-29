@@ -23,6 +23,7 @@ import {
   LMU_WHEEL,
   LMU_WHEEL_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
+import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
 import {
@@ -344,5 +345,49 @@ describe("LMU adapter", () => {
     tampered.write('"vehicleId":43', vehicle);
     expect(createLMUSourceFrameDecoder().decode(tampered)).toBeNull();
     expect(partitionLMUSourceFrame(tampered)).toBeNull();
+  });
+});
+
+describe("LMU channel availability", () => {
+  const nativeFrame = () => {
+    const memory = lmuSharedMemoryFixture();
+    memory.writeUInt8(2, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.electricBoostMotorState);
+    return decodeLMUSourceFrame(encodeLMUSourceFrame(memory, 1_800_000_000_000)!)!;
+  };
+
+  test("a native frame carries every extension, in the stored key order", () => {
+    const packet = normalizeLMUSourceFrame(nativeFrame())!;
+    expect(Object.keys(packet.lmu!)).toEqual([
+      "carId", "trackId", "gameVersion", "telemetryElapsedTime", "scoringElapsedTime", "sessionType", "sessionTypeOrdinal",
+      "deltaBest", "vehicleId", "driverName", "carName", "carModel", "vehicleClass", "trackName", "trackLengthM",
+      "wheelFlat", "wheelDetached", "dentSeverity", "lapDistanceM", "lapDistancePct", "currentSectorIndex",
+      "bestSector1", "bestSector2", "lastSector1", "lastSector2", "currentSector1", "currentSector2",
+      "lapInvalidated", "currentLapValid", "inPits", "pitState", "frontTireCompound", "rearTireCompound",
+      "rearFlapActivated", "rearFlapLegalStatus", "speedLimiterActive", "tcActive", "absActive", "tcCutLevel", "tcLevel", "absLevel",
+      "motorMap", "migration", "frontAntiSway", "rearAntiSway", "batteryChargeFraction", "stateOfCharge", "virtualEnergy", "regenKw",
+      "trackLimitsSteps", "trackGripLevel", "cloudCoverage", "engineRpm", "engineWaterTemp", "engineOilTemp", "engineTorque",
+      "motorRpm", "motorTorque", "motorTemperature", "motorWaterTemperature", "motorState", "steeringShaftTorque",
+      "throttle", "brake", "steering", "clutch", "timeGapCarAhead", "timeGapCarBehind", "timeGapPlaceAhead", "timeGapPlaceBehind",
+      "rainIntensity", "darkCloud", "minimumPathWetness", "maximumPathWetness", "averagePathWetness", "wind",
+      "ignitionStarter", "scheduledStops", "overheating", "penaltyCount", "pitStopCount", "primaryFlag", "underYellow", "countLapFlag",
+      "inGarageStall", "finishStatus", "control", "yellowFlagState", "sectorFlags", "gamePhase",
+    ]);
+    expect(packet).toMatchObject({ RacePosition: 2, FuelCapacity: 90, BestLap: 230.5, LastLap: 232.25, RainPercent: 0, WeatherType: 0, DrsActive: 1 });
+  });
+
+  test("a synthetic frame carries only the channels it lists", () => {
+    const packet = normalizeLMUSourceFrame({
+      ...nativeFrame(), schemaVersion: 4, syntheticChannels: ["Lap Dist", "TC", "SoC", "Throttle Pos Unfiltered", "Brakes Temp"],
+    })!;
+    expect(Object.keys(packet.lmu!)).toEqual([
+      "carId", "trackId", "gameVersion", "sessionType", "sessionTypeOrdinal", "driverName", "carName", "carModel", "vehicleClass",
+      "trackName", "trackLengthM", "lapDistanceM", "lapDistancePct", "tcActive", "stateOfCharge", "throttle",
+    ]);
+    expect(packet).toMatchObject({
+      Accel: 191, Brake: NaN, Clutch: NaN, Steer: NaN, Gear: NaN, DistanceTraveled: 32_252, CurrentEngineRpm: NaN, EngineMaxRpm: NaN,
+      Power: NaN, Torque: NaN, Fuel: NaN, FuelCapacity: NaN, BestLap: NaN, LastLap: NaN, LapNumber: NaN, RacePosition: NaN,
+      BrakeTempFrontLeft: 500, TirePressureFrontLeft: NaN, DrsActive: NaN, TrackTemp: NaN, AirTemp: NaN, RainPercent: NaN, WeatherType: NaN,
+      nativeInputs: { throttle: 0.75, brake: NaN, steering: NaN },
+    });
   });
 });

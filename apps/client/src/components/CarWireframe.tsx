@@ -23,8 +23,15 @@ import { Switch } from "@raceiq/client-ui/switch";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { SceneRuntime, type SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { ToggleButton } from "./wireframe/ToggleButton";
-import { calibratedProjection, fixedIRacingBoundaries, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { calibratedProjection, fixedIRacingBoundaries, resolveScenePoses, type ScenePose, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { Alert, AlertDescription } from "@raceiq/client-ui/alert";
+
+type PlacementSource = ScenePose["source"] | null;
+type PositionFeature = Parameters<typeof supportsPositionDependentSceneFeature>[1];
+type CarModel = CarModelEnrichment & { hasModel: boolean };
+type InputBoundaries = Pick<TrackMapBoundaries, "leftEdge" | "rightEdge" | "raceLine" | "additionalSections"> | null | undefined;
+type SetToggles = React.Dispatch<React.SetStateAction<ViewToggles>>;
+type SaveStatus = "" | "saving" | "saved";
 
 export const CarWireframe = React.memo(function CarWireframe({
   gameId: gameIdProp,
@@ -56,9 +63,9 @@ export const CarWireframe = React.memo(function CarWireframe({
   trackProjection?: TrackProjection | null;
   trackGeometryLoading?: boolean;
   trackGeometryError?: boolean;
-  boundaries?: Pick<TrackMapBoundaries, "leftEdge" | "rightEdge" | "raceLine" | "additionalSections"> | null;
+  boundaries?: InputBoundaries;
   carId?: string;
-  carModel?: CarModelEnrichment & { hasModel: boolean };
+  carModel?: CarModel;
   tempLabel?: string;
   source: SceneSource;
   onRuntime?: (runtime: SceneRuntime | null) => void;
@@ -90,16 +97,13 @@ export const CarWireframe = React.memo(function CarWireframe({
   const { displaySettings } = useSettings({ enabled: protectedDataEnabled });
   const pressureOptimal = useTirePressureOptimal(gameId, carId, protectedDataEnabled);
   const adapter = tryGetGame(gameId);
-  const suspThresholds = adapter?.suspensionThresholds.values ?? [25, 65, 85];
-  const temperatureMetric = resolveAnalysisTelemetry(adapter).tireTemperature;
-  const temperatureSemanticId = temperatureMetric.source !== "unavailable" && temperatureMetric.binding?.kind === "value"
-    ? temperatureMetric.binding.semanticId
-    : "tire.temperature.surface.representative";
+  const suspThresholds = suspensionThresholds(adapter);
+  const temperatureSemanticId = tireTemperatureId(adapter);
   const tLabel = tempLabelProp ?? units.tempLabel;
   const fmtTemp = useCallback((v: number) => `${units.temp(v).toFixed(0)}${tLabel}`, [units, tLabel]);
   const [editMode, setEditMode] = useState(false);
-  const [modelOffsetX, setModelOffsetX] = useState(carModel.glbOffsetX ?? 0);
-  const [saveStatus, setSaveStatus] = useState<"" | "saving" | "saved">("");
+  const [modelOffsetX, setModelOffsetX] = useState(savedOffsetX(carModel));
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("");
   const [storedToggles, setToggles] = useLocalStorage<ViewToggles>("carwireframe-toggles", {
     ...DEFAULT_TOGGLES,
     dimensions: showDimensions ?? false,
@@ -118,16 +122,12 @@ export const CarWireframe = React.memo(function CarWireframe({
 
   const sceneProjection = useMemo(() => trackProjection?.calibration ? calibratedProjection(trackProjection) : trackProjection, [trackProjection]);
   const poses = useMemo(() => resolveScenePoses(gameId, telemetry, sceneProjection), [gameId, telemetry, sceneProjection]);
-  const measuredPath = useMemo(() => poses.some((pose) => pose?.source === "measured")
-    ? poses.map((pose) => pose?.source === "measured" ? { x: pose.x, z: pose.z, ...(pose.y === undefined ? {} : { y: pose.y }) } : { x: Number.NaN, z: Number.NaN })
-    : null, [poses]);
-  const derivedTrack = gameId === "iracing" && poses.some((pose) => pose?.source === "lap-fraction");
-  const measuredTrack = gameId === "iracing" && poses.some((pose) => pose?.source === "measured");
+  const measuredPath = useMemo(() => measuredPathOf(poses), [poses]);
+  const derivedTrack = isIRacingPlacedBy("lap-fraction", gameId, poses);
+  const measuredTrack = isIRacingPlacedBy("measured", gameId, poses);
   const fixedBoundaries = useMemo(() => fixedIRacingBoundaries(trackProjection), [trackProjection]);
-  const sceneBoundaries = measuredTrack
-    ? trackProjection?.calibration ? fixedBoundaries : null
-    : derivedTrack ? fixedBoundaries : boundaries ?? null;
-  const [placementSource, setPlacementSource] = useState<"native" | "lap-fraction" | "measured" | null>(null);
+  const sceneBoundaries = boundariesInSpace(boundarySpaceOf(measuredTrack, derivedTrack), fixedBoundaries, trackProjection, boundaries);
+  const [placementSource, setPlacementSource] = useState<PlacementSource>(null);
   useEffect(() => {
     let animationFrame: number;
     const sync = () => {
@@ -138,33 +138,7 @@ export const CarWireframe = React.memo(function CarWireframe({
     sync();
     return () => cancelAnimationFrame(animationFrame);
   }, [poses, source.cursorRef]);
-  const positionAvailable = (feature: "track" | "racingLine" | "trails" | "inputs") =>
-    supportsPositionDependentSceneFeature(gameId, feature)
-    || (placementSource !== null && (feature === "track" || feature === "inputs" || (feature === "racingLine" && placementSource === "measured") || placementSource === "native"));
-  const effectiveToggles = {
-    ...toggles,
-    track: toggles.track && positionAvailable("track"),
-    racingLine: toggles.racingLine && positionAvailable("racingLine"),
-    trails: toggles.trails && positionAvailable("trails"),
-    inputs: toggles.inputs && positionAvailable("inputs"),
-  };
-  const viewToggleItems = [
-    { key: "trails" as const, label: m.carwire_trails(), available: positionAvailable("trails") },
-    { key: "inputs" as const, label: m.carwire_inputs(), available: positionAvailable("inputs") },
-    { key: "track" as const, label: m.carwire_track(), available: positionAvailable("track") },
-    { key: "racingLine" as const, label: m.overlay_racing_line(), available: positionAvailable("racingLine") && ((measuredPath?.length ?? 0) > 1 || (Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1)) },
-    { key: "grid" as const, label: m.carwire_grid(), available: true },
-    { key: "wheelInfo" as const, label: m.carwire_tire_info(), available: true },
-  ]
-    .map((item) => ({
-      type: "checkbox" as const,
-      key: item.key,
-      label: item.label,
-      disabled: !item.available,
-      checked: item.available && toggles[item.key],
-      onCheckedChange: (checked: boolean) => setToggles((previous) => ({ ...previous, [item.key]: checked })),
-    }));
-  const anyViewToggle = viewToggleItems.some((item) => item.checked);
+  const effectiveToggles = drawableToggles(toggles, gameId, placementSource);
 
   const fpsRef = useRef<HTMLSpanElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -191,7 +165,7 @@ export const CarWireframe = React.memo(function CarWireframe({
   useEffect(() => {
     runtimeRef.current?.updateConfig({
       gameId, frame, telemetry, cursorIdx, measuredPath, poses, boundaries: sceneBoundaries,
-      boundarySpace: measuredTrack ? "measured" : derivedTrack ? "lap-fraction" : "native",
+      boundarySpace: boundarySpaceOf(measuredTrack, derivedTrack),
       toggles: effectiveToggles, viewPreset, carModel, modelOffsetX, hideModelWheels: !minimal,
       autoOrbit: !!autoOrbit, fpsCap: displaySettings.renderFpsCap,
       fmtTemp, suspThresholds, pressureOptimal, temperatureThresholds: units.thresholds, temperatureSemanticId,
@@ -209,131 +183,303 @@ export const CarWireframe = React.memo(function CarWireframe({
 
   return (
     <div className="w-full h-full relative flex-1">
-      <div ref={canvasHostRef} className="w-full h-full" role="img" aria-label={`3D tire temperatures ${["FL", "FR", "RL", "RR"].map((wheel, index) => {
-        const value = (frame.values[temperatureSemanticId] as number[] | undefined)?.[index];
-        return `${wheel} ${value != null && Number.isFinite(value) ? fmtTemp(value) : m.analyse_unavailable()}`;
-      }).join(", ")}`} />
+      <div ref={canvasHostRef} className="w-full h-full" role="img" aria-label={tireTemperatureSummary(frame, temperatureSemanticId, fmtTemp)} />
       {renderError && <div role="alert" className="absolute inset-0 flex items-center justify-center bg-app-bg text-status-danger p-4">{renderError}</div>}
-      {gameId === "iracing" && toggles.track && (trackGeometryLoading || trackGeometryError || !placementSource || !sceneBoundaries || placementSource === "lap-fraction" || placementSource === "measured") && (
-        <Alert className="absolute bottom-2 right-2 max-w-[60%]" role="status">
-          <AlertDescription>
-            {trackGeometryLoading ? m.replay_track_loading() : trackGeometryError ? m.replay_track_error() : placementSource === "measured" ? sceneBoundaries ? m.replay_track_measured() : m.replay_track_unavailable() : placementSource === "lap-fraction" ? sceneBoundaries ? m.replay_track_projected() : m.replay_track_bounds_unavailable() : m.replay_track_unavailable()}
-          </AlertDescription>
-        </Alert>
-      )}
+      <TrackPlacementNotice
+        shown={gameId === "iracing" && toggles.track}
+        loading={trackGeometryLoading}
+        failed={trackGeometryError}
+        placementSource={placementSource}
+        hasBoundaries={!!sceneBoundaries}
+      />
       <span ref={fpsRef} data-visual-test-hidden className="absolute bottom-1 right-24 text-sm font-mono text-app-text-dim/50 px-1 py-0.5" />
-
-      {/* View toggles */}
       {!hideControls && (
-        <div className="absolute top-2 left-2 flex max-w-[65%] flex-wrap gap-1">
-          <ToggleButton
-            label={toggles.solid === "solid" ? m.carwire_solid() : toggles.solid === "hidden" ? m.carwire_hidden() : m.carwire_wire()}
-            active={toggles.solid !== "wire"}
-            onClick={() =>
-              setToggles((prev) => ({
-                ...prev,
-                solid: prev.solid === "wire" ? "solid" : prev.solid === "solid" ? "hidden" : "wire",
-              }))
-            }
+        <>
+          <ViewControls
+            toggles={toggles}
+            setToggles={setToggles}
+            minimal={minimal}
+            isAvailable={(key) => isViewItemAvailable(key, gameId, placementSource, measuredPath, boundaries)}
           />
-          {!minimal && (
-            <DropdownMenu
-              align="left"
-              trigger={
-                <Button
-                  className={`px-2 py-1 text-app-micro uppercase tracking-wider font-semibold rounded border transition-colors ${
-                    anyViewToggle ? "bg-app-accent/15 border-app-accent/40 text-app-accent" : "bg-app-surface-alt/80 border-app-border-input text-app-text-muted hover:text-app-text"
-                  }`}
-                >
-                  {m.carwire_view()}
-                  <ChevronDownIcon data-icon="inline-end" />
-                </Button>
-              }
-              items={viewToggleItems}
+          <CameraPresets selected={viewPreset} onSelect={setViewPreset} />
+          {minimal && (
+            <ModelOffsetControls
+              carId={carId}
+              carModel={carModel}
+              editMode={editMode}
+              setEditMode={setEditMode}
+              modelOffsetX={modelOffsetX}
+              setModelOffsetX={setModelOffsetX}
+              saveStatus={saveStatus}
+              setSaveStatus={setSaveStatus}
             />
           )}
-          {minimal && (
-            <div className="flex items-center gap-2 rounded border border-app-border-input bg-app-surface-alt/80 px-2 py-1">
-              <Switch size="sm" checked={toggles.dimensions} aria-label={m.carwire_dims()} onCheckedChange={(checked) => setToggles((previous) => ({ ...previous, dimensions: checked }))} />
-              <span className="text-app-micro font-semibold uppercase tracking-wider text-app-text-muted">{m.carwire_dims()}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Camera presets + steering indicator */}
-      {!hideControls && (
-        <div className="absolute top-2 right-2 flex flex-col gap-2 items-end">
-          <div className="flex flex-col gap-1">
-            {(Object.keys(VIEW_PRESETS) as ViewPreset[]).map((key) => (
-              <ToggleButton key={key} label={key} active={viewPreset === key} onClick={() => setViewPreset(key)} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Model edit controls (minimal/car viewer mode) */}
-      {!hideControls && minimal && !editMode && carModel.hasModel && (
-        <Button
-          onClick={() => setEditMode(true)}
-          className="absolute bottom-2 left-2 px-2 py-1 text-app-caption rounded bg-app-surface-alt/80 border border-app-border-input text-app-text-muted hover:text-app-text transition-colors"
-        >
-          {m.label_edit_model()}
-        </Button>
-      )}
-      {!hideControls && minimal && editMode && (
-        <div className="absolute bottom-2 left-2 bg-app-bg/90 rounded-lg border border-app-border p-2 text-app-caption font-mono space-y-1.5" style={{ minWidth: 220 }}>
-          <div className="flex items-center justify-between">
-            <span className="text-app-text-muted uppercase tracking-wider">{m.label_model_offset()}</span>
-            <div className="flex gap-1">
-              <Button
-                onClick={async () => {
-                  if (!carId) return;
-                  setSaveStatus("saving");
-                  try {
-                    const res = await client.api["car-model-configs"][":carId"].$put({
-                      param: { carId: encodeURIComponent(carId) },
-                      json: { glbOffsetX: modelOffsetX },
-                    });
-                    if (res.ok) {
-                      setSaveStatus("saved");
-                      setTimeout(() => {
-                        setSaveStatus("");
-                        setEditMode(false);
-                      }, 1000);
-                    } else {
-                      setSaveStatus("");
-                    }
-                  } catch {
-                    setSaveStatus("");
-                  }
-                }}
-                className={`px-1.5 py-0.5 rounded border transition-colors ${
-                  saveStatus === "saved" ? "bg-status-success text-app-on-filled border-status-success" : "bg-status-success/80 hover:bg-status-success text-app-on-filled border-status-success/30"
-                }`}
-              >
-                {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : "Save"}
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditMode(false);
-                  setModelOffsetX(carModel.glbOffsetX ?? 0);
-                }}
-                className="px-1.5 py-0.5 rounded bg-app-surface-alt border border-app-border-input text-app-text-muted hover:text-app-text transition-colors"
-              >
-                {m.label_cancel()}
-              </Button>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-app-text-muted w-8">X</span>
-            <input type="range" min={-0.5} max={0.5} step={0.01} value={modelOffsetX} onChange={(e) => setModelOffsetX(parseFloat(e.target.value))} className="flex-1 accent-app-accent" />
-            <span className="text-app-text w-14 text-right">{(modelOffsetX * 1000).toFixed(0)}mm</span>
-          </div>
-        </div>
+        </>
       )}
 
       {/* Input bars removed — shown on 2D track map panel + 3D input overlay */}
     </div>
   );
 });
+
+function tireTemperatureId(adapter: ReturnType<typeof tryGetGame>) {
+  const metric = resolveAnalysisTelemetry(adapter).tireTemperature;
+  return metric.source !== "unavailable" && metric.binding?.kind === "value"
+    ? metric.binding.semanticId
+    : "tire.temperature.surface.representative";
+}
+
+function tireTemperatureSummary(frame: SemanticAnalysisFrame, semanticId: string, fmtTemp: (value: number) => string): string {
+  const temperatures = ["FL", "FR", "RL", "RR"].map((wheel, index) => {
+    const value = (frame.values[semanticId] as number[] | undefined)?.[index];
+    return `${wheel} ${value != null && Number.isFinite(value) ? fmtTemp(value) : m.analyse_unavailable()}`;
+  });
+  return `3D tire temperatures ${temperatures.join(", ")}`;
+}
+
+const suspensionThresholds = (adapter: ReturnType<typeof tryGetGame>) => adapter?.suspensionThresholds.values ?? [25, 65, 85];
+
+const hasPoseFrom = (poses: (ScenePose | null)[], source: ScenePose["source"]) => poses.some((pose) => pose?.source === source);
+
+const isIRacingPlacedBy = (source: ScenePose["source"], gameId: GameId, poses: (ScenePose | null)[]) =>
+  gameId === "iracing" && hasPoseFrom(poses, source);
+
+function measuredPathOf(poses: (ScenePose | null)[]) {
+  if (!hasPoseFrom(poses, "measured")) return null;
+  return poses.map((pose) => pose?.source === "measured"
+    ? { x: pose.x, z: pose.z, ...(pose.y === undefined ? {} : { y: pose.y }) }
+    : { x: Number.NaN, z: Number.NaN });
+}
+
+function boundarySpaceOf(measuredTrack: boolean, derivedTrack: boolean): ScenePose["source"] {
+  if (measuredTrack) return "measured";
+  return derivedTrack ? "lap-fraction" : "native";
+}
+
+function boundariesInSpace(space: ScenePose["source"], fixed: ReturnType<typeof fixedIRacingBoundaries>, projection: TrackProjection | null | undefined, native: InputBoundaries) {
+  if (space === "native") return native ?? null;
+  return space === "lap-fraction" || projection?.calibration ? fixed : null;
+}
+
+function isPositionAvailable(feature: PositionFeature, gameId: GameId, placementSource: PlacementSource): boolean {
+  if (supportsPositionDependentSceneFeature(gameId, feature)) return true;
+  switch (placementSource) {
+    case "native": return true;
+    case "measured": return feature !== "trails";
+    case "lap-fraction": return feature === "track" || feature === "inputs";
+    default: return false;
+  }
+}
+
+function drawableToggles(toggles: ViewToggles, gameId: GameId, placementSource: PlacementSource): ViewToggles {
+  return {
+    ...toggles,
+    track: toggles.track && isPositionAvailable("track", gameId, placementSource),
+    racingLine: toggles.racingLine && isPositionAvailable("racingLine", gameId, placementSource),
+    trails: toggles.trails && isPositionAvailable("trails", gameId, placementSource),
+    inputs: toggles.inputs && isPositionAvailable("inputs", gameId, placementSource),
+  };
+}
+
+type ViewItemKey = PositionFeature | "grid" | "wheelInfo";
+const VIEW_ITEMS: readonly { key: ViewItemKey; label: () => string }[] = [
+  { key: "trails", label: m.carwire_trails },
+  { key: "inputs", label: m.carwire_inputs },
+  { key: "track", label: m.carwire_track },
+  { key: "racingLine", label: m.overlay_racing_line },
+  { key: "grid", label: m.carwire_grid },
+  { key: "wheelInfo", label: m.carwire_tire_info },
+];
+
+function isViewItemAvailable(key: ViewItemKey, gameId: GameId, placementSource: PlacementSource, measuredPath: ReturnType<typeof measuredPathOf>, boundaries: InputBoundaries): boolean {
+  if (key === "grid" || key === "wheelInfo") return true;
+  if (!isPositionAvailable(key, gameId, placementSource)) return false;
+  return key !== "racingLine" || hasRacingLine(measuredPath, boundaries);
+}
+
+const hasRacingLine = (measuredPath: ReturnType<typeof measuredPathOf>, boundaries: InputBoundaries) =>
+  (measuredPath?.length ?? 0) > 1 || (Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1);
+
+function TrackPlacementNotice({ shown, ...placement }: { shown: boolean } & Parameters<typeof trackPlacementMessage>[0]) {
+  const message = shown ? trackPlacementMessage(placement) : null;
+  if (message === null) return null;
+  return (
+    <Alert className="absolute bottom-2 right-2 max-w-[60%]" role="status">
+      <AlertDescription>
+        {message}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function trackPlacementMessage({ loading, failed, placementSource, hasBoundaries }: { loading: boolean; failed: boolean; placementSource: PlacementSource; hasBoundaries: boolean }): string | null {
+  if (loading) return m.replay_track_loading();
+  if (failed) return m.replay_track_error();
+  if (placementSource === "lap-fraction") return hasBoundaries ? m.replay_track_projected() : m.replay_track_bounds_unavailable();
+  if (!placementSource || !hasBoundaries) return m.replay_track_unavailable();
+  return placementSource === "measured" ? m.replay_track_measured() : null;
+}
+
+interface ToggleControlProps {
+  toggles: ViewToggles;
+  setToggles: SetToggles;
+}
+
+function ViewControls({ toggles, setToggles, minimal, isAvailable }: ToggleControlProps & { minimal: boolean | undefined; isAvailable: (key: ViewItemKey) => boolean }) {
+  return (
+    <div className="absolute top-2 left-2 flex max-w-[65%] flex-wrap gap-1">
+      <ToggleButton
+        label={bodyStyleLabel(toggles.solid)}
+        active={toggles.solid !== "wire"}
+        onClick={() => setToggles((prev) => ({ ...prev, solid: nextBodyStyle(prev.solid) }))}
+      />
+      {minimal
+        ? <DimensionsSwitch toggles={toggles} setToggles={setToggles} />
+        : <ViewMenu toggles={toggles} setToggles={setToggles} isAvailable={isAvailable} />}
+    </div>
+  );
+}
+
+function bodyStyleLabel(style: ViewToggles["solid"]): string {
+  if (style === "solid") return m.carwire_solid();
+  return style === "hidden" ? m.carwire_hidden() : m.carwire_wire();
+}
+
+function nextBodyStyle(style: ViewToggles["solid"]): ViewToggles["solid"] {
+  if (style === "wire") return "solid";
+  return style === "solid" ? "hidden" : "wire";
+}
+
+function ViewMenu({ toggles, setToggles, isAvailable }: ToggleControlProps & { isAvailable: (key: ViewItemKey) => boolean }) {
+  const items = VIEW_ITEMS.map(({ key, label }) => {
+    const available = isAvailable(key);
+    return {
+      type: "checkbox" as const,
+      key,
+      label: label(),
+      disabled: !available,
+      checked: available && toggles[key],
+      onCheckedChange: (checked: boolean) => setToggles((previous) => ({ ...previous, [key]: checked })),
+    };
+  });
+  const anyViewToggle = items.some((item) => item.checked);
+  return (
+    <DropdownMenu
+      align="left"
+      trigger={
+        <Button
+          className={`px-2 py-1 text-app-micro uppercase tracking-wider font-semibold rounded border transition-colors ${
+            anyViewToggle ? "bg-app-accent/15 border-app-accent/40 text-app-accent" : "bg-app-surface-alt/80 border-app-border-input text-app-text-muted hover:text-app-text"
+          }`}
+        >
+          {m.carwire_view()}
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      }
+      items={items}
+    />
+  );
+}
+
+function DimensionsSwitch({ toggles, setToggles }: ToggleControlProps) {
+  return (
+    <div className="flex items-center gap-2 rounded border border-app-border-input bg-app-surface-alt/80 px-2 py-1">
+      <Switch size="sm" checked={toggles.dimensions} aria-label={m.carwire_dims()} onCheckedChange={(checked) => setToggles((previous) => ({ ...previous, dimensions: checked }))} />
+      <span className="text-app-micro font-semibold uppercase tracking-wider text-app-text-muted">{m.carwire_dims()}</span>
+    </div>
+  );
+}
+
+function CameraPresets({ selected, onSelect }: { selected: ViewPreset; onSelect: (preset: ViewPreset) => void }) {
+  return (
+    <div className="absolute top-2 right-2 flex flex-col gap-2 items-end">
+      <div className="flex flex-col gap-1">
+        {(Object.keys(VIEW_PRESETS) as ViewPreset[]).map((key) => (
+          <ToggleButton key={key} label={key} active={selected === key} onClick={() => onSelect(key)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface ModelOffsetProps {
+  carId: string | undefined;
+  carModel: CarModel;
+  editMode: boolean;
+  setEditMode: (editing: boolean) => void;
+  modelOffsetX: number;
+  setModelOffsetX: (offset: number) => void;
+  saveStatus: SaveStatus;
+  setSaveStatus: (status: SaveStatus) => void;
+}
+
+const savedOffsetX = (carModel: CarModel) => carModel.glbOffsetX ?? 0;
+
+function ModelOffsetControls(props: ModelOffsetProps) {
+  const { carModel, editMode, setEditMode } = props;
+  if (editMode) return <ModelOffsetEditor {...props} />;
+  if (!carModel.hasModel) return null;
+  return (
+    <Button
+      onClick={() => setEditMode(true)}
+      className="absolute bottom-2 left-2 px-2 py-1 text-app-caption rounded bg-app-surface-alt/80 border border-app-border-input text-app-text-muted hover:text-app-text transition-colors"
+    >
+      {m.label_edit_model()}
+    </Button>
+  );
+}
+
+function ModelOffsetEditor({ carId, carModel, setEditMode, modelOffsetX, setModelOffsetX, saveStatus, setSaveStatus }: ModelOffsetProps) {
+  const save = async () => {
+    if (!carId) return;
+    setSaveStatus("saving");
+    try {
+      const res = await client.api["car-model-configs"][":carId"].$put({
+        param: { carId: encodeURIComponent(carId) },
+        json: { glbOffsetX: modelOffsetX },
+      });
+      if (res.ok) {
+        setSaveStatus("saved");
+        setTimeout(() => {
+          setSaveStatus("");
+          setEditMode(false);
+        }, 1000);
+      } else {
+        setSaveStatus("");
+      }
+    } catch {
+      setSaveStatus("");
+    }
+  };
+  return (
+    <div className="absolute bottom-2 left-2 bg-app-bg/90 rounded-lg border border-app-border p-2 text-app-caption font-mono space-y-1.5" style={{ minWidth: 220 }}>
+      <div className="flex items-center justify-between">
+        <span className="text-app-text-muted uppercase tracking-wider">{m.label_model_offset()}</span>
+        <div className="flex gap-1">
+          <Button
+            onClick={save}
+            className={`px-1.5 py-0.5 rounded border transition-colors ${
+              saveStatus === "saved" ? "bg-status-success text-app-on-filled border-status-success" : "bg-status-success/80 hover:bg-status-success text-app-on-filled border-status-success/30"
+            }`}
+          >
+            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : "Save"}
+          </Button>
+          <Button
+            onClick={() => {
+              setEditMode(false);
+              setModelOffsetX(savedOffsetX(carModel));
+            }}
+            className="px-1.5 py-0.5 rounded bg-app-surface-alt border border-app-border-input text-app-text-muted hover:text-app-text transition-colors"
+          >
+            {m.label_cancel()}
+          </Button>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-app-text-muted w-8">X</span>
+        <input type="range" min={-0.5} max={0.5} step={0.01} value={modelOffsetX} onChange={(e) => setModelOffsetX(parseFloat(e.target.value))} className="flex-1 accent-app-accent" />
+        <span className="text-app-text w-14 text-right">{(modelOffsetX * 1000).toFixed(0)}mm</span>
+      </div>
+    </div>
+  );
+}

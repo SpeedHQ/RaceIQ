@@ -265,3 +265,16 @@ test("a car with a missing position is absent without shifting the others", () =
   expect(result.radar).toMatchObject({ state: "live", cars: [{ id: "2" }] });
 });
 
+test("a competitor column that does not match the roster stops the radar", () => {
+  const { result } = movingRadar({ x: 0, z: -1 }, (p) => [{ x: p.x + 5, z: p.z }], { "race.competitor.pit-status": ["out"] });
+  expect(result.radar).toMatchObject({ state: "waiting", cars: [], left: 0, right: 0 });
+  expect(result.spotter?.reset).toBe(true);
+});
+
+test("a car leaving the session resets the spotter once", () => {
+  const radar = new ProximityRadar();
+  feed(radar, makeFrame(0, { x: 100, z: 100 }, [{ x: 105, z: 100 }]));
+  feed(radar, makeFrame(1, { x: 100, z: 90 }, [{ x: 105, z: 90 }]));
+  expect(feed(radar, makeFrame(2, { x: 100, z: 80 }, [])).spotter?.reset).toBe(true);
+  expect(feed(radar, makeFrame(3, { x: 100, z: 70 }, [])).spotter?.reset).toBe(false);
+});

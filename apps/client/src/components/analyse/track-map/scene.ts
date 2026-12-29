@@ -6,9 +6,38 @@ interface Bounds {
   maxX: number;
   maxY: number;
 }
-type SceneCommand =
-  | { kind: "stroke" | "fill"; path: Path2D; bounds: Bounds; color: string; alpha: number; width: number; cap: CanvasLineCap; join: CanvasLineJoin; dash: number[] }
-  | { kind: "text"; text: string; x: number; y: number; bounds: Bounds; color: string; alpha: number; font: string; align: CanvasTextAlign; baseline: CanvasTextBaseline };
+interface PathCommand { kind: "stroke" | "fill"; path: Path2D; bounds: Bounds; color: string; alpha: number; width: number; cap: CanvasLineCap; join: CanvasLineJoin; dash: number[] }
+interface TextCommand { kind: "text"; text: string; x: number; y: number; bounds: Bounds; color: string; alpha: number; font: string; align: CanvasTextAlign; baseline: CanvasTextBaseline }
+type SceneCommand = PathCommand | TextCommand;
+
+function isOutsideView(bounds: Bounds, minX: number, minY: number, maxX: number, maxY: number, scaleX: number, scaleY: number): boolean {
+  return bounds.maxX * scaleX < minX || bounds.minX * scaleX > maxX || bounds.maxY * scaleY < minY || bounds.minY * scaleY > maxY;
+}
+
+function isSameDash(previous: number[] | undefined, next: number[]): boolean {
+  if (previous === next) return true;
+  if (!previous || previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i++) if (previous[i] !== next[i]) return false;
+  return true;
+}
+
+/** Sets only what differs from the previous drawn path: every context write resolves theme values. */
+function applyLineStyle(ctx: CanvasRenderingContext2D, command: PathCommand, previous: PathCommand | null): void {
+  if (previous?.width !== command.width) ctx.lineWidth = command.width;
+  if (previous?.cap !== command.cap) ctx.lineCap = command.cap;
+  if (previous?.join !== command.join) ctx.lineJoin = command.join;
+}
+
+function applyStrokeStyle(ctx: CanvasRenderingContext2D, setLineDash: CanvasRenderingContext2D["setLineDash"], command: PathCommand, previous: PathCommand | null): void {
+  if (previous?.color !== command.color) ctx.strokeStyle = command.color;
+  if (!isSameDash(previous?.dash, command.dash)) setLineDash(command.dash);
+}
+
+function applyTextStyle(ctx: CanvasRenderingContext2D, command: TextCommand, previous: TextCommand | null): void {
+  if (previous?.font !== command.font) ctx.font = command.font;
+  if (previous?.align !== command.align) ctx.textAlign = command.align;
+  if (previous?.baseline !== command.baseline) ctx.textBaseline = command.baseline;
+}
 
 export class SceneBuilder {
   private raster: HTMLCanvasElement | null = null;
@@ -154,81 +183,36 @@ export class SceneBuilder {
     const fillText = ctx.fillText;
     const setLineDash = ctx.setLineDash;
     let alpha = -1;
-    let lineWidth = -1;
-    let lineCap: CanvasLineCap | null = null;
-    let lineJoin: CanvasLineJoin | null = null;
-    let strokeColor: string | null = null;
     let fillColor: string | null = null;
-    let font: string | null = null;
-    let align: CanvasTextAlign | null = null;
-    let baseline: CanvasTextBaseline | null = null;
-    let dash: number[] | null = null;
+    let lastPath: PathCommand | null = null;
+    let lastStroke: PathCommand | null = null;
+    let lastText: TextCommand | null = null;
     save();
     for (const command of this.commands) {
-      const b = command.bounds;
-      if (b.maxX * scaleX < minX || b.minX * scaleX > maxX || b.maxY * scaleY < minY || b.minY * scaleY > maxY) continue;
+      if (isOutsideView(command.bounds, minX, minY, maxX, maxY, scaleX, scaleY)) continue;
       if (alpha !== command.alpha) {
         ctx.globalAlpha = command.alpha;
         alpha = command.alpha;
       }
-      if (command.kind === "text") {
-        if (fillColor !== command.color) {
-          ctx.fillStyle = command.color;
-          fillColor = command.color;
-        }
-        if (font !== command.font) {
-          ctx.font = command.font;
-          font = command.font;
-        }
-        if (align !== command.align) {
-          ctx.textAlign = command.align;
-          align = command.align;
-        }
-        if (baseline !== command.baseline) {
-          ctx.textBaseline = command.baseline;
-          baseline = command.baseline;
-        }
-        fillText(command.text, command.x, command.y);
-      } else {
-        if (lineWidth !== command.width) {
-          ctx.lineWidth = command.width;
-          lineWidth = command.width;
-        }
-        if (lineCap !== command.cap) {
-          ctx.lineCap = command.cap;
-          lineCap = command.cap;
-        }
-        if (lineJoin !== command.join) {
-          ctx.lineJoin = command.join;
-          lineJoin = command.join;
-        }
-        if (command.kind === "stroke") {
-          if (strokeColor !== command.color) {
-            ctx.strokeStyle = command.color;
-            strokeColor = command.color;
-          }
-          let sameDash = dash === command.dash;
-          if (!sameDash && dash && dash.length === command.dash.length) {
-            sameDash = true;
-            for (let i = 0; i < dash.length; i++)
-              if (dash[i] !== command.dash[i]) {
-                sameDash = false;
-                break;
-              }
-          }
-          if (!sameDash) {
-            setLineDash(command.dash);
-            dash = command.dash;
-          }
-          stroke(command.path);
-        } else {
-          if (fillColor !== command.color) {
-            ctx.fillStyle = command.color;
-            fillColor = command.color;
-          }
-          fill(command.path);
-        }
+      if (command.kind !== "text") {
+        applyLineStyle(ctx, command, lastPath);
+        lastPath = command;
       }
+      if (command.kind === "stroke") {
+        applyStrokeStyle(ctx, setLineDash, command, lastStroke);
+        stroke(command.path);
+        lastStroke = command;
+        continue;
+      }
+      if (fillColor !== command.color) {
+        ctx.fillStyle = command.color;
+        fillColor = command.color;
+      }
+      if (command.kind === "text") {
+        applyTextStyle(ctx, command, lastText);
+        fillText(command.text, command.x, command.y);
+        lastText = command;
+      } else fill(command.path);
     }
     restore();
   }
