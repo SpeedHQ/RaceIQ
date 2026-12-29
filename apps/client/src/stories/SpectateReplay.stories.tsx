@@ -144,6 +144,16 @@ export const TwoLaps: Story = {
 
 export const F1TwoLaps: Story = { args: { compare: true, gameId: "f1-2025" } };
 
+export const IRacingUnknownTrack: Story = {
+  args: { gameId: "iracing" },
+  play: async ({ canvas }) => {
+    const note = await canvas.findByRole("note");
+    await expect(note).toHaveTextContent("Track placement unavailable");
+    const overview = canvas.getByRole("region", { name: "Circuit overview" });
+    await expect(note.getBoundingClientRect().left).toBeGreaterThanOrEqual(overview.getBoundingClientRect().right);
+  },
+};
+
 export const RendererStarting: Story = { args: { renderer: "starting" } };
 
 export const RendererFailed: Story = {

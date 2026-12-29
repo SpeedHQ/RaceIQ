@@ -1,4 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
+import type { ReactNode } from "react";
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { EvoSceneState } from "./SpectateSceneRuntime";
 
@@ -40,7 +41,7 @@ export function TrackProvenance({ projection, measured }: { projection: TrackPro
       data-iracing-geometry-provenance=""
       role="note"
       title={calibrationText(calibration, measured)}
-      className="absolute right-3 top-3 z-20 max-w-[min(20rem,calc(100%-5rem))] rounded-sm border border-app-border bg-app-surface/90 px-2 py-1 text-app-label text-app-text-secondary"
+      className="rounded-sm border border-app-border bg-app-surface/90 px-2 py-1 text-app-label text-app-text-secondary"
     >
       {placementText(projection, measured)}{!calibration && measured ? ` · ${m.spectate_geometry_unavailable()}` : ""}
     </div>
@@ -67,11 +68,11 @@ function SceneError({ error, onRetry }: { error: string; onRetry: () => void }) 
 }
 
 /** Names the cars the scene draws without; `carStates` holds lap A's, then lap B's in a comparison. */
-function MissingCars({ carStates, onRetry }: { carStates: readonly string[]; onRetry: () => void }) {
+export function MissingCars({ carStates, onRetry }: { carStates: readonly string[]; onRetry: () => void }) {
   const compare = carStates.length > 1;
   if (!carStates.some((state) => state.endsWith("unavailable"))) return null;
   return (
-    <div role={compare ? "status" : "alert"} className="absolute right-3 top-3 z-10 max-w-[16rem] rounded-sm border border-app-border bg-app-surface/90 p-2 text-app-label text-status-unavailable">
+    <div role={compare ? "status" : "alert"} className="max-w-[16rem] rounded-sm border border-app-border bg-app-surface/90 p-2 text-app-label text-status-unavailable">
       {carStates.map((state, index) =>
         state.endsWith("unavailable") ? (
           <p key={index}>
@@ -86,10 +87,16 @@ function MissingCars({ carStates, onRetry }: { carStates: readonly string[]; onR
   );
 }
 
-/** What stands between the driver and the recorded cars: loading, a failed scene, or a car it cannot draw. */
-export function SceneNotice({ error, ready, carStates, onRetry }: { error: string | null; ready: boolean; carStates: readonly string[]; onRetry: () => void }) {
+/** Notes at the top right, in the space the circuit overview leaves free. */
+export function SceneNotes({ besideOverview, children }: { besideOverview: boolean; children: ReactNode }) {
+  const width = besideOverview ? "max-w-[9.75rem] @xl/scene:max-w-[min(20rem,calc(100%-360px-2.25rem))]" : "max-w-[min(20rem,calc(100%-5rem))]";
+  return <div data-scene-notes="" className={`absolute right-3 top-3 z-20 flex flex-col items-end gap-2 ${width}`}>{children}</div>;
+}
+
+/** What stands between the driver and the scene: loading or a failed renderer. */
+export function SceneNotice({ error, ready, onRetry }: { error: string | null; ready: boolean; onRetry: () => void }) {
   if (error) return <SceneError error={error} onRetry={onRetry} />;
-  if (ready) return <MissingCars carStates={carStates} onRetry={onRetry} />;
+  if (ready) return null;
   return (
     <div role="status" className="absolute inset-x-4 top-4 z-10 border border-app-border bg-app-surface p-3 text-app-label text-app-text-secondary">
       {m.spectate_scene_loading()}
