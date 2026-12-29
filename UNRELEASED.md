@@ -144,6 +144,7 @@
 
 - F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.
+- Database upgrade tests accept the new lap timing source column.
 - Two integration tests match the current Assetto Corsa Competizione broadcast format and the faster F1 25 replay again.
 - Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
 - F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
