@@ -95,16 +95,16 @@ test("a session exports and imports again", async () => {
 
 test("settings survive a restart", async () => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Units", exact: true }).click();
   await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
 
   await server.restart();
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Units", exact: true }).click();
   await expect(page.getByRole("button", { name: "Imperial" })).toHaveAttribute("aria-pressed", "true");
 });
 

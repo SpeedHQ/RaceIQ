@@ -21,7 +21,7 @@ const LOOK = {
     item: "!rounded-none h-[30px] border border-transparent bg-app-bg px-3 py-1 text-app-text/90 hover:bg-muted aria-pressed:border-app-accent aria-pressed:bg-app-bg aria-pressed:text-app-accent",
   },
   pills: {
-    group: "rounded-full bg-app-card-raised p-[3px]",
+    group: "rounded-full bg-app-bg p-[3px]",
     item: "!rounded-full h-[30px] bg-transparent px-3 py-1 text-app-text-secondary hover:bg-app-surface-hover aria-pressed:bg-app-selected aria-pressed:text-app-text",
   },
 } as const;

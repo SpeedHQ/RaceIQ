@@ -2,7 +2,7 @@ import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reproce
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { isAiAnalysisConfigured, launchAiFeature } from "@raceiq/client-platform/settings/is-ai-configured";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const POLL_MS = 1500;
@@ -127,10 +127,11 @@ export type Report<T> = ReturnType<typeof useReport<T>>;
 /** Runs a report, or opens the AI settings while no provider is set up. */
 export function useReportLaunch(run: Report<unknown>["run"]) {
   const { displaySettings } = useSettings();
+  const navigate = useNavigate();
   const configured = isAiAnalysisConfigured(displaySettings);
   const launch = useCallback(
-    (regenerate: boolean) => launchAiFeature(configured, () => void run(regenerate), () => uiStore.actions.openSettings("ai")),
-    [configured, run],
+    (regenerate: boolean) => launchAiFeature(configured, () => void run(regenerate), () => void navigate({ to: "/settings/$section", params: { section: "ai" } })),
+    [configured, run, navigate],
   );
   return { configured, launch };
 }

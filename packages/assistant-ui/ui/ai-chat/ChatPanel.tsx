@@ -8,8 +8,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
-import { Button } from "@raceiq/client-ui/button";
+import { Link } from "@tanstack/react-router";
 import { deleteLapChatMessage } from "../rpc";
 
 import { ChatCard } from "./chat-card";
@@ -122,9 +121,9 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
         {emptyState ?? (
           <>
             <p>{m.ai_chat_add_provider_key()}</p>
-            <Button type="button" variant="app-ghost" onClick={() => uiStore.actions.openSettings("ai")} className="h-10 self-start !rounded-full bg-app-selected px-[18px] text-app-text hover:bg-app-border">
+            <Link to="/settings/$section" params={{ section: "ai" }} className="inline-flex h-10 items-center self-start rounded-full bg-app-selected px-[18px] text-app-subtext font-medium text-app-text outline-none transition-colors hover:bg-app-border focus-visible:ring-2 focus-visible:ring-app-accent">
               {m.ai_chat_setup_ai()}
-            </Button>
+            </Link>
           </>
         )}
       </ChatCard>

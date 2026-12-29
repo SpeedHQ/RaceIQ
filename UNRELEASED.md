@@ -21,6 +21,7 @@
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
+- **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark.
 - Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
 - Compare: **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
 - Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.

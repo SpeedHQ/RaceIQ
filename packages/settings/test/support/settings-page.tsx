@@ -2,7 +2,10 @@ import { controlLabels, renderWithQueries, testQueryClient } from "@raceiq/test-
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import { Settings } from "../../ui/settings/Settings";
 
 /** Settings that a save changes, as the server keeps them. */
 export function savedSettings(initial: Record<string, unknown> = {}) {
@@ -24,4 +27,22 @@ export function renderSettings(ui: ReactElement, settings: Record<string, unknow
   queryClient.setQueryData(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, ...settings });
   seed(queryClient);
   return renderWithQueries(<ControlLabelsProvider labels={controlLabels}>{ui}</ControlLabelsProvider>, queryClient);
+}
+
+function SettingsRoute() {
+  const { section } = useParams({ strict: false }) as { section?: string };
+  return <Settings section={section} />;
+}
+
+/** Opens the settings page at an address, under the same routes as the app. */
+export async function openSettingsPage(path: string, settings: Record<string, unknown> = {}) {
+  const root = createRootRoute({ beforeLoad: () => ({ auth: authStatus() }) });
+  const page = createRoute({ getParentRoute: () => root, path: "/settings", component: SettingsRoute });
+  const routeTree = root.addChildren([page.addChildren([
+    createRoute({ getParentRoute: () => page, path: "/" }),
+    createRoute({ getParentRoute: () => page, path: "$section" }),
+  ])]);
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
+  await router.load();
+  return { ...renderSettings(<RouterProvider router={router as never} />, settings), router, address: () => router.state.location.href };
 }

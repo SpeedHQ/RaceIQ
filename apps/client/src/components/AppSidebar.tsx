@@ -20,7 +20,6 @@ interface AppSidebarProps {
   hiddenGames: readonly string[];
   mobile: boolean;
   onClose?: () => void;
-  onOpenSettings: () => void;
   onShowUpdate: () => void;
   packetsPerSec: number;
   updateAvailable: boolean;
@@ -238,7 +237,7 @@ function GamePageLinks({ game, pathname, onClose }: { game: GameAdapter; pathnam
 }
 
 function TopLevelLinks({ pathname, visibleGames, onClose }: { pathname: string; visibleGames: readonly GameAdapter[]; onClose?: () => void }) {
-  const showGameLinks = pathname === "/" || pathname === "/live" || pathname.startsWith("/live/");
+  const showGameLinks = pathname === "/" || ["/live", "/settings"].some((root) => pathname === root || pathname.startsWith(`${root}/`));
   const showOverlayLinks = pathname === "/overlays" || pathname.startsWith("/overlays/");
   return (
     <>
@@ -262,7 +261,6 @@ export function AppSidebar({
   hiddenGames,
   mobile,
   onClose,
-  onOpenSettings,
   onShowUpdate,
   packetsPerSec,
   updateAvailable,
@@ -280,11 +278,6 @@ export function AppSidebar({
     if (!game || !activeGame) return;
     const supportedPageRoots = supportedLinks(FEATURE_LINKS, game.routePrefix).map((link) => link.segment);
     void navigate({ to: replaceGameRoutePrefix(location.pathname, activeGame.routePrefix, game.routePrefix, supportedPageRoots) });
-  };
-
-  const handleSettings = () => {
-    onClose?.();
-    onOpenSettings();
   };
 
   const handleUpdate = () => {
@@ -326,7 +319,7 @@ export function AppSidebar({
         <IconLink icon={LiveIcon} label={m.tab_live()} to="/live" onClick={onClose} />
         <IconLink icon={OverlaysIcon} label={m.nav_overlays()} to="/overlays" onClick={onClose} />
         {updateAvailable && <SidebarAction icon={RefreshCw} label={updateLabel} onClick={handleUpdate} />}
-        <SidebarAction icon={SettingsIcon} label={m.nav_settings()} onClick={handleSettings} />
+        <IconLink icon={SettingsIcon} label={m.nav_settings()} to="/settings" onClick={onClose} />
         {import.meta.env.DEV && <IconLink icon={DevIcon} label={m.nav_dev()} to="/dev" onClick={onClose} />}
         <ConnectionStatus connected={connected} packetsPerSec={packetsPerSec} forzaReceiving={forzaReceiving} labelClassName={LABEL} />
       </div>

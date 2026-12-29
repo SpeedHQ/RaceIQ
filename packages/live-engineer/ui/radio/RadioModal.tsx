@@ -4,18 +4,20 @@ import { RADIO_CALLOUT_GAMES, SPOTTER_GAMES, STATIONARY_CALLOUT_GAMES, radioCall
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { useEffect, useState } from "react";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { Switch } from "@raceiq/client-ui/switch";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { testRadioVolume } from "../rpc";
 
 const clampVolume = (value: number) => Math.min(1, Math.max(0, value));
 
-function RadioSwitch({ label, description, checked, onToggle }: { label: string; description: string; checked: boolean; onToggle: () => void }) {
-  return <div className="flex items-center justify-between gap-4">
-    <div><p className="font-medium">{label}</p><p className="text-xs text-app-text-muted">{description}</p></div>
-    <button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={onToggle} className={`rounded-full border px-3 py-1 text-xs ${checked ? "border-app-accent text-app-accent" : "border-app-border text-app-text-muted"}`}>{checked ? m.common_enabled() : m.common_disabled()}</button>
-  </div>;
+function RadioSwitch({ id, label, description, checked, onChange }: { id: string; label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return <SettingRow id={id} label={label} help={description}>
+    <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+  </SettingRow>;
 }
 
 export function RadioModal() {
@@ -23,6 +25,7 @@ export function RadioModal() {
   const saveSettings = useSaveSettings();
   const [volume, setVolume] = useState(displaySettings.radioVolume);
   const [saveError, setSaveError] = useState(false);
+  const [game, setGame] = useState<(typeof RADIO_CALLOUT_GAMES)[number]>(RADIO_CALLOUT_GAMES[0]);
   useEffect(() => setVolume(displaySettings.radioVolume), [displaySettings.radioVolume]);
   const save = (patch: Partial<DisplaySettings>) => {
     setSaveError(false);
@@ -47,34 +50,33 @@ export function RadioModal() {
     { value: "all", label: m.common_enabled() },
     { value: "off", label: m.common_disabled() },
   ];
-  return <div className="space-y-4">
-    <p className="text-sm text-app-text-muted">{m.settings_radio_desc()}</p>
-    <RadioSwitch label={m.settings_radio_static()} description={m.settings_radio_static_desc()} checked={displaySettings.radioStaticEnabled} onToggle={() => save({ radioStaticEnabled: !displaySettings.radioStaticEnabled })} />
-    <div className="space-y-2">
-      <label htmlFor="radio-volume" className="block font-medium">{m.settings_radio_volume()} — {Math.round(volume * 100)}%</label>
-      <input id="radio-volume" type="range" min="0" max="100" step="1" value={Math.round(volume * 100)} onChange={(event) => setVolume(Number(event.target.value) / 100)} onPointerUp={commitVolume} onKeyUp={commitVolume} onBlur={commitVolume} className="w-full accent-app-accent" />
-    </div>
-    <Tabs defaultValue={RADIO_CALLOUT_GAMES[0]} className="flex flex-col gap-4">
-      <TabsList variant="underline" aria-label={m.label_games()}>
-        {RADIO_CALLOUT_GAMES.map((game) => <TabsTrigger key={game} value={game} variant="underline">{tryGetGame(game)?.shortName ?? game.toUpperCase()}</TabsTrigger>)}
-      </TabsList>
-      {RADIO_CALLOUT_GAMES.map((game) => {
-        const callouts = radioCalloutsForGame(displaySettings, game);
-        const toggle = (key: keyof RadioGameCallouts) => save({ radioGameCallouts: { ...displaySettings.radioGameCallouts, [game]: { ...displaySettings.radioGameCallouts[game], [key]: !callouts[key] } } });
-        const id = `radio-flags-${game}`;
-        const perSector = FLAG_SECTOR_GAMES.has(game);
-        return <TabsContent key={game} value={game} className="space-y-4">
-          {SPOTTER_GAMES.has(game) && <RadioSwitch label={m.settings_radio_spotter()} description={m.settings_radio_spotter_desc()} checked={callouts.spotter} onToggle={() => toggle("spotter")} />}
-          <RadioSwitch label={m.settings_radio_race_engineer()} description={m.settings_radio_race_engineer_desc()} checked={callouts.raceEngineer} onToggle={() => toggle("raceEngineer")} />
-          {STATIONARY_CALLOUT_GAMES.has(game) && <RadioSwitch label={m.settings_radio_stationary_callouts()} description={m.settings_radio_stationary_callouts_desc()} checked={callouts.stationaryCallouts} onToggle={() => toggle("stationaryCallouts")} />}
-          {game === "ac-evo" && <RadioSwitch label={m.settings_radio_experiment_laps()} description={m.settings_radio_experiment_laps_desc()} checked={displaySettings.experimentLapCallouts} onToggle={() => save({ experimentLapCallouts: !displaySettings.experimentLapCallouts })} />}
-          {FLAG_CALLOUT_GAMES.has(game) && <div className="flex items-center justify-between gap-4">
-            <div><label htmlFor={id} className="block font-medium">{m.settings_radio_flags()}</label><p className="text-xs text-app-text-muted">{perSector ? m.settings_radio_flag_sectors_desc() : m.settings_radio_flags_desc()}</p></div>
-            <SearchSelect id={id} ariaLabel={m.settings_radio_flags()} className="w-52 shrink-0" value={displaySettings.radioFlagCallouts[game] ?? "all"} options={perSector ? flagSectorOptions : flagSwitchOptions} onChange={(mode) => save({ radioFlagCallouts: { ...displaySettings.radioFlagCallouts, [game]: mode as FlagCalloutMode } })} />
-          </div>}
-        </TabsContent>;
-      })}
-    </Tabs>
-    {saveError && <p role="alert" className="text-sm text-status-danger">{m.settings_radio_save_failed()}</p>}
+  const callouts = radioCalloutsForGame(displaySettings, game);
+  const saveCallout = (key: keyof RadioGameCallouts, on: boolean) => save({ radioGameCallouts: { ...displaySettings.radioGameCallouts, [game]: { ...displaySettings.radioGameCallouts[game], [key]: on } } });
+  const flagMode = displaySettings.radioFlagCallouts[game] ?? "all";
+  const saveFlags = (mode: string) => save({ radioFlagCallouts: { ...displaySettings.radioFlagCallouts, [game]: mode as FlagCalloutMode } });
+  return <div className="space-y-5">
+    <p className="text-app-detail text-app-text-secondary">{m.settings_radio_desc()}</p>
+    <RadioSwitch id="radio-static" label={m.settings_radio_static()} description={m.settings_radio_static_desc()} checked={displaySettings.radioStaticEnabled} onChange={(on) => save({ radioStaticEnabled: on })} />
+    <SettingRow id="radio-volume" htmlFor="radio-volume" label={m.settings_radio_volume()}>
+      <input id="radio-volume" type="range" min="0" max="100" step="1" value={Math.round(volume * 100)} onChange={(event) => setVolume(Number(event.target.value) / 100)} onPointerUp={commitVolume} onKeyUp={commitVolume} onBlur={commitVolume} className="w-44 accent-app-accent" />
+      <span className="w-10 text-right text-app-detail tabular-nums text-app-text-secondary">{Math.round(volume * 100)}%</span>
+    </SettingRow>
+    <SettingRow id="radio-game" htmlFor="radio-game" label={m.threshold_game_label()}>
+      <NativeSelect id="radio-game" value={game} onChange={(event) => setGame(event.target.value as typeof game)} className="w-65 max-w-full">
+        {RADIO_CALLOUT_GAMES.map((option) => <option key={option} value={option}>{tryGetGame(option)?.displayName ?? option.toUpperCase()}</option>)}
+      </NativeSelect>
+    </SettingRow>
+    {SPOTTER_GAMES.has(game) && <RadioSwitch id="radio-spotter" label={m.settings_radio_spotter()} description={m.settings_radio_spotter_desc()} checked={callouts.spotter} onChange={(on) => saveCallout("spotter", on)} />}
+    <RadioSwitch id="radio-race-engineer" label={m.settings_radio_race_engineer()} description={m.settings_radio_race_engineer_desc()} checked={callouts.raceEngineer} onChange={(on) => saveCallout("raceEngineer", on)} />
+    {STATIONARY_CALLOUT_GAMES.has(game) && <RadioSwitch id="radio-stationary-callouts" label={m.settings_radio_stationary_callouts()} description={m.settings_radio_stationary_callouts_desc()} checked={callouts.stationaryCallouts} onChange={(on) => saveCallout("stationaryCallouts", on)} />}
+    {game === "ac-evo" && <RadioSwitch id="radio-experiment-laps" label={m.settings_radio_experiment_laps()} description={m.settings_radio_experiment_laps_desc()} checked={displaySettings.experimentLapCallouts} onChange={(on) => save({ experimentLapCallouts: on })} />}
+    {FLAG_CALLOUT_GAMES.has(game) && (FLAG_SECTOR_GAMES.has(game)
+      ? <SettingRow id="radio-flags" htmlFor="radio-flags" label={m.settings_radio_flags()} help={m.settings_radio_flag_sectors_desc()}>
+        <SearchSelect id="radio-flags" ariaLabel={m.settings_radio_flags()} className="w-65 max-w-full" value={flagMode} options={flagSectorOptions} onChange={saveFlags} />
+      </SettingRow>
+      : <SettingRow id="radio-flags" label={m.settings_radio_flags()} help={m.settings_radio_flags_desc()}>
+        <ToggleGroup03 variant="pills" ariaLabel={m.settings_radio_flags()} value={flagMode} options={flagSwitchOptions} onValueChange={saveFlags} />
+      </SettingRow>)}
+    {saveError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_radio_save_failed()}</p>}
   </div>;
 }

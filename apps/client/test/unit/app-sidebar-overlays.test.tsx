@@ -9,7 +9,7 @@ afterEach(() => setFeatureFlags(flags));
 
 function openSidebar() {
   const root = createRootRoute({
-    component: () => <AppSidebar connected={false} forzaReceiving={false} hiddenGames={[]} mobile={false} onOpenSettings={() => {}} onShowUpdate={() => {}} packetsPerSec={0} updateAvailable={false} />,
+    component: () => <AppSidebar connected={false} forzaReceiving={false} hiddenGames={[]} mobile={false} onShowUpdate={() => {}} packetsPerSec={0} updateAvailable={false} />,
     notFoundComponent: () => null,
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/overlays/streaming"] }) });

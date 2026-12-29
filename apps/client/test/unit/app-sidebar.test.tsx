@@ -7,7 +7,7 @@ import { renderPage } from "../support/app-page";
 
 function openSidebar(path: string, { hiddenGames = [] as string[] } = {}) {
   const noop = () => undefined;
-  const Sidebar = () => <AppSidebar connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} onOpenSettings={noop} onShowUpdate={noop} packetsPerSec={0} updateAvailable={false} />;
+  const Sidebar = () => <AppSidebar connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} onShowUpdate={noop} packetsPerSec={0} updateAvailable={false} />;
   return renderPage(Sidebar, { path, gameId: gameIdForPathname(path) });
 }
 
@@ -50,4 +50,13 @@ test("overlay pages list the overlay pages instead of games", async () => {
   await openSidebar("/");
   expect(hrefs()).toContain("/fm23");
   expect(hrefs()).not.toContain("/overlays/streaming");
+});
+
+test("Settings lists the games and stays the current page on every section", async () => {
+  for (const path of ["/settings", "/settings/sound"]) {
+    const page = await openSidebar(path);
+    expect(hrefs()).toContain("/fm23");
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+    page.unmount();
+  }
 });

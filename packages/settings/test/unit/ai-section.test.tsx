@@ -51,7 +51,7 @@ test("a missing OpenRouter key is named, and a failed key save is reported with 
   answerRequests({ ...saved.routes, "PUT /api/ai-key": () => Response.json({ ok: false }, { status: 500 }) });
   const { user } = renderAi(saved.settings);
   await user.click(screen.getAllByRole("button", { name: "Edit" })[4]!);
-  expect(screen.getAllByText("Add and save an API key to load available models.").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Add and save an API key to load available models.").length).toBeGreaterThan(1);
   const key = screen.getByLabelText("OpenAI-compatible API Key (optional)") as HTMLInputElement;
   await user.type(key, "gateway-secret");
   await user.tab();

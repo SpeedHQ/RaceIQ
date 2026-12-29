@@ -19,7 +19,7 @@ test("slow answers advise a faster model for as long as the server calls the mod
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
   queryClient.setQueryData(["ai-providers"], []);
-  renderWithQueries(<ControlLabelsProvider labels={controlLabels}><EngineerModelSetting title="Model" titleClassName="" /></ControlLabelsProvider>, queryClient);
+  renderWithQueries(<ControlLabelsProvider labels={controlLabels}><EngineerModelSetting title="Model" /></ControlLabelsProvider>, queryClient);
   const receive = (modelSlow: boolean) => act(() => useLiveEngineerStore.setState({ conversation: answered(modelSlow) }));
   const warning = () => screen.queryByText(m.race_engineer_model_slow());
   receive(false);

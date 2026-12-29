@@ -3,6 +3,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 import { useState } from "react";
 import { AiPanelMenu } from "../../src/components/analyse/AiPanelMenu";
 import { CompareAiPanel } from "../../src/components/comparison/CompareAiPanel";
+import { renderPage } from "../support/app-page";
 import { ControlLabelsHost } from "../../src/features/control-labels-host";
 
 afterEach(() => { mock.restore(); });
@@ -21,7 +22,7 @@ test("the comparison's AI header clears only this pair's chat", async () => {
     "GET /api/laps/3/compare/4/chat": [],
     "GET /api/settings": {},
   });
-  const { user } = renderWithQueries(<ComparePanel />);
+  const { user } = await renderPage(ComparePanel, { path: "/acc/compare" });
   await user.click(await screen.findByRole("button", { name: "Clear chat" }));
   await waitFor(() => expect(calls.filter(({ method }) => method === "DELETE").map(({ path }) => path)).toEqual(["/api/laps/3/compare/4/chat"]));
 });

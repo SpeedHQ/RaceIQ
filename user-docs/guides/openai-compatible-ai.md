@@ -34,7 +34,7 @@ Run AI on your own PC with LM Studio, Ollama or Unsloth Studio, or use a hosted 
 
 ## 2. Connect RaceIQ
 
-1. Open **Settings → AI**.
+1. Open **Settings → AI Analysis**.
 2. Set **Provider** to **OpenAI-compatible**.
 3. Paste the endpoint into **Endpoint**.
 4. If your provider needs a key, paste it into **OpenAI-compatible API Key**.

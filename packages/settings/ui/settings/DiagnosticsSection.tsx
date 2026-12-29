@@ -1,6 +1,7 @@
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { ClassificationMigrationMaintenance } from "@raceiq/sessions-page/ui";
 import { useState } from "react";
 import { detectBrowser } from "./browser-detect";
@@ -47,34 +48,23 @@ export function DiagnosticsSection() {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-app-text mb-1">{m.label_diagnostics()}</h2>
-          <p className="text-xs text-app-text-muted mb-4">{m.diag_desc()}</p>
-        </div>
-        <Button onClick={handleDownload} disabled={status === "downloading"} className="shrink-0">
-          {status === "downloading" ? m.diag_collecting() : m.diag_download_button()}
-        </Button>
-      </div>
-
-      <div className="space-y-3">
-        <div className="rounded-lg border border-app-border bg-app-surface-alt/50 p-4 space-y-2 text-xs text-app-text-secondary">
+    <div className="space-y-9">
+      <div className="space-y-4">
+        <SettingRow id="diagnostics-download" label={m.diag_download_button()} help={m.diag_desc()}>
+          <Button onClick={handleDownload} disabled={status === "downloading"} className="!rounded-full">
+            {status === "downloading" ? m.diag_collecting() : m.diag_download_button()}
+          </Button>
+        </SettingRow>
+        {status === "error" && <p className="text-app-detail text-status-danger">{errorMsg}</p>}
+        <div className="space-y-2 rounded-lg bg-app-card-raised p-4 text-app-detail text-app-text-secondary">
           <p>{m.diag_zip_contains()}</p>
-          <ul className="list-disc list-inside space-y-1 ml-1">
-            <li>
-              <span className="font-mono">diagnostics.json</span> {m.diag_json_desc()}
-            </li>
-            <li>
-              <span className="font-mono">logs.txt</span> {m.diag_logs_desc()}
-            </li>
+          <ul className="list-inside list-disc space-y-1">
+            <li><span className="text-app-text">diagnostics.json</span> {m.diag_json_desc()}</li>
+            <li><span className="text-app-text">logs.txt</span> {m.diag_logs_desc()}</li>
           </ul>
         </div>
-        <ClassificationMigrationMaintenance />
-
-        {status === "error" && <p className="text-xs text-status-danger">{errorMsg}</p>}
-
       </div>
-    </section>
+      <SettingGroup id="lap-classification"><ClassificationMigrationMaintenance /></SettingGroup>
+    </div>
   );
 }

@@ -1,7 +1,6 @@
 import { act, answerRequests, render, screen, waitFor } from "@raceiq/test-dom";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
@@ -37,7 +36,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.WebSocket = nativeSocket;
-  uiStore.actions.closeSettings();
   queryClient.clear();
   mock.restore();
 });
@@ -58,6 +56,8 @@ test.each([
   ["/live", "Waiting for telemetry"],
   ["/live/pit", "Waiting for telemetry"],
   ["/dev", "Dev State"],
+  ["/settings", "Launch on Login"],
+  ["/settings/speed", "Imperial"],
   ["/overlay", "disconnected"],
   ["/overlays/dashboards", "Hostname override"],
   ["/overlays/streaming", "Set up in OBS"],
@@ -77,11 +77,16 @@ test("changing callouts, opening settings and changing page keep the one radio c
   const change = (settings: object) => act(async () => { queryClient.setQueryData(["settings"], { ...DEFAULT_DISPLAY_SETTINGS, onboardingComplete: true, ...settings }); });
   await change({ radioSpotterEnabled: false, radioRaceEngineerEnabled: false });
   await change({ radioSpotterEnabled: true, radioRaceEngineerEnabled: true });
-  await act(async () => uiStore.actions.openSettings("sound"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Close settings" })).toBeDefined());
-  await act(async () => uiStore.actions.closeSettings());
+  await act(async () => { await router.navigate({ to: "/settings/$section", params: { section: "sound" } }); });
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Sound", level: 2 })).toBeDefined());
   await act(async () => { await router.navigate({ to: "/overlays/streaming" }); });
   await waitFor(() => expect(page()).toContain("Set up in OBS"));
   expect(radio()).toHaveLength(1);
   expect(radio()[0]!.readyState).toBe(0);
+});
+
+test("an unknown settings section opens General", async () => {
+  const { router } = await openApp("/settings/nonsense");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/settings/general"));
+  expect(screen.getByRole("heading", { name: "General", level: 2 })).toBeDefined();
 });

@@ -5,7 +5,7 @@ import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, RecordingLayoutMigration, Settings, type SectionId } from "@raceiq/settings/ui";
+import { OnboardingModal, RecordingLayoutMigration } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
@@ -120,25 +120,6 @@ function useCloseMobileNavOnRoute(pathname: string, close: () => void) {
   }, [pathname, close]);
 }
 
-function SettingsDialog({ section, onClose }: { section: string | undefined; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
-      <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
-      <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
-        <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
-          <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
-          <Button type="button" aria-label={m.nav_close_settings()} onClick={onClose} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
-            &times;
-          </Button>
-        </div>
-        <div className="h-[calc(100%-3rem)]">
-          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { liveCaptureError: string | null; opponentRecordingError: string | null }) {
   return (
     <>
@@ -182,16 +163,15 @@ function AppShell() {
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
   const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
-  const showSettings = useUiStore((s) => s.settingsOpen);
-  const settingsSection = useUiStore((s) => s.settingsSection);
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
   const opponentRecordingError = useTelemetryStore((s) => s.opponentRecordingError);
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
-  const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
+  const { closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
   const pathname = useRenderedPathname();
+  const onSettingsPage = pathname === "/settings" || pathname.startsWith("/settings/");
   useGameFromRoute(pathname, gameIdForPathname(pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
 
@@ -202,7 +182,6 @@ function AppShell() {
     connected,
     forzaReceiving: isRaceOn,
     hiddenGames,
-    onOpenSettings: openSettings,
     onShowUpdate: () => setShowUpdateModal(true),
     packetsPerSec,
     updateAvailable: !updateState?.updatesDisabled && (updateState?.updateAvailable ?? false),
@@ -254,9 +233,7 @@ function AppShell() {
 
         {mobileNavOpen && <MobileNavDrawer sidebarProps={sidebarProps} onClose={closeMobileNav} />}
 
-        {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
-
-        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
+        {showPackageUpdate && !onSettingsPage && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
           <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
             <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
             {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}

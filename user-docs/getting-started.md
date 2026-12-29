@@ -42,7 +42,7 @@ Recording and analysis run locally and don't need an account. To move data, impo
 
 AI lap analysis and chat only run if you set up a provider:
 
-- **Cloud provider:** add its API key in **Settings → AI**. RaceIQ sends the analysis straight to that provider, never through a RaceIQ server. The provider's pricing and privacy policy apply.
+- **Cloud provider:** add its API key in **Settings → AI Analysis**. RaceIQ sends the analysis straight to that provider, never through a RaceIQ server. The provider's pricing and privacy policy apply.
 - **On your own PC:** use LM Studio or Ollama. See [OpenAI-compatible AI setup](guides/openai-compatible-ai.md).
 
 AI feedback is still being tuned during the alpha. Treat its suggestions as ideas to test on track, not a diagnosis.

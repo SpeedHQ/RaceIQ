@@ -5,8 +5,7 @@ import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
-import { Label } from "@raceiq/client-ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { SessionCleanupDialog } from "@raceiq/sessions-page/ui";
 import { SessionDownsampleDialog } from "../storage/SessionDownsampleDialog";
 import { useRecordingDirectoryStatus } from "../storage/recording-storage";
@@ -16,9 +15,10 @@ import { SessionDownsampleSkipSummary } from "../storage/SessionDownsampleSkipSu
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { GameStorageStats, SessionStorageStats } from "../../contracts";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup"
-import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample"
+import type { SessionDownsampleRequest, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample"
+import { tryGetGame } from "@raceiq/shared/games/registry";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, HardDrive, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RecordingDirectoryControl } from "./RecordingDirectoryControl";
 import { RecordingFrequencyControl } from "./RecordingFrequencyControl";
@@ -30,41 +30,28 @@ interface CacheStatus {
   entries: number;
 }
 
+const FACTS = "space-y-2 rounded-lg bg-app-card-raised p-4 text-app-detail";
+
 function StatRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between py-2 border-b border-app-border/50 last:border-0">
-      <span className="text-sm text-app-text-secondary">{label}</span>
-      <span className="text-sm font-medium text-app-text">{value}</span>
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="text-app-text-secondary">{label}</span>
+      <span className="text-right tabular-nums text-app-text">{value}</span>
     </div>
   );
 }
 
-
 function GameBreakdown({ gameId, stats }: { gameId: string; stats: GameStorageStats }) {
-  const total = stats.binCount + stats.gzCount;
-  const totalBytes = stats.binBytes + stats.gzBytes;
   return (
-    <div className="rounded-lg border border-app-border bg-app-surface-alt/50 px-4 py-3 space-y-1">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-semibold text-app-text uppercase tracking-wide">{gameId}</span>
-        <span className="text-xs text-app-text-dim">
-          {total} {m.storage_file_count()} — {formatBytes(totalBytes)}
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-4 font-medium text-app-text">
+        <span>{tryGetGame(gameId)?.displayName ?? gameId}</span>
+        <span className="text-right tabular-nums">
+          {stats.binCount + stats.gzCount} {m.storage_file_count()} — {formatBytes(stats.binBytes + stats.gzBytes)}
         </span>
       </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-app-text-muted flex items-center gap-1.5">
-          <span className="size-2 rounded-sm bg-app-text/20 inline-block" />
-          {m.storage_uncompressed()}
-        </span>
-        <span className="text-xs text-app-text-secondary">{stats.binCount > 0 ? `${stats.binCount} — ${formatBytes(stats.binBytes)}` : "—"}</span>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-app-text-muted flex items-center gap-1.5">
-          <span className="size-2 rounded-sm inline-block" style={{ backgroundColor: "var(--storage-compressed)" }} />
-          {m.storage_compressed()}
-        </span>
-        <span className="text-xs text-app-text-secondary">{stats.gzCount > 0 ? `${stats.gzCount} — ${formatBytes(stats.gzBytes)}` : "—"}</span>
-      </div>
+      <StatRow label={m.storage_uncompressed()} value={stats.binCount > 0 ? `${stats.binCount} — ${formatBytes(stats.binBytes)}` : "—"} />
+      <StatRow label={m.storage_compressed()} value={stats.gzCount > 0 ? `${stats.gzCount} — ${formatBytes(stats.gzBytes)}` : "—"} />
     </div>
   );
 }
@@ -118,56 +105,33 @@ function CacheSection() {
   };
 
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-app-text mb-1 flex items-center gap-2">
-        <Database className="size-4 text-app-text-dim" />
-        {m.storage_cache_title()}
-      </h3>
-      <p className="text-xs text-app-text-dim mb-4">{m.storage_cache_desc()}</p>
-      {cacheError && (
-        <p className="text-sm text-status-danger" role="alert">
-          {m.storage_load_failed()}
-        </p>
-      )}
-
+    <SettingGroup title={m.storage_cache_title()} description={m.storage_cache_desc()}>
+      {cacheError && <p className="text-app-detail text-status-danger" role="alert">{m.storage_load_failed()}</p>}
       {cache && (
-        <div className="rounded-lg border border-app-border bg-app-surface-alt/50 px-4 py-3 mb-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-app-text-secondary">{m.storage_used()}</span>
-            <span className="text-sm font-medium text-app-text">
-              {formatBytes(cache.bytesUsed)} / {formatBytes(cache.maxBytes)} <span className="text-app-text-dim">({usedPct}%)</span>
-            </span>
-          </div>
-          <div className="h-2 rounded-full bg-app-text/10 overflow-hidden">
+        <div className={FACTS}>
+          <StatRow label={m.storage_used()} value={`${formatBytes(cache.bytesUsed)} / ${formatBytes(cache.maxBytes)} (${usedPct}%)`} />
+          <div className="h-2 overflow-hidden rounded-full bg-app-text/10">
             <div className="h-full transition-all" style={{ backgroundColor: "var(--storage-compressed)", width: `${usedFraction * 100}%` }} />
           </div>
-          <div className="flex items-center justify-between pt-1 text-xs text-app-text-muted">
-            <span>
-              {cache.entries} {m.storage_cached_laps()}
-            </span>
-          </div>
+          <p className="text-app-text-secondary">{cache.entries} {m.storage_cached_laps()}</p>
         </div>
       )}
-      <div className="max-w-xs">
-        <Label htmlFor="cache-size-limit" className="text-app-text-secondary">
-          {m.storage_cache_size_limit()}
-        </Label>
-        <div className="mt-1.5 flex items-center gap-2">
-          <Input id="cache-size-limit" type="number" min={16} max={2048} value={draftMB} onChange={(e) => setDraftMB(e.target.value)} className="bg-app-surface border border-app-border-input" />
-          <Button onClick={onSave} disabled={status === "saving" || draftMB === String(displaySettings.cacheMaxMB)} size="sm">
+      <div className="space-y-2">
+        <SettingRow id="cache-size-limit" htmlFor="cache-size-limit" label={m.storage_cache_size_limit()} help={m.storage_cache_range_hint()}>
+          <Input id="cache-size-limit" type="number" min={16} max={2048} value={draftMB} onChange={(e) => setDraftMB(e.target.value)} className="w-28 tabular-nums" />
+          <Button className="!rounded-full" onClick={onSave} disabled={status === "saving" || draftMB === String(displaySettings.cacheMaxMB)}>
             {status === "saving" ? m.common_saving() : m.common_save()}
           </Button>
-        </div>
-        {status === "saved" && <p className="text-xs text-status-success mt-2">{m.storage_saved()}</p>}
-        {status === "error" && <p className="text-xs text-status-danger mt-2">{errorMsg}</p>}
-        <p className="text-xs text-app-text-dim mt-2">{m.storage_cache_range_hint()}</p>
+        </SettingRow>
+        {status === "saved" && <p className="text-app-detail text-status-success">{m.storage_saved()}</p>}
+        {status === "error" && <p className="text-app-detail text-status-danger">{errorMsg}</p>}
       </div>
-    </div>
+    </SettingGroup>
   );
 }
 
-function StorageFilesSection() {
-  const { data, isLoading, isError, refetch } = useQuery<SessionStorageStats>({
+function useSessionStorageStats() {
+  return useQuery<SessionStorageStats>({
     queryFn: async () => {
       const response = await client.api.storage.sessions.$get();
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -176,17 +140,23 @@ function StorageFilesSection() {
     queryKey: queryKeys.storageSessions,
     refetchInterval: 30_000,
   });
-  const queryClient = useQueryClient();
-  const [cleanupRequest, setCleanupRequest] = useState<SessionCleanupRequest | null>(null);
-  const [downsampleOpen, setDownsampleOpen] = useState(false);
-  const [retryRequest, setRetryRequest] = useState<SessionDownsampleRequest | null>(null);
-  const downsampleQuery = useSessionDownsampleStatus();
-  const downsampleStatus = downsampleQuery.data;
-  const busy = downsampleStatus?.status === "running";
-  const operationBlocked = busy || downsampleQuery.isLoading || downsampleQuery.isError;
-  const directoryStatus = useRecordingDirectoryStatus();
-  const movingDirectory = directoryStatus.data?.state === "moving";
+}
 
+/** Only one job at a time may change the recordings. */
+function useStorageLock() {
+  const downsampleQuery = useSessionDownsampleStatus();
+  const directoryStatus = useRecordingDirectoryStatus();
+  return {
+    downsampleQuery,
+    operationBlocked: downsampleQuery.data?.status === "running" || downsampleQuery.isLoading || downsampleQuery.isError,
+    movingDirectory: directoryStatus.data?.state === "moving",
+  };
+}
+
+type StorageStats = ReturnType<typeof useSessionStorageStats>;
+type StorageLock = ReturnType<typeof useStorageLock>;
+
+function StorageFilesSection({ stats: { data, isLoading, isError, refetch }, lock: { operationBlocked, movingDirectory } }: { stats: StorageStats; lock: StorageLock }) {
   const compress = useMutation({
     mutationFn: async () => {
       const response = await authenticatedFetch("/api/storage/compress", { method: "POST" });
@@ -201,6 +171,66 @@ function StorageFilesSection() {
     },
     onSuccess: () => void refetch(),
   });
+  const gameEntries = data?.byGame
+    ? Object.entries(data.byGame).filter(([, stats]) => stats.binCount + stats.gzCount > 0)
+    : [];
+
+  return (
+    <SettingGroup title={m.storage_recording_files_title()} description={data && !isLoading && m.storage_recording_summary({ files: data.total, size: formatBytes(data.totalBytes) })}>
+      <RecordingDirectoryControl disabled={isLoading || isError || operationBlocked || movingDirectory} />
+      <fieldset disabled={operationBlocked} className="min-w-0 empty:hidden">
+        <RecordingLayoutMigration compact row />
+      </fieldset>
+      {isLoading && <p className="text-app-detail text-app-text-secondary">{m.common_loading()}</p>}
+      {isError && <p className="text-app-detail text-status-danger" role="alert">{m.storage_load_failed()}</p>}
+      {data && (
+        <div className={FACTS}>
+          <StatRow label={m.storage_total_size()} value={formatBytes(data.totalBytes)} />
+          <StatRow label={m.storage_uncompressed()} value={data.binCount > 0 ? `${data.binCount} ${m.storage_file_count()} — ${formatBytes(data.binBytes)}` : m.label_none()} />
+          <StatRow label={m.storage_compressed()} value={data.gzCount > 0 ? `${data.gzCount} ${m.storage_file_count()} — ${formatBytes(data.gzBytes)}` : m.label_none()} />
+          {data.binCount > 0 && data.gzCount > 0 && <StatRow label={m.storage_space_saved()} value={`${((1 - data.gzBytes / (data.gzBytes + data.binBytes)) * 100).toFixed(0)}%`} />}
+          {data.diskTotal > 0 && (
+            <>
+              <StatRow label={m.storage_disk_total()} value={formatBytes(data.diskTotal)} />
+              <StatRow label={m.storage_disk_free()} value={formatBytes(data.diskFree)} />
+            </>
+          )}
+        </div>
+      )}
+      {gameEntries.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-app-detail text-app-text-secondary">{m.storage_by_game()}</p>
+          <div className={`${FACTS} space-y-4`}>
+            {gameEntries.map(([gameId, stats]) => <GameBreakdown key={gameId} gameId={gameId} stats={stats} />)}
+          </div>
+        </div>
+      )}
+      {data && data.total === 0 && <p className="text-app-detail text-app-text-secondary">{m.storage_no_files()}</p>}
+      <div className="space-y-2">
+        <SettingRow id="compress-recordings" label={m.storage_compress_now()} help={m.storage_recording_files_desc_suffix()}>
+          {data && data.binCount > 0 && (
+            <Button variant="outline" className="!rounded-full" onClick={() => compress.mutate()} disabled={compress.isPending || movingDirectory || operationBlocked}>
+              {compress.isPending && <Loader2 className="size-3 animate-spin" />}
+              {m.storage_compress_now()}
+            </Button>
+          )}
+        </SettingRow>
+        {data && data.binCount > 0 && compress.isSuccess && <p className="text-app-detail text-status-success">{m.storage_compress_complete()}</p>}
+        {data && data.binCount > 0 && compress.isError && <p role="alert" className="text-app-detail text-status-danger">{compress.error.message}</p>}
+      </div>
+    </SettingGroup>
+  );
+}
+
+function FreeSpaceSection({ stats: { isLoading }, lock: { downsampleQuery, operationBlocked, movingDirectory } }: { stats: StorageStats; lock: StorageLock }) {
+  const queryClient = useQueryClient();
+  const [cleanupRequest, setCleanupRequest] = useState<SessionCleanupRequest | null>(null);
+  const [downsampleOpen, setDownsampleOpen] = useState(false);
+  const [retryRequest, setRetryRequest] = useState<SessionDownsampleRequest | null>(null);
+  const openDownsample = (request: SessionDownsampleRequest | null) => {
+    setRetryRequest(request);
+    setDownsampleOpen(true);
+  };
   const completeCleanup = (result: SessionCleanupResult) => {
     void Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.storageSessions }),
@@ -212,123 +242,79 @@ function StorageFilesSection() {
     if (result.failed.length === 0) setCleanupRequest(null);
   };
 
-  const gameEntries = data?.byGame
-    ? Object.entries(data.byGame).filter(([, stats]) => stats.binCount + stats.gzCount > 0)
-    : [];
-
   return (
-    <section className="space-y-6">
-      <CacheSection />
-      <div>
-        <div className="mb-1 flex items-center justify-between gap-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-app-text">
-            <HardDrive className="size-4 text-app-text-dim" aria-hidden="true" />
-            {m.storage_recording_files_title()}
-          </h3>
-        </div>
-        {data && !isLoading && <p className="mb-4 text-sm font-medium text-app-text">{m.storage_recording_summary({ files: data.total, size: formatBytes(data.totalBytes) })}</p>}
-        <RecordingDirectoryControl disabled={isLoading || isError || operationBlocked || movingDirectory} />
-        
-        <p className="my-3 text-sm text-app-text-secondary">{m.storage_recording_files_desc_suffix()}</p>
-        <fieldset disabled={operationBlocked} className="min-w-0">
-          <RecordingLayoutMigration compact />
-        </fieldset>
-        {isLoading && <p className="text-sm text-app-text-dim">{m.common_loading()}</p>}
-        {isError && (
-          <p className="text-sm text-status-danger" role="alert">
-            {m.storage_load_failed()}
-          </p>
-        )}
-        {data && (
-          <div className="rounded-lg border border-app-border bg-app-surface-alt/50 px-4 divide-y divide-app-border/50 mb-4">
-            <StatRow label={m.storage_total_size()} value={formatBytes(data.totalBytes)} />
-            <StatRow label={m.storage_uncompressed()} value={data.binCount > 0 ? `${data.binCount} ${m.storage_file_count()} — ${formatBytes(data.binBytes)}` : m.label_none()} />
-            <StatRow label={m.storage_compressed()} value={data.gzCount > 0 ? `${data.gzCount} ${m.storage_file_count()} — ${formatBytes(data.gzBytes)}` : m.label_none()} />
-            {data.binCount > 0 && data.gzCount > 0 && <StatRow label={m.storage_space_saved()} value={`${((1 - data.gzBytes / (data.gzBytes + data.binBytes)) * 100).toFixed(0)}%`} />}
-            {data.diskTotal > 0 && (
-              <>
-                <StatRow label={m.storage_disk_total()} value={formatBytes(data.diskTotal)} />
-                <StatRow label={m.storage_disk_free()} value={formatBytes(data.diskFree)} />
-              </>
-            )}
-          </div>
-        )}
-        {gameEntries.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-app-text-dim uppercase tracking-wide">{m.storage_by_game()}</p>
-            {gameEntries.map(([gameId, stats]) => (
-              <GameBreakdown key={gameId} gameId={gameId} stats={stats} />
-            ))}
-          </div>
-        )}
-        <SessionCleanupDialog request={cleanupRequest} onClose={() => setCleanupRequest(null)} onCompleted={completeCleanup} />
-        {downsampleOpen && <SessionDownsampleDialog key={JSON.stringify(retryRequest)} open={downsampleOpen} busy={operationBlocked} initialRequest={retryRequest} onClose={() => { setDownsampleOpen(false); setRetryRequest(null); }} onStarted={() => { setRetryRequest(null); void downsampleQuery.refetch(); }} />}
-        {downsampleQuery.isLoading && <p role="status" className="text-sm text-app-text-dim">{m.common_loading()}</p>}
-        {downsampleQuery.isError && <p role="alert" className="text-sm text-status-danger">{m.storage_load_failed()} {downsampleQuery.error.message}</p>}
-        {downsampleStatus && downsampleStatus.status !== "idle" && <section aria-live="polite" aria-label={busy ? m.storage_downsample_running() : undefined} className="my-4 flex flex-col gap-2 border-y border-app-border py-3">
-          <p className={busy ? "font-medium text-app-text" : downsampleStatus.status === "success" ? "font-medium text-status-success" : "font-medium text-status-danger"}>{busy ? m.storage_downsample_running() : downsampleStatus.status === "success" ? m.storage_downsample_success() : downsampleStatus.status === "partial" ? m.storage_downsample_partial() : m.storage_downsample_error()}</p>
-          <p className="text-sm text-app-text-secondary">{m.storage_downsample_progress({ done: downsampleStatus.done, total: downsampleStatus.total })}</p>
-          <p className="text-sm text-app-text-secondary">{m.storage_downsample_results({ files: downsampleStatus.convertedFiles, size: formatBytes(downsampleStatus.freedBytes) })}</p>
-          {downsampleStatus.error && <p role="alert" className="text-sm text-status-danger">{downsampleStatus.error}</p>}
-          <SessionDownsampleSkipSummary skips={downsampleStatus.skipped} title={m.storage_downsample_skipped()} />
-          {downsampleStatus.failed.length > 0 && <div role="alert"><p className="text-sm font-medium">{m.storage_downsample_failed()}</p><ul className="text-sm text-status-danger">{downsampleStatus.failed.map((item, index) => <li key={`${item.sessionIds.join("-")}-${index}`}>{item.message}</li>)}</ul></div>}
-          {!busy && (downsampleStatus.status === "partial" || downsampleStatus.status === "error") && downsampleStatus.request && <Button variant="app-outline" size="app-sm" disabled={operationBlocked} onClick={() => { setRetryRequest(downsampleStatus.request); setDownsampleOpen(true); }}>{m.storage_downsample_retry()}</Button>}
-        </section>}
-        {data && data.total === 0 && <p className="text-sm text-app-text-dim">{m.storage_no_files()}</p>}
-        {data && data.binCount > 0 && (
-          <div className="mt-4">
-            <Button
-              onClick={() => compress.mutate()}
-              disabled={compress.isPending || movingDirectory || operationBlocked}
-              className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md bg-app-surface-alt hover:bg-app-surface-hover/60 text-app-text disabled:opacity-50 transition-colors"
-            >
-              {compress.isPending && <Loader2 className="size-3 animate-spin" />}
-              {m.storage_compress_now()}
-            </Button>
-            {compress.isSuccess && <p className="text-xs text-status-success mt-2">{m.storage_compress_complete()}</p>}
-            {compress.isError && <p role="alert" className="text-xs text-status-danger mt-2">{compress.error.message}</p>}
-          </div>
-        )}
-        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-app-border pt-5">
-          <Button variant="app-outline" size="app-sm" disabled={operationBlocked || movingDirectory || isLoading} onClick={() => { setRetryRequest(null); setDownsampleOpen(true); }}>{m.storage_downsample_action()}</Button>
-          <Button variant="app-outline" size="app-sm" disabled={operationBlocked || movingDirectory} onClick={() => setCleanupRequest({ mode: "older-than", olderThanDays: 30 })}>{m.sessions_cleanup_free_space()}</Button>
-        </div>
+    <SettingGroup title={m.sessions_cleanup_free_space()}>
+      <SettingRow id="downsample-recordings" label={m.storage_downsample_title()} help={m.storage_downsample_description()}>
+        <Button variant="destructive-outline" className="!rounded-full" disabled={operationBlocked || movingDirectory || isLoading} onClick={() => openDownsample(null)}>{m.storage_downsample_action()}</Button>
+      </SettingRow>
+      {downsampleQuery.isLoading && <p role="status" className="text-app-detail text-app-text-secondary">{m.common_loading()}</p>}
+      {downsampleQuery.isError && <p role="alert" className="text-app-detail text-status-danger">{m.storage_load_failed()} {downsampleQuery.error.message}</p>}
+      {downsampleQuery.data && <DownsampleProgress status={downsampleQuery.data} disabled={operationBlocked} onRetry={openDownsample} />}
+      <SettingRow id="free-space" label={m.sessions_cleanup_free_space()} help={m.sessions_cleanup_manual_explanation()}>
+        <Button variant="destructive-outline" className="!rounded-full" disabled={operationBlocked || movingDirectory} onClick={() => setCleanupRequest({ mode: "older-than", olderThanDays: 30 })}>{m.sessions_cleanup_free_space()}</Button>
+      </SettingRow>
+      <SessionCleanupDialog request={cleanupRequest} onClose={() => setCleanupRequest(null)} onCompleted={completeCleanup} />
+      {downsampleOpen && (
+        <SessionDownsampleDialog
+          key={JSON.stringify(retryRequest)}
+          open={downsampleOpen}
+          busy={operationBlocked}
+          initialRequest={retryRequest}
+          onClose={() => { setDownsampleOpen(false); setRetryRequest(null); }}
+          onStarted={() => { setRetryRequest(null); void downsampleQuery.refetch(); }}
+        />
+      )}
+    </SettingGroup>
+  );
+}
 
+function downsampleTitle(status: SessionDownsampleStatus["status"]) {
+  if (status === "running") return m.storage_downsample_running();
+  if (status === "success") return m.storage_downsample_success();
+  return status === "partial" ? m.storage_downsample_partial() : m.storage_downsample_error();
+}
 
-      </div>
+function DownsampleFailures({ failed }: { failed: SessionDownsampleStatus["failed"] }) {
+  if (failed.length === 0) return null;
+  return (
+    <div role="alert">
+      <p className="font-medium">{m.storage_downsample_failed()}</p>
+      <ul className="text-status-danger">{failed.map((item, index) => <li key={`${item.sessionIds.join("-")}-${index}`}>{item.message}</li>)}</ul>
+    </div>
+  );
+}
+
+function DownsampleProgress({ status, disabled, onRetry }: { status: SessionDownsampleStatus; disabled: boolean; onRetry: (request: SessionDownsampleRequest) => void }) {
+  if (status.status === "idle") return null;
+  const busy = status.status === "running";
+  const { request } = status;
+  const tone = status.status === "success" ? "text-status-success" : "text-status-danger";
+  return (
+    <section aria-live="polite" aria-label={busy ? m.storage_downsample_running() : undefined} className={FACTS}>
+      <p className={`font-medium ${busy ? "text-app-text" : tone}`}>{downsampleTitle(status.status)}</p>
+      <p className="text-app-text-secondary">{m.storage_downsample_progress({ done: status.done, total: status.total })}</p>
+      <p className="text-app-text-secondary">{m.storage_downsample_results({ files: status.convertedFiles, size: formatBytes(status.freedBytes) })}</p>
+      {status.error && <p role="alert" className="text-status-danger">{status.error}</p>}
+      <SessionDownsampleSkipSummary skips={status.skipped} title={m.storage_downsample_skipped()} />
+      <DownsampleFailures failed={status.failed} />
+      {(status.status === "partial" || status.status === "error") && request && (
+        <Button variant="outline" className="!rounded-full" disabled={disabled} onClick={() => onRetry(request)}>{m.storage_downsample_retry()}</Button>
+      )}
     </section>
   );
 }
 
 export function StorageSection() {
+  const stats = useSessionStorageStats();
+  const lock = useStorageLock();
   return (
-    <div className="flex flex-col gap-5">
-      <RecordingFrequencyControl />
-      <Tabs defaultValue="cache" className="flex flex-col gap-5">
-        <TabsList variant="underline" aria-label={m.storage_category_tabs_label()}>
-          <TabsTrigger value="cache" variant="underline">
-            {m.storage_category_cache()}
-          </TabsTrigger>
-          <TabsTrigger value="storage" variant="underline">
-            {m.storage_category_storage()}
-          </TabsTrigger>
-          <TabsTrigger value="opponents" variant="underline">
-            Opponent data
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="cache">
-          <CacheSection />
-        </TabsContent>
-        <TabsContent value="storage">
-          <StorageFilesSection />
-        </TabsContent>
-        <TabsContent value="opponents">
-          <section className="space-y-6">
-            <RecordingRetentionControls />
-            <OpponentRemovalControls />
-          </section>
-        </TabsContent>
-      </Tabs>
+    <div className="space-y-9">
+      <RecordingFrequencyControl row />
+      <StorageFilesSection stats={stats} lock={lock} />
+      <CacheSection />
+      <RecordingRetentionControls />
+      <FreeSpaceSection stats={stats} lock={lock} />
+      <OpponentRemovalControls />
     </div>
   );
 }

@@ -1,11 +1,9 @@
-import { act, answerRequests, renderWithQueries, screen, testQueryClient, waitFor, within } from "@raceiq/test-dom";
-import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { act, answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { useState } from "react";
 import { CompareInputsReport } from "../../src/components/comparison/CompareInputsReport";
 import { useInputsReport } from "../../src/components/comparison/compare-ai-hooks";
+import { renderPage } from "../support/app-page";
 
 afterEach(() => { mock.restore(); });
 
@@ -32,7 +30,7 @@ function Pair() {
 
 const PROVIDER = { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true };
 
-function openPair(run: () => unknown, { settings = PROVIDER, cached = { analysis: null, cached: false } }: { settings?: object; cached?: object } = {}) {
+async function openPair(run: () => unknown, { settings = PROVIDER, cached = { analysis: null, cached: false } }: { settings?: object; cached?: object } = {}) {
   const calls = answerRequests({
     [`GET ${PATH}/status`]: { status: "none" },
     [`POST ${PATH}`]: ({ search }: { search: URLSearchParams }) => (search.has("cacheOnly") ? cached : run()),
@@ -40,16 +38,14 @@ function openPair(run: () => unknown, { settings = PROVIDER, cached = { analysis
     "GET /api/laps/7/compare/9/inputs-analyse/status": { status: "none" },
     "POST /api/laps/7/compare/9/inputs-analyse": { analysis: null, cached: false },
   } as never);
-  const queryClient = testQueryClient();
-  queryClient.setQueryData(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, ...settings } as typeof DEFAULT_DISPLAY_SETTINGS);
-  const { user } = renderWithQueries(<Pair />, queryClient);
-  return { user, calls, runs: () => calls.filter((call) => call.path === PATH && call.method === "POST" && !call.search.has("cacheOnly")) };
+  const { user, address } = await renderPage(Pair, { path: "/acc/compare", settings });
+  return { user, address, calls, runs: () => calls.filter((call) => call.path === PATH && call.method === "POST" && !call.search.has("cacheOnly")) };
 }
 
 test("a comparison report shows that it runs, offers to retry after a failure, and then takes the place of the button", async () => {
   const first = Promise.withResolvers<Response>();
   let runs = 0;
-  const { user } = openPair(() => (runs++ === 0 ? first.promise : { analysis: report, cached: false }));
+  const { user } = await openPair(() => (runs++ === 0 ? first.promise : { analysis: report, cached: false }));
   await user.click(await screen.findByRole("button", { name: RUN }));
   expect(await screen.findByText("Comparing inputs…", { ignore: "[aria-hidden]" })).toBeDefined();
   first.resolve(Response.json({ error: "Report unavailable" }, { status: 503 }));
@@ -63,7 +59,7 @@ test("a comparison report shows that it runs, offers to retry after a failure, a
 
 test("a report that finishes after the pair changed is not shown for the new pair", async () => {
   const answer = Promise.withResolvers<Response>();
-  const { user, runs } = openPair(() => answer.promise);
+  const { user, runs } = await openPair(() => answer.promise);
   await user.click(await screen.findByRole("button", { name: RUN }));
   await waitFor(() => expect(runs()).toHaveLength(1));
   await user.click(screen.getByRole("button", { name: "Next pair" }));
@@ -76,15 +72,14 @@ test("a report that finishes after the pair changed is not shown for the new pai
 });
 
 test("without an AI provider the comparison button opens the AI settings and starts nothing", async () => {
-  const { user, runs } = openPair(() => null, { settings: {} });
+  const { user, runs, address } = await openPair(() => null, { settings: {} });
   await user.click(await screen.findByRole("button", { name: RUN }));
-  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
+  await waitFor(() => expect(address()).toBe("/settings/ai"));
   expect(runs()).toEqual([]);
-  uiStore.actions.closeSettings();
 });
 
 test("a saved report shows without a run and leaves out the parts it does not have", async () => {
-  const { runs } = openPair(() => null, { cached: saved });
+  const { runs } = await openPair(() => null, { cached: saved });
   const section = within(await shownReport());
   expect(document.activeElement).toBe(document.body);
   const corner = section.getByRole("article", { name: "T3" });
@@ -100,7 +95,7 @@ test("a saved report shows without a run and leaves out the parts it does not ha
 });
 
 test("the report of one pair goes away when another pair is chosen", async () => {
-  const { user } = openPair(() => null, { cached: saved });
+  const { user } = await openPair(() => null, { cached: saved });
   await shownReport();
   await user.click(screen.getByRole("button", { name: "Next pair" }));
   expect(screen.queryByRole("region", { name: "AI comparison" })).toBeNull();
@@ -108,7 +103,7 @@ test("the report of one pair goes away when another pair is chosen", async () =>
 });
 
 test("a failed regeneration keeps the report and offers to retry", async () => {
-  const { user, runs } = openPair(() => Response.json({ error: "Report unavailable" }, { status: 503 }), { cached: saved });
+  const { user, runs } = await openPair(() => Response.json({ error: "Report unavailable" }, { status: 503 }), { cached: saved });
   await shownReport();
   await user.click(screen.getByRole("button", { name: "Regenerate" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Report unavailable");
@@ -119,7 +114,7 @@ test("a failed regeneration keeps the report and offers to retry", async () => {
 
 test("deleting the report asks first, then brings the button back", async () => {
   spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-  const { user, calls } = openPair(() => null, { cached: saved });
+  const { user, calls } = await openPair(() => null, { cached: saved });
   await shownReport();
   const deletions = () => calls.filter((call) => call.method === "DELETE").map((call) => call.path);
   await user.click(screen.getByRole("button", { name: "Delete" }));

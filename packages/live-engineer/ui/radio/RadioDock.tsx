@@ -1,7 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { useNavigate } from "@tanstack/react-router";
 import { Headphones, Mic } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AskEngineerPanel } from "./AskEngineerPanel";
@@ -11,6 +11,7 @@ import { useEngineerVoice } from "./useEngineerVoice";
 
 export function RadioDock({ children }: { children?: ReactNode }) {
   const voice = useEngineerVoice();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const voiceStatus = voiceStatusKey(voice.snapshot);
   const label = voiceStatus ? `${m.label_radio()}: ${m[voiceStatus]()}` : m.label_radio();
@@ -35,7 +36,7 @@ export function RadioDock({ children }: { children?: ReactNode }) {
         </div>
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>
-          <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); uiStore.actions.openSettings("live-engineer"); }} />
+          <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); void navigate({ to: "/settings/$section", params: { section: "live-engineer" } }); }} />
           <RadioModal />
         </DialogContent>
       </Dialog>

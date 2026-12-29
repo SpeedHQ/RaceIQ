@@ -27,7 +27,7 @@ test("an address that is not served gets no code but a way to the access setting
   expect(networkState().dataset.networkState).toBe("no-data");
   expect(networkState().textContent).toContain("LAN IP unavailable");
   expect(screen.queryAllByRole("img", { name: /192\.168/ })).toHaveLength(0);
-  expect(screen.getByRole("button", { name: "Open access settings" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Open access settings" })).toBeDefined();
   await user.click(screen.getByRole("combobox"));
   expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Ethernet — 192.168.1.20", "Wi-Fi — 192.168.1.21"]);
 });

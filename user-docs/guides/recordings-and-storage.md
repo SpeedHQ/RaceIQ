@@ -12,13 +12,13 @@ Recordings are stored in the `sessions` folder inside your RaceIQ data folder:
 | macOS, Linux | `~/RaceIQ` |
 | Docker | the `/data` volume |
 
-To keep recordings somewhere else, such as a bigger drive, open **Settings → Storage** and select **Change folder**.
+To keep recordings somewhere else, such as a bigger drive, open **Settings → Recording** and select **Change folder**.
 
 Back up the whole data folder, not just `sessions`. Recordings are linked to the database next to them.
 
 ## Save disk space
 
-RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Storage** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
+RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Recording** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
 
 ## What RaceIQ cleans up for you
 

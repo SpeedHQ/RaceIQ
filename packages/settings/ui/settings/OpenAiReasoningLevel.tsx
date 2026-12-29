@@ -1,6 +1,6 @@
 import { m } from "@raceiq/client-platform/messages";
-import { Label } from "@raceiq/client-ui/label";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { OPENAI_REASONING_LEVELS, type OpenAiReasoningLevel as ReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 export const labels: Record<ReasoningLevel, string> = {
@@ -33,23 +33,24 @@ export function OpenAiReasoningLevel(props: Props) {
   ];
   const label = m.ai_reasoning_enabled();
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="block text-xs text-app-text-muted">{label}</Label>
-      <SearchSelect
-        id={id}
-        value={levels === undefined ? value ?? "medium" : value && levels.includes(value) ? value : defaultOption}
-        onChange={(selected) => {
-          if (props.levels !== undefined && selected === defaultOption) {
-            props.onChange(null);
-            return;
-          }
-          const level = (levels ?? OPENAI_REASONING_LEVELS).find((level) => level === selected);
-          if (level) props.onChange(level);
-        }}
-        options={visibleOptions}
-        ariaLabel={label}
-        clearOnOpen
-      />
-    </div>
+    <SettingRow id={id} htmlFor={id} label={label}>
+      <div className="w-65 max-w-full">
+        <SearchSelect
+          id={id}
+          value={levels === undefined ? value ?? "medium" : value && levels.includes(value) ? value : defaultOption}
+          onChange={(selected) => {
+            if (props.levels !== undefined && selected === defaultOption) {
+              props.onChange(null);
+              return;
+            }
+            const level = (levels ?? OPENAI_REASONING_LEVELS).find((level) => level === selected);
+            if (level) props.onChange(level);
+          }}
+          options={visibleOptions}
+          ariaLabel={label}
+          clearOnOpen
+        />
+      </div>
+    </SettingRow>
   );
 }

@@ -1,34 +1,27 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { m } from "@raceiq/client-platform/messages";
-import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
-import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
+import { SettingGroup } from "@raceiq/client-ui/setting-row";
+import { type ReactNode, useEffect, useRef } from "react";
 import { RadioModal } from "../radio/RadioModal";
-import { type ReactNode, useState } from "react";
 import { useLiveEngineerStore } from "../store";
 import { EngineerQuestionSettings } from "./EngineerQuestionSettings";
-import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
+import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
 
 export function LiveEngineerSection({ modelSetting }: { modelSetting: ReactNode }) {
   const enabled = useFeatureFlag("liveSpotterEngineer");
+  const questionsRef = useRef<HTMLDivElement>(null);
   // A question that failed for lack of a provider brought the driver here to choose one.
-  const [initialTab] = useState(() => (useLiveEngineerStore.getState().conversation?.error === "missing-provider" ? "questions" : "voice-packs"));
+  useEffect(() => {
+    if (useLiveEngineerStore.getState().conversation?.error === "missing-provider") questionsRef.current?.focus();
+  }, []);
   if (!enabled) return null;
-  return <section className="space-y-5">
-    <h2 className="text-lg font-semibold text-app-text">{m.label_live_engineer()}</h2>
-    <Tabs defaultValue={initialTab} className="flex flex-col gap-5">
-      <TabsList variant="underline" aria-label={m.label_live_engineer()}>
-        <TabsTrigger value="voice-packs" variant="underline">{m.live_engineer_language_packs()}</TabsTrigger>
-        <TabsTrigger value="language" variant="underline">{m.label_language()}</TabsTrigger>
-        <TabsTrigger value="features" variant="underline">{m.live_engineer_tab_features()}</TabsTrigger>
-        <TabsTrigger value="questions" variant="underline">{m.race_engineer_tab_questions()}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="voice-packs" className="space-y-3">
-        <p className="text-sm text-app-text-muted">{m.live_engineer_language_packs_hint()}</p>
-        <LiveEngineerVoicePackCard allLanguages />
-      </TabsContent>
-      <TabsContent value="language"><LiveEngineerVoiceSettings /></TabsContent>
-      <TabsContent value="features"><RadioModal /></TabsContent>
-      <TabsContent value="questions"><EngineerQuestionSettings modelSetting={modelSetting} /></TabsContent>
-    </Tabs>
-  </section>;
+  return <div className="space-y-9">
+    <SettingGroup id="voice-packs" title={m.live_engineer_language_packs()} description={m.live_engineer_language_packs_hint()}>
+      <LiveEngineerVoicePackCard allLanguages />
+    </SettingGroup>
+    <LiveEngineerVoiceSettings />
+    <SettingGroup title={m.live_engineer_tab_features()}><RadioModal /></SettingGroup>
+    <div ref={questionsRef} tabIndex={-1} className="scroll-mt-4 outline-none"><EngineerQuestionSettings modelSetting={modelSetting} /></div>
+  </div>;
 }

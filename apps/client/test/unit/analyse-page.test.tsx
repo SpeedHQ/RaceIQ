@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { analyseRoutes, openAnalyse } from "../support/analyse-page";
 import { compareLap } from "../support/compare-page";
 import { withLayoutWidth, withoutGraphics } from "../support/replay-lap";
@@ -76,15 +75,12 @@ test("the panel views switch beside the scene and Overview brings the data panel
 });
 
 test("without an AI provider the chat and the lap report lead to the AI settings", async () => {
-  const { user } = await openAnalyse();
+  const { user, address } = await openAnalyse();
   await metrics();
   await user.click(screen.getByRole("button", { name: "AI chat" }));
-  await user.click((await screen.findAllByRole("button", { name: "Set up AI" }))[0]!);
-  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
-  uiStore.actions.closeSettings();
+  expect((await screen.findByRole("link", { name: "Set up AI" })).getAttribute("href")).toBe("/settings/ai");
   await user.click(screen.getByRole("button", { name: "Analyse Lap" }));
-  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
-  uiStore.actions.closeSettings();
+  await waitFor(() => expect(address()).toBe("/settings/ai"));
 });
 
 test("the balance row explains the decision it shows", async () => {

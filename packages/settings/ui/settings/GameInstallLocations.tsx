@@ -1,8 +1,8 @@
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { m } from "@raceiq/client-platform/messages";
-import { Badge } from "@raceiq/client-ui/badge";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { useSelectRecordingDirectory } from "../storage/recording-storage";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,12 +10,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 
 type InstallStatus = { directory: string | null; source: "automatic" | "manual" | null; detected: boolean };
 
-export function GameInstallLocation({ gameId, name, heading, toggle }: {
-  gameId: GameId;
-  name: string;
-  heading: ReactNode;
-  toggle: ReactNode;
-}) {
+function useGameInstall(gameId: GameId) {
   const queryClient = useQueryClient();
   const queryKey = ["game-install", gameId] as const;
   const endpoint = `/api/replay/game-installs/${gameId}`;
@@ -47,50 +42,83 @@ export function GameInstallLocation({ gameId, name, heading, toggle }: {
       setDraft(null);
     },
   });
-  const status = install.data;
-  const directory = draft ?? status?.directory ?? "";
-  const selectedDirectory = directory.trim();
-  const canSave = selectedDirectory !== "" && selectedDirectory !== status?.directory;
-  const busy = picker.isPending || save.isPending;
+  return { install, picker, save, draft, setDraft };
+}
+
+type GameInstall = ReturnType<typeof useGameInstall>;
+
+function installStateText({ isPending, isError, data }: GameInstall["install"]): string {
+  if (isPending) return m.common_loading();
+  if (isError) return m.game_install_load_error();
+  if (!data) return m.game_install_unavailable();
+  return data.detected ? m.game_install_detected() : m.game_install_missing();
+}
+
+export function GameInstallLocation({ gameId, name, toggle }: {
+  gameId: GameId;
+  name: string;
+  toggle: ReactNode;
+}) {
+  const gameInstall = useGameInstall(gameId);
+  const [editing, setEditing] = useState(false);
+  const status = gameInstall.install.data;
+  const editLabel = editing ? m.common_close() : m.common_edit();
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {heading}
-          <span role="status" className="text-sm text-app-text-muted">
-            {install.isPending ? m.common_loading() : install.isError ? m.game_install_load_error() : !status ? m.game_install_unavailable() : (
-              <Badge variant={status.detected ? "success" : "warning"}>
-                {status.detected ? m.game_install_detected() : m.game_install_missing()}
-              </Badge>
-            )}
-          </span>
-        </div>
+    <div className="space-y-3">
+      <SettingRow id={`game-${gameId}`} label={name} help={<span role="status" className={status?.detected ? "text-status-success" : undefined}>{installStateText(gameInstall.install)}</span>}>
+        {status && (
+          <Button type="button" variant="app-ghost" aria-expanded={editing} aria-label={`${editLabel} ${m.game_install_folder({ game: name })}`} onClick={() => setEditing(!editing)}>
+            {editLabel}
+          </Button>
+        )}
         {toggle}
-      </div>
-      {status && (
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!busy && canSave) save.mutate(selectedDirectory); }}>
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <label htmlFor={`${gameId}-folder`} className="text-sm text-app-text">{m.game_install_folder({ game: name })}</label>
-            {status.source && <span className="text-sm text-app-text-muted">{status.source === "manual" ? m.game_install_manual() : m.game_install_automatic()}</span>}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Input id={`${gameId}-folder`} className="min-w-0 flex-1" value={directory} disabled={busy} spellCheck={false} autoComplete="off" onChange={(event) => {
-              setDraft(event.target.value);
-              save.reset();
-              picker.reset();
-            }} />
-            <Button type="button" variant="app-outline" disabled={busy} onClick={() => {
-              save.reset();
-              picker.mutate(status.directory ?? undefined, { onSuccess: ({ directory: selected }) => { if (selected) setDraft(selected); } });
-            }}>{m.storage_directory_browse()}</Button>
-            <Button type="submit" disabled={busy || !canSave}>{m.common_save()}</Button>
-            {status.source === "manual" && <Button type="button" variant="app-outline" disabled={busy} onClick={() => { picker.reset(); save.mutate(null); }}>{m.game_install_use_automatic()}</Button>}
-          </div>
-          {picker.isError && <p role="alert" className="text-sm text-destructive">{m.game_install_picker_error()}</p>}
-          {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message === "invalid-directory" ? m.game_install_invalid() : m.game_install_save_error()}</p>}
-        </form>
-      )}
+      </SettingRow>
+      {status && editing && <GameFolderForm gameId={gameId} name={name} status={status} gameInstall={gameInstall} />}
     </div>
+  );
+}
+
+function GameFolderForm({ gameId, name, status, gameInstall: { picker, save, draft, setDraft } }: {
+  gameId: GameId;
+  name: string;
+  status: InstallStatus;
+  gameInstall: GameInstall;
+}) {
+  const directory = draft ?? status.directory ?? "";
+  const selectedDirectory = directory.trim();
+  const canSave = selectedDirectory !== "" && selectedDirectory !== status.directory;
+  const busy = picker.isPending || save.isPending;
+  const manual = status.source === "manual";
+  return (
+    <form className="space-y-3 rounded-lg bg-app-card-raised p-4" onSubmit={(event) => { event.preventDefault(); if (!busy && canSave) save.mutate(selectedDirectory); }}>
+      <div className="flex flex-wrap items-baseline gap-x-2 text-app-detail">
+        <label htmlFor={`${gameId}-folder`} className="text-app-text">{m.game_install_folder({ game: name })}</label>
+        {status.source && <span className="text-app-text-secondary">{manual ? m.game_install_manual() : m.game_install_automatic()}</span>}
+      </div>
+      <Input id={`${gameId}-folder`} value={directory} disabled={busy} spellCheck={false} autoComplete="off" onChange={(event) => {
+        setDraft(event.target.value);
+        save.reset();
+        picker.reset();
+      }} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" className="!rounded-full" disabled={busy || !canSave}>{m.common_save()}</Button>
+        <Button type="button" variant="outline" className="!rounded-full" disabled={busy} onClick={() => {
+          save.reset();
+          picker.mutate(status.directory ?? undefined, { onSuccess: ({ directory: selected }) => { if (selected) setDraft(selected); } });
+        }}>{m.storage_directory_browse()}</Button>
+        {manual && <Button type="button" variant="outline" className="!rounded-full" disabled={busy} onClick={() => { picker.reset(); save.mutate(null); }}>{m.game_install_use_automatic()}</Button>}
+      </div>
+      <FolderErrors picker={picker} save={save} />
+    </form>
+  );
+}
+
+function FolderErrors({ picker, save }: Pick<GameInstall, "picker" | "save">) {
+  return (
+    <>
+      {picker.isError && <p role="alert" className="text-app-detail text-status-danger">{m.game_install_picker_error()}</p>}
+      {save.isError && <p role="alert" className="text-app-detail text-status-danger">{save.error.message === "invalid-directory" ? m.game_install_invalid() : m.game_install_save_error()}</p>}
+    </>
   );
 }

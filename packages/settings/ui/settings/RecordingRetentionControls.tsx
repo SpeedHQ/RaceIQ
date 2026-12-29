@@ -1,6 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
 import { Alert, AlertDescription } from "@raceiq/client-ui/alert";
-import { Field, FieldContent, FieldDescription, FieldLabel, FieldSet, FieldTitle } from "@raceiq/client-ui/field";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
 import { Button } from "@raceiq/client-ui/button";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
@@ -83,95 +84,73 @@ export function RecordingRetentionControls({ disabled = false }: { disabled?: bo
   };
 
   return (
-    <FieldSet className="gap-3">
-      <Field orientation="horizontal" className="items-start">
-        <FieldContent>
-          <FieldTitle>{m.storage_record_lmu_opponents_label()}</FieldTitle>
-          <FieldDescription>{m.storage_record_lmu_opponents_description()}</FieldDescription>
-          <FieldDescription>{m.storage_record_lmu_opponents_next_session()}</FieldDescription>
-        </FieldContent>
+    <div className="space-y-6">
+      <SettingRow
+        id="record-lmu-opponents"
+        label={m.storage_record_lmu_opponents_label()}
+        help={<><p>{m.storage_record_lmu_opponents_description()}</p><p>{m.storage_record_lmu_opponents_next_session()}</p></>}
+      >
         <Switch
           aria-label={m.storage_record_lmu_opponents_label()}
           checked={draft.recordLmuOpponents}
           disabled={locked}
           onCheckedChange={(checked) => update({ recordLmuOpponents: checked })}
         />
-      </Field>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-        <section className="flex min-w-0 flex-col gap-3">
-          <Field orientation="horizontal" className="items-start">
-            <FieldContent>
-              <FieldTitle>{m.storage_auto_downsample_label()}</FieldTitle>
-              <FieldDescription>{m.storage_auto_downsample_description()}</FieldDescription>
-            </FieldContent>
-            <Switch
-              aria-label={m.storage_auto_downsample_label()}
-              checked={draft.sessionDownsampleEnabled}
-              disabled={locked}
-              onCheckedChange={(checked) => update({ sessionDownsampleEnabled: checked })}
-            />
-          </Field>
-          <Field data-invalid={policyInvalid || undefined}>
-            <FieldLabel htmlFor="retention-downsample-age">{m.storage_downsample_after()}</FieldLabel>
-            <select
-              id="retention-downsample-age"
-              aria-invalid={policyInvalid}
-              className="h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-app-accent disabled:cursor-not-allowed disabled:opacity-50"
-              value={draft.sessionDownsampleAgeDays}
-              disabled={locked}
-              onChange={(event) => update({ sessionDownsampleAgeDays: Number(event.target.value) as AgeDays })}
-            >
-              {AGE_OPTIONS.map((days) => (
-                <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days >= draft.sessionCleanupAgeDays}>
-                  {m.sessions_cleanup_age_option({ days })}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="retention-downsample-frequency">{m.storage_downsample_frequency()}</FieldLabel>
-            <select
-              id="retention-downsample-frequency"
-              className="h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-app-accent disabled:cursor-not-allowed disabled:opacity-50"
-              value={draft.sessionDownsampleFrequencyHz}
-              disabled={locked}
-              onChange={(event) => update({ sessionDownsampleFrequencyHz: Number(event.target.value) as (typeof RECORDING_FREQUENCIES_HZ)[number] })}
-            >
-              {RECORDING_FREQUENCIES_HZ.map((hz) => (
-                <option key={hz} value={hz}>
-                  {hz} Hz
-                </option>
-              ))}
-            </select>
-          </Field>
-        </section>
-        <section className="flex min-w-0 flex-col gap-3">
-          <Field orientation="horizontal" className="items-start">
-            <FieldContent>
-              <FieldTitle>{m.storage_auto_cleanup_label()}</FieldTitle>
-              <FieldDescription>{m.storage_auto_cleanup_desc()}</FieldDescription>
-            </FieldContent>
-            <Switch aria-label={m.storage_auto_cleanup_label()} checked={draft.sessionCleanupEnabled} disabled={locked} onCheckedChange={(checked) => update({ sessionCleanupEnabled: checked })} />
-          </Field>
-          <Field data-invalid={policyInvalid || undefined}>
-            <FieldLabel htmlFor="retention-delete-age">{m.storage_delete_after()}</FieldLabel>
-            <select
-              id="retention-delete-age"
-              aria-invalid={policyInvalid}
-              className="h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-app-accent disabled:cursor-not-allowed disabled:opacity-50"
-              value={draft.sessionCleanupAgeDays}
-              disabled={locked}
-              onChange={(event) => update({ sessionCleanupAgeDays: Number(event.target.value) as AgeDays })}
-            >
-              {AGE_OPTIONS.map((days) => (
-                <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days <= draft.sessionDownsampleAgeDays}>
-                  {m.sessions_cleanup_age_option({ days })}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </section>
-      </div>
+      </SettingRow>
+      <SettingRow id="retention-downsample" label={m.storage_auto_downsample_label()} help={m.storage_auto_downsample_description()}>
+        <Switch
+          aria-label={m.storage_auto_downsample_label()}
+          checked={draft.sessionDownsampleEnabled}
+          disabled={locked}
+          onCheckedChange={(checked) => update({ sessionDownsampleEnabled: checked })}
+        />
+      </SettingRow>
+      <SettingRow id="retention-downsample-age" htmlFor="retention-downsample-age" label={m.storage_downsample_after()}>
+        <NativeSelect
+          id="retention-downsample-age"
+          aria-invalid={policyInvalid}
+          className="w-40"
+          value={draft.sessionDownsampleAgeDays}
+          disabled={locked}
+          onChange={(event) => update({ sessionDownsampleAgeDays: Number(event.target.value) as AgeDays })}
+        >
+          {AGE_OPTIONS.map((days) => (
+            <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days >= draft.sessionCleanupAgeDays}>
+              {m.sessions_cleanup_age_option({ days })}
+            </option>
+          ))}
+        </NativeSelect>
+      </SettingRow>
+      <SettingRow id="retention-downsample-frequency" htmlFor="retention-downsample-frequency" label={m.storage_downsample_frequency()}>
+        <NativeSelect
+          id="retention-downsample-frequency"
+          className="w-40"
+          value={draft.sessionDownsampleFrequencyHz}
+          disabled={locked}
+          onChange={(event) => update({ sessionDownsampleFrequencyHz: Number(event.target.value) as (typeof RECORDING_FREQUENCIES_HZ)[number] })}
+        >
+          {RECORDING_FREQUENCIES_HZ.map((hz) => <option key={hz} value={hz}>{hz} Hz</option>)}
+        </NativeSelect>
+      </SettingRow>
+      <SettingRow id="retention-cleanup" label={m.storage_auto_cleanup_label()} help={m.storage_auto_cleanup_desc()}>
+        <Switch aria-label={m.storage_auto_cleanup_label()} checked={draft.sessionCleanupEnabled} disabled={locked} onCheckedChange={(checked) => update({ sessionCleanupEnabled: checked })} />
+      </SettingRow>
+      <SettingRow id="retention-delete-age" htmlFor="retention-delete-age" label={m.storage_delete_after()}>
+        <NativeSelect
+          id="retention-delete-age"
+          aria-invalid={policyInvalid}
+          className="w-40"
+          value={draft.sessionCleanupAgeDays}
+          disabled={locked}
+          onChange={(event) => update({ sessionCleanupAgeDays: Number(event.target.value) as AgeDays })}
+        >
+          {AGE_OPTIONS.map((days) => (
+            <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days <= draft.sessionDownsampleAgeDays}>
+              {m.sessions_cleanup_age_option({ days })}
+            </option>
+          ))}
+        </NativeSelect>
+      </SettingRow>
       {policyInvalid && (
         <Alert variant="destructive">
           <AlertDescription>{m.storage_retention_policy_error()}</AlertDescription>
@@ -182,16 +161,10 @@ export function RecordingRetentionControls({ disabled = false }: { disabled?: bo
           <AlertDescription>{m.storage_save_failed()}</AlertDescription>
         </Alert>
       )}
-      {saved && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {m.storage_retention_saved()}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Button type="button" variant="outline" disabled={locked || !dirty || policyInvalid} onClick={() => void save()}>
-          {saveSettings.isPending ? m.common_saving() : m.common_save()}
-        </Button>
-      </div>
-    </FieldSet>
+      {saved && <p role="status" className="text-app-detail text-app-text-secondary">{m.storage_retention_saved()}</p>}
+      <Button type="button" className="!rounded-full" disabled={locked || !dirty || policyInvalid} onClick={() => void save()}>
+        {saveSettings.isPending ? m.common_saving() : m.common_save()}
+      </Button>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useState } from "rea
 import { ArrowRight, Folder, FolderInput, FolderTree, ShieldCheck } from "lucide-react";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import type { RecordingLayoutMigrationStatus } from "../../contracts";
 import { useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "./recording-storage";
@@ -90,7 +91,7 @@ function useLocationChoice(data: RecordingLayoutMigrationStatus | undefined, com
 type MigrationPrompt = ReturnType<typeof useMigrationPrompt>;
 type MigrationLocation = ReturnType<typeof useLocationChoice>;
 
-export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {
+export function RecordingLayoutMigration({ compact = false, row = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; /** The compact form, laid out as a settings row. */ row?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {
   const status = useRecordingLayoutMigration();
   const locationId = useId();
   const start = useStartRecordingLayoutMigration();
@@ -112,7 +113,7 @@ export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, 
     onCloseSuccess={() => { prompt.setSuccessDismissed(true); onSuccessDismissed?.(); }}
   />;
   if (!compact) return dialog;
-  return <MaintenanceSection status={status} prompt={prompt} selecting={location.selecting} errors={errors}>{dialog}</MaintenanceSection>;
+  return <MaintenanceSection row={row} status={status} prompt={prompt} selecting={location.selecting} errors={errors}>{dialog}</MaintenanceSection>;
 }
 
 /** The settings section hides once the folder is known to need nothing. */
@@ -120,19 +121,33 @@ function needsMaintenance({ data, isSuccess }: ReturnType<typeof useRecordingLay
   return !isSuccess || !idle || hasWork || Boolean(data?.destinationDirectory) || selecting;
 }
 
-function MaintenanceSection({ status, prompt, selecting, errors, children }: { status: ReturnType<typeof useRecordingLayoutMigration>; prompt: MigrationPrompt; selecting: boolean; errors: ReactNode; children: ReactNode }) {
+function OrganizeButton({ row, retryable, onClick }: { row: boolean; retryable: boolean; onClick: () => void }) {
+  return <Button type="button" variant={row ? "default" : "app-primary"} className={row ? "!rounded-full" : undefined} onClick={onClick}>{retryable ? m.recording_layout_migration_retry() : m.recording_layout_migration_action()}</Button>;
+}
+
+function MaintenanceSection({ row, status, prompt, selecting, errors, children }: { row: boolean; status: ReturnType<typeof useRecordingLayoutMigration>; prompt: MigrationPrompt; selecting: boolean; errors: ReactNode; children: ReactNode }) {
   const { data } = status;
   const { idle, hasWork, retryable } = prompt;
   if (!needsMaintenance(status, prompt, selecting)) return null;
-  return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4" aria-labelledby="recording-layout-migration-maintenance-title">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h3 id="recording-layout-migration-maintenance-title" className="text-sm font-semibold">{m.recording_layout_migration_title()}</h3><Button type="button" variant="app-outline" size="app-sm" disabled={status.isFetching} onClick={() => void status.refetch()}>{m.recording_layout_migration_refresh()}</Button></div>
+  const body = <>
     {status.isPending && <p role="status" className="text-sm text-app-text-secondary">{m.recording_layout_migration_checking()}</p>}
     {data && <MaintenanceFacts data={data} idle={idle} />}
     {errors}
     <RunningStatus running={prompt.running} progress={data?.progress} />
     <SuccessStatus completed={prompt.completed} data={data} className="text-xs text-status-success" />
-    {idle && hasWork && <Button type="button" variant="app-primary" onClick={() => prompt.setChoiceOpen(true)}>{retryable ? m.recording_layout_migration_retry() : m.recording_layout_migration_action()}</Button>}
+    {idle && hasWork && <OrganizeButton row={row} retryable={retryable} onClick={() => prompt.setChoiceOpen(true)} />}
     {children}
+  </>;
+  const refresh = { disabled: status.isFetching, onClick: () => void status.refetch() };
+  if (row) return <div className="space-y-3">
+    <SettingRow id="recording-layout" label={m.recording_layout_migration_title()}>
+      <Button type="button" variant="outline" className="!rounded-full" {...refresh}>{m.recording_layout_migration_refresh()}</Button>
+    </SettingRow>
+    {body}
+  </div>;
+  return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4" aria-labelledby="recording-layout-migration-maintenance-title">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h3 id="recording-layout-migration-maintenance-title" className="text-sm font-semibold">{m.recording_layout_migration_title()}</h3><Button type="button" variant="app-outline" size="app-sm" {...refresh}>{m.recording_layout_migration_refresh()}</Button></div>
+    {body}
   </section>;
 }
 

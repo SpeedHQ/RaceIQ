@@ -1,10 +1,9 @@
 import { act, answerRequests, renderWithQueries, screen, testQueryClient, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { type ControlLabels, ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 import { AiPanel } from "../../ui/ai/AiPanel";
 import { LapReport } from "../../ui/ai/LapReport";
@@ -51,12 +50,13 @@ async function open({ saved, run, settings = PROVIDER }: { saved?: object; run?:
   });
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, ...settings } as typeof DEFAULT_DISPLAY_SETTINGS);
-  const routeTree = createRootRoute({ component: LapPage });
+  const root = createRootRoute({ component: LapPage });
+  const routeTree = root.addChildren([createRoute({ getParentRoute: () => root, path: "$" })]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
   const { user } = renderWithQueries(<ControlLabelsProvider labels={controlLabels}><RouterProvider router={router as never} /></ControlLabelsProvider>, queryClient);
   const runs = () => calls.filter((call) => call.method === "POST" && call.path === "/api/laps/7/analyse" && !call.search.has("cacheOnly"));
-  return { user, runs, calls };
+  return { user, runs, calls, address: () => router.state.location.href };
 }
 
 const reportButton = () => screen.findByRole("button", { name: "Lap analysis" });
@@ -166,9 +166,8 @@ test("deleting a report asks first, then offers the analysis again", async () =>
 });
 
 test("without an AI provider the report button opens the AI settings and starts nothing", async () => {
-  const { user, runs } = await open({ settings: {} });
+  const { user, runs, address } = await open({ settings: {} });
   await user.click(await screen.findByRole("button", { name: "Analyse Lap" }));
-  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
+  await waitFor(() => expect(address()).toBe("/settings/ai"));
   expect(runs()).toEqual([]);
-  uiStore.actions.closeSettings();
 });

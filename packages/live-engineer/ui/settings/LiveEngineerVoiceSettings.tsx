@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { useLiveEngineerEngineInstall, useLiveEngineerEngineStatus } from "../engine";
@@ -62,14 +63,12 @@ export function LiveEngineerVoiceSettings() {
     };
   };
   const defaultLanguage = resolveCalloutLanguage("default", displaySettings.language ?? "en");
-  return <div className="space-y-4 rounded border border-app-border p-4 text-sm">
-    <p className="font-medium">{m.live_engineer_voice_title()}</p>
-    <div className="space-y-1">
-      <label htmlFor="live-engineer-callout-language" className="block">{m.live_engineer_callout_language()}</label>
-      <div className="flex items-center gap-2">
+  return <SettingGroup title={m.live_engineer_voice_title()}>
+    <div className="space-y-2">
+      <SettingRow id="callout-language" htmlFor="live-engineer-callout-language" label={m.live_engineer_callout_language()} help={m.live_engineer_callout_language_hint()}>
         <SearchSelect
           id="live-engineer-callout-language"
-          className="min-w-0 flex-1"
+          className="w-65 max-w-full"
           ariaLabel={m.live_engineer_callout_language()}
           value={displaySettings.liveEngineerCalloutLanguage}
           onChange={(value) => {
@@ -81,20 +80,20 @@ export function LiveEngineerVoiceSettings() {
             ...LIVE_ENGINEER_CALLOUT_LANGUAGES.map((language) => languageOption(language, CALLOUT_LANGUAGE_NAMES[language], language)),
           ]}
         />
-        {calloutPack && !calloutPack.installedVersion && <Button variant="outline" size="sm" disabled={calloutInstalling} onClick={() => installPack.mutate(calloutLanguage)}>
+        {calloutPack && !calloutPack.installedVersion && <Button variant="outline" className="!rounded-full" disabled={calloutInstalling} onClick={() => installPack.mutate(calloutLanguage)}>
           {calloutInstalling ? m.live_engineer_package_installing() : m.live_engineer_package_install()}
         </Button>}
-      </div>
+      </SettingRow>
       {calloutDownload && <VoicePackDownloadProgress download={calloutDownload} label={CALLOUT_LANGUAGE_NAMES[calloutLanguage]} locale={displaySettings.language ?? "en"} />}
-      <p className="text-xs text-app-text-muted">{m.live_engineer_callout_language_hint()}</p>
+      {saveError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_radio_save_failed()}</p>}
     </div>
-    <div className="space-y-2">
+    <div className="space-y-2 text-app-detail text-app-text-secondary">
       {engineData && engineData.state !== "installed" && <div className="space-y-2">
         {engineData.state === "unsupported"
           ? <p role="status">{m.live_engineer_engine_unsupported()}</p>
           : <>
             <p role="status">{engineInstalling ? m.live_engineer_engine_installing() : m.live_engineer_engine_missing()}</p>
-            <Button variant="outline" size="sm" disabled={engineInstalling} onClick={() => install.mutate()}>{engineInstalling ? m.live_engineer_engine_installing() : m.live_engineer_engine_install()}</Button>
+            <Button variant="outline" className="!rounded-full" disabled={engineInstalling} onClick={() => install.mutate()}>{engineInstalling ? m.live_engineer_engine_installing() : m.live_engineer_engine_install()}</Button>
           </>}
         {engineError && !engineInstalling && engineData.state !== "unsupported" && <p role="alert" className="text-status-danger">{m.live_engineer_engine_error({ error: engineError })}</p>}
       </div>}
@@ -103,8 +102,7 @@ export function LiveEngineerVoiceSettings() {
       {(!data || data.state === "starting") && <p role="status">{m.live_engineer_tts_status_starting()}</p>}
     </div>
     <div className="space-y-2">
-      <label htmlFor="live-engineer-voice" className="block">{m.live_engineer_voice_select()}</label>
-      <div className="flex gap-2">
+      <SettingRow id="engineer-voice" htmlFor="live-engineer-voice" label={m.live_engineer_voice_select()}>
         <SearchSelect
           id="live-engineer-voice"
           ariaLabel={m.live_engineer_voice_select()}
@@ -112,12 +110,11 @@ export function LiveEngineerVoiceSettings() {
           disabled={!voices.data || actions.select.isPending}
           onChange={(voiceId) => { if (voiceId !== voices.data?.selectedVoiceId) actions.select.mutate(voiceId); }}
           options={voiceList.map((voice) => ({ value: voice.voiceId, label: voice.gender ? `${voice.displayName} · ${voice.gender === "female" ? m.live_engineer_voice_gender_female() : m.live_engineer_voice_gender_male()}` : voice.displayName }))}
-          className="min-w-0 flex-1"
+          className="w-65 max-w-full"
         />
-        {selectedVoice?.source === "custom" && <Button variant="outline" size="sm" disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(selectedVoice.voiceId)}>{m.live_engineer_voice_delete()}</Button>}
-      </div>
-      {voiceFailure && <p role="alert" className="text-status-danger">{voiceErrorMessage(voiceFailure)}</p>}
+        {selectedVoice?.source === "custom" && <Button variant="destructive-outline" className="!rounded-full" disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(selectedVoice.voiceId)}>{m.live_engineer_voice_delete()}</Button>}
+      </SettingRow>
+      {voiceFailure && <p role="alert" className="text-app-detail text-status-danger">{voiceErrorMessage(voiceFailure)}</p>}
     </div>
-    {saveError && <p role="alert" className="text-status-danger">{m.settings_radio_save_failed()}</p>}
-  </div>;
+  </SettingGroup>;
 }

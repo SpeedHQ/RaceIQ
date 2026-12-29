@@ -179,14 +179,6 @@ async function waitForScreenshotData(page: Page, name: string, pendingOutlines: 
   }
 }
 
-async function openSettings(page: Page, viewportWidth: number) {
-  if (viewportWidth < 768) {
-    await page.getByLabel("Open navigation").click();
-  }
-  await page.getByRole("button", { name: /Settings|TestDriver/ }).click();
-  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-}
-
 type InteractionCase = (typeof RESPONSIVE_INTERACTION_CASES)[number];
 type InteractionKind = InteractionCase["kind"];
 
@@ -226,20 +218,6 @@ async function holdLaterReplayParts(page: Page, request: APIRequestContext, lapI
   });
 }
 
-async function openSettingsOverlay(page: Page, viewport: { width: number; height: number }) {
-  await openSettings(page, viewport.width);
-  const overlay = page.getByRole("button", { name: "Dismiss settings" });
-  await expect(overlay).toHaveCSS("position", "absolute");
-  await expect(overlay).toHaveCSS("inset", "0px");
-  await expect(overlay).toHaveCSS("width", `${viewport.width}px`);
-  await expect(overlay).toHaveCSS("height", `${viewport.height}px`);
-  if (viewport.width >= 768) {
-    const background = await overlay.evaluate((element) => getComputedStyle(element).backgroundColor);
-    await overlay.hover({ position: { x: 4, y: 4 } });
-    await expect(overlay).toHaveCSS("background-color", background);
-  }
-}
-
 async function expectSceneReady(page: Page) {
   await expect(page.locator('[data-spectate-scene][data-scene-ready="true"]')).toBeVisible({ timeout: 30_000 });
 }
@@ -265,15 +243,12 @@ async function openMenu(page: Page, button: string) {
   await expect(page.getByRole("menu")).toBeVisible();
 }
 
-async function showInteraction(page: Page, kind: InteractionKind, viewport: { width: number; height: number }) {
+async function showInteraction(page: Page, kind: InteractionKind) {
   switch (kind) {
     case "nav-drawer":
       await page.getByLabel("Open navigation").click();
       return expect(page.getByRole("navigation").last()).toBeVisible();
-    case "settings":
-      return openSettingsOverlay(page, viewport);
     case "settings-language":
-      await openSettings(page, viewport.width);
       await page.getByRole("combobox", { name: "Search language...", exact: true }).click();
       return expect(page.getByRole("listbox", { name: "Search language..." })).toBeVisible();
     case "analyse-actions":
@@ -362,7 +337,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           await closeClassificationNotice(p);
         }
         await dismissTransientNotification(p);
-        await showInteraction(p, kind, viewport);
+        await showInteraction(p, kind);
         await p.screenshot({
           path: `${SCREENSHOT_DIR}/${viewport.name}/${screenshotCase.name}.png`,
           fullPage: false,
