@@ -15,7 +15,7 @@ export interface AccReplayPlan {
 const CAPTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz";
 
 export function accReplayFrames({ stride, from = 0, to }: AccReplayPlan): Triplet[] {
-  return readKunosFrames(CAPTURE, to).filter((_, index) => index >= from && index % stride === 0);
+  return readKunosFrames("acc", CAPTURE, to).filter((_, index) => index >= from && index % stride === 0);
 }
 
 /** Delivers each frame once. A repeated last frame would make the recorded length depend on stop timing. */

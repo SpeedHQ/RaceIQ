@@ -1,15 +1,18 @@
 import { act, answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import { useState } from "react";
 import { DriverProfilePage } from "../../src/components/driver/DriverProfilePage";
 import { renderPage, serverError } from "../support/app-page";
-import { driverOverview } from "../support/driver-overview";
+import { cornerAnalysis, cornerStatus, driverOverview, driverTurn } from "../support/driver-overview";
 
 const OVERVIEW = "GET /api/drivers/profile/overview";
 const RUNS = "GET /api/drivers/profile/runs";
 const PROFILE = "GET /api/drivers/profile";
+const CORNERS = "GET /api/drivers/profile/corners";
+const CORNER_STATUS = "GET /api/drivers/profile/corners/build";
+const CORNER_BUILD = "POST /api/drivers/profile/corners/build";
 const BACKFILL = "POST /api/lap-insights/backfill";
 const COASTING = { id: "driving-coasting", trait: "braking", lapsAffected: 12, lapsChecked: 12, medianTimeLossS: 5 } as const;
 
@@ -36,7 +39,7 @@ test("a failed overview stays in its section and can be loaded again", async () 
 });
 
 test("failed details stay inside Details", async () => {
-  answerRequests({ [OVERVIEW]: () => driverOverview(), [RUNS]: () => runs(), [PROFILE]: serverError });
+  answerRequests({ [OVERVIEW]: () => driverOverview(), [RUNS]: () => runs(), [PROFILE]: serverError, [CORNER_STATUS]: () => cornerStatus(), [CORNERS]: () => cornerAnalysis() });
   const { user } = await openDriver();
   await user.click(await screen.findByRole("button", { name: "Details" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Could not load details.");
@@ -50,6 +53,75 @@ test("Details shows the measurements it loads", async () => {
   await user.click(await screen.findByRole("button", { name: "Details" }));
   expect(await screen.findByRole("heading", { name: "Driving style" })).toBeDefined();
   expect(card("Data caveats").getByText("Few wet laps")).toBeDefined();
+});
+
+/** Collects the two-second status polls so a test decides when one happens. */
+function holdStatusPolls() {
+  const polls = new Map<unknown, () => void>();
+  const { setInterval: startInterval, clearInterval: stopInterval } = globalThis;
+  spyOn(globalThis, "setInterval").mockImplementation(((run: () => void, delay?: number, ...rest: unknown[]) => {
+    if (delay !== 2_000) return startInterval(run, delay, ...rest);
+    const id = Symbol("poll");
+    polls.set(id, run);
+    return id;
+  }) as never);
+  spyOn(globalThis, "clearInterval").mockImplementation(((id: Parameters<typeof clearInterval>[0]) => {
+    if (!polls.delete(id)) stopInterval(id);
+  }) as never);
+  return polls;
+}
+
+test("analysing corners waits for Details, polls while it runs, then shows the new turns", async () => {
+  const polls = holdStatusPolls();
+  let status = cornerStatus({ eligibleSessions: 3, builtSessions: 1 });
+  let analysis = cornerAnalysis([driverTurn({ cornerLabel: "Old turn" })]);
+  const calls = answerRequests({
+    [OVERVIEW]: () => driverOverview(), [RUNS]: () => runs(), [CORNERS]: () => analysis, [CORNER_STATUS]: () => status,
+    [CORNER_BUILD]: () => (status = cornerStatus({ state: "building", eligibleSessions: 3, builtSessions: 1, run: { done: 0, total: 2, failed: 0 } })),
+  });
+  const cornerCalls = () => calls.filter(({ path }) => path.includes("/corners"));
+  const { user } = await openDriver();
+  await screen.findByRole("region", { name: "Career record" });
+  expect(cornerCalls()).toHaveLength(0);
+
+  await user.click(screen.getByRole("button", { name: "Details" }));
+  expect(await screen.findByText(/Old turn/)).toBeDefined();
+  expect(polls.size).toBe(0);
+  await user.click(await screen.findByRole("button", { name: "Analyse 2 sessions" }));
+  expect(await screen.findByText("0 of 2 sessions analysed")).toBeDefined();
+  expect(cornerCalls().find(({ method }) => method === "POST")).toMatchObject({ gameId: "f1-2025", body: { mode: "missing" } });
+
+  const poll = async () => { await act(async () => { for (const run of [...polls.values()]) run(); }); };
+  analysis = cornerAnalysis([driverTurn({ cornerLabel: "First new turn" })]);
+  status = cornerStatus({ state: "building", eligibleSessions: 3, builtSessions: 2, run: { done: 1, total: 2, failed: 0 } });
+  await poll();
+  expect(await screen.findByText("1 of 2 sessions analysed")).toBeDefined();
+  expect(await screen.findByText(/First new turn/)).toBeDefined();
+
+  analysis = cornerAnalysis([driverTurn({ cornerLabel: "Last new turn" })]);
+  status = cornerStatus({ eligibleSessions: 3, builtSessions: 3, run: { done: 2, total: 2, failed: 0 } });
+  await poll();
+  expect(await screen.findByText(/Last new turn/)).toBeDefined();
+  expect(screen.queryByText(/sessions analysed/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Analyse / })).toBeNull();
+  expect(polls.size).toBe(0);
+});
+
+test.each([
+  [409, "Paused while you are driving. Start again after your session."],
+  [503, "Corner analysis is not available on this computer."],
+])("a %i answer to analysing corners is explained in its card and leaves the rest of Details usable", async (status, text) => {
+  answerRequests({
+    [OVERVIEW]: () => driverOverview(), [RUNS]: () => runs(), [PROFILE]: () => ({ gameName: "F1 25", fingerprint: { confidence: "high", style: null, notes: ["Few wet laps"] } }),
+    [CORNERS]: () => cornerAnalysis([]), [CORNER_STATUS]: () => cornerStatus({ builtSessions: 0 }), [CORNER_BUILD]: () => Response.json({ error: "Refused", code: "refused" }, { status }),
+  });
+  const { user } = await openDriver();
+  await user.click(await screen.findByRole("button", { name: "Details" }));
+  await user.click(await screen.findByRole("button", { name: "Analyse 12 sessions" }));
+  expect(await card("Corner repeatability").findByText(text)).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(card("Data caveats").getByText("Few wet laps")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Run history" })).toBeDefined();
 });
 
 test("analysing the remaining laps shows progress, then the new coverage", async () => {

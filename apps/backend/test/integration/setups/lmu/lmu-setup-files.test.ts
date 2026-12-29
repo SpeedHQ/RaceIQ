@@ -19,6 +19,12 @@ import { captureF1SetupFromLaps, loadActiveExperimentContext } from "../../../..
 import { loadArmComparison } from "../../../../src/experiments/comparison/load";
 import { selectCleanLaps } from "../../../../src/experiments/lap-evidence/selection";
 import { resolveLapCorners } from "../../../../src/tracks/corner-resolution";
+import { RequestContext } from "@mastra/core/request-context";
+import type { ToolExecutionContext } from "@mastra/core/tools";
+import { TOOL_WIDGET_SCHEMAS } from "@raceiq/shared/integrations/ai/tool-widgets";
+import { resolveExperimentChatBranch } from "../../../../src/experiments/chat-branch-context";
+import { setupEngineerTools } from "../../../../src/mastra/tools/setup-engineer";
+import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY } from "../../../../src/mastra/tools/setup-engineer-request-context";
 
 const setupsRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps, loadArmComparison, selectCleanLaps, resolveLapCorners });
 
@@ -194,6 +200,26 @@ describe("LMU setup change notifications", () => {
 });
 
 describe("LMU setup engineer file lineage", () => {
+  it("previews an LMU change in setup clicks, without a range the game does not state", async () => {
+    const response = await setupsRoutes.request("/api/experiments", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gameId: "lmu", name: "LMU preview", baseSetupPath: "Monza/base.svm" }),
+    });
+    const { id, headVersionId } = await response.json() as { id: number; headVersionId: number };
+    try {
+      const resolved = await resolveExperimentChatBranch(id, headVersionId);
+      if (!resolved.ok || !resolved.branch.setupContext.ok) throw new Error("LMU setup context missing");
+      const { component } = describeKnobs("lmu", resolved.branch.setupContext.setup).find((knob) => knob.component.endsWith("(REARWING.RWSetting)"))!;
+      const requestContext = new RequestContext();
+      requestContext.set("gameId", "lmu");
+      requestContext.set("sessionId", id);
+      requestContext.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, resolved.branch);
+      const preview = await setupEngineerTools.previewChangeTool.execute!({ component, direction: "increase", magnitude: "small" }, { requestContext } as ToolExecutionContext);
+      expect(TOOL_WIDGET_SCHEMAS.preview_change.parse(preview)).toEqual({ ok: true, noop: false, scale: "clicks", component, from: 6, to: 7, min: null, max: null });
+    } finally {
+      await db.delete(experiments).where(eq(experiments.id, id)).run();
+    }
+  });
+
   it("creates an LMU experiment from a setup and refuses a version path outside Settings", async () => {
     const post = (path: string, body: unknown) => setupsRoutes.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const response = await post("/api/experiments", { gameId: "lmu", name: "LMU lifecycle", baseSetupPath: "Monza/base.svm" });

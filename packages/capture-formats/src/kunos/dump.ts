@@ -1,30 +1,66 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { GRAPHICS_EVO } from "../ac-evo/structs";
 
-const ACC_MAGIC = Buffer.from("ACCTEST\0", "ascii");
+export type KunosDumpGameId = "acc" | "ac-evo";
+
+/** Header each game's dump recorder writes. Versions count independently per game. */
+export const KUNOS_DUMP_FORMATS: Readonly<Record<KunosDumpGameId, { readonly magic: Buffer; readonly version: number }>> = {
+  acc: { magic: Buffer.from("ACCTEST\0", "ascii"), version: 3 },
+  "ac-evo": { magic: Buffer.from("ACEVTST\0", "ascii"), version: 1 },
+};
+const MAGIC_SIZE = 8;
 const HEADER_SIZE = 16; // magic (8) + version (4) + frameCount (4)
 const FRAME_HEADER = 5; // type (1) + size (4)
-const SUPPORTED_VERSIONS = new Set([2, 3]);
+const SUPPORTED_ACC_VERSIONS = new Set([2, 3]);
 
-/** Detect the existing ACCTEST native dump container. */
-export function hasKunosDumpMagic(data: Buffer): boolean {
-  return data.length >= ACC_MAGIC.length && data.subarray(0, ACC_MAGIC.length).equals(ACC_MAGIC);
+function isAccMagic(magic: Buffer): boolean {
+  return magic.equals(KUNOS_DUMP_FORMATS.acc.magic);
 }
 
-/** Decode assembled triplets from a Kunos recording buffer. */
-export function readKunosFramesFromBuffer(data: Buffer, limit?: number): { physics: Buffer; graphics: Buffer; staticData: Buffer }[] {
-  if (data.length < HEADER_SIZE || !hasKunosDumpMagic(data)) return [];
+/** Detect the native dump container of either Kunos game. */
+export function hasKunosDumpMagic(data: Buffer): boolean {
+  const magic = data.subarray(0, MAGIC_SIZE);
+  return isAccMagic(magic) || magic.equals(KUNOS_DUMP_FORMATS["ac-evo"].magic);
+}
+
+/**
+ * Whether a dump with this header may hold the game's frames. AC Evo dumps used ACC's header
+ * before they had their own, so for those `isKunosDumpGraphicsOf` settles the game.
+ */
+export function acceptsKunosDumpHeader(gameId: KunosDumpGameId, magic: Buffer, version: number): boolean {
+  if (isAccMagic(magic)) return SUPPORTED_ACC_VERSIONS.has(version);
+  const evo = KUNOS_DUMP_FORMATS["ac-evo"];
+  return gameId === "ac-evo" && magic.equals(evo.magic) && version === evo.version;
+}
+
+/** Whether a graphics page belongs to the game. Under ACC's magic only the page size tells: ACC's never reaches AC Evo's. */
+export function isKunosDumpGraphicsOf(gameId: KunosDumpGameId, magic: Buffer, graphics: Buffer): boolean {
+  return !isAccMagic(magic) || (graphics.length >= GRAPHICS_EVO.SIZE) === (gameId === "ac-evo");
+}
+
+/** Read the header of a dump the game's reader supports, or null for anything else. */
+function readSupportedHeader(gameId: KunosDumpGameId, data: Buffer): { magic: Buffer; maxFrameIdx: number } | null {
+  if (data.length < HEADER_SIZE || !hasKunosDumpMagic(data)) return null;
+  const magic = data.subarray(0, MAGIC_SIZE);
   const version = data.readUInt32LE(8);
-  if (!SUPPORTED_VERSIONS.has(version)) {
-    console.warn(`[ACC frame-reader] Unsupported recording version ${version}`);
-    return [];
+  if (!acceptsKunosDumpHeader(gameId, magic, version)) {
+    console.warn(`[Kunos frame-reader] Not a supported ${gameId} dump: ${magic.toString("latin1", 0, MAGIC_SIZE - 1)} v${version}`);
+    return null;
   }
 
   // A zero count means the recorder process ended before patching the header.
   // Frame lengths already make EOF authoritative, so avoid a redundant full-file
   // scan and read until EOF in that case.
   const frameCount = data.readUInt32LE(12);
-  const maxFrameIdx = frameCount === 0 ? Number.MAX_SAFE_INTEGER : frameCount;
+  return { magic, maxFrameIdx: frameCount === 0 ? Number.MAX_SAFE_INTEGER : frameCount };
+}
+
+/** Decode assembled triplets from a game's dump buffer. Yields nothing for the other Kunos game's dump. */
+export function readKunosFramesFromBuffer(gameId: KunosDumpGameId, data: Buffer, limit?: number): { physics: Buffer; graphics: Buffer; staticData: Buffer }[] {
+  const header = readSupportedHeader(gameId, data);
+  if (!header) return [];
+  const { magic, maxFrameIdx } = header;
 
   // The writer emits [physics, graphics, static?] per poll, where static
   // frames are deduplicated (only written when the bytes change). A triplet is
@@ -58,7 +94,13 @@ export function readKunosFramesFromBuffer(data: Buffer, limit?: number): { physi
 
     switch (frameType) {
       case 0: flush(); pendingPhysics = bufferData; break; // new poll begins
-      case 1: pendingGraphics = bufferData; break;
+      case 1:
+        if (!isKunosDumpGraphicsOf(gameId, magic, bufferData)) {
+          console.warn(`[Kunos frame-reader] Not a ${gameId} dump: graphics page is ${bufferSize} bytes`);
+          return frames;
+        }
+        pendingGraphics = bufferData;
+        break;
       case 2: lastStatic = bufferData; break;
       default: frameIdx++; continue;
     }
@@ -72,11 +114,11 @@ export function readKunosFramesFromBuffer(data: Buffer, limit?: number): { physi
 }
 
 /**
- * Read assembled triplets from a Kunos recording (.bin or .bin.gz).
- * Supports legacy ACCTEST format versions 2 and 3.
+ * Read assembled triplets from a game's dump (plain or .gz).
+ * Supports ACCTEST versions 2 and 3 for both games and ACEVTST version 1 for AC Evo.
  */
-export function readKunosFrames(filePath: string, limit?: number): { physics: Buffer; graphics: Buffer; staticData: Buffer }[] {
+export function readKunosFrames(gameId: KunosDumpGameId, filePath: string, limit?: number): { physics: Buffer; graphics: Buffer; staticData: Buffer }[] {
   const raw = readFileSync(filePath);
   const data = filePath.endsWith(".gz") ? gunzipSync(raw) : raw;
-  return readKunosFramesFromBuffer(data, limit);
+  return readKunosFramesFromBuffer(gameId, data, limit);
 }

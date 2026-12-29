@@ -15,7 +15,7 @@ export interface ReplayPlan {
 const CAPTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 
 export function replayFrames({ stride, from = 0, to, freeRoam = [0, 0] }: ReplayPlan): Triplet[] {
-  return readKunosFrames(CAPTURE).map((frame, index) => ({ frame, index })).slice(from, to)
+  return readKunosFrames("ac-evo", CAPTURE).map((frame, index) => ({ frame, index })).slice(from, to)
     .filter(({ index }) => index % stride === 0)
     .map(({ frame, index }) => {
       if (index < freeRoam[0] || index >= freeRoam[1]) return frame;

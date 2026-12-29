@@ -16,6 +16,7 @@ import {
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
+import { hasKunosDumpMagic } from "@raceiq/capture-formats/kunos/dump";
 import { LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, LMU_DUMP_RAW_MEMORY_TYPE, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -34,7 +35,7 @@ import { FIXTURES } from "@raceiq/test-support/data/fixture-paths";
 import { NAVARRA_IBT, navarraIbt } from "@raceiq/test-support/data/navarra-ibt";
 import { pullRemoteFixtures, remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
-import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
+import { dumpSourceFrames } from "@raceiq/test-support/data/dump-source-frames";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
@@ -112,7 +113,7 @@ async function importLMUSeedFrames(frames: AsyncGenerator<Buffer>, path: string)
 
 function* seedCaptureFrames(game: GameId, path: string) {
   const bytes = decompressIfGzipSync(readFileSync(path));
-  if (bytes.subarray(0, KUNOS_DUMP_MAGIC.length).equals(KUNOS_DUMP_MAGIC)) {
+  if (hasKunosDumpMagic(bytes)) {
     yield* dumpSourceFrames(game, bytes);
     return;
   }
