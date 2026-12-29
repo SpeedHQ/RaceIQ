@@ -1,6 +1,7 @@
 ### Breaking
 
 - Recordings compressed by this version cannot be opened by older versions of RaceIQ.
+- F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
 
 ### Features
 
@@ -35,6 +36,7 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
 
 ### Fixes
 
@@ -101,6 +103,7 @@
 
 ### Internal
 
+- F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.

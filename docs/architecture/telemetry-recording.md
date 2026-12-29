@@ -229,6 +229,8 @@ Record offsets are those of the source file, so lap offsets, manifests and check
 
 See [Session storage](../operations/session-storage.md) for lifecycle, orphan handling, and operational constraints.
 
+Finished F1 sessions are stored as compact files by the [F1 recording pass](../operations/session-storage.md#f1-recording-pass). Exports contain the decoded records, so older versions can import them.
+
 ## Raw capture versus exported channels
 
 RaceIQ session capture is intentionally larger than a channel-oriented format such as MoTeC `.ld`:
@@ -260,6 +262,7 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 - `packages/backend-core/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
 - `packages/backend-core/session-capture/reprocess.ts` — detector replay and index refresh
 - `packages/backend-core/session-capture/compressor.ts` — background gzip
+- `packages/backend-core/session-capture/recording-pass.ts` — reads one session once, writes its lap files and publishes them
 - `packages/capture-formats/src/session/compact-{format,writer,reader}.ts` — compact captures: layout and limits, streaming writer, streaming reader
 
 ## ACC Broadcast metadata

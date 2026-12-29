@@ -5,16 +5,17 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
  * Removes unreferenced recording files and controlled legacy/indexed bundle artifacts.
  * Protects published references, shared sources, and active split attempts.
  */
-import { readdir, lstat, unlink, rm } from "node:fs/promises";
+import { readdir, lstat, unlink, rm, rmdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, resolve, join } from "node:path";
-import { readDb } from "@raceiq/db";
+import { basename, dirname, resolve, join } from "node:path";
+import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
+import { openRecordings } from "./open-recordings";
 import { clearCaptureManifestCache, clearSessionCaptureCache, loadCaptureManifest } from "./source-loader";
 const OPPONENT_INDEX_SUFFIX = ".opponent-index";
 
@@ -65,6 +66,17 @@ async function cleanupOrphanOpponentIndexes(root: string, referenced: Set<string
   return removed;
 }
 
+const BUNDLE_DIRECTORY = /^(?:session-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-\d+-[0-9a-f]{64}(?:\.staging)?|\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\.staging)?)$/i;
+
+/** Removes the recording directories that deleting these files left empty. */
+export async function removeEmptyBundles(files: readonly string[]): Promise<void> {
+  for (const directory of new Set(files.map((path) => dirname(path)))) {
+    for (let current = directory; BUNDLE_DIRECTORY.test(basename(current)); current = dirname(current)) {
+      if (!await rmdir(current).then(() => true, () => false)) break;
+    }
+  }
+}
+
 export async function loadReferencedCapturePaths(excludeCleanupPendingForManifest?: string): Promise<Set<string>> {
   const [sessionRows, jobRows, liveRows] = await Promise.all([
     readDb.select({ id: sessions.id, gameId: sessions.gameId, rawFile: sessions.rawFile, archiveFile: sessions.captureArchiveFile, manifestFile: sessions.captureManifestFile }).from(sessions).all(),
@@ -73,7 +85,7 @@ export async function loadReferencedCapturePaths(excludeCleanupPendingForManifes
     readDb.select({ sourcePath: liveCaptures.sourcePath, archivePath: liveCaptures.archivePath, status: liveCaptures.status, committedArchiveLength: liveCaptures.committedArchiveLength })
       .from(liveCaptures).all(),
   ]);
-  const referenced = new Set<string>();
+  const referenced = new Set<string>(openRecordings());
   const opponentIndexSources = new Set<string>();
   const lmuSessionIds = new Set(sessionRows.filter((row) => row.gameId === "lmu").map((row) => row.id));
   for (const row of sessionRows) {
@@ -179,8 +191,8 @@ async function listBundleFiles(): Promise<string[]> {
   const games = await readdir(root, { withFileTypes: true }).catch(() => []);
   const attemptName = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[1-9][0-9]*-[0-9a-f]{64}(?:\.staging)?$/i;
   const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
-  const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}$`, "i");
-  const directPart = new RegExp(`^${uuid}\\.bin(?:\\.${uuid}\\.gz\\.tmp)?$`, "i");
+  const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}(?:\\.staging)?$`, "i");
+  const directPart = new RegExp(`^(?:${uuid}\\.bin(?:\\.${uuid}\\.gz\\.tmp)?|capture-manifest\\.json(?:\\.recovery)?\\.tmp-${uuid})$`, "i");
   for (const game of games) {
     if (!game.isDirectory()) continue;
     const gamePath = join(root, game.name);
@@ -218,6 +230,17 @@ async function listBundleFiles(): Promise<string[]> {
   return files;
 }
 
+/** A recording pass that was cut off before its first write leaves a folder without files. */
+async function removeEmptyStaging(root: string): Promise<void> {
+  for (const game of await readdir(root).catch(() => [])) {
+    for (const ownership of ["own", "others"]) {
+      const parent = join(root, game, ownership);
+      const staging = (await readdir(parent).catch(() => [])).filter((name) => name.endsWith(".staging"));
+      await removeEmptyBundles(staging.map((name) => join(parent, name, "capture-manifest.json")));
+    }
+  }
+}
+
 export async function cleanupOrphanSessionFiles(
   sessionActive: () => boolean = () => false,
 ): Promise<number> {
@@ -242,6 +265,7 @@ export async function cleanupOrphanSessionFiles(
     const referenced = await loadReferencedCapturePaths();
     const captureFiles = [...await listSessionCaptureFiles(), ...await listBundleFiles()];
     let removed = 0;
+    let flushed = false;
     for (const filePath of captureFiles) {
       if (sessionActive()) break;
       try {
@@ -250,14 +274,21 @@ export async function cleanupOrphanSessionFiles(
         if (referenced.has(resolve(filePath)) || referenced.has(resolve(dirname(filePath)))) continue;
         // An active or interrupted direct capture can contain an unpublished file.
         if (referenced.has(resolve(dirname(filePath), "capture-manifest.json"))) continue;
+        // After a power cut the database could otherwise point to this file again.
+        flushed ||= await flushDatabaseToDisk();
+        if (!flushed) break;
         await unlink(filePath);
         clearSessionCaptureCache(filePath);
+        await removeEmptyBundles([filePath]);
         removed++;
       } catch {
         // Skip unreadable / concurrently-removed entries
       }
     }
-    if (!sessionActive()) removed += await cleanupOrphanOpponentIndexes(sessionsDir, referenced);
+    if (!sessionActive()) {
+      await removeEmptyStaging(sessionsDir);
+      removed += await cleanupOrphanOpponentIndexes(sessionsDir, referenced);
+    }
     if (removed > 0) clearCaptureManifestCache();
     return removed;
     });

@@ -2625,6 +2625,20 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    version: 106,
+    name: "recording passes",
+    sql: [
+      `CREATE TABLE recording_passes (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        source_signature TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('compact','kept','failed','missing')),
+        message TEXT,
+        finished_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

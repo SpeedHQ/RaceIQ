@@ -4,8 +4,6 @@ import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/s
 import type { LapRangeAxis, LapRangeFacts, PositionInterval } from "../db/lap-range";
 
 const LAP_SLICE_INDEX_FORMAT = 1;
-/** Bumped when a parser returns other packets for the same records, which an index counts. */
-const PACKET_COUNT_REVISIONS: Partial<Record<GameId, string>> = { "f1-2025": "#2" };
 const CHECKSUM_BYTES = 4;
 const LENGTH_BYTES = 4;
 const MAX_INDEX_BYTES = 256 * 1024 * 1024;
@@ -48,7 +46,7 @@ export function lapSliceIndexKey(gameId: GameId, fileIdentity: string, frameByte
   return {
     fileIdentity,
     formatVersion: LAP_SLICE_INDEX_FORMAT,
-    parserVersion: `${TELEMETRY_PARSER_VERSIONS[gameId]}${PACKET_COUNT_REVISIONS[gameId] ?? ""}/${TELEMETRY_RESOLVER_VERSION}`,
+    parserVersion: `${TELEMETRY_PARSER_VERSIONS[gameId]}/${TELEMETRY_RESOLVER_VERSION}`,
     frameWindow: `${frameByteOffset}:${frameCount}`,
   };
 }

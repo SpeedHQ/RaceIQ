@@ -1021,6 +1021,55 @@ class SessionLapBatchDecoder {
   }
 }
 
+/** Cuts packets another reader decoded into laps, and applies the same rules as a lap load. */
+export class LapPacketCollector {
+  private readonly game: ReplayGame;
+  private readonly deliver: (lapId: number, packets: TelemetryPacket[]) => Promise<void> | void;
+  private lapId: number | null = null;
+  private packets: TelemetryPacket[] = [];
+  private completion: { closed: TelemetryPacket | null; open: TelemetryPacket | null } | null = null;
+
+  constructor(game: ReplayGame, deliver: (lapId: number, packets: TelemetryPacket[]) => Promise<void> | void) {
+    this.game = game;
+    this.deliver = deliver;
+  }
+
+  start(lapId: number): void {
+    this.lapId = lapId;
+    this.packets = [];
+  }
+
+  /** The other reader keeps using its packet, so the lap gets a copy. */
+  add(packet: TelemetryPacket): void {
+    this.packets.push(this.copy(packet));
+  }
+
+  /** The first frame a recording kept after its last lap. */
+  setCompletion(closed: TelemetryPacket | null, open: TelemetryPacket | null): void {
+    this.completion = { closed: closed && this.copy(closed), open: open && this.copy(open) };
+  }
+
+  /** `closed` and `open` are what the frame after the lap gave, or null when the recording has none. */
+  async finish(closed: TelemetryPacket | null, open: TelemetryPacket | null): Promise<void> {
+    const { lapId, packets } = this;
+    if (lapId === null) return;
+    this.lapId = null;
+    this.packets = [];
+    const after = this.completion ?? { closed: closed && this.copy(closed), open: open && this.copy(open) };
+    this.completion = null;
+    const { own, finish } = splitTrailingRecord(packets.at(-1), after.closed, after.open);
+    if (own) packets.push(own);
+    finishLapPackets(packets, finish, this.game);
+    await this.deliver(lapId, packets);
+  }
+
+  private copy(packet: TelemetryPacket): TelemetryPacket {
+    const copy = cloneSessionPacket(packet);
+    normalizeReplayPacket(copy, this.game);
+    return copy;
+  }
+}
+
 async function parseImportedLaps(source: SessionCaptureSource, laps: LapFrameRange[]): Promise<Map<number, TelemetryPacket[]>> {
   const out = new Map<number, TelemetryPacket[]>();
   for (const lap of laps) {

@@ -155,6 +155,9 @@
     "./session-capture/split-windows": "./session-capture/split-windows.ts",
     "./session-capture/live-source-reader": "./session-capture/live-source-reader.ts",
     "./session-capture/live-recovery-replay": "./session-capture/live-recovery-replay.ts",
+    "./session-capture/recording-lease": "./session-capture/recording-lease.ts",
+    "./session-capture/recording-pass": "./session-capture/recording-pass.ts",
+    "./session-capture/replaced-files": "./session-capture/replaced-files.ts",
     "./experiments/run-events": "./experiments/run-events.ts",
     "./experiments/run-service": "./experiments/run-service.ts"
   },

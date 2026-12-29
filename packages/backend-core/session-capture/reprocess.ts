@@ -34,6 +34,7 @@ import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types"
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { detectCaptureLaps } from "./capture-lap-detection";
+import { rebuildLapFiles } from "./recording-pass";
 import { restoreUnpublishedSessionLaps } from "./direct-capture-repair";
 import { awaitSessionCaptureClosed } from "./direct-recorder";
 import { getSessionResult } from "@raceiq/db/session-result-queries";
@@ -151,7 +152,13 @@ async function requireClosedCapture(sessionId: number): Promise<void> {
  */
 export async function reprocessSession(sessionId: number, options: ReprocessSessionOptions = {}): Promise<ReprocessResult> {
   await requireClosedCapture(sessionId);
-  const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId, false, options));
+  const result = await withSessionCaptureMaintenanceLock(async () => {
+    const reprocessed = await reprocessSessionUnlocked(sessionId, false, options);
+    await rebuildLapFiles(sessionId).catch((error) => {
+      console.error(`[Reprocess] Session ${sessionId} has no lap files until the next recording pass:`, error);
+    });
+    return reprocessed;
+  });
   const row = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
   if (!row?.rawFile?.toLowerCase().endsWith(".ibt")) await enqueueSessionCaptureSplit(sessionId);
   return result;

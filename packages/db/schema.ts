@@ -1205,6 +1205,16 @@ export const lapSliceIndexes = sqliteTable("lap_slice_indexes", {
 	failure: text("failure"),
 });
 
+/** The last storage pass of a session and the recording it read, so an unchanged session is not read again. */
+export const recordingPasses = sqliteTable("recording_passes", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	version: text("version").notNull(),
+	sourceSignature: text("source_signature").notNull(),
+	outcome: text("outcome", { enum: ["compact", "kept", "failed", "missing"] }).notNull(),
+	message: text("message"),
+	finishedAt: text("finished_at").notNull(),
+});
+
 export const pitLaneEntries = sqliteTable("pit_lane_entries", {
 	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
 	lap: integer("lap").notNull(),

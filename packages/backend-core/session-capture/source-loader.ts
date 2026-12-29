@@ -15,6 +15,7 @@ import { Schema } from "effect";
 import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "../motec/ldx";
 import { resolveMotecTarget } from "../motec/targets";
+import { holdRecordingOpen } from "./open-recordings";
 import { countSourceFrameScanned } from "./test-instrumentation";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
@@ -246,7 +247,12 @@ async function hasSparseCaptureFormat(
 }
 async function* iterateStandaloneManifest(
   source: SessionCaptureSource,
-  options: { admission?: () => Promise<boolean>; fromOffset?: number } = {},
+  options: {
+    admission?: () => Promise<boolean>;
+    fromOffset?: number;
+    onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
+    countScannedFrames?: boolean;
+  } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   const manifestInfo = await stat(source.rawFile);
   if (manifestInfo.size > MAX_CAPTURE_MANIFEST_BYTES) throw new Error("Capture manifest exceeds size limit");
@@ -256,6 +262,7 @@ async function* iterateStandaloneManifest(
   if (manifest.version !== 3 || manifest.sourceCoordinates !== "native-wire-v1") throw new Error("Standalone session manifest lacks native-wire source coordinates");
   if (manifest.gameId !== source.gameId) throw new Error("Session source manifest game does not match replay game");
   const directory = await realpath(dirname(source.rawFile));
+  const finalLapId = options.onCompletionTail && manifest.chunks.findLast((chunk) => chunk.kind === "lap")?.id;
   let ordinal = 0;
   let sourceByteOffset = 12;
   let companionSource: SessionCaptureSource | null = null;
@@ -332,6 +339,7 @@ async function* iterateStandaloneManifest(
       return primary;
     }
   };
+  const releases = [source.rawFile, ...manifest.chunks.map((chunk) => resolve(dirname(source.rawFile), chunk.path))].map(holdRecordingOpen);
   try {
     for (const chunk of manifest.chunks) {
       await checkSessionCaptureAdmission(options.admission);
@@ -362,16 +370,24 @@ async function* iterateStandaloneManifest(
       continue;
     }
     let emitted = 0;
+    let tailFrames = chunk.id === finalLapId ? chunk.trailingContextFrameCount ?? 0 : 0;
     let virtualOffset = chunk.sourceByteStart;
     let foundStart = false;
     const chunkSource = { ...source, rawFile: resolvedPath, artifact: undefined };
-    for await (const record of iterateSessionCaptureRecordsFromSource(chunkSource, { strict: true, admission: options.admission })) {
+    for await (const record of iterateSessionCaptureRecordsFromSource(chunkSource, { strict: true, admission: options.admission, countScannedFrames: options.countScannedFrames })) {
       if (record.offset < chunk.sourceRecordByteOffset) continue;
       if (!foundStart) {
         if (record.offset !== chunk.sourceRecordByteOffset) throw new Error(`Manifest chunk ${chunk.id} sourceRecordByteOffset is not record-aligned`);
         foundStart = true;
       }
-      if (emitted >= chunk.recordCount) break;
+      if (emitted >= chunk.recordCount) {
+        if (tailFrames <= 0) break;
+        if (record.kind === "frame") {
+          options.onCompletionTail?.(record);
+          tailFrames--;
+        }
+        continue;
+      }
       const frame = record.kind === "frame" ? await joinCompanion(record.frame) : null;
       const sourceFrameLength = record.kind === "frame"
         ? getLMUPartitionSourceLength(record.frame) ?? record.frame.length
@@ -393,6 +409,7 @@ async function* iterateStandaloneManifest(
     sourceByteOffset = chunk.sourceByteEnd;
     }
   } finally {
+    for (const release of releases) release();
     await companionIterator?.return?.();
   }
   if (ordinal !== manifest.sourceRecordCount || sourceByteOffset !== manifest.sourceByteLength) throw new Error("Session source manifest totals do not match chunk coordinates");
@@ -413,11 +430,13 @@ export async function* iterateSessionCaptureRecordsFromSource(
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
     countScannedFrames?: boolean;
+    /** Manifests only: gets the frames the final lap file declares after its lap; they are not session records. */
+    onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
   if (source.rawFile.endsWith("manifest.json")) {
-    yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset });
+    yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset, onCompletionTail: options.onCompletionTail, countScannedFrames: options.countScannedFrames });
     return;
   }
   if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Original IBT sources are packet-index captures, not BIN frames");
@@ -426,12 +445,17 @@ export async function* iterateSessionCaptureRecordsFromSource(
   if (!source.artifact && await isCompactCaptureFile(file)) {
     const { fromOffset, skipFrames } = options;
     const beforeChunk = () => checkSessionCaptureAdmission(options.admission);
-    for await (const records of iterateCompactCaptureChunks(file, { fromOffset, skipFrames, beforeChunk })) {
-      for (const record of records) {
-        if (record.kind === "frame" && options.countScannedFrames !== false) countSourceFrameScanned();
-        yield record;
-        if (options.strict && record.kind === "metadata") throw new Error(`Unknown capture metadata at ${record.offset}`);
+    const release = holdRecordingOpen(source.rawFile);
+    try {
+      for await (const records of iterateCompactCaptureChunks(file, { fromOffset, skipFrames, beforeChunk })) {
+        for (const record of records) {
+          if (record.kind === "frame" && options.countScannedFrames !== false) countSourceFrameScanned();
+          yield record;
+          if (options.strict && record.kind === "metadata") throw new Error(`Unknown capture metadata at ${record.offset}`);
+        }
       }
+    } finally {
+      release();
     }
     return;
   }
@@ -485,6 +509,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     }
     return frame;
   };
+  const release = holdRecordingOpen(source.rawFile);
   try {
     while (true) {
       const next = await reader.read();
@@ -616,6 +641,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     }
     if (options.strict && (!initialized || pending.length !== 0)) throw new Error(`Truncated capture record at ${offset}`);
   } finally {
+    release();
     try {
       await reader.cancel();
     } finally {
