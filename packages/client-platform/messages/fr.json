@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "Dans aucune de vos {count} prochaines courses, et un score supérieur à {score}.",
   "updates_release_notes": "Notes de version",
   "updates_restart_notice": "RaceIQ se fermera et redémarrera une fois le téléchargement terminé.",
-  "updates_after_session": "Vous pourrez installer la v{version} à la fin de votre session."
+  "updates_after_session": "Vous pourrez installer la v{version} à la fin de votre session.",
+  "review_issue_repeated": "{issue}, {count} fois",
+  "review_issue_repeated_worst": "{issue}, {count} fois, pire valeur {value}"
 }

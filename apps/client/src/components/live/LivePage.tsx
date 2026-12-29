@@ -86,7 +86,7 @@ export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
       <div className={view ? "live-first" : "contents"}>
         <header className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-x-6 gap-y-2">
           {view && <LiveHeading view={view} />}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2 @min-[768px]/workspace:ml-auto">
             {view && <RacePlanControls view={view} pit={pit} />}
             {import.meta.env.DEV && view && liveDashboardForGame(view.simulator) === "forza" && <DemoToggle />}
             {hasRadio && <RadioDock inline />}

@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "@raceiq/client-platform/messages";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
 import { Button } from "@raceiq/client-ui/button";
@@ -42,6 +43,7 @@ interface AnalyseTrackPanelProps extends TrackMapSource {
   hideSteeringOverlay?: boolean;
   /** Live dashboard passes true to move the weather widget to the bottom-right instead of bottom-left. */
   weatherBottomRight?: boolean;
+  className?: string;
 }
 
 /**
@@ -76,6 +78,7 @@ export function AnalyseTrackPanel({
   trackMapRef,
   hideSteeringOverlay,
   weatherBottomRight,
+  className,
 }: AnalyseTrackPanelProps) {
   const weatherValues = telemetry[cursorIdx]?.values ?? {};
   const weatherData = {
@@ -100,7 +103,7 @@ export function AnalyseTrackPanel({
   return (
     <div
       data-testid="analyse-track-map-panel"
-      className="@container/trackpanel relative h-full min-w-0 bg-app-bg p-2"
+      className={cn("@container/trackpanel relative h-full min-w-0 bg-app-bg p-2", className)}
       onWheel={(e) => {
         if (zoomBehavior === "disabled") return;
         e.preventDefault();

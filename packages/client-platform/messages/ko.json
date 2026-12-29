@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "다음 {count}번의 레이스 동안 한 번도 없고 점수 {score} 초과.",
   "updates_release_notes": "릴리스 노트",
   "updates_restart_notice": "다운로드가 완료되면 RaceIQ가 종료된 후 다시 시작됩니다.",
-  "updates_after_session": "세션이 끝나면 v{version}을(를) 설치할 수 있습니다."
+  "updates_after_session": "세션이 끝나면 v{version}을(를) 설치할 수 있습니다.",
+  "review_issue_repeated": "{issue}, {count}회",
+  "review_issue_repeated_worst": "{issue}, {count}회, 최악 {value}"
 }

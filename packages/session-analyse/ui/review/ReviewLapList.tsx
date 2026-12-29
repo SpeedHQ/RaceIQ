@@ -41,7 +41,7 @@ function RunLaps({ run, counted, selectedLapId, onSelectLap }: Omit<ReviewLapLis
 export function ReviewLapList({ laps, ...rows }: ReviewLapListProps) {
   const runs = useMemo(() => groupLapsByRun(laps), [laps]);
   return (
-    <ReviewCard label={m.label_laps()} className="overflow-hidden @min-[1000px]/workspace:min-h-0 @min-[1000px]/workspace:flex-1">
+    <ReviewCard label={m.label_laps()} className="overflow-hidden @min-[1000px]/workspace:min-h-54 @min-[1000px]/workspace:flex-1">
       <div role="region" tabIndex={0} aria-label={m.review_laps_by_run()} data-testid="review-laps"
         className="-mx-2.5 max-h-[60cqh] scroll-pt-10 overflow-y-auto overscroll-contain rounded-xl px-2.5 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent @min-[1000px]/workspace:max-h-none @min-[1000px]/workspace:min-h-0 @min-[1000px]/workspace:flex-1">
         {runs.map((run, index) => <RunLaps key={index} run={run} {...rows} />)}

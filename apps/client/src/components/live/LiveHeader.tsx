@@ -29,12 +29,15 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
   const totalLaps = view.simulator === "f1-2025" ? view.timing.totalLaps : undefined;
   return (
     <>
-      <div className="flex min-w-0 flex-1 basis-64 items-baseline gap-x-4">
-        <h1 title={title} className="min-w-0 truncate text-app-visualization-emphasis leading-[38px] font-semibold tracking-tight">{title}</h1>
-        {carName && <p title={carName} className="min-w-0 truncate text-app-body text-app-text-secondary">{carName}</p>}
-        <SessionTypeBadge type={typeof view.session.type === "string" ? view.session.type : undefined} />
+      {/* One line high: a car name that does not fit wraps out of sight as a whole. */}
+      <div className="flex h-[38px] min-w-0 flex-1 basis-64 flex-wrap items-baseline gap-x-4 overflow-hidden @max-[767px]/workspace:h-auto @max-[767px]/workspace:basis-full">
+        <div className="flex max-w-full min-w-0 items-baseline gap-x-3">
+          <h1 title={title} className="min-w-0 truncate text-app-visualization-emphasis leading-[38px] font-semibold tracking-tight @max-[767px]/workspace:whitespace-normal">{title}</h1>
+          <SessionTypeBadge type={typeof view.session.type === "string" ? view.session.type : undefined} />
+        </div>
+        {carName && <p title={carName} className="shrink-0 text-app-body leading-[38px] whitespace-nowrap text-app-text-secondary @max-[767px]/workspace:hidden">{carName}</p>}
       </div>
-      <dl className="flex shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
+      <dl className="flex max-w-full shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
         <Stat label={m.label_position()} value={racePosition === undefined || racePosition <= 0 ? "—" : `P${racePosition}`} places={3} />
         <Stat label={m.race_lap()} value={`${lapNumber ?? "—"}${totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}`} places={totalLaps ? 5 : 2} />
         {timeLeftS !== undefined && <Stat label={m.overlays_timing_session_time_left()} value={formatClock(timeLeftS)} places={7} />}

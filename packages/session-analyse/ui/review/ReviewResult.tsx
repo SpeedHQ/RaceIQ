@@ -162,8 +162,8 @@ function FigureTile({ label, value, digits, unit, children }: Pick<Tile, "label"
   return (
     <div className="min-w-0 rounded-2xl bg-app-card-raised px-3 py-2.5">
       <dt className="truncate text-app-label text-app-text-muted" title={label}>{label}</dt>
-      <dd className={`my-2 leading-none ${value == null ? "text-app-subtext text-app-text-muted" : "text-xl text-app-text"}`}>
-        {value == null ? m.analyse_unavailable() : <DotNumber value={`${value.toFixed(digits)} ${unit}`} />}
+      <dd className={`my-2 text-xl leading-none ${value == null ? "text-app-text-muted" : "text-app-text"}`}>
+        {value == null ? "—" : <DotNumber value={`${value.toFixed(digits)} ${unit}`} />}
       </dd>
       <dd className="min-h-[2lh] text-app-label leading-snug text-app-text-muted">{children}</dd>
     </div>

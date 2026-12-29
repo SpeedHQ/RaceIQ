@@ -4,6 +4,7 @@ import { m } from "@raceiq/client-platform/messages";
 import type { ReviewExperiment } from "../../contracts/ui";
 import type { FocusLapDetail } from "../useFocusLapDetail";
 import { CardTitle, ReviewCard } from "./ReviewCard";
+import { mergeIssues } from "./merge-issues";
 import { IssuePill } from "./ReviewIssues";
 
 function changeValue(change: Extract<TestChange, { kind: "setup" }>): string | undefined {
@@ -27,10 +28,22 @@ function Change({ change }: { change: TestChange }) {
   );
 }
 
-function Issues({ issues, onMark }: { issues: FocusLapDetail["issues"]; onMark: (fraction: number | null) => void }) {
+function IssueList({ issues, onMark }: { issues: FocusLapDetail["issues"]; onMark: (fraction: number | null) => void }) {
   if (!issues) return <p className="text-app-subtext text-app-text-muted">{m.review_loading_issues()}</p>;
   if (issues.length === 0) return <p className="text-app-subtext text-app-text-muted">{m.review_no_issues_detected()}</p>;
-  return <div className="-mx-1.5 flex flex-col">{issues.map((issue) => <IssuePill key={`${issue.kind}-${issue.corner ?? ""}-${issue.distanceFrac}-${issue.detail}`} issue={issue} onHover={onMark} />)}</div>;
+  return <div className="-mx-1.5 flex flex-col">{mergeIssues(issues).map((issue) => <IssuePill key={`${issue.kind}-${issue.corner ?? ""}-${issue.distanceFrac}-${issue.detail}`} issue={issue} onHover={onMark} />)}</div>;
+}
+
+function Issues(props: Parameters<typeof IssueList>[0]) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-app-detail text-app-text-muted">{m.review_issues()}</h3>
+        {!!props.issues?.length && <span className="text-app-detail tabular-nums text-app-text-muted">{props.issues.length}</span>}
+      </div>
+      <IssueList {...props} />
+    </div>
+  );
 }
 
 function Note({ title, text }: { title: string; text: string | null | undefined }) {

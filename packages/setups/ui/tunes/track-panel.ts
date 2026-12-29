@@ -30,4 +30,5 @@ export type TrackPanelProps = {
   onMapZoomChange: (updater: (z: number) => number) => void;
   hideSteeringOverlay?: boolean;
   weatherBottomRight?: boolean;
+  className?: string;
 };

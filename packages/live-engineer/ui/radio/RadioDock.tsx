@@ -35,7 +35,7 @@ export function RadioDock({ children, inline = false }: { children?: ReactNode; 
           {voiceStatus && <span aria-hidden="true" className={`rounded border border-app-border bg-app-surface px-2 py-1 text-xs text-app-text ${inline ? "absolute top-full right-0 z-10 mt-1 whitespace-nowrap" : ""}`}>{m[voiceStatus]()}</span>}
           <DialogTrigger render={inline
             ? <Button type="button" variant="app-ghost" aria-label={label} title={label} className="h-[38px] !rounded-full bg-app-card px-4 text-app-text hover:bg-app-card-raised" />
-            : <Button type="button" size="icon-lg" variant="app-outline" aria-label={label} title={label} />}>{voiceStatus ? <Mic aria-hidden="true" /> : <Headphones aria-hidden="true" />}{inline && m.label_radio()}</DialogTrigger>
+            : <Button type="button" size="icon-lg" variant="app-outline" aria-label={label} title={label} />}>{voiceStatus ? <Mic aria-hidden="true" /> : <Headphones aria-hidden="true" />}{inline && <span className="@max-[1399px]/workspace:sr-only">{m.label_radio()}</span>}</DialogTrigger>
         </div>
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>

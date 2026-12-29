@@ -30,12 +30,13 @@ function searchSessions(sessions: Sessions, search: string): Sessions {
 
 const NO_EXPERIMENTS: Sessions = [];
 
-function nextStep(experiment: Experiment, run: ExperimentRunView | null | undefined): string {
+/** What the list alone knows. Null leaves the step to the laps of the picked experiment. */
+function nextStep(experiment: Experiment, run: ExperimentRunView | null | undefined): string | null {
   if (run && run.state !== "ended" && run.experimentId === experiment.id) {
     const left = run.targetLaps - run.cleanLaps;
     return left > 0 ? m.experiment_next_finish({ count: left }) : m.experiment_next_open_run();
   }
-  return experiment.gameId !== "f1-2025" && experiment.focus === "car" && experiment.headVersionId == null && !experiment.baseSetupPath ? m.experiment_next_add_setup() : m.experiment_next_start();
+  return experiment.gameId !== "f1-2025" && experiment.focus === "car" && experiment.headVersionId == null && !experiment.baseSetupPath ? m.experiment_next_add_setup() : null;
 }
 
 function NewExperiment({ gameId, onClose, onCreated }: { gameId: ExperimentGameId; onClose: () => void; onCreated: (id: number) => void }) {
@@ -44,7 +45,7 @@ function NewExperiment({ gameId, onClose, onCreated }: { gameId: ExperimentGameI
   return <NewExperimentModal gameId={gameId} onClose={onClose} onCreated={onCreated} />;
 }
 
-function ExperimentRow({ gameId, experiment, subtitle, step, selected, onSelect }: { gameId: ExperimentGameId; experiment: Experiment; subtitle: string; step: string; selected: boolean; onSelect: () => void }) {
+function ExperimentRow({ gameId, experiment, subtitle, step, selected, onSelect }: { gameId: ExperimentGameId; experiment: Experiment; subtitle: string; step: string | null; selected: boolean; onSelect: () => void }) {
   const image = useCarImage(gameId, experiment);
   return (
     <li>
@@ -53,7 +54,7 @@ function ExperimentRow({ gameId, experiment, subtitle, step, selected, onSelect 
         <span className="min-w-0 flex-1">
           <b className="block truncate font-semibold text-app-text" title={experiment.name}>{experiment.name}</b>
           <span className={`block truncate ${QUIET}`}>{subtitle}</span>
-          <span className="block truncate text-app-detail text-app-text">{step}</span>
+          {step && <span className="block truncate text-app-detail text-app-text">{step}</span>}
         </span>
         <span className={`shrink-0 text-right ${QUIET}`}>
           <span className="block">{experiment.focus === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()}</span>

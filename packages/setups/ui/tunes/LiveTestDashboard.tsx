@@ -1,15 +1,16 @@
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
-import { type ComparedVersion, CornerAverages, countedLaps, FigureTiles, semanticTuneSampleFromView, versionFigures } from "@raceiq/session-analyse/ui";
+import { type ComparedVersion, CornerAverages, countedLaps, FigureTiles, semanticTuneSampleFromView, type VersionFigures, versionFigures } from "@raceiq/session-analyse/ui";
 import { CurrentLapTireStrip } from "./CurrentLapTireStrip";
 import { LiveLapInfo } from "./LiveLapInfo";
 import type { TrackCompetitor, TrackPanelProps } from "./track-panel";
 import type { TrackMapBoundaries, ExperimentGameId, ExperimentLapMetric, Point, PitLine } from "../../contracts";
-import { CARD } from "../tune/browser/styles";
+import { CARD, PRESSABLE } from "../tune/browser/styles";
 import { PitExitBanner } from "./run/PitExitBanner";
 import { otherCars, type PitExitCall, pitExitCall, pitExitFraction, trackFractionFinder } from "./run/pit-exit-call";
 import { RunLaps } from "./run/RunLaps";
@@ -181,7 +182,34 @@ function TrackCard({ TrackPanel, gameId, trackId, frames, liveView, bestLapS }: 
         onMapZoomChange={setMapZoom}
         hideSteeringOverlay
         weatherBottomRight
+        className="bg-transparent p-3.5"
       />
+    </section>
+  );
+}
+
+const TIRE_VIEWS = { lap: m.tunes_current_lap, average: m.review_average_per_lap };
+
+/** Opens on the current lap while driving and on the averages otherwise, until the driver picks one. */
+function TiresCard({ figures, telemetry, live, driving }: { figures: VersionFigures; telemetry: SemanticTuneSample[]; live: boolean; driving: boolean }) {
+  const units = useUnits();
+  const [picked, setPicked] = useState<keyof typeof TIRE_VIEWS | null>(null);
+  const view = live ? (picked ?? (driving ? "lap" : "average")) : "average";
+  return (
+    <section aria-label={m.experiment_test_tires()} className={`${CARD} flex-1 px-4 py-3 @min-[1000px]/workspace:min-h-44 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
+      <div className="mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <h2 className="text-app-heading font-medium text-app-text">{m.experiment_test_tires()}</h2>
+        {live && (
+          <div className="flex gap-1">
+            {(["lap", "average"] as const).map((key) => (
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => setPicked(key)} className={`h-7 rounded-full px-2.5 text-app-detail text-app-text-muted hover:text-app-text aria-pressed:bg-app-selected aria-pressed:text-app-text ${PRESSABLE}`}>{TIRE_VIEWS[key]()}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {view === "lap" ? <CurrentLapTireStrip telemetry={telemetry} /> : (
+        <div className="[&_td]:px-1 [&_th+th]:px-1 [&_tr>:last-child]:pr-0"><CornerAverages figures={figures} units={units} /></div>
+      )}
     </section>
   );
 }
@@ -228,7 +256,6 @@ export function LiveTestDashboard({
   /** The progress card with the test controls. */
   children?: ReactNode;
 }) {
-  const units = useUnits();
   const telemetryView = useTelemetryStore((state) => state.telemetryView);
   const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
   const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
@@ -256,12 +283,7 @@ export function LiveTestDashboard({
       <div className="flex min-h-0 min-w-0 flex-col gap-3.5 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:none]">
         {children}
         {tested && <RunList run={tested.run} />}
-        <section aria-label={m.experiment_test_tires()} className={`${CARD} flex-1 px-4.5 pt-4 pb-3.5`}>
-          <h2 className="mb-1.5 text-app-heading font-medium text-app-text">{m.experiment_test_tires()}</h2>
-          <CornerAverages figures={current.figures} units={units} />
-          <h3 className="mt-3 text-app-subtext font-medium text-app-text">{m.tunes_current_lap()}</h3>
-          <div className="-mx-2"><CurrentLapTireStrip telemetry={tuneTrace} /></div>
-        </section>
+        <TiresCard figures={current.figures} telemetry={tuneTrace} live={currentView != null} driving={!tested || tested.run.state === "recording"} />
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
         <LiveLapInfo sectors={sectors} currentLap={inPits ? null : (currentView?.timing.lapNumber ?? null)} currentLapS={inPits ? null : (currentView?.timing.currentLapS ?? null)} run={tested && tested.run.state !== "ended" ? tested.run.outing : null} />

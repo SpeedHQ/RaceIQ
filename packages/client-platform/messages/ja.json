@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "次の{count}レースで一度もなく、スコアが{score}を超えること。",
   "updates_release_notes": "リリースノート",
   "updates_restart_notice": "ダウンロードが完了すると、RaceIQ は終了して再起動します。",
-  "updates_after_session": "セッション終了後に v{version} をインストールできます。"
+  "updates_after_session": "セッション終了後に v{version} をインストールできます。",
+  "review_issue_repeated": "{issue}、{count}回",
+  "review_issue_repeated_worst": "{issue}、{count}回、最悪値 {value}"
 }

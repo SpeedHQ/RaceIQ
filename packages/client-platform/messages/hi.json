@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "आपकी अगली {count} रेस में से किसी में नहीं, और स्कोर {score} से ऊपर।",
   "updates_release_notes": "रिलीज़ नोट्स",
   "updates_restart_notice": "डाउनलोड पूरा होने पर RaceIQ बंद होकर फिर से शुरू होगा।",
-  "updates_after_session": "आपका सेशन खत्म होने पर आप v{version} इंस्टॉल कर सकते हैं।"
+  "updates_after_session": "आपका सेशन खत्म होने पर आप v{version} इंस्टॉल कर सकते हैं।",
+  "review_issue_repeated": "{issue}, {count} बार",
+  "review_issue_repeated_worst": "{issue}, {count} बार, सबसे खराब {value}"
 }

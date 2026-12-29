@@ -18,10 +18,9 @@ import { useRunControls } from "./useRunControls";
 
 const DEFAULT_TARGET_LAPS = 3;
 
-function useComparedVersion(experimentId: number, version: { id: number; label: string } | null | undefined, laps: ExperimentLaps) {
+function useComparedVersion(experimentId: number, version: { id: number } | null | undefined, label: string, laps: ExperimentLaps) {
   const summary = useExperimentVersionSummary(experimentId, version?.id).data;
   const versionLaps = laps.of(version?.id).laps;
-  const label = version?.label ?? "";
   return useMemo(() => {
     const counted = countedLaps(versionLaps, summary);
     const compared: ComparedVersion = { label, figures: versionFigures(counted, summary) };
@@ -30,9 +29,10 @@ function useComparedVersion(experimentId: number, version: { id: number; label: 
 }
 
 /** The run being driven, or the last one with laps while the car stands in the pits. Numbers restart with every test. */
-function useTestedVersion(run: ExperimentRunView | null, experimentId: number, laps: ExperimentLaps): TestedVersion | null {
-  const current = useComparedVersion(experimentId, run?.version, laps);
-  const base = useComparedVersion(experimentId, run?.comparedVersion, laps);
+function useTestedVersion(run: ExperimentRunView | null, experimentId: number, versions: readonly ExperimentVersion[], laps: ExperimentLaps): TestedVersion | null {
+  const comparedNumber = versions.find((version) => version.id === run?.comparedVersion?.id)?.version;
+  const current = useComparedVersion(experimentId, run?.version, run?.version?.label ?? "", laps);
+  const base = useComparedVersion(experimentId, run?.comparedVersion, comparedNumber == null ? (run?.comparedVersion?.label ?? "") : m.experiment_test_version({ number: comparedNumber }), laps);
   const { metricsById } = laps;
   return useMemo(() => {
     if (!run) return null;
@@ -87,7 +87,7 @@ interface TestScreenProps {
 export function TestScreen({ TrackPanel, gameId, experiment, run, versions, subtitle, laps, chat, notices, onBack, onReview, onChangedSetup, onNextChange }: TestScreenProps) {
   const [chatOpen, setChatOpen] = useState(false);
   const controls = useRunControls(run);
-  const tested = useTestedVersion(run, experiment.id, laps);
+  const tested = useTestedVersion(run, experiment.id, versions, laps);
   const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
   const version = versions.find((test) => test.id === run?.version?.id);
 

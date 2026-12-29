@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "接下来 {count} 场比赛中一次都没有，且评分高于 {score}。",
   "updates_release_notes": "版本说明",
   "updates_restart_notice": "下载完成后，RaceIQ 将关闭并重新启动。",
-  "updates_after_session": "会话结束后即可安装 v{version}。"
+  "updates_after_session": "会话结束后即可安装 v{version}。",
+  "review_issue_repeated": "{issue}，{count} 次",
+  "review_issue_repeated_worst": "{issue}，{count} 次，最差 {value}"
 }

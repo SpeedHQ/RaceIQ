@@ -29,7 +29,7 @@ interface PitEstimateProps {
 }
 
 /** Plan picker and strategy timeline for the live car. */
-export function StrategyPlanActions({ state, planLabel, buttonClassName }: { state: LiveStrategyState; planLabel?: string; buttonClassName?: string }) {
+export function StrategyPlanActions({ state, planLabel, buttonClassName, timelineIcon }: { state: LiveStrategyState; planLabel?: string; buttonClassName?: string; timelineIcon?: boolean }) {
   const supportsStrategy = useSupportsStrategy();
   const { gameId, identity, activePlan, model, snapshot, fuel } = state;
   const execution = snapshot?.execution ?? null;
@@ -50,6 +50,7 @@ export function StrategyPlanActions({ state, planLabel, buttonClassName }: { sta
       historyDriverKey={state.historyDriverKey}
       activePlan={activePlan}
       triggerClassName={buttonClassName}
+      triggerIcon={timelineIcon}
       adherence={activePlan && model ? <StrategyAdherence
         model={model}
         currentLap={model.currentPosition}

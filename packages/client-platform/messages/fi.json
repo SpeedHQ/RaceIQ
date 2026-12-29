@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "Ei yhdessäkään seuraavista {count} kilpailustasi, ja pisteet yli {score}.",
   "updates_release_notes": "Julkaisutiedot",
   "updates_restart_notice": "RaceIQ sulkeutuu ja käynnistyy uudelleen, kun lataus on valmis.",
-  "updates_after_session": "Voit asentaa version v{version}, kun sessiosi päättyy."
+  "updates_after_session": "Voit asentaa version v{version}, kun sessiosi päättyy.",
+  "review_issue_repeated": "{issue}, {count} kertaa",
+  "review_issue_repeated_worst": "{issue}, {count} kertaa, pahimmillaan {value}"
 }

@@ -23,9 +23,9 @@ const summary = (versionId: number, laps: LapMeta[], extra: Partial<ExperimentVe
   corners: { FL: CORNER, FR: CORNER, RL: CORNER, RR: CORNER }, ...extra,
 });
 
-async function openDashboard(props: Partial<ComponentProps<typeof ExperimentReviewDashboard>> = {}, address = "/") {
+async function openDashboard(props: Partial<ComponentProps<typeof ExperimentReviewDashboard>> = {}, address = "/", routes: Record<string, object> = {}) {
   const laps = props.laps ?? LAPS;
-  const calls = answerRequests(sessionRoutes(laps));
+  const calls = answerRequests(sessionRoutes(laps, routes));
   const root = createRootRoute({ component: () => <ExperimentReviewDashboard gameId="acc" laps={laps} test={VERSION} {...props} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [address] }) });
   await router.load();
@@ -78,10 +78,26 @@ test("a version compares with the one it was made from, and a base version does 
   expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Before and after" })).disabled).toBe(true);
 });
 
-test("a version without a clean lap shows no zeros, and a value the game does not send is unavailable", async () => {
+test("equal issues of a lap are one line with their count and worst value", async () => {
+  const understeer = (value: string, severity: string, distanceFrac: number) => ({ kind: "understeer", severity, distanceFrac, detail: `Understeer on mid (Δ${value} rad)` });
+  const lockup = { kind: "brake-lockup", severity: "critical", detail: "Wheel lockup under braking (entry)" };
+  await openDashboard({}, "/", {
+    "GET /api/laps/101/issues": [
+      understeer("0.032", "warn", 0.1), understeer("0.126", "critical", 0.2), understeer("0.026", "warn", 0.3), { ...lockup, distanceFrac: 0.4 }, { ...lockup, distanceFrac: 0.6 },
+      { kind: "tyre-pressure", severity: "warn", detail: "FR pressure -1.9 psi vs target" },
+    ],
+  });
+  const card = within((await screen.findAllByRole("region", { name: "What you changed" }))[0]!);
+  expect(await card.findByRole("button", { name: "Understeer on mid, 3 times, worst Δ0.126 rad" })).toBeDefined();
+  expect(card.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Understeer on mid, 3 times, worst Δ0.126 rad", "Wheel lockup under braking (entry), 2 times"]);
+  expect(card.getByText("FR pressure -1.9 psi vs target")).toBeDefined();
+  expect(card.getByRole("heading", { name: "Issues" }).nextElementSibling!.textContent).toBe("6");
+});
+
+test("a version without a clean lap shows no zeros, and a figure the game does not send shows a dash", async () => {
   await openDashboard({ laps: [lap(1, 1, { isValid: false })], summary: summary(2, [], { bestLapSec: null, averageLapSec: null, sectorAveragesSec: null, fuelPerLap: null }) });
   const result = await screen.findByRole("region", { name: "This version" });
   expect(result.textContent).toContain("No clean laps yet");
   expect(result.textContent).not.toMatch(/\d/);
-  expect(screen.getByRole("region", { name: "Fuel and tires" }).textContent).toContain("Unavailable");
+  expect(screen.getByText("Fuel/lap").nextElementSibling!.textContent).toBe("—");
 });

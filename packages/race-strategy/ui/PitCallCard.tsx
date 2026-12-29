@@ -132,8 +132,8 @@ export function PitCallCard({ view, pit }: { view: LiveTelemetryView; pit: LiveP
       <div className="flex h-full min-h-30 flex-col justify-center gap-1 leading-[1.4] [container-type:size]">
         <p className={`h-[1.4em] shrink-0 truncate ${quiet}`}>{caption}</p>
         <div className="flex h-[42cqh] shrink-0 items-center overflow-hidden">
-          {value && <p className={`flex items-baseline gap-2 leading-none ${short ? "text-(--severity-critical)" : ""}`}>
-            <span className="inline-flex text-[length:min(40cqh,22cqw)]" style={{ minWidth: value.figure.includes(".") ? "2.86em" : "1.58em" }}><DotNumber value={value.figure} /></span>
+          {value && <p className={`flex items-baseline gap-[0.4em] leading-none ${short ? "text-(--severity-critical)" : ""}`}>
+            <span className="inline-flex justify-end text-[length:min(40cqh,22cqw)]" style={{ minWidth: value.figure.includes(".") ? "2.86em" : "1.58em" }}><DotNumber value={value.figure} /></span>
             <span className={`text-[1.15em] ${short ? "" : quiet}`}>{value.unit}</span>
           </p>}
           {words && <p className="line-clamp-2 text-[length:min(40cqh,13cqw)] font-bold leading-none tracking-tight">{words}</p>}

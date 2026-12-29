@@ -1950,6 +1950,8 @@
   "review_mean": "Mean",
   "review_degradation": "Degradation",
   "review_issues": "Issues",
+  "review_issue_repeated": "{issue}, {count} times",
+  "review_issue_repeated_worst": "{issue}, {count} times, worst {value}",
   "review_issue_brake_lockup": "Brake lock-up",
   "review_issue_bottoming": "Bottoming",
   "review_issue_tyre_pressure": "Tire pressure",

@@ -30,7 +30,7 @@ function rowNote({ state, cleanLaps }: Row): string {
 export const RunList = memo(function RunList({ run }: { run: ExperimentRunView | null }) {
   const compared = run?.comparedVersion?.bestLapSec;
   return (
-    <section aria-label={m.experiment_test_runs()} className={`${CARD} flex shrink-0 flex-col px-4.5 pt-4 pb-3.5 @min-[1000px]/workspace:max-h-[36%]`}>
+    <section aria-label={m.experiment_test_runs()} className={`${CARD} flex shrink-0 flex-col px-4.5 py-3 @min-[1000px]/workspace:max-h-[24%]`}>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <h2 className="text-app-heading font-medium text-app-text">{m.experiment_test_runs()}</h2>
         <span className="text-app-detail text-app-text-muted">{m.tunes_best_lap()}</span>

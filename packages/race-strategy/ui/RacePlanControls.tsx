@@ -11,6 +11,6 @@ export function RacePlanControls({ view, pit }: { view: LiveTelemetryView; pit: 
   const state = useLiveStrategyState({ view, pit });
   if (!state) return null;
   return <div data-testid="race-plan-controls" className="flex min-w-0 flex-wrap items-center gap-2">
-    <StrategyPlanActions state={state} planLabel={m.race_plan_title()} buttonClassName={PILL} />
+    <StrategyPlanActions state={state} planLabel={m.race_plan_title()} buttonClassName={PILL} timelineIcon />
   </div>;
 }

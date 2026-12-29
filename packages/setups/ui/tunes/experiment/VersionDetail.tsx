@@ -1,17 +1,21 @@
+import { getGame } from "@raceiq/shared/games/registry";
+import type { ExperimentVersionSummary } from "@raceiq/shared/racing/experiments/summary";
 import { headlineMetricForVersionKind } from "@raceiq/shared/racing/experiments/focus";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
+import { Ellipsis } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ExperimentGameId, ExperimentVersion } from "../../../contracts";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { changeBetween, changeColor, CornerAverages, countedLaps, FigureTiles, signed, type VersionFigures, versionFigures } from "@raceiq/session-analyse/ui";
 import { useDeleteVersion } from "../../queries/experiment-history";
 import { useExperimentVersionSummary, useSetHead } from "../../queries/experiments";
 import { F1SetupModal } from "../../setup-tune/F1SetupModal";
-import { CARD, CARD_PILL, DANGER_PILL, PRESSABLE, QUIET } from "../../tune/browser/styles";
+import { CARD, CARD_PILL, PRESSABLE, QUIET } from "../../tune/browser/styles";
 import { LmuSetupContentModal, SetupContentModal } from "../SetupFilePicker";
 import type { ExperimentLaps } from "../useExperimentLaps";
 import { AppliedChangesList } from "./AppliedChangesList";
@@ -55,11 +59,17 @@ function VersionActions({ gameId, version, isHead, hasChildren, onReview }: { ga
         {(gameId === "f1-2025" ? version.setupSnapshot : version.setupPath) != null && <button type="button" className={CARD_PILL} onClick={() => setOpen("setup")}>{m.experiment_version_open_setup()}</button>}
         <button type="button" className={CARD_PILL} onClick={onReview}>{m.experiment_run_review()}</button>
         <button type="button" className={CARD_PILL} onClick={() => setOpen("notes")}>{m.sessions_col_notes()}</button>
-        <button type="button" className={DANGER_PILL} disabled={deleteVersion.isPending} onClick={() => {
-          if (window.confirm(hasChildren ? m.experiment_delete_branch_confirm() : m.experiment_delete_version_confirm())) deleteVersion.mutate(ids);
-        }}>
-          {hasChildren ? m.experiment_delete_branch() : m.experiment_delete_version()}
-        </button>
+        <DropdownMenu
+          trigger={<button type="button" aria-label={m.race_plan_more_actions({ name: version.label })} className={`${CARD_PILL} w-[38px] !px-0`}><Ellipsis aria-hidden="true" className="size-4" /></button>}
+          items={[{
+            key: "delete",
+            label: hasChildren ? m.experiment_delete_branch() : m.experiment_delete_version(),
+            disabled: deleteVersion.isPending,
+            onClick: () => {
+              if (window.confirm(hasChildren ? m.experiment_delete_branch_confirm() : m.experiment_delete_version_confirm())) deleteVersion.mutate(ids);
+            },
+          }]}
+        />
       </div>
       {error && <p role="alert" className="text-app-detail text-status-danger">{error.message}</p>}
       {open === "setup" && <SetupModal gameId={gameId} version={version} onClose={close} />}
@@ -70,6 +80,7 @@ function VersionActions({ gameId, version, isHead, hasChildren, onReview }: { ga
 
 interface Compared {
   label: string;
+  version: number;
   figures: VersionFigures;
 }
 
@@ -80,10 +91,10 @@ function Result({ version, figures, against }: { version: ExperimentVersion; fig
   const measure = (values: VersionFigures) => (spread ? values.spreadS : values.averageS);
   const value = measure(figures);
   return (
-    <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
       <div>
-        <DotNumber value={value == null ? m.analyse_unavailable() : spread ? `${value.toFixed(3)} s` : formatLapTime(value)} className="text-logbook-figure text-app-text" />
-        <p className={`mt-1.5 ${QUIET}`}>{spread ? m.review_lap_time_spread() : m.streaming_average_lap()}, {m.review_clean_laps_count({ count: figures.lapCount })}</p>
+        <DotNumber value={value == null ? "—" : spread ? `${value.toFixed(3)} s` : formatLapTime(value)} className="text-logbook-figure text-app-text" />
+        <p className={`mt-1 ${QUIET}`}>{spread ? m.review_lap_time_spread() : m.streaming_average_lap()}, {m.review_clean_laps_count({ count: figures.lapCount })}</p>
       </div>
       <ul className="grid gap-1 text-app-subtext">
         {against.map(({ label, figures: before }) => {
@@ -102,9 +113,9 @@ function SectorAverages({ figures, parent }: { figures: VersionFigures; parent: 
       {figures.sectorsS.map((time, index) => {
         const change = changeBetween(parent?.figures.sectorsS?.[index], time, 2);
         return (
-          <div key={index} className="min-w-0 rounded-2xl bg-app-card-raised px-3 py-2">
+          <div key={index} className="flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-2xl bg-app-card-raised px-3 py-1.5">
             <dt className="text-app-label text-app-text-muted">{m.review_sector({ sector: index + 1 })}</dt>
-            <dd className="flex flex-wrap items-baseline gap-x-2 font-semibold tabular-nums text-app-text">
+            <dd className="flex flex-wrap items-baseline gap-x-2 text-app-detail font-semibold tabular-nums text-app-text">
               {formatLapTime(time)}
               {change != null && <span className="text-app-detail" style={{ color: changeColor(change) }}>{signed(change, 2)}</span>}
             </dd>
@@ -115,21 +126,26 @@ function SectorAverages({ figures, parent }: { figures: VersionFigures; parent: 
   );
 }
 
-function Averages({ figures, label, parent }: { figures: VersionFigures; label: string; parent: Compared | null }) {
+function hasMissingValue({ lapIds, fuelPerLap, topSpeedMps, corners }: ExperimentVersionSummary): boolean {
+  return lapIds.length > 0 && [fuelPerLap, topSpeedMps, ...Object.values(corners).flatMap((corner) => Object.values(corner))].includes(null);
+}
+
+function Averages({ gameId, figures, summary, label, parent }: { gameId: ExperimentGameId; figures: VersionFigures; summary: ExperimentVersionSummary | undefined; label: string; parent: Compared | null }) {
   const units = useUnits();
   const raceLaps = figures.averageS ? Math.ceil(RACE_S / figures.averageS) : null;
   const raceFuel = raceLaps != null && figures.fuel != null ? Math.ceil(raceLaps * figures.fuel) : null;
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
       <SectorAverages figures={figures} parent={parent} />
       <FigureTiles
         current={{ label, figures }}
-        base={parent}
+        base={parent && { ...parent, label: m.experiment_test_version({ number: parent.version }) }}
         units={units}
-        className="@min-[1300px]/workspace:grid-cols-4"
+        className="@lg/workspace:grid-cols-2 @6xl/workspace:grid-cols-4"
         more={[{ label: m.experiment_fuel_for_hour(), value: raceFuel, digits: 0, unit: "L", note: raceFuel != null && raceLaps != null ? m.sessions_lap_count({ count: raceLaps }) : undefined }]}
       />
       <CornerAverages figures={figures} units={units} />
+      {summary && hasMissingValue(summary) && <p className="text-app-label text-app-text-muted">— {m.compare_map_not_sent({ game: getGame(gameId).displayName })}</p>}
     </div>
   );
 }
@@ -172,8 +188,8 @@ export function VersionDetail({ gameId, version, tests, headVersionId, laps, onS
 
   const versionLaps = laps.of(version.id);
   const figures = versionFigures(countedLaps(versionLaps.laps, summary), summary);
-  const parent = parents[0] ? { label: parents[0].label, figures: versionFigures(countedLaps(laps.of(parents[0].id).laps, parentSummary), parentSummary) } : null;
-  const base = root ? { label: root.label, figures: versionFigures(laps.of(root.id).counted, undefined) } : null;
+  const parent = parents[0] ? { label: parents[0].label, version: parents[0].version, figures: versionFigures(countedLaps(laps.of(parents[0].id).laps, parentSummary), parentSummary) } : null;
+  const base = root ? { label: root.label, version: root.version, figures: versionFigures(laps.of(root.id).counted, undefined) } : null;
 
   const tabs = [
     { value: "averages", label: m.experiment_version_averages() },
@@ -184,7 +200,7 @@ export function VersionDetail({ gameId, version, tests, headVersionId, laps, onS
   const openTab = tab === "compare" && tests.length < 2 ? "averages" : tab;
 
   return (
-    <section aria-label={version.label} className={`${CARD} flex min-h-0 flex-col gap-3.5 px-5.5 pt-5 pb-5 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
+    <section aria-label={version.label} className={`${CARD} flex min-h-0 flex-col gap-2.5 px-5.5 py-4 *:shrink-0 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
       <div>
         <nav aria-label={m.experiment_version_built_from()} className="flex min-h-5 flex-wrap items-center gap-x-1.5 text-app-detail text-app-text-muted">
           {[...parents].reverse().map((test) => (
@@ -198,6 +214,11 @@ export function VersionDetail({ gameId, version, tests, headVersionId, laps, onS
       </div>
       <VersionActions key={version.id} gameId={gameId} version={version} isHead={version.id === headVersionId} hasChildren={children.length > 0} onReview={() => onReview(version.id)} />
       <Result version={version} figures={figures} against={[parent, base].filter((compared) => compared != null)} />
+      <div className="flex max-w-full overflow-x-auto [scrollbar-width:none]"><ToggleGroup03 ariaLabel={m.experiment_version_details()} options={tabs} value={openTab} onValueChange={(value) => setTab(value as Tab)} variant="pills" /></div>
+      {openTab === "averages" && <Averages gameId={gameId} figures={figures} summary={summary} label={version.label} parent={parent} />}
+      {openTab === "laps" && <LapBreakdown laps={versionLaps} metricsById={laps.metricsById} experimentId={version.experimentId} />}
+      {openTab === "changes" && <Changes version={version} />}
+      {openTab === "compare" && <ArmComparisonPanel sessionId={version.experimentId} tests={tests} />}
       {children.length > 0 && (
         <div>
           <h3 className="mb-2 text-app-subtext font-medium text-app-text">{m.experiment_version_tried()}</h3>
@@ -218,11 +239,6 @@ export function VersionDetail({ gameId, version, tests, headVersionId, laps, onS
           </div>
         </div>
       )}
-      <div className="flex max-w-full overflow-x-auto [scrollbar-width:none]"><ToggleGroup03 ariaLabel={m.experiment_version_details()} options={tabs} value={openTab} onValueChange={(value) => setTab(value as Tab)} variant="pills" /></div>
-      {openTab === "averages" && <Averages figures={figures} label={version.label} parent={parent} />}
-      {openTab === "laps" && <LapBreakdown laps={versionLaps} metricsById={laps.metricsById} experimentId={version.experimentId} />}
-      {openTab === "changes" && <Changes version={version} />}
-      {openTab === "compare" && <ArmComparisonPanel sessionId={version.experimentId} tests={tests} />}
     </section>
   );
 }

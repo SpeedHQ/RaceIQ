@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "У жодній з наступних {count} гонок і оцінка вище {score}.",
   "updates_release_notes": "Примітки до випуску",
   "updates_restart_notice": "RaceIQ закриється й перезапуститься після завершення завантаження.",
-  "updates_after_session": "Ви зможете встановити v{version} після завершення сесії."
+  "updates_after_session": "Ви зможете встановити v{version} після завершення сесії.",
+  "review_issue_repeated": "{issue}, випадків: {count}",
+  "review_issue_repeated_worst": "{issue}, випадків: {count}, найгірше значення {value}"
 }

@@ -43,7 +43,7 @@ export function ReviewMapCard({ title, aside, sectors, selectedSector, onSelectS
             className="grid h-auto min-w-0 justify-items-start gap-1.5 !rounded-2xl bg-app-card-raised px-3 py-2 text-left hover:bg-app-selected aria-pressed:bg-app-selected focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent">
             <SectorName index={index} />
             <span className="max-w-full text-xl leading-none text-app-text" style={{ color: sector.color }}><DotNumber value={sector.value} /></span>
-            {sector.note && <span className="max-w-full truncate text-app-label text-app-text-muted">{sector.note}</span>}
+            {sector.note && <span className="max-w-full text-app-label leading-tight whitespace-normal text-app-text-muted">{sector.note}</span>}
           </Button>
         ))}
       </div>

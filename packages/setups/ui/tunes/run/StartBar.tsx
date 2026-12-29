@@ -103,7 +103,7 @@ export function StartBar({ experiment, head, bestLapS, awaitingBase, hasBase, st
   const problem = !blocked && start.error != null;
   if (!openRun && !showStart && !blocked && !unassigned && !problem) return null;
   return (
-    <section aria-label={m.experiment_run_start_title()} className={`${CARD} grid shrink-0 gap-2.5 px-5.5 py-4`}>
+    <section aria-label={m.experiment_run_start_title()} className={`${CARD} grid shrink-0 gap-2.5 px-5.5 py-3`}>
       {(openRun || showStart) && (
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
           <div className="min-w-0 flex-1 basis-56">

@@ -112,7 +112,7 @@ function RunMessage({ run, controls, onReview, onChangedSetup, onNextChange, onS
 export function TestCard(props: TestCardProps) {
   const { run, controls } = props;
   return (
-    <section aria-label={m.experiment_test_progress()} className={`${CARD} shrink-0 px-4.5 pt-4.5 pb-4.5`}>
+    <section aria-label={m.experiment_test_progress()} className={`${CARD} shrink-0 px-4.5 py-3.5`}>
       <LapProgress done={run.cleanLaps} target={run.targetLaps} />
       <div className="mt-3 grid gap-2.5">
         <RunMessage {...props} />
@@ -128,7 +128,7 @@ export function TestCard(props: TestCardProps) {
 /** The laps of the live session, for games without tests. */
 export function StintCard({ laps, target, onReview }: { laps: number; target: number; onReview: () => void }) {
   return (
-    <section aria-label={m.experiment_test_progress()} className={`${CARD} shrink-0 px-4.5 pt-4.5 pb-4.5`}>
+    <section aria-label={m.experiment_test_progress()} className={`${CARD} shrink-0 px-4.5 py-3.5`}>
       <LapProgress done={laps} target={target} />
       <button type="button" className={`mt-3 ${CARD_PILL}`} disabled={laps === 0} onClick={onReview}>{m.experiment_run_review()}</button>
     </section>

@@ -6197,5 +6197,7 @@
   "driver_worked_none_races_score": "In geen van je volgende {count} races, en een score boven {score}.",
   "updates_release_notes": "Release-opmerkingen",
   "updates_restart_notice": "RaceIQ wordt afgesloten en opnieuw gestart zodra de download klaar is.",
-  "updates_after_session": "Je kunt v{version} installeren zodra je sessie is afgelopen."
+  "updates_after_session": "Je kunt v{version} installeren zodra je sessie is afgelopen.",
+  "review_issue_repeated": "{issue}, {count} keer",
+  "review_issue_repeated_worst": "{issue}, {count} keer, slechtste waarde {value}"
 }

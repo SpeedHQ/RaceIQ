@@ -36,7 +36,7 @@ function ProjectionEvidence({ strategy, m, strategyRateText }: { strategy: LiveS
   return <Disclosure className="rounded-xl border border-app-border bg-app-surface" summaryClassName="px-4 py-3 font-semibold" summary={m.pit_timeline_projection_evidence()}><div className="space-y-2 border-t border-app-border px-4 py-3 text-sm text-app-text-muted"><p>{strategy ? `${m.pit_timeline_fuel_rate({ rate: strategyRateText(strategy.fuel) })} · ${m.strategy_eligible_laps({ count: strategy.fuel.eligibleLaps })} · ${sourceText(strategy.fuel.source, m)}` : m.pit_timeline_evidence_unavailable()}</p>{strategy?.tires.map((rate, index) => <p key={index}>{(["FL", "FR", "RL", "RR"] as const)[index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {sourceText(rate.source, m)}</p>)}<p>{m.pit_timeline_projection_note()}</p></div></Disclosure>;
 }
 
-export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackId, pi, pit, fuelAmount, fuelUnit, strategy, tires, historyDriverKey, activePlan, adherence, triggerClassName = "" }: {
+export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackId, pi, pit, fuelAmount, fuelUnit, strategy, tires, historyDriverKey, activePlan, adherence, triggerClassName = "", triggerIcon = false }: {
   gameId: GameId;
   sessionId: number | null;
   currentLap: number | null;
@@ -52,6 +52,8 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
   activePlan?: RacePlan | null;
   adherence?: ReactNode;
   triggerClassName?: string;
+  /** Adds an icon, which stands alone where the workspace is too narrow for the label. */
+  triggerIcon?: boolean;
 }) {
   const { strategyRateText } = useStrategyFormat();
   const titleId = useId();
@@ -59,7 +61,10 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
   const line = buildStrategyTimeline(currentLap, remainingFuelLaps(fuelRate != null, pit), tires);
 
   return <Dialog>
-    <DialogTrigger render={<Button variant="outline" size="sm" className={`shrink-0 ${triggerClassName}`}>{m.pit_timeline_open()}</Button>} />
+    <DialogTrigger render={<Button variant="outline" size="sm" title={triggerIcon ? m.pit_timeline_open() : undefined} className={`shrink-0 ${triggerClassName}`}>
+      {triggerIcon && <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-none stroke-current" strokeWidth="1.6" strokeLinecap="round"><path d="M2 4h6M5 8h7M9 12h5" /></svg>}
+      <span className={triggerIcon ? "@max-[1399px]/workspace:sr-only" : undefined}>{m.pit_timeline_open()}</span>
+    </Button>} />
     <DialogContent size="wide" className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-clip p-0">
       <DialogHeader className="shrink-0 border-b border-app-border px-5 py-4 pr-12 sm:px-7">
         <DialogTitle id={titleId} className="text-2xl font-semibold tracking-tight">{m.pit_timeline_title()}</DialogTitle>
