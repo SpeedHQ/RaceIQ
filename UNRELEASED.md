@@ -115,6 +115,7 @@
 
 ### Internal
 
+- The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
 - Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.

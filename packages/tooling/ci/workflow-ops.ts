@@ -37,6 +37,12 @@ const replayBenchFixtures = [
   `${sessions}/session-ac-evo-mid-2026-04-21T20-24-34-810Z/*`,
 ];
 
+function pullPipelineBenchFixtures(root: string) {
+  const tool = "packages/test-support/src/data/pull-fixtures-for.ts";
+  const bench = "apps/backend/test/benchmarks/pipeline-stages.bench.ts";
+  if (existsSync(join(root, tool)) && existsSync(join(root, bench))) run(["bun", tool, bench], root);
+}
+
 function pullFixtures(patterns: string[], root = process.cwd()) {
   const tool = "packages/test-support/src/data/remote-fixtures.ts";
   // A base revision without the pull tool still has its fixtures in git.
@@ -64,6 +70,8 @@ switch (operation) {
     const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
     pullFixtures(replayBenchFixtures, "pr");
     pullFixtures(replayBenchFixtures, "base");
+    pullPipelineBenchFixtures("pr");
+    pullPipelineBenchFixtures("base");
     run(["bun", "run", preload], "pr");
     // The base revision may predate the move into packages/test-support.
     for (const candidate of [preload, "packages/tooling-data/src/data/preload-recording-fixtures.ts"]) {
