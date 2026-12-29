@@ -187,6 +187,7 @@ function LapActions({ lap }: { lap: LapMeta }) {
     <div className="ses-lap-act">
       <div className="ses-lap-extra" data-quiet={lap.notes || lap.isFavorite ? undefined : ""}>
         <NoteCell
+          emptyAsIcon
           value={lap.notes ?? undefined}
           onSave={(notes) => {
             void patchLapNotes(lap.id, notes || null);

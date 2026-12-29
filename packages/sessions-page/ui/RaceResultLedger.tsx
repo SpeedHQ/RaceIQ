@@ -72,8 +72,8 @@ const RESULT_PRESENTATION: Record<RaceResult["classification"], { label: string;
   },
   unknown: {
     label: m.race_result_unavailable(),
-    surfaceClassName: "border-app-border bg-app-surface-alt",
-    accentClassName: "text-app-text-muted",
+    surfaceClassName: "border-transparent bg-app-text/10",
+    accentClassName: "text-app-text-secondary",
   },
 };
 
@@ -186,7 +186,7 @@ function TimelineNode({ node }: { node: RaceResultTimelineNode }) {
     return (
       <div
         role="img"
-        className={cn(circleClassName, qualifying ? "border-status-info/50 bg-status-info/10 text-status-info" : "border-app-border bg-app-surface text-app-text")}
+        className={cn(circleClassName, qualifying ? "border-status-info/50 bg-status-info/10 text-status-info" : "border-transparent bg-app-text/10 text-app-text")}
         title={`${label}: ${detail}`}
         aria-label={`${label}: ${detail}`}
       >
@@ -265,19 +265,19 @@ export function RaceResultLedger({ sessionId, gameId, enabled, laps }: { session
   const nodes = buildRaceResultTimeline(resultQuery.data, laps);
 
   if (nodes.length === 0) {
-    if (resultQuery.isLoading) return <div className="border-b border-app-border px-4 py-3 text-xs text-app-text/60">{m.race_result_loading_timeline()}</div>;
-    if (resultQuery.isError) return <div className="border-b border-app-border px-4 py-3 text-xs text-app-text/60">{m.race_result_timeline_unavailable()}</div>;
-    return <div className="border-b border-app-border px-4 py-3 text-xs text-app-text/60">{m.race_result_no_timeline()}</div>;
+    if (resultQuery.isLoading) return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_loading_timeline()}</div>;
+    if (resultQuery.isError) return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_timeline_unavailable()}</div>;
+    return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_no_timeline()}</div>;
   }
   return (
-    <section aria-label={m.race_result_timeline()} className="border-b border-app-border bg-app-surface-alt/20 px-4 py-4">
-      <div className="mb-3 text-app-caption font-semibold uppercase tracking-app-label text-app-text/55">{m.race_result_timeline()}</div>
+    <section aria-label={m.race_result_timeline()} className="ses-result mt-5">
+      <div className="mb-3 text-base font-bold">{m.race_result_timeline()}</div>
       <div className="overflow-x-auto pb-1">
         <div className="flex min-w-max items-center">
           {nodes.map((node, index) => (
             <div key={"sequence" in node ? `${node.kind}-${node.sequence}` : node.kind} className="flex items-center">
               <TimelineNode node={node} />
-              {index < nodes.length - 1 && <div aria-hidden="true" className="h-px w-6 bg-app-border/80" />}
+              {index < nodes.length - 1 && <div aria-hidden="true" className="h-px w-6 bg-app-text/25" />}
             </div>
           ))}
         </div>
