@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isGamePackReady } from "@raceiq/shared/platform/runtime/asset-packs";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getLapById, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
@@ -350,7 +351,8 @@ export const createExperimentLapAnalysisRoutes = ({ resolveLapCorners, selectCle
         return c.json({ fracs: [], spreadM: [], perCorner: [], lowTrust: false, consistencyScore: 0, overallSpreadM: 0, lapCount: loadedLaps.length });
       }
       const { lapLines: _lapLines, ...compactTrace } = trace;
-      await setLineSpreadCache(id, lapSetHash, JSON.stringify(compactTrace));
+      // Corners found without the game's track files would otherwise stay in this lap set's row for good.
+      if (!session || isGamePackReady(session.gameId)) await setLineSpreadCache(id, lapSetHash, JSON.stringify(compactTrace));
       return c.json(compactTrace);
     }
   );
