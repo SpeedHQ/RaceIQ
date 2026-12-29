@@ -441,7 +441,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     });
     return c.json(
       files.map((f) => {
-        const name = f.substring(0, f.lastIndexOf("./index"));
+        const name = f.substring(0, f.lastIndexOf("."));
         return { id: f, name, src: `/wheels/${f}` };
       }),
     );

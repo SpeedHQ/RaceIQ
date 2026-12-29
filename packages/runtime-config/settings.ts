@@ -16,6 +16,8 @@ import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
+// Reading settings creates the file, and other modules read them while they load.
+const startedWithoutSettings = !existsSync(SETTINGS_PATH);
 
 // `""` retained in the enum only for backwards compatibility with previously
 // stored settings files where the user hadn't picked a provider yet. Fresh
@@ -222,9 +224,9 @@ function ensureSettingsDir(): void {
   }
 }
 
-/** A fresh install has no settings file yet. Check before loadSettings creates it. */
+/** A fresh install had no settings file when this process started. */
 export function isFirstRun(): boolean {
-  return !existsSync(SETTINGS_PATH);
+  return startedWithoutSettings;
 }
 
 export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): AppSettings {

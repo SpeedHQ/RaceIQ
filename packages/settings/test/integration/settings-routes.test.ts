@@ -741,3 +741,8 @@ describe("recording frequency settings", () => {
     expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
   });
 });
+
+test("steering wheels are named after their image files", async () => {
+  const wheels = await (await settingsRoutes.request("/api/wheels")).json() as { id: string; name: string }[];
+  expect(wheels[0]).toMatchObject({ id: "Simple.svg", name: "Simple" });
+});
