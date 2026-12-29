@@ -34,7 +34,19 @@ interface CompareTrackMapProps {
   trackProjection?: TrackProjection | null;
 }
 
-/** Dual-panel track map: overview (left) + zoomed follow (right) */
+/** Scrolls only the table, so pointing at a chart never moves the page. */
+function showRow(row: HTMLElement) {
+  const scroller = row.closest<HTMLElement>("[data-slot=table-container]");
+  const header = scroller?.querySelector("thead");
+  if (!scroller || !header) return;
+  const view = scroller.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  const above = top - view.top - header.getBoundingClientRect().height;
+  if (above < 0) scroller.scrollTop += above;
+  else if (bottom > view.bottom) scroller.scrollTop += bottom - view.bottom;
+}
+
+/** The whole track, the part around the cursor, and the times per segment. */
 export function CompareTrackMap({
   outline,
   outlineBounds,
@@ -366,11 +378,11 @@ export function CompareTrackMap({
       if (activeIdx !== prevActiveSegRef.current) {
         const rows = segmentTableRef.current.children;
         if (prevActiveSegRef.current >= 0 && prevActiveSegRef.current < rows.length) {
-          (rows[prevActiveSegRef.current] as HTMLElement).classList.remove("bg-app-surface-alt/60");
+          (rows[prevActiveSegRef.current] as HTMLElement).classList.remove("bg-app-card-raised");
         }
         if (activeIdx >= 0 && activeIdx < rows.length) {
-          (rows[activeIdx] as HTMLElement).classList.add("bg-app-surface-alt/60");
-          (rows[activeIdx] as HTMLElement).scrollIntoView({ block: "nearest" });
+          (rows[activeIdx] as HTMLElement).classList.add("bg-app-card-raised");
+          showRow(rows[activeIdx] as HTMLElement);
         }
         prevActiveSegRef.current = activeIdx;
       }
@@ -403,39 +415,36 @@ export function CompareTrackMap({
     return () => observer.disconnect();
   }, [drawBoth]);
 
+  const noOutline = <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>;
   return (
-    <div className="flex h-full flex-col overflow-y-auto border border-app-border text-app-body text-app-text">
-      {/* Overview — full track, static */}
-      <div ref={overviewContainerRef} className="relative min-h-32 basis-56 shrink border-b border-app-border">
-        <span className="absolute top-2 left-2 z-10 text-app-caption text-app-text-dim uppercase tracking-wider">{m.compare_overview()}</span>
-        {!hasDrawableMap ? (
-          <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>
-        ) : (
-          <canvas ref={overviewCanvasRef} className="absolute inset-0" />
-        )}
-      </div>
-      {/* Zoomed — follows cursor position */}
-      <div ref={zoomContainerRef} className="relative min-h-40 basis-80 shrink border-b border-app-border">
-        <span className="absolute top-2 left-2 text-app-caption text-app-text-dim uppercase tracking-wider z-10">{m.compare_zoomed()}</span>
-        <div className="absolute top-2 right-2 z-10 flex items-center gap-2 rounded border border-app-border-input bg-app-surface-alt/80 px-2 py-1">
-          <Switch
-            size="sm"
-            checked={followCar}
-            aria-label={followCar ? m.compare_follow_view() : m.compare_fixed_view()}
-            onCheckedChange={(checked) => {
-              followCarRef.current = checked;
-              setFollowCar(checked);
-              scheduleDraw();
-            }}
-          />
-          <span className="text-app-caption text-app-text-muted">{followCar ? m.compare_follow_view() : m.compare_fixed_view()}</span>
+    <div className="flex flex-col gap-[14px] text-app-body text-app-text @5xl/workspace:h-full @5xl/workspace:overflow-y-auto">
+      <section className="flex h-60 shrink-0 flex-col gap-2 rounded-app-card bg-app-card px-[18px] pt-4 pb-3.5 @5xl/workspace:h-auto @5xl/workspace:grow-2 @5xl/workspace:basis-44">
+        <h2 className="text-app-heading leading-tight font-semibold">{m.compare_overview()}</h2>
+        <div ref={overviewContainerRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {hasDrawableMap ? <canvas ref={overviewCanvasRef} className="absolute inset-0" /> : noOutline}
         </div>
-        {!hasDrawableMap ? (
-          <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>
-        ) : (
-          <canvas ref={zoomCanvasRef} className="absolute inset-0" />
-        )}
-      </div>
+      </section>
+      <section className="flex h-80 shrink-0 flex-col gap-2 rounded-app-card bg-app-card px-[18px] pt-4 pb-3.5 @5xl/workspace:h-auto @5xl/workspace:grow-3 @5xl/workspace:basis-60">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-app-heading leading-tight font-semibold">{m.compare_zoomed()}</h2>
+          <div className="flex items-center gap-2">
+            <Switch
+              size="sm"
+              checked={followCar}
+              aria-label={followCar ? m.compare_follow_view() : m.compare_fixed_view()}
+              onCheckedChange={(checked) => {
+                followCarRef.current = checked;
+                setFollowCar(checked);
+                scheduleDraw();
+              }}
+            />
+            <span className="text-app-label text-app-text-secondary">{followCar ? m.compare_follow_view() : m.compare_fixed_view()}</span>
+          </div>
+        </div>
+        <div ref={zoomContainerRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {hasDrawableMap ? <canvas ref={zoomCanvasRef} className="absolute inset-0" /> : noOutline}
+        </div>
+      </section>
       <CompareSegmentTable segments={segments} tableRef={segmentTableRef} />
     </div>
   );

@@ -28,7 +28,7 @@ function MapWidthSeparator({ layout: { dragRef, mapWidth, maxMapWidth, resizeMap
       aria-valuemax={maxMapWidth}
       aria-valuenow={Math.round(mapWidth)}
       tabIndex={0}
-      className="-mx-2 hidden h-full w-2 shrink-0 cursor-col-resize touch-none border-x border-app-border bg-app-surface-alt/80 transition-colors hover:bg-app-accent/30 focus-visible:bg-app-accent/30 focus-visible:outline-2 focus-visible:outline-app-accent @5xl/workspace:block"
+      className="-mx-[14px] hidden h-full w-[14px] shrink-0 cursor-col-resize touch-none rounded-full transition-colors hover:bg-app-accent/30 focus-visible:bg-app-accent/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent @5xl/workspace:block"
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
@@ -83,10 +83,10 @@ export function CompareFocusView({ active, gameId, selection, choices, compariso
       aria-labelledby="compare-tab-compare"
       hidden={!active}
       ref={layout.containerRef}
-      className={!active ? "hidden" : "relative flex flex-none flex-col gap-4 overflow-visible @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
+      className={!active ? "hidden" : "relative flex min-w-0 flex-none flex-col gap-[14px] @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
     >
       <div
-        className="h-[42rem] w-full shrink-0 @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:w-(--compare-map-width)"
+        className="w-full shrink-0 @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:w-(--compare-map-width)"
         style={{ "--compare-map-width": `${layout.mapWidth}px` } as CSSProperties}
       >
         <CompareTrackMap

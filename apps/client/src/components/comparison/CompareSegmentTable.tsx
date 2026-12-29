@@ -4,23 +4,25 @@ import { COLOR_A, COLOR_B, compareSegmentKey, formatSectionTime } from "@/lib/co
 import { m } from "@raceiq/client-platform/messages";
 import type { SegmentTiming } from "./CompareTrackMap";
 
+const HEAD_CLASS = "sticky top-0 z-10 bg-app-card shadow-[inset_0_-1px_0_var(--app-border)]";
+
 const FASTER_CLASS = "font-bold text-[var(--delta-gain)]";
 
 export function CompareSegmentTable({ segments, tableRef }: { segments: SegmentTiming[]; tableRef: React.RefObject<HTMLTableSectionElement | null> }) {
   if (segments.length === 0) return null;
   return (
-    <div className="min-h-24 flex-1 overflow-auto">
-      <Table className="w-full text-app-label">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-app-card bg-app-card px-3 py-2.5 @5xl/workspace:min-h-48">
+      <Table containerClassName="min-h-0 overflow-auto rounded-none border-0" className="w-full text-app-label">
         <TableHeader>
           <TableRow>
-            <TableHead>{m.compare_segment()}</TableHead>
-            <TableHead className="text-right">
+            <TableHead className={HEAD_CLASS}>{m.compare_segment()}</TableHead>
+            <TableHead className={`${HEAD_CLASS} text-right`}>
               <span style={{ color: COLOR_A }}>A</span>
             </TableHead>
-            <TableHead className="text-right">
+            <TableHead className={`${HEAD_CLASS} text-right`}>
               <span style={{ color: COLOR_B }}>B</span>
             </TableHead>
-            <TableHead className="text-right">
+            <TableHead className={`${HEAD_CLASS} text-right`}>
               <span style={{ color: COLOR_A }}>A</span> − <span style={{ color: COLOR_B }}>B</span>
             </TableHead>
           </TableRow>

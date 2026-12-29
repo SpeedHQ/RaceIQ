@@ -3,10 +3,10 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { useLapComparison, useLaps } from "@raceiq/client-platform/hooks/laps";
 import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefetchReplayTrackBoundaries } from "@raceiq/client-platform/hooks/track-queries";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
-import { compareTrackFromSearch, type CompareSearch } from "@raceiq/client-platform/routes/game-routes";
+import { compareTrackFromSearch, type CompareBodyView, type CompareSearch } from "@raceiq/client-platform/routes/game-routes";
 import { m } from "@raceiq/client-platform/messages";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { PointerLoadingIndicator } from "@/components/PointerLoadingIndicator";
@@ -14,6 +14,7 @@ import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { PairTimeLoss } from "@raceiq/session-analyse/ui";
 import { ComparisonSelectors } from "./ComparisonSelectors";
 import { SpectateSession, useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
+import { CompareFocusHeader } from "./CompareFocusHeader";
 import { CompareFocusView } from "./CompareFocusView";
 import { CompareOverview } from "./CompareOverview";
 import { CompareOverviewDialog } from "./CompareOverviewDialog";
@@ -75,16 +76,17 @@ type OpponentReference = ReturnType<typeof useOpponentReference>;
 
 const hasTwoDifferentLaps = ({ visibleLapAId, visibleLapBId }: CompareSelection) => !!visibleLapAId && !!visibleLapBId && visibleLapAId !== visibleLapBId;
 
+function changeReferenceMode({ setReferenceMode, setOpponentLapId, setOpponentRevision, setOpponentReferenceInvalidated }: CompareSelection, mode: "player" | "opponent") {
+  setReferenceMode(mode);
+  setOpponentReferenceInvalidated(false);
+  if (mode === "player") {
+    setOpponentLapId(null);
+    setOpponentRevision(null);
+  }
+}
+
 function LapSelectors({ selection, choices, opponent, offersOpponents }: { selection: CompareSelection; choices: SelectionChoices; opponent: OpponentReference; offersOpponents: boolean }) {
-  const { setReferenceMode, setOpponentLapId, setOpponentRevision, setOpponentReferenceInvalidated } = selection;
-  const changeReferenceMode = (mode: "player" | "opponent") => {
-    setReferenceMode(mode);
-    setOpponentReferenceInvalidated(false);
-    if (mode === "player") {
-      setOpponentLapId(null);
-      setOpponentRevision(null);
-    }
-  };
+  const { setOpponentLapId, setOpponentRevision, setOpponentReferenceInvalidated } = selection;
   return (
     <ComparisonSelectors
       trackGroups={choices.trackGroups}
@@ -103,7 +105,7 @@ function LapSelectors({ selection, choices, opponent, offersOpponents }: { selec
       carALaps={choices.carALaps}
       carBLaps={choices.carBLaps}
       referenceMode={selection.referenceMode}
-      onReferenceModeChange={offersOpponents ? changeReferenceMode : undefined}
+      onReferenceModeChange={offersOpponents ? (mode) => changeReferenceMode(selection, mode) : undefined}
       opponentLaps={opponent.readyCatalog?.laps ?? []}
       opponentLapId={selection.opponentLapId}
       onOpponentLapChange={(id) => {
@@ -234,6 +236,13 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const [spectateControls, setSpectateControls] = useState<HTMLDivElement | null>(null);
   const [aiControls, setAiControls] = useState<HTMLDivElement | null>(null);
   const { compareActive, mountCompare, changeBodyView } = useCompareBodyView(bodyView, navigate, cursor.continueInSpectate);
+  const tabTakesFocusRef = useRef(false);
+  const openView = (view: CompareBodyView) => {
+    tabTakesFocusRef.current = view !== bodyView;
+    changeBodyView(view);
+  };
+  useEffect(() => { tabTakesFocusRef.current = false; }, [bodyView]);
+  const viewTabs = { bodyView, onViewChange: openView, takeFocusRef: tabTakesFocusRef };
   const [overviewOpen, setOverviewOpen] = useState(false);
   const { replays, requestReplays } = useComparisonReplays(selection, overviewOpen || compareActive);
   const { aiPanelOpen, toggleAiPanel } = useAiPanelOpen(search.ai === 1);
@@ -254,24 +263,37 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     onAiOpenChange: toggleAiPanel,
   };
 
+  const offersOpponents = gameId === "lmu";
+  const focusLook = compareActive && selection.referenceMode === "player";
+  const overview = (
+    <CompareOverviewDialog look={focusLook ? "pill" : "box"} open={overviewOpen} onOpenChange={setOverviewOpen} disabledReason={overviewDisabledReason(selection)}>
+      <SelectedLapsOverview selection={selection} choices={choices} player={player} replays={replays} />
+    </CompareOverviewDialog>
+  );
+
   return (
-    <div data-testid="lap-compare-workspace" className="flex min-h-full min-w-0 flex-col gap-4 p-3 @3xl/workspace:p-4 @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden">
+    <div data-testid="lap-compare-workspace" className={`flex min-h-full min-w-0 flex-col ${focusLook ? "gap-[14px] p-4 @5xl/workspace:p-7" : "gap-4 p-3 @3xl/workspace:p-4"} @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden`}>
       <ComparisonCursorLoadingIndicator loading={zoom.refining} position={zoom.pointerPosition} />
-      <div data-compare-page-header="" className="flex shrink-0 flex-wrap items-end gap-3">
-        <div className="min-w-0 max-w-full">
-          <LapSelectors selection={selection} choices={choices} opponent={opponent} offersOpponents={gameId === "lmu"} />
-        </div>
-        <CompareOverviewDialog open={overviewOpen} onOpenChange={setOverviewOpen} disabledReason={overviewDisabledReason(selection)}>
-          <SelectedLapsOverview selection={selection} choices={choices} player={player} replays={replays} />
-        </CompareOverviewDialog>
-      </div>
+      {focusLook
+        ? <CompareFocusHeader
+          track={{ trackGroups: choices.trackGroups, selectedTrack: selection.selectedTrack, setSelectedTrack: selection.setSelectedTrack }}
+          lapA={{ lap: selection.lapA, cars: choices.trackCars, carNames: choices.carNames, carId: selection.carAId, lapId: selection.visibleLapAId, laps: choices.carALaps, onCarChange: selection.setCarAId, onLapChange: selection.setLapAId }}
+          lapB={{ lap: selection.lapB, cars: choices.trackCars, carNames: choices.carNames, carId: selection.carBId, lapId: selection.visibleLapBId, laps: choices.carBLaps, onCarChange: selection.setCarBId, onLapChange: selection.setLapBId }}
+          reference={offersOpponents ? { referenceMode: selection.referenceMode, onReferenceModeChange: (mode) => changeReferenceMode(selection, mode) } : undefined}
+          overview={overview} tabs={viewTabs}
+          aiPanelOpen={aiPanelOpen} aiPanelDisabled={!comparison} onAiPanelToggle={toggleAiPanel} aiControlsRef={setAiControls} />
+        : <div data-compare-page-header="" className="flex shrink-0 flex-wrap items-end gap-3">
+          <div className="min-w-0 max-w-full">
+            <LapSelectors selection={selection} choices={choices} opponent={opponent} offersOpponents={offersOpponents} />
+          </div>
+          {overview}
+        </div>}
       {selection.referenceMode === "opponent"
         ? <OpponentReferenceView selection={selection} opponent={opponent} gameId={gameId} session={session} onLapsRefresh={refreshLaps} />
         : <>
           <ComparisonLoadStatus loading={player.loading} error={player.error} hasComparison={comparison != null} />
           {selection.processingLap && <LapProcessingNotice lap={selection.processingLap} onRefresh={refreshLaps} />}
-          <CompareViewHeader bodyView={bodyView} onViewChange={changeBodyView} spectateControlsRef={setSpectateControls}
-            aiPanelOpen={aiPanelOpen} aiPanelDisabled={!comparison} onAiPanelToggle={toggleAiPanel} aiControlsRef={setAiControls} />
+          {!focusLook && <CompareViewHeader {...viewTabs} spectateControlsRef={setSpectateControls} />}
           <SpectatePanel {...session} selection={selection} comparison={comparison} gameId={gameId} linkedCursor={search.cursor} active={spectateActive}
             replays={replays} onReplaysNeeded={requestReplays} aiOpen={aiPanelOpen} panelHeaderTarget={spectateControls} chatKeyTerms={choices.chatKeyTerms} />
           {bodyView === "time-loss" && <TimeLossPanel selection={selection} gameId={gameId} />}

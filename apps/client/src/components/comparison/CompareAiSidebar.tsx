@@ -17,7 +17,7 @@ interface CompareAiSidebarProps {
 
 export function CompareAiSidebar({ lapA, lapB, panelRef, headerTarget, width, segments, keyTerms, onJumpToFrac }: CompareAiSidebarProps) {
   return (
-    <section id="compare-ai-panel" aria-label={m.label_ai_analysis()} className="absolute inset-y-0 right-0 z-30 flex h-full flex-col min-h-0 max-w-[88vw] shrink-0 overflow-y-auto border-l border-app-border bg-app-bg @5xl/workspace:relative @5xl/workspace:inset-auto @5xl/workspace:z-auto" style={{ width }}>
+    <section id="compare-ai-panel" aria-label={m.label_ai_analysis()} className="absolute top-0 right-0 z-30 flex h-[42rem] max-h-full min-h-0 max-w-full shrink-0 flex-col overflow-y-auto rounded-app-card border border-app-border bg-app-card @5xl/workspace:relative @5xl/workspace:inset-auto @5xl/workspace:z-auto @5xl/workspace:h-full @5xl/workspace:border-0" style={{ width }}>
       <CompareAiPanel ref={panelRef} lapA={lapA} lapB={lapB} panelOpen headerTarget={headerTarget} segments={segments} keyTerms={keyTerms} onJumpToFrac={onJumpToFrac} />
     </section>
   );

@@ -89,6 +89,9 @@ export function useComparisonReplays({ comparisonLapAId, comparisonLapBId }: Com
   return { replays, requestReplays };
 }
 
+const COLUMN_GAP = 14;
+const MAP_SHARE = 5 / 14;
+
 /** The width of the track map, which the driver can drag, within what the page has room for. */
 export function useCompareMapLayout(aiPanelOpen: boolean, comparison: ComparisonData | undefined, mounted: boolean) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -106,12 +109,16 @@ export function useCompareMapLayout(aiPanelOpen: boolean, comparison: Comparison
   }, [comparison, mounted]);
   const fitted = (width: number) => clampCompareMapWidth(width, containerWidth, aiPanelOpen);
   const measured = containerWidth > 0;
+  const aiPanelWidth = Math.round(Math.min(310, (containerWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) * 0.88));
+  const columnsWidth = containerWidth - COLUMN_GAP - (aiPanelOpen ? aiPanelWidth + COLUMN_GAP : 0);
+  // The default width is saved on the first visit, so it means the driver has not chosen one.
+  const requestedWidth = savedWidth === COMPARE_MAP_DEFAULT_WIDTH ? Math.round(columnsWidth * MAP_SHARE) : savedWidth;
   return {
     containerRef,
     dragRef,
-    mapWidth: measured ? fitted(savedWidth) : savedWidth,
+    mapWidth: measured ? fitted(requestedWidth) : savedWidth,
     maxMapWidth: measured ? fitted(Number.MAX_SAFE_INTEGER) : COMPARE_MAP_DEFAULT_WIDTH,
-    aiPanelWidth: Math.round(Math.min(310, (containerWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) * 0.88)),
+    aiPanelWidth,
     resizeMap: (width: number) => setSavedWidth(fitted(width)),
   };
 }
