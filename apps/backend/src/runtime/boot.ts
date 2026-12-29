@@ -44,6 +44,7 @@ import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
+import { driverCorners } from "../driver-profile/corners/service";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { createBackendWorkerPool } from "../worker-pool/create";
 import { installWorkerPool } from "@raceiq/worker-pool/client";
@@ -206,7 +207,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
-    stopWorkerPool: () => workerPool.close(),
+    stopWorkerPool: async () => {
+      await Promise.all([driverCorners().stop(), workerPool.close()]);
+    },
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
