@@ -94,6 +94,8 @@ export interface DisplaySettings {
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
+  opponentRemovalEnabled: boolean;
+  opponentRemovalAgeDays: 7 | 30 | 90 | 180 | 365;
   sessionDownsampleEnabled: boolean;
   sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
   sessionDownsampleFrequencyHz: RecordingFrequencyHz;

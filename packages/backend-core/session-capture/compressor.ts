@@ -20,7 +20,7 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { and, eq, inArray, or, gt } from "drizzle-orm";
 import { dashboardSummaryState, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
-import { recoverPendingOpponentRemovalCleanup } from "./opponent-removal";
+import { recoverPendingOpponentRemovalCleanup, removeAgedOpponents } from "./opponent-removal";
 import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { repairDirectCaptureManifests } from "./direct-capture-repair";
@@ -471,6 +471,14 @@ function maintenancePassEffect(): Effect.Effect<void, MaintenanceError> {
         operation: "retention",
         message: "Automatic deletion must be scheduled after automatic downsampling.",
       }));
+    }
+    if (settings.opponentRemovalEnabled) {
+      const removal = yield* Effect.tryPromise({
+        try: () => removeAgedOpponents(),
+        catch: (cause) => maintenanceIOError("opponent-removal", cause),
+      }).pipe(Effect.uninterruptible);
+      if (removal.removedSessionIds.length > 0) console.log(`[Cleanup] Removed opponent data from ${removal.removedSessionIds.length} session(s), ${removal.freedBytes} bytes`);
+      for (const { sessionIds, message } of removal.failed) console.error(`[Cleanup] Failed to remove opponent data from session(s) ${sessionIds.join(", ")}: ${message}`);
     }
     if (settings.sessionDownsampleEnabled && !isSessionActive()) {
       const status = yield* runScheduledSessionDownsampleEffect({

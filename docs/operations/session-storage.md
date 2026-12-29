@@ -34,6 +34,7 @@ startSessionCompressor()
 | Empty-session deletion | Startup | `packages/backend-core/db/session-queries.ts` |
 | Background compression | Startup and every 5 minutes | `packages/backend-core/session-capture/compressor.ts` |
 | Orphan cleanup | Startup and every 5 minutes | `packages/backend-core/session-capture/cleanup.ts` |
+| Opponent data removal (LMU, off by default) | Startup and every 5 minutes, for sessions past the configured age without a favorite | `packages/backend-core/session-capture/opponent-removal.ts` |
 | F1 recording pass | Startup and every 5 minutes | `packages/race-strategy-core/server/f1-recording-pass.ts` |
 | User compression | Settings **Compress now** | `POST /api/storage/compress` |
 

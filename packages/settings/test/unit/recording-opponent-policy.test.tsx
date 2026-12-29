@@ -54,3 +54,13 @@ test("a failed save returns LMU opponent recording to the saved choice and says 
   expect(preference().getAttribute("aria-checked")).toBe("true");
   expect(save().disabled).toBe(true);
 });
+
+test("automatic opponent removal is off by default and saves the chosen age", async () => {
+  const { saves, save, user } = openPolicy();
+  const removal = screen.getByRole("switch", { name: "Automatically remove opponent data" });
+  expect(removal.getAttribute("aria-checked")).toBe("false");
+  await user.click(removal);
+  await user.selectOptions(screen.getByLabelText("Remove opponent data after"), "7");
+  await user.click(save());
+  await waitFor(() => expect(saves).toEqual([{ opponentRemovalEnabled: true, opponentRemovalAgeDays: 7 }]));
+});

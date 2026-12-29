@@ -7,9 +7,11 @@ import { laps, sessions } from "@raceiq/db/schema";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { recoverPendingOpponentRemovalCleanup, startSessionOpponentRemoval, getSessionOpponentRemovalStatus, previewSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
+import { recoverPendingOpponentRemovalCleanup, startSessionOpponentRemoval, getSessionOpponentRemovalStatus, previewSessionOpponentRemoval, removeAgedOpponents } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
+import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framing";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
@@ -240,5 +242,54 @@ describe("LMU opponent removal lifecycle", () => {
     expect(await recoverPendingOpponentRemovalCleanup()).toBe(0);
     expect(existsSync(playerPath)).toBe(false);
     expect(JSON.parse(readFileSync(manifestPath, "utf8")).cleanupPending).toEqual([]);
+  });
+
+  test("automatic removal takes only sessions past the age, without a favorite, and only when it is on", async () => {
+    await stopLmuOpponentIndexRuntime();
+    const record = async (ageDays: number, favorite: { session?: boolean; lap?: boolean } = {}) => {
+      const directory = join(resolveRecordingDirectory(), "lmu", `opponent-age-${crypto.randomUUID()}`);
+      mkdirSync(directory, { recursive: true });
+      directories.push(directory);
+      const manifestPath = join(directory, "capture-manifest.json"), opponentsPath = join(directory, "opponents.bin");
+      const bytes = Buffer.from("opponent data");
+      writeFileSync(opponentsPath, bytes);
+      writeFileSync(manifestPath, JSON.stringify({
+        version: 3, gameId: "lmu", sourceRevision: crypto.randomUUID(), sourceByteLength: 12, sourceRecordCount: 0, chunks: [],
+        sourceCoordinates: "native-wire-v1", opponentRetention: "retained",
+        opponentCompanion: {
+          file: "opponents.bin", codecVersion: 1, byteLength: bytes.length, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+          frameKeyStart: null, frameKeyEnd: null, committedPrefix: { byteLength: bytes.length, recordCount: 0 },
+        },
+      }));
+      const session = await db.insert(sessions).values({
+        gameId: "lmu", carId: "1", trackId: "1", rawFile: manifestPath, captureManifestFile: manifestPath, captureLayoutVersion: 1,
+        isFavorite: favorite.session ?? false, createdAt: new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000).toISOString(),
+      }).returning({ id: sessions.id }).get();
+      sessionIds.push(session.id);
+      await db.insert(laps).values({ sessionId: session.id, lapNumber: 1, lapTime: 100, isValid: true, isFavorite: favorite.lap ?? false }).run();
+      return { id: session.id, manifestPath, opponentsPath };
+    };
+    const aged = await record(31), recent = await record(29), favorite = await record(31, { session: true }), favoriteLap = await record(31, { lap: true });
+    const kept = [recent, favorite, favoriteLap];
+    const original = loadSettings();
+    try {
+      saveSettings({ ...original, opponentRemovalEnabled: false, opponentRemovalAgeDays: 30 });
+      expect((await removeAgedOpponents()).removedSessionIds).toEqual([]);
+      expect(existsSync(aged.opponentsPath)).toBe(true);
+
+      saveSettings({ ...original, opponentRemovalEnabled: true, opponentRemovalAgeDays: 30 });
+      await runSessionCaptureMaintenanceNow();
+      expect(existsSync(aged.opponentsPath)).toBe(false);
+      expect(JSON.parse(readFileSync(aged.manifestPath, "utf8"))).toMatchObject({ opponentRetention: "removed", cleanupPending: [] });
+      expect(await db.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, aged.id)).all()).toHaveLength(1);
+      for (const { opponentsPath } of kept) expect(existsSync(opponentsPath)).toBe(true);
+      expect(await removeAgedOpponents()).toMatchObject({ done: 0, removedSessionIds: [], failed: [] });
+
+      saveSettings({ ...original, opponentRemovalEnabled: true, opponentRemovalAgeDays: 7 });
+      expect((await removeAgedOpponents()).removedSessionIds).toEqual([recent.id]);
+      for (const { opponentsPath } of [favorite, favoriteLap]) expect(existsSync(opponentsPath)).toBe(true);
+    } finally {
+      saveSettings(original);
+    }
   });
 });
