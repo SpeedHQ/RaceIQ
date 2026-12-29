@@ -41,6 +41,7 @@ import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
 const ChatMessageParamsSchema = IdParamSchema.extend({
   messageId: z.string().min(1).max(256).regex(/^\S+$/),
@@ -230,7 +231,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       });
     } catch (err: unknown) {
       console.error("[Chat] Stream failed:", err instanceof Error ? err.message : "Unknown provider error");
-      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : null;
+      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : unsupportedOperationMessage(err);
       return c.json({ error: recovery ?? "Chat request failed. Check provider settings and retry." }, recovery ? 409 : 500);
     }
   })

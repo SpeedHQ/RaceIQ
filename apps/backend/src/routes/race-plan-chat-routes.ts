@@ -17,6 +17,7 @@ import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-comp
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 import { chatGptRecoveryMessage, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { getRacePlan, loadPlanEvidence, planningRates, RacePlanNotFoundError, type PlanEvidenceLoader } from "@raceiq/race-strategy-core/server";
@@ -138,7 +139,7 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
       });
     } catch (error) {
       console.error("[Strategist] Stream failed:", error instanceof Error ? error.message : "Unknown provider error");
-      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(error) : null;
+      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(error) : unsupportedOperationMessage(error);
       return c.json({ error: recovery ?? "Chat request failed. Check provider settings and retry." }, recovery ? 409 : 500);
     }
   }
