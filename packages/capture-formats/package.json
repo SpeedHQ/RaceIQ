@@ -11,6 +11,9 @@
   "exports": {
     "./session/slice-plan": "./src/session/slice-plan.ts",
     "./session/sliced-gzip": "./src/session/sliced-gzip.ts",
+    "./session/zstd-pieces": "./src/session/zstd-pieces.ts",
+    "./session/zstd-writer": "./src/session/zstd-writer.ts",
+    "./test-support/sliced-gzip": "./test/support/sliced-gzip.ts",
     "./session/stored-file": "./src/session/stored-file.ts",
     "./session/compact-reader": "./src/session/compact-reader.ts",
     "./session/compact-writer": "./src/session/compact-writer.ts",

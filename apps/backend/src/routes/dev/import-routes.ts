@@ -4,8 +4,9 @@ import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { kMaxLength } from "node:buffer";
 import { Hono } from "hono";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import { getGame } from "@raceiq/shared/games/registry";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/parser";
@@ -245,11 +246,7 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
       `raceiq-dump-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`
     );
     const arrayBuf = await file.arrayBuffer();
-    let bytes = Buffer.from(arrayBuf);
-    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-      bytes = Buffer.from(gunzipSync(bytes));
-    }
-    writeFileSync(tmpPath, bytes);
+    writeFileSync(tmpPath, decodeStoredBytes(Buffer.from(arrayBuf), kMaxLength));
 
     const db = new ImportCaptureAdapter({ ownership: ownership.data });
     const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {

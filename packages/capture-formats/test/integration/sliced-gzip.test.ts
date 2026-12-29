@@ -3,14 +3,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { encodeGzipMember, locateGzipMembers, readSlicedDecodedLength } from "@raceiq/capture-formats/session/sliced-gzip";
-import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { locateGzipMembers, readSlicedDecodedLength } from "@raceiq/capture-formats/session/sliced-gzip";
+import { decodeStoredPiece, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { encodeSlicedGzip } from "@raceiq/capture-formats/test-support/sliced-gzip";
 
 const first = Buffer.from("first slice ".repeat(200));
 const second = Buffer.from("second slice ".repeat(50));
 const decoded = Buffer.concat([first, second]);
-const members = [encodeGzipMember(first, decoded.length), encodeGzipMember(second)];
-const sliced = Buffer.concat(members);
+const sliced = encodeSlicedGzip(decoded, [first.length]);
+const located = locateGzipMembers(sliced)!;
+const members = located.map(({ offset, length }) => sliced.subarray(offset, offset + length));
 
 let directory: string;
 beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), "raceiq-sliced-gzip-")); });
@@ -25,10 +27,13 @@ async function hasLength(bytes: Uint8Array, length: number): Promise<boolean> {
 test("a standard gzip reader decodes the slices as one stream, and each slice alone", () => {
   expect(gunzipSync(sliced)).toEqual(decoded);
   expect(gunzipSync(members[1]!)).toEqual(second);
+  expect(decodeStoredPiece(members[1]!, second.length)).toEqual(second);
+  expect(() => decodeStoredPiece(members[1]!, second.length + 1)).toThrow();
+  expect(() => decodeStoredPiece(members[1]!, second.length - 1)).toThrow();
 });
 
 test("locates every slice from the file alone", () => {
-  expect(locateGzipMembers(sliced)).toEqual([
+  expect(located).toEqual([
     { offset: 0, length: members[0]!.length, decodedOffset: 0, decodedLength: first.length },
     { offset: members[0]!.length, length: members[1]!.length, decodedOffset: first.length, decodedLength: second.length },
   ]);

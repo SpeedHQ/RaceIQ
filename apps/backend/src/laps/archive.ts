@@ -62,7 +62,6 @@ import {
   encodeSegmentContextEndFrame,
   encodeSegmentContextFrame,
   gzipBufferSync,
-  decompressIfGzipSync,
   iterateSessionCaptureRecords,
   type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
@@ -73,6 +72,7 @@ import {
   type IRacingSourceDecoderState,
   type IRacingSourceFrame,
 } from "@raceiq/capture-formats/iracing/source-frame";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import { parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -1102,14 +1102,14 @@ function restoreCaptureBytes(
   entry: ManifestEntry | undefined,
   files: Record<string, Uint8Array>,
 ): Buffer {
-  const decompressed = decompressIfGzipSync(bytes);
+  const decompressed = decodeStoredBytes(bytes);
   if (lacksOpponentCompanion(decompressed, gameId, entry)) {
     throw new Error("Retained LMU archive is missing its opponent companion pairing");
   }
   if (entry?.gameId !== "lmu" || !entry.opponentCompanionFile) return bytes;
   const companionBytes = files[entry.opponentCompanionFile];
   if (!companionBytes) throw new Error("Retained archive opponent companion member is missing");
-  return joinArchiveOpponentCompanion(decompressed, decompressIfGzipSync(Buffer.from(companionBytes)));
+  return joinArchiveOpponentCompanion(decompressed, decodeStoredBytes(Buffer.from(companionBytes)));
 }
 
 async function restoreExportedLapTimings(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {

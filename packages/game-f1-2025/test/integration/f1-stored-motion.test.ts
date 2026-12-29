@@ -120,7 +120,7 @@ describe("F1 recordings without motion-platform channels", () => {
       lapIndexes: [{ lapId: 1, rawByteOffset: stored[lapStart!]!.offset, rawFrameCount: FRAMES - lapStart! }],
     };
     const outputPath = join(directory, "downsampled.bin");
-    const result = await rewriteDownsampleRecording(source, await inspectDownsampleRecording(source), { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, await inspectDownsampleRecording(source), { targetHz: 50, outputPath, encoding: "identity" });
     expect(result.frameCount).toBeLessThan(FRAMES);
 
     const lap = result.lapIndexes[0]!;

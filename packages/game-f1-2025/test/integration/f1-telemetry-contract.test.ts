@@ -85,7 +85,7 @@ describe("F1 telemetry contract", () => {
       };
       const outputPath = join(root, "replayed.bin");
       const inspection = await inspectDownsampleRecording(source);
-      const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+      const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
 
       const replayState = f1Parser.createParserState();
       let endpoint: TelemetryPacket | null = null;
@@ -152,7 +152,7 @@ describe("F1 telemetry contract", () => {
       };
       const outputPath = join(root, "replayed.bin");
       const inspection = await inspectDownsampleRecording(source);
-      const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+      const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
       const replayState = f1Parser.createParserState();
       const lap = result.lapIndexes[0]!;
       let firstSample: TelemetryPacket | null = null;

@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, IRacingSourceFrameEncoder } from "@raceiq/capture-formats/iracing/source-frame";
 import { inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "../../src";
 import { decompressIfGzipSync, encodeFrameLength, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { decodeStoredBytes, readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { fmFrame, records, parser } from "../support/capture-records";
 
 test("retains each F1 telemetry family state at an interior lap endpoint", async () => {
@@ -31,7 +32,7 @@ test("retains each F1 telemetry family state at an interior lap endpoint", async
       [2, 29],
     ]);
     const outputPath = join(root, "f1-lap-endpoint.bin");
-    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const outputFrames = [...iterateSessionCaptureRecords(decompressIfGzipSync(readFileSync(outputPath)))]
       .filter((record) => record.kind === "frame")
       .map((record) => record.frame);
@@ -64,7 +65,7 @@ test("downsamples F1 2026 recordings with the shared packet-format check", async
     expect(inspection.streams[0]).toMatchObject({ stream: "f1:1:0", clock: "f1-session-time" });
 
     const outputPath = join(root, "f1-2026-downsampled.bin");
-    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     expect(result.frameCount).toBeGreaterThan(0);
     const outputRecords = [...iterateSessionCaptureRecords(readFileSync(outputPath))];
     const outputSource = { ...source, records: async function* () { yield* outputRecords; } };
@@ -110,7 +111,7 @@ test("retains latest F1 family update immediately before indexed lap start", asy
     const inspection = await inspectDownsampleRecording(source);
     expect(inspection.laps[0]?.f1EndpointTelemetry.map(({ first, last }) => [first.ordinal, last.ordinal])).toEqual([[1, 5]]);
     const outputPath = join(root, "f1-prelap.bin");
-    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const outputFrames = [...iterateSessionCaptureRecords(decompressIfGzipSync(readFileSync(outputPath)))]
       .filter((record) => record.kind === "frame")
       .map((record) => record.frame);
@@ -132,7 +133,7 @@ test("retains delayed finish at interior indexed lap endpoint without successor 
     };
     const inspection = await inspectDownsampleRecording(source);
     const outputPath = join(root, "finish-interior.bin");
-    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const output = [...iterateSessionCaptureRecords(readFileSync(outputPath))]
       .filter((record) => record.kind === "frame")
       .map((record) => record.frame.readUInt32LE(4));
@@ -164,7 +165,7 @@ test("segment boundary ends context and restores 50 Hz throttling", async () => 
     };
     const inspection = await inspectDownsampleRecording(source);
     const outputPath = join(root, "context-reset.bin");
-    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const output = [...iterateSessionCaptureRecords(readFileSync(outputPath))]
       .filter((record) => record.kind === "frame")
       .map((record) => record.frame.readUInt32LE(4));
@@ -175,7 +176,7 @@ test("segment boundary ends context and restores 50 Hz throttling", async () => 
   }
 });
 
-test("rewrites 100 Hz FM streams to each configured ceiling and validates plain/gzip output", async () => {
+test("rewrites 100 Hz FM streams to each configured ceiling and validates plain, gzip and zstd output", async () => {
   const root = mkdtempSync(join(tmpdir(), "capture-downsample-"));
   try {
     const frames = Array.from({ length: 1000 }, (_, index) => fmFrame(index * 10));
@@ -189,14 +190,15 @@ test("rewrites 100 Hz FM streams to each configured ceiling and validates plain/
       [90, 900],
       [100, 1000],
     ] as const) {
-      const gzip = targetHz === 50,
-        outputPath = join(root, `rate-${targetHz}.bin${gzip ? ".gz" : ""}`);
-      const result = await rewriteDownsampleRecording(source, inspection, { targetHz, outputPath, gzip });
+      const encoding = targetHz === 50 ? "gzip" : targetHz === 60 ? "zstd" : "identity";
+      const outputPath = join(root, `rate-${targetHz}.bin${encoding === "gzip" ? ".gz" : ""}`);
+      const result = await rewriteDownsampleRecording(source, inspection, { targetHz, outputPath, encoding });
+      expect(await readStoredEncoding(outputPath)).toBe(encoding);
       expect(result.sourceFrameCount).toBe(1000);
       expect(result.frameCount).toBeGreaterThanOrEqual(minimum);
       expect(result.frameCount).toBeLessThanOrEqual(minimum + 2);
       const bytes = readFileSync(outputPath),
-        expanded = decompressIfGzipSync(bytes);
+        expanded = decodeStoredBytes(bytes);
       expect(expanded.readUInt32LE(8)).toBe(result.frameCount);
       const emitted = [...iterateSessionCaptureRecords(expanded)].filter((record) => record.kind === "frame");
       const first = emitted[0];
@@ -232,7 +234,7 @@ test("throttles F1 telemetry families independently while preserving ancillary p
     const source = { gameId: "f1-2025" as const, records: records(frames), createTelemetryParser: parser, lapIndexes: [] };
     const inspection = await inspectDownsampleRecording(source),
       outputPath = join(root, "f1.bin");
-    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const expanded = decompressIfGzipSync(readFileSync(outputPath));
     const output = {
       ...source,
@@ -271,24 +273,26 @@ test("refuses an occupied rewrite target without changing it", async () => {
     const frames = [fmFrame(0), fmFrame(10)];
     const source = { gameId: "fm-2023" as const, records: records(frames), createTelemetryParser: parser, lapIndexes: [] };
     const inspection = await inspectDownsampleRecording(source);
-    await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false })).rejects.toThrow("already exists");
+    await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" })).rejects.toThrow("already exists");
     expect(readFileSync(outputPath)).toEqual(existing);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
-test("refuses occupied gzip target and temp paths without deleting conflicts", async () => {
+test("refuses occupied compressed target and temp paths without deleting conflicts", async () => {
   const root = mkdtempSync(join(tmpdir(), "capture-downsample-gzip-conflict-"));
   try {
     const source = { gameId: "fm-2023" as const, records: records([fmFrame(0), fmFrame(10)]), createTelemetryParser: parser, lapIndexes: [] };
     const inspection = await inspectDownsampleRecording(source);
-    for (const suffix of ["", ".tmp", ".raw.tmp"]) {
-      const outputPath = join(root, `occupied-${suffix || "target"}.bin.gz`);
-      const conflictPath = `${outputPath}${suffix}`;
-      const existing = Buffer.from(`preserve-${suffix}`);
-      writeFileSync(conflictPath, existing);
-      await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: true })).rejects.toThrow("already exists");
-      expect(readFileSync(conflictPath)).toEqual(existing);
+    for (const encoding of ["gzip", "zstd"] as const) {
+      for (const suffix of ["", ".tmp", ".raw.tmp"]) {
+        const outputPath = join(root, `occupied-${encoding}-${suffix || "target"}.bin`);
+        const conflictPath = `${outputPath}${suffix}`;
+        const existing = Buffer.from(`preserve-${suffix}`);
+        writeFileSync(conflictPath, existing);
+        await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding })).rejects.toThrow("already exists");
+        expect(readFileSync(conflictPath)).toEqual(existing);
+      }
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -312,7 +316,7 @@ test("removes its partial output when source iteration fails", async () => {
     };
     const inspection = await inspectDownsampleRecording(source);
     const outputPath = join(root, "failure.bin");
-    await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false })).rejects.toThrow("injected source read failure");
+    await expect(rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" })).rejects.toThrow("injected source read failure");
     expect(existsSync(outputPath)).toBe(false);
     expect(existsSync(`${outputPath}.tmp`)).toBe(false);
     expect(existsSync(`${outputPath}.raw.tmp`)).toBe(false);
@@ -352,7 +356,7 @@ test("keeps iRacing change carried only by dropped source delta", async () => {
     const source = { gameId: "iracing" as const, records: records(frames, [0, 10, 20, 30]), createTelemetryParser: parser, lapIndexes: [] };
     const inspection = await inspectDownsampleRecording(source),
       outputPath = join(root, "iracing.bin");
-    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const bytes = readFileSync(outputPath),
       output = {
         ...source,
@@ -386,7 +390,7 @@ test("rewrites overlapping lap windows with selected all-frame counts", async ()
     const source = { gameId: "fm-2023" as const, records: records(frames), createTelemetryParser: parser, lapIndexes };
     const inspection = await inspectDownsampleRecording(source),
       outputPath = join(root, "laps.bin");
-    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const result = await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     expect(result.lapIndexes.map(({ lapId, rawFrameCount }) => [lapId, rawFrameCount])).toEqual([
       [1, 7],
       [2, 3],
@@ -413,7 +417,7 @@ test("keeps the FM sampling rhythm when the game clock rolls over", async () => 
     const source = { gameId: "fm-2023" as const, records: records(ticks.map(fmFrame)), createTelemetryParser: parser, lapIndexes: [] };
     const inspection = await inspectDownsampleRecording(source);
     const outputPath = join(root, "rollover.bin");
-    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, encoding: "identity" });
     const kept = [...iterateSessionCaptureRecords(readFileSync(outputPath))].filter((record) => record.kind === "frame");
     expect(kept.map(({ frame }) => frame.readUInt32LE(4))).toEqual([ticks[0]!, ticks[2]!, ticks[4]!, ticks[6]!, ticks[7]!]);
   } finally {
@@ -421,7 +425,7 @@ test("keeps the FM sampling rhythm when the game clock rolls over", async () => 
   }
 });
 
-test("removes plain and gzip output when the source no longer matches its inspection", async () => {
+test("removes plain, gzip and zstd output when the source no longer matches its inspection", async () => {
   const root = mkdtempSync(join(tmpdir(), "capture-downsample-changed-"));
   try {
     const source = { gameId: "fm-2023" as const, records: records([fmFrame(0), fmFrame(10)]), createTelemetryParser: parser, lapIndexes: [] };
@@ -431,9 +435,9 @@ test("removes plain and gzip output when the source no longer matches its inspec
       lapId: 9, startOrdinal: 5, endOrdinal: 6, expectedRawByteOffset: 0, expectedRawFrameCount: 1,
       firstFrameOrdinal: 5, lastFrameOrdinal: 5, firstTelemetry: telemetry, lastTelemetry: telemetry, f1EndpointTelemetry: [],
     };
-    for (const gzip of [false, true]) {
-      const outputPath = join(root, `changed-${gzip}.bin`);
-      const options = { targetHz: 50 as const, outputPath, gzip };
+    for (const encoding of ["identity", "gzip", "zstd"] as const) {
+      const outputPath = join(root, `changed-${encoding}.bin`);
+      const options = { targetHz: 50 as const, outputPath, encoding };
       await expect(rewriteDownsampleRecording({ ...source, records: records([fmFrame(0)]) }, inspection, options)).rejects.toThrow("Source changed after inspection");
       await expect(rewriteDownsampleRecording(source, { ...inspection, streams: [] }, options)).rejects.toThrow("Missing inspected clock: 0:fm");
       await expect(

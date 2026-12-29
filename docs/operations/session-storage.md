@@ -104,10 +104,11 @@ removes that age gate and also compresses unreferenced `.bin` files found on dis
 ### Live recording bundles
 
 Each `.bin` listed in `capture-manifest.json`, including the LMU opponent
-companion, is replaced by its gzip bytes under the same name: write a temporary
-file, verify its decoded bytes, fsync, then rename atomically. The manifest and
+companion, is replaced by its zstd bytes under the same name: write a temporary
+file, fsync, verify its decoded bytes, then rename atomically. Files that older
+versions stored as gzip are converted the same way. The manifest and
 database rows do not change. Manifest `byteLength`, `sha256`, and offsets
-describe decoded bytes, and readers detect gzip from the leading magic bytes.
+describe decoded bytes, and readers detect the encoding from the leading bytes.
 Plain and compressed files can coexist, so an interrupted pass is harmless and
 the next pass continues.
 
@@ -135,8 +136,8 @@ one on a later pass.
 `compressOrphanFile()` uses the same gzip format but does not update the
 database.
 
-Readers detect gzip and decompress the original recorder byte stream before
-parsing. Compression does not change frame layout.
+Readers detect gzip and zstd from the leading bytes and decompress the original
+recorder byte stream before parsing. Compression does not change frame layout.
 
 Split-published lap files and their retained sources, plus queued/active split work, are
 excluded from recompression. Split publication does not retire or reclaim

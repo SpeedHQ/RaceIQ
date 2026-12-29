@@ -1,11 +1,12 @@
 import { eq, inArray, isNotNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { open, readdir, rm, stat, unlink } from "node:fs/promises";
+import { readdir, rm, stat, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionDownsamplePreview, SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
 import type { DownsampleLapIndex, DownsampleRecordingInput, DownsampleRecordingInspection } from "@raceiq/capture-downsampling";
-import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "@raceiq/capture-downsampling";
+import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording, type DownsampleRecordingRewrite } from "@raceiq/capture-downsampling";
+import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -455,15 +456,11 @@ async function assertDownsampleQuiescent(): Promise<void> {
   if (!isRecordingRetentionPolicyValid(loadSettings())) throw new Error("Invalid recording retention policy");
 }
 
-async function isGzipCapture(path: string): Promise<boolean> {
-  const file = await open(path, "r");
-  try {
-    const prefix = Buffer.allocUnsafe(2);
-    const { bytesRead } = await file.read(prefix, 0, 2, 0);
-    return bytesRead === 2 && prefix[0] === 0x1f && prefix[1] === 0x8b;
-  } finally {
-    await file.close();
-  }
+/** Keeps the encoding of a single file, so the replacement is compared with it fairly. Bundles store zstd. */
+async function downsampleOutputEncoding(path: string): Promise<DownsampleRecordingRewrite["encoding"]> {
+  if (path.endsWith("manifest.json")) return "zstd";
+  const encoding = await readStoredEncoding(path);
+  return encoding === "compact" ? "identity" : encoding;
 }
 
 /** Sources whose rewrite came out no smaller, so scheduled passes do not repeat the rewrite until they change. */
@@ -506,17 +503,17 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       rawFrameCount: lap.expectedRawFrameCount,
     }));
     const compact = await compactDownsampleSession(sessionIds);
-    const gzip = !compact && (group.path.endsWith("manifest.json") || await isGzipCapture(group.path));
+    const encoding = compact ? "identity" : await downsampleOutputEncoding(group.path);
     // Lap files are cut from a plain copy beside their folder, where cleanup finds it when the app stops.
     const directory = compact ? dirname(dirname(group.path)) : dirname(group.path);
-    const newPath = join(directory, `${group.source.gameId}.downsample-${randomUUID()}.bin${gzip ? ".gz" : ""}`);
+    const newPath = join(directory, `${group.source.gameId}.downsample-${randomUUID()}.bin${encoding === "gzip" ? ".gz" : ""}`);
     let outputCreated = false;
     let committed = false;
     let derivedFreedBytes = 0;
     let replacement: DownsampleReplacement | null = null;
     const sourceFiles = await downsampleSourceFiles(group.path, sessionIds);
     try {
-      const result = await rewriteDownsampleRecording(createSessionDownsampleRecordingInput(group.source, oldIndexes), group.inspection, { targetHz: request.targetHz, outputPath: newPath, gzip });
+      const result = await rewriteDownsampleRecording(createSessionDownsampleRecordingInput(group.source, oldIndexes), group.inspection, { targetHz: request.targetHz, outputPath: newPath, encoding });
       outputCreated = true;
       await validateDownsampleRecording(
         createSessionDownsampleRecordingInput(

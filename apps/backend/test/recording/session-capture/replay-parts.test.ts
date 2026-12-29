@@ -200,7 +200,7 @@ const CASES: readonly ReplayCase[] = [
   { game: "ams2", recording: "ams2-invalid-finish-pit-timer-clear with recorder clock", parts: [8, 8] },
   // Without a recorder clock the longest bridged silence needs every packet.
   { game: "ams2", recording: "ams2-qualifying", parts: [1, 1, 1, 1, 1] },
-  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z", parts: [7, 7] },
+  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z", parts: [7, 8] },
   // Short stretches of four laps, recorded with the whole field.
   { game: "lmu", recording: "lmu-real-opponents-2026-10-22", parts: [1, 2, 1, 1] },
   { game: "iracing", recording: "iracing-daytona-am-vantage-gt3-pit", parts: [9, 5, 8, 8], staleChannel: "tires.tire-wear" },

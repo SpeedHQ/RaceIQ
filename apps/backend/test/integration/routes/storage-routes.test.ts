@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 import { miscRoutes } from "../../../src/routes/system/index";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getAllGames } from "@raceiq/shared/games/registry";
@@ -77,6 +78,7 @@ describe("session storage stats", () => {
       await writeFile(join(bundle, "capture-manifest.json"), "{}");
       await writeFile(join(bundle, "lap-1.bin"), plain);
       await writeFile(join(bundle, "lap-2.bin"), compressed);
+      const zstdBytes = await writeVerifiedZstd(join(bundle, "lap-3.bin"), plain.length, [plain]);
       await writeFile(join(bundleIndex, "00000000.bin"), plain);
       await writeFile(join(flatIndex, "00000000.bin"), plain);
       await writeFile(join(flatIndex, "laps", "00000000.bin"), plain);
@@ -87,9 +89,9 @@ describe("session storage stats", () => {
       };
       expect(body.byGame[gameId]).toEqual({
         binCount: 1,
-        gzCount: 1,
+        gzCount: 2,
         binBytes: plain.byteLength,
-        gzBytes: compressed.byteLength,
+        gzBytes: compressed.byteLength + zstdBytes,
       });
     } finally {
       await rm(join(root, gameId), { recursive: true, force: true });
