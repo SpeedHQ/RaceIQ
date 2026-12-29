@@ -460,7 +460,7 @@ describe("optimizeRacePlan stop limits and offered plans", () => {
     const failure = (maxPitStops?: number) => optimizeRacePlanResult(makeInput({ totalLaps: 3, overrides: { minPitStops: 5, maxPitStops } }), makeEvidence([R_CELL()]), thresholds);
     expect(failure()).toEqual({
       ok: false,
-      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "stints", message: "Race cannot finish within maxPitStops=null: minimum 5 further stops cannot fit" },
+      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "laps", message: "Race cannot schedule minPitStops=5: only 2 stops fit in the remaining distance" },
     });
     expect(failure(5)).toEqual({
       ok: false,

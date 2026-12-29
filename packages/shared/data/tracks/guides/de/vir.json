@@ -1,0 +1,47 @@
+{
+  "id": "vir",
+  "locale": "de",
+  "character": "3,27 Meilen (5,26 km) lange, hügelige Rundstrecke in Virginia, die als eine der technischsten Strecken Amerikas gilt. Die Climbing Esses bergauf und der Roller Coaster-Komplex bergab sind die Markenzeichen; eine saubere Fahrt durch die Climbing Esses legt die Basis für den Rest der Runde.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Rechtskurve mit harter Bremszone nach der Start-Ziel-Geraden",
+      "technique": "Brems hart, später Scheitelpunkt",
+      "trap": "Zu starkes Bremsen und dadurch Schwungverlust für den folgenden Abschnitt"
+    },
+    {
+      "key": "climbing-esses",
+      "name": "Climbing Esses",
+      "numbers": [7, 8, 9],
+      "type": "Links-Rechts-Links-Sequenz bergauf (Kurven 7-9) mit hohem Eingangstempo",
+      "technique": "Fahr entschlossen über die blinden Kuppen, lenk sanft, lass das Auto über jeder Kuppe zur Ruhe kommen",
+      "trap": "Bremsen oder Lupfen mitten in der Sequenz bringt das Auto bei den Höhenwechseln aus der Ruhe"
+    },
+    {
+      "key": "oak-tree",
+      "name": "Oak Tree",
+      "numbers": [11, 12],
+      "type": "langsame, enge Rechtskurve auf die Gegengerade",
+      "technique": "Brems kräftig, später Scheitelpunkt, geh früh ans Gas",
+      "trap": "Ein früher Scheitelpunkt kostet Speed auf der gesamten Gegengeraden"
+    },
+    {
+      "key": "roller-coaster",
+      "name": "Roller Coaster",
+      "numbers": [14],
+      "type": "Kompressionssequenz bergab (Kurven 13-15) mit drei ausgeprägten Buckeln",
+      "technique": "Bleib sanft und entschlossen, wenn das Auto über jedem Buckel leicht wird",
+      "trap": "Zu viel Speed oder eine schlechte Linie kann hier das Auto deutlich abheben lassen"
+    },
+    {
+      "key": "hog-pen",
+      "name": "Hog Pen",
+      "numbers": [17],
+      "type": "enge Schikane (Kurven 16-17) vor der Start-Ziel-Geraden",
+      "technique": "Brems hart und präzise, wechsle schnell die Richtung",
+      "trap": "Zu viel Tempo mit hineinnehmen, sodass am Ausgang die Strecke ausgeht"
+    }
+  ]
+}

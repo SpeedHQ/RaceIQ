@@ -11,7 +11,7 @@ import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
+import { AiProviderError, unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
@@ -367,6 +367,8 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
       return response;
       } catch (error) {
         finishRun(run);
+        const unsupported = unsupportedOperationMessage(error);
+        if (unsupported) return c.json({ error: unsupported }, 409);
         throw error;
       }
     }

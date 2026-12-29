@@ -34,7 +34,7 @@ const baseConfig: SceneRuntimeConfig = {
   gameId: "iracing", frame: { values: {}, states: {}, freshness: {} }, telemetry: [], cursorIdx: 0, boundaries: null, toggles: off, viewPreset: "3/4",
   carModel: { modelPath: "", halfWheelbase: 1, halfFrontTrack: 0.75, halfRearTrack: 0.75, bodyLength: 4.5, tireRadius: 0.33, hasModel: false },
   modelOffsetX: 0, hideModelWheels: false, autoOrbit: false, fpsCap: 60, fmtTemp: String,
-  suspThresholds: [25, 65, 85], temperatureThresholds: { cold: 70, warm: 100, hot: 120 }, temperatureSemanticId: "tire.temperature.carcass.middle",
+  suspThresholds: [[25, 65, 85], [25, 65, 85], [25, 65, 85], [25, 65, 85]], temperatureThresholds: { cold: 70, warm: 100, hot: 120 }, temperatureSemanticId: "tire.temperature.carcass.middle",
   temperatureLabels: { inner: "Inner", middle: "Middle", outer: "Outer", core: "Core", carcass: "Carcass", surface: "Surface" },
   wheelLabelMessages: { pitTemperature: "Pit temp", carcass: "Carcass", pitHealth: "Pit health", coldPressure: "Cold pressure", pressure: "Pressure", brake: "Brake", wearRate: "Wear/s", snapshotStale: "Stale" },
 };

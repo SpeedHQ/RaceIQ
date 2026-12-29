@@ -25,7 +25,7 @@ import { CONTACT_DROP_M, createFullTireTrail, createTireTrailResource, updateTir
 import { createSuspensionSpringResource, disposeSuspensionSpringResource, updateSuspensionSpringResource, type SuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { meanHeave, suspensionHeave } from "@raceiq/scene-3d/suspension";
-import { chassisAttitude, replaySpringTravel, resolveLapSuspension, SCENE_ATTITUDE_SIGNS, type LapSuspension } from "./replay-suspension";
+import { chassisAttitude, replaySpringThresholds, replaySpringTravel, resolveLapSuspension, SCENE_ATTITUDE_SIGNS, type LapSuspension } from "./replay-suspension";
 import { buildSpectateFocus, inputChannelFraction, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { createInputWall, disposeInputWall, updateInputWall, type InputWall } from "./input-wall";
 import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
@@ -1838,7 +1838,8 @@ export class SpectateSceneRuntime {
   /** Moves the body on its springs and stretches the spring between each wheel and the body. */
   private updateBody(side: 0 | 1, body: CarBodyInstance, model: CarModelEnrichment, reading: SpectateReading, heave: readonly number[]) {
     const lap = side === 0 ? this.pair.a : this.pair.b;
-    const suspension = replaySpringTravel(reading.values, lap, this.pair.gameId, this.suspensions[side]?.profile ?? null);
+    const profile = this.suspensions[side]?.profile ?? null;
+    const suspension = replaySpringTravel(reading.values, lap, this.pair.gameId, profile);
     // Body bounce: recorded travel in metres around the lap median, so the car rests at its usual
     // height. Body pitch and roll come from the road/chassis attitude split in pose().
     body.root.position.y = -meanHeave(heave);
@@ -1846,8 +1847,8 @@ export class SpectateSceneRuntime {
     group.updateMatrixWorld(true);
     for (const spring of springs) spring.spring.group.visible = spring.rod.group.visible = suspension !== null && group.visible;
     if (!suspension) return;
-    const thresholds = getGame(this.pair.gameId).suspensionThresholds.values;
-    for (let index = 0; index < springs.length; index++) this.stretchSpring(springs[index]!, index, model, group, heave[index]!, suspension[index]!, thresholds);
+    const thresholds = replaySpringThresholds(lap, this.pair.gameId, profile);
+    for (let index = 0; index < springs.length; index++) this.stretchSpring(springs[index]!, index, model, group, heave[index]!, suspension[index]!, thresholds[index]!);
   }
   private stretchSpring(spring: SuspensionSpringResource, index: number, model: CarModelEnrichment, group: THREE.Group, heave: number, travel: number, thresholds: Parameters<typeof updateSuspensionSpringResource>[5]) {
     const center = model.wheelCenters?.[index];

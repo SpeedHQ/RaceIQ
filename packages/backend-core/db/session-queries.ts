@@ -17,6 +17,7 @@ import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liv
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionEventBoundary, SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -401,6 +402,12 @@ export async function updateSession(
 export async function fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
   await withDatabaseWrite(() => db.update(sessions).set({ sourceEventId })
     .where(and(eq(sessions.id, sessionId), isNull(sessions.sourceEventId))).run());
+}
+
+/** One parked height per session, so all its laps share the same suspension colors. */
+export async function saveSessionSuspensionIdle(sessionId: number, suspensionIdle: SuspensionIdle, options: { onlyIfMissing?: boolean } = {}): Promise<void> {
+  await withDatabaseWrite(() => db.update(sessions).set({ suspensionIdle })
+    .where(and(eq(sessions.id, sessionId), options.onlyIfMissing ? isNull(sessions.suspensionIdle) : undefined)).run());
 }
 
 export async function setSessionEventBoundary(id: number, eventBoundary: SessionEventBoundary | null): Promise<boolean> {

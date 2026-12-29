@@ -41,7 +41,7 @@ The source worker uses bounded vectored writes without copying native payloads. 
 
 Capture, restart recovery, and release benchmarks share the same Bun worker constructor and small-heap GC policy. This changes heap-growth behavior, not the explicit transport, control, source-cache, or checkpoint ceilings. Release measurements still enforce CPU, readiness, and additional RSS budgets.
 
-LMU opponent-index instrumentation reports `processCpuUserMicros`, `processCpuSystemMicros`, and `peakProcessRssBytes`. CPU deltas cover the entire process during each build, including concurrent work; RSS is the sampled process-wide peak, not worker-thread memory. These fields do not measure isolated index-worker resource consumption.
+LMU opponent-index instrumentation counts lap files written and read (`artifactsWritten`, `artifactsRead`, `playerArtifactsRead`) and companion reads (`companionOpens`). It also reports `processCpuUserMicros`, `processCpuSystemMicros`, and `peakProcessRssBytes`. CPU deltas cover the entire process during each build, including concurrent work; RSS is the sampled process-wide peak, not worker-thread memory. The CPU and memory fields do not measure isolated index-worker resource consumption.
 
 Publication order is canonical durability, authoritative journal/binding durability, native conservation and independent semantic replay verification, archive durability, then an atomic fenced database member commit. Only that commit authorizes `lap-capture-ready`. Source native/header counts, all logical source records, and transport sequences are separate counters.
 
@@ -171,7 +171,7 @@ Current Analyse client copies `observedAt.milliseconds` into its frame model but
 | Game | Canonical raw record |
 |---|---|
 | Forza Motorsport 2023 | UDP datagram accepted by `parseForzaPacket()` |
-| F1 25 | UDP datagram accepted by `F1StateAccumulator` |
+| F1 25 | UDP datagram accepted by `F1StateAccumulator`; five or more make one game frame |
 | ACC | `ACCP` packed physics, graphics, and static pages |
 | AC Evo | `ACEP` packed physics, graphics, and static pages |
 | iRacing | `IRIQ` versioned session or value-delta source frame |
@@ -185,6 +185,8 @@ Shared-memory packed triplets use:
 [graphics length u32][graphics]
 [static length u32][static]
 ```
+
+F1 sends each game frame as separate datagrams for motion, lap data, extended motion, car telemetry and car status. Every datagram is recorded, but the parser gives one snapshot per frame: on the last of the five, or, when one got lost, on the first datagram of another frame. That part then keeps its older value. Slower datagrams only update parser state, a late datagram of a finished frame is ignored, and a final classification gives its snapshot at once, together with the open frame when there is one. `rawFrameCount` counts datagrams, so an F1 lap has about 5.6 times as many records as snapshots. A lap window can start or end inside a frame: parser checkpoints carry the open frame since version 2, version 1 checkpoints load without one, and the trailing record of a lap is read twice: `openFrameSnapshot()` gives the frame it opened, which tells the lap time, and the frame it closed, when that one missed a datagram, stays the lap's last snapshot. The next lap does not start with that closed frame.
 
 The framing keeps `SessionRecorder` game-agnostic. Each server adapter's `tryParse()` recognizes and decodes its own raw records.
 
@@ -221,7 +223,7 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 `packages/backend-core/session-capture/compressor.ts` gzips inactive recordings 30 minutes after they finish. A single-file recording becomes `.bin.gz` and `sessions.rawFile` moves to that path. User-triggered compression has no age gate and may also sweep unreferenced `.bin` files. Reprocess and import readers restore the same sparse capture byte stream transparently.
 
-Live recording bundles are gzipped file by file under the same `.bin` name: temporary file, decode verification, fsync, then atomic rename. The manifest and database rows do not change. Manifest `byteLength`, `sha256`, and offsets always describe decoded bytes. Readers detect the encoding from the gzip magic, never from the name, so a bundle with mixed encodings is valid at any moment. For LMU, the opponent index's recorded file dependencies are rebound to the swapped files, which avoids a rebuild. Older app versions cannot read compressed bundle laps.
+Live recording bundles are gzipped file by file under the same `.bin` name: temporary file, decode verification, fsync, then atomic rename. The manifest and database rows do not change. Manifest `byteLength`, `sha256`, and offsets always describe decoded bytes. Readers detect the encoding from the gzip magic, never from the name, so a bundle with mixed encodings is valid at any moment. For LMU, the opponent index's recorded file dependencies are rebound to the swapped files, which avoids a rebuild; its lap files are already compressed and stay as they are. Older app versions cannot read compressed bundle laps.
 
 After compression, each lap file of a live recording is cut into slices of about 5% of the track. The file stays one valid gzip stream made of several members, so whole-lap readers do not change. Cuts fall only on frames stored whole. The slice index in `lap_slice_indexes` keeps each slice's byte range, the time and distance it covers, and the parser state needed to start there. A lap gets an index only when every slice decodes to the same packets as the whole lap; any other lap, including every Gran Turismo 7 lap, keeps loading whole. The index is a rebuildable cache, tied to the file's identity. See [track-sliced recordings](../adr/0028-track-sliced-recordings.md).
 

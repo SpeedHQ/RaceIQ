@@ -238,6 +238,11 @@ export function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, c
   return carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
 }
 
+/** Travel arrives in metres around the design ride height; ±50 mm spans the 0–1 scale. */
+export function normalizeAcEvoSuspensionTravel(travelM: number): number {
+  return Math.max(0, Math.min(1, 0.5 + travelM / 0.1));
+}
+
 export function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
   if (isValidLap) return true;
   return isInPitLane || isInPitBox ? null : false;
@@ -694,10 +699,10 @@ export function parseAcEvoBuffers(
     // Encode as centered 0–1 so the bar fills correctly: 0.5 = rest,
     // >0.5 = compressed, <0.5 = extended. ±50 mm assumed full range.
     // SuspensionTravelMFL carries the raw metres for the mm display label.
-    NormSuspensionTravelFL: Math.max(0, Math.min(1, 0.5 + suspFL / 0.1)),
-    NormSuspensionTravelFR: Math.max(0, Math.min(1, 0.5 + suspFR / 0.1)),
-    NormSuspensionTravelRL: Math.max(0, Math.min(1, 0.5 + suspRL / 0.1)),
-    NormSuspensionTravelRR: Math.max(0, Math.min(1, 0.5 + suspRR / 0.1)),
+    NormSuspensionTravelFL: normalizeAcEvoSuspensionTravel(suspFL),
+    NormSuspensionTravelFR: normalizeAcEvoSuspensionTravel(suspFR),
+    NormSuspensionTravelRL: normalizeAcEvoSuspensionTravel(suspRL),
+    NormSuspensionTravelRR: normalizeAcEvoSuspensionTravel(suspRR),
 
     TireSlipRatioFL: slipRatioFL,
     TireSlipRatioFR: slipRatioFR,

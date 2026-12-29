@@ -8,6 +8,8 @@ import { extractJson } from "./extract-json";
 import { logLlmEvent } from "./diagnostic-logging";
 import { AiProviderError } from "./provider-error";
 import { buildGoogleThinkingProviderOptions } from "./google-provider-options";
+import type { LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
+import { fetchLmStudioMetadata, type LmStudioReasoningWire } from "./lm-studio-metadata";
 import { ANTHROPIC_OPENAI_BASE_URL, deepseekCompatibleBody, isAnthropicEndpoint, openAiCompatibleAuthHeaders } from "./openai-compatible-headers";
 import { defaultReasoningEffortFor, describeCompatibleApiFailure, isDeepSeekEndpoint, mapDeepSeekModels, responseFormatFor } from "./provider-capabilities";
 import { baseUrlFor } from "./provider-endpoints";
@@ -44,7 +46,7 @@ export function getProviders() {
 }
 
 type ModelListResult = {
-  models: { id: string; name: string; contextLength?: number }[];
+  models: { id: string; name: string; contextLength?: number; reasoning?: LocalModelReasoning | null }[];
   error: string | null;
 };
 
@@ -349,48 +351,15 @@ export async function getAnthropicModelsDetailed(apiKey: string): Promise<ModelL
   }
 }
 
-/** Extract configured runtime context lengths from LM Studio model metadata. */
-export function extractLmStudioContextLengths(data: unknown): Map<string, number> {
-  const map = new Map<string, number>();
-  const models = (data as { models?: unknown[]; data?: unknown[] } | null)?.models
-    ?? (data as { data?: unknown[] } | null)?.data
-    ?? [];
-  for (const raw of models) {
-    if (!raw || typeof raw !== "object") continue;
-    const model = raw as {
-      id?: unknown;
-      key?: unknown;
-      loaded_context_length?: unknown;
-      loaded_instances?: Array<{ id?: unknown; config?: { context_length?: unknown } }>;
-    };
-    const id = typeof model.key === "string" ? model.key : model.id;
-    if (typeof id !== "string") continue;
-    const loaded = model.loaded_instances?.find((instance) => instance.id === id) ?? model.loaded_instances?.[0];
-    const ctx = loaded?.config?.context_length ?? model.loaded_context_length;
-    if (typeof ctx === "number" && ctx > 0) map.set(id, ctx);
-  }
-  return map;
-}
-
-/** Fetch configured runtime context lengths from LM Studio's native API. */
-async function getLmStudioContextLengths(endpoint: string, apiKey?: string): Promise<Map<string, number>> {
-  const base = endpoint.replace(/\/+$/, "").replace(/\/v1$/, "");
-  const headers: Record<string, string> = {};
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  for (const path of ["/api/v1/models", "/api/v0/models"]) {
-    try {
-      const res = await fetch(`${base}${path}`, { headers, signal: AbortSignal.timeout(3000) });
-      if (!res.ok) continue;
-      return extractLmStudioContextLengths(await res.json());
-    } catch {
-      // Try legacy endpoint, then omit context lengths if both are unavailable.
-    }
-  }
-  return new Map();
+/** Id to chat with, or null for a model that cannot chat. */
+function compatibleChatModelId({ id, task, quant }: { id?: unknown; task?: unknown; quant?: unknown }): string | null {
+  // Unsloth Studio lists non-chat models with a `task`, and bare ids beside a `quant` that chat requests must pin as `id:quant`.
+  if (typeof id !== "string" || (typeof task === "string" && task !== "text-generation")) return null;
+  return typeof quant === "string" && quant && !id.includes(":") ? `${id}:${quant}` : id;
 }
 
 /** Fetch available models from an OpenAI-compatible local endpoint (LM Studio, Ollama, etc.). */
-export async function getOpenAiCompatibleModelsDetailed(endpoint: string, apiKey?: string): Promise<ModelListResult> {
+export async function getOpenAiCompatibleModelsDetailed(endpoint: string, apiKey?: string, reasoningWire?: LmStudioReasoningWire): Promise<ModelListResult> {
   try {
     const anthropic = isAnthropicEndpoint(endpoint);
     // Anthropic paginates /v1/models (default 20); ask for everything in one page.
@@ -403,17 +372,20 @@ export async function getOpenAiCompatibleModelsDetailed(endpoint: string, apiKey
       return modelListFailure(res, "OpenAI-compatible");
     }
     const data = await res.json() as any;
-    const contextByModel = anthropic ? new Map<string, number>() : await getLmStudioContextLengths(endpoint, apiKey);
+    const metadata = anthropic ? null : await fetchLmStudioMetadata(endpoint, apiKey, reasoningWire);
     const seen = new Set<string>();
     return {
-      models: (data.data ?? []).flatMap((m: { id?: unknown; task?: unknown; quant?: unknown }) => {
-        // Unsloth Studio lists non-chat models with a `task`, and bare ids beside a `quant` that chat requests must pin as `id:quant`.
-        if (typeof m.id !== "string" || (typeof m.task === "string" && m.task !== "text-generation")) return [];
-        const id = typeof m.quant === "string" && m.quant && !m.id.includes(":") ? `${m.id}:${m.quant}` : m.id;
+      models: (data.data ?? []).flatMap((m: { id: string }) => {
+        const id = compatibleChatModelId(m);
         // Unsloth Studio can list one model once per slot.
-        if (seen.has(id)) return [];
+        if (id === null || seen.has(id)) return [];
         seen.add(id);
-        return [{ id, name: id, contextLength: contextByModel.get(m.id) }];
+        return [{
+          id,
+          name: id,
+          contextLength: metadata?.contextLengths.get(m.id),
+          ...(metadata?.reasoning ? { reasoning: metadata.reasoning.get(m.id) ?? null } : {}),
+        }];
       }),
       error: null,
     };

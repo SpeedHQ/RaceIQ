@@ -8,6 +8,7 @@ import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { CapturingDbAdapter, currentTelemetryVersionIdentity, type CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { SuspensionIdleTracker, type SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { iterateImportedPackets, loadSessionSource, type LoadedSessionSource, type SessionCaptureSource } from "./source-loader";
 import { RaceSourceAccumulator } from "../race-results/source";
@@ -25,7 +26,7 @@ import { laps, liveCaptures, sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { client, db, readDb } from "@raceiq/db";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
-import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
+import { enqueueSessionCaptureSplit, saveSessionSuspensionIdle, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { invalidateClassificationMigrationSource } from "./classification-migration";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -113,6 +114,7 @@ interface ReprocessReplay {
   packetCount: number;
   detectorId: string;
   packetIdentity: { carId: string; trackId: string } | null;
+  suspensionIdle: SuspensionIdle | null;
   frameOrdinals: Map<number, number>;
   /** Null for imported packet sources, which are never cut short by a crash. */
   lastFrameOffset: number | null;
@@ -251,10 +253,12 @@ async function replaySessionSource(ctx: ReprocessContext): Promise<ReprocessRepl
   const accumulator = new RaceSourceAccumulator(ctx.gameId);
   let packetCount = 0;
   let packetIdentity: { carId: string; trackId: string } | null = null;
+  const idleTracker = getServerGame(ctx.gameId).suspensionThresholds.calibrateFromIdle ? new SuspensionIdleTracker() : null;
   const frameOrdinals = new Map<number, number>();
   const observePacket = (packet: TelemetryPacket): void => {
     accumulator.add(packet);
     packetCount++;
+    idleTracker?.observe(packet);
     if (!packetIdentity && packet.carId && packet.trackId) {
       packetIdentity = { carId: String(packet.carId), trackId: String(packet.trackId) };
     }
@@ -264,7 +268,7 @@ async function replaySessionSource(ctx: ReprocessContext): Promise<ReprocessRepl
   if (ctx.ibt) detectorId = await replayImportedSource(ctx, runtime);
   else if (ctx.loaded?.kind === "packets") detectorId = await replayLoadedPackets(ctx, ctx.loaded, runtime);
   else detectorId = await replayCanonicalSource(ctx, runtime);
-  return { capturingDb, strategyRebuild, accumulator, packetCount, detectorId, packetIdentity, frameOrdinals, lastFrameOffset: runtime.lastFrameOffset };
+  return { capturingDb, strategyRebuild, accumulator, packetCount, detectorId, packetIdentity, suspensionIdle: idleTracker?.idle ?? null, frameOrdinals, lastFrameOffset: runtime.lastFrameOffset };
 }
 
 /** The first saved lap that starts after the last recorded frame, which only happens when the recording was cut short. */
@@ -277,6 +281,7 @@ function firstLapBeyondRecording(existingLaps: readonly SessionReprocessLap[], l
 
 /** Marks the session as replayed so startup does not retry it, without replacing a result derived from the whole recording. */
 async function recordIncompleteReplay(ctx: ReprocessContext, replay: ReprocessReplay, versionIdentity: TelemetryVersionIdentity): Promise<void> {
+  if (replay.suspensionIdle) await saveSessionSuspensionIdle(ctx.sessionId, replay.suspensionIdle, { onlyIfMissing: true });
   await updateSessionRawFile(ctx.sessionId, ctx.session.rawFile!, replay.detectorId, versionIdentity);
   const result = await getSessionResult(ctx.sessionId, ctx.gameId);
   if (result?.processorVersion === RACE_RESULT_PROCESSOR_ID) return;
@@ -572,6 +577,7 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false,
     return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated: 0, strategy: "in-place" };
   }
 
+  if (replay.suspensionIdle) await saveSessionSuspensionIdle(sessionId, replay.suspensionIdle);
   const persisted = await persistReprocessedLaps({
     sessionId, session: ctx.session, gameId: ctx.gameId, carId: identity.carId, trackId: identity.trackId,
     identityChanged: identity.identityChanged, ibt: ctx.ibt, frameOrdinals: replay.frameOrdinals,

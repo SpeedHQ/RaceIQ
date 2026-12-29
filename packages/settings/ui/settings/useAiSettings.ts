@@ -7,6 +7,7 @@ import { type AiModelData, isAiProvider, useAiModelData } from "./useAiModelData
 import { useAnalysisDraft, useAutoTuneDraft, useChatDraft, useDriverProfileDraft } from "./useAiSettingDrafts";
 import { clearStoredKey, useAnalysisSave, useAutoTuneSave, useChatSave, useDriverProfileSave, useProviderSetup, useSaveApiKey } from "./useAiSettingSaves";
 import { modelsOrFallback } from "./recommended-model";
+import { useLocalReasoning, type LocalModelList } from "./useLocalReasoning";
 
 interface AiSettingsState {
   settingsLoaded: boolean;
@@ -79,9 +80,22 @@ export function useAiSettings(): AiSettingsState {
   const chatThinking = thinkingSupport(chat);
   const profileThinking = thinkingSupport(profile);
 
-  const { saveEndpoint, ...providerKeys } = useProviderSetup(qc, saveSettings);
+  const localEndpoint = displaySettings.localEndpoint;
+  const localList: LocalModelList = {
+    models: aiModels?.["openai-compatible"],
+    endpoint: aiModels?._localEndpoint,
+    pending: aiModelsFetching || modelsRefreshing,
+    failed: aiModelsError || Boolean(aiModels?._errors?.["openai-compatible"]),
+  };
+  const analysisReasoning = useLocalReasoning({ provider: analysis.provider, model: analysis.model, endpoint: localEndpoint, list: localList, selection: analysis.localReasoning, onSelect: analysis.setLocalReasoning });
+  const chatReasoning = useLocalReasoning({ provider: chat.provider, model: chat.model, endpoint: localEndpoint, list: localList, selection: chat.localReasoning, onSelect: chat.setLocalReasoning });
+
+  const { saveEndpoint, ...providerKeys } = useProviderSetup(qc, saveSettings, localEndpoint, () => {
+    analysis.dropLocalReasoning();
+    chat.dropLocalReasoning();
+  });
   const saveApiKey = useSaveApiKey();
-  const saving = { settingsLoaded, qc, saveSettings, saveApiKey };
+  const saving = { settingsLoaded, qc, saveSettings, saveApiKey, localEndpoint };
   const analysisSave = useAnalysisSave(analysis, { ...saving, models: analysisModels.models });
   const chatSave = useChatSave(chat, { ...saving, models: chatModels.models });
   const autoTuneSave = useAutoTuneSave(autoTune, { ...saving, models: autoTuneModels.models });
@@ -108,6 +122,7 @@ export function useAiSettings(): AiSettingsState {
       setThinkingBudget: analysis.setThinkingBudget,
       reasoningLevel: analysis.reasoningLevel,
       setReasoningLevel: analysis.setReasoningLevel,
+      localReasoning: analysisReasoning,
       apiKey: analysis.apiKey,
       setApiKey: analysis.setApiKey,
       keyInfo: PROVIDER_KEY_LABELS[analysis.provider],
@@ -132,6 +147,7 @@ export function useAiSettings(): AiSettingsState {
       setChatThinkingBudget: chat.setThinkingBudget,
       chatReasoningLevel: chat.reasoningLevel,
       setChatReasoningLevel: chat.setReasoningLevel,
+      localReasoning: chatReasoning,
       chatSubscriptionReasoningLevel: chat.subscriptionReasoningLevel,
       setChatSubscriptionReasoningLevel: chat.setSubscriptionReasoningLevel,
       chatApiKey: chat.apiKey,

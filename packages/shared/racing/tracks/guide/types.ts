@@ -1,3 +1,5 @@
+import type { LocaleCode } from "../../../platform/i18n/locales";
+
 /**
  * Shape of an expert track guide once resolved against track meta.
  *
@@ -19,6 +21,8 @@ interface ResolvedTrackGuideCorner {
 
 export interface ResolvedTrackGuide {
   id: string;
+  /** Language of the prose; "en" when the requested translation is unavailable. */
+  locale: LocaleCode;
   character: string;
   corners: ResolvedTrackGuideCorner[];
 }
@@ -27,17 +31,16 @@ export interface ResolvedTrackGuide {
  * On-disk shape of packages/shared/data/tracks/guides/<slug>.json — the authored source the
  * Resolved* types above are built from.
  *
- * Everything except `key` and `numbers` is English prose destined for
- * translation, which is the whole reason this is a file rather than a TS
- * literal: a translator can overlay it without touching code.
+ * `character`, `type`, `technique` and `trap` are the prose that translations
+ * in guides/<locale>/ replace. Corner names stay English in every language.
  */
 export interface TrackGuideCornerFile {
   /**
    * Stable, locale-independent, unique within the file. The join key for
-   * `priorityCorners` and for a future `guides-<locale>/` overlay.
+   * `priorityCorners` and for the translations in `guides/<locale>/`.
    *
    * Generated once from the English `name` and then committed — never re-derived
-   * at runtime, or translating `name` would silently break every join.
+   * at runtime, or correcting `name` would silently break every join.
    */
   key: string;
   /** English label. Prose fallback when meta has no name for the turn. */
@@ -52,10 +55,7 @@ export interface TrackGuideCornerFile {
 export interface TrackGuideFile {
   /** Must equal the filename stem. */
   id: string;
-  /**
-   * Literal "en" today: these files are the base locale by definition.
-   * Widened when guides-<locale>/ overlays land.
-   */
+  /** These files are the base locale by definition; see TrackGuideTranslationFile for the others. */
   locale: "en";
   character: string;
   corners: TrackGuideCornerFile[];
@@ -67,4 +67,15 @@ export interface TrackGuideFile {
   /** Provenance for the curated prose. Not shown to the model. */
   sources?: string;
   notes?: string;
+}
+
+/** On-disk shape of packages/shared/data/tracks/guides/<locale>/<slug>.json. */
+export interface TrackGuideTranslationFile {
+  /** Must equal the filename stem and the English guide's id. */
+  id: string;
+  /** Must equal the folder name. */
+  locale: Exclude<LocaleCode, "en">;
+  character: string;
+  /** The English guide's corners in the same order, with `key`, `name` and `numbers` unchanged. */
+  corners: TrackGuideCornerFile[];
 }

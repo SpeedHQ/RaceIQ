@@ -20,6 +20,7 @@ import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-re
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { GRAPHICS, PHYSICS } from "@raceiq/capture-formats/acc/structs";
+import { F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 
@@ -290,5 +291,49 @@ describe("session downsample real rewrite", () => {
     expect(existsSync(ours)).toBe(false);
     expect(readFileSync(unrelated, "utf8")).toBe("keep");
     expect(existsSync(original.path)).toBe(true);
+  });
+
+  test("F1 frames that already gave a snapshot are thinned out, and the lap still opens", async () => {
+    const recorded = { rawFile: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", source: null, gameId: "f1-2025" as const, carId: "", trackId: "" };
+    const dir = join(resolveRecordingDirectory(), "f1-2025", "own", `rewrite-test-${crypto.randomUUID()}`);
+    mkdirSync(dir, { recursive: true });
+    directories.push(dir);
+    const path = join(dir, "source.bin");
+    const recorder = new SparseSessionRecorder("f1-2025");
+    recorder.start(path);
+    recorder.writeMetaFrame();
+    const rawFrameCount = 6_000;
+    let written = 0;
+    let rawByteOffset = 0;
+    for await (const record of iterateSessionCaptureRecordsFromSource(recorded, { strict: false })) {
+      if (record.kind !== "frame") continue;
+      if (written === 0) rawByteOffset = recorder.getCurrentByteOffset();
+      recorder.writeRecord(record.frame, 1_800_000_000_000 + Math.round(record.frame.readFloatLE(15) * 1000));
+      if (++written === rawFrameCount) break;
+    }
+    await recorder.stop();
+    const session = await db.insert(sessions).values({ gameId: "f1-2025", carId: "1", trackId: "1", rawFile: path }).returning({ id: sessions.id }).get();
+    createdIds.push(session.id);
+    const lap = await db.insert(laps).values({ sessionId: session.id, lapNumber: 1, lapTime: 10, isValid: true, rawByteOffset, rawFrameCount }).returning({ id: laps.id }).get();
+
+    const countPackets = async (rawFile: string) => {
+      const counts = new Map<number, number>();
+      for await (const record of iterateSessionCaptureRecordsFromSource({ ...recorded, rawFile, captureFormatVersion: 1 }, { strict: true })) {
+        if (record.kind === "frame") counts.set(record.frame[6]!, (counts.get(record.frame[6]!) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const before = await countPackets(path);
+    const status = await runSessionDownsampleNow({ mode: "all", targetHz: 50 });
+    expect(status).toMatchObject({ status: "success", convertedFiles: 1, failed: [] });
+    const { rawFile } = (await db.select().from(sessions).where(eq(sessions.id, session.id)).get())!;
+    const after = await countPackets(rawFile!);
+    for (const packetId of [F1_PACKET_IDS.MOTION, F1_PACKET_IDS.CAR_TELEMETRY]) {
+      expect(before.get(packetId)!).toBeGreaterThan(900);
+      expect(after.get(packetId)!).toBeLessThan(before.get(packetId)! * 0.9);
+    }
+    const thinned = (await db.select().from(laps).where(eq(laps.id, lap.id)).get())!;
+    const telemetry = await parseRawLapFrames({ ...recorded, rawFile: rawFile!, captureFormatVersion: 1 }, thinned.rawByteOffset!, thinned.rawFrameCount!);
+    expect(telemetry.length).toBeGreaterThan(100);
   });
 });
