@@ -136,11 +136,22 @@ function saveAfterPause(ready: boolean, save: () => Promise<void>) {
   return () => clearTimeout(timeout);
 }
 
+/** What a feature with a local thinking choice adds to its save: the changed choice, and the one to keep when the save fails. */
+function reasoningSave(draft: ReturnType<typeof useAnalysisDraft> | ReturnType<typeof useChatDraft>, settingsChanged: boolean, models: { id: string }[], localEndpoint: string) {
+  const { model, localReasoning, apiKey, baseline } = draft;
+  const reasoningChanged = !isSameSelection(localReasoning, baseline.localReasoning);
+  return {
+    reasoningChanged,
+    canSave: (settingsChanged || reasoningChanged || apiKey.trim().length > 0) && isSelectable(draft, models),
+    restoreReasoning: (err: unknown) =>
+      draft.setLocalReasoning(reasoningAfterFailedSave(err, { chosen: localReasoning, saved: baseline.localReasoning, endpoint: localEndpoint, model })),
+  };
+}
+
 export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, effectiveThinkingBudget: number | null, { settingsLoaded, models, qc, saveSettings, saveApiKey, localEndpoint }: ReasoningSaveContext) {
   const { provider, model, thinkingBudget, reasoningLevel, localReasoning, apiKey, baseline } = draft;
   const current = { provider, model, thinkingBudget: effectiveThinkingBudget, reasoningLevel };
-  const reasoningChanged = !isSameSelection(localReasoning, baseline.localReasoning);
-  const canSave = (hasChanges(current, baseline) || reasoningChanged || apiKey.trim().length > 0) && isSelectable(draft, models);
+  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(current, baseline), models, localEndpoint);
   const save = useCallback(async () => {
     const log = startSaveLog("analysis");
     const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: effectiveThinkingBudget };
@@ -153,7 +164,7 @@ export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, effe
     };
     const onFailed = (err: unknown) => {
       log.failed(err);
-      draft.setLocalReasoning(reasoningAfterFailedSave(err, { chosen: localReasoning, saved: baseline.localReasoning, endpoint: localEndpoint, model }));
+      restoreReasoning(err);
     };
     await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed, failureText: m.ai_save_settings_failed });
   }, [baseline.localReasoning, baseline.reasoningLevel, apiKey, localEndpoint, localReasoning, model, effectiveThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
@@ -164,8 +175,7 @@ export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, effe
 export function useChatSave(draft: ReturnType<typeof useChatDraft>, effectiveThinkingBudget: number | null, { settingsLoaded, models, qc, saveSettings, saveApiKey, localEndpoint }: ReasoningSaveContext) {
   const { provider, model, thinkingBudget, reasoningLevel, subscriptionReasoningLevel, localReasoning, apiKey, baseline } = draft;
   const current = { provider, model, thinkingBudget: effectiveThinkingBudget, reasoningLevel, subscriptionReasoningLevel };
-  const reasoningChanged = !isSameSelection(localReasoning, baseline.localReasoning);
-  const canSave = (hasChanges(current, baseline) || reasoningChanged || apiKey.trim().length > 0) && isSelectable(draft, models);
+  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(current, baseline), models, localEndpoint);
   const save = useCallback(async () => {
     const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: effectiveThinkingBudget };
     if (reasoningLevel !== baseline.reasoningLevel) updates.chatReasoningLevel = reasoningLevel;
@@ -175,9 +185,7 @@ export function useChatSave(draft: ReturnType<typeof useChatDraft>, effectiveThi
       qc.invalidateQueries({ queryKey: ["settings"] });
       draft.setBaseline({ ...current, localReasoning });
     };
-    const onFailed = (err: unknown) =>
-      draft.setLocalReasoning(reasoningAfterFailedSave(err, { chosen: localReasoning, saved: baseline.localReasoning, endpoint: localEndpoint, model }));
-    await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed, failureText: m.ai_save_chat_settings_failed });
+    await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed: restoreReasoning, failureText: m.ai_save_chat_settings_failed });
   }, [apiKey, baseline.localReasoning, baseline.reasoningLevel, baseline.subscriptionReasoningLevel, localEndpoint, localReasoning, model, provider, reasoningLevel, subscriptionReasoningLevel, effectiveThinkingBudget, qc, saveApiKey, saveSettings]);
   useEffect(() => saveAfterPause(settingsLoaded && canSave, save), [canSave, apiKey, model, provider, thinkingBudget, save, settingsLoaded]);
   return { canSave, save };

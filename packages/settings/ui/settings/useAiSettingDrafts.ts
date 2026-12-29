@@ -81,50 +81,47 @@ function useModelDraft<Saved extends SavedModel>(saved: Saved) {
   return { provider, setProvider, model, setModel, apiKey, apiKeyRef, setApiKey, saveError, setSaveError, baseline, setBaseline, restoreOnce };
 }
 
-/** The checked thinking choice, which belongs to one model on one server. */
-function useLocalReasoningDraft<Saved extends SavedAnalysis>(saved: Saved, { model, setModel: setModelText, setBaseline }: ReturnType<typeof useModelDraft<Saved>>) {
+/** A model draft with thinking settings. The checked local choice belongs to one model on one server. */
+function useThinkingDraft<Saved extends SavedAnalysis>(saved: Saved, savedBudget: number | null | undefined) {
+  const draft = useModelDraft(saved);
+  const [thinkingBudget, setThinkingBudget] = useState<number | null>(savedBudget ?? null);
+  const [reasoningLevel, setReasoningLevel] = useState<OpenAiReasoningLevel>(saved.reasoningLevel);
   const [localReasoning, setLocalReasoning] = useState<LocalReasoningSelection | null>(saved.localReasoning);
   const setModel = (value: string) => {
-    setModelText(value);
-    if (value !== model) setLocalReasoning(null);
+    draft.setModel(value);
+    if (value !== draft.model) setLocalReasoning(null);
   };
   const dropLocalReasoning = () => {
     setLocalReasoning(null);
-    setBaseline((previous) => ({ ...previous, localReasoning: null }));
+    draft.setBaseline((previous) => ({ ...previous, localReasoning: null }));
   };
-  return { localReasoning, setLocalReasoning, setModel, dropLocalReasoning };
+  const restoreOnce = (loaded: Saved): boolean => {
+    if (!draft.restoreOnce(loaded)) return false;
+    setThinkingBudget(loaded.thinkingBudget);
+    setReasoningLevel(loaded.reasoningLevel);
+    setLocalReasoning(loaded.localReasoning);
+    return true;
+  };
+  return { ...draft, setModel, restoreOnce, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel, localReasoning, setLocalReasoning, dropLocalReasoning };
 }
 
 export function useAnalysisDraft(settings: DisplaySettings, settingsLoaded: boolean) {
   const saved = savedAnalysis(settings);
-  const draft = useModelDraft(saved);
-  const [thinkingBudget, setThinkingBudget] = useState<number | null>(settings.aiThinkingBudget ?? null);
-  const [reasoningLevel, setReasoningLevel] = useState(saved.reasoningLevel);
-  const reasoning = useLocalReasoningDraft(saved, draft);
+  const draft = useThinkingDraft(saved, settings.aiThinkingBudget);
   useEffect(() => {
-    if (!settingsLoaded || !draft.restoreOnce(saved)) return;
-    setThinkingBudget(saved.thinkingBudget);
-    setReasoningLevel(saved.reasoningLevel);
-    reasoning.setLocalReasoning(saved.localReasoning);
+    if (settingsLoaded) draft.restoreOnce(saved);
   }, [settingsLoaded, settings.aiProvider, settings.aiModel, settings.aiThinkingBudget, settings.aiReasoningLevel, settings.aiLocalReasoning]);
-  return { ...draft, ...reasoning, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel };
+  return draft;
 }
 
 export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean) {
   const saved = savedChat(settings);
-  const draft = useModelDraft(saved);
-  const [thinkingBudget, setThinkingBudget] = useState<number | null>(settings.chatThinkingBudget ?? null);
-  const [reasoningLevel, setReasoningLevel] = useState(saved.reasoningLevel);
+  const draft = useThinkingDraft(saved, settings.chatThinkingBudget);
   const [subscriptionReasoningLevel, setSubscriptionReasoningLevel] = useState(saved.subscriptionReasoningLevel);
-  const reasoning = useLocalReasoningDraft(saved, draft);
   useEffect(() => {
-    if (!settingsLoaded || !draft.restoreOnce(saved)) return;
-    setThinkingBudget(saved.thinkingBudget);
-    setReasoningLevel(saved.reasoningLevel);
-    setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
-    reasoning.setLocalReasoning(saved.localReasoning);
+    if (settingsLoaded && draft.restoreOnce(saved)) setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
   }, [settingsLoaded, settings.chatProvider, settings.chatModel, settings.chatThinkingBudget, settings.chatReasoningLevel, settings.chatSubscriptionReasoningLevel, settings.chatLocalReasoning]);
-  return { ...draft, ...reasoning, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel, subscriptionReasoningLevel, setSubscriptionReasoningLevel };
+  return { ...draft, subscriptionReasoningLevel, setSubscriptionReasoningLevel };
 }
 
 export function useAutoTuneDraft(settings: DisplaySettings, settingsLoaded: boolean) {
