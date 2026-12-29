@@ -154,7 +154,7 @@ export async function derivedRows(sessionId: number) {
   };
 }
 
-/** Runs the pass on sessions that would otherwise still count as just recorded. */
+/** Runs the pass on sessions that would otherwise still count as just recorded, also when a file is newer than the clock. */
 export function runPass(options: Parameters<typeof runF1RecordingPass>[0] = {}) {
-  return runF1RecordingPass({ settleMs: 0, removeFiles: async (replaced) => { await removeReplacedRecordingFiles(replaced); }, ...options });
+  return runF1RecordingPass({ settleMs: -60_000, removeFiles: async (replaced) => { await removeReplacedRecordingFiles(replaced); }, ...options });
 }
