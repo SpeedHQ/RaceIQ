@@ -51,6 +51,11 @@
 - Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
 - Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
 - Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.
+- Changing the track of a recorded session now updates its distance on the home page.
+- Lap insights no longer miss a late throttle pickup when you briefly steered the other way before the corner.
+- Race strategy now explains clearly when the race is too short for the minimum number of pit stops.
+- The back button in an experiment and the track and car names in Analyse now follow your language.
+- A damaged setup no longer stops the AI analysis of a lap.
 - Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
 - AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
 - Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.

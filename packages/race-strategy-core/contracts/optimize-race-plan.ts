@@ -1734,11 +1734,11 @@ function allowedFutureStops(ctx: Context, minTotal: number, maxTotal: number | n
 }
 
 function assertStopRangeFits(ctx: Context, range: StopRange, minTotal: number, maxTotal: number | null): void {
-  if (range.min > range.max) {
+  if (maxTotal != null && range.min > range.max) {
     throw optimizeFailure(
       "limit-cannot-be-met",
       `Race cannot finish within maxPitStops=${maxTotal}: minimum ${range.min} further stops cannot fit`,
-      maxTotal != null && range.min > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
+      range.min > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
       "stints",
     );
   }
