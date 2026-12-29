@@ -231,7 +231,32 @@ After compression, each lap file of a live recording is cut into slices of about
 
 Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scripts convert checked-in source fixtures into new sparse captures. `sessions.capture_format_version = 1` marks converted sparse recordings; persisted checkpoint-only converted captures use that provenance consistently in streaming and buffered replay, while untrusted uploads still require sparse markers/codecs. Source-frame schema versions remain unchanged.
 
+### Compact captures
+
+A compact capture stores the same records as a `.bin` capture in much less space. It was made for F1, where the packet types of one frame alternate: the sparse recorder compares a packet with the one before it, so it seldom finds a match. The [F1 recording pass](../operations/session-storage.md#f1-recording-pass) stores F1 sessions this way, one compact file per lap, about 30 minutes after they were recorded. Older app versions cannot read them.
+
+A compact file replaces a `.bin` file under the same name; readers detect it from its first four bytes. All numbers are little-endian:
+
+| Part | Contents |
+|---|---|
+| File header, 8 bytes | `RQCF`, version 1 |
+| Chunks | Up to 4,000 records or about 8 MiB of packets each, about 11 seconds of F1 |
+| Index, 28 bytes per chunk | Source start and end offset, stored length, record count, frame count |
+| Trailer, 24 bytes | Chunk count, frame total of the source's META header, decoded source length, CRC-32 of index and trailer, `RQCE` |
+
+A chunk is a 68-byte header (`RQCK`, version 1, counts, source range, section lengths, CRC-32 over header and stored sections) and three zstd sections:
+
+1. **Side data:** the packet groups (length, packet count and value count of each), one order byte per record, capture times, positions that do not follow from the record before, and the stored bytes of every record that is not a frame.
+2. **Bitmaps:** one bit per 8-byte word of each packet, set when the word changed.
+3. **Values:** the changed words, XORed with the word before.
+
+Packets with the same packet id and length form a group, and each packet is compared with the one before it in its group. Groups start again in every chunk, so a chunk can be read alone. Packet ids are not checked against a list, so unknown packets are kept.
+
+Record offsets are those of the source file, so lap offsets, manifests and checkpoints stay valid. A read from an offset uses the index to skip the chunks before it without opening them. `readStoredFile()` and `loadSessionSource()` restore the exact source bytes: the stored offsets show which packets were sparse deltas, and those are encoded again. This works for the generic delta format that F1 uses, not for the Kunos and LMU ones. Any damage, missing index or unknown version is a read error. Slice indexes describe gzip members and do not apply to a compact file.
+
 See [Session storage](../operations/session-storage.md) for lifecycle, orphan handling, and operational constraints.
+
+Finished F1 sessions are stored as compact files by the [F1 recording pass](../operations/session-storage.md#f1-recording-pass). Exports contain the decoded records, so older versions can import them.
 
 ## Raw capture versus exported channels
 
@@ -264,6 +289,8 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 - `packages/backend-core/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
 - `packages/backend-core/session-capture/reprocess.ts` — detector replay and index refresh
 - `packages/backend-core/session-capture/compressor.ts` — background gzip
+- `packages/backend-core/session-capture/recording-pass.ts` — reads one session once, writes its lap files and publishes them
+- `packages/capture-formats/src/session/compact-{format,writer,reader}.ts` — compact captures: layout and limits, streaming writer, streaming reader
 
 ## ACC Broadcast metadata
 

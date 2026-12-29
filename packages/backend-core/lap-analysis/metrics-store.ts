@@ -76,10 +76,15 @@ function rowToMetrics(row: MetricsRow): LapMetrics | null {
 }
 
 async function persist(metrics: LapMetrics, isCurrent: () => boolean = () => true): Promise<void> {
+  await withDatabaseWrite(async () => isCurrent() && lapMetricsWrite(metrics).run());
+}
+
+/** Statement that saves the metrics of a lap, for callers that write them with other rows. */
+export function lapMetricsWrite(metrics: LapMetrics) {
   const insights = JSON.stringify(metrics.insights);
   const unavailableDetectors = JSON.stringify(metrics.unavailableDetectors);
   const segmentStats = JSON.stringify(metrics.segmentStats);
-  await withDatabaseWrite(async () => isCurrent() && db
+  return db
     .insert(lapMetrics)
     .values({
       lapId: metrics.lapId,
@@ -100,7 +105,7 @@ async function persist(metrics: LapMetrics, isCurrent: () => boolean = () => tru
         segmentStats,
         computedAt: metrics.computedAt,
       },
-    }).run());
+    });
 }
 
 async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecordedLap>, isCurrent: () => boolean = () => true): Promise<void> {
@@ -112,16 +117,23 @@ async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecord
   }).where(eq(lapMetrics.lapId, lapId)).run());
 }
 
-async function scanLap(lap: LapWithTelemetry): Promise<ReturnType<typeof scanRecordedLap>> {
+type AnalyzedLap = Pick<LapWithTelemetry, "id" | "gameId" | "trackId" | "carId" | "telemetry">;
+
+async function scanLap(lap: AnalyzedLap): Promise<ReturnType<typeof scanRecordedLap>> {
   return scanRecordedLap(lap.telemetry, lap.gameId, lap.trackId, await loadGeneratedRacingLineReference(lap.gameId, lap.trackId, lap.carId));
 }
 
-function measureLap(lap: LapWithTelemetry, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
+function measureLap(lap: AnalyzedLap, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
   return computeLapMetrics(lap.id, lap.telemetry, lap.gameId, lap.trackId, resolveLapSegments(lap.gameId, lap.trackId), scan);
 }
 
 function localizeMetrics(metrics: LapMetrics): LapMetrics {
   return { ...metrics, insights: localizeInsightSpeeds(metrics.insights, loadSettings().unit) };
+}
+
+/** Works out everything the metrics table stores about a decoded lap. */
+export async function computeStoredLapMetrics(lap: AnalyzedLap): Promise<LapMetrics> {
+  return localizeMetrics(measureLap(lap, await scanLap(lap)));
 }
 
 /** Detector output for one lap in stored units; `metrics` is set only when a full row was requested. */

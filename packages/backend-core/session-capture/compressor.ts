@@ -11,6 +11,7 @@ import { unlinkSync, existsSync } from "node:fs";
 import { lstat, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { Cause, Effect, Fiber, Schedule } from "effect";
+import { isCompactCaptureFile } from "@raceiq/capture-formats/session/compact-reader";
 import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { getStandaloneCaptureBundles, getUncompressedSessions } from "../db/session-queries";
@@ -136,7 +137,7 @@ function compressibleBundleMembers(manifest: Manifest): Map<string, number> {
 async function isPlainCaptureFile(path: string, byteLength: number): Promise<boolean> {
   if (!existsSync(path)) return false;
   const info = await lstat(path);
-  return info.isFile() && !info.isSymbolicLink() && info.size === byteLength && !await isGzipFile(path);
+  return info.isFile() && !info.isSymbolicLink() && info.size === byteLength && !await isGzipFile(path) && !await isCompactCaptureFile(Bun.file(path));
 }
 
 async function findPlainBundleFiles(directory: string, manifest: Manifest): Promise<BundleFile[]> {

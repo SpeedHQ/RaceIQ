@@ -268,7 +268,7 @@ function isAccBroadcastPayload(payload: Buffer): boolean {
   return payload.length !== MARKER_PAYLOAD_BYTES && payload.length >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC;
 }
 
-function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, bytes: Buffer): SessionCaptureRecord {
+export function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, bytes: Buffer): Extract<SessionCaptureRecord, { kind: "acc-broadcast" | "acc-broadcast-malformed" }> {
   try {
     return { kind: "acc-broadcast", offset, endOffset, bytes, batch: decodeAccBroadcastCaptureRecord(payload) };
   } catch (error) {
@@ -276,7 +276,7 @@ function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, 
   }
 }
 
-function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
+export function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
   const magic = payload.readUInt32LE(0);
   const version = payload.readUInt32LE(4);
   if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) return "segment-boundary";

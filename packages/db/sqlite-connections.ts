@@ -7,6 +7,9 @@ const MAX_CONNECTIONS = 20;
 // FULL flushes the WAL to disk on every commit, which stalls telemetry ingest.
 // WAL + NORMAL stays corruption-safe and only syncs at checkpoints.
 const WRITER_PRAGMAS = ["busy_timeout = 5000", "synchronous = NORMAL", "foreign_keys = ON"];
+// A checkpoint blocks its thread while it waits, so it gives up early and is tried again later.
+// macOS otherwise reports a sync while the data is still in the cache of the drive.
+const CHECKPOINT_PRAGMAS = ["busy_timeout = 250", "synchronous = FULL", "checkpoint_fullfsync = ON"];
 const READER_PRAGMAS = ["busy_timeout = 5000", "foreign_keys = ON", "query_only = ON"];
 
 /**
@@ -46,4 +49,5 @@ function openClient(path: string, pragmas: readonly string[]): Client {
 }
 
 export const openWriteClient = (path: string): Client => openClient(path, WRITER_PRAGMAS);
+export const openCheckpointClient = (path: string): Client => openClient(path, CHECKPOINT_PRAGMAS);
 export const openReadClient = (path: string): Client => openClient(path, READER_PRAGMAS);

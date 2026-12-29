@@ -2,6 +2,7 @@ import { lstat, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { replaceFile, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
+import { isCompactCaptureFile } from "@raceiq/capture-formats/session/compact-reader";
 import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { runWorkerJob } from "@raceiq/worker-pool/client";
@@ -33,7 +34,7 @@ const failedPaths = new Set<string>();
 
 async function isSliceableFile(path: string, byteLength: number): Promise<boolean> {
   const info = await lstat(path).catch(() => null);
-  return info !== null && info.isFile() && (info.size === byteLength || await isGzipFile(path));
+  return info !== null && info.isFile() && (await isGzipFile(path) || (info.size === byteLength && !await isCompactCaptureFile(Bun.file(path))));
 }
 
 /** Lap files of a bundle that have no current index, whether plain, gzipped as one stream or already sliced. */

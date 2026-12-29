@@ -1,6 +1,7 @@
 ### Breaking
 
 - Recordings compressed by this version cannot be opened by older versions of RaceIQ.
+- F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
 
 ### Features
 
@@ -43,6 +44,7 @@
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
 - On the Driver page, Details can now show which turns you drive least consistently across sessions.
 - AI chats: lap comparisons, setup changes, brake-point and line advice, drills and F1 25 community setups now show as small charts and cards inside the reply.
 - LM Studio models that can think now use the model's own thinking setting for lap analysis, Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
@@ -140,6 +142,7 @@
 
 ### Internal
 
+- F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.
 - Database upgrade tests accept the new lap timing source column.
 - Two integration tests match the current Assetto Corsa Competizione broadcast format and the faster F1 25 replay again.

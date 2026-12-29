@@ -6,9 +6,9 @@ import type { CapturedLap, CapturingDbAdapter } from "@raceiq/game-sdk/telemetry
 import { finishesLap, splitTrailingRecord } from "../db/telemetry-replay-storage";
 import { applyFrameTime } from "./frame-time";
 import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
-import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, resolveLapCaptureArtifact, type SessionCaptureSource } from "./source-loader";
+import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 
-type CaptureFrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
+export type CaptureFrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
 
 /** Observes owned packets and segment breaks while a capture replays. */
 interface CaptureReplayObserver {
@@ -33,6 +33,17 @@ interface CaptureLapDetectionOptions {
   onFrame?: (offset: number, ordinal: number) => void;
   /** Every parsed packet the owned window feeds to the detector; completion context is excluded. */
   onOwnedPacket?: (packet: TelemetryPacket) => void;
+  recorder?: CaptureReplayRecorder;
+}
+
+/** Sees every stored record of a replay in order, with the parser that reads it. A returned promise is awaited. */
+export interface CaptureReplayRecorder {
+  /** `checkpoint` gives the parser state before this record. */
+  beforeRecord(record: SessionCaptureRecord, checkpoint: () => Uint8Array | null): Promise<void> | void;
+  /** Called before the detector gets the packet; `openFrame` gives the frame the parser has not closed yet. */
+  afterRecord(record: SessionCaptureRecord, packet: TelemetryPacket | null, openFrame: () => TelemetryPacket | null): Promise<void> | void;
+  /** A frame that the final lap file kept after the lap; it is not a record of the session. */
+  completionFrame(record: CaptureFrameRecord, packet: TelemetryPacket | null, openFrame: () => TelemetryPacket | null): void;
 }
 
 interface CaptureLapDetection {
@@ -127,6 +138,10 @@ class CaptureLapReplay {
     this.parserState = game.restoreParserCheckpoint(this.parserState, record.payload);
   }
 
+  captureCheckpoint(): Uint8Array | null {
+    return this.game.captureParserCheckpoint?.(this.parserState) ?? null;
+  }
+
   readFrame(record: CaptureFrameRecord, ordinal: number): TelemetryPacket | null {
     this.options.onFrame?.(record.offset, ordinal);
     return this.parse(record);
@@ -138,7 +153,7 @@ class CaptureLapReplay {
     return packet;
   }
 
-  private openFrame({ frameTimeMs }: CaptureFrameRecord): TelemetryPacket | null {
+  openFrame({ frameTimeMs }: CaptureFrameRecord): TelemetryPacket | null {
     const packet = this.game.openFrameSnapshot?.(this.parserState) ?? null;
     if (packet) applyFrameTime(packet, frameTimeMs);
     return packet;
@@ -194,22 +209,33 @@ class CaptureLapReplay {
   }
 }
 
+async function replayMarker(record: SessionCaptureRecord, replay: CaptureLapReplay, recorder: CaptureReplayRecorder | undefined): Promise<void> {
+  if (record.kind === "segment-boundary") await replay.startSegment();
+  else replay.acceptMarker(record);
+  await recorder?.afterRecord(record, null, () => null);
+}
+
 /** False when `onFrameBatch` stopped the replay. */
-async function replayOwnedRecords(source: SessionCaptureSource, replay: CaptureLapReplay, options: CaptureLapDetectionOptions): Promise<boolean> {
+async function replayOwnedRecords(
+  source: SessionCaptureSource, replay: CaptureLapReplay, options: CaptureLapDetectionOptions, tail: CaptureFrameRecord[],
+): Promise<boolean> {
+  const { recorder } = options;
+  const checkpoint = () => replay.captureCheckpoint();
   for await (const record of iterateSessionCaptureRecordsFromSource(source, {
     strict: true,
     allowLegacyFullFrames: options.allowLegacyFullFrames,
+    onCompletionTail: options.replayCompletionTail ? (frame) => { tail.push(frame); } : undefined,
   })) {
-    if (record.kind === "segment-boundary") {
-      await replay.startSegment();
-      continue;
-    }
+    const written = recorder?.beforeRecord(record, checkpoint);
+    if (written) await written;
     if (record.kind !== "frame") {
-      replay.acceptMarker(record);
+      await replayMarker(record, replay, recorder);
       continue;
     }
     const ordinal = replay.sourceOrdinal++;
     const packet = replay.readFrame(record, ordinal);
+    const recorded = recorder?.afterRecord(record, packet, () => replay.openFrame(record));
+    if (recorded) await recorded;
     if (replay.inContext) {
       await replay.feedContext(packet, record, ordinal);
     } else if (packet) {
@@ -221,27 +247,15 @@ async function replayOwnedRecords(source: SessionCaptureSource, replay: CaptureL
   return true;
 }
 
-/** The final lap's chunk, when it kept frames recorded after the lap. */
-function findTailWithContext(manifest: Awaited<ReturnType<typeof loadCaptureManifest>>) {
-  const tail = manifest.chunks.findLast((chunk) => chunk.kind === "lap");
-  return tail && (tail.trailingContextFrameCount ?? 0) > 0 ? tail : null;
-}
-
 /**
  * Native-wire manifests intentionally expose owned frames only. The final lap's
  * independently replayable artifact retains its real finish-line context.
  */
-async function replayManifestTail(source: SessionCaptureSource, replay: CaptureLapReplay): Promise<void> {
-  const tail = findTailWithContext(await loadCaptureManifest(source.rawFile));
-  if (!tail) return;
-  const artifact = await resolveLapCaptureArtifact(source.rawFile, tail.id);
-  let frames = 0;
-  let trailing = 0;
-  for await (const record of iterateSessionCaptureRecordsFromSource({ ...source, rawFile: artifact.path, artifact: artifact.artifact }, { strict: true })) {
-    if (record.kind !== "frame" || record.offset < tail.ownedFrameByteOffset!) continue;
-    if (frames++ < tail.ownedFrameCount!) continue;
-    if (trailing++ >= tail.trailingContextFrameCount!) break;
-    if (await replay.feedContext(replay.parse(record), record, replay.sourceOrdinal)) replay.sourceOrdinal++;
+async function replayManifestTail(tail: readonly CaptureFrameRecord[], replay: CaptureLapReplay, recorder: CaptureReplayRecorder | undefined): Promise<void> {
+  for (const record of tail) {
+    const packet = replay.parse(record);
+    recorder?.completionFrame(record, packet, () => replay.openFrame(record));
+    if (await replay.feedContext(packet, record, replay.sourceOrdinal)) replay.sourceOrdinal++;
   }
 }
 
@@ -257,10 +271,9 @@ export async function detectCaptureLaps(
   options: CaptureLapDetectionOptions = {},
 ): Promise<CaptureLapDetection | null> {
   const replay = new CaptureLapReplay(game, db, options);
-  if (!(await replayOwnedRecords(source, replay, options))) return null;
-  if (options.replayCompletionTail && source.rawFile.endsWith("manifest.json") && replay.lastOwnedPacket) {
-    await replayManifestTail(source, replay);
-  }
+  const tail: CaptureFrameRecord[] = [];
+  if (!(await replayOwnedRecords(source, replay, options, tail))) return null;
+  await replayManifestTail(tail, replay, options.recorder);
   if (!options.replayCompletionTail || !replay.unownedCompletionTail) await replay.detector.flushIncompleteLap?.();
   replay.recordClosedLaps();
   return { detectorId: replay.detector.detectorId, ownedCloseLaps: replay.ownedCloseLaps };
