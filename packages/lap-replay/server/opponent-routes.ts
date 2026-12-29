@@ -12,9 +12,11 @@ import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/
 import {
   getLmuOpponentIndexStatus,
   prioritizeLmuOpponentIndex,
+  recheckLmuOpponentIndexStatus,
   reportLmuOpponentIndexReadFailure,
 } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
-import { LmuOpponentIndexError, loadLmuOpponentInterval, readLmuOpponentCatalogSummary, readLmuOpponentIndex, type LmuOpponentIndex, type LmuOpponentIndexSourceDependency } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { LmuOpponentIndexError, loadLmuOpponentInterval, loadLmuPlayerScoringRows, readLmuOpponentCatalogSummary, readLmuOpponentIndex, type LmuOpponentIndex, type LmuOpponentIndexSourceDependency } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { projectLmuOpponentContext, type LmuPlayerScoringRow } from "@raceiq/backend-core/lap-analysis/lmu-opponent-lap-bin";
 import { canonicalLmuOpponentZ, LmuOpponentSourceError, projectLmuOpponentTelemetry, type LmuOpponentLapInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { groupLmuOpponentSessions as groupOpponentSessions } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { encodeLmuContext, encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
@@ -247,16 +249,21 @@ const error = (code: string, message: string, status: 400 | 404 | 409 | 410 | 42
   Response.json({ code, error: message }, { status });
 
 
-function playerRows(packets: readonly TelemetryPacket[]) {
+const observationKey = (sessionKey: string, captureSequence: string) => `${sessionKey}\0${captureSequence}`;
+
+/** Pairs the player's packets with its stored scoring rows; a packet without its own row is left out. */
+function playerRows(packets: readonly TelemetryPacket[], scoringRows: readonly LmuPlayerScoringRow[]) {
+  const competitors = new Map(scoringRows.map((row) => [observationKey(row.sessionKey, row.captureSequence), row.competitor]));
   return packets.flatMap((packet) => {
-    const context = packet.lmuContext;
-    const competitor = context?.competitors?.find((entry) => entry.isPlayer);
-    const scoringLapStart = competitor && numeric(competitor.channels["race.competitor.lap-start-time"]);
+    const key = packet.lmuContext?.key;
+    const competitor = key && competitors.get(observationKey(key.sessionKey, key.captureSequence));
+    if (!key || !competitor) return [];
+    const scoringLapStart = numeric(competitor.channels["race.competitor.lap-start-time"]);
     const telemetryLapStart = packet.CurrentRaceTime - packet.CurrentLap;
     // Scoring can still describe the previous lap after high-rate telemetry crosses the line.
     if (scoringLapStart && Number.isFinite(telemetryLapStart) &&
         Math.abs(scoringLapStart.value! - telemetryLapStart) > 1e-6) return [];
-    return context && competitor ? [{ competitor, captureSequence: context.key.captureSequence }] : [];
+    return [{ competitor, captureSequence: key.captureSequence }];
   });
 }
 
@@ -301,19 +308,37 @@ async function readReadyOpponentIndex(
   return readLmuOpponentIndex(publicationPath, { sourceRevision, sourceDependencies });
 }
 
-async function loadSelectedOpponentInterval(
-  source: SessionCaptureSource,
-  index: LmuOpponentIndex,
-  opponentLapId: string,
-) {
+interface ReadyOpponentRequest {
+  status: Awaited<ReturnType<typeof getLmuOpponentIndexStatus>>;
+  captureSource: SessionCaptureSource;
+}
+
+/**
+ * Reads lap files through `read`, then checks the source again: a removal that ran meanwhile must win
+ * over both the loaded data and the error its deleted files cause.
+ */
+async function readOpponentFiles<T>(
+  { status, captureSource }: ReadyOpponentRequest,
+  requestedRevision: string,
+  fallback: string,
+  read: (index: LmuOpponentIndex) => Promise<T>,
+): Promise<T | Response> {
+  let index: LmuOpponentIndex | null = null;
+  let value: T;
   try {
-    return await loadLmuOpponentInterval(index, opponentLapId);
+    index = await readReadyOpponentIndex(status.publicationPath, status.retention.sourceRevision, status.sourceDependencies);
+    value = await read(index);
   } catch (cause) {
-    if (cause instanceof LmuOpponentIndexError && cause.code === "BLOCK_CORRUPT") {
-      await reportLmuOpponentIndexReadFailure(source, index.publicationPath);
+    const { retention } = await recheckLmuOpponentIndexStatus(captureSource);
+    const changed = opponentRemovedError(retention) ?? opponentRetentionError(retention, requestedRevision);
+    if (changed) return changed;
+    if (index && cause instanceof LmuOpponentIndexError && cause.code === "ARTIFACT_CORRUPT") {
+      await reportLmuOpponentIndexReadFailure(captureSource, index.publicationPath);
     }
-    throw cause;
+    return opponentStorageError(cause, fallback);
   }
+  const current = await recheckLmuOpponentIndexStatus(captureSource);
+  return opponentRemovedError(current.retention) ?? opponentSourceError(current, requestedRevision) ?? value;
 }
 
 function opponentReadinessError(status: { indexState: OpponentLapCatalog["indexState"]; error: string | null }) {
@@ -326,21 +351,28 @@ function opponentReadinessError(status: { indexState: OpponentLapCatalog["indexS
   return status.indexState === "ready" ? null : error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
 }
 
-function opponentSourceError(status: { indexState: OpponentLapCatalog["indexState"]; error: string | null; retention: LmuOpponentRetention }, requestedRevision: string): Response | null {
-  const { retention } = status;
+function opponentRemovedError(retention: LmuOpponentRetention): Response | null {
+  return retention.opponentRetention === "removed" ? error("OPPONENT_DATA_REMOVED", "Opponent data was removed", 410) : null;
+}
+
+function opponentRetentionError(retention: LmuOpponentRetention, requestedRevision: string): Response | null {
   if (requestedRevision !== retention.sourceRevision) return error("SOURCE_CHANGED", "Opponent source revision changed", 409);
-  if (retention.opponentRetention === "removed") return error("OPPONENT_DATA_REMOVED", "Opponent data was removed", 410);
+  if (retention.opponentRetention === "removed") return opponentRemovedError(retention);
   if (retention.opponentRetention === "not-recorded" || retention.opponentAvailability === "missing" || retention.opponentAvailability === "corrupt") {
     return error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
   }
-  return opponentReadinessError(status);
+  return null;
+}
+
+function opponentSourceError(status: { indexState: OpponentLapCatalog["indexState"]; error: string | null; retention: LmuOpponentRetention }, requestedRevision: string): Response | null {
+  return opponentRetentionError(status.retention, requestedRevision) ?? opponentReadinessError(status);
 }
 
 function opponentStorageError(cause: unknown, fallback: string) {
   if (cause instanceof LmuOpponentSourceError) return error("OPPONENT_DATA_UNAVAILABLE", cause.message, 422);
   if (cause instanceof LmuOpponentIndexError) {
     if (cause.code === "SOURCE_CHANGED") return error("SOURCE_CHANGED", "Opponent source revision changed", 409);
-    if (cause.code === "BLOCK_CORRUPT") return error("OPPONENT_DATA_UNAVAILABLE", cause.message, 422);
+    if (cause.code === "ARTIFACT_CORRUPT") return error("OPPONENT_DATA_UNAVAILABLE", cause.message, 422);
   }
   return error("STORAGE_IO_ERROR", cause instanceof Error ? cause.message : fallback, 500);
 }
@@ -424,14 +456,7 @@ export function buildLmuOpponentSemanticFrames(interval: LmuOpponentLapInterval)
       receivedAt: { domain: "wall-clock" as const, milliseconds: frame.frameTime },
       simulator: "lmu",
       values,
-      ...(frame.lmuContext ? { lmu: encodeLmuContext({
-        ...frame.lmuContext,
-        supplemental: frame.lmuContext.supplemental.filter((entry) => entry.applicability === "session"),
-        competitors: frame.lmuContext.competitors?.filter((entry) =>
-          entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation ||
-          entry.isPlayer && entry.vehicleId === frame.lmuContext!.playerVehicleId
-        ).map((entry) => entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation ? entry : { ...entry, channels: {} }),
-      }) } : {}),
+      ...(frame.lmuContext ? { lmu: encodeLmuContext(projectLmuOpponentContext(frame.lmuContext, interval)) } : {}),
     });
     previousKey = key;
     previousSequence = sourceSequence;
@@ -484,16 +509,18 @@ export const opponentRoutes = new Hono()
       const retention = result.status.retention;
       const sourceError = opponentSourceError(result.status, body.sourceRevision);
       if (sourceError) return sourceError;
-      const index = await readReadyOpponentIndex(result.status.publicationPath, retention.sourceRevision, result.status.sourceDependencies);
-      const summary = readLmuOpponentCatalogSummary(index, id);
-      const opponentSummary = summary.laps.find((lap) => lap.opponentLapId === body.opponentLapId);
-      if (!opponentSummary) return error("OPPONENT_LAP_NOT_FOUND", "Opponent lap not found", 404);
-      const opponent = await loadSelectedOpponentInterval(result.captureSource, index, body.opponentLapId);
-      const playerLap = await getLapById(id);
-      const playerPackets = playerLap?.telemetry ?? [];
+      const read = await readOpponentFiles(result, body.sourceRevision, "Unable to compare opponent lap", async (index) => {
+        const summary = readLmuOpponentCatalogSummary(index, id).laps.find((lap) => lap.opponentLapId === body.opponentLapId);
+        if (!summary) return error("OPPONENT_LAP_NOT_FOUND", "Opponent lap not found", 404);
+        const interval = await loadLmuOpponentInterval(index, body.opponentLapId);
+        const playerLap = await getLapById(id);
+        return { summary, interval, player: playerRows(playerLap?.telemetry ?? [], await loadLmuPlayerScoringRows(index, id)) };
+      });
+      if (read instanceof Response) return read;
+      const { summary: opponentSummary, interval: opponent, player } = read;
       const opponentLapTime = decodeOpponentValue(opponentSummary.lapTime);
       const playerLapTime = result.meta.lapTime;
-      const traces = alignLmuOpponentPositionTraces(playerRows(playerPackets), opponent, body);
+      const traces = alignLmuOpponentPositionTraces(player, opponent, body);
       if (traces && "error" in traces) {
         return traces.error === "range"
           ? error("INVALID_OPPONENT_COMPARISON", "Requested distance range exceeds paired source coverage", 400)
@@ -582,15 +609,15 @@ export const opponentRoutes = new Hono()
       if ("error" in result) return result.error;
       if (result.meta.gameId !== gameId.data) return error("LAP_NOT_FOUND", "Lap not found", 404);
       const revision = c.req.valid("query").sourceRevision;
-      const retention = result.status.retention;
       const sourceError = opponentSourceError(result.status, revision);
       if (sourceError) return sourceError;
-      const index = await readReadyOpponentIndex(result.status.publicationPath, retention.sourceRevision, result.status.sourceDependencies);
-      const summary = readLmuOpponentCatalogSummary(index, id);
-      if (!summary.laps.some((lap) => lap.opponentLapId === opponentLapId)) {
-        return error("OPPONENT_LAP_NOT_FOUND", "Opponent lap not found", 404);
-      }
-      const interval = await loadSelectedOpponentInterval(result.captureSource, index, opponentLapId);
+      const interval = await readOpponentFiles(result, revision, "Unable to read opponent telemetry", async (index) => {
+        const summary = readLmuOpponentCatalogSummary(index, id);
+        return summary.laps.some((lap) => lap.opponentLapId === opponentLapId)
+          ? loadLmuOpponentInterval(index, opponentLapId)
+          : error("OPPONENT_LAP_NOT_FOUND", "Opponent lap not found", 404);
+      });
+      if (interval instanceof Response) return interval;
       const envelopes = buildLmuOpponentSemanticFrames(interval);
       if (envelopes.length === 0) {
         return error("OPPONENT_DATA_UNAVAILABLE", "Opponent interval has no source-backed scoring observations", 422);

@@ -371,14 +371,15 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
   }
 
   if (item.covers?.includes("opponents")) {
-    test("opponents are complete after slicing and left out of ranges", async () => {
+    test("a saved lap holds the player only, whole and by range", async () => {
       for (const { lap: { recorded: { lapId }, before } } of sliced) {
         const whole = await loadWholeLap(lapId);
-        expect(whole.telemetry.every(({ lmu, lmuContext }) => lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] !== undefined))).toBe(true);
+        expect(whole.telemetry.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
         expectSamePackets(whole.telemetry, before.telemetry, 0, `lap ${lapId}`);
         const range = await readRange(lapId, { axis: "distance", start: 0, end: 1 });
-        expect(range).toMatchObject({ source: "slices", opponentsOmitted: true });
-        expect(range.packets.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
+        expect(range.source).toBe("slices");
+        expect(range.runs).toHaveLength(1);
+        expectSamePackets(range.packets, whole.telemetry, range.firstPacketIndex!, `lap ${lapId} range`);
       }
     });
   }

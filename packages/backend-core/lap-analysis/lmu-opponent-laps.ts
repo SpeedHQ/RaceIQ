@@ -153,39 +153,37 @@ const numberValue = (value: ResolvedValue<unknown> | undefined): number | null =
   return value.value;
 };
 
-export interface LmuOpponentFrameLocator {
-  blockIndex: number;
-  frameIndex: number;
-}
-
-interface LmuOpponentIntervalLocator {
-  blockIndex: number;
+export interface LmuOpponentLapIndexRecord extends Omit<LmuOpponentLapInterval, "frames"> {
+  /** An interval is one unbroken run of source frames. */
   firstFrameIndex: number;
   lastFrameIndex: number;
+  /** Frames the lap samples more than once. */
   repeatedFrames: readonly { frameIndex: number; extraCount: number }[];
-}
-
-export interface LmuOpponentLapIndexRecord extends Omit<LmuOpponentLapInterval, "frames"> {
-  locators: readonly LmuOpponentIntervalLocator[];
   lastCompetitor: LmuCompetitor | null;
   opponentNumericChannelIds: readonly string[];
 }
 
-type MutableLocator = {
-  blockIndex: number;
-  firstFrameIndex: number;
-  lastFrameIndex: number;
-  repeatedFrames: Map<number, number>;
-};
+type LmuOpponentLapStart = Pick<
+  LmuOpponentLapInterval,
+  "opponentLapId" | "sessionKey" | "vehicleId" | "incarnation" | "lapNumber" | "startSequence"
+>;
+
+/** `lap` is a scan-wide ordinal: assigned when a lap opens and never reused. */
+export type LmuOpponentLapEvent =
+  | { kind: "sample"; lap: number; start: LmuOpponentLapStart }
+  | { kind: "complete"; lap: number; record: LmuOpponentLapIndexRecord }
+  | { kind: "discard"; lap: number };
 
 type ActiveInterval = {
-  lapNumber: number | null;
-  startSequence: string;
+  lap: number;
+  start: LmuOpponentLapStart;
   previousDistance: number | null;
   previousLap: number | null;
   nearZeroStart: boolean;
   sampleCount: number;
-  locators: MutableLocator[];
+  firstFrameIndex: number;
+  lastFrameIndex: number;
+  repeatedFrames: Map<number, number>;
   lastCompetitor: LmuCompetitor | null;
   opponentNumericChannelIds: Set<string>;
 };
@@ -194,42 +192,15 @@ function identityKey(sessionKey: string, vehicleId: number, incarnation: number)
   return JSON.stringify([sessionKey, vehicleId, incarnation]);
 }
 
-function identityParts(identity: string): [string, number, number] {
-  return JSON.parse(identity) as [string, number, number];
-}
-
-export class LmuOpponentIndexLimitError extends Error {
-  constructor() {
-    super("Opponent index locator segment limit exceeded");
-    this.name = "LmuOpponentIndexLimitError";
-  }
-}
 function lapId(sessionKey: string, vehicleId: number, incarnation: number, start: string): string {
   return createHash("sha256").update(`${sessionKey}\0${vehicleId}\0${incarnation}\0${start}`).digest("hex");
 }
 
-function appendLocator(current: ActiveInterval, locator: LmuOpponentFrameLocator, onNewSegment: () => void): void {
-  const last = current.locators.at(-1);
-  if (last && last.blockIndex === locator.blockIndex && locator.frameIndex === last.lastFrameIndex) {
-    last.repeatedFrames.set(locator.frameIndex, (last.repeatedFrames.get(locator.frameIndex) ?? 0) + 1);
-  } else if (last && last.blockIndex === locator.blockIndex && locator.frameIndex === last.lastFrameIndex + 1) {
-    last.lastFrameIndex = locator.frameIndex;
-  } else {
-    onNewSegment();
-    current.locators.push({
-      blockIndex: locator.blockIndex, firstFrameIndex: locator.frameIndex, lastFrameIndex: locator.frameIndex,
-      repeatedFrames: new Map(),
-    });
+function appendSample(current: ActiveInterval, frameIndex: number, competitor: LmuCompetitor): void {
+  if (current.sampleCount > 0 && frameIndex === current.lastFrameIndex) {
+    current.repeatedFrames.set(frameIndex, (current.repeatedFrames.get(frameIndex) ?? 0) + 1);
   }
-}
-
-function appendSample(
-  current: ActiveInterval,
-  locator: LmuOpponentFrameLocator,
-  competitor: LmuCompetitor,
-  onNewLocatorSegment: () => void,
-): void {
-  appendLocator(current, locator, onNewLocatorSegment);
+  current.lastFrameIndex = frameIndex;
   current.sampleCount++;
   current.lastCompetitor = competitor;
   for (const [semanticId, value] of Object.entries(competitor.channels)) {
@@ -240,151 +211,153 @@ function appendSample(
   }
 }
 
-function createActiveInterval(lapNumber: number | null, startSequence: string, nearZeroStart = false): ActiveInterval {
-  return {
-    lapNumber, startSequence, previousDistance: null, previousLap: null,
-    nearZeroStart, sampleCount: 0, locators: [], lastCompetitor: null,
-    opponentNumericChannelIds: new Set(),
-  };
-}
-
 function toIndexRecord(
-  identity: string,
   current: ActiveInterval,
   endSequence: string | null,
   coverage: LmuOpponentLapIndexRecord["coverage"],
 ): LmuOpponentLapIndexRecord {
-  const [sessionKey, vehicleId, incarnation] = identityParts(identity);
   return {
-    opponentLapId: lapId(sessionKey, vehicleId, incarnation, current.startSequence),
-    sessionKey, vehicleId, incarnation,
-    lapNumber: current.lapNumber, startSequence: current.startSequence, endSequence,
-    coverage, validity: "unknown",
-    locators: current.locators.map((segment) => ({
-      blockIndex: segment.blockIndex,
-      firstFrameIndex: segment.firstFrameIndex,
-      lastFrameIndex: segment.lastFrameIndex,
-      repeatedFrames: [...segment.repeatedFrames].map(([frameIndex, extraCount]) => ({ frameIndex, extraCount })),
-    })),
+    ...current.start, endSequence, coverage, validity: "unknown",
+    firstFrameIndex: current.firstFrameIndex,
+    lastFrameIndex: current.lastFrameIndex,
+    repeatedFrames: [...current.repeatedFrames].map(([frameIndex, extraCount]) => ({ frameIndex, extraCount })),
     lastCompetitor: current.lastCompetitor,
     opponentNumericChannelIds: [...current.opponentNumericChannelIds],
   };
 }
 
-/** Incremental wrap detector. Retains bounded active state plus compressed block locators. */
+const usableTrackLength = (length: number | null | undefined): length is number =>
+  typeof length === "number" && Number.isFinite(length) && length > 0;
+
+const isNearStart = (distance: number | null, trackLengthMeters: number | null | undefined): boolean =>
+  usableTrackLength(trackLengthMeters) && distance !== null && distance <= trackLengthMeters * 0.05;
+
+const isLapJump = (current: ActiveInterval, lap: number | null): boolean =>
+  current.previousLap !== null && lap !== null && lap !== current.previousLap && lap !== current.previousLap + 1;
+
+const isWrap = (current: ActiveInterval, lap: number | null, distance: number | null): boolean =>
+  current.previousDistance !== null && distance !== null &&
+  current.previousLap !== null && lap === current.previousLap + 1 &&
+  distance < current.previousDistance;
+
+/**
+ * Incremental wrap detector. Reports every sample as it is assigned, so a caller can write laps while it scans;
+ * the frame that closes a lap is also the first sample of the next one. Retains only active laps.
+ */
 export class LmuOpponentLapIndexer {
   private readonly active = new Map<string, ActiveInterval>();
-  private readonly present = new Set<string>();
-  locatorSegmentCount = 0;
-  private readonly maxLocatorSegments: number;
+  private nextLap = 0;
 
-  constructor(maxLocatorSegments = Number.MAX_SAFE_INTEGER) {
-    this.maxLocatorSegments = maxLocatorSegments;
-  }
-
-  push(
-    frame: LmuOpponentFrame,
-    locator: LmuOpponentFrameLocator | ((competitor: LmuCompetitor) => LmuOpponentFrameLocator),
-  ): LmuOpponentLapIndexRecord[] {
-    const locatorFor = (competitor: LmuCompetitor) => typeof locator === "function" ? locator(competitor) : locator;
-    const completed: LmuOpponentLapIndexRecord[] = [];
-    const noteLocatorSegment = () => {
-      if (this.locatorSegmentCount >= this.maxLocatorSegments) throw new LmuOpponentIndexLimitError();
-      this.locatorSegmentCount++;
-    };
-    const finish = (identity: string, current: ActiveInterval, endSequence: string | null, complete: boolean) => {
-      completed.push(toIndexRecord(identity, current, endSequence, complete ? "complete" : "partial"));
-    };
+  push(frame: LmuOpponentFrame, frameIndex: number): LmuOpponentLapEvent[] {
+    const events: LmuOpponentLapEvent[] = [];
     const inFrame = new Set<string>();
     for (const competitor of frame.competitors) {
       if (competitor.isPlayer) continue;
       const identity = identityKey(frame.sessionKey, competitor.vehicleId, competitor.incarnation);
       inFrame.add(identity);
-      const distance = numberValue(channel(competitor, "race.competitor.lap-distance"));
-      const lap = numberValue(channel(competitor, "race.competitor.current-lap-number"));
-      let current = this.active.get(identity);
-      if (!current) {
-        current = createActiveInterval(lap, frame.captureSequence);
-        this.active.set(identity, current);
-      }
-      const counterChanged = current.previousLap !== null && lap !== null && lap !== current.previousLap;
-      if (counterChanged && lap !== current.previousLap! + 1) {
-        if (current.sampleCount) finish(identity, current, null, false);
-        current = createActiveInterval(lap, frame.captureSequence);
-        this.active.set(identity, current);
-      }
-      const trackLengthMeters = frame.trackLengthMeters;
-      const fullTraversal = typeof trackLengthMeters === "number" && Number.isFinite(trackLengthMeters) &&
-        trackLengthMeters > 0 && current.previousDistance !== null && distance !== null &&
-        current.previousDistance >= trackLengthMeters * 0.95 && distance <= trackLengthMeters * 0.05;
-      const wrap = current.previousDistance !== null && distance !== null &&
-        current.previousLap !== null && lap === current.previousLap + 1 &&
-        distance < current.previousDistance;
-      if (wrap) {
-        const lastCompetitor = frame.competitors.find((entry) =>
-          entry.vehicleId === competitor.vehicleId && entry.incarnation === competitor.incarnation)!;
-        appendSample(current, locatorFor(competitor), lastCompetitor, noteLocatorSegment);
-        if (current.sampleCount) {
-          finish(identity, current, frame.captureSequence, current.nearZeroStart && fullTraversal);
-        }
-        current = createActiveInterval(lap, frame.captureSequence,
-          typeof trackLengthMeters === "number" && Number.isFinite(trackLengthMeters) && trackLengthMeters > 0 &&
-          distance !== null && distance <= trackLengthMeters * 0.05);
-        this.active.set(identity, current);
-      }
-      const lastCompetitor = frame.competitors.find((entry) =>
-        entry.vehicleId === competitor.vehicleId && entry.incarnation === competitor.incarnation)!;
-      if (current.sampleCount === 0 && typeof trackLengthMeters === "number" && Number.isFinite(trackLengthMeters) &&
-          trackLengthMeters > 0) {
-        current.nearZeroStart = distance !== null && distance <= trackLengthMeters * 0.05;
-      }
-      appendSample(current, locatorFor(competitor), lastCompetitor, noteLocatorSegment);
-      current.previousDistance = distance;
-      current.previousLap = lap;
+      this.observe(identity, competitor, frame, frameIndex, events);
     }
-    for (const identity of this.present) {
+    for (const [identity, current] of this.active) {
       if (inFrame.has(identity)) continue;
-      const current = this.active.get(identity);
-      if (current?.sampleCount) finish(identity, current, null, false);
+      events.push({ kind: "complete", lap: current.lap, record: toIndexRecord(current, null, "partial") });
       this.active.delete(identity);
     }
-    this.present.clear();
-    for (const identity of inFrame) this.present.add(identity);
-    return completed;
+    return events;
   }
 
-  finish(): LmuOpponentLapIndexRecord[] {
-    const completed: LmuOpponentLapIndexRecord[] = [];
-    for (const [identity, current] of this.active) {
-      if (current.sampleCount > 1) completed.push(toIndexRecord(identity, current, null, "partial"));
-    }
+  finish(): LmuOpponentLapEvent[] {
+    const events = [...this.active.values()].map((current): LmuOpponentLapEvent => current.sampleCount > 1
+      ? { kind: "complete", lap: current.lap, record: toIndexRecord(current, null, "partial") }
+      : { kind: "discard", lap: current.lap });
     this.active.clear();
-    this.present.clear();
-    return completed;
+    return events;
   }
+
+  private observe(
+    identity: string,
+    competitor: LmuCompetitor,
+    frame: LmuOpponentFrame,
+    frameIndex: number,
+    events: LmuOpponentLapEvent[],
+  ): void {
+    const distance = numberValue(channel(competitor, "race.competitor.lap-distance"));
+    const lap = numberValue(channel(competitor, "race.competitor.current-lap-number"));
+    const lastCompetitor = frame.competitors.find((entry) =>
+      entry.vehicleId === competitor.vehicleId && entry.incarnation === competitor.incarnation)!;
+    const sample = (current: ActiveInterval) => {
+      appendSample(current, frameIndex, lastCompetitor);
+      events.push({ kind: "sample", lap: current.lap, start: current.start });
+    };
+    let current = this.active.get(identity) ?? this.open(identity, competitor, lap, frame, frameIndex);
+    if (isLapJump(current, lap)) {
+      events.push({ kind: "complete", lap: current.lap, record: toIndexRecord(current, null, "partial") });
+      current = this.open(identity, competitor, lap, frame, frameIndex);
+    }
+    if (isWrap(current, lap, distance)) {
+      const fullTraversal = usableTrackLength(frame.trackLengthMeters) &&
+        current.previousDistance! >= frame.trackLengthMeters * 0.95 && isNearStart(distance, frame.trackLengthMeters);
+      sample(current);
+      const coverage = current.nearZeroStart && fullTraversal ? "complete" : "partial";
+      events.push({ kind: "complete", lap: current.lap, record: toIndexRecord(current, frame.captureSequence, coverage) });
+      current = this.open(identity, competitor, lap, frame, frameIndex);
+    }
+    if (current.sampleCount === 0) current.nearZeroStart = isNearStart(distance, frame.trackLengthMeters);
+    sample(current);
+    current.previousDistance = distance;
+    current.previousLap = lap;
+  }
+
+  private open(
+    identity: string,
+    { vehicleId, incarnation }: LmuCompetitor,
+    lapNumber: number | null,
+    { sessionKey, captureSequence }: LmuOpponentFrame,
+    frameIndex: number,
+  ): ActiveInterval {
+    const current: ActiveInterval = {
+      lap: this.nextLap++,
+      start: {
+        opponentLapId: lapId(sessionKey, vehicleId, incarnation, captureSequence),
+        sessionKey, vehicleId, incarnation, lapNumber, startSequence: captureSequence,
+      },
+      previousDistance: null, previousLap: null, nearZeroStart: false, sampleCount: 0,
+      firstFrameIndex: frameIndex, lastFrameIndex: frameIndex, repeatedFrames: new Map(),
+      lastCompetitor: null, opponentNumericChannelIds: new Set(),
+    };
+    this.active.set(identity, current);
+    return current;
+  }
+}
+
+const completedRecords = (events: readonly LmuOpponentLapEvent[]): LmuOpponentLapIndexRecord[] =>
+  events.flatMap((event) => event.kind === "complete" ? [event.record] : []);
+
+/** Public interval fields and the frames in sample order, repeated where the lap samples one frame twice. */
+function materializeInterval<Frame extends LmuOpponentFrame>(
+  record: LmuOpponentLapIndexRecord,
+  frameAt: (frameIndex: number) => Frame | undefined,
+): LmuOpponentLapInterval<Frame> {
+  const {
+    firstFrameIndex, lastFrameIndex, repeatedFrames,
+    lastCompetitor: _lastCompetitor, opponentNumericChannelIds: _opponentNumericChannelIds, ...interval
+  } = record;
+  const repeated = new Map(repeatedFrames.map((entry) => [entry.frameIndex, entry.extraCount]));
+  const frames: Frame[] = [];
+  for (let index = firstFrameIndex; index <= lastFrameIndex; index++) {
+    const frame = frameAt(index);
+    if (!frame) continue;
+    for (let copy = repeated.get(index) ?? 0; copy >= 0; copy--) frames.push(frame);
+  }
+  return { ...interval, frames };
 }
 
 /** Indexes only observed lap-distance wraps; scalar best/last reports never create intervals. */
 export function indexLmuOpponentLaps<Frame extends LmuOpponentFrame>(frames: readonly Frame[]): LmuOpponentLapInterval<Frame>[] {
   const indexer = new LmuOpponentLapIndexer();
   const records: LmuOpponentLapIndexRecord[] = [];
-  for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
-    records.push(...indexer.push(frames[frameIndex]!, { blockIndex: 0, frameIndex }));
-  }
-  records.push(...indexer.finish());
-  return records.map((record) => {
-    const { locators, lastCompetitor: _lastCompetitor, opponentNumericChannelIds: _opponentNumericChannelIds, ...interval } = record;
-    const materialized: Frame[] = [];
-    for (const locator of locators) {
-      const repeated = new Map(locator.repeatedFrames.map((entry) => [entry.frameIndex, entry.extraCount]));
-      for (let index = locator.firstFrameIndex; index <= locator.lastFrameIndex; index++) {
-        const frame = frames[index]!;
-        materialized.push(frame);
-        for (let extra = repeated.get(index) ?? 0; extra > 0; extra--) materialized.push(frame);
-      }
-    }
-    return { ...interval, frames: materialized };
-  });
+  for (const [frameIndex, frame] of frames.entries()) records.push(...completedRecords(indexer.push(frame, frameIndex)));
+  records.push(...completedRecords(indexer.finish()));
+  return records.map((record) => materializeInterval(record, (index) => frames[index]));
 }
 
 type LmuOpponentLapReadErrorCode =
@@ -439,37 +412,21 @@ export async function getLmuOpponentLapForExport(
   let frameIndex = 0;
   for await (const frame of iterateLmuOpponentCaptureFrames(captureSource, { retainSourceFrames: false })) {
     if (target) break;
-    target = indexer.push(frame, { blockIndex: 0, frameIndex })
-      .find((record) => record.opponentLapId === opponentLapId);
+    target = completedRecords(indexer.push(frame, frameIndex)).find((record) => record.opponentLapId === opponentLapId);
     frameIndex++;
   }
-  if (!target) target = indexer.finish().find((record) => record.opponentLapId === opponentLapId);
+  if (!target) target = completedRecords(indexer.finish()).find((record) => record.opponentLapId === opponentLapId);
   if (!target) throw new LmuOpponentLapReadError("OPPONENT_LAP_NOT_FOUND", "Opponent lap not found");
-  const firstIndex = target.locators[0]?.firstFrameIndex ?? 0;
-  const selectedIndexes = new Set<number>();
-  for (const locator of target.locators) {
-    for (let index = locator.firstFrameIndex; index <= locator.lastFrameIndex; index++) selectedIndexes.add(index);
-  }
-  if (firstIndex > 0) selectedIndexes.add(firstIndex - 1);
+  const { firstFrameIndex: firstIndex, lastFrameIndex: lastIndex } = target;
   const selectedFrames = new Map<number, LmuOpponentCaptureFrame>();
   frameIndex = 0;
-  const lastIndex = Math.max(...selectedIndexes);
   for await (const frame of iterateLmuOpponentCaptureFrames(captureSource)) {
-    if (selectedIndexes.has(frameIndex) && "sourceFrame" in frame) selectedFrames.set(frameIndex, frame);
+    if (frameIndex >= firstIndex - 1 && "sourceFrame" in frame) selectedFrames.set(frameIndex, frame);
     if (frameIndex++ >= lastIndex) break;
   }
   await checkRetention();
-  const intervalFrames: LmuOpponentCaptureFrame[] = [];
-  for (const locator of target.locators) {
-    const repeated = new Map(locator.repeatedFrames.map((entry) => [entry.frameIndex, entry.extraCount]));
-    for (let index = locator.firstFrameIndex; index <= locator.lastFrameIndex; index++) {
-      const frame = selectedFrames.get(index);
-      if (!frame) continue;
-      intervalFrames.push(frame);
-      for (let extra = repeated.get(index) ?? 0; extra > 0; extra--) intervalFrames.push(frame);
-    }
-  }
-  const first = intervalFrames[0];
+  const interval = materializeInterval(target, (index) => selectedFrames.get(index));
+  const first = interval.frames[0];
   const priorFrame = firstIndex > 0 ? selectedFrames.get(firstIndex - 1) : undefined;
   const priorCompetitor = priorFrame?.competitors.find((competitor) =>
     competitor.vehicleId === target!.vehicleId && competitor.incarnation === target!.incarnation && !competitor.isPlayer);
@@ -480,8 +437,7 @@ export async function getLmuOpponentLapForExport(
   const context = priorFrame && priorCompetitor && priorLap !== null && firstLap !== null && priorLap !== firstLap
     ? [priorFrame]
     : [];
-  const { locators: _locators, lastCompetitor: _lastCompetitor, opponentNumericChannelIds: _channels, ...interval } = target;
-  return { source, interval: { ...interval, frames: [...context, ...intervalFrames] } };
+  return { source, interval: { ...interval, frames: [...context, ...interval.frames] } };
 }
 
 const ORIENTATION_YAW_DERIVATION = {

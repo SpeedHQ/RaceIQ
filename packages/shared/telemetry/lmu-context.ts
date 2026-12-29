@@ -278,6 +278,19 @@ function decodeValidatedContext(value: LmuLiveContextWire, immutable: boolean, o
   return decoded;
 }
 
+const sessionSupplementals = new WeakMap<readonly LmuSupplementalObservation[], readonly LmuSupplementalObservation[]>();
+/** Session-wide observations only; frames that share a decoded array also share its filtered copy. */
+export function sessionLmuSupplemental(supplemental: readonly LmuSupplementalObservation[]): readonly LmuSupplementalObservation[] {
+  const cached = sessionSupplementals.get(supplemental);
+  if (cached) return cached;
+  const session = supplemental.filter((entry) => entry.applicability === "session");
+  if (immutableSupplemental.has(supplemental)) {
+    immutableSupplemental.add(Object.freeze(session));
+    sessionSupplementals.set(supplemental, session);
+  }
+  return session;
+}
+
 /** Cache only validated, deeply frozen supplemental arrays created by this module. */
 export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveContextWire {
   const supplementalCache = new WeakMap<readonly LmuSupplementalObservation[], readonly LmuObservationWire[]>();
