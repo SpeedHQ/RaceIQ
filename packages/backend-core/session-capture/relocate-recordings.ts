@@ -9,7 +9,7 @@ import { cacheDelete } from "../db/telemetry-replay-storage";
 import { clearSessionCaptureCache } from "./source-loader";
 import { getSessionCaptureSourceRevision, recordedLapWindows } from "../db/session-queries";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
@@ -360,6 +360,10 @@ async function invalidateRelocatedOpponentIndexes(journal: Journal): Promise<str
 }
 
 async function cleanupSources(journal: Journal, removeSource: typeof unlink = unlink): Promise<void> {
+  // After a power cut the database could otherwise point to the old folder again.
+  if (!await flushDatabaseToDisk()) {
+    throw Object.assign(new Error("The database is in use, so the old recordings were kept"), { code: "SOURCE_CLEANUP_FAILED" });
+  }
   const relocatedOpponentSources = await invalidateRelocatedOpponentIndexes(journal);
   const residual: string[] = [];
   for (const entry of journal.entries) {
