@@ -6,6 +6,9 @@ import type { DatagramRange, UdpRecording } from "./udp-feed";
 
 const recordingPath = (name: string) => resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/sessions", name);
 
+/** The frame number that rewinds with a flashback, and the one that does not. */
+const FRAME_IDENTIFIER_OFFSETS = [19, 23];
+
 /** The player's lap data, read straight from the game's bytes. */
 interface RawLapData {
   currentLapS: number;
@@ -38,6 +41,13 @@ export class F1Recording implements UdpRecording {
 
   timeS(datagram: Buffer): number {
     return datagram.readFloatLE(15);
+  }
+
+  framesLater(datagram: Buffer, frames: number): Buffer {
+    if (frames === 0) return datagram;
+    const later = Buffer.from(datagram);
+    for (const offset of FRAME_IDENTIFIER_OFFSETS) later.writeUInt32LE(datagram.readUInt32LE(offset) + frames, offset);
+    return later;
   }
 
   /** Every datagram the game sent for this frame. */
