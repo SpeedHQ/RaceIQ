@@ -1732,6 +1732,38 @@
     ]
   },
   {
+    "id": "347681398",
+    "name": "McLaren MP4/16",
+    "classes": [
+      "F-V10_Gen2"
+    ],
+    "serverIds": []
+  },
+  {
+    "id": "683675063",
+    "name": "McLaren MP4/20",
+    "classes": [
+      "F-V10_Gen3"
+    ],
+    "serverIds": []
+  },
+  {
+    "id": "700452682",
+    "name": "McLaren MP4/23",
+    "classes": [
+      "F-V8_Gen2"
+    ],
+    "serverIds": []
+  },
+  {
+    "id": "1735450360",
+    "name": "McLaren MP4/5",
+    "classes": [
+      "F-Classic_Gen3"
+    ],
+    "serverIds": []
+  },
+  {
     "id": "1920249096",
     "name": "McLaren Senna",
     "classes": [
