@@ -99,6 +99,7 @@ const TRACK_CATALOG: Record<number, TrackCatalogMeta> = {
 const PACKET_TO_CATALOG_KEY: Record<string, string> = {
   onThrottle: "diffOnThrottle",
   offThrottle: "diffOffThrottle",
+  brakeBias: "frontBrakeBias",
 };
 
 export function getCatalogFolderForTrack(trackId: string): string | undefined {
@@ -113,8 +114,8 @@ export function getCatalogDisplayName(trackId: string): string | undefined {
 
 
 /**
- * Remap packet-shape setup keys (`onThrottle`, `offThrottle`) onto the
- * catalog's shape so diffs line up.
+ * Remap packet-shape setup keys (`onThrottle`, `offThrottle`, `brakeBias`)
+ * onto the catalog's shape so diffs line up.
  */
 export function normalizePacketSetup(setup: Record<string, unknown>): F1Setup {
   const out: F1Setup = {};

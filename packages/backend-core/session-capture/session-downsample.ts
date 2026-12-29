@@ -424,10 +424,17 @@ function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["s
     records: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
     createTelemetryParser: () => {
       let state = game.createParserState?.() ?? null;
+      let started = false;
       return {
-        parse: (frame) => game.tryParse(frame, state) !== null,
+        parse: (frame) => {
+          const produced = game.tryParse(frame, state) !== null;
+          // Only the last datagram of a frame returns its snapshot, but every datagram feeds one.
+          started = produced || (started && game.openFrameSnapshot !== undefined);
+          return started;
+        },
         reset: () => {
           state = game.createParserState?.() ?? null;
+          started = false;
         },
       };
     },

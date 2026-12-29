@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
-import { getCornerCoachingTool } from "@raceiq/assistant/mastra/tools/corner-coaching";
+import { getCornerCoachingTool, selectCornerActionTool } from "@raceiq/assistant/mastra/tools/corner-coaching";
+import { bindSegmentGaps, getSegmentGapsTool } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
@@ -9,10 +10,12 @@ import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { TOOL_WIDGET_SCHEMAS } from "@raceiq/shared/integrations/ai/tool-widgets";
 import { initServerGameAdapters } from "../../../../src/games/init";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { bindCornerCoaching } from "../../../../src/ai/corner-coaching";
 import { cornerCoachingJob } from "../../../../src/ai/corner-coaching-analysis";
+import { resolveLapSegments } from "../../../../src/tracks/corner-resolution";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -22,9 +25,9 @@ afterAll(() => runWorkerJobsInline(null));
 
 type Lookup = { available: boolean; reason?: string; targetLap?: number; corners?: { name: string }[] };
 
-async function recordedLaps(lapNumbers: number[], trackId = "4") {
+async function recordedLaps(lapNumbers: number[], trackId = "4", lapTimes: number[] = []) {
   const session = await insertSession("10", trackId, "acc");
-  const ids = await Promise.all(lapNumbers.map(n => insertLap(session, n, 90, true, null, 0, null, null, null, null, null)));
+  const ids = await Promise.all(lapNumbers.map((n, index) => insertLap(session, n, lapTimes[index] ?? 90, true, null, 0, null, null, null, null, null)));
   for (const id of ids) cacheSet(id, [packet("acc", { DistanceTraveled: 0 }), packet("acc", { DistanceTraveled: 1000 })]);
   const laps = await Promise.all(ids.map(async id => (await getLapById(id))!));
   return { laps, cleanup: async () => { for (const id of ids) cacheDelete(id); await deleteSession(session); } };
@@ -79,6 +82,50 @@ test("a named corner selects only that whole corner token", async () => {
     expect(await read("Where should I brake later?")).toEqual(expect.arrayContaining(["T1", "T10", "T11"]));
     expect(await read("Should I brake later at T11?")).toEqual(["T11"]);
     expect(await read("Should I brake later at t1?")).toEqual(["T1"]);
+  } finally {
+    await cleanup();
+  }
+});
+
+const LAP_METRES = 4000;
+
+function brakingLap(lapSeconds: number, brakeOnMetre: number) {
+  return Array.from({ length: LAP_METRES + 1 }, (_, metre) => {
+    const seconds = (metre / LAP_METRES) * lapSeconds;
+    return packet("acc", {
+      DistanceTraveled: metre, CurrentLap: seconds, TimestampMS: seconds * 1000, PositionX: 0, PositionZ: 0, Speed: LAP_METRES / lapSeconds,
+      Brake: metre >= brakeOnMetre && metre < brakeOnMetre + 10 ? 200 : 0,
+    });
+  });
+}
+
+test("coaching and segment gap results carry what their chat cards draw", async () => {
+  const { laps, cleanup } = await recordedLaps([3, 4], "4", [90, 88]);
+  try {
+    const corners = (await resolveLapSegments("4", "acc")).filter((segment) => segment.type === "corner");
+    const longest = corners.reduce((best, corner) => corner.endFrac - corner.startFrac > best.endFrac - best.startFrac ? corner : best);
+    const cornerStart = Math.ceil(longest.startFrac * LAP_METRES);
+    cacheSet(laps[0].id, brakingLap(90, cornerStart + 5));
+    cacheSet(laps[1].id, brakingLap(88, cornerStart + 12));
+    const target = (await getLapById(laps[0].id))!;
+    const context = coachingContext([target.id], "Where should I brake on lap 3?");
+    bindCornerCoaching(context, { lap: target, sessionLaps: laps });
+    const execution = { requestContext: context };
+
+    const [lookup] = await getCornerCoachingTool.execute!({ kinds: ["brake"] }, execution) as { corners: { evidenceId: string; actionId: string | null }[] }[];
+    const { evidenceId, actionId } = lookup.corners.find((corner) => corner.actionId !== null)!;
+    const [selected] = TOOL_WIDGET_SCHEMAS.select_corner_action.parse(await selectCornerActionTool.execute!({ actions: [{ evidenceId, actionId }] }, execution));
+    expect(selected.instruction).toMatchObject({ measurement: "first-brake-application", directionToTryOnTarget: "later", metres: 7, targetLap: 3, referenceLap: 4 });
+    const instruction = selected.instruction!;
+    if (instruction.measurement !== "first-brake-application") throw new Error("Expected a brake instruction");
+    expect(instruction.testBrakeOnDistanceM - instruction.targetLapDistanceM).toBe(7);
+
+    bindSegmentGaps(context, target, resolveLapSegments);
+    const gaps = TOOL_WIDGET_SCHEMAS.get_segment_gaps.parse(await getSegmentGapsTool.execute!({}, execution));
+    expect(gaps).toMatchObject({ targetLap: 3, referenceLap: 4, practiceComparison: false });
+    const measured = gaps.segments.flatMap(({ targetMinusReferenceSeconds: seconds }) => seconds ?? []);
+    expect(measured.length).toBeGreaterThan(0);
+    expect(measured.every((seconds) => seconds > 0)).toBe(true);
   } finally {
     await cleanup();
   }

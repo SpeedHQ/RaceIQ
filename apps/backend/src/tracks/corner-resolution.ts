@@ -59,28 +59,32 @@ export async function resolveLapSegments(
   }
 }
 
-/**
- * Official-label-aligned segments win, then manually curated corners, then
- * detection from this lap's telemetry. Persisted auto-detections are ignored.
- */
+/** Official-label-aligned segments win, then manually curated corners; empty when the track has neither. */
+export async function resolveCuratedLapCorners(
+  trackIdentity: string | null | undefined,
+  gameId: string | null | undefined,
+  telemetry: readonly TelemetryPacket[],
+  options: { segments?: readonly NamedSegment[] } = {},
+): Promise<Corner[]> {
+  const segments = options.segments ?? await resolveLapSegments(trackIdentity, gameId);
+  const segmentCorners = lapCornersFromSegments(segments, telemetry);
+  if (segmentCorners.length > 0 || !trackIdentity || !gameId) return segmentCorners;
+  try {
+    return await getCorners(trackIdentity, gameId as GameId, { manualOnly: true });
+  } catch {
+    return [];
+  }
+}
+
+/** Curated corners, then detection from this lap's telemetry. Persisted auto-detections are ignored. */
 export async function resolveLapCorners(
   trackIdentity: string | null | undefined,
   gameId: string | null | undefined,
   telemetry: TelemetryPacket[],
   options: { saveDetected?: boolean; segments?: readonly NamedSegment[] } = {},
 ): Promise<Corner[]> {
-  const segments = options.segments ?? await resolveLapSegments(trackIdentity, gameId);
-  const segmentCorners = lapCornersFromSegments(segments, telemetry);
-  if (segmentCorners.length > 0) return segmentCorners;
-
-  if (trackIdentity && gameId) {
-    try {
-      const stored = await getCorners(trackIdentity, gameId as GameId, { manualOnly: true });
-      if (stored.length > 0) return stored;
-    } catch {
-      // Manually curated corners are optional; use this lap's detection.
-    }
-  }
+  const curated = await resolveCuratedLapCorners(trackIdentity, gameId, telemetry, options);
+  if (curated.length > 0) return curated;
 
   const detected = detectCorners(telemetry);
   if (options.saveDetected && detected.length > 0 && trackIdentity && gameId) {

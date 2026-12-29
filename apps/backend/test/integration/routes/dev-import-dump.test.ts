@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { deleteSession, getSessions } from "@raceiq/backend-core/db/session-queries";
@@ -84,12 +85,36 @@ test.each([
   expect(result.packetCount).toBeGreaterThan(100);
 }, 60_000);
 
+test("a dump with AC Evo's own header imports as AC Evo and is refused as ACC", async () => {
+  const dump = dumpStart(AC_EVO_RECORDING, 2_000_000);
+  dump.write("ACEVTST\0", 0, "latin1");
+  dump.writeUInt32LE(1, 8);
+
+  const imported = await importDump("ac-evo-own-header.bin", dump);
+  const result = await imported.json() as { packetCount: number; laps: { sessionId: number }[] };
+  for (const { sessionId } of result.laps ?? []) sessionIds.add(sessionId);
+  expect(imported.status).toBe(200);
+  expect(result).toMatchObject({ ok: true, gameId: "ac-evo", carModel: "Porsche 992 GT3 R Rennsport" });
+  expect(result.packetCount).toBeGreaterThan(100);
+
+  const mislabelled = await importDump("acc-own-header.bin", dump);
+  expect(mislabelled.status).toBe(400);
+  expect((await mislabelled.json() as { error: string }).error).toContain("No packets found");
+}, 60_000);
+
 test("a damaged AMS2 dump fails with the reader's reason", async () => {
   const response = await importDump("ams2-damaged.bin", new Uint8Array(4));
   expect(response.status).toBe(500);
   const result = await response.json() as { error: string; details: string };
   expect(result.error).toBe("Import failed");
   expect(result.details).toContain("AMS2 dump");
+});
+
+test("a refused dump leaves no temp file behind", async () => {
+  const dumps = () => readdirSync(tmpdir()).filter((name) => name.startsWith("raceiq-dump-"));
+  const before = new Set(dumps());
+  expect((await importDump("fm-2023-empty.bin", new Uint8Array())).status).toBe(400);
+  expect(dumps().filter((name) => !before.has(name))).toEqual([]);
 });
 
 test.each([

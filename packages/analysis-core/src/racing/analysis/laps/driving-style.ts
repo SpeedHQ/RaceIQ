@@ -254,7 +254,7 @@ export function isCornering(pkt: TelemetryPacket): boolean {
  * Returns undefined when the adapter is not registered: an unknown steering
  * scale cannot support a reliable smoothness measurement.
  */
-function normalisedSteer(telemetry: TelemetryPacket[], gameId: GameId): number[] | undefined {
+export function normalisedSteer(telemetry: readonly TelemetryPacket[], gameId: GameId): number[] | undefined {
   const adapter = tryGetGame(gameId);
   if (!adapter) return undefined;
   const centre = adapter.steeringCenter;

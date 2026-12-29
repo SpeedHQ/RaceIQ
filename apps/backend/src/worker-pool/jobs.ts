@@ -5,6 +5,7 @@ import type { AnyWorkerJob } from "@raceiq/worker-pool/job";
 import { cornerCoachingJob } from "../ai/corner-coaching-analysis";
 import { lapCausesJob } from "../ai/lap-causes-analysis";
 import { cornerPassJob } from "@raceiq/assistant/ai/corner-passes";
+import { cornerSessionWorkerJob } from "../driver-profile/corners/session-job-worker";
 import { driverLapsWorkerJob } from "../driver-profile/lap-job-worker";
 import { engineerAllTimeBestWorkerJob, engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "./jobs/engineer-lap";
 import { lapEvidenceWorkerJob } from "./jobs/lap-evidence";
@@ -15,6 +16,7 @@ export const workerJobs: readonly AnyWorkerJob[] = [
   ...sceneWorkerJobs,
   ...lapWorkerJobs,
   driverLapsWorkerJob,
+  cornerSessionWorkerJob,
   reviewLineSpreadWorkerJob,
   lapEvidenceWorkerJob,
   cornerCoachingJob,

@@ -124,7 +124,7 @@ export function listE2eRecordings(): E2eRecordingFile[] {
 }
 
 export function readAccRecordingFrames(binPath: string): KunosRecordingFrame[] {
-  return readKunosFrames(binPath);
+  return readKunosFrames("acc", binPath);
 }
 
 export function parseAccRecordingPoints(frames: KunosRecordingFrame[]): Point2D[] {
