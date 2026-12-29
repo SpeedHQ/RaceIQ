@@ -1,0 +1,79 @@
+{
+  "id": "laguna-seca",
+  "locale": "de",
+  "character": "Kompakter, 3,6 km langer Kurs in Kalifornien, berühmt für die Corkscrew — eine blinde, steil abfallende Schikane. 55 m Höhenunterschied. Technisch, mit wenigen geraden Bremszonen. Belohnt weiches, entschlossenes Fahren.",
+  "corners": [
+    {
+      "key": "andretti-hairpin",
+      "name": "Andretti Hairpin",
+      "numbers": [2],
+      "type": "Links-Haarnadel mit doppeltem Scheitelpunkt (T1-T2)",
+      "technique": "Brems 150 m vor T2, fahr geradeaus durch den Knick T1. Triff den ersten Scheitelpunkt früh, lass dich hinaustragen, zieh für den zweiten Scheitelpunkt enger. Geh am Ausgang weich ans Gas",
+      "trap": "Mit nur einem Scheitelpunkt verlierst du am Ausgang Tempo für die Gerade"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "mittelschnelle Rechtskurve",
+      "technique": "Brems 70 m vorher, später Scheitelpunkt für gutes Tempo am Ausgang",
+      "trap": "Früher Scheitelpunkt und langsamer Ausgang"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "schnelle, lang gezogene Rechtskurve",
+      "technique": "Fast Vollgas oder nur leicht anbremsen, bleib entschlossen auf Tempo, nutz die volle Streckenbreite",
+      "trap": "Lupfen mitten in der Kurve kostet Schwung"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "numbers": [5],
+      "type": "mittelschnelle Linkskurve (bergauf)",
+      "technique": "Brems in die Kurve hinein bis zum späten Scheitelpunkt, nutz den Höhenunterschied, um die Rotation zu unterstützen",
+      "trap": "Bergauf zu wenig Rotation und weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6",
+      "numbers": [6],
+      "type": "schnelle, blinde Linkskurve mit Höhenunterschied",
+      "technique": "Brems 50 m vorher, zieh am Einlenkpunkt voll durch. Nutz den inneren Kerb, um die Rotation zu unterstützen, geh früh ans Gas, die Rahal Straight hinauf",
+      "trap": "Die blinde Einfahrt macht die Kurve furchteinflößend — Zögern kostet Zeit die Gerade hinauf"
+    },
+    {
+      "key": "corkscrew",
+      "name": "Corkscrew",
+      "numbers": [8],
+      "type": "blinde Links-Rechts-Kombination mit 18 m Gefälle (T8-T8A)",
+      "technique": "Brems ~100 m vor T7, hart und geradeaus. Lenk nach links, dann beim Überfahren der Kuppe zackig nach rechts und hinunter. Verlass dich voll auf Gedächtnis und Gefühl — du kannst den Scheitelpunkt nicht sehen",
+      "trap": "Alles an dieser Kurve ist eine Falle — blinde Einfahrt, enormes Gefälle, Links-Rechts-Wechsel. Zu starkes Bremsen ist am häufigsten; zu zaghaftes Umlenken in den blinden Teil verschenkt Zeit"
+    },
+    {
+      "key": "rainey-curve",
+      "name": "Rainey Curve",
+      "numbers": [9],
+      "type": "schnelle, lang gezogene Linkskurve (T9)",
+      "technique": "Nimm Tempo aus dem Ausgang der Corkscrew mit, lenk sanft, nutz am Ausgang die volle Streckenbreite",
+      "trap": "Gedanklich noch bei der Corkscrew sein und diese schnelle Kurve nicht entschlossen fahren"
+    },
+    {
+      "key": "turn-10",
+      "name": "Turn 10",
+      "numbers": [10],
+      "type": "mittelschnelle Rechtskurve",
+      "technique": "Brems in die Kurve hinein bis zum späten Scheitelpunkt, ein guter Ausgang hilft bei der Anfahrt auf T11",
+      "trap": "Früher Scheitelpunkt beeinträchtigt die Einfahrt in die letzte Kurve"
+    },
+    {
+      "key": "turn-11",
+      "name": "Turn 11",
+      "numbers": [11],
+      "type": "enge Links-Haarnadel (letzte Kurve)",
+      "technique": "Brems 90 m vorher, hart und spät. Sauberer Ausgang — er führt auf die Start-Ziel-Gerade. Wichtigste Kurve für die Rundenzeit",
+      "trap": "Blockierende Räder in der Einfahrt; früher Scheitelpunkt verursacht durchdrehende Räder am Ausgang"
+    }
+  ]
+}

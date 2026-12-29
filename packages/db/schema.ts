@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { LapRejectReason, RunEndReason, RunPauseReason, RunState, RunVerdict } from "@raceiq/shared/racing/experiments/run";
 import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
 export const profiles = sqliteTable("profiles", {
@@ -112,6 +113,8 @@ export const sessions = sqliteTable(
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
 		isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
 		lapDetectorVersion: text("lap_detector_version"),
+		// Null while the session has no parked frames to calibrate suspension colors from (migration v105).
+		suspensionIdle: text("suspension_idle", { mode: "json" }).$type<SuspensionIdle>(),
 		// Runtime telemetry identity snapshot attached at first persisted capture (migration v54).
 		// Null for rows inserted before that migration.
 		catalogVersion: text("catalog_version"),

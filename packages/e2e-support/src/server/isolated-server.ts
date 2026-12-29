@@ -53,8 +53,8 @@ export class IsolatedServer {
     } finally { clearTimeout(timer); }
   }
   /** Runs the backend from source, so integration tests need no compiled build. The Bun test preload sets test mode, which would select another database file. */
-  static startFromSource(dataDir: string): Promise<IsolatedServer> {
-    return IsolatedServer.start(dataDir, { env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, sourceEntry: "apps/backend/src/bootstrap.ts" });
+  static startFromSource(dataDir: string, { env, onboardingComplete }: Pick<IsolatedServerOptions, "env" | "onboardingComplete"> = {}): Promise<IsolatedServer> {
+    return IsolatedServer.start(dataDir, { onboardingComplete, env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", ...env }, sourceEntry: "apps/backend/src/bootstrap.ts" });
   }
   static async start(dataDir: string, options: IsolatedServerOptions = {}): Promise<IsolatedServer> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));

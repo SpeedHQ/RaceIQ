@@ -23,7 +23,7 @@ Track contracts and neutral geometry/storage primitives support maps, AI prompts
 - `geometry/`
 - `recording/`
 - `curation/`
-- `guide/` — contracts and loaders for static data in `packages/shared/data/tracks/guides/`.
+- `guide/` — contracts and loaders for static data in `packages/shared/data/tracks/guides/`. Translations are in `guides/<locale>/<slug>.json`; the track Info page shows the whole guide in English when a translation is missing or breaks a rule, and AI prompts always use English.
 
 ## Data split and join contract
 - `packages/shared/data/tracks/meta/<slug>.json`: physical roster only (turn numbers, names, groups, straights).

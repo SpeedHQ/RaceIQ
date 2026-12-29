@@ -113,6 +113,9 @@ the next pass continues.
 
 The LMU opponent index records file identities of its sources. Compression
 rebinds those dependencies after the swap; a failed rebind only causes a rebuild.
+The index folder (`capture-manifest.json.opponent-index`) holds one compressed
+file per opponent lap. These files are derived from the recording: compression
+and recording moves do not copy them, and deleting the folder only causes a rebuild.
 
 Older app versions cannot read compressed bundle laps.
 

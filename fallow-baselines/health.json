@@ -1890,22 +1890,6 @@
           "count": 1
         }
       },
-      "apps/client/src/components/analyse/track-map/scene.ts\u0000render": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/analyse/track-map/static-drawing.ts\u0000drawStaticTrack": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "apps/client/src/components/analyse/useAnalyseSelections.ts\u0000useAnalyseSelections": {
         "complexity_high": {
           "count": 1
@@ -2235,24 +2219,6 @@
       },
       "apps/client/src/hooks/useWebSocket.ts\u0000handleMessage": {
         "crap_high": {
-          "count": 1
-        }
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000drawLine": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000drawTrackCanvas": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000mapPosition": {
-        "crap_moderate": {
           "count": 1
         }
       },
@@ -4001,14 +3967,6 @@
           "count": 1
         }
       },
-      "packages/backend-core/session-capture/direct-recorder.ts\u0000processTransitions": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/backend-core/session-capture/direct-recorder.ts\u0000publishReady": {
         "crap_high": {
           "count": 1
@@ -4117,61 +4075,23 @@
           "count": 1
         }
       },
-      "packages/backend-core/session-capture/live-capture.ts\u0000bindLap": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000close": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "packages/backend-core/session-capture/live-capture.ts\u0000commitMember": {
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000finalizeBoundCandidate": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000flushWatermark": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000invalidateLap": {
-        "crap_high": {
+        "crap_moderate": {
           "count": 1
         }
       },
       "packages/backend-core/session-capture/live-capture.ts\u0000onWorkerMessage": {
-        "complexity_critical": {
+        "complexity_high": {
           "count": 1
         },
-        "crap_critical": {
+        "crap_high": {
           "count": 1
         }
       },
       "packages/backend-core/session-capture/live-capture.ts\u0000persistence": {
-        "complexity_critical": {
+        "complexity_high": {
           "count": 1
         },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000processTransitions": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000waitForDurability": {
         "crap_high": {
           "count": 1
         }
@@ -4462,14 +4382,6 @@
           "count": 1
         }
       },
-      "packages/backend-core/session-capture/source-loader.ts\u0000decodeSparse": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
       "packages/backend-core/session-capture/source-loader.ts\u0000hasSparseCaptureFormat": {
         "complexity_critical": {
           "count": 1
@@ -4478,27 +4390,11 @@
           "count": 1
         }
       },
-      "packages/backend-core/session-capture/source-loader.ts\u0000iterateSessionCaptureRecordsFromSource": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/backend-core/session-capture/source-loader.ts\u0000iterateStandaloneManifest": {
-        "complexity_critical": {
+        "complexity_moderate": {
           "count": 1
         },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/backend-core/session-capture/source-loader.ts\u0000joinCompanion": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
+        "crap_moderate": {
           "count": 1
         }
       },
@@ -4559,10 +4455,7 @@
         }
       },
       "packages/backend-core/telemetry/live-pipeline.ts\u0000_processPacket": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
+        "crap_moderate": {
           "count": 1
         }
       },
@@ -4652,22 +4545,6 @@
       },
       "packages/backend-core/tunes/community-sync.ts\u0000toCommunityTuneRows": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/capture-downsampling/src/index.ts\u0000inspectDownsampleRecording": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/capture-downsampling/src/index.ts\u0000rewriteDownsampleRecording": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -4874,26 +4751,7 @@
           "count": 1
         }
       },
-      "packages/capture-formats/src/session/framing.ts\u0000iterateSessionCaptureRecords": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/capture-formats/src/session/framing.ts\u0000iterateSessionCaptureRecordsAsync": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/capture-formats/src/session/framing.ts\u0000take": {
-        "complexity_moderate": {
-          "count": 1
-        },
         "crap_moderate": {
           "count": 1
         }
@@ -5011,37 +4869,8 @@
           "count": 1
         }
       },
-      "packages/capture-splitting/src/index.ts\u0000beginGroup": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/capture-splitting/src/index.ts\u0000try": {
-        "complexity_critical": {
-          "count": 2
-        },
-        "crap_critical": {
-          "count": 2
-        }
-      },
-      "packages/capture-splitting/src/live-worker.ts\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "packages/capture-splitting/src/live-worker.ts\u0000applyBinding": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/capture-splitting/src/live-worker.ts\u0000commit": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -5050,14 +4879,6 @@
           "count": 1
         },
         "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/capture-splitting/src/live-worker.ts\u0000handle": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -5079,14 +4900,6 @@
           "count": 1
         },
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/capture-splitting/src/prepare.ts\u0000prepareSplitWindows": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -5117,10 +4930,7 @@
         }
       },
       "packages/capture-splitting/src/streaming-state.ts\u0000consume": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
+        "crap_moderate": {
           "count": 1
         }
       },
@@ -5184,14 +4994,6 @@
           "count": 1
         },
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/client-platform/src/canvas/draw-track.ts\u0000drawTrack": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -6083,14 +5885,6 @@
         }
       },
       "packages/game-servers/src/replay-packets.ts\u0000readRecordedTelemetry": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/lap-replay-contracts/src/replay-wire.ts\u0000decodeFrames": {
         "complexity_critical": {
           "count": 1
         },
@@ -6991,14 +6785,6 @@
           "count": 1
         }
       },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000draw": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000drawEdge": {
         "complexity_moderate": {
           "count": 1
@@ -7065,14 +6851,6 @@
           "count": 1
         }
       },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000renderLap": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000renderScene": {
         "crap_moderate": {
           "count": 1
@@ -7094,14 +6872,6 @@
         }
       },
       "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000updateTrail": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000updateWheels": {
         "complexity_critical": {
           "count": 1
         },
@@ -7276,14 +7046,6 @@
         }
       },
       "packages/lap-replay/ui/spectate-channels.ts\u0000buildSpectateChannels": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/lap-replay/ui/spectate-channels.ts\u0000channelValue": {
         "complexity_critical": {
           "count": 1
         },
@@ -7720,14 +7482,6 @@
       },
       "packages/live-engineer-core/src/proximity-beeper.ts\u0000proximityBeep": {
         "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/live-engineer-core/src/proximity-radar.ts\u0000feedPositions": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -9088,14 +8842,6 @@
           "count": 1
         }
       },
-      "packages/scene-3d/src/wireframe/SceneOverlays.ts\u0000update": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/scene-3d/src/wireframe/SceneOverlays.ts\u0000updateHistory": {
         "crap_moderate": {
           "count": 1
@@ -9143,14 +8889,6 @@
         }
       },
       "packages/scene-3d/src/wireframe/TireTrails.tsx\u0000createFullTireTrail": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/scene-3d/src/wireframe/TireTrails.tsx\u0000updateTireTrailResource": {
         "complexity_critical": {
           "count": 1
         },
@@ -10160,14 +9898,6 @@
           "count": 1
         }
       },
-      "packages/telemetry-core/src/processor/kunos-engine.ts\u0000feed": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/telemetry-core/src/processor/kunos-engine.ts\u0000lineCrossingLapClock": {
         "crap_high": {
           "count": 1
@@ -10274,14 +10004,6 @@
           "count": 1
         }
       },
-      "packages/telemetry-core/src/telemetry/resolver/frame-view.ts\u0000resolve": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/telemetry-core/src/telemetry/resolver/frame-view.ts\u0000sourceValuesEqual": {
         "complexity_high": {
           "count": 1
@@ -10311,14 +10033,6 @@
           "count": 1
         },
         "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/telemetry-core/src/telemetry/resolver/value.ts\u0000canonicalValue": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -12947,16 +12661,6 @@
         "cognitive": 17,
         "lines": 36
       },
-      "apps/client/src/components/analyse/track-map/scene.ts\u0000render": {
-        "cyclomatic": 24,
-        "cognitive": 62,
-        "lines": 87
-      },
-      "apps/client/src/components/analyse/track-map/static-drawing.ts\u0000drawStaticTrack": {
-        "cyclomatic": 125,
-        "cognitive": 156,
-        "lines": 377
-      },
       "apps/client/src/components/analyse/useAnalyseSelections.ts\u0000useAnalyseSelections": {
         "cyclomatic": 36,
         "cognitive": 31,
@@ -13231,21 +12935,6 @@
         "cyclomatic": 18,
         "cognitive": 13,
         "lines": 31
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000drawLine": {
-        "cyclomatic": 13,
-        "cognitive": 15,
-        "lines": 21
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000drawTrackCanvas": {
-        "cyclomatic": 49,
-        "cognitive": 68,
-        "lines": 164
-      },
-      "apps/client/src/lib/comparison-utils.ts\u0000mapPosition": {
-        "cyclomatic": 12,
-        "cognitive": 9,
-        "lines": 9
       },
       "apps/client/src/lib/crash-diagnostics.ts\u0000reportUnexpectedPreviousSession": {
         "cyclomatic": 10,
@@ -14707,11 +14396,6 @@
         "cognitive": 11,
         "lines": 14
       },
-      "packages/backend-core/session-capture/direct-recorder.ts\u0000processTransitions": {
-        "cyclomatic": 66,
-        "cognitive": 113,
-        "lines": 96
-      },
       "packages/backend-core/session-capture/direct-recorder.ts\u0000publishReady": {
         "cyclomatic": 15,
         "cognitive": 15,
@@ -14787,35 +14471,10 @@
         "cognitive": 20,
         "lines": 26
       },
-      "packages/backend-core/session-capture/live-capture.ts\u0000bindLap": {
-        "cyclomatic": 6,
-        "cognitive": 5,
-        "lines": 12
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000close": {
-        "cyclomatic": 6,
-        "cognitive": 5,
-        "lines": 15
-      },
       "packages/backend-core/session-capture/live-capture.ts\u0000commitMember": {
         "cyclomatic": 12,
         "cognitive": 12,
         "lines": 27
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000finalizeBoundCandidate": {
-        "cyclomatic": 7,
-        "cognitive": 5,
-        "lines": 18
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000flushWatermark": {
-        "cyclomatic": 7,
-        "cognitive": 7,
-        "lines": 12
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000invalidateLap": {
-        "cyclomatic": 7,
-        "cognitive": 7,
-        "lines": 11
       },
       "packages/backend-core/session-capture/live-capture.ts\u0000onWorkerMessage": {
         "cyclomatic": 15,
@@ -14826,16 +14485,6 @@
         "cyclomatic": 15,
         "cognitive": 23,
         "lines": 26
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000processTransitions": {
-        "cyclomatic": 46,
-        "cognitive": 73,
-        "lines": 68
-      },
-      "packages/backend-core/session-capture/live-capture.ts\u0000waitForDurability": {
-        "cyclomatic": 7,
-        "cognitive": 6,
-        "lines": 9
       },
       "packages/backend-core/session-capture/live-recovery-replay.ts\u0000commitMessage": {
         "cyclomatic": 14,
@@ -15042,30 +14691,15 @@
         "cognitive": 50,
         "lines": 125
       },
-      "packages/backend-core/session-capture/source-loader.ts\u0000decodeSparse": {
-        "cyclomatic": 19,
-        "cognitive": 19,
-        "lines": 23
-      },
       "packages/backend-core/session-capture/source-loader.ts\u0000hasSparseCaptureFormat": {
         "cyclomatic": 21,
         "cognitive": 37,
         "lines": 49
       },
-      "packages/backend-core/session-capture/source-loader.ts\u0000iterateSessionCaptureRecordsFromSource": {
-        "cyclomatic": 72,
-        "cognitive": 160,
-        "lines": 209
-      },
       "packages/backend-core/session-capture/source-loader.ts\u0000iterateStandaloneManifest": {
-        "cyclomatic": 52,
-        "cognitive": 69,
-        "lines": 153
-      },
-      "packages/backend-core/session-capture/source-loader.ts\u0000joinCompanion": {
-        "cyclomatic": 18,
-        "cognitive": 22,
-        "lines": 51
+        "cyclomatic": 11,
+        "cognitive": 18,
+        "lines": 39
       },
       "packages/backend-core/session-capture/source-loader.ts\u0000key": {
         "cyclomatic": 13,
@@ -15118,9 +14752,9 @@
         "lines": 20
       },
       "packages/backend-core/telemetry/live-pipeline.ts\u0000_processPacket": {
-        "cyclomatic": 100,
-        "cognitive": 87,
-        "lines": 164
+        "cyclomatic": 10,
+        "cognitive": 7,
+        "lines": 35
       },
       "packages/backend-core/telemetry/live-pipeline.ts\u0000_showPendingPreview": {
         "cyclomatic": 14,
@@ -15163,9 +14797,9 @@
         "lines": 15
       },
       "packages/backend-core/telemetry/live-pipeline.ts\u0000processLapIndexPacket": {
-        "cyclomatic": 37,
-        "cognitive": 35,
-        "lines": 52
+        "cyclomatic": 23,
+        "cognitive": 24,
+        "lines": 46
       },
       "packages/backend-core/telemetry/replay.ts\u0000iterateIRacingNativeIdentities": {
         "cyclomatic": 36,
@@ -15186,16 +14820,6 @@
         "cyclomatic": 11,
         "cognitive": 14,
         "lines": 47
-      },
-      "packages/capture-downsampling/src/index.ts\u0000inspectDownsampleRecording": {
-        "cyclomatic": 113,
-        "cognitive": 187,
-        "lines": 233
-      },
-      "packages/capture-downsampling/src/index.ts\u0000rewriteDownsampleRecording": {
-        "cyclomatic": 63,
-        "cognitive": 98,
-        "lines": 262
       },
       "packages/capture-downsampling/src/index.ts\u0000validateDownsampleRecording": {
         "cyclomatic": 12,
@@ -15352,20 +14976,10 @@
         "cognitive": 21,
         "lines": 21
       },
-      "packages/capture-formats/src/session/framing.ts\u0000iterateSessionCaptureRecords": {
-        "cyclomatic": 95,
-        "cognitive": 199,
-        "lines": 140
-      },
-      "packages/capture-formats/src/session/framing.ts\u0000iterateSessionCaptureRecordsAsync": {
-        "cyclomatic": 74,
-        "cognitive": 153,
-        "lines": 166
-      },
       "packages/capture-formats/src/session/framing.ts\u0000take": {
-        "cyclomatic": 12,
-        "cognitive": 17,
-        "lines": 25
+        "cyclomatic": 10,
+        "cognitive": 15,
+        "lines": 24
       },
       "packages/capture-formats/src/session/lmu-sparse.ts\u0000decodeLmuSparseFrame": {
         "cyclomatic": 19,
@@ -15462,40 +15076,15 @@
         "cognitive": 11,
         "lines": 19
       },
-      "packages/capture-splitting/src/index.ts\u0000beginGroup": {
-        "cyclomatic": 23,
-        "cognitive": 33,
-        "lines": 41
-      },
-      "packages/capture-splitting/src/index.ts\u0000try": {
-        "cyclomatic": 104,
-        "cognitive": 129,
-        "lines": 280
-      },
-      "packages/capture-splitting/src/live-worker.ts\u0000<arrow>": {
-        "cyclomatic": 10,
-        "cognitive": 14,
-        "lines": 36
-      },
       "packages/capture-splitting/src/live-worker.ts\u0000applyBinding": {
         "cyclomatic": 11,
         "cognitive": 8,
         "lines": 14
       },
-      "packages/capture-splitting/src/live-worker.ts\u0000commit": {
-        "cyclomatic": 39,
-        "cognitive": 27,
-        "lines": 61
-      },
       "packages/capture-splitting/src/live-worker.ts\u0000ensureOwnershipResolved": {
         "cyclomatic": 18,
         "cognitive": 26,
         "lines": 33
-      },
-      "packages/capture-splitting/src/live-worker.ts\u0000handle": {
-        "cyclomatic": 45,
-        "cognitive": 61,
-        "lines": 219
       },
       "packages/capture-splitting/src/live-worker.ts\u0000job": {
         "cyclomatic": 15,
@@ -15511,11 +15100,6 @@
         "cyclomatic": 12,
         "cognitive": 23,
         "lines": 31
-      },
-      "packages/capture-splitting/src/prepare.ts\u0000prepareSplitWindows": {
-        "cyclomatic": 54,
-        "cognitive": 93,
-        "lines": 106
       },
       "packages/capture-splitting/src/streaming-host.ts\u0000commit": {
         "cyclomatic": 15,
@@ -15538,9 +15122,9 @@
         "lines": 25
       },
       "packages/capture-splitting/src/streaming-state.ts\u0000consume": {
-        "cyclomatic": 45,
-        "cognitive": 66,
-        "lines": 50
+        "cyclomatic": 12,
+        "cognitive": 10,
+        "lines": 11
       },
       "packages/capture-splitting/src/streaming-state.ts\u0000descriptor": {
         "cyclomatic": 12,
@@ -15586,11 +15170,6 @@
         "cyclomatic": 12,
         "cognitive": 21,
         "lines": 25
-      },
-      "packages/client-platform/src/canvas/draw-track.ts\u0000drawTrack": {
-        "cyclomatic": 72,
-        "cognitive": 127,
-        "lines": 300
       },
       "packages/client-platform/src/canvas/draw-track.ts\u0000placeLabels": {
         "cyclomatic": 13,
@@ -16306,11 +15885,6 @@
         "cyclomatic": 56,
         "cognitive": 33,
         "lines": 46
-      },
-      "packages/lap-replay-contracts/src/replay-wire.ts\u0000decodeFrames": {
-        "cyclomatic": 48,
-        "cognitive": 68,
-        "lines": 54
       },
       "packages/lap-replay-contracts/src/replay-wire.ts\u0000jsonValue": {
         "cyclomatic": 14,
@@ -17097,11 +16671,6 @@
         "cognitive": 29,
         "lines": 59
       },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000draw": {
-        "cyclomatic": 207,
-        "cognitive": 373,
-        "lines": 365
-      },
       "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000drawEdge": {
         "cyclomatic": 11,
         "cognitive": 22,
@@ -17147,11 +16716,6 @@
         "cognitive": 59,
         "lines": 189
       },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000renderLap": {
-        "cyclomatic": 56,
-        "cognitive": 102,
-        "lines": 106
-      },
       "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000renderScene": {
         "cyclomatic": 10,
         "cognitive": 7,
@@ -17176,11 +16740,6 @@
         "cyclomatic": 35,
         "cognitive": 38,
         "lines": 69
-      },
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts\u0000updateWheels": {
-        "cyclomatic": 43,
-        "cognitive": 62,
-        "lines": 106
       },
       "packages/lap-replay/ui/SpectateSceneWorker.ts\u0000receive": {
         "cyclomatic": 31,
@@ -17331,11 +16890,6 @@
         "cyclomatic": 46,
         "cognitive": 43,
         "lines": 78
-      },
-      "packages/lap-replay/ui/spectate-channels.ts\u0000channelValue": {
-        "cyclomatic": 70,
-        "cognitive": 103,
-        "lines": 81
       },
       "packages/lap-replay/ui/spectate-elevation.ts\u0000<arrow>": {
         "cyclomatic": 9,
@@ -17711,11 +17265,6 @@
         "cyclomatic": 12,
         "cognitive": 16,
         "lines": 21
-      },
-      "packages/live-engineer-core/src/proximity-radar.ts\u0000feedPositions": {
-        "cyclomatic": 82,
-        "cognitive": 99,
-        "lines": 119
       },
       "packages/live-engineer-core/src/race-engineer/policy/engine.ts\u0000stepFilter": {
         "cyclomatic": 12,
@@ -18867,11 +18416,6 @@
         "cognitive": 12,
         "lines": 16
       },
-      "packages/scene-3d/src/wireframe/SceneOverlays.ts\u0000update": {
-        "cyclomatic": 152,
-        "cognitive": 172,
-        "lines": 146
-      },
       "packages/scene-3d/src/wireframe/SceneOverlays.ts\u0000updateHistory": {
         "cyclomatic": 11,
         "cognitive": 14,
@@ -18913,14 +18457,9 @@
         "lines": 27
       },
       "packages/scene-3d/src/wireframe/TireTrails.tsx\u0000createFullTireTrail": {
-        "cyclomatic": 39,
-        "cognitive": 52,
-        "lines": 72
-      },
-      "packages/scene-3d/src/wireframe/TireTrails.tsx\u0000updateTireTrailResource": {
-        "cyclomatic": 55,
-        "cognitive": 72,
-        "lines": 59
+        "cyclomatic": 37,
+        "cognitive": 47,
+        "lines": 71
       },
       "packages/scene-3d/src/wireframe/TireTrails.tsx\u0000wheelContact": {
         "cyclomatic": 13,
@@ -19732,11 +19271,6 @@
         "cognitive": 36,
         "lines": 38
       },
-      "packages/telemetry-core/src/processor/kunos-engine.ts\u0000feed": {
-        "cyclomatic": 70,
-        "cognitive": 99,
-        "lines": 143
-      },
       "packages/telemetry-core/src/processor/kunos-engine.ts\u0000lineCrossingLapClock": {
         "cyclomatic": 15,
         "cognitive": 6,
@@ -19822,11 +19356,6 @@
         "cognitive": 42,
         "lines": 79
       },
-      "packages/telemetry-core/src/telemetry/resolver/frame-view.ts\u0000resolve": {
-        "cyclomatic": 38,
-        "cognitive": 62,
-        "lines": 61
-      },
       "packages/telemetry-core/src/telemetry/resolver/frame-view.ts\u0000sourceValuesEqual": {
         "cyclomatic": 15,
         "cognitive": 17,
@@ -19846,11 +19375,6 @@
         "cyclomatic": 39,
         "cognitive": 33,
         "lines": 157
-      },
-      "packages/telemetry-core/src/telemetry/resolver/value.ts\u0000canonicalValue": {
-        "cyclomatic": 43,
-        "cognitive": 69,
-        "lines": 77
       },
       "packages/telemetry-processor/src/batch.ts\u0000finalizeLap": {
         "cyclomatic": 14,
@@ -20790,7 +20314,6 @@
       "apps/client/src/components/LiveDashboardPage.tsx:untested risk",
       "packages/lap-replay/server/index.ts:high impact",
       "packages/live-engineer-core/contracts/engineer-contracts.ts:high impact",
-      "packages/live-engineer-core/src/proximity-radar.ts:high impact",
       "packages/tooling-data/src/scrapers/car-specs/catalog.ts:complexity",
       "packages/session-analyse/ui/lap-selection.ts:high impact",
       "packages/race-strategy-core/contracts/generate-race-plan.ts:high impact",
@@ -20798,6 +20321,7 @@
       "packages/game-lmu/src/lap-policy.ts:high impact",
       "packages/backend-core/db/live-capture-queries.ts:high impact",
       "apps/backend/src/live-worker/host.ts:high impact",
+      "packages/scene-3d/src/wireframe/SceneRuntime.ts:high impact",
       "packages/lap-replay/ui/spectate-focus.ts:high impact",
       "apps/backend/src/experiments/setup-lineage.ts:high impact",
       "packages/live-engineer-core/src/live-engineer-replay.ts:high impact",
@@ -20806,18 +20330,17 @@
       "packages/race-strategy/ui/RaceStatusPanel.tsx:complexity",
       "packages/race-strategy/ui/race-planner-state.ts:high impact",
       "apps/client/src/components/home/GameHomePage.tsx:high impact",
+      "packages/capture-formats/src/session/lmu-sparse.ts:high impact",
       "packages/race-strategy/ui/catalog-labels.ts:high impact",
-      "packages/scene-3d/src/wireframe/SceneRuntime.ts:high impact",
+      "packages/live-engineer-core/src/proximity-radar.ts:high impact",
       "packages/shared/telemetry/lmu-context.ts:high impact",
       "packages/lap-replay/ui/spectate-line-spread.ts:high impact",
-      "packages/capture-formats/src/session/lmu-sparse.ts:high impact",
       "packages/session-analyse/test/support/review-page.tsx:high impact",
       "packages/backend-core/race-results/reconcile.ts:high impact",
       "packages/game-f1-2025/src/index.ts:high impact",
       "packages/game-servers/src/replay-packets.ts:high impact",
       "packages/backend-core/session-capture/cleanup.ts:high impact",
       "packages/scene-3d/src/suspension.ts:high impact",
-      "packages/backend-core/session-capture/direct-recorder.ts:high impact",
       "packages/race-strategy/ui/RacePlanPicker.tsx:high impact",
       "packages/overlays/server/host-channel.ts:high impact",
       "packages/race-strategy-core/server/race-plan-queries.ts:high impact",
@@ -20826,9 +20349,11 @@
       "apps/backend/src/runtime/http-server.ts:complexity",
       "packages/backend-core/ai/track-conditions.ts:high impact",
       "packages/backend-core/db/lap-reprocessing-queries.ts:high impact",
+      "packages/backend-core/session-capture/direct-recorder.ts:high impact",
       "packages/lap-replay/ui/spectate-replay.ts:high impact",
       "apps/backend/src/routes/laps/resource-routes.ts:high impact",
       "packages/backend-core/games/running-game.ts:high impact",
+      "packages/capture-formats/src/session/worker-recorder.ts:high impact",
       "packages/game-ac-evo/src/track-geometry.ts:high impact",
       "packages/session-analyse/ui/AnalyseRoute.tsx:complexity",
       "packages/client-platform/src/rpc/dashboard-auth.ts:high impact",
@@ -20839,13 +20364,11 @@
       "packages/telemetry-core/src/telemetry/live-projector.ts:high impact",
       "apps/backend/scripts/quality/grounded-compare-audit.ts:complexity",
       "packages/assistant/src/ai/compare-corner-cues.ts:high impact",
-      "packages/scene-3d/src/wireframe/TireTrails.tsx:high impact",
       "packages/tooling-data/src/scrapers/car-specs/performance.ts:untested risk",
       "apps/client/src/components/iracing/IRacingLiveDashboard.tsx:high impact",
       "packages/shared/racing/tracks/curation/generate.ts:high impact",
       "packages/lap-replay/server/evo-scene-routes.ts:untested risk",
       "packages/race-strategy/ui/strategy-format.ts:high impact",
-      "packages/capture-formats/src/session/worker-recorder.ts:high impact",
       "packages/race-strategy-core/contracts/race-plan-evidence.ts:high impact",
       "packages/e2e-support/src/server/isolated-server.ts:high impact",
       "packages/lap-replay/ui/SpectateView.tsx:high impact",
@@ -20854,18 +20377,16 @@
       "packages/game-f1-2025/src/lap-policy.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/readings.ts:high impact",
       "packages/backend-core/live-strategy/input-marker-tracker.ts:high impact",
-      "packages/backend-core/telemetry/live-pipeline.ts:high impact",
       "packages/live-engineer-core/src/live-engineer-renderer.ts:high impact",
       "packages/backend-core/session-capture/layout-migration-journal.ts:high impact",
       "packages/game-ac-evo-metadata/src/racing/free-roam/time-attacks.ts:high impact",
       "packages/lap-replay/shared/prepare-samples.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/useLapAnalytics.ts:high impact",
+      "packages/backend-core/telemetry/live-pipeline.ts:high impact",
       "packages/game-ams2-metadata/src/index.ts:high impact",
       "packages/client-platform/src/media/lap-export.ts:high impact",
       "packages/backend-core/lap-analysis/comparison.ts:high impact",
       "packages/lap-replay/ui/SingleReplaySession.tsx:high impact",
-      "packages/backend-core/session-capture/source-loader.ts:high impact",
-      "packages/capture-splitting/src/index.ts:high impact",
       "packages/lap-replay/server/evo-scene/car-wheels.ts:untested risk",
       "packages/backend-core/racing-line/build.ts:high impact",
       "packages/capture-formats/src/lmu/partition-format.ts:high impact",
@@ -20890,6 +20411,7 @@
       "packages/live-engineer-core/src/gap-trend.ts:high impact",
       "packages/live-engineer-core/src/live-engineer-voice-engine.ts:high impact",
       "packages/assistant/src/ai/compare-evidence.ts:high impact",
+      "packages/backend-core/session-capture/source-loader.ts:high impact",
       "packages/client-platform/src/hooks/dashboard.ts:high impact",
       "packages/overlays/test/support/overlay-api.ts:high impact",
       "packages/capture-formats/src/iracing/session-info.ts:high impact",
@@ -20919,8 +20441,8 @@
       "packages/settings/ui/settings/EngineerModelSetting.tsx:high impact",
       "packages/test-support/src/data/dump-source-frames.ts:high impact",
       "packages/assistant/src/mastra/tools/segment-gaps.ts:high impact",
-      "packages/lap-replay/ui/SpectateSceneRuntime.ts:high impact",
       "apps/client/src/components/home/HomePage.tsx:high impact",
+      "packages/scene-3d/src/wireframe/TireTrails.tsx:high impact",
       "packages/backend-core/session-capture/dashboard-observation.ts:untested risk",
       "packages/session-analyse/ui/review/track-focus/input-analysis.ts:high impact",
       "packages/tooling-data/src/tracks/racing-line-corridors.ts:high impact",
@@ -20939,6 +20461,8 @@
       "packages/backend-core/telemetry/replay.ts:high impact",
       "packages/client-platform/src/hooks/session-queries.ts:high impact",
       "packages/game-ac-evo/src/lap-detector.ts:high impact",
+      "packages/capture-splitting/src/index.ts:high impact",
+      "packages/lap-replay/ui/SpectateSceneRuntime.ts:high impact",
       "apps/backend/src/runtime/boot.ts:high impact",
       "apps/backend/test/benchmarks/live-lossless-oracle.ts:complexity",
       "apps/backend/test/support/session-capture/lap-parity.ts:high impact",
@@ -20968,7 +20492,6 @@
       "packages/sessions-page/ui/SessionLapTable.tsx:high impact",
       "packages/setups/ui/tune/fm23/Fm23TuneBrowser.tsx:high impact",
       "apps/backend/src/ai/corner-coaching-analysis.ts:high impact",
-      "packages/scene-3d/src/wireframe/SceneOverlays.ts:high impact",
       "packages/analysis-core/src/racing/laps/alignment/build.ts:high impact",
       "apps/backend/scripts/tmp-gap-debug.ts:untested risk",
       "apps/backend/test/support/upgrade/process.ts:high impact",
@@ -21002,7 +20525,6 @@
       "packages/backend-core/live-strategy/engineer-queries.ts:high impact",
       "packages/lap-replay/ui/spectate-frames.ts:high impact",
       "apps/backend/test/benchmarks/direct-lap-recording-worker.ts:untested risk",
-      "apps/client/src/lib/comparison-utils.ts:high impact",
       "packages/tracks-catalogue/ui/track/detail/TrackLaps.tsx:high impact",
       "packages/backend-core/live-strategy/gap-lap-history.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/analytics-groups.ts:high impact",
@@ -21022,7 +20544,6 @@
       "packages/race-strategy-core/server/auto-race-plan.ts:complexity",
       "packages/sessions-page/ui/rpc.ts:high impact",
       "packages/backend-core/session-capture/relocate-recordings.ts:high impact",
-      "packages/capture-formats/src/session/framing.ts:high impact",
       "packages/backend-core/tracks/info.ts:high impact",
       "packages/backend-core/session-capture/layout-migration.ts:high impact",
       "apps/backend/test/support/session-capture/prepared-captures.ts:high impact",
@@ -21080,6 +20601,7 @@
       "packages/backend-core/racing-line/service.ts:high impact",
       "packages/setups/ui/lmu/lmu-setup-file.ts:high impact",
       "apps/client/src/components/analyse/AnalyseLapHeader.tsx:complexity",
+      "apps/client/src/lib/comparison-utils.ts:high impact",
       "packages/analysis-core/src/racing/analysis/laps/grip-envelope.ts:high impact",
       "packages/live-engineer/ui/settings/TalkKeySetting.tsx:high impact",
       "packages/setups/ui/tunes/experiment/VersionGraph.tsx:complexity",
@@ -21094,8 +20616,10 @@
       "apps/client/src/hooks/driver-profile.ts:high impact",
       "packages/backend-core/db/lap-range-fan-out.ts:high impact",
       "packages/backend-core/live-strategy/racing-line-markers.ts:high impact",
+      "packages/telemetry-core/src/telemetry/resolver/value.ts:high impact",
       "packages/test-support/src/data/materialize-recording-fixtures.ts:high impact",
       "apps/client/src/components/RecordedLaps.tsx:high impact",
+      "packages/backend-core/session-capture/test-instrumentation.ts:high impact",
       "packages/scene-3d/src/wireframe/WheelLabels.tsx:high impact",
       "packages/settings/ui/settings/StorageSection.tsx:complexity",
       "packages/backend-core/db/dashboard-summary-queries.ts:high impact",
@@ -21105,6 +20629,7 @@
       "packages/game-catalogs/src/racing/cars/resolve-name.ts:high impact",
       "packages/backend-core/lap-analysis/metrics.ts:complexity",
       "packages/backend-core/session-capture/live-recovery-replay.ts:complexity",
+      "packages/client-platform/src/canvas/draw-track.ts:high impact",
       "packages/game-acc/src/broadcast-capture.ts:high impact",
       "packages/game-lmu/src/track-geometry.ts:high impact",
       "packages/lap-replay/server/fm-scene-routes.ts:high impact",
@@ -21116,13 +20641,11 @@
       "packages/tooling-data/src/scrapers/car-specs/wiki.ts:complexity",
       "apps/client/src/components/home/panels.tsx:high impact",
       "packages/game-ac-evo-metadata/src/racing/cars/ac-evo.ts:high impact",
-      "packages/lap-replay/ui/spectate-channels.ts:high impact",
       "packages/overlays/ui/hooks/useOverlayData.ts:high impact",
       "packages/shared/racing/sessions/dashboard.ts:high impact",
       "packages/game-lmu/test/integration/e2e/backend/session-capture/opponent-recording-policy.test.ts:complexity",
       "packages/live-engineer/ui/radio/EngineerVoiceControls.tsx:high impact",
       "packages/overlays/ui/hooks/useExperimentPanel.ts:high impact",
-      "packages/telemetry-core/src/telemetry/resolver/value.ts:high impact",
       "apps/backend/test/benchmarks/dashboard-read-model-fixture.ts:complexity",
       "packages/capture-formats/src/lmu/dump-decoder.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/AnalyticsRows.tsx:untested risk",
@@ -21150,6 +20673,7 @@
       "packages/setups/ui/queries/experiments.ts:high impact",
       "packages/game-lmu-metadata/src/setups/svm.ts:high impact",
       "packages/lap-replay/ui/workspace-moves.ts:high impact",
+      "packages/scene-3d/src/wireframe/SceneOverlays.ts:high impact",
       "packages/capture-formats/src/acc/broadcast-state.ts:high impact",
       "packages/client-platform/src/hooks/catalog-queries.ts:high impact",
       "packages/backend-core/session-capture/live-recovery.ts:high impact",
@@ -21163,6 +20687,7 @@
       "apps/client/src/hooks/useWebSocket.ts:high impact",
       "packages/db/write-coordination.ts:high impact",
       "packages/backend-core/live-strategy/engineer-session-data.ts:high impact",
+      "packages/capture-formats/src/session/framing.ts:high impact",
       "packages/live-engineer/ui/dev/DevLiveEngineerReplay.tsx:complexity",
       "packages/race-strategy/ui/RaceStrategyPlanner.tsx:untested risk",
       "apps/client/src/components/analyse/OpponentLapReplay.tsx:high impact",
@@ -21171,14 +20696,12 @@
       "packages/backend-core/session-capture/split-migration.ts:high impact",
       "packages/client-platform/src/hooks/dashboard-cars.ts:high impact",
       "packages/backend-core/driver-profile/trend.ts:high impact",
-      "packages/backend-core/session-capture/test-instrumentation.ts:high impact",
       "packages/scene-3d/src/rendering/css-values.ts:complexity",
       "packages/tracks-catalogue/ui/track/TrackInfoPanel.tsx:untested risk",
       "packages/capture-formats/src/session/sparse-recorder.ts:high impact",
       "packages/lap-replay/ui/SpectateSession.tsx:complexity",
       "packages/runtime-config/settings.ts:complexity",
       "packages/race-strategy/ui/strategy-adherence-model.ts:high impact",
-      "packages/backend-core/session-capture/live-capture.ts:complexity",
       "packages/live-engineer/server/dev-routes.ts:complexity",
       "packages/setups/ui/tunes/experiment/LapBreakdown.tsx:untested risk",
       "apps/client/src/components/comparison/compare-selection.ts:high impact",
@@ -21199,6 +20722,7 @@
       "packages/setups/ui/tunes/start/useBaseSetup.ts:high impact",
       "packages/test-support/src/data/recording-fixture.ts:high impact",
       "packages/assistant-ui/ui/assistant-ui/delta-table.ts:high impact",
+      "packages/backend-core/session-capture/live-capture.ts:untested risk",
       "packages/race-strategy-core/server/damage-cost.ts:high impact",
       "packages/tracks-catalogue/ui/track/detail/PacePanel.tsx:complexity",
       "packages/db/experiment-version-queries.ts:high impact",
@@ -21213,6 +20737,7 @@
       "packages/live-engineer-replay-tests/scripts/moment-snapshot.ts:high impact",
       "packages/tooling-build/src/voice-pack.ts:untested risk",
       "packages/overlays/ui/hooks/overlay-layout-queries.ts:high impact",
+      "packages/lap-replay/ui/spectate-channels.ts:high impact",
       "packages/live-engineer/ui/settings/LiveEngineerVoiceSettings.tsx:complexity",
       "packages/race-strategy-core/server/lap-metrics.ts:high impact",
       "packages/assistant/src/mastra/tools/lap-scope.ts:high impact",
@@ -21228,7 +20753,6 @@
       "packages/setups/ui/tune/browser/TuneBrowserRow.tsx:complexity",
       "apps/backend/test/benchmarks/dashboard-read-model-process.ts:untested risk",
       "apps/backend/test/benchmarks/direct-lap-recording.bench.ts:untested risk",
-      "apps/client/src/components/analyse/track-map/static-drawing.ts:complexity",
       "apps/client/src/components/home/dashboard-track.ts:high impact",
       "packages/game-ams2/test/recording/recordings.test.ts:untested risk",
       "packages/race-strategy/ui/RacePlanOptions.tsx:high impact",
@@ -21251,7 +20775,6 @@
       "packages/capture-splitting/src/streaming-host.ts:high impact",
       "packages/lap-replay/server/f1-scene-geometry.ts:high impact",
       "apps/backend/scripts/data/split-seed-recordings.ts:untested risk",
-      "packages/client-platform/src/canvas/draw-track.ts:high impact",
       "packages/lap-replay/ui/corner-focus.ts:high impact",
       "packages/race-strategy-core/contracts/draft-ops.ts:high impact",
       "packages/scene-3d/src/wireframe/Wheel.tsx:high impact",
@@ -21325,7 +20848,6 @@
       "packages/tooling-data/src/tracks/migrate-track-meta-layout.ts:complexity",
       "packages/test-support/src/data/fixture-needs.ts:high impact",
       "packages/analysis-core/src/racing/analysis/laps/insights/electronics.ts:high impact",
-      "packages/capture-splitting/src/streaming-state.ts:high impact",
       "packages/backend-core/session-capture/storage-activity.ts:high impact",
       "apps/backend/test/benchmarks/replay-process-bench.ts:untested risk",
       "packages/race-strategy-core/server/strategy-baseline-queries.ts:high impact",
@@ -21347,7 +20869,7 @@
       "packages/overlays/ui/lib/overlay-widgets/track-map.ts:high impact",
       "apps/backend/scripts/data/import-seed-splits.ts:complexity",
       "packages/backend-core/race-results/derive.ts:high impact",
-      "packages/telemetry-core/src/telemetry/resolver/frame-view.ts:complexity",
+      "packages/capture-splitting/src/streaming-state.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/segment-data.ts:high impact",
       "packages/backend-core/lap-analysis/recap.ts:complexity",
       "packages/lap-replay/test/support/replay-parts.ts:high impact",
@@ -21367,6 +20889,7 @@
       "apps/backend/test/unit/tracks/ac-evo-corridor-orientation.test.ts:complexity",
       "packages/lap-replay/server/evo-scene/driving.ts:high impact",
       "packages/setups/test/support/lmu-setup-api.ts:high impact",
+      "packages/telemetry-core/src/telemetry/resolver/frame-view.ts:complexity",
       "packages/tooling-data/src/tracks/migrate-track-meta-segments.ts:untested risk",
       "packages/telemetry-core/src/processor/kunos-engine.ts:high impact",
       "apps/backend/test/benchmarks/dashboard-contention.bench.ts:complexity",
@@ -21383,7 +20906,6 @@
       "apps/backend/test/benchmarks/recorder.bench.ts:complexity",
       "packages/lap-replay/server/replay-window-decoder.ts:untested risk",
       "packages/race-strategy-core/contracts/optimize-race-plan.ts:high impact",
-      "packages/capture-splitting/src/prepare.ts:complexity",
       "packages/lap-replay/test/unit/dock-widgets.test.ts:complexity",
       "packages/tooling-release/src/tooling/render.ts:high impact",
       "packages/analysis-core/src/racing/laps/trace/build.ts:high impact",
@@ -21401,19 +20923,21 @@
       "packages/live-engineer-core/src/race-events/detectors/opponents.ts:high impact",
       "packages/live-engineer-core/src/race-events/detectors/session.ts:high impact",
       "packages/analysis-core/src/racing/analysis/laps/physics/vehicle.ts:complexity",
+      "packages/game-lmu/src/normalizer.ts:high impact",
       "packages/live-engineer-core/src/live-engineer-runtime.ts:high impact",
       "packages/assistant/src/ai/corner-data.ts:complexity",
       "packages/backend-core/lap-analysis/stats.ts:high impact",
       "packages/worker-pool/serve.ts:high impact",
       "apps/backend/test/benchmarks/recorder-bench-replay.ts:complexity",
       "apps/backend/test/benchmarks/recorder-file-import-validation.ts:complexity",
+      "apps/client/src/components/analyse/track-map/scene.ts:high impact",
       "apps/client/src/stories/fixtures/signed-in-page.tsx:high impact",
       "packages/backend-core/session-capture/split-windows.ts:high impact",
+      "packages/capture-splitting/src/prepare.ts:high impact",
       "apps/client/src/hooks/useDemoMode.ts:untested risk",
       "packages/lap-replay/server/fm-scene/texture.ts:high impact",
       "apps/backend/src/radio-worker/producer.ts:high impact",
       "packages/session-analyse/ui/review/track-focus/aligned-telemetry-fidelity.ts:high impact",
-      "packages/game-lmu/src/normalizer.ts:high impact",
       "packages/live-engineer-core/src/opponent-pace-tracker.ts:untested risk",
       "apps/client/src/stories/AccLiveDashboard.stories.tsx:complexity",
       "packages/shared/test/unit/db/dashboard-queries.test.ts:complexity",
@@ -21458,14 +20982,12 @@
       "packages/db/lap-meta.ts:complexity",
       "packages/voice-chat/server/speech-files.ts:high impact",
       "packages/assistant/src/ai/codex-usage.ts:high impact",
-      "packages/capture-splitting/src/live-worker.ts:complexity",
-      "packages/lap-replay-contracts/src/replay-wire.ts:complexity",
       "packages/session-analyse/ui/debrief-model.ts:high impact",
       "packages/tooling/run-browser-verification.ts:untested risk",
-      "packages/capture-downsampling/src/index.ts:high impact",
       "packages/capture-splitting/src/live-work-journal.ts:high impact",
       "packages/live-engineer/server/voice-pack-download.ts:high impact",
       "packages/tooling/ci/smoke-appimage.ts:untested risk",
+      "packages/capture-splitting/src/live-worker.ts:high impact",
       "apps/backend/src/runtime/race-engineer-conversation.ts:untested risk",
       "apps/backend/test/integration/session-capture/direct-recording-ingress.test.ts:complexity",
       "packages/shared/racing/tracks/guide/data.ts:complexity",
@@ -21485,11 +21007,11 @@
       "packages/live-engineer/server/wav-time-stretch.ts:complexity",
       "apps/backend/src/routes/dev/recording-support.ts:complexity",
       "packages/tooling/test/suite-processes.ts:high impact",
+      "packages/lap-replay-contracts/src/replay-wire.ts:untested risk",
       "packages/tooling/dev/dashboard-listeners.ts:high impact",
       "apps/backend/test/integration/session-capture/live-worker-catchup.test.ts:untested risk",
       "packages/game-iracing/src/track-map-svg.ts:high impact",
       "packages/tooling-marketing/src/marketing/export-track-wall.ts:untested risk",
-      "apps/client/src/components/analyse/track-map/scene.ts:complexity",
       "packages/lap-replay/test/unit/spectate-analytics.test.ts:complexity",
       "packages/db/worker-sql.ts:untested risk",
       "packages/game-lmu/test/integration/e2e/backend/integration/opponent-routes.test.ts:complexity",

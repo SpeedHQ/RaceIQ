@@ -6,7 +6,10 @@ RaceIQ is free, open-source telemetry software for sim racing. It runs on Window
 
 1. Open the [latest release](https://github.com/SpeedHQ/RaceIQ/releases/latest) and download the installer for your system.
 2. Run it, then start RaceIQ. Your browser opens the dashboard.
-3. Follow the setup wizard. It asks whether to protect the dashboard with a password.
+3. Follow the setup wizard. It asks whether to protect the dashboard with a password and which games you play.
+4. RaceIQ downloads track maps and car images for those games. You can drive while it downloads; see the progress in **Settings → Updates**.
+
+To add or remove a game later, open **Settings → Games**. After an app update, RaceIQ downloads the maps and images again. On Docker, they are already included.
 
 You can reopen the dashboard any time from the RaceIQ icon in the system tray.
 

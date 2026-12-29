@@ -286,3 +286,50 @@ describe("inspectDownsampleRecording", () => {
     expect(result.segmentCount).toBe(2);
   });
 });
+
+test("names the reason a recording cannot be inspected", async () => {
+  const f1 = (format: number, length = 29) => {
+    const frame = Buffer.alloc(length);
+    frame.writeUInt16LE(format, 0);
+    return frame;
+  };
+  const cases = [
+    ["f1-2025", [f1(2025, 28)], "Truncated F1 packet"],
+    ["f1-2025", [f1(1999)], "Invalid F1 packet header"],
+    ["fm-2023", [Buffer.alloc(8)], "Invalid FM packet framing"],
+    ["acc", [Buffer.alloc(8)], "Invalid Kunos packed frame"],
+    ["ac-evo", [packTriplet(ACC_PACKED_MAGIC, 1, 1, Buffer.alloc(1), Buffer.alloc(1), Buffer.alloc(1))], "Invalid Kunos packed frame"],
+    ["lmu", [Buffer.alloc(8)], "Invalid LMU source frame"],
+    ["iracing", [Buffer.alloc(8)], "Invalid iRacing source delta chain"],
+    ["fm-2023", [], "Empty recording"],
+  ] as const;
+  for (const [gameId, frames, message] of cases) {
+    await expect(
+      inspectDownsampleRecording({ gameId, records: records([...frames]), createTelemetryParser: parser, lapIndexes: [] }),
+    ).rejects.toMatchObject({ reason: "unsupported-format", message });
+  }
+  await expect(
+    inspectDownsampleRecording({
+      gameId: "fm-2023",
+      records: records([fmFrame(1)]),
+      createTelemetryParser: () => ({ parse: () => false, reset: () => {} }),
+      lapIndexes: [],
+    }),
+  ).rejects.toThrow("Recording has no replayable telemetry");
+});
+
+test("rejects lap indexes with invalid or repeated values", async () => {
+  const valid = { lapId: 7, rawByteOffset: 0, rawFrameCount: 1 };
+  for (const lapIndexes of [
+    [{ ...valid, lapId: 0 }],
+    [{ ...valid, rawByteOffset: -1 }],
+    [{ ...valid, rawByteOffset: 0.5 }],
+    [{ ...valid, rawFrameCount: 0 }],
+    [{ ...valid, rawFrameCount: null }],
+    [valid, { ...valid, rawByteOffset: null }],
+  ]) {
+    await expect(
+      inspectDownsampleRecording({ gameId: "fm-2023", records: records([fmFrame(1)]), createTelemetryParser: parser, lapIndexes }),
+    ).rejects.toThrow(`Invalid lap index ${lapIndexes[0]!.lapId}`);
+  }
+});

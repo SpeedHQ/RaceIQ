@@ -13,4 +13,6 @@ Alternatives: moving only the WebSocket still builds frames on main; moving only
 
 Consequence: an unfinished lap is lost if the worker crashes.
 
+Updated by: [0031](0031-acc-sources-join-on-the-frame-clock.md).
+
 Plans: [contract](../plans/live-telemetry-worker-contract.md), [backend](../plans/live-telemetry-worker-backend-plan.md), [UI](../plans/live-telemetry-worker-ui-plan.md)

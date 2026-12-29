@@ -20,6 +20,7 @@ import {
   resolveLapCaptureArtifact,
   setCaptureFileFactoryForTest,
 } from "@raceiq/backend-core/session-capture/source-loader";
+import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { encodeKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
 import { packTriplet, ACC_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
@@ -424,3 +425,77 @@ test("replays standalone manifest chunks once, including null-emission source fr
   }).toThrow(/escapes capture directory/);
   rmSync(outsideDirectory, { recursive: true, force: true });
 });
+
+test("parses records that arrive one byte at a time", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-source-stream-"));
+  directories.push(directory);
+  const [first, second, third] = [Buffer.from([1, 2, 3]), Buffer.from([4, 5]), Buffer.from([6])];
+  const broadcast = encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: 100, events: [] });
+  const malformedBroadcast = Buffer.from(broadcast.subarray(0, 16));
+  malformedBroadcast.writeUInt32LE(8, 4);
+  const parts = [
+    encodeMetaFrame(3), encodeSparseCaptureFormatFrame(),
+    Buffer.concat([encodeFrameLength(first.length, 7), first]),
+    broadcast,
+    Buffer.concat([encodeFrameLength(second.length), second]),
+    malformedBroadcast,
+    encodeSegmentBoundaryFrame(),
+    Buffer.concat([encodeFrameLength(third.length), third]),
+  ];
+  const starts = parts.map((_, index) => Buffer.concat(parts.slice(0, index)).length);
+  const capture = Buffer.concat(parts);
+  const rawFile = join(directory, "capture.bin");
+  writeFileSync(rawFile, capture);
+  setCaptureFileFactoryForTest((path) => {
+    const file = Bun.file(path);
+    return {
+      size: file.size, lastModified: file.lastModified,
+      slice: (start, end) => file.slice(start, end),
+      stream: () => new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const byte of capture) controller.enqueue(Uint8Array.of(byte));
+          controller.close();
+        },
+      }),
+      arrayBuffer: () => file.arrayBuffer(),
+    };
+  });
+  try {
+    const records = [];
+    for await (const record of iterateSessionCaptureRecordsFromSource({
+      rawFile, source: null, gameId: "acc", carId: "0", trackId: "0",
+    }, { strict: true })) records.push(record);
+    expect(records).toEqual([
+      { kind: "frame", offset: starts[2]!, endOffset: starts[3]!, frame: first, frameTimeMs: 7 },
+      { kind: "acc-broadcast", offset: starts[3]!, endOffset: starts[4]!, bytes: broadcast, batch: { frameReceivedAtMs: 100, events: [], detectsRestarts: false } },
+      { kind: "frame", offset: starts[4]!, endOffset: starts[5]!, prefixOffset: starts[3]!, frame: second },
+      { kind: "acc-broadcast-malformed", offset: starts[5]!, endOffset: starts[6]!, bytes: malformedBroadcast, reason: "invalid ACCB magic" },
+      { kind: "segment-boundary", offset: starts[6]!, endOffset: starts[7]! },
+      { kind: "frame", offset: starts[7]!, endOffset: capture.length, frame: third },
+    ]);
+  } finally {
+    setCaptureFileFactoryForTest(null);
+  }
+});
+
+const unknownMetadata = encodeSegmentBoundaryFrame();
+unknownMetadata.writeUInt32LE(0, 8);
+for (const { name, bytes, kinds, error } of [
+  { name: "unknown metadata after delivering it", bytes: unknownMetadata, kinds: ["metadata"], error: "Unknown capture metadata at 28" },
+  { name: "an invalid frame time", bytes: Buffer.concat([encodeFrameLength(1, 0).subarray(0, 4), Buffer.alloc(8, 0xff), Buffer.from([1])]), kinds: [], error: "Invalid capture frame prefix at 28" },
+  { name: "a truncated frame", bytes: Buffer.concat([encodeFrameLength(5), Buffer.from([1, 2])]), kinds: [], error: "Truncated capture record at 28" },
+]) {
+  test(`strict reading rejects ${name}`, async () => {
+    const directory = mkdtempSync(join(tmpdir(), "raceiq-source-stream-"));
+    directories.push(directory);
+    const rawFile = join(directory, "capture.bin");
+    writeFileSync(rawFile, Buffer.concat([encodeMetaFrame(1), encodeSparseCaptureFormatFrame(), bytes]));
+    const delivered: string[] = [];
+    await expect((async () => {
+      for await (const record of iterateSessionCaptureRecordsFromSource({
+        rawFile, source: null, gameId: "f1-2025", carId: "0", trackId: "0",
+      }, { strict: true })) delivered.push(record.kind);
+    })()).rejects.toThrow(error);
+    expect(delivered).toEqual(kinds);
+  });
+}

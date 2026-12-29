@@ -2,6 +2,7 @@ import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import {
   hasRequiredBufferSizes,
   isAcEvoSessionOver,
+  normalizeAcEvoSuspensionTravel,
   resolveAcEvoCarIdentity,
   resolveAcEvoPitStatus,
   resolveAcEvoValidLap,
@@ -38,6 +39,10 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
   const sessionName = readCString(stat, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const sessionType = resolveAcEvoSessionType(stat, graphics);
   const isValidLap = resolveAcEvoValidLap(graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset), isInPitLane, isInPitBox);
+  const suspFL = physics.readFloatLE(EVO_PHYSICS.suspTravelFL.offset);
+  const suspFR = physics.readFloatLE(EVO_PHYSICS.suspTravelFR.offset);
+  const suspRL = physics.readFloatLE(EVO_PHYSICS.suspTravelRL.offset);
+  const suspRR = physics.readFloatLE(EVO_PHYSICS.suspTravelRR.offset);
   return {
     gameId: "ac-evo",
     acEvoIdentity: { carName: car, trackName: track, trackConfiguration: cfg },
@@ -63,6 +68,14 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     TireWearFR: physics.readFloatLE(EVO_PHYSICS.tyreWearFR.offset),
     TireWearRL: physics.readFloatLE(EVO_PHYSICS.tyreWearRL.offset),
     TireWearRR: physics.readFloatLE(EVO_PHYSICS.tyreWearRR.offset),
+    SuspensionTravelMFL: suspFL,
+    SuspensionTravelMFR: suspFR,
+    SuspensionTravelMRL: suspRL,
+    SuspensionTravelMRR: suspRR,
+    NormSuspensionTravelFL: normalizeAcEvoSuspensionTravel(suspFL),
+    NormSuspensionTravelFR: normalizeAcEvoSuspensionTravel(suspFR),
+    NormSuspensionTravelRL: normalizeAcEvoSuspensionTravel(suspRL),
+    NormSuspensionTravelRR: normalizeAcEvoSuspensionTravel(suspRR),
     RacePosition: racePosition,
     acc: {
       isValidLap, pitStatus, flagStatus,

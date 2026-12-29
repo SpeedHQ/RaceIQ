@@ -345,7 +345,7 @@ interface Candidate {
   durability: number;
 }
 
-function pitLossForService(ctx: Context, fuelAdded: number, tyresChanged: boolean, energyAdded: number, repairSeconds = 0): { variable: number; loss: number; hasService: boolean } {
+export function pitLossForService(ctx: Pick<Context, "refueling" | "pitTime">, fuelAdded: number, tyresChanged: boolean, energyAdded: number, repairSeconds = 0): { variable: number; loss: number; hasService: boolean } {
   const fuelTerm = ctx.refueling && fuelAdded > 0 ? ctx.pitTime.fuelSecondsPerUnit * fuelAdded : 0;
   const tyreTerm = tyresChanged ? ctx.pitTime.tyreChangeSeconds : 0;
   const energyTerm = energyAdded > 0 ? ctx.pitTime.energySecondsPerFraction * energyAdded : 0;
@@ -1188,6 +1188,17 @@ function stopsAlreadyMade(state: OptimizeRacePlanState | null | undefined): numb
   return Math.max(0, Math.floor(state?.stopsMade ?? 0));
 }
 
+/** Fuel and energy a plan is priced with, for callers that cost a plan the optimizer did not make. */
+export function planServiceRates(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence): { fuelPerLap: number | null; energyPerLap: number | null; fuelReserve: number } {
+  const baseline = resolveBaseline(input, evidence);
+  const { reserve, safetyMargin } = reservesOf(input);
+  return {
+    fuelPerLap: resolveFuelRate(input, evidence, baseline, safetyMargin),
+    energyPerLap: resolveEnergyRate(input, evidence, baseline, safetyMargin),
+    fuelReserve: reserve,
+  };
+}
+
 function buildContext(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence, thresholds: (compound: string) => TireThresholds, forecast: readonly ForecastSample[] | null | undefined, fromLap: number | undefined, state: OptimizeRacePlanState | null | undefined): Context {
   if (!Number.isInteger(input.totalLaps) || input.totalLaps < 1) {
     throw optimizeFailure("no-feasible-plan", "Race distance is invalid");
@@ -1723,11 +1734,11 @@ function allowedFutureStops(ctx: Context, minTotal: number, maxTotal: number | n
 }
 
 function assertStopRangeFits(ctx: Context, range: StopRange, minTotal: number, maxTotal: number | null): void {
-  if (range.min > range.max) {
+  if (maxTotal != null && range.min > range.max) {
     throw optimizeFailure(
       "limit-cannot-be-met",
       `Race cannot finish within maxPitStops=${maxTotal}: minimum ${range.min} further stops cannot fit`,
-      maxTotal != null && range.min > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
+      range.min > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
       "stints",
     );
   }

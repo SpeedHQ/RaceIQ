@@ -45,6 +45,18 @@ These games share telemetry only with apps on the same Windows PC.
 3. Automobilista 2: set **Shared Memory** to **Project CARS 2**.
 4. Get on track. RaceIQ detects the game when you start driving.
 
+### ACC shows no opponents
+
+ACC sends opponents through its broadcasting connection, which can be turned off. Your own driving data works without it.
+
+1. Close ACC.
+2. Open `Documents\Assetto Corsa Competizione\Config\broadcasting.json` in a text editor.
+3. Set `updListenerPort` to `9000`. The name is spelled this way in the file.
+4. Leave `connectionPassword` empty.
+5. Save the file, then start ACC and get on track.
+
+Do you need a password for another app? Set the Windows environment variable `ACC_BROADCAST_PASSWORD` to the same password, then restart RaceIQ.
+
 ## Still nothing?
 
 - Check that only one copy of RaceIQ is running.

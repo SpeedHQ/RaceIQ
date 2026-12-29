@@ -27,7 +27,7 @@ import { gameAssetsDir, SHARED_DIR } from "../../../platform/runtime/data-paths"
 import type { GameId } from "../../../games/ids";
 import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
 import { loadNativeSvgBoundary } from "../geometry/native-svg";
-import { AC_EVO_TRACK_DIR, loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
+import { loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 
 const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
 const NO_CENTERLINE_DIR = null;
@@ -35,7 +35,7 @@ const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
   "f1-2025": resolve(gameAssetsDir("f1-2025"), "tracks"),
   acc: resolve(gameAssetsDir("acc"), "tracks"),
   "fm-2023": resolve(gameAssetsDir("fm-2023"), "tracks"),
-  "ac-evo": AC_EVO_TRACK_DIR,
+  "ac-evo": resolve(gameAssetsDir("ac-evo"), "tracks"),
   iracing: NO_CENTERLINE_DIR,
   lmu: NO_CENTERLINE_DIR,
   ams2: NO_CENTERLINE_DIR,
@@ -69,7 +69,7 @@ export function listCuratedSlugs(): string[] {
 export function loadCenterline(filePath: string): { x: number; z: number }[] | null {
   const slug = basename(filePath, ".track.svg");
   const dir = resolve(filePath, "..");
-  if (dir === AC_EVO_TRACK_DIR) return loadAcEvoCenterLineByName(slug);
+  if (dir === GAME_DIRS["ac-evo"]) return loadAcEvoCenterLineByName(slug);
   if (dir === GAME_DIRS.acc) return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
   for (const gameId of ["fm-2023", "f1-2025"] as const) {
     if (dir !== GAME_DIRS[gameId]) continue;
@@ -315,6 +315,7 @@ export function buildUpdatedMeta(
       // Citation for the names below. Regeneration must never silently drop it —
       // an uncited name is indistinguishable from an invented one.
       ...(existingFacts?.source ? { source: existingFacts.source } : {}),
+      ...(existingFacts?.skippedTurns ? { skippedTurns: existingFacts.skippedTurns } : {}),
       corners: [...corners.values()].sort((a, b) => a.number - b.number),
       ...(named.length ? { straights: named } : {}),
     },

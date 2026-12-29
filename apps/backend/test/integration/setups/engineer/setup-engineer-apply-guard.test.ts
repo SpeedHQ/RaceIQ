@@ -102,7 +102,7 @@ function completedPackets(): TelemetryPacket[] {
     TimestampMS: i * 16, CurrentLap: i / 60,
     DistanceTraveled: i * 2, Speed: i < 40 ? 50 : 20,
     VelocityX: i < 40 ? 50 : 20, VelocityY: 0, VelocityZ: 0,
-    Steer: i < 40 ? 0 : 50, Brake: 1, Accel: 0,
+    Steer: i < 40 ? 0 : 50, Brake: 255, Accel: 0,
     TireSlipAngleFL: 0.1, TireSlipAngleFR: 0.1, TireSlipAngleRL: 0, TireSlipAngleRR: 0,
     TireSlipRatioFL: 0.3, TireSlipRatioFR: 0.3, TireSlipRatioRL: 0, TireSlipRatioRR: 0,
     NormSuspensionTravelFL: 0.5, NormSuspensionTravelFR: 0.5,
@@ -251,6 +251,22 @@ describe("apply_changes — no-op guard when every change is skipped", () => {
   });
 });
 
+
+test("previews a change with what it makes worse, and still refuses to apply it unconfirmed", async () => {
+  writeAppliedSetup.mockClear();
+  createExperimentVersionAndSetHead.mockClear();
+  const change = { component: "Rear Wing", direction: "decrease" as const, magnitude: "small" as const };
+
+  const preview: any = await setupEngineerTools.previewChangeTool.execute!(change, { requestContext } as any);
+  expect(preview).toMatchObject({ ok: true, warnings: ["The car is less stable at high speed."] });
+
+  const refused: any = await setupEngineerTools.applyChangesTool.execute!(
+    { changes: [{ ...change, reason: "t" }], goal: "less understeer", driverConfirmed: false }, { requestContext } as any,
+  );
+  expect(refused).toMatchObject({ ok: false, applied: [] });
+  expect(writeAppliedSetup).not.toHaveBeenCalled();
+  expect(createExperimentVersionAndSetHead).not.toHaveBeenCalled();
+});
 
 describe("get_setup_issues — explicit experiment-scoped worker analysis", () => {
   async function invokeIssues(lapId?: number, sessionId = 61) {

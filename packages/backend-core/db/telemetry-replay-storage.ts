@@ -116,22 +116,14 @@ export function cacheGet(id: number, publicationIdentity?: string): TelemetryPac
 export function cacheSet(id: number, packets: TelemetryPacket[], publicationIdentity?: string): void {
   replaceCacheEntry(lapKey(id), { kind: "telemetry", packets, bytes: estimateBytes(packets), publicationIdentity });
 }
-const COMPANION_IDENTITY = "\0companion:";
 
-/** Cache identity of an LMU lap whose opponents were joined from the companion file. */
-export function companionPublicationIdentity(publicationIdentity: string, companionRevision: string | undefined): string {
-  return `${publicationIdentity}${COMPANION_IDENTITY}${companionRevision}`;
-}
-
-/** The whole lap if it is cached for this recording, with or without opponents. Leaves other cached versions alone. */
-export function publishedLapCacheGet(id: number, publicationIdentity: string): { packets: TelemetryPacket[]; hasCompanion: boolean } | undefined {
+/** The whole lap if it is cached for this recording. Leaves other cached versions alone. */
+export function publishedLapCacheGet(id: number, publicationIdentity: string): TelemetryPacket[] | undefined {
   const key = lapKey(id);
   const entry = telemetryCache.get(key);
-  if (entry?.kind !== "telemetry" || entry.publicationIdentity === undefined) return undefined;
-  const hasCompanion = entry.publicationIdentity.startsWith(`${publicationIdentity}${COMPANION_IDENTITY}`);
-  if (!hasCompanion && entry.publicationIdentity !== publicationIdentity) return undefined;
+  if (entry?.kind !== "telemetry" || entry.publicationIdentity !== publicationIdentity) return undefined;
   touch(key, entry);
-  return { packets: entry.packets, hasCompanion };
+  return entry.packets;
 }
 
 function sliceKey(lapId: number, slice: number): string {

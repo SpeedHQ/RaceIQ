@@ -65,6 +65,8 @@ export interface TrackFacts {
    * this is the citation that makes them auditable. Never invent one.
    */
   source?: string;
+  /** Venue turn numbers this layout never drives, when its map keeps the main circuit's numbering (COTA National: 7-11). */
+  skippedTurns?: number[];
   corners: CornerFact[];
   /** Only gaps that carry a real name. */
   straights?: StraightFact[];

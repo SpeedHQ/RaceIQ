@@ -17,6 +17,7 @@ import type {
 import { baseUrlFor } from "@raceiq/assistant/ai/provider-endpoints";
 import { describeCompatibleApiFailure } from "@raceiq/assistant/ai/provider-capabilities";
 import { DEFAULT_RETRY_POLICY, isRetryableStatus, parseRetryAfter, retryDelayMs } from "./provider-resilience";
+import type { LocalReasoningPolicy } from "./lm-studio-reasoning";
 import { setResolvedAiInternals } from "./resolved-ai-internals";
 import type { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 
@@ -161,7 +162,7 @@ export class OpenAiCompatibleProviderAdapter {
   readonly #endpoint: string;
   readonly #apiKey?: string;
 
-  constructor(config: ProviderAdapterConfig & { endpoint: string; apiKey?: string }) {
+  constructor(config: ProviderAdapterConfig & { endpoint: string; apiKey?: string; reasoningPolicy?: LocalReasoningPolicy }) {
     this.feature = config.feature;
     this.model = config.model;
     this.#endpoint = config.endpoint;
@@ -171,6 +172,7 @@ export class OpenAiCompatibleProviderAdapter {
       model: this.model,
       localEndpoint: this.#endpoint,
       apiKey: this.#apiKey,
+      reasoningPolicy: config.reasoningPolicy,
     });
   }
 

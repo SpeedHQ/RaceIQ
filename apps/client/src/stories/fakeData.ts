@@ -5,6 +5,7 @@
 
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { LastPitTires } from "@raceiq/shared/telemetry/live/last-pit-tires";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { basePacket, fakePit, makeSemanticFixture } from "@raceiq/overlays/sample-telemetry";
 
@@ -193,6 +194,10 @@ export const fakeForzaSemanticFixture = makeSemanticFixture(fakeForzaPacket);
 export const fakeAccSemanticFixture = makeSemanticFixture(fakeAccPacket);
 export const fakeAcEvoSemanticFixture = makeSemanticFixture(fakeAcEvoPacket);
 export const fakeIRacingSemanticFixture = makeSemanticFixture(fakeIRacingPacket);
+export const fakeLastPitTires: LastPitTires = {
+  carcassMiddleC: { wheels: { fl: 90, fr: 92, rl: 88, rr: 89 }, unchangedForMs: 125_000 },
+  wear: { wheels: { fl: 0.12, fr: 0.14, rl: 0.1, rr: 0.11 }, unchangedForMs: 3_725_000 },
+};
 
 // Canonical visual-contract fixture. `simulator` satisfies telemetry-view
 // identity only; snapshot stories never derive field availability from it.

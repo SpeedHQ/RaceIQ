@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, companionPublicationIdentity, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
+import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact, type SessionCaptureSource } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
@@ -6,6 +6,7 @@ import { db, readDb } from "@raceiq/db";
 import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
 import { lapMetaSelection, lapVersionSelection } from "@raceiq/db/lap-selections";
 import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { FreeRoamRunMeta, LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -13,7 +14,6 @@ import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
 import { resolve } from "node:path";
 import { getLmuOpponentProcessingBySource } from "../session-capture/lmu-opponent-index-runtime";
-import { readLmuOpponentRetention } from "../session-capture/lmu-companion";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
@@ -310,6 +310,7 @@ export type LapMetadataRow = FreeRoamRunRow & {
   resolverVersion: string | null;
   derivationVersion: string | null;
   standaloneCaptureReady?: boolean | number | null;
+  suspensionIdle?: SuspensionIdle | null;
 };
 
 export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined> {
@@ -321,7 +322,7 @@ export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | un
     captureManifestFile: sessions.captureManifestFile, captureLayoutVersion: sessions.captureLayoutVersion, captureChunkId: laps.captureChunkId,
     capturePhase: sessionCaptureSplitJobs.status,
     captureFormatVersion: sessions.captureFormatVersion,
-    captureArchiveFile: sessions.captureArchiveFile,
+    captureArchiveFile: sessions.captureArchiveFile, suspensionIdle: sessions.suspensionIdle,
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
     experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
@@ -376,13 +377,13 @@ export async function getLapProcessingByIds(ids: readonly number[]): Promise<Lap
 export async function getLapMetaById(
   id: number,
   knownProcessing?: ProcessingMetadata,
-): Promise<(LapMeta & { telemetry: TelemetryPacket[]; rawFile: string | null; source: "motec" | null; rawByteOffset: number | null; rawFrameCount: number | null; captureFormatVersion: number | null }) | null> {
+): Promise<(LapMeta & { telemetry: TelemetryPacket[]; rawFile: string | null; source: "motec" | null; rawByteOffset: number | null; rawFrameCount: number | null; captureFormatVersion: number | null; suspensionIdle: SuspensionIdle | null }) | null> {
   const row = await getLapMetadataRow(id);
   if (!row) return null;
   const [projected] = knownProcessing
     ? [{ ...row, processing: knownProcessing }]
     : await withLapProcessingMetadata([row]);
-  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion, experimentId: row.experimentId, experimentVersionId: row.experimentVersionId };
+  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion, experimentId: row.experimentId, experimentVersionId: row.experimentVersionId, suspensionIdle: row.suspensionIdle ?? null };
 }
 
 type StoredLapRow = LapMetadataRow & { processing: ProcessingMetadata };
@@ -411,12 +412,6 @@ function failedLapResult(row: StoredLapRow, err: unknown): LapWithTelemetry {
   return emptyLapResult(row, err instanceof Error ? err.message : String(err));
 }
 
-function parsedLapResult(row: StoredLapRow, telemetry: TelemetryPacket[], publicationIdentity?: string): LapWithTelemetry {
-  if (telemetry.length === 0) return emptyLapResult(row);
-  cacheSet(row.id, telemetry, publicationIdentity);
-  return buildLapResult(row, telemetry);
-}
-
 async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   if (!hasDirectCapture(row)) return buildLapResult(row, []);
   try {
@@ -424,7 +419,9 @@ async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
       { rawFile: row.rawFile, source: row.source === "motec" || row.source === "ibt" ? row.source : null, gameId: decodeGameId(row.gameId), carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion },
       row.rawByteOffset, row.rawFrameCount,
     );
-    return parsedLapResult(row, telemetry);
+    if (telemetry.length === 0) return emptyLapResult(row);
+    cacheSet(row.id, telemetry);
+    return buildLapResult(row, telemetry);
   } catch (err) {
     if (err instanceof LapParseError) console.error(`[DB] Lap ${row.id} parse failed (${err.details.reason}): ${err.message}`, err.details);
     else console.error(`[DB] Failed to parse raw frames for lap ${row.id}:`, err);
@@ -432,28 +429,31 @@ async function loadDirectLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   }
 }
 
-async function loadLiveLap(row: StoredLapRow): Promise<LapWithTelemetry> {
+type BundleLapRow = Pick<LapMetadataRow, "id" | "sessionId" | "gameId" | "carId" | "trackId" | "captureManifestFile" | "captureChunkId" | "captureLayoutVersion" | "captureArchiveFile">;
+
+async function resolveLapBundle(row: BundleLapRow): Promise<LapBundle | null> {
+  if (row.captureLayoutVersion !== 3) return resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
   const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-  if (!live) return emptyLapResult(row);
-  try {
-    const bundle = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-    const cached = cacheGet(row.id, bundle.publicationIdentity);
-    if (cached) return buildLapResult(row, cached);
-    return parsedLapResult(row, await parseBundleLap(row, bundle), bundle.publicationIdentity);
-  } catch (err) {
-    return failedLapResult(row, err);
-  }
+  return live && resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
 }
 
-/** The LMU recording with opponents, when it still holds all of them. */
-async function findCompleteCompanion(row: StoredLapRow) {
-  if (row.gameId !== "lmu" || !row.rawFile || row.rawByteOffset == null || row.rawFrameCount == null) return null;
+/** Player data only: an LMU recording keeps its opponents in the opponent index. */
+async function readBundleTelemetry(row: BundleLapRow, cacheTelemetry: boolean): Promise<TelemetryPacket[]> {
+  const bundle = await resolveLapBundle(row);
+  if (!bundle) return [];
+  const cached = cacheGet(row.id, bundle.publicationIdentity);
+  if (cached) return cached;
+  const telemetry = await parseBundleLap(row, bundle);
+  if (cacheTelemetry && telemetry.length > 0) cacheSet(row.id, telemetry, bundle.publicationIdentity);
+  return telemetry;
+}
+
+async function loadBundleLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   try {
-    const retention = await readLmuOpponentRetention(row.rawFile, { verifyIntegrity: false });
-    return retention.opponentAvailability === "complete" ? retention : null;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return null;
+    const telemetry = await readBundleTelemetry(row, true);
+    return telemetry.length > 0 ? buildLapResult(row, telemetry) : emptyLapResult(row);
+  } catch (err) {
+    return failedLapResult(row, err);
   }
 }
 
@@ -467,24 +467,7 @@ async function loadPublishedLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   const referenceError = bundleReferenceError(row);
   if (referenceError) return emptyLapResult(row, referenceError);
   if (!row.captureChunkId) return buildLapResult(row, []);
-  try {
-    const bundle = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId, row.id, row);
-    const companion = await findCompleteCompanion(row);
-    const publicationIdentity = companion
-      ? companionPublicationIdentity(bundle.publicationIdentity, companion.sourceRevision)
-      : bundle.publicationIdentity;
-    const cached = cacheGet(row.id, publicationIdentity);
-    if (cached) return buildLapResult(row, cached);
-    const telemetry = companion
-      ? await parseRawLapFrames(
-        { rawFile: row.rawFile!, source: row.source ?? null, gameId: "lmu", carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion },
-        row.rawByteOffset!, row.rawFrameCount!,
-      )
-      : await parseBundleLap(row, bundle);
-    return parsedLapResult(row, telemetry, publicationIdentity);
-  } catch (err) {
-    return failedLapResult(row, err);
-  }
+  return loadBundleLap(row);
 }
 
 export async function getLapById(
@@ -498,7 +481,7 @@ export async function getLapById(
     : (await withLapProcessingMetadata([storedRow]))[0]!;
   const cached = cacheGet(id);
   if (row.captureLayoutVersion == null) return cached ? buildLapResult(row, cached) : loadDirectLap(row);
-  return row.captureLayoutVersion === 3 ? loadLiveLap(row) : loadPublishedLap(row);
+  return row.captureLayoutVersion === 3 ? loadBundleLap(row) : loadPublishedLap(row);
 }
 
 type LapResultRow = FreeRoamRunRow & {
@@ -629,27 +612,15 @@ function hasBundleReferences(row: LapBatchRow): boolean {
   return (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) && Boolean(row.captureManifestFile) && Boolean(row.captureChunkId);
 }
 
-async function findLiveBundle(row: LapBatchRow): Promise<LapBundle | null> {
-  const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-  return live && resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-}
-
-/** Undefined when the bundle cannot be read, which leaves the lap to the per-lap fallback. */
-async function loadBundleTelemetry(row: LapBatchRow, cacheTelemetry: boolean): Promise<TelemetryPacket[] | undefined> {
+/** Empty when the bundle cannot be read, which leaves the lap to the per-lap fallback. */
+async function loadBundleTelemetry(row: LapBatchRow, cacheTelemetry: boolean): Promise<TelemetryPacket[]> {
+  if (!hasBundleReferences(row)) return [];
   const isLive = row.captureLayoutVersion === 3;
   try {
-    const bundle = isLive
-      ? await findLiveBundle(row)
-      : await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-    if (!bundle) return undefined;
-    const cached = cacheGet(row.id, bundle.publicationIdentity);
-    if (cached) return cached;
-    const telemetry = await parseBundleLap(row, bundle);
-    if (cacheTelemetry) cacheSet(row.id, telemetry, bundle.publicationIdentity);
-    return telemetry;
+    return await readBundleTelemetry(row, cacheTelemetry);
   } catch (err) {
     console.error(`[DB] ${isLive ? "Live bundle" : "Bundle"} decode failed for lap ${row.id}:`, err);
-    return undefined;
+    return [];
   }
 }
 
@@ -711,8 +682,8 @@ async function decodeLapBatch(rows: readonly LapBatchRow[], cacheTelemetry: bool
   const bySession = new Map<string, SessionDecodeGroup>();
   for (const row of rows) {
     if (row.captureLayoutVersion != null) {
-      const telemetry = hasBundleReferences(row) ? await loadBundleTelemetry(row, cacheTelemetry) : [];
-      if (telemetry) decoded.set(row.id, telemetry);
+      const telemetry = await loadBundleTelemetry(row, cacheTelemetry);
+      if (telemetry.length > 0) decoded.set(row.id, telemetry);
       continue;
     }
     if (!hasDirectCapture(row)) {

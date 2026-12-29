@@ -16,25 +16,51 @@ The graphics parser accepts the 1,320-byte legacy base layout and reads extended
 
 `AccBroadcastClient` registers protocol version 4 with ACC at `127.0.0.1:9000`. Override the endpoint or passwords with `ACC_BROADCAST_HOST`, `ACC_BROADCAST_PORT`, `ACC_BROADCAST_PASSWORD`, and `ACC_BROADCAST_COMMAND_PASSWORD`.
 
-The client parses realtime updates and entry-list messages, joins them by ACC `carIndex`, and attaches a source-status snapshot to `packet.acc`. Competitor arrays are attached only for a complete available source. The semantic resolver exposes competitor identity, class, lap count, pit/location, world position, speed, last-lap time, and validity to the existing live engineer engine.
+The client saves every datagram and connection change. `ParsingProcessor` joins them by ACC `carIndex` for each player frame and attaches a source-status snapshot to `packet.acc`. Competitor arrays are attached only for a complete available source. The semantic resolver exposes competitor identity, class, lap count, pit/location, world position, speed, last-lap time, and validity to the existing live engineer engine.
 
 Broadcast datagrams are retained as ACCB metadata in the same canonical file; the ACCP shared-memory payload is unchanged. Missing or incomplete Broadcast data disables opponent candidates without suppressing player telemetry. Capture instrumentation starts and stops with ACC, independently of voice release flags.
+
+### Which source owns what
+
+- Player car, track, session type and lap data come only from shared memory. Broadcasting never starts, ends or renames a RaceIQ session.
+- Opponent identity comes only from Broadcasting: the `carIndex` within one connection, one session and one entry list.
+- The two join where shared memory's `playerCarID` equals a Broadcasting `carIndex`. Without a match no opponents are attached. `focusedCarIndex` is not used for the join, because a spectator camera changes it.
+- `cupPosition` is a place within the driver cup, not the car class, so it is parsed but not published.
+- `broadcastLastLapTime` and `broadcastBestLapTime` are `0` when ACC reports no lap time.
+
+### Joining on the frame clock
+
+Events wait in the capture buffer until a player frame is processed. A frame sees exactly the events received up to its own time, and those are the events recorded before it, so live output and replay show the same opponents. An event that arrives after its frame joins the next one. Freshness is measured on the frame clock.
+
+### When rows are dropped
+
+- **New session.** Another event or session index, or a phase or session clock that goes back, clears the entry list and all cars. Car updates name no session, so they are ignored until a new entry list arrives. The client asks for one at most once per second. Replay of ACCB versions 1 and 2 uses the indexes only, because those recordings hold no new entry list after a restart that kept them.
+- **Reused car index.** Another car model, race number or team under a known index deletes that car's timing. A driver swap keeps it.
+
+### Connection
+
+RaceIQ checks the connection every two seconds while ACC runs.
+
+- A refused registration is sent again on each check. The reason is logged once.
+- After 5 seconds without a readable message, a registered client closes its socket and registers again on a new one. If no session update follows, it waits 5, 10 and then 30 seconds before the next attempts.
+- Before it closes, a registered client sends command 9 with its connection ID. The public SDK names this command but not its body, so the layout is assumed and not yet confirmed on the real game.
+- At most 8 MiB of events and 6,000 player frames wait for processing. When the event buffer overflows, opponents are `malformed` until the client has reconnected and received a complete grid.
 
 ## Read and parse flow
 
 ```text
-Windows mappings
-  -> BufferedAccMemoryReader
-
-  -> TripletAssembler
-  -> StatusCheckProcessor
-  -> parseAccBuffers
-  -> packTriplet("ACCP")
+Windows mappings                      ACC Broadcasting UDP
+  -> BufferedKunosMemoryReader          -> AccBroadcastClient
+  -> TripletAssembler                   -> AccBroadcastCaptureBuffer
+  -> StatusCheckProcessor                    |
+  -> ParsingProcessor  <---------------------+  events up to the frame's time
+       parseAccBuffers, packTriplet("ACCP")
   -> Pipeline.processPacket
 ```
-In parallel, `AccBroadcastClient` receives ACC UDP datagrams, `AccBroadcastState` joins entry-list identity with realtime car updates, and `ParsingProcessor` copies the latest snapshot into the normalized packet before `Pipeline.processPacket`.
 
-`apps/backend/src/index.ts` checks for the ACC process every two seconds and starts or stops `AccSharedMemoryReader` with the game. `BufferedAccMemoryReader` polls the pages at their native cadences and retries unavailable mappings every ten seconds. `TripletAssembler` snapshots the latest complete triplet on a 10 ms timer.
+Both sources run in the live worker, on the thread that also parses and records ([ADR 0025](../../adr/0025-live-telemetry-worker.md), [ADR 0031](../../adr/0031-acc-sources-join-on-the-frame-clock.md)). A lost Broadcasting connection does not affect player frames.
+
+`apps/backend/src/runtime/native-sources.ts` checks for the ACC process every two seconds and tells the live worker, which starts or stops both sources with the game. `BufferedKunosMemoryReader` polls the pages at their native cadences and retries unavailable mappings every ten seconds. `TripletAssembler` snapshots the latest complete triplet on a 10 ms timer.
 
 `StatusCheckProcessor` passes live or paused states. Parsing normalizes the source into `TelemetryPacket`, resolves car and track names to RaceIQ ordinals, and preserves ACC-specific values under `packet.acc`.
 
@@ -77,9 +103,9 @@ The packed bytes enter the common session recorder. Replay and import call the s
 ## Implementation map
 
 - `packages/game-acc/src/shared-memory.ts` — reader and processor wiring
-- `packages/backend-core/games/kunos/buffered-memory-reader.ts` — Windows mappings and polling
-- `packages/backend-core/games/kunos/triplet-assembler.ts` — latest-page assembly
-- `packages/backend-core/games/kunos/triplet-pipeline.ts` — status, dump, parse processors
+- `packages/game-kunos/src/buffered-memory-reader.ts` — Windows mappings and polling
+- `packages/game-kunos/src/triplet-assembler.ts` — latest-page assembly
+- `packages/game-kunos/src/triplet-pipeline.ts` — status, dump, parse processors
 - `packages/capture-formats/src/acc/structs.ts` — offsets and layout sizes
 - `packages/game-acc/src/parser.ts` — source normalization
 - `packages/capture-formats/src/kunos/pack-triplet.ts` — packed replay frame
@@ -90,7 +116,7 @@ The packed bytes enter the common session recorder. Replay and import call the s
 
 ## ACC Broadcast capture
 
-Canonical ACC sessions interleave an ACCB v1 metadata record immediately before each persisted ACCP frame, including zero-event batches. ACCB stores raw protocol-v4 datagrams before parsing, socket lifecycle events, their Unix-ms receive timestamps, and the shared-memory frame receive time. Existing ACCP and ACCTEST v2/v3 recordings remain player-only; readers that do not reconstruct opponents skip metadata.
+Canonical ACC sessions interleave an ACCB v3 metadata record immediately before each persisted ACCP frame, including zero-event batches. Versions 1 and 2 have the same layout and stay readable. ACCB stores raw protocol-v4 datagrams before parsing, socket lifecycle events, their Unix-ms receive timestamps, and the shared-memory frame receive time. Existing ACCP and ACCTEST v2/v3 recordings remain player-only; readers that do not reconstruct opponents skip metadata.
 
 Each new recording can also contain bounded, compacted raw source context inside the existing segment-context markers. This preserves the acknowledged connection, registration, session, roster, and car evidence needed to replay an independently opened second recording without reconnecting the live client. Context retains original bytes, timestamps, and ordered sequence numbers; it is not a synthesized opponent snapshot.
 

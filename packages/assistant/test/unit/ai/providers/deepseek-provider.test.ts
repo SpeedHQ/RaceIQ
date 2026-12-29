@@ -65,8 +65,9 @@ describe("DeepSeek provider", () => {
       expect(ai.provider).toBe("openai-compatible");
       expect(ai.model).toBe("local-test");
       await ai.generateText({ prompt: "ping" });
-      expect(requests[0].url).toBe("http://localhost:4321/v1/chat/completions");
-      expect(JSON.parse(String(requests[0].init.body)).model).toBe("local-test");
+      const request = requests.at(-1)!;
+      expect(request.url).toBe("http://localhost:4321/v1/chat/completions");
+      expect(JSON.parse(String(request.init.body)).model).toBe("local-test");
     } finally {
       restore();
     }

@@ -14,7 +14,12 @@ import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context
 
 // The real store starts a system process to read the driver's own keys.
 const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
-afterAll(() => getSecret.mockRestore());
+// Choosing a local model asks its server what the model offers.
+const localServer = spyOn(globalThis, "fetch").mockImplementation((async () => new Response("", { status: 404 })) as unknown as typeof fetch);
+afterAll(() => {
+  getSecret.mockRestore();
+  localServer.mockRestore();
+});
 /**
  * Two specialists, one session, no coordinator.
  *

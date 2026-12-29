@@ -5,7 +5,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { CarModelEnrichment } from "../model-types";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { getGame } from "@raceiq/shared/games/registry";
-import { isTravelQuad, normalizeSuspensionTravel } from "../suspension";
+import { isTravelQuad, normalizeSuspensionTravel, type SuspensionThresholds } from "../suspension";
 import { VIEW_PRESETS, type ViewPreset, type ViewToggles } from "../wireframe-data";
 import { SCENE_PRESENTATION } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
@@ -56,7 +56,8 @@ export interface SceneRuntimeConfig {
   autoOrbit: boolean;
   fpsCap: number;
   fmtTemp: (temperature: number) => string;
-  suspThresholds: number[];
+  /** One set per corner: FL, FR, RL, RR. */
+  suspThresholds: SuspensionThresholds;
   pressureOptimal?: { min: number; max: number };
   temperatureThresholds: { cold: number; warm: number; hot: number };
   temperatureSemanticId: TelemetryVariableId;

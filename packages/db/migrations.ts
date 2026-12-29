@@ -2626,6 +2626,15 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
+    version: 105,
+    name: "session suspension idle",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN suspension_idle TEXT`,
+      // A flying lap holds no parked frames, so the height has to come from replaying the whole recording.
+      `UPDATE sessions SET lap_detector_version = NULL WHERE game_id = 'ac-evo'`,
+    ],
+  },
+  {
     version: 106,
     name: "recording passes",
     sql: [

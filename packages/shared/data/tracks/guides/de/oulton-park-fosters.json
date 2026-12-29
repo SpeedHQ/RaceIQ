@@ -1,0 +1,56 @@
+{
+  "id": "oulton-park-fosters",
+  "locale": "de",
+  "character": "Kürzeste Variante von Oulton Park, die die Mitte von Cascades direkt mit Knickerbrook verbindet und den Abschnitt Island sowie Hislops auslässt.",
+  "corners": [
+    {
+      "key": "old-hall",
+      "name": "Old Hall",
+      "type": "schnelle Rechtskurve",
+      "technique": "Positionier das Auto ganz links, brems in die Kurve hinein, um das Einlenken zu unterstützen, und warte auf einen guten Ausgang",
+      "trap": "Weit hinaus aufs Gras getragen werden; die Track Limits sind streng"
+    },
+    {
+      "key": "cascades",
+      "name": "Cascades",
+      "type": "Linkskurve bergab, von der nur die erste Hälfte genutzt wird",
+      "technique": "Sei an der Einfahrt präzise und sanft und priorisiere den Ausgang auf die Verbindungsgerade",
+      "trap": "Aggressive Eingaben kosten bergab Grip"
+    },
+    {
+      "key": "knickerbrook",
+      "name": "Knickerbrook",
+      "type": "schnelle Rechtskurve, deutlich schneller angefahren als auf der International-Variante",
+      "technique": "Fahr sie je nach Auto voll oder mit ausbalanciertem Gas",
+      "trap": "Hier bremsen; die Quelle rät bei dieser Variante davon ab"
+    },
+    {
+      "key": "clay-hill",
+      "name": "Clay Hill",
+      "type": "Linksknick bergauf über eine Kuppe",
+      "technique": "Zieh das Auto zuerst sanft nach rechts, nimm dann den Knick voll und halte das Auto über die Kuppe ruhig",
+      "trap": "Die Strecke führt nach der Kuppe weiter nach links, wo der Ausgang schwer zu sehen ist"
+    },
+    {
+      "key": "druids",
+      "name": "Druids",
+      "type": "Rechtskurve mit doppeltem Scheitelpunkt",
+      "technique": "Brems bis zum ersten Scheitelpunkt in die Kurve hinein, lass das Auto nach außen treiben, nimm dann den zweiten und geh ans Gas",
+      "trap": "Dem ersten Scheitelpunkt nachjagen und den Ausgang beeinträchtigen"
+    },
+    {
+      "key": "lodge",
+      "name": "Lodge",
+      "type": "technische Rechtskurve bergab",
+      "technique": "Bleib links, brems in die Kurve hinein und nimm einen späten Scheitelpunkt mit sanftem Gas",
+      "trap": "Die Querneigung verursacht Übersteuern; die Kurve sieht einfacher aus, als sie ist"
+    },
+    {
+      "key": "deer-leap",
+      "name": "Deer Leap",
+      "type": "Linksknick über die Kuppe auf die Startgerade",
+      "technique": "Bleib über die Kuppe eng an der Innenlinie",
+      "trap": "Das Auto wird über der Kuppe leicht"
+    }
+  ]
+}

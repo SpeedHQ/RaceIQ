@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { verifyPackedAssets } from "./smoke-packed-assets";
 
 const image = resolve(process.argv[2] ?? "");
 if (!process.argv[2]) throw new Error("Usage: bun smoke-appimage.ts <APPIMAGE_PATH>");
@@ -55,6 +56,7 @@ async function verify() {
   if (!asset) throw new Error("No local JS asset referenced by application HTML");
   const js = await fetch(new URL(asset, `http://127.0.0.1:${ports[0]}/`));
   if (js.status !== 200 || !(await js.text()).trim()) throw new Error(`JS asset request failed: ${js.status}`);
+  await verifyPackedAssets(`http://127.0.0.1:${ports[0]}`);
 }
 try {
   await launch(); await verify();
