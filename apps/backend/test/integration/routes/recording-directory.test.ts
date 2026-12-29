@@ -14,6 +14,7 @@ import { sessions, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, la
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { preflightRecordingDirectoryMove, startRecordingDirectoryMove, getRecordingDirectoryMoveStatus, recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { recordingAfterPowerCut } from "../../support/power-cut";
 import { settledRecordingDirectoryMove } from "../../support/recording-directory-move";
 import { beginLiveCapture, getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -812,6 +813,7 @@ describe("recording-directory relocation", () => {
       await expect(startRecordingDirectoryMove(destination)).resolves.toMatchObject({ noOp: true });
       expect(getRecordingDirectoryMoveStatus().state).toBe("complete");
       expect((await db.select().from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile).toBe(target);
+      expect(await recordingAfterPowerCut(sessionId)).toBe(target);
       await expect(readFile(capture)).rejects.toMatchObject({ code: "ENOENT" });
       expect(await readFile(target)).toEqual(bytes);
     } finally {

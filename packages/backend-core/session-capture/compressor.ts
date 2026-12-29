@@ -15,7 +15,7 @@ import { isCompactCaptureFile } from "@raceiq/capture-formats/session/compact-re
 import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { getStandaloneCaptureBundles, getUncompressedSessions } from "../db/session-queries";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { and, eq, inArray, or, gt } from "drizzle-orm";
@@ -99,7 +99,9 @@ async function compressSessionGroup(ids: number[], binPath: string): Promise<voi
     for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
   }
 
-  unlinkSync(binPath);
+  // After a power cut the database could otherwise point to the .bin again.
+  if (await flushDatabaseToDisk()) unlinkSync(binPath);
+  else console.warn(`[Compressor] ${binPath} stays until the next cleanup, because the database is in use`);
   console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
 }
 

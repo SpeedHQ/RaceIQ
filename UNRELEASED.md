@@ -142,6 +142,7 @@
 
 ### Internal
 
+- Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.
 - Database upgrade tests accept the new lap timing source column.

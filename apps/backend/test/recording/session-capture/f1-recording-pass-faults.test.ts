@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { createClient } from "@libsql/client/sqlite3";
-import { client, DB_PATH, flushDatabaseToDisk, readClient } from "@raceiq/db";
+import { client, flushDatabaseToDisk, readClient } from "@raceiq/db";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { isCompactRecording } from "@raceiq/backend-core/session-capture/recording-pass";
@@ -21,6 +20,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { backfillLapConditions, backfillSessionStrategies, lapConditionsVersion, registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 import { TELEMETRY_PARSER_VERSIONS } from "@raceiq/shared/telemetry/resolver/versions";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { recordingAfterPowerCut } from "../../support/power-cut";
 import { addArrivalTimes, derivedRows, importF1Sessions, readableContent, runPass, storedSession } from "../../support/session-capture/f1-recording";
 
 initGameAdapters();
@@ -72,17 +72,6 @@ async function waitingForDashboard(id: number): Promise<boolean> {
   const { rows } = await client.execute({ sql: "SELECT capture_ready FROM dashboard_summary_state WHERE session_id=?", args: [id] });
   expect(rows).toHaveLength(1);
   return Number(rows[0]!.capture_ready) === 0;
-}
-
-/** The recording of a session as a computer would find it after a power cut: only synced database pages survive. */
-async function recordingAfterPowerCut(id: number): Promise<string> {
-  // Next to the test database, whose folder is removed when the process ends and Windows has let go of it.
-  const path = `${DB_PATH}.power-cut-${id}`;
-  await copyFile(DB_PATH, path);
-  const survived = createClient({ url: `file:${path}` });
-  const { rows } = await survived.execute({ sql: "SELECT raw_file FROM sessions WHERE id=?", args: [id] });
-  survived.close();
-  return String(rows[0]?.raw_file);
 }
 
 test("a session stays readable when the app is killed at any step, and the next start finishes the work", async () => {
