@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rename } from "node:fs/promises";
 import { getLapSliceSource } from "@raceiq/backend-core/db/lap-range-queries";
+import { getLapSliceIndex, saveLapSliceIndex } from "@raceiq/backend-core/db/lap-slice-index-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { _telemetryCacheForTest, onLapCacheInvalidated } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
@@ -120,6 +121,20 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
       lapIds = allLapIds.filter((_, index) => sources[index]!.index.facts.largestClockRollback === 0);
       expect(lapIds.length).toBeGreaterThan(1);
     }, 240_000);
+
+    test("a slice index built under another parser version is not used", async () => {
+      const lapId = lapIds[0]!;
+      const { payload, ...key } = (await getLapSliceIndex(lapId))!;
+      const revised = key.parserVersion.replace("#2", "");
+      expect(revised === key.parserVersion).toBe(gameId !== "f1-2025");
+      await saveLapSliceIndex(lapId, { ...key, parserVersion: gameId === "f1-2025" ? revised : `${key.parserVersion}-old` }, payload, null);
+      try {
+        expect(await getLapSliceSource(lapId)).toBeNull();
+      } finally {
+        await saveLapSliceIndex(lapId, key, payload, null);
+      }
+      expect(await getLapSliceSource(lapId)).not.toBeNull();
+    });
 
     test("RB1: a time window holds recorded packets on the clock of the A and B replay", async () => {
       const window = await readWindow(lapIds, "time", 20, 25);

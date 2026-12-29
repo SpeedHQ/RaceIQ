@@ -459,7 +459,7 @@ test("publication rejects stale or malformed capture evidence and publishes noth
   expect(await publishDashboardSession(candidate, evidence)).toBe(true);
 });
 
-test("a metadata change keeps published capture facts, and a new track drops only the sector layout", async () => {
+test("a metadata change keeps published capture facts, and a new track drops the sector layout", async () => {
   const sessionId = await seedSession();
   await db.insert(laps).values({
     sessionId, lapNumber: 1, lapTime: 90, isValid: true, sectorTimes: [40, 50], createdAt: "2026-06-01T12:00:00.000Z",

@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { deleteSession, getSessions } from "@raceiq/backend-core/db/session-queries";
@@ -107,6 +108,13 @@ test("a damaged AMS2 dump fails with the reader's reason", async () => {
   const result = await response.json() as { error: string; details: string };
   expect(result.error).toBe("Import failed");
   expect(result.details).toContain("AMS2 dump");
+});
+
+test("a refused dump leaves no temp file behind", async () => {
+  const dumps = () => readdirSync(tmpdir()).filter((name) => name.startsWith("raceiq-dump-"));
+  const before = new Set(dumps());
+  expect((await importDump("fm-2023-empty.bin", new Uint8Array())).status).toBe(400);
+  expect(dumps().filter((name) => !before.has(name))).toEqual([]);
 });
 
 test.each([

@@ -237,8 +237,6 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
     await new Promise<void>((r) => setTimeout(r, 100));
     const elapsedMs = Date.now() - start;
 
-    removeTempFile(tmpPath);
-
     const routePrefix = getGame(gameId).routePrefix;
 
     return c.json({
@@ -254,7 +252,8 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
     });
   } catch (e) {
     console.error("[dev] import-dump failed:", e);
-    if (tmpPath) removeTempFile(tmpPath);
     return c.json({ error: "Import failed", details: String(e) }, 500);
+  } finally {
+    if (tmpPath) removeTempFile(tmpPath);
   }
 });

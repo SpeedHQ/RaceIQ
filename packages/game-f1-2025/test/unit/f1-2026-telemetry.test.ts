@@ -5,6 +5,7 @@ import { omitF1MotionPlatformChannels } from "@raceiq/capture-formats/f1-2025/st
 import { decodeGenericSparseFrame, encodeGenericSparseFrame, genericFrameIdentity } from "@raceiq/capture-formats/session/generic-sparse";
 import { getTelemetryVariable, isTelemetryEnumValue } from "@raceiq/shared/telemetry/catalog/query";
 import { f1ServerAdapter } from "../../src/index";
+import { F1_2026_PACKET_SIZES } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
 // Synthetic wire data, NOT a real game recording. Offsets from EA's attached
 // "2026 Season Pack Telemetry Output Structures (1).txt"; see the audit doc.
@@ -48,6 +49,20 @@ function baseFrames(): Buffer[] {
   return [session, motion, lap, telemetry];
 }
 
+let lastFrame = 0;
+
+/** Sends the datagrams as one game frame and returns its snapshot once the next frame shows that nothing follows. */
+function snapshotAfter(state: F1StateAccumulator, ...datagrams: Buffer[]) {
+  const send = (buf: Buffer, frameNumber: number) => {
+    buf.writeUInt32LE(frameNumber, 23);
+    return f1Parser.tryParse(buf, state);
+  };
+  lastFrame += 2;
+  for (const buf of datagrams) send(buf, lastFrame);
+  if (!datagrams.some((buf) => [0, 2, 6, 7].includes(buf[6]!))) send(baseFrames()[2]!, lastFrame);
+  return send(frame(3, F1_2026_PACKET_SIZES[3]!), lastFrame + 1);
+}
+
 test("a saved 2026 MotionEx packet replays the same wheel and chassis values as the live one", () => {
   const live = frame(13, 273);
   for (let offset = 29; offset < live.length; offset += 4) live.writeFloatLE(offset / 4, offset);
@@ -56,8 +71,8 @@ test("a saved 2026 MotionEx packet replays the same wheel and chassis values as 
 
   const parse = (motionEx: Buffer) => {
     const state = f1Parser.createParserState();
-    for (const buf of baseFrames()) f1Parser.tryParse(buf, state);
-    return f1Parser.tryParse(motionEx, state);
+    lastFrame = 0;
+    return snapshotAfter(state, ...baseFrames(), motionEx);
   };
   const replayed = parse(stored);
   expect(replayed?.f1?.motionEx?.frontWheelsAngle).toBe((29 + 168) / 4);
@@ -69,7 +84,7 @@ test("AI context distinguishes 2026 UDP from cars not using 2026 regulations", (
   for (const buf of baseFrames()) f1Parser.tryParse(buf, state);
   const extra = frame(16, 269);
   extra[29 + 23 * 10 + 8] = 0;
-  const packet = f1Parser.tryParse(extra, state);
+  const packet = snapshotAfter(state, extra);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   const context = f1ServerAdapter.buildAiContext([packet]);
   expect(context).toContain("UDP Format: 2026");
@@ -80,15 +95,11 @@ test("AI context distinguishes 2026 UDP from cars not using 2026 regulations", (
 
 test("AI context keeps missing regulations unavailable but accepts a later native observation", () => {
   const state = f1Parser.createParserState();
-  const packets = [];
-  for (const buf of baseFrames()) {
-    const packet = f1Parser.tryParse(buf, state);
-    if (packet) packets.push(packet);
-  }
+  const packets = [snapshotAfter(state, ...baseFrames())].flatMap((packet) => packet ? [packet] : []);
   expect(f1ServerAdapter.buildAiContext(packets)).toContain("2026 Car Regulations: unavailable");
   const extra = frame(16, 269);
   extra[29 + 23 * 10 + 8] = 1;
-  const later = f1Parser.tryParse(extra, state);
+  const later = snapshotAfter(state, extra);
   if (!later) throw new Error("Synthetic telemetry did not produce a snapshot");
   packets.push(later);
   expect(f1ServerAdapter.buildAiContext(packets)).toContain("2026 Car Regulations: true");
@@ -99,7 +110,7 @@ test("AI context preserves recorded zero energy and keeps the native harvest lim
   for (const buf of baseFrames()) f1Parser.tryParse(buf, state);
   const status = frame(7, 1445);
   status.writeFloatLE(6_600_000, 29 + 23 * 59 + 50);
-  const packet = f1Parser.tryParse(status, state);
+  const packet = snapshotAfter(state, status);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   const context = f1ServerAdapter.buildAiContext([packet]);
   expect(context).toContain("ERS Energy: 0 kJ -> 0 kJ (delta: 0 kJ)");
@@ -110,10 +121,7 @@ test("AI context preserves recorded zero energy and keeps the native harvest lim
 
 test("missing native car status does not manufacture zero ERS readings for AI or telemetry consumers", () => {
   const state = f1Parser.createParserState();
-  const packets = baseFrames().flatMap((buf) => {
-    const packet = f1Parser.tryParse(buf, state);
-    return packet ? [packet] : [];
-  });
+  const packets = [snapshotAfter(state, ...baseFrames())].flatMap((packet) => packet ? [packet] : []);
   const packet = packets.at(-1);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   expect(packet.ErsStoreEnergy).toBeUndefined();
@@ -131,13 +139,10 @@ test("missing native car status does not manufacture zero ERS readings for AI or
 
 test("AI retains a known end-of-lap energy reading without inventing a missing start value", () => {
   const state = f1Parser.createParserState();
-  const packets = baseFrames().flatMap((buf) => {
-    const packet = f1Parser.tryParse(buf, state);
-    return packet ? [packet] : [];
-  });
+  const packets = [snapshotAfter(state, ...baseFrames())].flatMap((packet) => packet ? [packet] : []);
   const status = frame(7, 1445);
   status.writeFloatLE(1_500_000, 29 + 23 * 59 + 37);
-  const packet = f1Parser.tryParse(status, state);
+  const packet = snapshotAfter(state, status);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   packets.push(packet);
   const context = f1ServerAdapter.buildAiContext(packets);
@@ -150,7 +155,7 @@ test("AI uses the documented 2026 Boost enum even when car regulations are unava
   for (const buf of baseFrames()) f1Parser.tryParse(buf, state);
   const status = frame(7, 1445);
   status[29 + 23 * 59 + 41] = 3;
-  const packet = f1Parser.tryParse(status, state);
+  const packet = snapshotAfter(state, status);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   const context = f1ServerAdapter.buildAiContext([packet]);
   expect(context).toContain("ERS Deploy Mode: boost (3)");
@@ -167,7 +172,7 @@ test("AI receives native active aero and overtake separately, including false an
   extra.writeUInt16LE(120, o + 2);
   extra[o + 4] = 1;
   extra[o + 8] = 1;
-  const packet = f1Parser.tryParse(extra, state);
+  const packet = snapshotAfter(state, extra);
   if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
   const context = f1ServerAdapter.buildAiContext([packet]);
   expect(context).toContain("Active Aero at Last Observation: straight (1), available=true, activationDistance=120 m");
@@ -180,7 +185,7 @@ test("AI does not present non-finite native energy values as measurements", () =
     for (const buf of baseFrames()) f1Parser.tryParse(buf, state);
     const status = frame(7, 1445);
     for (const offset of [37, 42, 46, 50, 54]) status.writeFloatLE(value, 29 + 23 * 59 + offset);
-    const packet = f1Parser.tryParse(status, state);
+    const packet = snapshotAfter(state, status);
     if (!packet) throw new Error("Synthetic telemetry did not produce a snapshot");
     expect(f1ServerAdapter.buildAiContext([packet])).not.toMatch(/NaN|Infinity/);
   }
@@ -195,10 +200,7 @@ test("analyst instructions keep 2026 energy and aero interpretation inside the e
 
 test("AI context identifies the native session type rather than assuming qualifying", () => {
   const state = f1Parser.createParserState();
-  const packets = baseFrames().flatMap((buf) => {
-    const packet = f1Parser.tryParse(buf, state);
-    return packet ? [packet] : [];
-  });
+  const packets = [snapshotAfter(state, ...baseFrames())].flatMap((packet) => packet ? [packet] : []);
   expect(f1ServerAdapter.buildAiContext(packets)).toContain("Session Type: time-trial");
 });
 
@@ -209,12 +211,8 @@ test("ERS enum accepts only the four deployment modes documented by EA", () => {
 
 test("2026 wire telemetry decodes car 24 without treating it as a 2025 packet", () => {
   const state = f1Parser.createParserState();
-  let packet = null;
-  for (const buf of baseFrames()) {
-    expect(f1Parser.canHandle(buf)).toBe(true);
-    packet = f1Parser.tryParse(buf, state);
-  }
-  expect(packet).toMatchObject({
+  for (const buf of baseFrames()) expect(f1Parser.canHandle(buf)).toBe(true);
+  expect(snapshotAfter(state, ...baseFrames())).toMatchObject({
     gameId: "f1-2025", // DLC is the same installed game, not a history migration.
     Speed: 80,
     CurrentLap: 62.5,
@@ -250,7 +248,7 @@ test("2026 grid keeps 16-bit participant identities and the new ERS harvest limi
   status[s + 26] = 16;
   status.writeFloatLE(8_000_000, s + 50);
   status.writeFloatLE(3_000_000, s + 54);
-  const packet = f1Parser.tryParse(status, state);
+  const packet = snapshotAfter(state, status);
   expect(packet?.carId).toBe("623");
   expect(packet?.f1?.grid).toHaveLength(24);
   expect(packet?.f1?.grid[23]).toMatchObject({ driverId: 323, teamId: 623, name: "Driver 23", tyreCompound: "soft" });
@@ -269,7 +267,7 @@ test("2026 active aero and overtake are distinct from legacy DRS", () => {
   extra[o + 5] = 1;
   extra.writeUInt16LE(250, o + 6);
   extra[o + 8] = 1;
-  const packet = f1Parser.tryParse(extra, state);
+  const packet = snapshotAfter(state, extra);
   expect(packet?.f1).toMatchObject({
     drsActivated: false,
     carTelemetry2: {
@@ -293,19 +291,22 @@ test("indexed replay restores 2026 aero state and never mixes wire formats withi
   f1Parser.tryParse(extra, state);
   const restored = new F1StateAccumulator();
   restored.restoreCheckpoint(state.captureCheckpoint());
-  const next = baseFrames()[3];
-  const expected = f1Parser.tryParse(next, state);
-  expect(f1Parser.tryParse(next, restored)).toEqual(expected);
+  const rest = [frame(13, F1_2026_PACKET_SIZES[13]!), frame(7, F1_2026_PACKET_SIZES[7]!)];
+  const expected = rest.map((buf) => f1Parser.tryParse(buf, state));
+  expect(expected[1]?.f1?.carTelemetry2?.activeAeroMode).toBe(1);
+  expect(rest.map((buf) => f1Parser.tryParse(buf, restored))).toEqual(expected);
   // Same game UID, switched output format/player: discard stale 2026 caches.
   const oldMotion = frame(0, 29 + 22 * 60, 2025, 0);
   expect(f1Parser.tryParse(oldMotion, restored)).toBeNull();
   for (const [id, size] of [
     [1, 29 + 9],
     [2, 29 + 57],
+    [6, 29 + 60],
+    [13, 29 + 237],
   ] as const) {
     f1Parser.tryParse(frame(id, size, 2025, 0), restored);
   }
-  const legacy = f1Parser.tryParse(frame(6, 29 + 60, 2025, 0), restored);
+  const legacy = f1Parser.tryParse(frame(7, 29 + 55, 2025, 0), restored);
   expect(legacy).not.toBeNull();
   expect(legacy?.f1?.packetFormat).toBeUndefined();
   expect(legacy?.f1?.carTelemetry2).toBeUndefined();
@@ -347,7 +348,7 @@ test("2026 session keeps strategy windows and native sector boundaries at their 
   session[29 + 654] = 18;
   session.writeFloatLE(1500, 29 + 716);
   session.writeFloatLE(3200, 29 + 720);
-  expect(f1Parser.tryParse(session, state)?.f1).toMatchObject({
+  expect(snapshotAfter(state, session)?.f1).toMatchObject({
     pitStopWindowIdealLap: 14,
     pitStopWindowLatestLap: 18,
     sector2LapDistanceStart: 1500,
