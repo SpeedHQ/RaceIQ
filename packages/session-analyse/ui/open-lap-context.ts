@@ -1,6 +1,7 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-type ExperimentVersionContext = { driverComment?: string | null; notes?: string | null };
+import type { ReviewVersion } from "../contracts/ui";
+type ExperimentVersionContext = Partial<ReviewVersion> & { driverComment?: string | null; notes?: string | null };
 
 type CornerSnapshot = { tempC?: number; wear?: number; pressure?: number; brakeTemp?: number };
 type Range = { n: number; min: number; max: number; avg: number };
@@ -15,6 +16,7 @@ export function buildOpenLapContext({
   ranges,
   metric,
   test,
+  activeVersion,
   cornerKeys,
   temperatureUnit,
 }: {
@@ -26,6 +28,8 @@ export function buildOpenLapContext({
   ranges: { sectors: Record<string, Range>[] } | null;
   metric: { label: string; unit: string; quantity?: "temperature" };
   test?: ExperimentVersionContext;
+  /** Set when the experiment works on another version than the open one. */
+  activeVersion?: ReviewVersion;
   cornerKeys: readonly string[];
   temperatureUnit: "C" | "F";
 }): string | null {
@@ -38,6 +42,12 @@ export function buildOpenLapContext({
     "CURRENTLY OPEN LAP REVIEW (visible to user):",
     `Lap ${focusLap.lapNumber} — ${focusLap.lapTime.toFixed(3)}s${focusLap.isValid ? "" : ` (INVALID${focusLap.invalidReason ? `: ${focusLap.invalidReason}` : ""})`}${focusLap.experimentExcluded ? " (excluded from tuning aggregate)" : ""}`,
   ];
+  if (test?.version != null) {
+    const active = activeVersion
+      ? `This is NOT the active version. The active version is v${activeVersion.version} (${activeVersion.label}); changes apply to that one.`
+      : "This is the active version.";
+    lines.splice(1, 0, `Open version: v${test.version} (${test.label}). ${active}`);
+  }
   if (sectorTimes) {
     const bestOf = (sectorIndex: number) =>
       laps.reduce<number | undefined>((best, lap) => {

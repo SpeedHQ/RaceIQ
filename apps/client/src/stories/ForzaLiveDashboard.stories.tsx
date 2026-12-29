@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient } from "@tanstack/react-query";
-import { ForzaLiveDashboard } from "../components/ForzaLiveDashboard";
+import { LivePage } from "../components/live/LivePage";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
@@ -22,7 +22,7 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
     telemetrySchema: schema,
     telemetryFrame: frame,
     telemetryView: view,
-    sectors: fakeSectors,
+    sectors: { ...fakeSectors, deltaReference: "best" },
     pit: fakePit,
     sessionLaps: fakeSessionLaps,
     isRaceOn: true,
@@ -44,9 +44,9 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
   return <LiveDashboardStoryFrame queryClient={queryClient} story={story} />;
 }
 
-const meta: Meta<typeof ForzaLiveDashboard> = {
+const meta: Meta<typeof LivePage> = {
   title: "Dashboards/ForzaLiveDashboard",
-  component: ForzaLiveDashboard,
+  component: LivePage,
   decorators: [(Story) => <StoryDecorator story={Story} />],
   parameters: {
     layout: "fullscreen",
@@ -54,6 +54,6 @@ const meta: Meta<typeof ForzaLiveDashboard> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof ForzaLiveDashboard>;
+type Story = StoryObj<typeof LivePage>;
 
 export const VisualContract: Story = {};

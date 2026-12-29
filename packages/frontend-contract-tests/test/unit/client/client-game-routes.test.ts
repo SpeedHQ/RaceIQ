@@ -100,6 +100,7 @@ describe("game route helpers", () => {
       trackTab: undefined,
       versionId: undefined,
     });
+    for (const view of ["overview", "issues", "coaching", "time-loss", "track", "s2"] as const) expect(validateTuneReviewSearch({ view }).view).toBe(view);
     expect(validateTuneReviewSearch({ view: "track", trackTab: "throttle" }).trackTab).toBe("throttle");
     expect(validateTuneReviewSearch({ view: "track", trackTab: "unknown" }).trackTab).toBeUndefined();
   });

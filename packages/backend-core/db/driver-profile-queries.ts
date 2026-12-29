@@ -11,6 +11,7 @@ export function getDriverOverviewLaps(gameId: GameId, from: string, to: string) 
     .select({
       id: laps.id,
       sessionId: laps.sessionId,
+      lapNumber: laps.lapNumber,
       carId: sessions.carId,
       trackId: sessions.trackId,
       lapTime: laps.lapTime,
@@ -46,6 +47,7 @@ export async function getDriverPaceBests(gameId: GameId) {
 export async function getDriverRaceResults(gameId: GameId, from: string, to: string) {
   const rows = await readDb
     .select({
+      sessionId: sessions.id,
       createdAt: sessions.createdAt,
       finishingPosition: sessionResults.finishingPosition,
       gridPosition: sessionResults.qualifyingPosition,
@@ -61,5 +63,5 @@ export async function getDriverRaceResults(gameId: GameId, from: string, to: str
       sql`julianday(${sessions.createdAt}) < julianday(${to})`,
     ))
     .all();
-  return rows.map((row) => ({ createdAt: row.createdAt, finishingPosition: row.finishingPosition!, gridPosition: row.gridPosition! }));
+  return rows.map((row) => ({ sessionId: row.sessionId, createdAt: row.createdAt, finishingPosition: row.finishingPosition!, gridPosition: row.gridPosition! }));
 }

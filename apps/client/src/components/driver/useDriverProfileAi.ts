@@ -28,9 +28,6 @@ export function useDriverProfileAi(gameId: GameId, hasPaceLaps: boolean) {
 
   return {
     runs,
-    runPending,
-    canRefresh: Boolean(hasPaceLaps && runsQuery.data?.configured && !runPending),
-    refresh: () => runMutation.mutate({ gameId, retry: runState === "failed" }),
     ai: {
       ...latestSummary(runs),
       state: runState,
@@ -38,6 +35,9 @@ export function useDriverProfileAi(gameId: GameId, hasPaceLaps: boolean) {
       runError,
       loadFailed: runsQuery.isError,
       onRetry: () => void runsQuery.refetch(),
+      refreshing: runPending,
+      canRefresh: Boolean(hasPaceLaps && runsQuery.data?.configured && !runPending),
+      onRefresh: () => runMutation.mutate({ gameId, retry: runState === "failed" }),
     },
   };
 }

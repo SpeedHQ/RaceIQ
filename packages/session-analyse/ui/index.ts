@@ -20,3 +20,8 @@ export { semanticSamples, semanticTuneSampleFromView } from "./review/semantic-t
 export { buildGeometry } from "./review/track-map-geometry";
 export { TrackFocusViewInner } from "./review/track-focus/TrackFocusView";
 export { Coaching3DScene } from "./review/track-focus/Coaching3DScene";
+export { CardTitle, ReviewCard } from "./review/ReviewCard";
+export { type ComparedVersion, CornerAverages, FigureTiles } from "./review/ReviewResult";
+export { type CountedLaps, countedLaps } from "./review/review-laps";
+export { lapNote } from "./review/lap-note";
+export { changeBetween, changeColor, signed, type VersionFigures, versionFigures } from "./review/version-figures";

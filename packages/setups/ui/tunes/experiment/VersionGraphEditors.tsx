@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { ExperimentVersion } from "../../../contracts";
 import { m } from "@raceiq/client-platform/messages";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useSetTestNote } from "../../queries/experiments";
+import { CARD_PILL } from "../../tune/browser/styles";
 
 /** Generic free-text per-node editor. Seeds from the node's stored value,
  *  saves via the supplied mutation, and only enables Save when the text
@@ -34,8 +34,8 @@ function NodeTextEditor({
   const changed = trimmed !== current;
 
   return (
-    <div className="px-3 py-2 border-b border-app-border/40 space-y-1">
-      <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{label}</div>
+    <div className="px-3.5 py-3 space-y-1.5">
+      <div className="text-app-detail text-app-text-muted">{label}</div>
       <textarea
         value={dirty ? draft : current}
         onChange={(e) => {
@@ -44,24 +44,21 @@ function NodeTextEditor({
         }}
         rows={rows}
         placeholder={placeholder}
-        className="w-full resize-y rounded-md border border-app-border bg-app-surface/60 px-2 py-1 text-app-compact text-app-text placeholder:text-app-text-dim focus:border-app-accent focus:outline-none"
+        className="w-full resize-y rounded-xl bg-app-selected px-3 py-2 text-app-detail text-app-text placeholder:text-app-text-muted focus:border-app-accent focus:outline-none"
       />
       {dirty && changed && (
         <div className="flex items-center gap-2">
-          <Button variant="app-outline" size="app-sm" onClick={() => onSave(trimmed === "" ? null : trimmed, () => setDirty(false))} disabled={pending} className="normal-case tracking-wider">
+          <button type="button" className={CARD_PILL} onClick={() => onSave(trimmed === "" ? null : trimmed, () => setDirty(false))} disabled={pending}>
             {pending ? m.common_saving() : m.common_save()}
-          </Button>
-          <Button
-            variant="app-ghost"
-            size="app-sm"
+          </button>
+          <button type="button" className={CARD_PILL}
             onClick={() => {
               setDirty(false);
               setDraft(current);
             }}
-            className="normal-case tracking-wider text-app-text-muted hover:text-app-text"
           >
             {m.common_cancel()}
-          </Button>
+          </button>
           {error != null && <span className="text-app-caption text-status-danger">{(error as Error).message}</span>}
         </div>
       )}
@@ -91,11 +88,11 @@ function DriverCommentEditor({ sessionId, versionId, note, rows }: { sessionId: 
 function EngineerNotesView({ notes }: { notes: string | null }) {
   return (
     <div className="px-3 py-2 space-y-1">
-      <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.experiment_engineer_notes()}</div>
+      <div className="text-app-detail text-app-text-muted">{m.experiment_engineer_notes()}</div>
       {notes ? (
-        <p className="text-app-compact text-app-text whitespace-pre-wrap max-h-64 overflow-y-auto">{notes}</p>
+        <p className="text-app-detail text-app-text whitespace-pre-wrap max-h-64 overflow-y-auto">{notes}</p>
       ) : (
-        <p className="text-app-compact text-app-text-dim italic">{m.experiment_no_engineer_notes()}</p>
+        <p className="text-app-detail text-app-text-muted italic">{m.experiment_no_engineer_notes()}</p>
       )}
     </div>
   );
@@ -107,11 +104,11 @@ export function NotesModal({ sessionId, test, onClose }: { sessionId: number; te
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable">
         <DialogHeader>
-          <DialogTitle className="text-sm font-semibold text-app-text">
+          <DialogTitle className="text-app-heading font-medium text-app-text">
             <span className="font-mono">{test.label}</span> — {m.experiment_notes()}
           </DialogTitle>
         </DialogHeader>
-        <div className="grid grid-cols-2 divide-x divide-app-border/60 border border-app-border/60 rounded-md overflow-hidden bg-app-surface/40">
+        <div className="grid gap-px overflow-hidden rounded-2xl bg-app-card-raised sm:grid-cols-2">
           <DriverCommentEditor sessionId={sessionId} versionId={test.id} note={test.driverComment} rows={8} />
           <EngineerNotesView notes={test.notes} />
         </div>

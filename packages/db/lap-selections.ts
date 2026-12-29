@@ -28,6 +28,7 @@ export const lapMetaSelection = {
   source: sessions.source,
   experimentId: laps.experimentId,
   experimentVersionId: laps.experimentVersionId,
+  experimentOuting: laps.experimentOuting,
   experimentExcluded: laps.experimentExcluded,
   experimentExcludedSource: laps.experimentExcludedSource,
   fuelPerLap: laps.fuelPerLap,

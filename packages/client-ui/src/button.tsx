@@ -31,13 +31,8 @@ const buttonVariants = cva(
         "full-width-action": "w-full",
         "form-section-toggle": "w-full !justify-between !py-2 text-left",
         "analysis-summary": "w-full !justify-start !gap-2 bg-status-success/10 !px-2 !py-1.5 text-left hover:bg-status-success/15",
-        "focus-option": "!h-auto !min-h-16 !w-full !flex-col !items-start !justify-start !border !px-3 !py-3 w-full min-w-0 whitespace-normal break-words text-left transition-colors border-app-border hover:border-app-accent/50",
-        "focus-option-selected": "!h-auto !min-h-16 !w-full !flex-col !items-start !justify-start !border !px-3 !py-3 w-full min-w-0 whitespace-normal break-words text-left transition-colors border-app-accent bg-app-accent/10",
         "search-select-trigger": "border border-app-border-input px-3 py-2 text-app-subtext text-app-text-secondary outline-none transition-colors hover:text-app-text focus-visible:border-app-accent focus-visible:ring-1 focus-visible:ring-app-accent/30 @3xl/workspace:px-2 @3xl/workspace:py-0.5 @3xl/workspace:text-app-compact",
         "search-select-clear": "px-2 py-2 text-app-subtext text-app-text-dim outline-none transition-colors hover:text-app-text focus-visible:text-app-text @3xl/workspace:px-1 @3xl/workspace:py-0.5 @3xl/workspace:text-app-compact",
-        "focus-toggle": "text-app-label transition-colors text-app-text-dim hover:text-app-text hover:bg-app-surface-hover/30",
-        "focus-toggle-driver": "text-app-label transition-colors bg-(--focus-driver)/20 text-(--focus-driver) font-semibold",
-        "focus-toggle-setup": "text-app-label transition-colors bg-(--focus-setup)/20 text-(--focus-setup) font-semibold",
       },
       size: {
         default: "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",

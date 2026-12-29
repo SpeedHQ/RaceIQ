@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import * as m from "@raceiq/client-platform/messages";
+import type { DriverTraitId } from "@raceiq/shared/racing/driver-profile/overview";
 import { useDriverProfile, useDriverProfileBackfill, useDriverProfileOverview } from "../../hooks/driver-profile";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { getGameRoute, useRequiredGameId } from "@raceiq/client-platform/stores/game";
-import { Button } from "@raceiq/client-ui/button";
 import { DriverProfileView } from "./DriverProfileView";
+import { validateDriverSearch } from "./driver-search";
 import { formatNumber } from "./format";
 import { useDriverProfileAi } from "./useDriverProfileAi";
+
+const FIRST_WITHOUT_NEXT: DriverTraitId = "braking";
 
 /**
  * Driver profile data is deliberately global within selected game. The server
@@ -23,57 +25,46 @@ export function DriverProfilePage() {
 function GameDriverProfile({ gameId }: { gameId: GameId }) {
   const gameRoute = getGameRoute(gameId);
   const navigate = useNavigate();
+  const { trait: addressed } = validateDriverSearch(useSearch({ strict: false }) as Record<string, unknown>);
   const units = useUnits(gameId);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [openedOn, setOpenedOn] = useState<DriverTraitId | null>(null);
   const overviewQuery = useDriverProfileOverview({ gameId });
   const profileQuery = useDriverProfile({ gameId, enabled: detailsOpen });
   const backfill = useDriverProfileBackfill(gameId);
 
   const overview = overviewQuery.data ?? null;
-  const { runs, runPending, canRefresh, refresh, ai } = useDriverProfileAi(gameId, Boolean(overview && overview.pace.current.paceLaps > 0));
+  const { runs, ai } = useDriverProfileAi(gameId, Boolean(overview && overview.pace.current.paceLaps > 0));
+
+  // Newly analysed laps can change Next; the page being read stays open.
+  if (overview && openedOn === null) setOpenedOn(overview.next ?? FIRST_WITHOUT_NEXT);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-app-title font-semibold text-app-text">{m.driver_profile_title()}</h1>
-          <p className="text-app-subtext text-app-text-muted">{m.driver_profile_subtitle()}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" onClick={() => void navigate({ to: `${gameRoute}/sessions` })}>
-            {m.driver_all_game_laps({ gameName: getGame(gameId).displayName })}
-          </Button>
-          <Button
-            type="button"
-            className="rounded-md bg-app-accent px-3 py-2 text-app-label font-medium text-app-on-filled hover:bg-app-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={refresh}
-            disabled={!canRefresh}
-          >
-            {runPending ? m.driver_refreshing_ellipsis() : m.driver_refresh_ai_summary()}
-          </Button>
-        </div>
-      </header>
-      <DriverProfileView
-        overview={overview}
-        overviewFailed={overviewQuery.isError}
-        onRetryOverview={() => void overviewQuery.refetch()}
-        formatDistance={(meters) => `${formatNumber(units.distance(meters))} ${units.distanceLabel}`}
-        backfill={{
-          running: backfill.isPending,
-          processed: backfill.processed,
-          failed: backfill.isError,
-          onStart: () => overview && backfill.mutate({ since: overview.windows.previous.from }),
-        }}
-        ai={ai}
-        details={{
-          open: detailsOpen,
-          onOpenChange: setDetailsOpen,
-          fingerprint: profileQuery.data?.fingerprint ?? null,
-          failed: profileQuery.isError,
-          onRetry: () => void profileQuery.refetch(),
-          runHistory: runs,
-        }}
-      />
-    </div>
+    <DriverProfileView
+      gameName={getGame(gameId).displayName}
+      gameRoute={gameRoute}
+      overview={overview}
+      overviewFailed={overviewQuery.isError}
+      onRetryOverview={() => void overviewQuery.refetch()}
+      chosen={overview && (addressed ?? openedOn)}
+      onChoose={(trait) => void navigate({ to: "/$gameid/driver", params: { gameid: gameRoute.slice(1) }, search: { trait }, replace: true, resetScroll: false })}
+      onOpenLaps={() => void navigate({ to: `${gameRoute}/sessions` })}
+      formatDistance={(meters) => `${formatNumber(units.distance(meters))} ${units.distanceLabel}`}
+      backfill={{
+        running: backfill.isPending,
+        processed: backfill.processed,
+        failed: backfill.isError,
+        onStart: () => overview && backfill.mutate({ since: overview.windows.previous.from }),
+      }}
+      ai={ai}
+      details={{
+        open: detailsOpen,
+        onOpenChange: setDetailsOpen,
+        fingerprint: profileQuery.data?.fingerprint ?? null,
+        failed: profileQuery.isError,
+        onRetry: () => void profileQuery.refetch(),
+        runHistory: runs,
+      }}
+    />
   );
 }

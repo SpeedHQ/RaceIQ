@@ -44,5 +44,5 @@ export async function openSettingsPage(path: string, settings: Record<string, un
   ])]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
   await router.load();
-  return { ...renderSettings(<RouterProvider router={router as never} />, settings), router, address: () => router.state.location.href };
+  return { ...renderSettings(<RouterProvider router={router} />, settings), router, address: () => router.state.location.href };
 }

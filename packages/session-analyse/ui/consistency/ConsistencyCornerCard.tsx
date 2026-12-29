@@ -3,13 +3,13 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import { CARD_CLASS } from "../debrief/shared";
 import type { Against, LapGap, SessionGaps } from "./gap-model";
 import { cornerVerdict, gapColor, gapText } from "./gap-text";
 
 /** Where Coaching opens. */
-export interface CoachingTarget { to: string; search: (previous: Record<string, unknown>) => Record<string, unknown> }
+export type CoachingTarget = Pick<LinkProps, "to" | "params" | "search">;
 
 const LINK_FROM_S = 0.05;
 
@@ -55,7 +55,7 @@ export function ConsistencyCornerCard({ gameId, against, corner, laps, gaps, coa
         </table>
       </div>
       {coaching && corner.lossS >= LINK_FROM_S && (
-        <Link to={coaching.to as never} search={coaching.search as never} className="mt-4 inline-flex min-h-9 shrink-0 @5xl/workspace:mt-3 items-center rounded-full bg-app-card-raised px-4 text-app-detail font-medium text-app-text hover:bg-app-selected focus-visible:outline-2 focus-visible:outline-app-accent">
+        <Link {...coaching} className="mt-4 inline-flex min-h-9 shrink-0 @5xl/workspace:mt-3 items-center rounded-full bg-app-card-raised px-4 text-app-detail font-medium text-app-text hover:bg-app-selected focus-visible:outline-2 focus-visible:outline-app-accent">
           {m.consistency_fix_corner({ corner: corner.label })}
         </Link>
       )}

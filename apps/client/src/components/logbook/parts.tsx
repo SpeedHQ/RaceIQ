@@ -126,7 +126,7 @@ export function ActionLink({ to, main, children }: { to: string; main?: boolean;
     ? "border-app-accent bg-app-accent font-semibold text-app-on-filled hover:bg-app-accent-hover"
     : "border-app-border-input hover:border-app-border-hover hover:bg-app-card-raised";
   return (
-    <Link to={to as never} className={`rounded-full border px-[18px] py-2 ${PRESSABLE} ${look}`}>
+    <Link to={to} className={`rounded-full border px-[18px] py-2 ${PRESSABLE} ${look}`}>
       {children}
     </Link>
   );

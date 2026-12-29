@@ -43,9 +43,8 @@ judged on its own metric: setup arm → best lap, drill → lap-time spread.
 
 **Focus ledger** — every switch is appended to `experiment_focus_events`
 (append-only; a no-op re-select writes nothing) with `from_version_id`, the head
-at the moment of the switch, so the version tree can mark where each era began.
-Surfaced by `FocusTimeline` in the History panel and an era badge in
-`VersionGraph`.
+at the moment of the switch, so each era names the version it began on.
+Surfaced by `FocusTimeline` in the History panel.
 
 Migrations: **v39** adds the column + ledger, **v40** normalises databases that
 ran v39 before the `car`/`driver` rename.

@@ -6,9 +6,9 @@ import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { AppInput } from "@raceiq/client-ui/AppInput";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useCreateExperiment } from "../../queries/experiments";
+import { CARD_PILL, PRIMARY_PILL } from "../../tune/browser/styles";
 
 export function NewF1ExperimentModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
   const view = useTelemetryStore((s) => s.telemetryView);
@@ -71,40 +71,40 @@ export function NewF1ExperimentModal({ onClose, onCreated }: { onClose: () => vo
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="md" layout="scrollable" className="flex w-[480px] max-w-[94vw] flex-col">
         <DialogHeader className="min-w-0 pr-8">
-          <DialogTitle className="truncate text-sm font-semibold">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate text-app-heading font-medium">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
 
         <FocusPicker value={focus} onChange={setFocus} />
 
         {focus === "car" && (
-          <p className="text-app-compact text-app-text-dim">{m.experiment_f1_setup_note()}</p>
+          <p className="text-app-detail text-app-text-muted">{m.experiment_f1_setup_note()}</p>
         )}
 
         <div className="flex gap-2">
           <label className="flex flex-col gap-1 flex-1">
-            <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{m.experiment_car_optional()}</span>
-            <AppInput value={car} onChange={(e) => setCar(e.target.value)} placeholder={m.experiment_car_name_placeholder()} maxLength={200} className="text-xs" />
+            <span className="text-app-detail text-app-text-muted">{m.experiment_car_optional()}</span>
+            <AppInput value={car} onChange={(e) => setCar(e.target.value)} placeholder={m.experiment_car_name_placeholder()} maxLength={200}  />
           </label>
           <div className="flex flex-col gap-1 flex-1">
-            <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{m.label_track()}</span>
+            <span className="text-app-detail text-app-text-muted">{m.label_track()}</span>
             <SearchSelect value={track} onChange={setTrack} options={trackOptions} placeholder={m.experiment_search_tracks()} />
           </div>
         </div>
 
         <label className="flex flex-col gap-1">
-          <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{m.experiment_session_name()}</span>
-          <AppInput value={name} onChange={(e) => setName(e.target.value)} placeholder={car && track ? `${car} @ ${track}` : m.experiment_session_name()} maxLength={120} className="text-xs" />
+          <span className="text-app-detail text-app-text-muted">{m.experiment_session_name()}</span>
+          <AppInput value={name} onChange={(e) => setName(e.target.value)} placeholder={car && track ? `${car} @ ${track}` : m.experiment_session_name()} maxLength={120}  />
         </label>
 
-        {error && <div className="text-xs text-status-danger">{error}</div>}
+        {error && <div className="text-app-detail text-status-danger">{error}</div>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="app-outline" size="app-md" onClick={onClose}>
+          <button type="button" className={CARD_PILL} onClick={onClose}>
             {m.common_cancel()}
-          </Button>
-          <Button variant="app-primary" size="app-md" onClick={submit} disabled={create.isPending || !canCreate} title={!canCreate ? m.experiment_pick_track() : undefined}>
+          </button>
+          <button type="button" className={PRIMARY_PILL} onClick={submit} disabled={create.isPending || !canCreate} title={!canCreate ? m.experiment_pick_track() : undefined}>
             {create.isPending ? m.experiment_creating() : m.experiment_create_session()}
-          </Button>
+          </button>
         </div>
       </DialogContent>
     </Dialog>

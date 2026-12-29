@@ -11,8 +11,11 @@ import { type LapReview, useLapReview } from "./useLapReview";
 import { IRacingIncidentReport } from "./IRacingIncidentReport";
 import { useSessionRecapWithEvidence } from "@raceiq/client-platform/hooks/session-queries";
 import { m } from "@raceiq/client-platform/messages";
+import { getGame } from "@raceiq/shared/games/registry";
 import { getGameRoute } from "@raceiq/client-platform/stores/game";
 import { Button } from "@raceiq/client-ui/button";
+
+type ReviewParams = { gameid: string; sessionId: string };
 
 interface SessionReview {
   sessionId: number;
@@ -21,6 +24,8 @@ interface SessionReview {
   focusLap: LapMeta;
   /** Parent path of the session's views. */
   basePath: string;
+  /** Route params of the session's views. */
+  params: ReviewParams;
 }
 
 const SessionReviewContext = createContext<SessionReview | null>(null);
@@ -32,7 +37,7 @@ export function useSessionReview(): SessionReview {
 }
 
 /** `onOpen` replaces the plain navigation of an unmodified click. */
-type ReviewLink = { path: string; label: string; keepsLaps?: boolean; onOpen?: () => void };
+type ReviewLink = { view: "debrief" | "coaching" | "time-loss" | "track"; label: string; keepsLaps?: boolean; onOpen?: () => void };
 
 interface SessionReviewLayoutProps {
   gameId: GameId;
@@ -64,17 +69,17 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   const review = useLapReview({ gameId, laps, mode: "session" });
   const { displayedLaps, displayedLapIds, primaryLapId, selectionInvalid, focusLap, aligned } = review;
   const basePath = `${getGameRoute(gameId)}/sessions/${sessionId}/analyse`;
-  const debriefPath = `${basePath}/debrief`;
+  const params: ReviewParams = { gameid: getGame(gameId).routePrefix, sessionId: String(sessionId) };
   const analysePath = `${basePath}/track`;
   const openLapDialog = (thenAnalyse: boolean) => {
     setOpeningAnalyse(thenAnalyse);
     setDialogOpen(true);
   };
   const views: ReviewLink[] = [
-    { path: debriefPath, label: m.review_debrief() },
-    ...(supportsCoaching(gameId) ? [{ path: `${basePath}/coaching`, label: m.review_coaching() }] : []),
-    { path: `${basePath}/time-loss`, label: m.review_consistency() },
-    { path: analysePath, label: m.label_analyse(), keepsLaps: true, onOpen: () => openLapDialog(true) },
+    { view: "debrief", label: m.review_debrief() },
+    ...(supportsCoaching(gameId) ? [{ view: "coaching" as const, label: m.review_coaching() }] : []),
+    { view: "time-loss", label: m.review_consistency() },
+    { view: "track", label: m.label_analyse(), keepsLaps: true, onOpen: () => openLapDialog(true) },
   ];
 
   const onAnalyse = pathname === analysePath;
@@ -94,12 +99,12 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
     <div data-session-review="" data-chat-open={chatOpen ? "" : undefined} className="group/review flex min-h-full">
       <div className="@container/workspace flex min-w-0 flex-1 flex-col">
         <SessionReviewHeader
-          trackName={trackName} carName={carName} views={views} pathname={pathname} onBack={onBack}
+          trackName={trackName} carName={carName} views={views} basePath={basePath} params={params} pathname={pathname} onBack={onBack}
           lapControls={onAnalyse ? { displayedLapCount: displayedLaps.length, focusLap, onSelectLaps: () => openLapDialog(false), onDrillIntoLap } : null}
           chat={AiChat ? { open: chatOpen, buttonRef: chatButtonRef, onToggle: () => (chatOpen ? closeChat() : setChatOpen(true)) } : null}
         />
         <SelectionAlerts loadFailed={aligned.isError} selectionInvalid={selectionInvalid} />
-        <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath }}>
+        <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath, params }}>
           <Outlet />
         </SessionReviewContext>
         <SessionLapSelectionDialog
@@ -110,7 +115,7 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
           primaryLapId={primaryLapId}
           confirmLabel={openingAnalyse ? m.label_analyse() : undefined}
           onApply={({ lapIds, primaryLapId: nextPrimary }) =>
-            void navigate({ to: openingAnalyse ? analysePath : ".", search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) } as never)
+            void navigate({ to: "/$gameid/sessions/$sessionId/analyse/track", params, search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) })
           }
         />
       </div>
@@ -160,7 +165,9 @@ function LapControls({ displayedLapCount, focusLap, onSelectLaps, onDrillIntoLap
   );
 }
 
-function ViewLinks({ views, pathname }: { views: ReviewLink[]; pathname: string }) {
+type ViewLinksProps = { views: ReviewLink[]; basePath: string; params: ReviewParams; pathname: string };
+
+function ViewLinks({ views, basePath, params, pathname }: ViewLinksProps) {
   const navRef = useRef<HTMLElement>(null);
   // scrollIntoView would also scroll the page vertically.
   useEffect(() => {
@@ -173,10 +180,10 @@ function ViewLinks({ views, pathname }: { views: ReviewLink[]; pathname: string 
   }, [pathname]);
   return (
     <nav ref={navRef} aria-label={m.label_analyse()} className="order-1 flex w-fit max-w-full min-w-0 overflow-x-auto rounded-full bg-app-card p-[3px] @4xl/workspace:order-none">
-      {views.map(({ path, label, keepsLaps, onOpen }) => {
-        const active = pathname === path;
+      {views.map(({ view, label, keepsLaps, onOpen }) => {
+        const active = pathname === `${basePath}/${view}`;
         return (
-          <Link key={path} to={path as never} search={(keepsLaps ? true : withoutLapSelection) as never} activeOptions={{ exact: true, includeSearch: false }} aria-current={active ? "page" : undefined} aria-haspopup={onOpen ? "dialog" : undefined} onClick={(event) => {
+          <Link key={view} to={`/$gameid/sessions/$sessionId/analyse/${view}`} params={params} search={keepsLaps ? true : withoutLapSelection} activeOptions={{ exact: true, includeSearch: false }} aria-current={active ? "page" : undefined} aria-haspopup={onOpen ? "dialog" : undefined} onClick={(event) => {
             if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             onOpen();
@@ -189,11 +196,9 @@ function ViewLinks({ views, pathname }: { views: ReviewLink[]; pathname: string 
   );
 }
 
-function SessionReviewHeader({ trackName, carName, views, pathname, lapControls, chat, onBack }: {
+function SessionReviewHeader({ trackName, carName, lapControls, chat, onBack, ...links }: ViewLinksProps & {
   trackName: string;
   carName: string | undefined;
-  views: ReviewLink[];
-  pathname: string;
   lapControls: LapControlsProps | null;
   chat: { open: boolean; buttonRef: RefObject<HTMLButtonElement | null>; onToggle: () => void } | null;
   onBack: () => void;
@@ -207,7 +212,7 @@ function SessionReviewHeader({ trackName, carName, views, pathname, lapControls,
         <h1 title={trackName} className="truncate text-app-title leading-tight font-semibold tracking-tight text-app-text @6xl/workspace:text-app-visualization-emphasis">{trackName}</h1>
         {carName && <span title={carName} className="truncate text-app-detail leading-tight text-app-text-muted @6xl/workspace:text-app-subtext">{carName}</span>}
       </div>
-      <ViewLinks views={views} pathname={pathname} />
+      <ViewLinks {...links} />
       {lapControls && <LapControls {...lapControls} />}
       {chat && (
         <Button ref={chat.buttonRef} variant="app-ghost" onClick={chat.onToggle} aria-expanded={chat.open} aria-controls={chat.open ? SESSION_CHAT_ID : undefined} className={`${PILL_CLASS} shrink-0 gap-2 aria-expanded:bg-app-selected`}>

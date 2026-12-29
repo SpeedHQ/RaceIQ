@@ -4,7 +4,6 @@ import { FocusPicker } from "../FocusPicker";
 import { useLaps } from "@raceiq/client-platform/hooks/laps";
 import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useCreateExperiment } from "../../queries/experiments";
 import { useSetupFiles } from "../../queries/setup-files";
@@ -13,6 +12,7 @@ import { BaseSetupStep } from "../start/BaseSetupStep";
 import { CarTrackFields } from "../start/CarTrackFields";
 import { carFolder, findCar } from "../start/matching";
 import { useBaseSetup } from "../start/useBaseSetup";
+import { CARD_PILL, PRIMARY_PILL } from "../../tune/browser/styles";
 
 const RECENT_PAIRS = 3;
 
@@ -109,64 +109,61 @@ export function NewExperimentModal({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg" className="flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden">
         <DialogHeader className="min-w-0 shrink-0 pr-8">
-          <DialogTitle className="truncate text-sm font-semibold">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate text-app-heading font-medium">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
           <section className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold text-app-text">{m.experiment_section_focus()}</h3>
+            <h3 className="text-app-subtext font-medium text-app-text">{m.experiment_section_focus()}</h3>
             <FocusPicker value={focus} onChange={setFocus} />
           </section>
 
           <section className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-semibold text-app-text">{m.experiment_section_car_track()}</h3>
+            <h3 className="text-app-subtext font-medium text-app-text">{m.experiment_section_car_track()}</h3>
             {recent.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-app-compact text-app-text-muted">{m.experiment_recent()}</span>
+                <span className="text-app-detail text-app-text-muted">{m.experiment_recent()}</span>
                 {recent.map((pair) => (
-                  <Button
+                  <button type="button" className={CARD_PILL}
                     key={`${pair.car.carId}:${pair.track.trackId}`}
-                    type="button"
-                    variant="app-outline"
-                    size="app-sm"
                     onClick={() => {
                       pickCar(pair.car.carId);
                       pickTrack(pair.track.trackId);
                     }}
                   >
                     {pair.car.name} · {pair.track.name}
-                  </Button>
+                  </button>
                 ))}
               </div>
             )}
             <CarTrackFields data={data} car={car} trackId={trackId} onCar={pickCar} onTrack={pickTrack} />
-            {fileNamesNoCar && !car && <p className="text-app-compact text-status-warning">{m.experiment_file_car_unknown_ask()}</p>}
+            {fileNamesNoCar && !car && <p className="text-app-detail text-status-warning">{m.experiment_file_car_unknown_ask()}</p>}
           </section>
 
           <section className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-semibold text-app-text">{m.experiment_section_base()}</h3>
+            <h3 className="text-app-subtext font-medium text-app-text">{m.experiment_section_base()}</h3>
             <BaseSetupStep gameId={gameId} base={base} car={car} track={track} trackOptions={trackOptions} allowLater submitLabel={submitLabel} onUseOriginal={() => void submit(true)} />
           </section>
 
           <label className="flex flex-col gap-1">
-            <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.experiment_session_name()}</span>
-            <AppInput value={name} onChange={(e) => setName(e.target.value)} placeholder={car && track ? `${car.name} @ ${track.name}` : m.experiment_session_name()} maxLength={120} className="text-xs" />
+            <span className="text-app-detail text-app-text-muted">{m.experiment_session_name()}</span>
+            <AppInput value={name} onChange={(e) => setName(e.target.value)} placeholder={car && track ? `${car.name} @ ${track.name}` : m.experiment_session_name()} maxLength={120}  />
           </label>
           {createError && (
-            <p role="alert" className="text-xs text-status-danger">
+            <p role="alert" className="text-app-detail text-status-danger">
               {createError}
             </p>
           )}
         </div>
         <DialogFooter className="-mx-0 -mb-0 shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0 pt-1">
-          <p aria-live="polite" className="mr-auto min-w-0 text-app-compact text-app-text-dim">
+          <p aria-live="polite" className="mr-auto min-w-0 text-app-detail text-app-text-muted">
             {missing ?? (base.choice.source === "later" ? m.experiment_ready() : m.experiment_ready_setup())}
           </p>
-          <Button variant="app-outline" size="app-md" onClick={onClose}>
+          <button type="button" className={CARD_PILL} onClick={onClose}>
             {m.common_cancel()}
-          </Button>
-          <Button variant="app-primary" size="app-md" onClick={() => void submit()} disabled={busy || missing != null}>
+          </button>
+          <button type="button" className={PRIMARY_PILL} onClick={() => void submit()} disabled={busy || missing != null}>
             {submitting ? m.experiment_creating() : submitLabel}
-          </Button>
+          </button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

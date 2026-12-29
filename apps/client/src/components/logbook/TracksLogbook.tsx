@@ -117,7 +117,7 @@ function SimilarTracks({ gameId, name, venues }: { gameId: GameId; name: string;
       <p className="text-app-text-muted">{m.logbook_if_you_like_hint()}</p>
       <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-[14px]">
         {venues.map(({ name: venueName, main }) => (
-          <Link key={main.id} to={trackRoutePath(gameId, main.id) as never} className={`grid grid-cols-[70px_minmax(0,1fr)] items-center gap-3 rounded-[14px] bg-app-card-raised p-[14px] hover:text-app-accent ${PRESSABLE}`}>
+          <Link key={main.id} to="/$gameid/tracks/$trackId" params={{ gameid: getGame(gameId).routePrefix, trackId: String(main.id) }} className={`grid grid-cols-[70px_minmax(0,1fr)] items-center gap-3 rounded-[14px] bg-app-card-raised p-[14px] hover:text-app-accent ${PRESSABLE}`}>
             <span><TrackThumb gameId={gameId} track={main} width={70} height={54} strokeWidth={1.8} /></span>
             <span>
               <b className="font-medium">{venueName}</b>

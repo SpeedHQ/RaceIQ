@@ -1,8 +1,9 @@
 import { useTracks } from "@raceiq/client-platform/hooks/catalog-queries";
 import { m } from "@raceiq/client-platform/messages";
-import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { getGame } from "@raceiq/shared/games/registry";
 import type { ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Trash2 } from "lucide-react";
@@ -79,11 +80,11 @@ function useSelectedChat(rows: ChatRow[] | undefined, isFetching: boolean) {
     void navigate({
       to: ".",
       replace: true,
-      search: ((current: { chat?: unknown }) => (String(current.chat) === addressed ? { ...current, chat: undefined } : current)) as never,
+      search: (current) => (String(current.chat) === addressed ? { ...current, chat: undefined } : current),
     });
   }, [isUnknown, addressed, navigate]);
 
-  const show = (threadId: string | undefined, replace = false) => navigate({ to: ".", replace, search: { chat: threadId } as never });
+  const show = (threadId: string | undefined, replace = false) => navigate({ to: ".", replace, search: { chat: threadId } });
   return {
     selected,
     isAddressed: addressed !== undefined,
@@ -118,12 +119,12 @@ function ChatsWorkspace({ gameId }: { gameId: GameId }) {
     );
   }
   if (rows.length === 0) {
-    const prefix = getGameRoute(gameId);
+    const params = { gameid: getGame(gameId).routePrefix };
     return (
       <PageFrame>
         <PageMessage title={m.chats_empty_title()} text={m.chats_empty_desc()}>
-          <Link to={`${prefix}/sessions` as never} className={MAIN_PILL}>{m.chats_choose_lap()}</Link>
-          <Link to={`${prefix}/compare` as never} className={PILL}>{m.chats_compare_laps()}</Link>
+          <Link to="/$gameid/sessions" params={params} className={MAIN_PILL}>{m.chats_choose_lap()}</Link>
+          <Link to="/$gameid/compare" params={params} className={PILL}>{m.chats_compare_laps()}</Link>
         </PageMessage>
       </PageFrame>
     );
@@ -157,7 +158,7 @@ function ChatsWorkspace({ gameId }: { gameId: GameId }) {
   };
   const openOrigin = () => {
     const origin = selected && chatOrigin(selected);
-    if (origin) void navigate(origin as never);
+    if (origin) void navigate(origin);
   };
 
   return (

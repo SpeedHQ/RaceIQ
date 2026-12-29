@@ -6,7 +6,7 @@ function ForzaSetupGuide({ port }: { port: string }) {
 
 
   return (
-    <div className="mt-4 rounded-lg border border-app-border bg-app-surface-alt p-4 max-w-lg">
+    <div className="mt-4 rounded-xl bg-app-card-raised p-4 max-w-lg">
       <h3 className="text-sm font-semibold text-app-text mb-3">{m.setupguide_forza_title()}</h3>
       <ol className="space-y-2.5 text-sm text-app-text-muted list-decimal list-inside">
         <li>{m.setupguide_forza_step1()}</li>
@@ -36,7 +36,7 @@ function ForzaSetupGuide({ port }: { port: string }) {
 
 function F1SetupGuide({ port }: { port: string }) {
   return (
-    <div className="mt-4 rounded-lg border border-app-border bg-app-surface-alt p-4 max-w-lg">
+    <div className="mt-4 rounded-xl bg-app-card-raised p-4 max-w-lg">
       <h3 className="text-sm font-semibold text-app-text mb-3">{m.setupguide_f1_title()}</h3>
       <ol className="space-y-2.5 text-sm text-app-text-muted list-decimal list-inside">
         <li>{m.setupguide_f1_step1()}</li>
@@ -66,7 +66,7 @@ function F1SetupGuide({ port }: { port: string }) {
 
 function AccSetupGuide() {
   return (
-    <div className="mt-4 rounded-lg border border-app-border bg-app-surface-alt p-4 max-w-lg">
+    <div className="mt-4 rounded-xl bg-app-card-raised p-4 max-w-lg">
       <h3 className="text-sm font-semibold text-app-text mb-3">{m.setupguide_acc_title()}</h3>
       <ol className="space-y-2.5 text-sm text-app-text-muted list-decimal list-inside">
         <li>
@@ -90,7 +90,7 @@ function AccSetupGuide() {
 
 function IRacingSetupGuide() {
   return (
-    <div className="mt-3 w-[420px] max-w-[calc(100vw-2rem)] rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">
+    <div className="mt-3 w-[420px] max-w-[calc(100vw-2rem)] rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted">
       <ol className="list-decimal space-y-2 pl-5">
         <li>{m.nodata_iracing_step_start()}</li>
         <li>{m.nodata_iracing_step_enter()}</li>
@@ -102,7 +102,7 @@ function IRacingSetupGuide() {
 
 function LMUSetupGuide() {
   return (
-    <div className="mt-3 w-[420px] max-w-[calc(100vw-2rem)] rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">
+    <div className="mt-3 w-[420px] max-w-[calc(100vw-2rem)] rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted">
       <ol className="list-decimal space-y-2 pl-5">
         <li>Start Le Mans Ultimate on this Windows PC.</li>
         <li>Turn on Gameplay &gt; Enable Plugins, then enter a driving session.</li>
@@ -117,7 +117,7 @@ function LMUSetupGuide() {
 
 function AMS2SetupGuide() {
   return (
-    <div className="mt-3 rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">
+    <div className="mt-3 rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted">
       <ol className="list-decimal space-y-2 pl-5">
         <li>{m.setupguide_ams2_same_pc()}</li>
         <li>{m.setupguide_ams2_shared_memory()}</li>
@@ -141,7 +141,7 @@ export function NoDataView() {
       </div>
       <div className="w-full max-w-lg space-y-2">
         {getAllGames().map((game) => (
-          <details key={game.id} name="telemetry-guide" className="rounded-lg border border-app-border bg-app-surface-alt px-3 py-2">
+          <details key={game.id} name="telemetry-guide" className="rounded-app-card bg-app-card px-4 py-3">
             <summary className="cursor-pointer text-sm font-medium text-app-accent">{game.displayName}</summary>
             <div className="max-h-[50vh] overflow-y-auto">
               {game.id === "fm-2023" && <ForzaSetupGuide port={port} />}
@@ -150,7 +150,7 @@ export function NoDataView() {
               {game.id === "iracing" && <IRacingSetupGuide />}
               {game.id === "lmu" && <LMUSetupGuide />}
               {game.id === "ams2" && <AMS2SetupGuide />}
-              {game.id === "ac-evo" && <div className="mt-3 rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted"><ol className="list-decimal space-y-2 pl-5"><li>Run Assetto Corsa EVO on this Windows PC.</li><li>Enter an active driving session; telemetry is provided through the game’s local shared-memory interface.</li><li>Keep RaceIQ running on the same PC while driving.</li></ol></div>}
+              {game.id === "ac-evo" && <div className="mt-3 rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted"><ol className="list-decimal space-y-2 pl-5"><li>Run Assetto Corsa EVO on this Windows PC.</li><li>Enter an active driving session; telemetry is provided through the game’s local shared-memory interface.</li><li>Keep RaceIQ running on the same PC while driving.</li></ol></div>}
             </div>
           </details>
         ))}

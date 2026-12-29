@@ -74,7 +74,7 @@ function LmuEditor() {
     routeTree: createRootRoute({ component: () => <LmuSetupEditPage path="Fuji/quali.svm" stage={PlaceholderStage} /> }),
     history: createMemoryHistory(),
   }));
-  return <RouterProvider router={router as never} />;
+  return <RouterProvider router={router} />;
 }
 
 const meta = {

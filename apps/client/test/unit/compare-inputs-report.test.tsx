@@ -30,14 +30,14 @@ function Pair() {
 
 const PROVIDER = { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true };
 
-async function openPair(run: () => unknown, { settings = PROVIDER, cached = { analysis: null, cached: false } }: { settings?: object; cached?: object } = {}) {
+async function openPair(run: () => unknown, { settings = PROVIDER, cached = { analysis: null, cached: false } }: { settings?: Record<string, unknown>; cached?: object } = {}) {
   const calls = answerRequests({
     [`GET ${PATH}/status`]: { status: "none" },
     [`POST ${PATH}`]: ({ search }: { search: URLSearchParams }) => (search.has("cacheOnly") ? cached : run()),
     [`DELETE ${PATH}`]: { ok: true },
     "GET /api/laps/7/compare/9/inputs-analyse/status": { status: "none" },
     "POST /api/laps/7/compare/9/inputs-analyse": { analysis: null, cached: false },
-  } as never);
+  });
   const { user, address } = await renderPage(Pair, { path: "/acc/compare", settings });
   return { user, address, calls, runs: () => calls.filter((call) => call.path === PATH && call.method === "POST" && !call.search.has("cacheOnly")) };
 }

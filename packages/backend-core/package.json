@@ -155,8 +155,10 @@
     "./session-capture/split-windows": "./session-capture/split-windows.ts",
     "./session-capture/live-source-reader": "./session-capture/live-source-reader.ts",
     "./session-capture/live-recovery-replay": "./session-capture/live-recovery-replay.ts",
+    "./experiments/live-drive": "./experiments/live-drive.ts",
     "./experiments/run-events": "./experiments/run-events.ts",
-    "./experiments/run-service": "./experiments/run-service.ts"
+    "./experiments/run-service": "./experiments/run-service.ts",
+    "./experiments/version-summary": "./experiments/version-summary.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

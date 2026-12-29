@@ -9,7 +9,8 @@ import { voiceStatusKey } from "./EngineerVoiceControls";
 import { RadioModal } from "./RadioModal";
 import { useEngineerVoice } from "./useEngineerVoice";
 
-export function RadioDock({ children }: { children?: ReactNode }) {
+/** `inline` puts a labelled button where the page renders it instead of the fixed corner dock. */
+export function RadioDock({ children, inline = false }: { children?: ReactNode; inline?: boolean }) {
   const voice = useEngineerVoice();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -27,12 +28,14 @@ export function RadioDock({ children }: { children?: ReactNode }) {
     return () => { observer.disconnect(); document.documentElement.style.removeProperty("--radio-dock-clearance"); };
   }, []);
   return <>
-    <div ref={dockRef} className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
+    <div ref={inline ? undefined : dockRef} className={inline ? "relative" : "fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2"}>
       {children}
       <Dialog open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-2">
-          {voiceStatus && <span aria-hidden="true" className="rounded border border-app-border bg-app-surface px-2 py-1 text-xs text-app-text">{m[voiceStatus]()}</span>}
-          <DialogTrigger render={<Button type="button" size="icon-lg" variant="app-outline" aria-label={label} title={label} />}>{voiceStatus ? <Mic aria-hidden="true" /> : <Headphones aria-hidden="true" />}</DialogTrigger>
+          {voiceStatus && <span aria-hidden="true" className={`rounded border border-app-border bg-app-surface px-2 py-1 text-xs text-app-text ${inline ? "absolute top-full right-0 z-10 mt-1 whitespace-nowrap" : ""}`}>{m[voiceStatus]()}</span>}
+          <DialogTrigger render={inline
+            ? <Button type="button" variant="app-ghost" aria-label={label} title={label} className="h-[38px] !rounded-full bg-app-card px-4 text-app-text hover:bg-app-card-raised" />
+            : <Button type="button" size="icon-lg" variant="app-outline" aria-label={label} title={label} />}>{voiceStatus ? <Mic aria-hidden="true" /> : <Headphones aria-hidden="true" />}{inline && m.label_radio()}</DialogTrigger>
         </div>
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>

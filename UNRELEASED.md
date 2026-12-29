@@ -12,6 +12,8 @@
 - Session **Coaching**: see what to change on your next lap. Your driving is grouped into habits such as braking too early, and each corner shows where to brake, how slow to go and where to be back on full throttle, on the real road in 2D or by driving through it in **3D** beside the suggested lap.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
+- Experiments are redesigned: the list shows what each experiment gained, and every version has its own page with average lap, sectors, fuel, tire wear, top speed, laps and what changed.
+- Experiments: every run uses the same test screen. Drive out again and the next run starts by itself, laps past your target keep counting, and **I changed the setup** adds a new version. In Assetto Corsa Competizione the map shows the other cars and says **Clear** or **Wait** for the pit exit.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
 - Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it, or keep the change as a new version and the tested setup gets its own file again.
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
@@ -20,7 +22,8 @@
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
-- Live: the separate **Pit Crew** page for Forza Motorsport is gone.
+- The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark.
 - Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
@@ -52,6 +55,7 @@
 
 ### Fixes
 
+- Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
 - Steering wheels show their names again.
 - Forza setups show tire pressures entered in psi as psi instead of bar.

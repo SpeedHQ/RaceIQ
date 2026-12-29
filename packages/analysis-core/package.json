@@ -15,6 +15,7 @@
     "./racing/analysis/laps/insights/process": "./src/racing/analysis/laps/insights/process.ts",
     "./racing/analysis/laps/insights/accumulator": "./src/racing/analysis/laps/insights/accumulator.ts",
     "./racing/analysis/laps/insights/scan": "./src/racing/analysis/laps/insights/scan.ts",
+    "./racing/analysis/laps/insights/scan-coverage": "./src/racing/analysis/laps/insights/scan-coverage.ts",
     "./racing/analysis/laps/insights/buffered-detectors": "./src/racing/analysis/laps/insights/buffered-detectors.ts",
     "./racing/analysis/laps/insights/driving-core": "./src/racing/analysis/laps/insights/driving-core.ts",
     "./racing/analysis/laps/insights/driving-advanced": "./src/racing/analysis/laps/insights/driving-advanced.ts",

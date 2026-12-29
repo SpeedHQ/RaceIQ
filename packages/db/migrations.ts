@@ -2625,6 +2625,30 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    version: 105,
+    name: "experiment outings",
+    sql: [
+      `ALTER TABLE laps ADD COLUMN experiment_outing INTEGER`,
+      `ALTER TABLE experiment_runs ADD COLUMN outing INTEGER NOT NULL DEFAULT 1`,
+      `DROP TRIGGER experiment_run_follows_head`,
+      `CREATE TRIGGER experiment_run_follows_head AFTER UPDATE OF head_version_id ON experiments
+        WHEN OLD.head_version_id IS NOT NEW.head_version_id BEGIN
+        UPDATE experiment_runs SET
+          version_id = NEW.head_version_id,
+          setup_confirmed_at = NULL,
+          verdict = NULL,
+          verdict_delta_sec = NULL,
+          state = CASE
+            WHEN state = 'paused' THEN 'paused'
+            WHEN EXISTS (SELECT 1 FROM experiment_versions v WHERE v.id = NEW.head_version_id AND v.kind = 'setup' AND v.setup_path IS NOT NULL) THEN 'waiting-setup'
+            ELSE 'recording' END,
+          outing = outing + EXISTS (SELECT 1 FROM laps l WHERE l.experiment_run_id = experiment_runs.id AND l.experiment_outing = experiment_runs.outing),
+          revision = revision + 1
+        WHERE experiment_id = NEW.id AND state <> 'ended';
+      END`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

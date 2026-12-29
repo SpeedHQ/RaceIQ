@@ -1,0 +1,144 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { LivePitData } from "@raceiq/shared/racing/live/types";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { m } from "@raceiq/client-platform/messages";
+import { liveMessages } from "./live-messages";
+import { placeTimelineLabels, type RaceLineStop } from "./live-race-line";
+import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
+import { limiterText, missingFuelText, serviceText } from "./PitCallCard";
+import { AutoPlanState } from "./PitEstimate";
+import { useSupportsStrategy } from "./strategy-support";
+
+/** Label sizes are in em, because the text grows with the page. */
+const MAX_LABEL_EM = 10;
+const LABEL_ROW_EM = 3;
+const UNMEASURED = { width: 640, em: 14 };
+
+interface StopMark { id: string; position: number; title: string; detail: string | null; kind: "done" | "next" | "later" | "finish" }
+
+function stopMark(stop: RaceLineStop, phase: string, lap: number | null): StopMark {
+  const id = `${stop.state}-${stop.lap}`;
+  const position = stop.lap + 1;
+  if (stop.state === "done") {
+    return { id, position, kind: "done", title: m.pit_timeline_lap({ lap: stop.lap }), detail: stop.lostSeconds == null ? null : liveMessages(m).race_plan_live_pit_lost({ seconds: stop.lostSeconds.toFixed(1) }) };
+  }
+  const current = stop.state === "next" && stop.lap === lap;
+  const now = current && phase === "due" ? m.pit_call_this_lap() : current && phase === "pit" ? m.pit_call_in_pit() : null;
+  return { id, position, kind: stop.state, title: now ?? m.race_timeline_pit_lap({ lap: stop.lap }), detail: serviceText(stop.service) };
+}
+
+function stopMarks({ line, pit }: LiveStrategyState): StopMark[] {
+  const { phase } = line.call;
+  const marks = line.stops.map((stop) => stopMark(stop, phase, line.lap));
+  if (line.pitBy != null) marks.push({
+    id: "pit-by", position: line.pitBy + 1, kind: "next", detail: limiterText(pit?.limitedBy),
+    title: phase === "due" ? m.pit_call_this_lap() : m.race_timeline_pit_by({ lap: line.pitBy }),
+  });
+  if (line.finishLap != null) marks.push({ id: "finish", position: line.finishLap + 1, kind: "finish", title: m.common_finish(), detail: m.pit_timeline_lap({ lap: line.finishLap }) });
+  return marks;
+}
+
+function fuelLimitText(state: LiveStrategyState): { text: string; short: boolean } | null {
+  const limit = state.line.fuelLimit;
+  if (!limit) return null;
+  if (limit.margin == null || limit.margin >= 0) return { text: m.pit_timeline_lap({ lap: limit.lap }), short: false };
+  return { text: m.race_timeline_fuel_short({ lap: limit.lap, laps: Math.abs(limit.margin).toFixed(1) }), short: true };
+}
+
+function labelWidth({ title, detail, kind }: StopMark, em: number): number {
+  return Math.min(MAX_LABEL_EM, Math.max(title.length * (kind === "next" ? 0.75 : 0.6), (detail?.length ?? 0) * 0.55)) * em + 18;
+}
+
+const MARK_TONE = { done: "text-app-text-dim", next: "text-app-text", later: "text-app-text", finish: "text-app-text-dim" } as const;
+
+function MarkAbove({ mark, left, row, due }: { mark: StopMark; left: number; row: 0 | 1 | null; due: boolean }) {
+  const next = mark.kind === "next";
+  const tone = next && due ? "text-status-warning" : MARK_TONE[mark.kind];
+  return <div className={`absolute bottom-0 w-px bg-current ${tone}`} style={{ left: `${left}%`, top: row == null ? "calc(100% - 0.75rem)" : `${row * LABEL_ROW_EM}em` }}>
+    <span className="absolute -bottom-2.25 -left-1.5 size-3.5 rounded-full border-2 border-app-card bg-current" />
+    {row != null && <div className="absolute left-2.5 top-0 w-max max-w-[10em] leading-tight">
+      <p className={`truncate font-semibold ${next ? "text-[1.25em]" : ""} ${mark.kind === "done" ? "text-app-text-muted" : next && due ? "" : "text-app-text"}`}>{mark.title}</p>
+      <p className="truncate tabular-nums text-app-text-secondary">{mark.detail}</p>
+    </div>}
+  </div>;
+}
+
+function MarkBelow({ left, tone, title, detail, side }: { left: number; tone: string; title: string; detail: string; side: "start" | "end" }) {
+  return <div className={`absolute inset-y-0 w-px bg-current ${tone}`} style={{ left: `${left}%` }}>
+    <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
+    <div className={`absolute bottom-0 w-max max-w-[10em] leading-tight ${side === "start" ? "right-2.5 text-end" : "left-2.5"}`}>
+      <p className="truncate font-semibold text-app-text">{title}</p>
+      <p className={`truncate tabular-nums ${side === "start" ? "text-app-text-secondary" : ""}`}>{detail}</p>
+    </div>
+  </div>;
+}
+
+function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: readonly StopMark[]; firstRow: 0 | 1 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(UNMEASURED);
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const resize = new ResizeObserver(() => setSize({ width: node.clientWidth || UNMEASURED.width, em: Number.parseFloat(getComputedStyle(node).fontSize) || UNMEASURED.em }));
+    resize.observe(node);
+    return () => resize.disconnect();
+  }, []);
+  const { line } = state;
+  const share = (position: number) => Math.max(0, Math.min(1, (position - 1) / (line.end - 1)));
+  const next = marks.find((mark) => mark.kind === "next");
+  const rows = placeTimelineLabels(
+    marks.map((mark) => ({ id: mark.id, x: share(mark.position) * size.width, width: labelWidth(mark, size.em) })),
+    [...(next ? [next.id] : []), "finish"],
+    firstRow,
+  );
+  const fuel = fuelLimitText(state);
+  const outlastsRace = line.finishLap != null && line.fuelLimit != null && line.fuelLimit.position >= line.finishLap + 1;
+  const now = line.position == null ? null : share(line.position) * 100;
+  return <div ref={root} aria-hidden="true" className="ml-[4.5em] mr-[10em] hidden h-full min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(2.5em,42fr)] @min-[768px]/workspace:grid">
+    <div className="relative">
+      {marks.map((mark) => <MarkAbove key={mark.id} mark={mark} left={share(mark.position) * 100} row={rows.get(mark.id) ?? null} due={line.call.phase === "due"} />)}
+    </div>
+    <div className="relative rounded-full bg-app-selected">
+      {now != null && <span className="absolute inset-y-0 left-0 rounded-full bg-app-text-dim" style={{ width: `${now}%` }} />}
+      {line.windows.map((shown) => <span key={shown.from} data-testid="race-timeline-window" className="absolute -inset-y-1 rounded-xs bg-status-info/55" style={{ left: `${share(shown.from) * 100}%`, right: `${100 - share(shown.to + 1) * 100}%` }} />)}
+    </div>
+    <div className="relative">
+      {fuel && line.fuelLimit && !outlastsRace && <MarkBelow left={share(line.fuelLimit.position) * 100} tone={fuel.short ? "text-(--severity-critical)" : "text-(--severity-caution)"} title={m.pit_timeline_fuel_limit()} detail={fuel.text} side="end" />}
+      {now != null && line.lap != null && <MarkBelow left={now} tone="text-app-accent" title={m.pit_timeline_now()} detail={m.pit_timeline_lap({ lap: line.lap })} side="start" />}
+    </div>
+  </div>;
+}
+
+function Row({ term, children, className = "", kind }: { term: string; children: ReactNode; className?: string; kind?: string }) {
+  return <div data-kind={kind} className={`flex min-w-0 items-baseline justify-between gap-3 ${className}`}>
+    <dt className="shrink-0 text-app-text-secondary">{term}</dt>
+    <dd className="min-w-0 truncate text-end font-semibold tabular-nums">{children}</dd>
+  </div>;
+}
+
+/** The race from start to finish: a line on wide pages, a list on phones and for screen readers. */
+export function RaceTimelineCard({ view, pit }: { view: LiveTelemetryView; pit: LivePitData | null }) {
+  const state = useLiveStrategyState({ view, pit });
+  const supportsStrategy = useSupportsStrategy();
+  if (!state) return null;
+  const { activePlan, line } = state;
+  const showsPlanState = supportsStrategy && line.call.phase !== "practice" && (!activePlan || activePlan.origin === "auto");
+  const marks = stopMarks(state);
+  const fuel = fuelLimitText(state);
+  const missingFuel = missingFuelText(state);
+  return (
+    <section data-testid="race-timeline" data-plan={activePlan?.id} aria-label={m.race_timeline_title()} className="relative flex h-full min-h-40 min-w-0 flex-col gap-3 rounded-app-card bg-app-card p-5 text-app-text">
+      {showsPlanState && <div className="flex min-w-0 items-center gap-1.5 @min-[768px]/workspace:absolute @min-[768px]/workspace:left-5 @min-[768px]/workspace:right-40 @min-[768px]/workspace:top-4">
+        {!activePlan && <p className="shrink-0 text-app-text-secondary">{state.planMismatch ? m.race_plan_mismatch() : m.race_plan_none_loaded()}</p>}
+        <AutoPlanState state={state} />
+      </div>}
+      <Track state={state} marks={marks} firstRow={showsPlanState ? 1 : 0} />
+      <dl className="grid min-w-0 gap-2 @min-[768px]/workspace:sr-only">
+        {line.lap != null && <Row kind="now" term={m.pit_timeline_now()}>{m.pit_timeline_lap({ lap: line.lap })}</Row>}
+        {line.windows.map((shown) => <Row key={shown.from} kind="window" term={m.label_pit_window()}>{m.race_timeline_laps({ first: shown.from, last: shown.to })}</Row>)}
+        {marks.map((mark) => <Row key={mark.id} kind={mark.kind} term={mark.title}>{mark.detail}</Row>)}
+        {(fuel || missingFuel) && <Row kind="fuel" term={m.pit_timeline_fuel_limit()} className={fuel?.short ? "text-(--severity-critical)" : ""}>{fuel?.text ?? missingFuel}</Row>}
+      </dl>
+    </section>
+  );
+}

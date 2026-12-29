@@ -249,6 +249,7 @@ export const laps = sqliteTable(
 		experimentVersionId: integer("experiment_version_id"),
 		/** Run that collected this lap. Set with a null version while the setup is unconfirmed. */
 		experimentRunId: integer("experiment_run_id"),
+		experimentOuting: integer("experiment_outing"),
 		// User flag (migration v30): 1 = manually excluded from the tuning
 		// aggregate (beyond the auto-outlier rule). Nullable; null/0 = included.
 		experimentExcluded: integer("experiment_excluded"),
@@ -650,6 +651,7 @@ export const experimentRuns = sqliteTable(
 		pauseReason: text("pause_reason").$type<RunPauseReason>(),
 		endReason: text("end_reason").$type<RunEndReason>(),
 		targetLaps: integer("target_laps").notNull(),
+		outing: integer("outing").notNull().default(1),
 		revision: integer("revision").notNull().default(1),
 		setupConfirmedAt: text("setup_confirmed_at"),
 		allowUnknownSession: integer("allow_unknown_session", { mode: "boolean" }).notNull().default(false),

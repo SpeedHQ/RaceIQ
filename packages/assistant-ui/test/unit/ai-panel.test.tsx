@@ -15,7 +15,7 @@ test("without an AI provider the panel says so, and its button leads to the setu
   const routeTree = root.addChildren([createRoute({ getParentRoute: () => root, path: "$" })]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
-  const { user } = renderWithQueries(<RouterProvider router={router as never} />);
+  const { user } = renderWithQueries(<RouterProvider router={router} />);
   expect(await screen.findByText("Add an AI provider key to chat.")).toBeDefined();
   requests.length = 0;
   await user.click(screen.getByRole("link", { name: "Set up AI" }));

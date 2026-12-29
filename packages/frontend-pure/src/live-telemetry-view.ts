@@ -345,7 +345,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
   const racePosition = number("race.race-position");
   const directPitStatus = numberOrString("race.pit-status");
   const onPitRoad = boolean("race.on-pit-road");
-  const competitorPitStatus = competitors.find((competitor) => competitor.position === racePosition)?.pitStatus;
+  const competitorPitStatus = racePosition === undefined ? undefined : competitors.find((competitor) => competitor.position === racePosition)?.pitStatus;
   const pitStatus = directPitStatus ?? (onPitRoad === undefined ? competitorPitStatus : onPitRoad ? "pit_lane" : "out");
 
   return {

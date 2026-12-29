@@ -15,7 +15,7 @@ function CompactGauge({ label, value, display, width, tone = "accent" }: Compact
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-2 gap-y-1">
       <span className="text-xs text-app-text-muted">{label}</span>
       <b className="text-right text-xs tabular-nums text-app-text">{value === null ? "—" : display}</b>
-      <div className="h-1.5 rounded-full bg-app-surface-alt">
+      <div className="h-1.5 rounded-full bg-app-progress-track">
         <div className={`h-full rounded-full ${fill}`} style={{ width: `${value === null ? 0 : Math.max(4, Math.min(100, width))}%` }} />
       </div>
       <span />

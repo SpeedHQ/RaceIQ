@@ -10,6 +10,11 @@ export interface RunLapFacts {
   classification: LapClassification | null;
 }
 
+interface VersionLapFacts extends RunLapFacts {
+  experimentExcluded: number | null;
+  experimentExcludedSource: string | null;
+}
+
 const PIT_CLASSIFICATIONS: ReadonlySet<LapClassification> = new Set(["pit_lap", "out_lap", "in_lap"]);
 const TIMED_SESSIONS: ReadonlySet<string> = new Set(["time-attack", "time-trial", "hot-stint", "hotlap"]);
 const INVALID_REASONS: Record<string, LapRejectReason> = {
@@ -37,4 +42,9 @@ export function lapRejectReason(lap: RunLapFacts): LapRejectReason | null {
   if (lap.classification === "reset") return "car-reset";
   if (!isPaceLap(lap.classification)) return "unknown";
   return lap.lapTime > 0 ? null : "incomplete";
+}
+
+/** Whether a lap counts for its version. */
+export function isCountedLap(lap: VersionLapFacts): boolean {
+  return lapRejectReason(lap) === null && !(lap.experimentExcluded && lap.experimentExcludedSource === "manual");
 }

@@ -10,6 +10,7 @@ import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { DEFAULT_TRACK_OVERLAYS, type TrackOverlayKey, type TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
 import {
+  type TrackCompetitor,
   type TrackMapHandle,
   type TrackMapSource,
   type TrackZoomBehavior,
@@ -18,6 +19,7 @@ import { WeatherWidget } from "./WeatherWidget";
 
 interface AnalyseTrackPanelProps extends TrackMapSource {
   cursorIdx: number;
+  competitors?: readonly TrackCompetitor[];
   currentFrame: SemanticAnalysisFrame | null;
 
   aiPanelOpen?: boolean;
@@ -52,6 +54,7 @@ export function AnalyseTrackPanel({
   telemetry,
   closed = true,
   cursorIdx,
+  competitors,
   outline,
   mapLabels,
   pitLines,
@@ -109,6 +112,7 @@ export function AnalyseTrackPanel({
         gameId={gameId}
         telemetry={telemetry}
         cursorIdx={cursorIdx}
+        competitors={competitors}
         outline={outline}
         closed={closed}
         mapLabels={trackOverlays.segments ? mapLabels : null}

@@ -14,6 +14,7 @@ const runLapColumns = {
   invalidReason: laps.invalidReason,
   experimentRunId: laps.experimentRunId,
   experimentVersionId: laps.experimentVersionId,
+  experimentOuting: laps.experimentOuting,
   experimentExcluded: laps.experimentExcluded,
   experimentExcludedSource: laps.experimentExcludedSource,
 };
@@ -68,8 +69,13 @@ export function getLapsInRun(runId: number) {
   return db.select(runLapColumns).from(laps).where(eq(laps.experimentRunId, runId)).orderBy(laps.id).all();
 }
 
+export async function hasLapInOuting(runId: number, outing: number): Promise<boolean> {
+  return (await db.select({ id: laps.id }).from(laps).where(and(eq(laps.experimentRunId, runId), eq(laps.experimentOuting, outing))).get()) !== undefined;
+}
+
 export function getLapsOfVersion(versionId: number) {
-  return db.select(runLapColumns).from(laps).where(eq(laps.experimentVersionId, versionId)).all();
+  return db.select({ ...runLapColumns, sectorTimes: laps.sectorTimes, fuelPerLap: laps.fuelPerLap, rawFrameCount: laps.rawFrameCount })
+    .from(laps).where(eq(laps.experimentVersionId, versionId)).orderBy(laps.id).all();
 }
 
 export async function assignUnassignedLaps(runId: number, versionId: number, lapIds: number[]): Promise<void> {

@@ -9,6 +9,7 @@ import { experiments } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import type { ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { eq } from "drizzle-orm";
 import { compareChatRuntimeAgent } from "../../../src/ai/agents";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -196,8 +197,9 @@ const packet = {
   TireTempFL: 32, TireTempFR: 32, TireTempRL: 32, TireTempRR: 32,
   TireWearFL: 0, TireWearFR: 0, TireWearRL: 0, TireWearRR: 0, Gear: 1,
   SuspensionTravelMFL: 0, SuspensionTravelMFR: 0, SuspensionTravelMRL: 0, SuspensionTravelMRR: 0,
-};
-const recordedLap = (id: number, lapNumber: number) => ({
+} as TelemetryPacket;
+const recordedLap = (id: number, lapNumber: number): lapQueries.LapWithTelemetry => ({
+  processing: { state: "ready", stage: null, error: null }, classification: null, createdAt: "2026-01-10T12:00:00.000Z",
   id, sessionId, lapNumber, lapTime: 91, isValid: true, telemetry: [packet], gameId: GAME, carId: "1", trackId: "19",
 });
 const sentQuestion = {
@@ -216,17 +218,17 @@ test("a chat started now stays listed after its laps are deleted", async () => {
     ...settingsModule.loadSettings(), chatProvider: "openai-compatible" as const, chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
   };
   const lapRoutes = createChatRoutes({
-    getLapById: (async () => recordedLap(lapId, 15)) as never,
+    getLapById: async () => recordedLap(lapId, 15),
     loadSettings: () => settings,
-    resolveLapCorners: (async () => []) as never,
-    configureAiProviderEnvironment: (async () => {}) as never,
+    resolveLapCorners: async () => [],
+    configureAiProviderEnvironment: async () => undefined,
     lapChatAgent: { stream: async () => ({}) },
-    streamAgentTurnResponse: (() => new Response("ok")) as never,
+    streamAgentTurnResponse: () => new Response("ok"),
   });
   const spies = [
     spyOn(settingsModule, "loadSettings").mockReturnValue(settings),
-    spyOn(lapQueries, "getLapsByIds").mockImplementation((async () => [recordedLap(lapId, 15), recordedLap(otherLapId, 16)]) as never),
-    spyOn(compareChatRuntimeAgent, "stream").mockImplementation((async () => { throw new Error("model offline"); }) as never),
+    spyOn(lapQueries, "getLapsByIds").mockImplementation(async () => [recordedLap(lapId, 15), recordedLap(otherLapId, 16)]),
+    spyOn(compareChatRuntimeAgent, "stream").mockImplementation(async () => { throw new Error("model offline"); }),
     spyOn(console, "error").mockImplementation(() => {}),
   ];
   try {

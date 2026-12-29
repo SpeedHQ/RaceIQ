@@ -24,7 +24,7 @@ const LAPS = [sessionLap(2), sessionLap(3), sessionLap(4)];
 
 const meta = {
   component: ConsistencyView,
-  args: { review: reviewOf(LAPS), focusLap: LAPS[1]!, coaching: { to: "/fm23/sessions/7/analyse/coaching", search: (previous) => previous } },
+  args: { review: reviewOf(LAPS), focusLap: LAPS[1]!, coaching: { to: "/$gameid/sessions/$sessionId/analyse/coaching", params: { gameid: "fm23", sessionId: "7" }, search: (previous) => previous } },
   parameters: { layout: "fullscreen" },
   decorators: [(StoryView) => <div className="[container:workspace_/_inline-size] min-h-screen w-full bg-app-bg text-app-text"><StoryView /></div>],
 } satisfies Meta<typeof ConsistencyView>;

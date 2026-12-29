@@ -3,9 +3,10 @@ import { midSentence } from "@/components/logbook/format";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
-import { getGameRoute } from "@raceiq/client-platform/stores/game";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { getGame } from "@raceiq/shared/games/registry";
 import type { ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
+import { linkOptions } from "@tanstack/react-router";
 
 export type ChatFilter = "all" | ChatRow["type"];
 
@@ -70,11 +71,11 @@ export function groupByDay(rows: readonly ChatRow[], now: Date): { day: string; 
 /** Where the chat was held, or null while that place cannot be opened. */
 export function chatOrigin({ type, laps, tune }: ChatRow) {
   if (type === "tune") {
-    return tune ? { to: `${getGameRoute(tune.gameId)}/experiments/$experimentId`, params: { experimentId: String(tune.id) } } : null;
+    return tune ? linkOptions({ to: "/$gameid/experiments/$experimentId", params: { gameid: getGame(tune.gameId).routePrefix, experimentId: String(tune.id) } }) : null;
   }
   if (laps.length !== (type === "compare" ? 2 : 1) || laps.some((lap) => lap.processing?.state !== "ready")) return null;
   const [a, b] = laps;
-  const prefix = getGameRoute(a.gameId);
-  if (type === "analyse") return a.sessionId == null ? null : { to: `${prefix}/sessions/${a.sessionId}/replay/${a.id}`, search: { ai: 1 } };
-  return { to: `${prefix}/compare`, search: { track: a.trackId ?? b.trackId, carA: a.carId, carB: b.carId, lapA: a.id, lapB: b.id, ai: 1 } };
+  const gameid = getGame(a.gameId).routePrefix;
+  if (type === "analyse") return a.sessionId == null ? null : linkOptions({ to: "/$gameid/sessions/$sessionId/replay/$lapId", params: { gameid, sessionId: String(a.sessionId), lapId: String(a.id) }, search: { ai: 1 } });
+  return linkOptions({ to: "/$gameid/compare", params: { gameid }, search: { track: a.trackId ?? b.trackId, carA: a.carId, carB: b.carId, lapA: a.id, lapB: b.id, ai: 1 } });
 }

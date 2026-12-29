@@ -138,7 +138,7 @@ test("an experiment review opens the consistency of its laps and keeps it in the
     const root = createRootRoute({ component: () => <ExperimentReviewDashboard gameId="acc" laps={LAPS} /> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [address] }) });
     await router.load();
-    return { router, ...renderWithQueries(<ControlLabelsProvider labels={controlLabels}><GameRouteProvider value="acc"><RouterProvider router={router as never} /></GameRouteProvider></ControlLabelsProvider>) };
+    return { router, ...renderWithQueries(<ControlLabelsProvider labels={controlLabels}><GameRouteProvider value="acc"><RouterProvider router={router} /></GameRouteProvider></ControlLabelsProvider>) };
   };
   const first = await open("/");
   await first.user.click(await screen.findByRole("button", { name: "Consistency" }));
