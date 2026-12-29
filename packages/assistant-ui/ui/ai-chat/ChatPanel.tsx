@@ -26,6 +26,7 @@ interface ChatPanelProps {
   historyQueryKey: unknown[];
   remountKey?: string;
   onFinish?: () => void;
+  onRunningChange?: (running: boolean) => void;
   components?: ThreadProps["components"];
   inputDisabled?: boolean;
   emptyState?: React.ReactNode;
@@ -41,7 +42,7 @@ interface ChatPanelProps {
   onComposerTextUsed?: () => void;
 }
 
-export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed }: ChatPanelProps) {
+export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed }: ChatPanelProps) {
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
   const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
@@ -148,6 +149,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       initialMessages={history ?? []}
       api={api}
       onFinish={onFinish}
+      onRunningChange={onRunningChange}
       components={components}
       className={className}
       extraBody={extraBody}
