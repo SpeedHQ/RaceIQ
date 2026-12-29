@@ -134,6 +134,7 @@
 
 ### Internal
 
+- Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
 - F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
 - The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
 - Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.

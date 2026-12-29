@@ -50,7 +50,7 @@ async function newSessions(baseline: number) {
 
 /** Replays the capture; when the restart zeroes the run timer, time jumps past the stale-session timeout and the 5 s timer fires. */
 async function replayVisitWithGap(): Promise<void> {
-  const frames = readKunosFrames(await materializeRawFixture(FIXTURE)).filter((_, index) => index % FRAME_STRIDE === 0);
+  const frames = readKunosFrames("ac-evo", await materializeRawFixture(FIXTURE)).filter((_, index) => index % FRAME_STRIDE === 0);
   const cache = createAcEvoParserCache();
   const runTimes = frames.map(frame => parseAcEvoBuffers(frame.physics, frame.graphics, frame.staticData, cache)?.CurrentLap ?? 0);
   const firstAttemptEnd = runTimes.findIndex((time, index) => index > 0 && runTimes[index - 1]! > 2 && time <= 2);

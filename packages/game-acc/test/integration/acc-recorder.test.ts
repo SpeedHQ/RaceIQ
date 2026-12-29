@@ -22,7 +22,7 @@ describe("readKunosFrames", () => {
   test("emits one triplet per [physics, graphics, static] group", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-test-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
 
       const physics = Buffer.alloc(PHYSICS.SIZE, 0x01);
@@ -38,7 +38,7 @@ describe("readKunosFrames", () => {
       }
       await recorder.stop();
 
-      const frames = readKunosFrames(filePath);
+      const frames = readKunosFrames("acc", filePath);
       expect(frames).toHaveLength(3);
       expect(frames[0].physics).toEqual(physics);
       expect(frames[0].graphics).toEqual(graphics);
@@ -69,7 +69,7 @@ describe("readKunosFrames", () => {
 
     const dir = mkdtempSync(join(os.tmpdir(), "acc-test-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
       for (const triplet of fixtureTriplets) {
         recorder.writePhysics(triplet.physics);
@@ -80,7 +80,7 @@ describe("readKunosFrames", () => {
 
       const raw = readFileSync(filePath);
       const declaredFrameCount = raw.readUInt32LE(12);
-      const frames = readKunosFrames(filePath);
+      const frames = readKunosFrames("acc", filePath);
       const recordedPackets = frames.map((frame) => parseAccBuffers(frame.physics, frame.graphics, frame.staticData));
 
       expect(declaredFrameCount).toBe(7);
@@ -101,7 +101,7 @@ describe("readKunosFrames", () => {
   test("deduplicates identical static frames but captures every change", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-test-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
 
       const physics = Buffer.alloc(PHYSICS.SIZE, 0x01);
@@ -128,7 +128,7 @@ describe("readKunosFrames", () => {
 
       // Replay still yields a full triplet per poll: the reader carries the
       // last-seen static forward across sparse static frames.
-      const frames = readKunosFrames(filePath);
+      const frames = readKunosFrames("acc", filePath);
       expect(frames).toHaveLength(3);
       expect(frames[0].staticData).toEqual(staticA);
       expect(frames[1].staticData).toEqual(staticA);
@@ -141,7 +141,7 @@ describe("readKunosFrames", () => {
   test("dedup does not mirror caller-mutated buffers (defensive copy)", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-test-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
 
       const physics = Buffer.alloc(PHYSICS.SIZE, 0x01);
@@ -160,7 +160,7 @@ describe("readKunosFrames", () => {
       recorder.writeStatic(shared);
 
       await recorder.stop();
-      const frames = readKunosFrames(filePath);
+      const frames = readKunosFrames("acc", filePath);
       expect(frames).toHaveLength(2);
       expect(frames[0].staticData.toString("utf8", 0, 5)).not.toBe("monza");
       expect(frames[1].staticData.toString("utf8", 0, 5)).toBe("monza");
@@ -172,10 +172,10 @@ describe("readKunosFrames", () => {
   test("returns empty array for file with no frames", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-test-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
       await recorder.stop();
-      const frames = readKunosFrames(filePath);
+      const frames = readKunosFrames("acc", filePath);
       expect(frames).toHaveLength(0);
     } finally {
       rmSync(dir, { recursive: true });
@@ -187,7 +187,7 @@ describe("KunosRecorder finalization", () => {
   test("updates only the frame count while preserving the binary payload", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-finalize-"));
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const filePath = recorder.start(dir);
       const physics = Buffer.alloc(128 * 1024 + 1, 0x35);
       const graphics = Buffer.from([0x11, 0x22, 0x33]);
@@ -216,7 +216,7 @@ describe("KunosRecorder finalization", () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-overlap-"));
     const timestamp = spyOn(Date.prototype, "toISOString").mockReturnValue("2026-09-19T12:00:00.000Z");
     try {
-      const recorder = new KunosRecorder();
+      const recorder = new KunosRecorder("acc");
       const firstPath = recorder.start(dir);
       const firstPayload = Buffer.from([1, 2, 3]);
       recorder.writePhysics(firstPayload);
@@ -251,7 +251,7 @@ describe("KunosRecorder finalization", () => {
 
   test("keeps a replacement capture writable when the previous destination fails", async () => {
     const dir = mkdtempSync(join(os.tmpdir(), "acc-stop-error-"));
-    const recorder = new KunosRecorder();
+    const recorder = new KunosRecorder("acc");
     const blocked = join(dir, "not-a-directory");
     writeFileSync(blocked, "occupied");
     recorder.start(blocked, "first");

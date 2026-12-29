@@ -10,7 +10,7 @@ const binPath = process.argv[2] || "packages/test-fixtures/artifacts/sessions/ac
 
 async function main() {
   try {
-    const frames = readKunosFrames(binPath);
+    const frames = readKunosFrames("acc", binPath);
     console.log(`Read ${frames.length} frames`);
 
     let carId = 0;
