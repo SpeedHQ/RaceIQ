@@ -641,6 +641,17 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _writePrecedingRecords(records: readonly Pick<ParserSourceInput, "frame" | "timestampMs">[]): void {
+    if (records.length === 0) return;
+    const directCapture = this.recorder instanceof DirectSessionRecorderAdapter ? this.recorder.capture : null;
+    this.recorder.writeRawCaptureBytes(encodeSegmentContextFrame());
+    for (const { frame, timestampMs } of records) {
+      const stored = directCapture?.withoutUnstoredChannels(frame) ?? frame;
+      this.recorder.writeRawCaptureBytes(Buffer.concat([encodeFrameLength(stored.length, timestampMs), stored]));
+    }
+    this.recorder.writeRawCaptureBytes(encodeSegmentContextEndFrame());
+  }
+
   private _writeProcessingTrigger(updateLapStart = true): void {
     const frame = this._processingNativeFrame;
     if (!frame || !this.recorder.active) return;
@@ -656,13 +667,7 @@ export class LiveTelemetryPipeline {
       if (plan.anchorPayload.byteLength > 0) {
         const gameId = this._recordingSession!.gameId;
         this.recorder.writeRawCaptureBytes(encodeParserBootstrapFrame(gameId, plan.anchorPayload));
-        if (plan.precedingRecords.length > 0) {
-          this.recorder.writeRawCaptureBytes(encodeSegmentContextFrame());
-          for (const preceding of plan.precedingRecords) {
-            this.recorder.writeRawCaptureBytes(Buffer.concat([encodeFrameLength(preceding.frame.length, preceding.timestampMs), preceding.frame]));
-          }
-          this.recorder.writeRawCaptureBytes(encodeSegmentContextEndFrame());
-        }
+        this._writePrecedingRecords(plan.precedingRecords);
       }
     }
     const reference: CapturedParserSource = captured ?? { parserSequence: -1, epoch: this.recorder.epoch, locator: null };
