@@ -1463,6 +1463,30 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  /** Returns the packet's byte offset in the recording, or undefined when it is not recorded. */
+  private _recordLapIndexSource(packet: LapIndexPacket, source: PacketSourceReference | undefined, detector: ILapDetector, frameTimeMs: number | undefined): number | undefined {
+    if (!source || !this.recorder.active) return undefined;
+    if (!Buffer.isBuffer(source)) {
+      if (!("frame" in source)) return source.rawOffset;
+      this._writeProcessingTrigger(false);
+      return this._processingSource?.rawOffset;
+    }
+    const captured = this._parserSourceFrames.get(source);
+    if (captured?.epoch === this.recorder.epoch && captured.rawOffset !== undefined) return captured.rawOffset;
+    if (detector.shouldCheckpointBeforeWrite(packet as TelemetryPacket)) this.recorder.requestFullCheckpoint?.();
+    const rawByteOffset = this.recorder.getCurrentByteOffset();
+    this.recorder.writeRecord(source, frameTimeMs);
+    return rawByteOffset;
+  }
+
+  private _lapIndexOrdinal(source: PacketSourceReference | undefined): number | undefined {
+    const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
+    if (this._processingNativeFrame) return this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal ?? currentOrdinal;
+    // Source-less import completion context is stored outside the owned window.
+    // Its boundary is one native record beyond the last owned record, not that record's ordinal.
+    return source === undefined && currentOrdinal !== undefined ? currentOrdinal + 1 : undefined;
+  }
+
   /**
    * Metadata-only canonical import path. Records and feeds lap detection,
    * while avoiding live-only trackers, projection, publication, and issues.
@@ -1471,31 +1495,12 @@ export class LiveTelemetryPipeline {
     const detector = this._getOrCreateDetector(packet.gameId);
     this._beginProcessing(source, frameTimeMs);
     try {
-      let rawByteOffset: number | undefined;
       const epochBefore = this.recorder.epoch;
-      if (source && this.recorder.active) {
-        if (Buffer.isBuffer(source)) {
-          const captured = this._parserSourceFrames.get(source);
-          if (captured?.epoch === epochBefore && captured.rawOffset !== undefined) rawByteOffset = captured.rawOffset;
-          else {
-            if (detector.shouldCheckpointBeforeWrite(packet as TelemetryPacket)) this.recorder.requestFullCheckpoint?.();
-            rawByteOffset = this.recorder.getCurrentByteOffset();
-            this.recorder.writeRecord(source, frameTimeMs);
-          }
-        } else if ("frame" in source) {
-          this._writeProcessingTrigger(false);
-          rawByteOffset = this._processingSource?.rawOffset;
-        } else rawByteOffset = source.rawOffset;
-      }
+      const rawByteOffset = this._recordLapIndexSource(packet, source, detector, frameTimeMs);
       const adapter = getServerGame(packet.gameId);
       const telemetryPacket = packet as unknown as TelemetryPacket;
       normalizeTelemetryPacket(telemetryPacket, adapter.suspensionTravelRangeMm);
-      const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
-      // Source-less import completion context is stored outside the owned window.
-      // Its boundary is one native record beyond the last owned record, not that record's ordinal.
-      const rawOrdinal = this._processingNativeFrame
-        ? this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal ?? currentOrdinal
-        : source === undefined && currentOrdinal !== undefined ? currentOrdinal + 1 : undefined;
+      const rawOrdinal = this._lapIndexOrdinal(source);
       if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
         detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), rawOrdinal);
       }
