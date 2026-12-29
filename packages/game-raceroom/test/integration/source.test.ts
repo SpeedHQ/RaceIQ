@@ -168,6 +168,40 @@ test("pause timeout keeps the session alive and resume continues with the same i
   });
 });
 
+test("quitting during a long pause ends the session once, and the next game starts another", async () => {
+  await withClock(3_500_000, async (advance) => {
+    const race = snapshot(1, 0.2);
+    const harness = await createSource(race);
+    await harness.source.pollOnce();
+    const paused = Buffer.from(race);
+    paused.writeInt32LE(1, R3E.game_paused);
+    harness.setMemory(paused);
+    for (let elapsed = 0; elapsed < 600_000; elapsed += 1_000) {
+      advance(1_000);
+      await harness.source.pollOnce();
+    }
+    expect(harness.finishes()).toBe(0);
+
+    harness.setMemory(null);
+    advance(1_000);
+    await harness.source.pollOnce();
+    expect(harness.finishes()).toBe(0);
+    for (let elapsed = 0; elapsed < 30_000; elapsed += 1_000) {
+      advance(1_000);
+      await harness.source.pollOnce();
+    }
+    expect(harness.finishes()).toBe(1);
+
+    harness.setMemory(snapshot(0, 0.1));
+    advance(16);
+    await harness.source.pollOnce();
+    expect(harness.sessions).toHaveLength(2);
+    expect(harness.sessions[1]).not.toBe(harness.sessions[0]);
+    await harness.source.stop();
+    expect(harness.finishes()).toBe(2);
+  });
+});
+
 test("tick rollback finalizes the old session and a fast restart recovers after stale mapping disconnect", async () => {
   await withClock(4_000_000, async (advance) => {
     const harness = await createSource(snapshot(3, 0.5));

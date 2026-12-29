@@ -6,6 +6,8 @@ import { encodeRaceRoomFrame } from "./frame";
 import { RaceRoomSharedMemoryReader } from "./memory-reader";
 import { isRaceRoomSessionEnd, normalizeRaceRoomFrame, R3E } from "./normalizer";
 
+const STALE_AFTER_MS = 3000;
+
 export interface SourceOptions {
   dispatchRawFrame?: (raw: Buffer, timestampMs: number) => Promise<void>;
   ports?: GameHostPorts;
@@ -34,6 +36,8 @@ export class RaceRoomTelemetrySource {
   private pending: Promise<void> | null = null;
   private previous: Buffer | null = null;
   private lastFrameAt = 0;
+  private mappingCheckedAt = 0;
+  private lastReadableAt = 0;
   private staleMappingHandled = false;
   private frozenTick: number | null = null;
   private epoch = Date.now() >>> 0;
@@ -105,13 +109,27 @@ export class RaceRoomTelemetrySource {
   }
 
   private async handleUnchangedMemory(time: number): Promise<void> {
-    if (!this.previous || this.staleMappingHandled || time - this.lastFrameAt < 3000) return;
+    if (!this.previous) return;
+    if (this.previous.readInt32LE(R3E.game_paused) === 1) return this.handlePausedMemory(this.previous, time);
+    if (this.staleMappingHandled || time - this.lastFrameAt < STALE_AFTER_MS) return;
     this.staleMappingHandled = true;
     // A reader can keep an obsolete mapping alive after a fast game restart.
     this.reader.disconnect();
-    if (this.previous.readInt32LE(R3E.game_paused) === 1) return;
+    await this.endFrozenSession(this.previous);
+  }
+
+  /** A pause can last any time, so only a mapping that is gone shows that the player quit the game. */
+  private async handlePausedMemory(paused: Buffer, time: number): Promise<void> {
+    if (time - this.lastReadableAt >= STALE_AFTER_MS) return this.endFrozenSession(paused);
+    if (time - this.mappingCheckedAt < STALE_AFTER_MS) return;
+    this.mappingCheckedAt = time;
+    // An open view keeps the mapping of a closed game alive, so let go and reconnect.
+    this.reader.disconnect();
+  }
+
+  private async endFrozenSession(memory: Buffer): Promise<void> {
     await this.endSession();
-    this.frozenTick = this.previous.readInt32LE(R3E.player_game_simulation_ticks);
+    this.frozenTick = memory.readInt32LE(R3E.player_game_simulation_ticks);
   }
 
   private dumpFrame(raw: Buffer, time: number): void {
@@ -132,6 +150,7 @@ export class RaceRoomTelemetrySource {
   private async poll(): Promise<void> {
     const memory = this.reader.readLatest();
     const time = Date.now();
+    if (memory) this.lastReadableAt = time;
     if (!memory || (this.previous && memory.equals(this.previous))) return this.handleUnchangedMemory(time);
     const lastTick = this.previous?.readInt32LE(R3E.player_game_simulation_ticks);
     const tick = memory.readInt32LE(R3E.player_game_simulation_ticks);
@@ -141,6 +160,7 @@ export class RaceRoomTelemetrySource {
     if (isRaceRoomSessionEnd(memory) || (lastTick !== undefined && tick < lastTick)) await this.endSession();
     this.previous = Buffer.from(memory);
     this.lastFrameAt = time;
+    this.mappingCheckedAt = time;
     this.staleMappingHandled = false;
     const raw = encodeRaceRoomFrame(memory, time, this.epoch);
     this.dumpFrame(raw, time);
