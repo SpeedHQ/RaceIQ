@@ -5,6 +5,8 @@ export { AnalysisDisplay } from "./ai/analysis-display";
 export { SetupList } from "./ai/analysis-primitives";
 export type { AnalysisData, AnalysisHighlight, Segment } from "./ai/analysis-types";
 export { ChatPanel } from "./ai-chat/ChatPanel";
+export { ThreadMessage } from "./assistant-ui/thread-message";
+export { ToolWidget } from "./assistant-ui/tool-widgets/tool-widget";
 export { CornerActionText } from "./ai/CornerActionText";
 export { LapAnalysisText } from "./ai-chat/LapAnalysisText";
 export { CornerActionMarkdown } from "./ai-chat/CornerActionMarkdown";
