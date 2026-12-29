@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { type PointerEvent, type MouseEvent, useMemo } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
-import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
+import { cornerIndexAt, type CornerLoss, type LapLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { chartPlot, chartRange, chartX, PLOT_L } from "./loss-chart-plot";
 import { signed, useBoxSize } from "./loss-parts";
 
@@ -38,7 +39,7 @@ function ChartCursor({ index, x, chartWidth, lap, reference, loss, units }: {
   );
 }
 
-export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, gameId }: {
+export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, onCorner, gameId, className = "rounded border border-app-border p-3" }: {
   set: AlignedLapSet;
   lapId: number;
   refId: number;
@@ -46,7 +47,11 @@ export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, 
   corner: number | null;
   cursor: number | null;
   onCursor: (index: number | null) => void;
+  /** Called with the corner of a clicked point. */
+  onCorner?: (corner: number) => void;
   gameId: GameId;
+  /** Frame around the charts. */
+  className?: string;
 }) {
   const units = useUnits(gameId);
   const [{ width: CHART_W }, chartRef] = useBoxSize({ width: 700, height: 262 });
@@ -56,22 +61,28 @@ export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, 
   const xOf = (i: number) => chartX(i, from, to, CHART_W);
   const plot = useMemo(() => chartPlot({ lap, ref, loss, from, to, units, width: CHART_W }), [lap, ref, loss, from, to, units, CHART_W]);
   const inRange = (i: number) => i >= from && i <= to;
+  const pointAt = (event: PointerEvent<SVGSVGElement> | MouseEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - box.left) / box.width) * CHART_W;
+    const i = Math.round(from + ((x - PLOT_L) / (CHART_W - PLOT_L - 6)) * (to - from));
+    return inRange(i) ? i : null;
+  };
   return (
-    <div className="min-w-0 rounded border border-app-border p-3">
+    <div className={cn("min-w-0", className)}>
       <svg
         role="img"
         aria-label={m.time_loss_charts_label()}
         ref={chartRef}
         data-testid="time-loss-charts"
         viewBox={`0 0 ${CHART_W} 262`}
-        className="block h-[262px] w-full font-mono"
+        className={cn("block h-[262px] w-full font-mono", onCorner && "cursor-pointer")}
         onPointerLeave={() => onCursor(null)}
-        onPointerMove={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          const x = ((event.clientX - box.left) / box.width) * CHART_W;
-          const i = Math.round(from + ((x - PLOT_L) / (CHART_W - PLOT_L - 6)) * (to - from));
-          onCursor(inRange(i) ? i : null);
-        }}
+        onPointerMove={(event) => onCursor(pointAt(event))}
+        onClick={onCorner && ((event) => {
+          const point = pointAt(event);
+          const clicked = point == null ? null : cornerIndexAt(loss, point);
+          if (clicked != null) onCorner(clicked);
+        })}
       >
         <clipPath id="tl-slow"><path d={`${plot.own}L${xOf(to)} 0L${PLOT_L} 0Z`} /></clipPath>
         <clipPath id="tl-fast"><path d={`${plot.own}L${xOf(to)} 140L${PLOT_L} 140Z`} /></clipPath>

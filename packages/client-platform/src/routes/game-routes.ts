@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
 
-export const COMPARE_BODY_VIEWS = ["spectate", "compare", "time-loss"] as const;
+export const COMPARE_BODY_VIEWS = ["summary", "spectate", "compare", "time-loss"] as const;
 export type CompareBodyView = (typeof COMPARE_BODY_VIEWS)[number];
 
 export type CompareSearch = {

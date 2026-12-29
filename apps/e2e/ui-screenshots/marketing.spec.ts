@@ -50,6 +50,7 @@ for (const page of PAGES) {
           carB: comparePair.carId,
           lapB: String(comparePair.lapB.id),
           cursor: "7",
+          view: "spectate",
         })}`
       : target
         ? `/f125/sessions/${target.sessionId}/replay/${target.id}?viz=3d`

@@ -8,7 +8,7 @@ import { OpponentQueryError } from "@raceiq/client-platform/hooks/opponents";
 import { m } from "@raceiq/client-platform/messages";
 import { OpponentComparisonResult, useOpponentExport } from "./OpponentComparisonResult";
 
-export function lapProcessingMessage(lap: LapMeta) {
+function lapProcessingMessage(lap: LapMeta) {
   return lap.processing.state === "queued" ? m.recording_processing_queued()
     : lap.processing.state === "processing" ? m.recording_processing_running()
       : lap.processing.state === "failed" ? m.recording_processing_failed({ error: lap.processing.error })

@@ -21,10 +21,3 @@ export const Spectate: Story = {
     await expect(canvas.getByRole("tab", { name: "Time loss" })).toHaveFocus();
   },
 };
-
-export const TimeLoss: Story = {
-  args: { bodyView: "time-loss" },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole("tab", { name: "Time loss" })).toHaveAttribute("aria-selected", "true");
-  },
-};

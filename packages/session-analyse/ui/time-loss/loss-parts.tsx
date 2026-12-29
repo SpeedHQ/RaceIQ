@@ -10,7 +10,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import type { Pt } from "../review/track-map-geometry";
-import { lapLine, lossMapGeometry, nearestPoint, type ScreenPoint, turnZoom, visibleWorld } from "./loss-map-geometry";
+import { type ColorRun, colorRuns, cornerTag, lapLine, lossMapGeometry, nearestPoint, placeCornerValues, type ScreenPoint, turnZoom, visibleWorld } from "./loss-map-geometry";
 
 /** Calls `move` with the grid point under the playhead now and whenever it changes. */
 export type FollowPlayback = (move: (index: number | null) => void) => () => void;
@@ -21,6 +21,14 @@ export const LEVEL_COLOR: Record<LossLevel, string> = {
   minor: "var(--status-warning)",
   major: "var(--status-danger)",
 };
+
+/** Colours and corner values that replace the time loss on the map. */
+export interface LossMapOverlay {
+  /** One CSS colour per aligned point. */
+  colors: readonly string[];
+  /** Values beside the corner names, by corner index. */
+  labels: ReadonlyMap<number, { text: string; color: string }>;
+}
 
 export const signed = (seconds: number) => `${seconds > 0 ? "+" : ""}${seconds.toFixed(2)}`;
 
@@ -39,7 +47,7 @@ export function useBoxSize(initial: { width: number; height: number }) {
   return [size, ref] as const;
 }
 
-function cornerColor(corner: CornerLoss): string {
+export function cornerColor(corner: CornerLoss): string {
   if (Math.abs(corner.lossS) < 0.02) return LEVEL_COLOR.even;
   if (corner.lossS < 0) return LEVEL_COLOR.gain;
   return corner.lossS < 0.2 ? LEVEL_COLOR.minor : LEVEL_COLOR.major;
@@ -65,17 +73,18 @@ export function LossStatus({ failed, onRetry }: { failed: boolean; onRetry: () =
 /** Room for `rows` shrunk rows and a heading, so lists shrink to fit a short page before they scroll. */
 export const listMinHeight = (rows: number) => `${rows * 1.25 + 2}rem`;
 
-export function CornerList({ loss, selected, current, onSelect }: {
+export function CornerList({ loss, selected, current, onSelect, className }: {
   loss: LapLoss;
   selected?: number | null;
   /** Corner under the pointer or the playhead. */
   current: number | null;
   onSelect: (corner: number) => void;
+  className?: string;
 }) {
   const maxLoss = Math.max(0.01, ...loss.corners.map((corner) => Math.abs(corner.lossS)));
   if (!loss.corners.length) return <p data-testid="time-loss-no-corners" className="text-sm text-app-text-muted">{m.time_loss_no_corners()}</p>;
   return (
-    <section aria-label={m.time_loss_corners()} className="flex flex-col font-mono tabular-nums" style={{ minHeight: listMinHeight(loss.corners.length) }}>
+    <section aria-label={m.time_loss_corners()} className={cn("flex flex-col font-mono tabular-nums", className)} style={{ minHeight: listMinHeight(loss.corners.length) }}>
       <h3 className="flex shrink-0 justify-between border-b border-app-border pb-1.5 text-sm text-app-text">
         {m.time_loss_corners()} <span className="text-app-text-dim">{m.time_loss_lost()}</span>
       </h3>
@@ -90,7 +99,8 @@ export function CornerList({ loss, selected, current, onSelect }: {
   );
 }
 
-export function CornerCard({ corner, gameId, picture }: { corner: CornerLoss; gameId: GameId; picture?: ReactNode }) {
+/** What to do differently in a corner, and both laps' inputs there in the user's units. */
+export function useCornerReading(corner: CornerLoss, gameId: GameId) {
   const units = useUnits(gameId);
   const speed = (mps: number) => `${Math.round(units.speed(mps))}`;
   const brake = (metres: number | null) => (metres == null ? "—" : `${Math.round(metres)} m`);
@@ -102,13 +112,18 @@ export function CornerCard({ corner, gameId, picture }: { corner: CornerLoss; ga
     : slower > 2 ? m.time_loss_carry_speed({ amount: Math.round(slower), unit: units.speedLabel })
     : brakeDiff > 5 ? m.time_loss_brake_later({ metres: Math.round(brakeDiff) })
     : m.time_loss_after_apex();
-  const rows = [
+  const rows: [label: string, own: string | number, ref: string | number][] = [
     [m.time_loss_row_brake(), brake(corner.lap.brakeBeforeApexM), brake(corner.ref.brakeBeforeApexM)],
     [m.time_loss_row_slowest(), speed(corner.lap.minSpeedMps), speed(corner.ref.minSpeedMps)],
     [m.dataguide_gear(), corner.lap.gear, corner.ref.gear],
   ];
+  return { headline, rows };
+}
+
+export function CornerCard({ corner, gameId, picture, className }: { corner: CornerLoss; gameId: GameId; picture?: ReactNode; className?: string }) {
+  const { headline, rows } = useCornerReading(corner, gameId);
   return (
-    <div data-testid="corner-card" className="overflow-hidden rounded border border-app-border font-mono text-sm tabular-nums">
+    <div data-testid="corner-card" className={cn("overflow-hidden rounded border border-app-border font-mono text-sm tabular-nums", className)}>
       {picture}
       <div className="p-4">
       <div className="flex justify-between text-base text-app-text">{corner.label}<span style={{ color: cornerColor(corner) }}>{signed(corner.lossS)}</span></div>
@@ -207,11 +222,11 @@ function TrackEdge({ points }: { points: string | null }) {
   return <polyline points={points} fill="none" stroke="var(--app-border-hover)" strokeWidth={1} vectorEffect="non-scaling-stroke" />;
 }
 
-function LossLine({ runs, scale }: { runs: { d: string; level: LossLevel }[]; scale: number }) {
+function LossLine({ runs, scale }: { runs: readonly ColorRun[]; scale: number }) {
   // A glow would hide the other laps' lines on a zoomed map.
   return (scale === 1 ? (["glow", "line"] as const) : (["line"] as const)).map((layer) => (
     <g key={layer} fill="none" strokeLinecap="round" strokeWidth={layer === "glow" ? 11 : scale === 1 ? 3.5 : 2.5} opacity={layer === "glow" ? 0.45 : 1} style={layer === "glow" ? { filter: "blur(7px)" } : undefined}>
-      {runs.map((run, i) => <path key={i} d={run.d} stroke={LEVEL_COLOR[run.level]} vectorEffect="non-scaling-stroke" />)}
+      {runs.map((run, i) => <path key={i} d={run.d} stroke={run.color} vectorEffect="non-scaling-stroke" />)}
     </g>
   ));
 }
@@ -257,8 +272,8 @@ function OtherLines({ lapIds, set, lapId, geometry }: { lapIds: readonly number[
 }
 
 /** The track with its cursor and playhead, zoomed by the camera. */
-function TrackDrawing({ geometry, camera, cursor, follow, children }: { geometry: MapGeometry; camera: MapCamera; cursor: number | null; follow: FollowPlayback | undefined; children?: ReactNode }) {
-  const { pts, runs, left, right } = geometry;
+function TrackDrawing({ geometry, runs, camera, cursor, follow, children }: { geometry: MapGeometry; runs: readonly ColorRun[]; camera: MapCamera; cursor: number | null; follow: FollowPlayback | undefined; children?: ReactNode }) {
+  const { pts, left, right } = geometry;
   return (
     <g style={{ transform: cameraTransform(camera), transition: `transform ${MAP_MOVE}` }}>
       <TrackEdge points={left} />
@@ -273,30 +288,61 @@ function TrackDrawing({ geometry, camera, cursor, follow, children }: { geometry
 
 const LOSS_TEXT_W = 52;
 
-function CornerLabel({ corner, at, mapWidth, costly, onCorner }: { corner: CornerLoss; at: ScreenPoint; mapWidth: number; costly: boolean; onCorner: (corner: number) => void }) {
-  const labelW = Math.max(26, corner.label.length * 7 + 8);
-  const { y } = at;
-  const x = Math.max(labelW / 2 + 1, Math.min(mapWidth - labelW / 2 - 1, at.x));
+interface CornerValue { text: string; color: string; x: number; y: number; anchor: "start" | "middle" | "end" }
+
+/** The time lost, beside the corner's name or below it when the side has no room. */
+function lossValue(corner: CornerLoss, at: ScreenPoint, mapWidth: number): CornerValue {
+  const { x, y, width } = cornerTag(corner.label, at, mapWidth);
   const side = x < mapWidth / 2 ? -1 : 1;
-  const besideX = x + side * (labelW / 2 + 5);
+  const besideX = x + side * (width / 2 + 5);
   const fits = besideX > LOSS_TEXT_W && besideX < mapWidth - LOSS_TEXT_W;
-  const beside = side < 0 ? "end" : "start";
+  const text = { text: signed(corner.lossS), color: cornerColor(corner) };
+  return fits ? { ...text, x: besideX, y: y + 4, anchor: side < 0 ? "end" : "start" } : { ...text, x, y: y + 24, anchor: "middle" };
+}
+
+function CornerLabel({ corner, at, mapWidth, value, onCorner }: { corner: CornerLoss; at: ScreenPoint; mapWidth: number; value: CornerValue | undefined; onCorner: (corner: number) => void }) {
+  const { x, y, width, height } = cornerTag(corner.label, at, mapWidth);
   return (
     <g className="cursor-pointer" onClick={() => onCorner(corner.index)}>
-      <rect x={x - labelW / 2} y={y - 10} width={labelW} height={20} rx={3} fill="var(--app-bg)" stroke="var(--app-border-hover)" />
+      <rect x={x - width / 2} y={y - 10} width={width} height={height} rx={3} fill="var(--app-bg)" stroke="var(--app-border-hover)" />
       <text x={x} y={y + 4} textAnchor="middle" fontSize={11} fill="var(--app-text)">{corner.label}</text>
-      {costly && <text x={fits ? besideX : x} y={fits ? y + 4 : y + 24} textAnchor={fits ? beside : "middle"} fontSize={12} paintOrder="stroke" stroke="var(--app-bg)" strokeWidth={5} fill={cornerColor(corner)}>{signed(corner.lossS)}</text>}
+      {value && <text x={value.x} y={value.y} textAnchor={value.anchor} fontSize={12} paintOrder="stroke" stroke="var(--app-bg)" strokeWidth={5} fill={value.color}>{value.text}</text>}
     </g>
   );
 }
 
-function CornerLabels({ corners, labels, mapWidth, compact, onCorner }: { corners: readonly CornerLoss[]; labels: ScreenPoint[]; mapWidth: number; compact: boolean; onCorner: (corner: number) => void }) {
+interface CornerLabelsProps {
+  corners: readonly CornerLoss[];
+  geometry: MapGeometry;
+  mapWidth: number;
+  mapHeight: number;
+  compact: boolean;
+  onCorner: (corner: number) => void;
+}
+
+function CornerLabels({ corners, geometry: { labels }, mapWidth, compact, onCorner }: CornerLabelsProps) {
   const top = costliestCorners(corners);
   return corners.map((corner, i) => {
     const costly = top.has(corner);
     if (compact && !costly) return null;
-    return <CornerLabel key={corner.index} corner={corner} at={labels[i]} mapWidth={mapWidth} costly={costly} onCorner={onCorner} />;
+    return <CornerLabel key={corner.index} corner={corner} at={labels[i]} mapWidth={mapWidth} value={costly ? lossValue(corner, labels[i], mapWidth) : undefined} onCorner={onCorner} />;
   });
+}
+
+function OverlayLabels({ corners, geometry: { labels, pts }, mapWidth, mapHeight, compact, onCorner, values }: CornerLabelsProps & { values: LossMapOverlay["labels"] }) {
+  const placed = useMemo(() => {
+    const shown = corners.flatMap((corner, i) => (compact && !values.has(corner.index) ? [] : [{ corner, at: labels[i], value: values.get(corner.index) }]));
+    const spots = placeCornerValues({
+      tags: shown.map(({ corner, at }) => cornerTag(corner.label, at, mapWidth)),
+      texts: shown.map(({ value }) => value?.text),
+      pts, width: mapWidth, height: mapHeight,
+    });
+    return shown.map(({ corner, at, value }, i): { corner: CornerLoss; at: ScreenPoint; value: CornerValue | undefined } => {
+      const spot = spots[i];
+      return { corner, at, value: value && spot && { ...value, x: spot.x, y: spot.y + 4, anchor: "middle" } };
+    });
+  }, [corners, labels, pts, mapWidth, mapHeight, compact, values]);
+  return placed.map(({ corner, at, value }) => <CornerLabel key={corner.index} corner={corner} at={at} mapWidth={mapWidth} value={value} onCorner={onCorner} />);
 }
 
 /** The installed game's track, lined up with what the map shows. */
@@ -311,11 +357,13 @@ function MapBackdrop({ gameId, trackId, geometry, camera }: { gameId: GameId; tr
 }
 
 /** Everything drawn inside the map's SVG. */
-function MapLayers({ set, lapId, loss, geometry, camera, corner, cursor, follow, compact, pointTo, otherLapIds, onCorner }: {
+function MapLayers({ set, lapId, loss, geometry, runs, overlay, camera, corner, cursor, follow, compact, pointTo, otherLapIds, onCorner }: {
   set: AlignedLapSet;
   lapId: number;
   loss: LapLoss;
   geometry: MapGeometry;
+  runs: readonly ColorRun[];
+  overlay: LossMapOverlay | undefined;
   camera: MapCamera;
   corner: number | null;
   cursor: number | null;
@@ -326,18 +374,19 @@ function MapLayers({ set, lapId, loss, geometry, camera, corner, cursor, follow,
   onCorner: (corner: number) => void;
 }) {
   const pointed = cardLineStart(cornerAt(loss, pointTo), geometry.pts, camera);
+  const labels = { corners: loss.corners, geometry, mapWidth: camera.width, mapHeight: camera.height, compact, onCorner };
   return (
     <>
       {pointed && <CardLine from={pointed} mapWidth={camera.width} mapHeight={camera.height} />}
-      <TrackDrawing geometry={geometry} camera={camera} cursor={cursor} follow={follow}>
+      <TrackDrawing geometry={geometry} runs={runs} camera={camera} cursor={cursor} follow={follow}>
         {corner != null && otherLapIds && <OtherLines lapIds={otherLapIds} set={set} lapId={lapId} geometry={geometry} />}
       </TrackDrawing>
-      {corner == null && <CornerLabels corners={loss.corners} labels={geometry.labels} mapWidth={camera.width} compact={compact} onCorner={onCorner} />}
+      {corner == null && (overlay ? <OverlayLabels {...labels} values={overlay.labels} /> : <CornerLabels {...labels} />)}
     </>
   );
 }
 
-export function LossMap({ gameId, trackId, set, lapId, loss, edges, corner = null, cursor = null, follow, compact = false, pointTo = null, otherLapIds, className, onCursor, onCorner }: {
+export function LossMap({ gameId, trackId, set, lapId, loss, edges, corner = null, cursor = null, follow, compact = false, pointTo = null, otherLapIds, overlay, label = m.time_loss_map_label(), className, onCursor, onCorner }: {
   gameId: GameId;
   trackId: string | undefined;
   set: AlignedLapSet;
@@ -353,6 +402,9 @@ export function LossMap({ gameId, trackId, set, lapId, loss, edges, corner = nul
   compact?: boolean;
   /** Laps whose lines show beside this one while the map is zoomed to a corner. */
   otherLapIds?: readonly number[];
+  overlay?: LossMapOverlay;
+  /** Accessible name of the map. */
+  label?: string;
   className?: string;
   /** Corner a line joins to the card below the map. */
   pointTo?: number | null;
@@ -364,8 +416,12 @@ export function LossMap({ gameId, trackId, set, lapId, loss, edges, corner = nul
     () => lossMapGeometry(set.laps.find((candidate) => candidate.lapId === lapId)!, loss, edges, MAP_W, MAP_H),
     [set, lapId, loss, edges, MAP_W, MAP_H],
   );
+  const runs = useMemo(
+    () => geometry && colorRuns(geometry.pts, overlay?.colors ?? loss.levels.map((level) => LEVEL_COLOR[level])),
+    [geometry, overlay?.colors, loss],
+  );
   const camera = mapCamera(cornerAt(loss, corner), geometry, MAP_W, MAP_H);
-  if (!geometry) return null;
+  if (!geometry || !runs) return null;
 
   return (
     <div className={cn("relative aspect-[25/14] min-h-75 w-full overflow-hidden", className)}>
@@ -373,14 +429,14 @@ export function LossMap({ gameId, trackId, set, lapId, loss, edges, corner = nul
       {corner != null && <CornerNav corner={corner} count={loss.corners.length} onCorner={onCorner} />}
       <svg
         role="img"
-        aria-label={m.time_loss_map_label()}
+        aria-label={label}
         ref={mapRef}
         data-testid="time-loss-map"
         viewBox={`0 0 ${MAP_W} ${MAP_H}`}
         className="absolute inset-0 block h-full w-full overflow-hidden font-mono"
         {...cursorHandlers(onCursor, geometry.pts, camera)}
       >
-        <MapLayers set={set} lapId={lapId} loss={loss} geometry={geometry} camera={camera} corner={corner} cursor={cursor} follow={follow} compact={compact} pointTo={pointTo} otherLapIds={otherLapIds} onCorner={onCorner} />
+        <MapLayers set={set} lapId={lapId} loss={loss} geometry={geometry} runs={runs} overlay={overlay} camera={camera} corner={corner} cursor={cursor} follow={follow} compact={compact} pointTo={pointTo} otherLapIds={otherLapIds} onCorner={onCorner} />
       </svg>
     </div>
   );

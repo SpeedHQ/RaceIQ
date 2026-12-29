@@ -1,19 +1,23 @@
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
 import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
-import type { CornerLoss, LapLoss, LossLevel } from "@raceiq/analysis-core/racing/laps/corner-loss";
+import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
 import type { Pt } from "../review/track-map-geometry";
 
 export interface ScreenPoint { x: number; y: number }
 
 type Projection = NonNullable<ReturnType<typeof makeTrackProjection>>;
 
-function levelRuns(pts: ScreenPoint[], levels: LapLoss["levels"]) {
-  const runs: { d: string; level: LossLevel }[] = [];
+/** A piece of the track line in one colour. */
+export interface ColorRun { d: string; color: string }
+
+/** Cuts the line where the colour changes; `colors` has one entry per point. */
+export function colorRuns(pts: readonly ScreenPoint[], colors: readonly string[]): ColorRun[] {
+  const runs: ColorRun[] = [];
   let start = 0;
   for (let i = 1; i <= pts.length; i++) {
-    if (i < pts.length && levels[i] === levels[start]) continue;
+    if (i < pts.length && colors[i] === colors[start]) continue;
     const end = Math.min(i, pts.length - 1);
-    runs.push({ level: levels[start], d: linePath(pts.slice(start, end + 1)) });
+    runs.push({ color: colors[start], d: linePath(pts.slice(start, end + 1)) });
     start = i;
   }
   return runs;
@@ -35,6 +39,62 @@ function cornerLabels(pts: ScreenPoint[], corners: readonly CornerLoss[]): Scree
     labels.push(label);
   }
   return labels;
+}
+
+/** A box given by its centre. */
+export interface Box extends ScreenPoint { width: number; height: number }
+
+/** The box behind a corner's name, kept inside the map's sides. */
+export function cornerTag(label: string, at: ScreenPoint, mapWidth: number): Box {
+  const width = Math.max(26, label.length * 7 + 8);
+  return { x: Math.max(width / 2 + 1, Math.min(mapWidth - width / 2 - 1, at.x)), y: at.y, width, height: 20 };
+}
+
+const boxesOverlap = (a: Box, b: Box) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 && Math.abs(a.y - b.y) < (a.height + b.height) / 2;
+
+/** Whether a line piece comes within `margin` of the box. */
+function touchesBox(box: Box, margin: number, a: ScreenPoint, b: ScreenPoint): boolean {
+  const halfW = box.width / 2 + margin, halfH = box.height / 2 + margin;
+  const ax = a.x - box.x, ay = a.y - box.y, bx = b.x - box.x, by = b.y - box.y;
+  if (Math.min(ax, bx) > halfW || Math.max(ax, bx) < -halfW || Math.min(ay, by) > halfH || Math.max(ay, by) < -halfH) return false;
+  return Math.abs(ax * by - ay * bx) <= halfW * Math.abs(by - ay) + halfH * Math.abs(bx - ax);
+}
+
+const VALUE_CHAR_W = 7.4;
+const VALUE_H = 14;
+const VALUE_TRACK_GAP = 6;
+const VALUE_EDGE_GAP = 4;
+const VALUE_STEP = 8;
+const VALUE_STEPS = 12;
+
+/** Centres for the values beside their corner tags, clear of the track line, the map's edges, the tags and each other. */
+export function placeCornerValues({ tags, texts, pts, width, height }: { tags: readonly Box[]; texts: readonly (string | undefined)[]; pts: readonly ScreenPoint[]; width: number; height: number }): (ScreenPoint | undefined)[] {
+  const taken = [...tags];
+  const isFree = (box: Box) =>
+    Math.abs(box.x - width / 2) <= (width - box.width) / 2 - VALUE_EDGE_GAP
+    && Math.abs(box.y - height / 2) <= (height - box.height) / 2 - VALUE_EDGE_GAP
+    && !taken.some((other) => boxesOverlap(other, box))
+    && !pts.some((point, i) => i > 0 && touchesBox(box, VALUE_TRACK_GAP, pts[i - 1], point));
+  return texts.map((text, i) => {
+    if (!text) return undefined;
+    const tag = tags[i];
+    const valueW = text.length * VALUE_CHAR_W;
+    const out = tag.x < width / 2 ? -1 : 1;
+    const directions = [[out, 0], [-out, 0], [0, 1], [0, -1], [out, 1], [out, -1], [-out, 1], [-out, -1]];
+    for (let step = 0; step < VALUE_STEPS; step++) {
+      for (const [dx, dy] of directions) {
+        const box = {
+          x: tag.x + dx * ((tag.width + valueW) / 2 + 5 + step * VALUE_STEP),
+          y: tag.y + dy * ((tag.height + VALUE_H) / 2 + 2 + step * VALUE_STEP),
+          width: valueW, height: VALUE_H,
+        };
+        if (!isFree(box)) continue;
+        taken.push(box);
+        return { x: box.x, y: box.y };
+      }
+    }
+    return undefined;
+  });
 }
 
 type Lap = AlignedLapSet["laps"][number];
@@ -70,7 +130,6 @@ export function lossMapGeometry(lap: Lap, loss: LapLoss, edges: { left: Pt[]; ri
   return {
     projection,
     pts,
-    runs: levelRuns(pts, loss.levels),
     left: edges ? edgePoints(projection, edges.left) : null,
     right: edges ? edgePoints(projection, edges.right) : null,
     labels: cornerLabels(pts, loss.corners),

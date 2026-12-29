@@ -1,19 +1,14 @@
-import { formatLapTime } from "@raceiq/client-platform/format/format";
 import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { type CSSProperties, useRef } from "react";
+import type { CSSProperties } from "react";
 import { COMPARE_MAP_MIN_WIDTH } from "@/lib/comparison-layout";
-import type { CompareAiPanelHandle } from "./CompareAiPanel";
-import { CompareAiSidebar } from "./CompareAiSidebar";
 import { CompareTrackMap } from "./CompareTrackMap";
 import { ComparisonCharts } from "./ComparisonCharts";
 import type { CompareCursor } from "./compare-cursor";
 import type { CompareSelection } from "./compare-selection";
-import type { SelectionChoices } from "./compare-track-groups";
 import type { CompareTrackShape } from "./compare-track-shape";
 import type { CompareMapLayout } from "./compare-view-state";
 import type { ComparisonZoom } from "./comparison-zoom";
@@ -54,16 +49,11 @@ function MapWidthSeparator({ layout: { dragRef, mapWidth, maxMapWidth, resizeMap
   );
 }
 
-function chatLap(id: number, lap: LapMeta, carName: string) {
-  return { id, label: `${carName} — ${m.compare_lap_label()} ${lap.lapNumber} (${formatLapTime(lap.lapTime)})`, lapTime: lap.lapTime };
-}
-
-/** The track map and the charts of both laps side by side, with the AI panel when it is open. */
-export function CompareFocusView({ active, gameId, selection, choices, comparison, track, cursor, zoom, layout, replays, units, aiPanelOpen, aiControls }: {
+/** The track map and the charts of both laps side by side. */
+export function CompareFocusView({ active, gameId, selection, comparison, track, cursor, zoom, layout, replays, units }: {
   active: boolean;
   gameId: GameId | null;
   selection: CompareSelection;
-  choices: SelectionChoices;
   comparison: ComparisonData;
   track: CompareTrackShape;
   cursor: CompareCursor;
@@ -71,10 +61,7 @@ export function CompareFocusView({ active, gameId, selection, choices, compariso
   layout: CompareMapLayout;
   replays: { a: LapReplayParts; b: LapReplayParts };
   units: ReturnType<typeof useUnits>;
-  aiPanelOpen: boolean;
-  aiControls: HTMLDivElement | null;
 }) {
-  const aiPanelRef = useRef<CompareAiPanelHandle | null>(null);
   const { lapA, lapB } = comparison;
   return (
     <div
@@ -82,8 +69,7 @@ export function CompareFocusView({ active, gameId, selection, choices, compariso
       role="tabpanel"
       aria-labelledby="compare-tab-compare"
       hidden={!active}
-      ref={layout.containerRef}
-      className={!active ? "hidden" : "relative flex min-w-0 flex-none flex-col gap-[14px] @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
+      className={!active ? "hidden" : "flex min-w-0 flex-none flex-col gap-[14px] @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
     >
       <div
         className="w-full shrink-0 @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:w-(--compare-map-width)"
@@ -114,18 +100,6 @@ export function CompareFocusView({ active, gameId, selection, choices, compariso
         refining={zoom.refining}
         onZoomOut={zoom.zoomOut}
       />
-      {aiPanelOpen && (
-        <CompareAiSidebar
-          lapA={chatLap(selection.lapAId!, lapA, choices.carNames.get(lapA.carId!) || m.compare_car_a_fallback())}
-          lapB={chatLap(selection.lapBId!, lapB, choices.carNames.get(lapB.carId!) || m.compare_car_b_fallback())}
-          panelRef={aiPanelRef}
-          headerTarget={aiControls}
-          width={layout.aiPanelWidth}
-          segments={track.segmentTimings}
-          keyTerms={choices.chatKeyTerms}
-          onJumpToFrac={cursor.jumpToFrac}
-        />
-      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { answerRequests, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
+import { answerRequests, fireEvent, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
@@ -26,6 +26,8 @@ function openView(laps: LapMeta[] = LAPS, extra: Record<string, object> = {}) {
   return openReview("/acc/sessions/7/analyse/time-loss", { "time-loss": SessionTimeLossRoute }).then((page) => ({ ...page, calls }));
 }
 
+const pairCorners = async () => (await screen.findAllByTestId("corner-loss-row")).map((row) => row.textContent);
+
 const renderInGame = (ui: React.ReactElement) =>
   renderWithQueries(<ControlLabelsProvider labels={controlLabels}><GameRouteProvider value="acc">{ui}</GameRouteProvider></ControlLabelsProvider>);
 
@@ -35,12 +37,49 @@ test("the session view opens on the lap behind the best one, and Compare shows t
   expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Reference lap" }).value).toBe("Lap 1 · 1:31.000");
   unmount();
 
-  const compare = renderInGame(<div data-testid="compare"><PairTimeLoss gameId="acc" lap={LAPS[1]!} reference={LAPS[0]!} /></div>);
-  expect(await readLoss("compare")).toEqual(LOSS_OF_102);
+  const compare = renderInGame(<PairTimeLoss gameId="acc" lap={LAPS[1]!} reference={LAPS[0]!} />);
+  expect(await pairCorners()).toEqual(LOSS_OF_102.corners);
   compare.unmount();
 
-  renderInGame(<div data-testid="compare"><PairTimeLoss gameId="acc" lap={LAPS[0]!} reference={LAPS[1]!} /></div>);
-  expect(await readLoss("compare")).toEqual({ corners: ["T1-0.10", "T2-0.60", "T3-0.30"], gap: "-1.00" });
+  renderInGame(<PairTimeLoss gameId="acc" lap={LAPS[0]!} reference={LAPS[1]!} />);
+  expect(await pairCorners()).toEqual(["T1-0.10", "T2-0.60", "T3-0.30"]);
+});
+
+test("Compare selects a corner from the strip, the map and the traces", async () => {
+  answerRequests(timeLossRoutes());
+  const { user } = renderInGame(<PairTimeLoss gameId="acc" lap={LAPS[1]!} reference={LAPS[0]!} />);
+  await pairCorners();
+  const strip = within(screen.getByRole("region", { name: "Corners" }));
+  const state = () => ({
+    current: strip.getAllByRole("button").filter((button) => button.getAttribute("aria-current") === "true").map((button) => button.textContent),
+    card: within(screen.getByTestId("corner-card")).getByRole("heading").textContent,
+    zoomed: screen.queryByRole("button", { name: "Next corner" }) != null,
+  });
+  expect(state()).toEqual({ current: ["T2+0.60"], card: "T2", zoomed: false });
+
+  strip.getByRole("button", { name: /T3/ }).focus();
+  await user.keyboard("{Enter}");
+  expect(state()).toEqual({ current: ["T3+0.30"], card: "T3", zoomed: true });
+  await user.keyboard("{Enter}");
+  expect(state()).toEqual({ current: ["T2+0.60"], card: "T2", zoomed: false });
+
+  fireEvent.click(within(screen.getByTestId("time-loss-map")).getByText("T1"));
+  expect(state()).toEqual({ current: ["T1+0.10"], card: "T1", zoomed: true });
+  await user.click(strip.getByRole("button", { name: /T1/ }));
+
+  const charts = screen.getByTestId("time-loss-charts");
+  charts.getBoundingClientRect = () => new DOMRect(0, 0, 700, 262);
+  await user.pointer({ keys: "[MouseLeft]", target: charts, coords: { clientX: 600, clientY: 50 } });
+  expect(state()).toEqual({ current: ["T3+0.30"], card: "T3", zoomed: true });
+});
+
+test("Compare without corner data keeps the map and traces and shows no corner card", async () => {
+  answerRequests(timeLossRoutes(LAPS, { "GET /api/tracks/2/corners": [] }));
+  renderInGame(<PairTimeLoss gameId="acc" lap={LAPS[1]!} reference={LAPS[0]!} />);
+  expect(await screen.findByTestId("time-loss-no-corners")).toBeDefined();
+  expect(screen.getByTestId("time-loss-map")).toBeDefined();
+  expect(screen.getByTestId("time-loss-charts")).toBeDefined();
+  expect(screen.queryByTestId("corner-card")).toBeNull();
 });
 
 test("a selected corner shows the line of every other lap, and selecting it again hides them", async () => {

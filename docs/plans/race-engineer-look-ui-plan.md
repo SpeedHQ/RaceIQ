@@ -70,3 +70,54 @@ No new browser journey: repository rules limit those to one happy path per main 
 
 - L7 changes the sidebar on every page for new users.
 - Track detail has nested scroll areas; the new layout must not trap the page scroll or the map's wheel zoom.
+
+## Compare: Summary and Time loss
+
+UI only. The aligned lap telemetry the page already loads carries every channel below; no route, schema or API change.
+
+### Shared interface
+
+- `COMPARE_BODY_VIEWS` becomes `summary`, `spectate`, `compare`, `time-loss`. A Compare link without a view opens Summary, unless its caller relied on Spectate; those callers pass `view: "spectate"`.
+- `LossMap` in `packages/session-analyse/ui/time-loss` takes an optional `overlay`: `{ colors: readonly string[]; labels: ReadonlyMap<number, { text: string; color: string }> }`. `colors` has one CSS colour per aligned point. `labels` is keyed by corner index. Without `overlay` the map is drawn exactly as before.
+
+### Acceptance criteria
+
+- **S1** Summary is the first tab and replaces the Overview popup. Everything the popup showed is on the page.
+- **S2** The first screen shows the gap in dot numbers, the corners gained and lost most, both laps with their selectors, the three sector gaps, and the track map. The next cards peek in below.
+- **S3** Below it, two uneven columns: gap chart, speed trace, corners by time and biggest loss on the wide side; lap totals and every segment on the narrow side.
+- **S4** A grouped toggle beside the map colours it by Time, Speed, Line, Brake, Throttle, Grip, Balance, Fuel or Tire wear. Each mode has a legend and labels its three largest corners.
+- **S5** A mode whose channel is missing in either lap is disabled and says the game does not send it.
+- **S6** Spectate keeps its layout. Only the tab list changes, and the Overview button goes.
+- **T1** Time loss shows a strip of corners on top, the selected corner's card beside the map, and the traces at full width below. It fills the window on wide workspaces.
+- **T2** Session analysis, Experiments and Replay keep their current Time loss layout.
+- **C1** Below the desktop workspace width both views are one column with no sideways scroll.
+
+### Map modes
+
+| Mode | Difference (A minus B) | Level band | Corner label |
+|---|---|---|---|
+| Time | existing loss levels | existing | existing |
+| Speed | speed | 2 km/h | slowest speed in the corner |
+| Line | distance between the lines | under 0.5 m, 0.5 to 1.5 m, over 1.5 m | widest distance |
+| Brake | pedal, averaged over about 10 m | 10% | metres later that A starts braking |
+| Throttle | pedal, averaged over about 10 m | 10% | average throttle |
+| Grip | combined g as a share of each lap's own peak | 8 points | average |
+| Balance | slip balance, positive is understeer | 1 degree | average |
+| Fuel | fuel used over about 150 m | 2 ml, or the equivalent share for tank-fraction games | fuel used |
+| Tire wear | mean wear added since the start of the lap | 0.1 points | wear added |
+
+### Edge cases
+
+| Case | Behaviour | Criteria |
+|---|---|---|
+| Same lap twice, or no laps picked | existing empty state | S1 |
+| Laps equal to the millisecond | neutral wording, no winner colour | S2 |
+| Track without corners or sectors | omit those parts, no empty cards | S2, S3 |
+| Channel missing or constant zero in one lap | mode disabled | S5 |
+| No matching braking point within 80 m | no brake label for that corner | S4 |
+| Selected mode disabled after changing laps | fall back to Time | S4, S5 |
+| Opponent lap in Le Mans Ultimate | current opponent view stays | S6 |
+
+### Verification
+
+Unit tests in `apps/client/test/unit/compare-page.test.tsx` cover S1, S4, S5 and the fallbacks; the difference maths has its own test. Existing Compare journeys and the responsive cases cover S6, T1 and C1 through the running app; existing session review journeys cover T2.

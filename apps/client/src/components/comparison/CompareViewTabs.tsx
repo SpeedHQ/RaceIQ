@@ -14,6 +14,7 @@ function tabForKey(key: string, index: number): CompareBodyView | undefined {
 }
 
 const VIEW_LABELS: Record<CompareBodyView, () => string> = {
+  summary: () => m.compare_summary(),
   spectate: () => m.spectate_view(),
   compare: () => m.compare_focus_view(),
   "time-loss": () => m.time_loss_title(),

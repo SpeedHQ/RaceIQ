@@ -18,7 +18,7 @@ test("laps of different tracks are never compared, so there is no time loss betw
     <RouterContextProvider router={router as never}>
       <GameRouteProvider value="acc">
         <ControlLabelsHost>
-          <LapComparison initialSearch={{ track: lap.trackId, carA: lap.carId, carB: other.carId, lapA: lap.id, lapB: other.id } as CompareSearch} />
+          <LapComparison initialSearch={{ view: "spectate", track: lap.trackId, carA: lap.carId, carB: other.carId, lapA: lap.id, lapB: other.id } as CompareSearch} />
         </ControlLabelsHost>
       </GameRouteProvider>
     </RouterContextProvider>,

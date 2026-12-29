@@ -245,7 +245,7 @@ describe("affected verification selector", () => {
         "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx",
         "packages/lap-replay/ui/index.ts",
         "apps/client/src/components/logbook/CarsLogbook.tsx",
-        "apps/client/src/components/comparison/CompareOverview.tsx",
+        "apps/client/src/components/comparison/CompareLapTotals.tsx",
         "apps/client/src/routes/$gameid/tracks.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
         "packages/client-ui/src/table.tsx",
@@ -581,7 +581,7 @@ describe("affected verification selector", () => {
         ["packages/assistant-ui/ui/ai-chat/ChatPanel.tsx", ["race-strategy", "setups", "lap-replay"]],
         ["packages/lap-replay/ui/index.ts", ["lap-replay"]],
         ["apps/client/src/components/logbook/CarsLogbook.tsx", ["cars-catalogue"]],
-        ["apps/client/src/components/comparison/CompareOverview.tsx", ["lap-replay"]],
+        ["apps/client/src/components/comparison/CompareLapTotals.tsx", ["lap-replay"]],
         ["apps/client/src/routes/$gameid/tracks.tsx", ["tracks-catalogue"]],
       ] as const) {
         const selection = select(path);
