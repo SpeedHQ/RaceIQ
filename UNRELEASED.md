@@ -38,6 +38,7 @@
 
 ### Fixes
 
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
 - Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
