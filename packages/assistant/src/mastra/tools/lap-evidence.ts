@@ -201,7 +201,7 @@ const windowTool = createTool({
 
 type Location = { packet: number; fraction: number; offsetM: number; side: string };
 type Span = { start: Location; peak: Location; end: Location };
-export function racingLineEvidence(lap: Lap, input: { packet?: number; range?: { start: number; end: number } }, reference: RacingLineReference) {
+function racingLineEvidence(lap: Lap, input: { packet?: number; range?: { start: number; end: number } }, reference: RacingLineReference) {
     if (lap.source === "motec") return { available: false, reason: "Imported positions are dead-reckoned", lapId: lap.id };
     if (reference.source === "unavailable") return { available: false, reason: reference.reason, lapId: lap.id };
     if (input.packet !== undefined && input.packet >= lap.telemetry.length) return { available: false, reason: "Packet outside lap", lapId: lap.id };

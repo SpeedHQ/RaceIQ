@@ -1,4 +1,4 @@
-export interface LmuRestChannelDefinition {
+interface LmuRestChannelDefinition {
   readonly endpoint: string;
   readonly applicability: "player-vehicle" | "session";
   readonly unit: string | null;
@@ -25,10 +25,10 @@ export const LMU_REST_CHANNELS = {
 } as const satisfies Readonly<Record<string, LmuRestChannelDefinition>>;
 export type LmuRestSemanticId = keyof typeof LMU_REST_CHANNELS;
 export const LMU_FORECAST_NODES = ["START", "NODE_25", "NODE_50", "NODE_75", "FINISH"] as const;
-export interface LmuForecastNode { readonly sky: number; readonly temperatureC: number; readonly rainChance: number; }
+interface LmuForecastNode { readonly sky: number; readonly temperatureC: number; readonly rainChance: number; }
 export type LmuForecast = Readonly<Record<typeof LMU_FORECAST_NODES[number], LmuForecastNode>>;
 
-export function isLmuJsonValue(value: unknown, depth = 0): boolean {
+function isLmuJsonValue(value: unknown, depth = 0): boolean {
   if (depth > 16) return false;
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);

@@ -4,6 +4,7 @@ import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/t
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -97,6 +98,8 @@ export interface DbAdapter {
   ): Promise<number>;
   /** Stores the game's event ID once; a stored value is never replaced. */
   fillSessionSourceEventId?(sessionId: number, sourceEventId: string): Promise<void>;
+  /** Stores the session's parked suspension height, replacing an earlier estimate. */
+  saveSuspensionIdle?(sessionId: number, idle: SuspensionIdle): Promise<void>;
   insertLap(
     sessionId: number,
     lapNumber: number,
@@ -192,6 +195,7 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
+  // fallow-ignore-next-line unused-class-member -- implements the optional DbAdapter method
   fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session) session.sourceEventId ??= sourceEventId;

@@ -5,6 +5,7 @@ import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
 import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { LmuSetupContentModal, SetupContentModal } from "../SetupFilePicker";
+import { toggled } from "../toggled";
 import { AppliedChangesList } from "./AppliedChangesList";
 import { summarizeAppliedChanges } from "./applied-changes";
 import { LapBreakdown } from "./LapBreakdown";
@@ -55,7 +56,7 @@ function SetupFileModal({ gameId, path, label, onClose }: { gameId: ExperimentGa
  * `POST /api/experiments/:id/head` and invalidates the session/tests/chat
  * queries on success. The HEAD node shows a badge instead of a button.
  */
-export interface VersionGraphProps {
+interface VersionGraphProps {
   sessionId: number;
   gameId: ExperimentGameId | null;
   tests: ExperimentVersion[];
@@ -103,13 +104,7 @@ export function VersionGraph({ sessionId, gameId, tests, headVersionId, lapsByTe
   }, [focusEvents]);
   const { roots, childrenOf } = useMemo(() => buildForest(tests), [tests]);
 
-  const toggle = (id: number) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggle = (id: number) => setExpanded((prev) => toggled(prev, id));
 
   const renderNode = (t: ExperimentVersion, depth: number, isLastSibling: boolean): React.ReactNode => {
     const isHead = t.id === headVersionId;

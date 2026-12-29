@@ -1,0 +1,28 @@
+{
+  "id": "hanoi",
+  "locale": "de",
+  "character": "Mischung aus Stadtkurs und permanenter Rennstrecke, entworfen von Hermann Tilke neben dem Mỹ Đình National Stadium — gebaut für einen Großen Preis von Vietnam, der nie ausgetragen wurde. Kombiniert einen temporären Stadtkursabschnitt mit technischen, schnellen S-Kurven und einer langen Geraden, die in eine langsame Haarnadel führt.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "Kurve nach der Start-Ziel-Geraden",
+      "technique": "Brems kräftig, später Scheitelpunkt",
+      "trap": "Weit hinausgetragen zu werden beeinträchtigt die Fahrt in den folgenden Abschnitt"
+    },
+    {
+      "key": "turn-6-9",
+      "name": "Turn 6-9",
+      "type": "schneller S-Kurven-Komplex",
+      "technique": "Rhythmus und sanfte Eingaben bei den Richtungswechseln, nimm maximales Tempo mit",
+      "trap": "Wer an einem einzelnen Scheitelpunkt überzieht, stört die gesamte Folge"
+    },
+    {
+      "key": "turn-11",
+      "name": "Turn 11",
+      "type": "langsame Haarnadel am Ende einer 1,5 km langen Beschleunigungszone",
+      "technique": "Brems hart aus Höchstgeschwindigkeit, nimm einen späten Scheitelpunkt und geh am Ausgang geduldig ans Gas",
+      "trap": "Den Bremsweg nach der langen Vollgaspassage falsch einschätzen"
+    }
+  ]
+}

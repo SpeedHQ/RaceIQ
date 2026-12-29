@@ -1,30 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { useEffect } from "react";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { ComboDash2 } from "../../components/dashes/ComboDash2";
-import { gameStore } from "@raceiq/client-platform/stores/game";
-import { fakeF1SemanticFixture, generateFakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
-import { fakeAccSemanticFixture, fakeAcEvoSemanticFixture, fakeAllDataTelemetryView, fakeForzaSemanticFixture } from "../fakeData";
-import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { generateFakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { type Fixture, type Game, GameIdSync, VIEWS } from "./combo-dash-fixtures";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
 });
 
 const MAX_LAPS = 100;
-
-type Game = "fm-2023" | "f1-2025" | "acc" | "ac-evo";
-type Fixture = Game | "all-data";
-
-const VIEWS: Record<Fixture, LiveTelemetryView> = {
-  "all-data": fakeAllDataTelemetryView,
-  "fm-2023": fakeForzaSemanticFixture.view,
-  "f1-2025": fakeF1SemanticFixture.view,
-  acc: fakeAccSemanticFixture.view,
-  "ac-evo": fakeAcEvoSemanticFixture.view,
-};
 
 function withRouter(node: React.ReactNode) {
   const rootRoute = createRootRoute({ component: () => <>{node}</> });
@@ -33,15 +18,6 @@ function withRouter(node: React.ReactNode) {
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
   return <RouterProvider router={router} />;
-}
-
-function GameIdSync({ game }: { game: Game }) {
-  const setGameId = gameStore.actions.setGameId;
-  useEffect(() => {
-    setGameId(game as GameId);
-    return () => setGameId(null);
-  }, [game, setGameId]);
-  return null;
 }
 
 interface Args {

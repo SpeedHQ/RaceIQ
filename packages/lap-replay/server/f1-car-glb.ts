@@ -1,4 +1,5 @@
 import { openF1Erp, type F1ErpArchive } from "./f1-erp.js";
+import { packGlbContainer } from "./scene-engine/glb-container.js";
 
 const car = "eaid://f1_2025_vehicle_package/teams/mclaren/idf/mclaren.idf";
 const bodySlots: Record<string, true> = {
@@ -131,21 +132,10 @@ function packGlb(vertices: Float32Array, indices: Uint32Array, min: Point, max: 
       { bufferView: 1, componentType: 5125, count: indices.length, type: "SCALAR" },
     ],
   }));
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const bin = 20 + jsonLength;
-  const glb = Buffer.allocUnsafe(bin + 8 + binLength);
-  glb.write("glTF", 0, "ascii");
-  glb.writeUInt32LE(2, 4);
-  glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonLength, 12);
-  glb.write("JSON", 16, "ascii");
-  json.copy(glb, 20);
-  glb.fill(0x20, 20 + json.length, bin);
-  glb.writeUInt32LE(binLength, bin);
-  glb.write("BIN\0", bin + 4, "ascii");
-  glb.set(new Uint8Array(vertices.buffer, vertices.byteOffset, vertices.byteLength), bin + 8);
-  glb.set(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), bin + 8 + vertices.byteLength);
-  return glb;
+  return packGlbContainer(json, binLength, (glb, binOffset) => {
+    glb.set(new Uint8Array(vertices.buffer, vertices.byteOffset, vertices.byteLength), binOffset);
+    glb.set(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), binOffset + vertices.byteLength);
+  });
 }
 
 export async function f1CarGlb(erpPath: string): Promise<Uint8Array> {

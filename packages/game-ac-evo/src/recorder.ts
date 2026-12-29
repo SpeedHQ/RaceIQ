@@ -4,4 +4,4 @@
  */
 import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 
-export const acEvoRecorder = new KunosRecorder();
+export const acEvoRecorder = new KunosRecorder("ac-evo");

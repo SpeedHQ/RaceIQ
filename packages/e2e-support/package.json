@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
@@ -21,6 +21,7 @@
     "./config/runtime": "./src/config/runtime.ts",
     "./server/available-ports": "./src/server/available-ports.ts",
     "./server/f1-laps": "./src/server/f1-laps.ts",
+    "./server/fixture-release": "./src/server/fixture-release.ts",
     "./server/isolated-server": "./src/server/isolated-server.ts",
     "./server/seed-screenshot-data": "./src/server/seed-screenshot-data.ts",
     "./server/seeded-database": "./src/server/seeded-database.ts",

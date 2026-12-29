@@ -1,4 +1,0 @@
-packages/game-raceroom/test/unit/layout.test.ts
-packages/game-raceroom/test/unit/timing.test.ts
-packages/game-raceroom/test/unit/rr007-invalid-lap.test.ts
-packages/game-raceroom/test/unit/session-type.test.ts

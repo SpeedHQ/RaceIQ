@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { Lane, type AnnotationMarker, type LaneSeries } from "./Lane";
-import { ChartSpread, type TooltipDisplayMode } from "./ChartTooltip";
+import { ChartSpread, orderedTooltipStats, type TooltipDisplayMode } from "./ChartTooltip";
 import type { LapTrace, TireAverages } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { indexAtFrac } from "@raceiq/analysis-core/racing/laps/trace/sample";
 
@@ -127,11 +127,7 @@ export function SuspensionLanes({
                   </div>
                 );
               }
-              const sorted = samples.map(({ value }) => value).sort((a, b) => a - b);
-              const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];
-              const primary = samples.find(({ lap }) => lap.lapId === primaryLapId)?.value;
-              const stats: Array<readonly [string, number | undefined]> = [["max", sorted.at(-1)], ["median", median], ["min", sorted[0]]];
-              stats.splice(primary == null ? 1 : primary >= median ? 1 : 2, 0, ["primary", primary]);
+              const stats = orderedTooltipStats(samples.map(({ lap, value }) => ({ id: lap.lapId, value })), primaryLapId);
               return <div className="space-y-0.5 font-mono tabular-nums"><ChartSpread values={samples.map((sample) => sample.value)} />{stats.map(([label, value]) => <div key={label} className={label === "primary" ? "text-app-accent" : "text-app-text-muted"}>{label}: <span className="text-app-text">{value == null ? "—" : value.toFixed(2)}</span></div>)}</div>;
             }}
             series={seriesByCorner[c.key]}

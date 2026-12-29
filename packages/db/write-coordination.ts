@@ -4,12 +4,12 @@ import type { Client, InArgs, InStatement, Transaction, TransactionMode } from "
 import { randomUUID } from "node:crypto";
 import { createWorkerSqlClient, createWorkerSqlHost, type WorkerSqlOperation, type WorkerSqlRequest, type WorkerSqlResponse, type WorkerSqlSender } from "./worker-sql";
 
-export type WriteLeaseRequest = { type: "write-lease-acquire"; requestId: number } | { type: "write-lease-cancel"; requestId: number } | { type: "write-lease-release"; leaseId: string } | { type: "write-lease-stop" } | WorkerSqlRequest;
+export type WriteLeaseRequest = { type: "write-lease-acquire"; requestId: number; operation?: string } | { type: "write-lease-cancel"; requestId: number } | { type: "write-lease-release"; leaseId: string } | { type: "write-lease-stop" } | WorkerSqlRequest;
 export type WriteLeaseResponse = { type: "write-lease-granted"; requestId: number; leaseId: string } | { type: "write-lease-rejected"; requestId: number; reason: string } | { type: "write-lease-released"; leaseId: string } | { type: "write-lease-drained" } | { type: "write-lease-channel-closed"; reason: string } | WorkerSqlResponse;
-export type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
+type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
 type Lease = { release(): void | Promise<void>; sql?: WorkerSqlSender };
 const leaseContext = new AsyncLocalStorage<Lease>();
-let localAcquire: ((operation?: string, origin?: Error) => Promise<Lease>) | null = null;
+let localAcquire: ((operation?: string, origin?: Error, label?: string) => Promise<Lease>) | null = null;
 let workerTransport: WriteLeaseTransport | null = null;
 let stopLocalAuthority: (() => Promise<void>) | null = null;
 let sequence = 0;
@@ -24,6 +24,15 @@ export function installDatabaseWriteTestHooks(hooks: { waiting(operation: string
   const previous = writeTestHooks;
   writeTestHooks = hooks;
   return () => { if (writeTestHooks === hooks) writeTestHooks = previous; };
+}
+
+/** Names a write by the application code that started it: most writes have no operation name of their own. */
+function describeWrite(operation: string, origin: Error | undefined): string {
+  const caller = origin?.stack?.split("\n").slice(1).find((frame) => !/node_modules|write-coordination|native:/.test(frame));
+  const [, name, path] = caller?.match(/at (?:(?:async )?(.+?) \()?(.+?)\)?$/) ?? [];
+  if (!path) return operation;
+  const source = path.replaceAll("\\", "/").replace(/^.*?(?=(?:packages|apps)\/)/, "");
+  return `${operation} from ${name && name !== "<anonymous>" ? `${name} ` : ""}${source}`;
 }
 
 /** Installs shared local/worker admission authority; returned stop drains current lease and rejects queued local writes. */
@@ -46,7 +55,7 @@ export function installDatabaseWriteAuthority(): () => Promise<void> {
       released = true;
       clearTimeout(slowHolder);
       const heldMs = Date.now() - acquiredAt;
-      if (heldMs > REPORT_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] ${operation} released the write slot after ${heldMs}ms`);
+      if (heldMs > REPORT_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] ${describeWrite(operation, origin)} released the write slot after ${heldMs}ms`);
       const next = stopping ? undefined : waiters.shift();
       if (next) next.resolve(makeLease(next.operation, next.origin));
       else {
@@ -55,14 +64,14 @@ export function installDatabaseWriteAuthority(): () => Promise<void> {
       }
     } };
   };
-  localAcquire = (operation = "write", origin) => {
+  localAcquire = (operation = "write", origin, label = operation) => {
     if (stopping) return Promise.reject(new Error("Database writes are stopping"));
     if (active) {
       writeTestHooks?.waiting(operation);
-      return new Promise<Lease>((resolve, reject) => waiters.push({ operation, origin, resolve, reject }));
+      return new Promise<Lease>((resolve, reject) => waiters.push({ operation: label, origin, resolve, reject }));
     }
     active = true;
-    return Promise.resolve(makeLease(operation, origin));
+    return Promise.resolve(makeLease(label, origin));
   };
   stopLocalAuthority = () => {
     if (stopPromise) return stopPromise;
@@ -83,10 +92,10 @@ export async function stopDatabaseWriteAuthority(): Promise<void> {
 }
 
 /** Creates parent message handler. Leases share the exact local authority used by HTTP writes. */
-export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResponse) => void, client?: Client): { receive(message: WriteLeaseRequest): void; stop(): Promise<void>; workerExited(): Promise<void> } {
+export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResponse) => void, client?: Client, workerName = "worker"): { receive(message: WriteLeaseRequest): void; stop(): Promise<void>; workerExited(): Promise<void> } {
   let stopping = false;
   let draining = false;
-  const requests = new Map<number, { canceled: boolean; leaseId?: string }>();
+  const requests = new Map<number, { canceled: boolean; label: string; leaseId?: string }>();
   const leases = new Map<string, Lease>();
   const leaseRequests = new Map<string, number>();
   const releases = new Map<string, Promise<void>>();
@@ -114,7 +123,7 @@ export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResp
         let lease: Lease;
         try {
           if (!localAcquire) throw new Error("Database write authority unavailable");
-          lease = await localAcquire("worker");
+          lease = await localAcquire("worker", undefined, request.label);
         } catch (error) {
           requests.delete(requestId);
           send({ type: "write-lease-rejected", requestId, reason: error instanceof Error ? error.message : String(error) });
@@ -186,7 +195,7 @@ export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResp
       if (!Number.isSafeInteger(message.requestId) || message.requestId <= lastRequestId) return;
       lastRequestId = message.requestId;
       if (stopping) send({ type: "write-lease-rejected", requestId: message.requestId, reason: "Database writes are stopping" });
-      else { requests.set(message.requestId, { canceled: false }); queue.push(message.requestId); void grant(); }
+      else { requests.set(message.requestId, { canceled: false, label: message.operation ? `${workerName}: ${message.operation}` : workerName }); queue.push(message.requestId); void grant(); }
     } else if (message.type === "write-lease-cancel") {
       lastRequestId = Math.max(lastRequestId, message.requestId);
       const request = requests.get(message.requestId);
@@ -378,7 +387,7 @@ async function acquireLease(signal?: AbortSignal, operation?: string, origin?: E
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
     else {
-      try { transport.request({ type: "write-lease-acquire", requestId }); }
+      try { transport.request({ type: "write-lease-acquire", requestId, operation: describeWrite(operation ?? "write", origin) }); }
       catch (error) {
         settled = true;
         signal?.removeEventListener("abort", abort);

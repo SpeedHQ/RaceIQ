@@ -1,0 +1,42 @@
+{
+  "id": "silverstone-national",
+  "locale": "de",
+  "character": "Kurze Power-Strecke: Copse, eine Abkürzung von Maggotts zur Wellington Straight, dann Brooklands, Luffield und Woodcote.",
+  "corners": [
+    {
+      "key": "copse",
+      "name": "Copse",
+      "type": "schnelle Rechtskurve am Ende der Start-Ziel-Geraden",
+      "technique": "Brems leicht, warte auf einen späten Scheitelpunkt und nimm Tempo mit",
+      "trap": "Zu frühes Einlenken beeinträchtigt den Ausgang"
+    },
+    {
+      "key": "maggotts",
+      "name": "Maggotts",
+      "type": "schneller Abschnitt, in dem das National-Layout zur Wellington Straight abzweigt",
+      "technique": "Brems das Auto in gerader Linie ab und gib einem sauberen Ausgang auf die Gerade Vorrang",
+      "trap": "Zu viel Tempo am Eingang ruiniert die Fahrt über die Wellington Straight"
+    },
+    {
+      "key": "brooklands",
+      "name": "Brooklands",
+      "type": "Linkskurve mit harter Bremszone am Ende der Wellington Straight",
+      "technique": "Brems in gerader Linie, bleib geduldig und schau zum Ausgang, während das Auto rotiert",
+      "trap": "Zu frühes Einlenken beeinträchtigt sowohl Brooklands als auch Luffield"
+    },
+    {
+      "key": "luffield",
+      "name": "Luffield",
+      "type": "lange Rechtskurve",
+      "technique": "Halte das Auto eng an der Innenseite und bau das Gas allmählich auf, während sich die Kurve öffnet",
+      "trap": "Frühes Gas trägt das Auto weit hinaus und kostet Tempo bis Woodcote"
+    },
+    {
+      "key": "woodcote",
+      "name": "Woodcote",
+      "type": "schnelle letzte Rechtskurve, im Trockenen kaum eine Kurve",
+      "technique": "Lenk so wenig wie möglich und nimm den Schwung mit auf die Start-Ziel-Gerade",
+      "trap": "Plötzliche Eingaben bringen Unruhe ins Auto"
+    }
+  ]
+}

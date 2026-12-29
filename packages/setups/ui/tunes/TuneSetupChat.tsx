@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
+import { type ComponentProps, useEffect, useState } from "react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 
 /**
@@ -35,34 +36,49 @@ export function TuneSetupChat({
   headVersionId,
   extendedContext,
   keyTerms,
+  composerText,
+  onComposerTextUsed,
 }: {
   sessionId: number;
   headVersionId: number | null;
   /** Supplemental review detail; server branch evidence remains authoritative. */
   extendedContext?: string | null;
   keyTerms: (string | null | undefined)[];
-}) {
+} & Pick<ComponentProps<typeof ChatPanel>, "composerText" | "onComposerTextUsed">) {
   const queryClient = useQueryClient();
+  const [running, setRunning] = useState(false);
+  const [shownHead, setShownHead] = useState(headVersionId);
+
+  // The new head arrives while the turn that made it is still streaming. A
+  // remount seeds the chat from cached history, so it waits until the turn has
+  // ended and its saved messages are loaded.
+  useEffect(() => {
+    if (running || headVersionId === shownHead) return;
+    let current = true;
+    void queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] }).then(() => {
+      if (current) setShownHead(headVersionId);
+    });
+    return () => { current = false; };
+  }, [headVersionId, queryClient, running, sessionId, shownHead]);
 
   return (
     <ChatPanel
       kind="experiment"
       keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
+      composerText={composerText}
+      onComposerTextUsed={onComposerTextUsed}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}
       historyQueryKey={["experiment-chat-history", sessionId]}
-      remountKey={`${sessionId}:${headVersionId ?? "none"}`}
+      remountKey={`${sessionId}:${shownHead ?? "none"}`}
       compactThreadId={`tune-session-${sessionId}`}
       extraBody={{ headVersionId, ...(extendedContext ? { extendedContext } : {}) }}
+      onRunningChange={setRunning}
       onFinish={() => {
         queryClient.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
         queryClient.invalidateQueries({ queryKey: ["experiment", sessionId] });
-        // A branching turn changes headVersionId, which is part of ChatPanel's
-        // remount key — the runtime remounts and reseeds from persisted
-        // history. Refetch that history too, or the remount reseeds from the
-        // STALE cache (missing this turn + the server-posted branch notes) and
-        // the thread appears to vanish until a manual refresh.
-        queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] });
+        // Joins the fetch a new head waits for instead of cancelling it.
+        queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] }, { cancelRefetch: false });
       }}
     />
   );

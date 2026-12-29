@@ -76,7 +76,7 @@ export function pitStopPayload(entry: PitLaneEntry, stop: PitStopRecord | undefi
 
 export const pitStopDedupeKey = (lap: number): string => `pit-stop:${lap}`;
 
-export interface StrategyEventDraft {
+interface StrategyEventDraft {
   lap: number;
   at: string;
   eventKey: StrategyEvent["eventKey"];
@@ -85,7 +85,7 @@ export interface StrategyEventDraft {
   dedupeKey: string;
 }
 
-export function strategyEventInput(sessionId: number, draft: StrategyEventDraft): DurableEventInput<StrategyEventPayload> {
+function strategyEventInput(sessionId: number, draft: StrategyEventDraft): DurableEventInput<StrategyEventPayload> {
   return {
     source: "race-strategy",
     type: draft.eventKey,
@@ -97,7 +97,7 @@ export function strategyEventInput(sessionId: number, draft: StrategyEventDraft)
   };
 }
 
-export function strategyEventPayload(payload: StrategyEvent["payload"]): StrategyEventPayload {
+function strategyEventPayload(payload: StrategyEvent["payload"]): StrategyEventPayload {
   return { severity: "info", payload };
 }
 

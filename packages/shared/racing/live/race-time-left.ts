@@ -20,7 +20,7 @@ export function raceTimeLeftSeconds(packet: TelemetryPacket): number | null {
   }
 }
 
-export type RaceSessionKind = "race" | "other" | "unknown";
+type RaceSessionKind = "race" | "other" | "unknown";
 
 export function raceSessionKind(packet: TelemetryPacket): RaceSessionKind {
   if (packet.gameId !== "ac-evo") return "unknown";

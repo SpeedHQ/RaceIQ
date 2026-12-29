@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./racing/laps/percentile": "./src/racing/laps/percentile.ts",
     "./racing/analysis/metric-values": "./src/racing/analysis/metric-values.ts",
     "./racing/analysis/live-dynamics": "./src/racing/analysis/live-dynamics.ts",
     "./racing/analysis/laps/time-loss": "./src/racing/analysis/laps/time-loss.ts",
@@ -12,6 +13,7 @@
     "./racing/analysis/laps/insights/trail-brake-detail": "./src/racing/analysis/laps/insights/trail-brake-detail.ts",
     "./racing/analysis/laps/insights/analyze": "./src/racing/analysis/laps/insights/analyze.ts",
     "./racing/analysis/laps/insights/process": "./src/racing/analysis/laps/insights/process.ts",
+    "./racing/analysis/laps/insights/accumulator": "./src/racing/analysis/laps/insights/accumulator.ts",
     "./racing/analysis/laps/insights/scan": "./src/racing/analysis/laps/insights/scan.ts",
     "./racing/analysis/laps/insights/buffered-detectors": "./src/racing/analysis/laps/insights/buffered-detectors.ts",
     "./racing/analysis/laps/insights/driving-core": "./src/racing/analysis/laps/insights/driving-core.ts",
@@ -28,6 +30,7 @@
     "./racing/laps/stint-stats": "./src/racing/laps/stint-stats.ts",
     "./racing/laps/alignment/build": "./src/racing/laps/alignment/build.ts",
     "./racing/laps/alignment/codec": "./src/racing/laps/alignment/codec.ts",
+    "./racing/laps/alignment/held-distance": "./src/racing/laps/alignment/held-distance.ts",
     "./racing/laps/alignment/types": "./src/racing/laps/alignment/types.ts",
     "./racing/laps/trace/build": "./src/racing/laps/trace/build.ts",
     "./racing/laps/trace/codec": "./src/racing/laps/trace/codec.ts",

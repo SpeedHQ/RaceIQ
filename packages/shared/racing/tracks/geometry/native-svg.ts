@@ -1,9 +1,8 @@
-import { resolve } from "node:path";
-import { gameAssetsDir } from "../../../platform/runtime/data-paths";
+import { gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
 import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
-export type SvgPoint = { x: number; y: number };
+type SvgPoint = { x: number; y: number };
 
 function findPathData(svg: string, className: string, routeId: string | null = null): string | undefined {
   const paths = [...svg.matchAll(/<path\b([^>]*?)\bd="([^"]*)"([^>]*)>/gs)];
@@ -122,6 +121,7 @@ interface NativeSvgTrack {
   altitude: number[] | null;
 }
 
+/** Keyed by file, so an updated pack is read again. */
 const nativeCache = new Map<string, NativeSvgTrack | null>();
 
 function toPoints(points: SvgPoint[]): Point[] {
@@ -150,14 +150,15 @@ function withHeights(points: SvgPoint[], heights: number[] | null): (Point & { y
 
 function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
-  const key = `${gameId}/${slug}`;
-  const cached = nativeCache.get(key);
+  const file = gameTrackSvgFile(gameId, slug);
+  if (!file) return null;
+  const cached = nativeCache.get(file);
   if (cached !== undefined) return cached;
-  const svg = readDataFile(resolve(gameAssetsDir(gameId), "tracks", `${slug}.track.svg`));
+  const svg = readDataFile(file);
   const left = svg ? parseSvgPath(svg, "left") : null;
   const right = svg ? parseSvgPath(svg, "right") : null;
   if (!svg || !left || !right) {
-    nativeCache.set(key, null);
+    nativeCache.set(file, null);
     return null;
   }
   const center = parseSvgPath(svg, "center-line");
@@ -176,7 +177,7 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
     raceLine: race ? toPoints(race) : null,
     altitude: center && centerHeights?.length === center.length && centerHeights.every(Number.isFinite) ? centerHeights : null,
   };
-  nativeCache.set(key, result);
+  nativeCache.set(file, result);
   return result;
 }
 

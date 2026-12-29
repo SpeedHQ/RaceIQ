@@ -20,15 +20,14 @@ import type { WorkerPool } from "@raceiq/worker-pool/pool";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
-import { gt7Frames, iracingFramesFromIbt } from "../../support/session-capture/generated-frames";
 import { registerGt7TestGame, whileGt7Runs } from "../../support/session-capture/gt7-test-game";
 import {
-  availableAxes, bounds, dropSliceIndex, expectEverySlice, expectRange, expectRanges, expectSamePackets, LMU_OPPONENT_FIELDS, loadWholeLap,
-  readRange, readWindowPages, requireSlices, seededRandom, slicesWrongWithoutState, wholeLapPositions, withoutOpponents, type WholeLap,
+  availableAxes, bounds, dropSliceIndex, expectEverySlice, expectRange, expectRangeSampled, expectRanges, expectSamePackets, firstSliceWrongWithoutState, LMU_OPPONENT_FIELDS, loadWholeLap,
+  readRange, readWindowPages, requireSlices, seededRandom, wholeLapPositions, withoutOpponents, type WholeLap,
 } from "../../support/session-capture/lap-parity";
-import { recordCapture, recordingFrames, type CaptureFrame, type RecordedCapture, type RecordedLap } from "../../support/session-capture/record-capture";
+import { prepareCapture, type PreparedRecording } from "../../support/session-capture/prepared-captures";
+import type { RecordedCapture, RecordedLap } from "../../support/session-capture/record-capture";
 
-const SESSIONS = "packages/test-fixtures/artifacts/sessions";
 const SETUP_MS = 90_000;
 const RANDOM_WINDOWS = 200;
 const RANDOM_SEED = 20_261_225;
@@ -39,9 +38,7 @@ type SpecialCase = "delayed finish" | "running start" | "cleared timer" | "pit s
 
 interface ParityCase {
   readonly game: GameId;
-  readonly recording: string;
-  readonly frames: () => AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>;
-  readonly lapLimit: number;
+  readonly recording: PreparedRecording;
   /** Laps, by position, that must keep loading whole, with the recorded reason. */
   readonly wholeLaps?: Readonly<Record<number, string>>;
   /** Slices of this game decode wrongly without their saved parser state. */
@@ -78,38 +75,33 @@ function cutInsideF1Moments({ path, chunk }: RecordedLap): void {
     encodeGzipMember(decoded.subarray(offset, offsets[slice + 1] ?? decoded.length), slice === 0 ? decoded.length : undefined))));
 }
 
-const fixture = (game: GameId, name: string) => () => recordingFrames(game, `${SESSIONS}/${name}`);
 const NO_RECORDER_CLOCK = "Lap timestamps need whole-lap repair";
 
 const CASES: readonly ParityCase[] = [
-  { game: "fm-2023", recording: "fm-2023-2026-04-09T21-55-03-186Z", frames: fixture("fm-2023", "fm-2023-2026-04-09T21-55-03-186Z/fixture.json"), lapLimit: 4, sizeLap: 2, covers: ["delayed finish", "running start"] },
-  { game: "fm-2023", recording: "fm-2023-with-pitting", frames: fixture("fm-2023", "fm-2023-with-pitting/fixture.json"), lapLimit: 3, covers: ["pit stop"], reprocessLosesLaps: true },
-  { game: "acc", recording: "acc-2026-04-23T16-42-16-158Z", frames: fixture("acc", "acc-2026-04-23T16-42-16-158Z/fixture.json"), lapLimit: 4, sizeLap: 0, covers: ["delayed finish"] },
+  { game: "fm-2023", recording: "fm-2023-2026-04-09T21-55-03-186Z", sizeLap: 2, covers: ["delayed finish", "running start"] },
+  { game: "fm-2023", recording: "fm-2023-with-pitting", covers: ["pit stop"], reprocessLosesLaps: true },
+  { game: "acc", recording: "acc-2026-04-23T16-42-16-158Z", sizeLap: 0, covers: ["delayed finish"] },
   {
-    game: "ac-evo", recording: "session-ac-evo-mid-2026-04-21T20-24-34-810Z", frames: fixture("ac-evo", "session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json"),
-    lapLimit: 3, needsState: true, nativeFraction: true, wholeLaps: { 1: NO_RECORDER_CLOCK, 2: NO_RECORDER_CLOCK, 3: NO_RECORDER_CLOCK },
+    game: "ac-evo", recording: "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
+    needsState: true, nativeFraction: true, wholeLaps: { 1: NO_RECORDER_CLOCK, 2: NO_RECORDER_CLOCK, 3: NO_RECORDER_CLOCK },
   },
   {
-    game: "ac-evo", recording: "ac-evo-eifel-restart-2026-12-12", frames: fixture("ac-evo", "ac-evo-eifel-restart-2026-12-12/fixture.json"),
-    lapLimit: 2, needsState: true, nativeFraction: true, sizeLap: 1, covers: ["segment context"],
+    game: "ac-evo", recording: "ac-evo-eifel-restart-2026-12-12",
+    needsState: true, nativeFraction: true, sizeLap: 1, covers: ["segment context"],
   },
   {
-    game: "f1-2025", recording: "f1-2025-2026-04-22T11-42-43-029Z", frames: fixture("f1-2025", "f1-2025-2026-04-22T11-42-43-029Z/fixture.json"),
-    lapLimit: 2, needsState: true, nativeFraction: true, sizeLap: 0, covers: ["delayed finish", "segment context"], prepare: (laps) => cutInsideF1Moments(laps[1]!),
+    game: "f1-2025", recording: "f1-2025-2026-04-22T11-42-43-029Z",
+    needsState: true, nativeFraction: true, sizeLap: 0, covers: ["delayed finish", "segment context"], prepare: (laps) => cutInsideF1Moments(laps[1]!),
   },
-  { game: "ams2", recording: "ams2-race-pit-stop", frames: fixture("ams2", "ams2-race-pit-stop/fixture.json"), lapLimit: 6, covers: ["pit stop", "cleared timer"], reprocessLosesLaps: true },
-  { game: "ams2", recording: "ams2-invalid-finish-pit-timer-clear", frames: fixture("ams2", "ams2-invalid-finish-pit-timer-clear/fixture.json"), lapLimit: 4, sizeLap: 0, reprocessLosesLaps: true },
-  { game: "ams2", recording: "ams2-qualifying", frames: fixture("ams2", "ams2-qualifying.bin.gz"), lapLimit: 5 },
-  { game: "lmu", recording: "lmu-2026-10-22T21-59-41-929Z", frames: fixture("lmu", "lmu-2026-10-22T21-59-41-929Z/fixture.json"), lapLimit: 1, nativeFraction: true, sizeLap: 0 },
-  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z", frames: fixture("lmu", "lmu-2026-09-22T21-18-23-218Z/fixture.json"), lapLimit: 2, nativeFraction: true, sizeLap: 1 },
-  {
-    game: "lmu", recording: "lmu-real-opponents-2026-10-22", lapLimit: 4, nativeFraction: true, covers: ["opponents"],
-    frames: () => recordingFrames("lmu", "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz"),
-  },
+  { game: "ams2", recording: "ams2-race-pit-stop", covers: ["pit stop", "cleared timer"], reprocessLosesLaps: true },
+  { game: "ams2", recording: "ams2-invalid-finish-pit-timer-clear", sizeLap: 0, reprocessLosesLaps: true },
+  { game: "ams2", recording: "ams2-qualifying" },
+  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z", nativeFraction: true, sizeLap: 1 },
+  { game: "lmu", recording: "lmu-real-opponents-2026-10-22", nativeFraction: true, covers: ["opponents"] },
   // Recorded at 10 Hz: the saved states are as large as at 60 Hz but the file is six times smaller, so no size limit applies.
-  { game: "iracing", recording: "iracing-daytona-am-vantage-gt3-pit", frames: fixture("iracing", "iracing-daytona-am-vantage-gt3-pit.bin.gz"), lapLimit: 4, needsState: true, nativeFraction: true, covers: ["pit stop"] },
-  { game: "iracing", recording: "iracing-road-america-gt3", frames: fixture("iracing", "iracing-road-america-gt3/fixture.json"), lapLimit: 2, needsState: true, nativeFraction: true },
-  { game: "iracing", recording: "iracing-navarra-mx5-2026-10-19", frames: () => iracingFramesFromIbt(`${SESSIONS}/iracing-navarra-mx5-2026-10-19.ibt`), lapLimit: 1, needsState: true, nativeFraction: true, sizeLap: 0 },
+  { game: "iracing", recording: "iracing-daytona-am-vantage-gt3-pit", needsState: true, nativeFraction: true, covers: ["pit stop"] },
+  { game: "iracing", recording: "iracing-road-america-gt3", needsState: true, nativeFraction: true },
+  { game: "iracing", recording: "iracing-navarra-mx5-2026-10-19", needsState: true, nativeFraction: true, sizeLap: 0 },
 ];
 
 let pool: WorkerPool;
@@ -143,20 +135,31 @@ async function loadLaps(capture: RecordedCapture): Promise<LoadedLap[]> {
   return loaded;
 }
 
+async function expectSmallFileAndIndex({ recorded: { lapId, path }, original }: LoadedLap): Promise<void> {
+  const stored = readFileSync(path);
+  const index = await getLapSliceIndex(lapId);
+  expect(stored.length / gzipSync(original).length - 1).toBeLessThanOrEqual(MAX_FILE_GROWTH);
+  expect(index!.payload!.length / stored.length).toBeLessThanOrEqual(MAX_INDEX_SHARE);
+}
+
 describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as const))("%s", (_name, item) => {
   let capture: RecordedCapture;
   let laps: LoadedLap[];
   let sliced: { lap: LoadedLap; source: LapSliceSource }[];
 
   beforeAll(async () => {
-    capture = await recordCapture(item.game, item.frames(), { lapLimit: item.lapLimit, recordLmuOpponents: item.covers?.includes("opponents") ?? false });
+    capture = await prepareCapture(item.recording);
     laps = await loadLaps(capture);
     item.prepare?.(capture.laps);
     await runUserCompressionNow();
     sliced = [];
     for (const [position, lap] of laps.entries()) if (!item.wholeLaps?.[position]) sliced.push({ lap, source: await requireSlices(lap.recorded.lapId) });
   }, SETUP_MS);
-  afterAll(async () => { await capture?.dispose(); });
+  afterAll(async () => {
+    await capture?.dispose();
+    laps = [];
+    sliced = [];
+  });
 
   test("S1 sliced files decompress to the original bytes", async () => {
     expect(laps.length).toBeGreaterThan(0);
@@ -198,7 +201,7 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
       const span = high - low;
       const start = low + random() * span;
       const end = start + random() * 0.05 * span;
-      await expectRange(lapId, packets, positions, { axis, start, end: axis !== "time" && end > 1 ? end - 1 : end });
+      await expectRangeSampled(lapId, packets, positions, { axis, start, end: axis !== "time" && end > 1 ? end - 1 : end });
     }
     cacheDelete(lapId);
   }, 60_000);
@@ -211,17 +214,16 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
       { metres: { start: 0, end: 50 } }, ...(Number.isFinite(driven) ? [{ metres: { start: Math.max(0, driven * 0.48), end: Math.max(1, driven * 0.53) } }] : []),
     ];
     const read = async () => {
+      cacheDelete(lapId);
       const pages = [];
-      for (const selection of selections) {
-        cacheDelete(lapId);
-        pages.push(await readWindowPages(lapId, selection));
-      }
+      for (const selection of selections) pages.push(await readWindowPages(lapId, selection));
       return pages;
     };
     const withIndex = await read();
     const row = await dropSliceIndex(lapId);
     const withoutIndex = await read();
     await saveLapSliceIndex(lapId, row!, row!.payload, row!.failure);
+    cacheDelete(lapId);
     expect(withIndex.some((pages) => pages.length > 1)).toBe(before.telemetry.length > 640);
     expect(withIndex).toStrictEqual(withoutIndex);
     await requireSlices(lapId);
@@ -235,9 +237,9 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
         ...[[0, 0.05], [0.48, 0.53], [0.95, 1]].map(([start, end]) => ({ axis: "position", start, end })),
       ];
       const read = async () => {
+        cacheDelete(lapId);
         const responses = [];
         for (const window of windows) {
-          cacheDelete(lapId);
           const response = await lapRoutes.request("/api/laps/replay-window", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [lapId], ...window }),
           });
@@ -250,19 +252,20 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
       const row = await dropSliceIndex(lapId);
       const withoutIndex = await read();
       await saveLapSliceIndex(lapId, row!, row!.payload, row!.failure);
+      cacheDelete(lapId);
       expect(withIndex).toStrictEqual(withoutIndex);
     }
   }, 240_000);
 
   test("S6 slices without their saved state are recognised as wrong", async () => {
-    const wrong = [];
+    let wrong: number | null = null;
     for (const { lap, source } of sliced) {
       if (!item.needsState && item.game !== "ams2") expect(source.index.slices.every(({ parserState }) => parserState === null)).toBe(true);
-      wrong.push(...await slicesWrongWithoutState(source, lap.packets));
+      wrong ??= await firstSliceWrongWithoutState(source, lap.packets);
     }
     const cut = sliced.some(({ source }) => source.index.slices.length > 1);
-    if (item.needsState && cut) expect(wrong.length).toBeGreaterThan(0);
-    else expect(wrong).toEqual([]);
+    if (item.needsState && cut) expect(wrong).not.toBeNull();
+    else expect(wrong).toBeNull();
   });
 
   test("S8 a repeated range decodes nothing", async () => {
@@ -368,14 +371,15 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
   }
 
   if (item.covers?.includes("opponents")) {
-    test("opponents are complete after slicing and left out of ranges", async () => {
+    test("a saved lap holds the player only, whole and by range", async () => {
       for (const { lap: { recorded: { lapId }, before } } of sliced) {
         const whole = await loadWholeLap(lapId);
-        expect(whole.telemetry.every(({ lmu, lmuContext }) => lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] !== undefined))).toBe(true);
+        expect(whole.telemetry.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
         expectSamePackets(whole.telemetry, before.telemetry, 0, `lap ${lapId}`);
         const range = await readRange(lapId, { axis: "distance", start: 0, end: 1 });
-        expect(range).toMatchObject({ source: "slices", opponentsOmitted: true });
-        expect(range.packets.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
+        expect(range.source).toBe("slices");
+        expect(range.runs).toHaveLength(1);
+        expectSamePackets(range.packets, whole.telemetry, range.firstPacketIndex!, `lap ${lapId} range`);
       }
     });
   }
@@ -399,20 +403,11 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
     });
   }
 
-  test("AC9 file and index stay small", async () => {
-    for (const [position, lap] of laps.entries()) {
-      const stored = readFileSync(lap.recorded.path);
-      const index = await getLapSliceIndex(lap.recorded.lapId);
-      if (!index?.payload) continue;
-      const growth = stored.length / gzipSync(lap.original).length - 1;
-      const share = index.payload.length / stored.length;
-      const slices = locateGzipMembers(stored)!.length;
-      console.log(`[parity] ${item.game} | ${item.recording} | lap ${position + 1}: ${lap.packets.length} packets | ${slices} slices | growth ${(growth * 100).toFixed(2)}% | index ${(share * 100).toFixed(2)}%`);
-      if (position !== item.sizeLap) continue;
-      expect(growth).toBeLessThanOrEqual(MAX_FILE_GROWTH);
-      expect(share).toBeLessThanOrEqual(MAX_INDEX_SHARE);
-    }
-  });
+  if (item.sizeLap !== undefined) {
+    test("AC9 file and index stay small", async () => {
+      await expectSmallFileAndIndex(laps[item.sizeLap!]!);
+    });
+  }
 
   test("S8 reprocessing and deleting a lap drop its slices from memory", async () => {
     const { lap: { before, recorded: { lapId } }, source } = sliced[0]!;
@@ -437,6 +432,27 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
   }, 60_000);
 });
 
+test("dense full-rate LMU frames are sliced within the size limits and keep every packet", async () => {
+  const capture = await prepareCapture("lmu-2026-10-22 first frames");
+  try {
+    const [lap, ...others] = await loadLaps(capture);
+    expect(others).toEqual([]);
+    const { recorded, original, before, packets } = lap!;
+    expect(original.length / packets.length).toBeGreaterThan(10_000);
+    await runUserCompressionNow();
+    const source = await requireSlices(recorded.lapId);
+    expect(source.index.slices.length).toBeGreaterThanOrEqual(10);
+    expect(gunzipSync(readFileSync(recorded.path)).equals(original)).toBe(true);
+    const after = await loadWholeLap(recorded.lapId);
+    expect(after.telemetry.length).toBe(before.telemetry.length);
+    expectSamePackets(after.telemetry, before.telemetry, 0, "dense lap");
+    await expectEverySlice(source, packets);
+    await expectSmallFileAndIndex(lap!);
+  } finally {
+    await capture.dispose();
+  }
+}, SETUP_MS);
+
 function longestStandstill(packets: readonly TelemetryPacket[]): { first: number; count: number } {
   let longest = { first: 0, count: 0 };
   let first = 0;
@@ -451,7 +467,7 @@ function longestStandstill(packets: readonly TelemetryPacket[]): { first: number
 describe("gt7 generated frames", () => {
   test("the full suite falls back to whole laps", async () => {
     await whileGt7Runs(async () => {
-      const capture = await recordCapture("gt7", gt7Frames({ laps: 3, framesPerLap: 3_600 }));
+      const capture = await prepareCapture("gt7 generated");
       // The lap loader gives the GT7 parser no recorded time, so it falls back to the system clock.
       const now = new Date();
       const withFixedClock = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -473,10 +489,9 @@ describe("gt7 generated frames", () => {
           const positions = wholeLapPositions(before, "time");
           const random = seededRandom(RANDOM_SEED);
           const windows = Array.from({ length: RANDOM_WINDOWS }, () => random() * 57).map((start) => ({ axis: "time" as const, start, end: start + 3 }));
-          for (const window of windows) await withFixedClock(() => expectRange(lapId, packets, positions, window, "whole-lap"));
+          for (const window of windows) await withFixedClock(() => expectRangeSampled(lapId, packets, positions, window, "whole-lap"));
           cacheDelete(lapId);
         }
-        console.log(`[parity] gt7 | generated | ${laps.length} laps | whole-lap loads`);
       } finally {
         await capture.dispose();
       }

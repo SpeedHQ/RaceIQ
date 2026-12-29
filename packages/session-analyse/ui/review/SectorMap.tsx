@@ -11,7 +11,7 @@ interface SectorTimes {
   boundaryIndices: number[];
 }
 
-export interface ReadoutRow {
+interface ReadoutRow {
   label: string;
   value: string;
   color?: string;

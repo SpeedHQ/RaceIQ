@@ -16,7 +16,7 @@
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { accRecorder, KunosRecorder } from "@raceiq/game-kunos/recorder";
-import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
+import { captureMetricsEnabledByDefault, TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -29,7 +29,7 @@ import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pac
 import { isLiveStatus, ParsingProcessor, StatusCheckProcessor } from "./processors";
 import { GRAPHICS, PHYSICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 
-export interface AccSharedMemoryReaderOptions {
+interface AccSharedMemoryReaderOptions {
   recordingEnabled?: boolean;
   memoryReader?: IRealtimeKunosMemoryReader;
   recorder?: KunosRecorder;
@@ -90,8 +90,7 @@ export class AccSharedMemoryReader {
       staticRefreshMs: 1000,
       logPrefix: "ACC",
     }), { physics: "Local\\acpmf_physics", graphics: "Local\\acpmf_graphics", staticData: "Local\\acpmf_static" });
-    const enableMetrics = config.enableMetrics ??
-      (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
+    const enableMetrics = config.enableMetrics ?? captureMetricsEnabledByDefault();
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? accRecorder;
@@ -109,14 +108,6 @@ export class AccSharedMemoryReader {
       const recordPath = this._recorder.start(this._recordingDir);
       console.log(`[ACC] Recording mode: bin file created at ${recordPath}`);
     }
-  }
-
-  get connected(): boolean {
-    return this._connected;
-  }
-
-  get running(): boolean {
-    return this._running;
   }
 
   /** Read current raw buffers for debugging. Returns null if not connected. */

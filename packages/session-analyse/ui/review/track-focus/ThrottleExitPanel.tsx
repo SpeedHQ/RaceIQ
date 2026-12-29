@@ -1,10 +1,8 @@
-import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import { Lane, type LaneSeries } from "./Lane";
+import { Lane } from "./Lane";
 import { buildCornerInputMetrics } from "./input-analysis";
-import { ChartTooltip, type TooltipDisplayMode } from "./ChartTooltip";
-import { nearestCornerLabel } from "./detect-corners";
-import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
-import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
+import { inputLaneSeries } from "./input-lane-series";
+import type { CornerInputPanelProps } from "./panel-props";
+import { ChartTooltip } from "./ChartTooltip";
 import { sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
 
 export function ThrottleExitPanel({
@@ -20,34 +18,11 @@ export function ThrottleExitPanel({
   onRangeSelect,
   onZoomOut,
   tooltipMode = "per-lap",
-}: {
-  traces: LapTrace[];
-  metricTraces?: LapTrace[];
-  primaryLapId: number | null;
-  corners: TrackCorner[];
-  cornerFracs: number[];
-  nominalSpanMeters: number;
-  issues?: TuneIssue[];
-  cursorFrac: number | null;
-  onCursorFrac: (frac: number | null) => void;
-  visibleRange?: { start: number; end: number } | null;
-  onRangeSelect?: (startFrac: number, endFrac: number) => void;
-  onZoomOut?: () => void;
-  tooltipMode?: TooltipDisplayMode;
-}) {
+}: CornerInputPanelProps) {
   if (corners.length === 0) return <div className="text-app-text-dim text-sm">No throttle segments available for this track.</div>;
   const metrics = buildCornerInputMetrics(metricTraces, primaryLapId, corners, cornerFracs, nominalSpanMeters);
-  const series = (channel: "throttle" | "speedKmh"): LaneSeries[] =>
-    traces.map((trace) => ({
-      x: trace.frac,
-      values: trace[channel],
-      color: trace.lapId === primaryLapId ? "var(--app-accent)" : "color-mix(in srgb, var(--app-text-dim) 35%, transparent)",
-      width: trace.lapId === primaryLapId ? 1.8 : 1,
-    }));
   const tooltip = (channel: "throttle" | "speedKmh") => (frac: number) => (
     <ChartTooltip
-      frac={frac}
-      cornerLabel={nearestCornerLabel(corners, cornerFracs, frac)}
       displayMode={tooltipMode}
       rows={traces.map((trace) => ({
         lapNumber: trace.lapNumber,
@@ -72,7 +47,7 @@ export function ThrottleExitPanel({
         onRangeSelect={onRangeSelect}
         onZoomOut={onZoomOut}
         tooltip={tooltip("throttle")}
-        series={series("throttle")}
+        series={inputLaneSeries(traces, primaryLapId, "throttle")}
       />
       <Lane
         title="Exit speed"
@@ -84,7 +59,7 @@ export function ThrottleExitPanel({
         onRangeSelect={onRangeSelect}
         onZoomOut={onZoomOut}
         tooltip={tooltip("speedKmh")}
-        series={series("speedKmh")}
+        series={inputLaneSeries(traces, primaryLapId, "speedKmh")}
       />
       <div className="rounded border border-app-border overflow-x-auto">
         <table className="w-full text-sm">

@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./format/racing-line-status": "./src/format/racing-line-status.ts",
+    "./test-support/auth-status": "./test/support/auth-status.ts",
     "./canvas/canvas-size": "./src/canvas/canvas-size.ts",
     "./canvas/draw-track": "./src/canvas/draw-track.ts",
     "./format/country-names": "./src/format/country-names.ts",
@@ -19,6 +21,7 @@
     "./hooks/dashboard": "./src/hooks/dashboard.ts",
     "./hooks/dashboard-cars": "./src/hooks/dashboard-cars.ts",
     "./hooks/feature-flags": "./src/hooks/feature-flags.ts",
+    "./hooks/game-packs": "./src/hooks/game-packs.ts",
     "./hooks/laps": "./src/hooks/laps.ts",
     "./hooks/opponents": "./src/hooks/opponents.ts",
     "./hooks/racing-line": "./src/hooks/racing-line.ts",
@@ -26,7 +29,6 @@
     "./hooks/session-queries": "./src/hooks/session-queries.ts",
     "./hooks/settings": "./src/hooks/settings.ts",
     "./hooks/track-queries": "./src/hooks/track-queries.ts",
-    "./hooks/tune-catalog": "./src/hooks/tune-catalog.ts",
     "./hooks/tunes": "./src/hooks/tunes.ts",
     "./hooks/useLocalStorage": "./src/hooks/useLocalStorage.ts",
     "./hooks/useUnits": "./src/hooks/useUnits.ts",
@@ -82,11 +84,11 @@
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
     "@tanstack/react-store": "0.11.4",
-    "hono": "5.0.3",
+    "hono": "5.0.6",
     "react": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   }
 }

@@ -50,11 +50,14 @@ describe("F1 telemetry contract", () => {
       add(2, 0, 0, Buffer.alloc(57));
       add(6, 0, 0, telemetryData(100));
       add(13, 0, 0, motionExData(0));
+      add(7, 0, 0, Buffer.alloc(55));
       for (let tick = 1; tick <= 11; tick++) {
         const time = tick * 0.011;
         add(0, time, tick, motionData(tick));
         add(6, time, tick, telemetryData(100 + tick));
         add(13, time, tick, motionExData(tick));
+        add(2, time, tick, Buffer.alloc(57));
+        add(7, time, tick, Buffer.alloc(55));
       }
       const source = {
         gameId: "f1-2025" as const,
@@ -71,14 +74,14 @@ describe("F1 telemetry contract", () => {
           return {
             parse(frame: Buffer) {
               f1Parser.tryParse(frame, state);
-              return f1Parser.canHandle(frame) && [0, 1, 2, 6, 13].includes(parseF1Header(frame).packetId);
+              return f1Parser.canHandle(frame) && [0, 1, 2, 6, 7, 13].includes(parseF1Header(frame).packetId);
             },
             reset() {
               state.reset();
             },
           };
         },
-        lapIndexes: [{ lapId: 1, rawByteOffset: 0, rawFrameCount: 35 }],
+        lapIndexes: [{ lapId: 1, rawByteOffset: 0, rawFrameCount: 56 }],
       };
       const outputPath = join(root, "replayed.bin");
       const inspection = await inspectDownsampleRecording(source);

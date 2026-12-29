@@ -1,0 +1,71 @@
+{
+  "id": "sunset-peninsula",
+  "locale": "de",
+  "character": "Originale Forza-Strecke, seit dem ersten Forza Motorsport (2005) in der Serie und mit Update 13 in Forza Motorsport (2023) zurück. Das 4,5 km lange Full-Layout im Uhrzeigersinn verbindet ein überhöhtes Tri-Oval mit einem technischen, flachen Infield.",
+  "corners": [
+    {
+      "key": "turn-1-2",
+      "name": "Turn 1-2",
+      "numbers": [1, 2],
+      "type": "lange Rechtskurve in der Oval-Überhöhung, insgesamt etwa 220 Grad",
+      "technique": "Fahr einen weiten, gleichmäßigen Bogen; Kurve 2 macht den Großteil der Richtungsänderung aus",
+      "trap": "Die Linie spät enger ziehen und dadurch Tempo verlieren"
+    },
+    {
+      "key": "turn-3-5",
+      "name": "Turn 3-5",
+      "numbers": [3, 4, 5],
+      "type": "Rechts-Links-Links-Einfahrt ins Infield, jeweils weniger als 50 Grad",
+      "technique": "Brems das Auto vor dem Infield ab und halte dann die Richtungswechsel klein",
+      "trap": "Oval-Tempo ins flache Infield mitnehmen"
+    },
+    {
+      "key": "turn-6-7",
+      "name": "Turn 6-7",
+      "numbers": [6, 7],
+      "type": "Linkskurve, insgesamt etwa 160 Grad, nach einer kurzen Geraden",
+      "technique": "Brems geradeaus und halte dann einen Bogen durch beide",
+      "trap": "Zu früher Scheitelpunkt in Kurve 6, dadurch in Kurve 7 weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-8-9",
+      "name": "Turn 8-9",
+      "numbers": [8, 9],
+      "type": "Richtungswechsel rechts-links",
+      "technique": "Sanft und zügig; positioniere dich am Ende passend für Kurve 10",
+      "trap": "Kurve 8 zu aggressiv fahren und abseits der Ideallinie an Kurve 10 ankommen"
+    },
+    {
+      "key": "turn-10-11",
+      "name": "Turn 10-11",
+      "numbers": [10, 11],
+      "type": "doppelte Rechtskurve, insgesamt etwa 220 Grad",
+      "technique": "Bleib in der Mitte geduldig, später zweiter Scheitelpunkt",
+      "trap": "Frühes Gas zwischen den beiden drückt das Auto nach außen"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12",
+      "numbers": [12],
+      "type": "Linkskurve auf die Infield-Gerade, etwa 45 Grad",
+      "technique": "Mach die Lenkung früh auf und geh auf Vollgas",
+      "trap": "Ein beeinträchtigter Ausgang kostet Zeit auf der Geraden"
+    },
+    {
+      "key": "turn-13",
+      "name": "Turn 13",
+      "numbers": [13],
+      "type": "Linkskurve am Ende der Infield-Geraden, etwa 50 Grad",
+      "technique": "Brems geradeaus; lass Platz, um Kurve 14 zu öffnen",
+      "trap": "Weit hinausgetragen werden und dadurch Kurve 14 enger machen"
+    },
+    {
+      "key": "turn-14-15",
+      "name": "Turn 14-15",
+      "numbers": [14, 15],
+      "type": "Rechtskurve zurück aufs Oval, insgesamt etwa 115 Grad",
+      "technique": "Der Ausgang hat Vorrang: Es folgen etwa 1,1 km Oval und Start-Ziel-Gerade",
+      "trap": "Jedes Lupfen am Ausgang kostet Zeit bis zur Ziellinie"
+    }
+  ]
+}

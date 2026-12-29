@@ -1,0 +1,77 @@
+{
+  "id": "madrid",
+  "locale": "de",
+  "character": "Neuer Mix aus Stadtkurs und permanenter Strecke mit 5,414 km und 22 Kurven, mehreren sehr harten Bremszonen und der überhöhten La Monumental.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "harte Bremskurve nach der Hauptgeraden",
+      "technique": "Brems von etwa 320 auf 100 km/h und platzier das Auto passend für Kurve 2, die gut 200 m später folgt",
+      "trap": "Hier verteidigen oder angreifen, ohne einen Plan für Kurve 2 zu haben"
+    },
+    {
+      "key": "hortaleza",
+      "name": "Hortaleza (Turn 3)",
+      "type": "schnelle Rechtskurve auf den längsten Vollgasabschnitt",
+      "technique": "Priorisiere den Ausgang; die folgende Kurve 4 geht voll",
+      "trap": "Ein langsamer Ausgang kostet Zeit bis hin zu Kurve 5"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "type": "härteste Bremszone der Runde",
+      "technique": "Brems von etwa 340 auf 80 km/h; eine der wichtigsten Überholstellen",
+      "trap": "Den Bremspunkt bei Höchstgeschwindigkeit verpassen"
+    },
+    {
+      "key": "carcavas",
+      "name": "Subida de las Cárcavas (Turns 6-7)",
+      "type": "8 % Steigung zu einer blinden Kuppe, dann 5 % Gefälle",
+      "technique": "Platzier das Auto früh, denn Kurve 7 ist am höchsten Punkt der Strecke blind",
+      "trap": "Direkt nach der Kuppe kehrt sich die Neigung um"
+    },
+    {
+      "key": "la-chicane",
+      "name": "La Chicane (Turns 10-11)",
+      "type": "Rechts-links-Schikane vor der Überhöhung",
+      "technique": "Verlangsame das Auto genug, um die folgende überhöhte Kurve voll zu nehmen",
+      "trap": "Zu viel Tempo hier beeinträchtigt La Monumental"
+    },
+    {
+      "key": "la-monumental",
+      "name": "La Monumental (Turn 12)",
+      "type": "550 m lange Kurve mit 24 % Überhöhung",
+      "technique": "Halte in der Überhöhung eine gleichmäßige Linie bei Vollgas",
+      "trap": "Du verlässt sie mit über 300 km/h, direkt in die Bremszone von Kurve 13"
+    },
+    {
+      "key": "turn-13",
+      "name": "Turn 13",
+      "type": "harte Bremskurve nach der Überhöhung",
+      "technique": "Brems von über 300 auf 140 km/h und sichere dir den Ausgang",
+      "trap": "Ein schlechter Ausgang kostet Zeit in den folgenden Vollgaskurven"
+    },
+    {
+      "key": "turn-17",
+      "name": "Turn 17",
+      "type": "84-Grad-Kurve nach drei Vollgaskurven",
+      "technique": "Brems hart von etwa 280 auf 100 km/h",
+      "trap": "Drei Vollgaskurven führen direkt in die Bremszone"
+    },
+    {
+      "key": "turn-20",
+      "name": "Turn 20",
+      "type": "enge 117-Grad-Rechtskurve, die den langsamsten Abschnitt einleitet",
+      "technique": "Brems hart von etwa 260 km/h herunter",
+      "trap": "Über den Beginn des langsamsten Abschnitts hinausschießen"
+    },
+    {
+      "key": "turn-21",
+      "name": "Turn 21",
+      "type": "langsame Rechtskurve zwischen Mauern",
+      "technique": "Platzier das Auto präzise und geh vorsichtig mit dem Gas um",
+      "trap": "Ein schlechter Ausgang wirkt sich durch die letzte Kurve bis auf die Hauptgerade aus"
+    }
+  ]
+}

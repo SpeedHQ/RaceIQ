@@ -25,19 +25,15 @@ import type { WorkerPool } from "@raceiq/worker-pool/pool";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
-import { forzaLapWithPositions, iracingFramesFromIbt, slowForzaLap } from "../../support/session-capture/generated-frames";
 import {
   expectLapParity, expectRange, expectSamePackets, loadWholeLap, packetNumbers, readRange, requireSlices, wholeLapPositions, withoutOpponents, type WholeLap,
 } from "../../support/session-capture/lap-parity";
-import { recordCapture, recordingFrames, type RecordedCapture, type RecordedLap } from "../../support/session-capture/record-capture";
+import { prepareCapture, type PreparedRecording } from "../../support/session-capture/prepared-captures";
+import type { RecordedCapture, RecordedLap } from "../../support/session-capture/record-capture";
 
-const SESSIONS = "packages/test-fixtures/artifacts/sessions";
-const FORZA = `${SESSIONS}/fm-2023-2026-04-09T21-55-03-186Z/fixture.json`;
-const IRACING = `${SESSIONS}/iracing-navarra-mx5-2026-10-19.ibt`;
-const LMU_OPPONENTS = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz";
-/** The complete lap of the Forza recording: its position among the recorded laps and its native number. */
+const FORZA = "fm-2023-2026-04-09T21-55-03-186Z";
+/** The complete lap of the Forza recording: its position among the recorded laps. */
 const FORZA_LAP = 2;
-const FORZA_LAP_NUMBER = 1;
 const MIDDLE = { axis: "distance", start: 0.4, end: 0.45 } as const;
 
 let recording = false;
@@ -67,9 +63,10 @@ interface Subject {
   readonly before: WholeLap;
 }
 
-async function track(capture: Promise<RecordedCapture>): Promise<RecordedCapture> {
-  captures.push(await capture);
-  return captures.at(-1)!;
+async function prepare(recording: PreparedRecording): Promise<RecordedCapture> {
+  const capture = await prepareCapture(recording);
+  captures.push(capture);
+  return capture;
 }
 
 async function subjectOf(capture: RecordedCapture, lap: RecordedLap): Promise<Subject> {
@@ -77,7 +74,7 @@ async function subjectOf(capture: RecordedCapture, lap: RecordedLap): Promise<Su
 }
 
 async function recordForza(): Promise<Subject> {
-  const capture = await track(recordCapture("fm-2023", recordingFrames("fm-2023", FORZA), { lapLimit: 3 }));
+  const capture = await prepare(FORZA);
   return subjectOf(capture, capture.laps[FORZA_LAP]!);
 }
 
@@ -107,18 +104,9 @@ function storedState(path: string) {
 
 const temporaryFiles = (path: string) => readdirSync(dirname(path)).filter((name) => name.endsWith(".tmp"));
 
-/** Spins at 52% of the lap, goes back to 48% and drives on. */
-const spin = (fraction: number) => fraction < 0.52 ? fraction
-  : fraction < 0.54 ? 0.52 - (fraction - 0.52) * 2
-    : fraction < 0.6 ? 0.48 + (fraction - 0.54) * 2 : fraction;
-const lostPosition = (missing: number) => (fraction: number) => fraction > 0.3 && fraction < 0.4 ? missing : fraction;
-const jumpingPosition = (fraction: number) => fraction > 0.5 && fraction < 0.6 && Math.floor(fraction * 1000) % 3 === 0 ? fraction + 0.25 : fraction;
-const returnToPits = (fraction: number) => fraction < 0.8 ? fraction : 0.05 + (fraction - 0.8) * 0.1;
-
 describe("positions that do not only move forward", () => {
   const distortions = [
-    ["E1 E2 spin and drive back", spin, spin], ["E6 no position for a while", lostPosition(Number.NaN), lostPosition(-1)],
-    ["E6 jumping position", jumpingPosition, jumpingPosition], ["E1 return to pits", returnToPits, returnToPits],
+    ["E1 E2 spin and drive back", "spin"], ["E6 no position for a while", "lost position"], ["E6 jumping position", "jumping position"], ["E1 return to pits", "return to pits"],
   ] as const;
 
   /** Laps after a jump back can be separate laps, so every recorded lap is checked. Returns the longest one. */
@@ -137,24 +125,18 @@ describe("positions that do not only move forward", () => {
     cacheDelete(lapId);
   }
 
-  for (const [name, moveDistance, moveFraction] of distortions) {
-    test(`${name}, distance axis (Forza)`, async () => {
-      const frames = await forzaLapWithPositions(recordingFrames("fm-2023", FORZA), FORZA_LAP_NUMBER, moveDistance);
-      const subject = await sliceAndCheck(await track(recordCapture("fm-2023", frames)));
-      expect(subject.before.telemetry.length).toBeGreaterThan(500);
-      if (moveDistance === spin) await expectSpinIsReadThreeTimes(subject, "distance");
-    });
-
-    test(`${name}, fraction axis (iRacing)`, async () => {
-      const subject = await sliceAndCheck(await track(recordCapture("iracing", iracingFramesFromIbt(IRACING, moveFraction), { lapLimit: 1 })));
-      expect(subject.before.telemetry.length).toBeGreaterThan(500);
-      if (moveFraction === spin) await expectSpinIsReadThreeTimes(subject, "fraction");
-    });
+  for (const [name, distortion] of distortions) {
+    for (const [game, axis] of [["fm-2023", "distance"], ["iracing", "fraction"]] as const) {
+      test(`${name}, ${axis} axis (${game})`, async () => {
+        const subject = await sliceAndCheck(await prepare(`${distortion} ${game}`));
+        expect(subject.before.telemetry.length).toBeGreaterThan(500);
+        if (distortion === "spin") await expectSpinIsReadThreeTimes(subject, axis);
+      });
+    }
   }
 
   test("a very slow lap has no more slices than a fast one", async () => {
-    const frames = await slowForzaLap(recordingFrames("fm-2023", FORZA), FORZA_LAP_NUMBER, 10);
-    const subject = await sliceAndCheck(await track(recordCapture("fm-2023", frames)));
+    const subject = await sliceAndCheck(await prepare("slow fm-2023"));
     expect(subject.before.telemetry.length).toBeGreaterThan(30_000);
     const { index } = await requireSlices(subject.lap.lapId);
     expect(index.slices.length).toBeGreaterThanOrEqual(20);
@@ -222,7 +204,7 @@ describe("an index that no longer describes its lap", () => {
   });
 
   test("E13 removing opponents from a sliced LMU session", async () => {
-    const capture = await track(recordCapture("lmu", recordingFrames("lmu", LMU_OPPONENTS), { lapLimit: 3, recordLmuOpponents: true }));
+    const capture = await prepare("lmu-real-opponents-2026-10-22");
     const subject = await subjectOf(capture, capture.laps[1]!);
     const packets = withoutOpponents(subject.before.telemetry);
     await runUserCompressionNow();

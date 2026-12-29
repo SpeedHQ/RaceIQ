@@ -2,8 +2,8 @@ import { availableParallelism } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-export type E2EServerMode = "dev" | "compiled";
-export type E2EServerSet = "all" | "tunes" | "seeded" | "isolated" | "smoke";
+type E2EServerMode = "dev" | "compiled";
+type E2EServerSet = "all" | "tunes" | "seeded" | "isolated" | "smoke";
 
 export interface E2ERuntime {
   serverMode: E2EServerMode;

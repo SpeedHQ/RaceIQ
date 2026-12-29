@@ -88,6 +88,8 @@
     "fixtures:create": "bun packages/test-support/src/data/create-recording-fixture.ts",
     "fixtures:iracing": "bun packages/tooling-data/src/iracing/generate-recording-fixture.ts",
     "build:installer": "bun packages/tooling-build/src/build/build-installer.ts",
+    "packs:build": "bun packages/tooling-build/src/build/asset-packs.ts build",
+    "packs:trim": "bun packages/tooling-build/src/build/asset-packs.ts trim",
     "mastra:studio": "portless run --name raceiq-studio bun packages/tooling/dev/mastra-studio.ts",
     "mastra:migrate": "DATA_DIR=\"$PWD/data\" bunx --bun mastra migrate --dir apps/backend/src/mastra",
     "postinstall": "lefthook install && bun scripts/dev/turbo-cache.ts && bun packages/tooling-build/src/voice-pack.ts ensure",
@@ -110,21 +112,21 @@
     "tracks:racelines": "bun packages/tooling-data/src/tracks/generate-racelines.ts"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.78.0",
-    "@playwright/test": "1.66.0",
+    "@effect/tsgo": "0.80.0",
+    "@playwright/test": "1.66.1",
     "@shadcn/lint": "^0.2.5",
     "@types/bun": "^1.5.0",
     "concurrently": "^10.1.0",
     "drizzle-kit": "^0.31.11",
-    "fallow": "^3.58.0",
+    "fallow": "^4.1.0",
     "lefthook": "^2.3.3",
-    "lighthouse": "^13.8.0",
-    "oxlint": "1.98.0",
+    "lighthouse": "^13.9.1",
+    "oxlint": "1.99.0",
     "portless": "^0.19.0",
-    "turbo": "2.11.14",
-    "typescript": "^7.0.2"
+    "turbo": "2.11.17",
+    "typescript": "^7.1.2"
   },
   "overrides": {
-    "@duckdb/node-api": "2.0.1-r.1"
+    "@duckdb/node-api": "2.0.1-r.2"
   }
 }

@@ -13,7 +13,9 @@ import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
 import { REPLAY_CHANNEL } from "./live-worker-channel";
-import { longestGap, type Interval } from "./live-worker-starvation";
+
+/** More than can be on their way to the client when the main thread stops. */
+export const FRAMES_WHILE_BLOCKED = 20;
 
 /** A main HTTP server, the worker replaying into it, and everything logged as an error. */
 export async function startLiveWorkerHarness(gameId: GameId) {
@@ -46,6 +48,8 @@ export async function startLiveWorkerHarness(gameId: GameId) {
       return promise;
     },
     crashWorker: () => channel.postMessage("crash"),
+    /** Stops the worker thread for `WORKER_BLOCK_MS`. */
+    blockWorker: () => channel.postMessage("block"),
     requestRacingLine: (trackId: string, carId: string) => channel.postMessage({ racingLine: { gameId, trackId, carId } }),
     connectClient: () => connectClient(server.port!),
     recordedSince: (sessionId: number) => recordedSince(gameId, sessionId),
@@ -101,25 +105,23 @@ async function recordedPackets(sessionId: number, gameId: GameId): Promise<numbe
 interface ReceivedFrame {
   at: number;
   live: boolean;
+  streamId: string;
+  sequence: number;
   liveIssues: boolean;
 }
 
-interface Received {
-  frames: ReceivedFrame[];
-  starved: Interval[];
-}
-
 async function connectClient(port: number) {
-  const thread = new Worker(new URL("./live-worker-client.ts", import.meta.url), { workerData: { port } });
+  const newFrames = new Int32Array(new SharedArrayBuffer(4));
+  const thread = new Worker(new URL("./live-worker-client.ts", import.meta.url), { workerData: { port, newFrames } });
   const failures: { sessionId: number; error: string }[] = [];
   thread.on("message", (message) => { if (message.type === "recording-failed") failures.push(message); });
   await once(thread, "message");
-  const take = async (): Promise<Received> => {
-    const { promise, resolve } = Promise.withResolvers<Received>();
-    const listener = (message: { type: string } & Received) => {
+  const takeFrames = async (): Promise<ReceivedFrame[]> => {
+    const { promise, resolve } = Promise.withResolvers<ReceivedFrame[]>();
+    const listener = (message: { type: string; frames: ReceivedFrame[] }) => {
       if (message.type !== "frames") return;
       thread.off("message", listener);
-      resolve(message);
+      resolve(message.frames);
     };
     thread.on("message", listener);
     thread.postMessage("take");
@@ -127,23 +129,14 @@ async function connectClient(port: number) {
   };
   return {
     failures,
-    takeFrames: async (): Promise<ReceivedFrame[]> => (await take()).frames,
-    /** Blocks this thread and reports the live frames that arrived meanwhile. */
-    async liveFramesWhileBlocked(durationMs: number) {
-      await take();
-      const blockedAt = Date.now();
-      blockThisThread(durationMs);
-      const unblockedAt = Date.now();
-      const { frames, starved } = await take();
-      const arrivals = frames.filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
-      return { arrivals, starved, longestGap: longestGap([blockedAt, ...arrivals, unblockedAt], starved) };
+    takeFrames,
+    /** Blocks this thread until the client has `count` new live frames, or 10 seconds pass; returns the frames that arrived. */
+    newLiveFramesWhileBlocked(count: number): number {
+      const before = Atomics.load(newFrames, 0);
+      return blockThisThreadUntil(newFrames, before + count, 10_000) - before;
     },
     close: () => thread.terminate(),
   };
-}
-
-function blockThisThread(durationMs: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
 }
 
 /** Blocks this thread until other threads have raised `counter` to `target`; returns the count reached. */

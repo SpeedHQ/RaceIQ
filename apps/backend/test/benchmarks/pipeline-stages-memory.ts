@@ -9,7 +9,7 @@ import type { MitataStatistics } from "./mitata-harness";
 export const MEMORY_TRIALS = 3;
 export const MEMORY_LIMITATIONS = "Headline memory is median end-of-stage retained growth with stage state alive and transient returned outputs released, excluding loaded fixtures and prepared inputs. Bun uses post-GC JSC-accounted heap/backing storage. Diagnostic peakAdditionalBytes means sampled post-GC maximum, not a true transient peak; temporary allocations between samples may be missed. GC/runtime/JIT effects remain. Allocator overhead and untracked native/direct C allocations are excluded; allocation churn is not measured. Profile timing discarded.";
 export type StageMemory = { samples: { peakAdditionalBytes: number; retainedAdditionalBytes: number }[]; peakAdditionalBytes: number; retainedAdditionalBytes: number };
-export type MemoryProfile = { method: "stage-code-memory-v4"; metric: "bun-post-gc-live-heap-bytes"; pid: number; hostPid: number; parse: StageMemory; pipeline: StageMemory; profileTrials: number; exclusions: string; limitations: string };
+type MemoryProfile = { method: "stage-code-memory-v4"; metric: "bun-post-gc-live-heap-bytes"; pid: number; hostPid: number; parse: StageMemory; pipeline: StageMemory; profileTrials: number; exclusions: string; limitations: string };
 export type PipelineStage = {
   samplesSeconds: number[];
   medianSeconds: number | null;

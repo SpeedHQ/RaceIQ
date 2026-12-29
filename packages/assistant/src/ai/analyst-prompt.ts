@@ -5,7 +5,8 @@ import { generateExport, type UnitSystem, type TemperatureUnit } from "@raceiq/b
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { fmCarSpecsCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
-import { buildCornerData } from "./corner-data";
+import { buildCornerData, type CornerDef } from "./corner-data";
+import type { PromptLap } from "./prompt-lap";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { formatTuneForPrompt } from "./format-tune";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
@@ -25,12 +26,6 @@ function valueAtPath(source: unknown, path: string): unknown {
   }
   return value;
 }
-interface CornerDef {
-  index: number;
-  label: string;
-  distanceStart: number;
-  distanceEnd: number;
-}
 
 /**
  * A curated track segment (#84) as the prompt consumes it. `number`/`covers`
@@ -42,7 +37,7 @@ interface CornerDef {
  * collapse into a no-op on this path while it still fired in `track-guides.ts`,
  * so the model was handed two different label sets for the same corners.
  */
-export interface PromptSegment {
+interface PromptSegment {
   type: string;
   name: string;
   startFrac: number;
@@ -150,15 +145,7 @@ function getSystemPrompt(gameId: GameId, unit: UnitSystem, temperatureUnit: Temp
 }
 
 export function buildAnalystPrompt(
-  lap: {
-    id?: number;
-    lapNumber: number;
-    lapTime: number;
-    isValid: boolean;
-    carId: string;
-    trackId: string;
-    gameId?: GameId;
-  },
+  lap: PromptLap,
   packets: TelemetryPacket[],
   corners: CornerDef[],
   unit: UnitSystem = "metric",

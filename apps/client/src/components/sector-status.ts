@@ -1,6 +1,6 @@
 import { m } from "@raceiq/client-platform/messages";
 
-export type TrackSectorBounds = { s1End: number; s2End: number } | null;
+type TrackSectorBounds = { s1End: number; s2End: number } | null;
 
 type SectorStatus = "record" | "session-best" | "lost";
 
@@ -9,9 +9,6 @@ export const SECTOR_COLORS: Record<SectorStatus, string> = {
   "session-best": "var(--lap-pace-on-target)",
   lost: "var(--lap-pace-off-target)",
 };
-
-/** Drawn for a sector we have no status for — must not imply time was lost there. */
-export const NEUTRAL_SECTOR_COLOR = "var(--app-text-dim)";
 
 export function sectorLabel(status: SectorStatus): string {
   switch (status) {

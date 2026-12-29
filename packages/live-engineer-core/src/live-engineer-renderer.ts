@@ -1,3 +1,4 @@
+import { fnv1a } from "@raceiq/shared/core/fnv1a";
 import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { LAP_TIME_LEAD_SEGMENT, type OpponentPaceRenderParametersV1, type OpponentPaceTextKeyV1, type LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
@@ -97,14 +98,6 @@ function paceTail(scope: "class" | "overall", relation: "within-class-pace" | "o
 type SeedOption = string | { seed?: string } | undefined;
 const seedOf = (option: SeedOption): string | undefined => typeof option === "string" ? option : option?.seed;
 
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
-}
 function pickVariant<T>(variants: readonly T[], seed: string | undefined, salt: string): T {
   if (seed === undefined || variants.length < 2) return variants[0]!;
   return variants[fnv1a(`${seed}|${salt}`) % variants.length]!;
@@ -500,74 +493,112 @@ const groupedDamageText = (components: readonly string[], level: 1 | 2 | 3, loca
   return locale.damage.grouped[level](components.map((component) => damagePartName(component, locale)).filter((name) => name !== undefined));
 };
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
-export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
-  // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
-  if (event.eventKey === "pit-entry" || event.eventKey === "pit-exit") return null;
-  // Green and clear tell the driver the same thing; announcing one right after the other is noise.
-  if (event.eventKey === "flag-change" && Object.hasOwn(CLEAR_FLAG_TRANSITIONS, `${String(event.payload.previous ?? "")}>${String(event.payload.current ?? "")}`.toLowerCase())) return null;
-  const locale = localeFor(options.language);
-  if (event.eventKey === "damage-reported") {
-    const component = event.payload.component;
-    const level = event.payload.level;
-    const signal = typeof component === "string" ? damageCalloutsByComponent.get(component) : undefined;
-    if (!signal || (level !== 1 && level !== 2 && level !== 3)) return null;
-    const others = event.payload.others;
-    if (Array.isArray(others) && others.length > 0) {
-      return {
-        textKey: "live_engineer_damage_group",
-        phraseId: `damage-group.${level}`,
-        text: groupedDamageText([component as string, ...others.map(String)], level, locale),
-        segmentIds: [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`],
-        voiceMode: options.voiceMode ?? "automatic",
-      };
-    }
-    const variants = "part" in signal && signal.part ? locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]) : level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
-    if (!variants?.length) return null;
-    return {
-      textKey: `live_engineer_damage_${component}`,
-      phraseId: `damage.${component as string}.${level}`,
-      text: pickVariant(variants, options.seed, `damage/${component}/${level}`),
-      segmentIds: [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`],
-      voiceMode: options.voiceMode ?? "automatic",
-    };
-  }
-  const minutes = event.payload.minutesRemaining;
-  const isRaceTime = event.eventKey === "race-time-remaining";
-  const raceTimePhrase = isRaceTime && typeof minutes === "number" ? RACE_TIME_PHRASES[minutes] : undefined;
-  const speechKey = isRaceTime
-    ? raceTimePhrase ?? ""
-    // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
-    : event.eventKey === "plan-adopted" ? "plan-switched"
-      : event.eventKey === "race-finished" && [1, 2, 3].includes(event.payload.position as number) ? `race-finished-p${event.payload.position}` : options.contextFree && CONTINUATION_GAP_KEY.test(event.eventKey) ? `${event.eventKey}-explicit` : event.eventKey;
-  const eventSpeech = isRaceTime
-    ? (raceTimePhrase ? raceTimeSpeech(raceTimePhrase, event.payload, locale) : undefined)
-    : (Object.hasOwn(RACE_ENGINEER_EVENT_VARIANTS, speechKey) ? RACE_ENGINEER_EVENT_VARIANTS[speechKey]!(event.payload, locale) : undefined);
+interface RaceEngineerRenderOptions { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean }
+type RaceEngineerEventRenderer = (event: RaceEventV1, locale: CalloutLocale, options: RaceEngineerRenderOptions) => LiveEngineerRenderedSpeech | null;
+
+function speechKeyFor({ eventKey, payload }: RaceEventV1, contextFree: boolean | undefined): string {
+  // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
+  if (eventKey === "plan-adopted") return "plan-switched";
+  if (eventKey === "race-finished" && [1, 2, 3].includes(payload.position as number)) return `race-finished-p${payload.position}`;
+  return contextFree && CONTINUATION_GAP_KEY.test(eventKey) ? `${eventKey}-explicit` : eventKey;
+}
+const renderEventLine: RaceEngineerEventRenderer = (event, locale, options) => {
+  const speechKey = speechKeyFor(event, options.contextFree);
+  const eventSpeech = Object.hasOwn(RACE_ENGINEER_EVENT_VARIANTS, speechKey) ? RACE_ENGINEER_EVENT_VARIANTS[speechKey]!(event.payload, locale) : undefined;
   if (!eventSpeech?.variants.length) return null;
-  const flagCallout = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
-  const picked = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
-  const rawSectors = Array.isArray(event.payload.sectors) ? event.payload.sectors : [event.payload.sector];
-  const sectors = [...new Set(rawSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
-  const rawClearedSectors = Array.isArray(event.payload.clearedSectors) ? event.payload.clearedSectors : [event.payload.clearedSector];
-  const clearedSectors = [...new Set(rawClearedSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
-  const isSectorClear = flagCallout?.flag === "yellow" && clearedSectors.length > 0 && (sectors.length > 0 || event.payload.scopedOut === true);
-  const flagText = isSectorClear
-    ? locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)))
-    : flagCallout && flagCallout.flag !== "none" && sectors.length > 0
-      ? locale.flagSectorLine(picked.replace(/[.!?]+$/, ""), sectors.map((sector) => locale.integerWords(sector)))
-      : picked;
-  const text = flagCallout && flagCallout.flag !== "none" && options.flagFollowUp && event.payload.reminder !== true && !isSectorClear ? locale.flagFollowUp(flagText) : flagText;
-  const phraseId: LiveEngineerEventPhraseId = flagCallout ? `flag-change.${flagCallout.flag}` : eventSpeech.phraseId;
+  return {
+    textKey: `live_engineer_${event.eventKey}`,
+    phraseId: eventSpeech.phraseId,
+    text: pickVariant(eventSpeech.variants, options.seed, speechKey),
+    segmentIds: speechKey === "pit-this-lap" || speechKey === "pit-pit-pit" ? [] : [`race-engineer.${speechKey}`],
+    voiceMode: options.voiceMode ?? "automatic",
+  };
+};
+
+const isDamageLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
+const damageVariants = (signal: (typeof damageCallouts)[number], level: 1 | 2 | 3, locale: CalloutLocale): Variants | undefined => {
+  if ("part" in signal && signal.part) return locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]);
+  return level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
+};
+const renderDamageReport: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
+  const { component, level, others } = payload;
+  if (typeof component !== "string" || !isDamageLevel(level)) return null;
+  const signal = damageCalloutsByComponent.get(component);
+  if (!signal) return null;
+  const segmentIds = [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`];
   const voiceMode = options.voiceMode ?? "automatic";
-  if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, phraseId, text, segmentIds: [], voiceMode };
-  const segmentId = flagCallout ? `race-engineer.${flagCallout.segment}` : `race-engineer.${speechKey}`;
-  const lapTimeMs = event.eventKey === "lap-completed" ? finiteNumber(event.payload.lapTimeMs) ?? (finiteNumber(event.payload.time) !== undefined ? Math.round(finiteNumber(event.payload.time)! * 1000) : undefined) : undefined;
-  if (lapTimeMs !== undefined) {
-    const lap = renderLapTime(lapTimeMs, options.seed, { language: options.language });
-    if (lap.segmentIds.length) {
-      const encouraged = encourageLap(lap.text, event.payload.improvement, options.seed, locale);
-      return { textKey: `live_engineer_${event.eventKey}`, phraseId: encouraged.phraseId, text: encouraged.text, segmentIds: lap.segmentIds, voiceMode };
-    }
+  if (Array.isArray(others) && others.length > 0) {
+    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others.map(String)], level, locale), segmentIds, voiceMode };
   }
-  return { textKey: `live_engineer_${event.eventKey}`, phraseId, text, segmentIds: [segmentId], voiceMode };
+  const variants = damageVariants(signal, level, locale);
+  if (!variants?.length) return null;
+  return { textKey: `live_engineer_damage_${component}`, phraseId: `damage.${component}.${level}`, text: pickVariant(variants, options.seed, `damage/${component}/${level}`), segmentIds, voiceMode };
+};
+
+const isSectorNumber = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999;
+const sectorNumbers = (list: unknown, single: unknown): number[] => [...new Set((Array.isArray(list) ? list : [single]).filter(isSectorNumber))];
+function flagLine(flag: FlagKey, line: string, payload: EventPayload, locale: CalloutLocale, followUp: boolean | undefined): string {
+  if (flag === "none") return line;
+  const sectors = sectorNumbers(payload.sectors, payload.sector);
+  const clearedSectors = flag === "yellow" ? sectorNumbers(payload.clearedSectors, payload.clearedSector) : [];
+  if (clearedSectors.length > 0 && (sectors.length > 0 || payload.scopedOut === true)) {
+    return locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)));
+  }
+  const located = sectors.length > 0 ? locale.flagSectorLine(line.replace(/[.!?]+$/, ""), sectors.map((sector) => locale.integerWords(sector))) : line;
+  return followUp && payload.reminder !== true ? locale.flagFollowUp(located) : located;
+}
+const renderFlagChange: RaceEngineerEventRenderer = (event, locale, options) => {
+  const { payload } = event;
+  const previous = String(payload.previous ?? "").toLowerCase();
+  const current = String(payload.current ?? "").toLowerCase();
+  // Green and clear tell the driver the same thing; announcing one right after the other is noise.
+  if (Object.hasOwn(CLEAR_FLAG_TRANSITIONS, `${previous}>${current}`)) return null;
+  const callout = FLAG_CALLOUTS[current];
+  if (!callout) return renderEventLine(event, locale, options);
+  const line = pickVariant(locale.flags[callout.flag], options.seed, "flag-change");
+  return {
+    textKey: "live_engineer_flag-change",
+    phraseId: `flag-change.${callout.flag}`,
+    text: flagLine(callout.flag, line, payload, locale, options.flagFollowUp),
+    segmentIds: [`race-engineer.${callout.segment}`],
+    voiceMode: options.voiceMode ?? "automatic",
+  };
+};
+
+const lapTimeMsOf = (payload: EventPayload): number | undefined => {
+  const lapTimeMs = finiteNumber(payload.lapTimeMs);
+  if (lapTimeMs !== undefined) return lapTimeMs;
+  const seconds = finiteNumber(payload.time);
+  return seconds === undefined ? undefined : Math.round(seconds * 1000);
+};
+const renderLapCompleted: RaceEngineerEventRenderer = (event, locale, options) => {
+  const lapTimeMs = lapTimeMsOf(event.payload);
+  const lap = lapTimeMs === undefined ? undefined : renderLapTime(lapTimeMs, options.seed, { language: options.language });
+  if (!lap?.segmentIds.length) return renderEventLine(event, locale, options);
+  const { phraseId, text } = encourageLap(lap.text, event.payload.improvement, options.seed, locale);
+  return { textKey: "live_engineer_lap-completed", phraseId, text, segmentIds: lap.segmentIds, voiceMode: options.voiceMode ?? "automatic" };
+};
+
+const renderRaceTimeRemaining: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
+  const phrase = typeof payload.minutesRemaining === "number" ? RACE_TIME_PHRASES[payload.minutesRemaining] : undefined;
+  if (!phrase) return null;
+  const { phraseId, variants } = raceTimeSpeech(phrase, payload, locale);
+  if (!variants.length) return null;
+  return { textKey: "live_engineer_race-time-remaining", phraseId, text: pickVariant(variants, options.seed, phrase), segmentIds: [`race-engineer.${phrase}`], voiceMode: options.voiceMode ?? "automatic" };
+};
+
+const staySilent: RaceEngineerEventRenderer = () => null;
+const RACE_ENGINEER_EVENT_RENDERERS: Readonly<Record<string, RaceEngineerEventRenderer>> = {
+  // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
+  "pit-entry": staySilent,
+  "pit-exit": staySilent,
+  "damage-reported": renderDamageReport,
+  "flag-change": renderFlagChange,
+  "lap-completed": renderLapCompleted,
+  "race-time-remaining": renderRaceTimeRemaining,
+};
+export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
+  const render = Object.hasOwn(RACE_ENGINEER_EVENT_RENDERERS, event.eventKey) ? RACE_ENGINEER_EVENT_RENDERERS[event.eventKey]! : renderEventLine;
+  return render(event, localeFor(options.language), options);
 }
 export { scopeTitle };

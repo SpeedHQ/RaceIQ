@@ -8,13 +8,13 @@ import type { ResolvedValue, SourceObservation } from "@raceiq/shared/telemetry/
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { wheelSlipRatios } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 
-export const DEMO_SEMANTIC_IDS = [
+const DEMO_SEMANTIC_IDS = [
   "identity.track-id", "identity.car-id", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "motion.pitch", "motion.roll",
   "inputs.accel", "inputs.brake", "inputs.gear", "inputs.steer", "timing.distance-traveled", "timing.current-lap", "diagnostics.timestamp-ms",
   "suspension.norm-suspension-travel", "tires.tire-slip-ratio", "tires.normalized-tire-slip-angle", "tires.wheel-rotation-speed", "tires.tire-wear", "tire.temperature.surface.representative",
 ] as const;
 
-export interface DemoSemanticFrame {
+interface DemoSemanticFrame {
   values: Record<string, unknown>;
   states: Record<string, string>;
   freshness: Record<string, string>;

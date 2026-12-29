@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@raceiq/db";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq, inArray } from "drizzle-orm";
@@ -25,17 +25,17 @@ import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents"
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { getLmuOpponentLapForExport, readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
-import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { getLmuOpponentIndexStatus, reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
-import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { buildLmuOpponentIndex, describeLmuOpponentSource } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { buildLmuOpponentIndex, describeLmuOpponentSource, loadLmuOpponentInterval, readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
 import { createHash } from "node:crypto";
 
 initGameAdapters();
@@ -83,6 +83,45 @@ describe("LMU lap export/import round-trip", () => {
       rmSync(root, { recursive: true, force: true });
     }
   }, 120_000);
+
+  test("a build that cannot write its lap files publishes nothing and leaves the source alone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "raceiq-lmu-failed-lap-files-"));
+    const rawFile = join(root, "legacy.bin");
+    const contents = gunzipSync(makeLmuOpponentCapture({ durationSeconds: 25 }));
+    const indexRoot = join(root, "legacy.index");
+    let blocked = false;
+    let published = false;
+    try {
+      writeFileSync(rawFile, contents);
+      const source = { rawFile, source: null, gameId: "lmu" as const, carId: "legacy", trackId: "legacy", captureFormatVersion: 1 };
+      const identity = await describeLmuOpponentSource(source);
+      await expect(buildLmuOpponentIndex({
+        source, ...identity, indexRoot,
+        playerLapFacts: {
+          observe() {
+            if (!blocked) {
+              const staging = readdirSync(indexRoot).find((name) => name.startsWith(".staging-"))!;
+              for (let lap = 0; lap < 8; lap++) writeFileSync(join(indexRoot, staging, "laps", `${String(lap).padStart(8, "0")}.bin`), "occupied");
+              blocked = true;
+            }
+            return [];
+          },
+          facts: () => [],
+        },
+        admission: async () => true,
+        publish: async () => {
+          published = true;
+          return true;
+        },
+      })).rejects.toMatchObject({ code: "EEXIST" });
+      expect(blocked).toBe(true);
+      expect(published).toBe(false);
+      expect(readdirSync(indexRoot)).toEqual([]);
+      expect(readFileSync(rawFile)).toEqual(contents);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   test("compact replay preserves every 100 Hz native sample and leaves split capture bytes unchanged", async () => {
     const imported = await importSessionBin(makeLmuOpponentCapture({ frequencyHz: 100, durationSeconds: 25 }), "lmu", { notifyDriverProfile: false });
@@ -139,8 +178,8 @@ describe("LMU lap export/import round-trip", () => {
     expect(sourceCatalogResponse.status).toBe(200);
     const sourceCatalog = await sourceCatalogResponse.json() as {
       indexState: string;
-      sessions: LmuOpponentSessionSummary[];
-      laps: LmuOpponentLapSummary[];
+      sessions: OpponentSessionSummary[];
+      laps: OpponentLapSummary[];
     };
     expect(sourceCatalog.indexState).toBe("ready");
     const ordinary = await buildLapsZip([player.lapId]);
@@ -267,7 +306,7 @@ describe("LMU lap export/import round-trip", () => {
       createdSessions.push(...new Set(imported.laps.map((lap) => lap.sessionId)));
       await reconcileLmuOpponentIndexes({ awaitPreparation: true });
       const response = await replayRoutes.request(`/api/laps/${imported.laps[0]!.lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
-      const catalog = await response.json() as { laps: LmuOpponentLapSummary[] };
+      const catalog = await response.json() as { laps: OpponentLapSummary[] };
       expect(catalog).toMatchObject({ opponentRetention: "retained", indexState: "ready" });
       expect(catalog.laps.some((lap) => lap.mode === "telemetry" && lap.coverage === "complete")).toBe(true);
     } finally {
@@ -471,7 +510,30 @@ describe("LMU lap export/import round-trip", () => {
     expect(restored.map((packet) => packet.lmuContext)).toEqual(original.map((packet) => packet.lmuContext));
     const historical = await queryLapTelemetryBySemanticId(importedRow.id, ["fuel.virtual-energy"]);
     expect(historical!.envelopes[0]!.observedAt).toEqual(restored[0]!.lmuContext!.key.frameTime);
-    expect(historical!.envelopes.map((envelope) => envelope.lmu)).toEqual(restored.map((packet) => encodeLmuContext(packet.lmuContext!)));
+    expect(historical!.envelopes.map((envelope) => envelope.lmu)).toEqual(restored.map((packet) => {
+      const { competitors: _competitors, ...playerContext } = encodeLmuContext(packet.lmuContext!);
+      return playerContext;
+    }));
     expect(historical!.envelopes[0]!.lmu!.supplemental[0]!.observation.provenance.sourceObservation!.updateSequence).toMatch(/^9007199254/);
+
+    const { publicationPath, retention: importedRetention, sourceDependencies } = await getLmuOpponentIndexStatus({
+      rawFile: importedSession.captureManifestFile ?? importedSession.rawFile!, source: importedSession.source, gameId: "lmu",
+      carId: importedSession.carId ?? "", trackId: importedSession.trackId ?? "", captureFormatVersion: importedSession.captureFormatVersion,
+    });
+    const importedIndex = await readLmuOpponentIndex(publicationPath!, { sourceRevision: importedRetention.sourceRevision, sourceDependencies });
+    const storedObservations = new Map<string, unknown>();
+    for (const { opponentLapId } of importedIndex.manifest.intervals) {
+      const interval = await loadLmuOpponentInterval(importedIndex, opponentLapId);
+      for (const { captureSequence, competitors, lmuContext } of interval.frames) {
+        for (const competitor of competitors) {
+          storedObservations.set(`${captureSequence} ${competitor.vehicleId}`, { competitor, supplemental: lmuContext!.supplemental });
+        }
+      }
+    }
+    const restoredObservations = restored.flatMap(({ lmuContext }) => lmuContext!.competitors!
+      .filter((competitor) => !competitor.isPlayer)
+      .map((competitor) => ({ key: `${lmuContext!.key.captureSequence} ${competitor.vehicleId}`, observation: { competitor, supplemental: lmuContext!.supplemental } })));
+    expect(restoredObservations.length).toBeGreaterThan(0);
+    expect(restoredObservations.map(({ key }) => storedObservations.get(key))).toEqual(restoredObservations.map(({ observation }) => observation));
   }, 120_000);
 });

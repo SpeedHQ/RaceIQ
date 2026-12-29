@@ -57,7 +57,7 @@ export function startNativeSourceSupervisor(
   // E2E harnesses inject their own sources; they must still be stopped on shutdown.
   const pollingEnabled = IS_WINDOWS && process.env.RACEIQ_E2E !== "1";
   let wasAccRunning = false;
-  if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2) — 2s poll`);
+  if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2, raceroom) — 2s poll`);
   const pollTimer = pollingEnabled ? setInterval(() => {
     if (liveWorker) {
       liveWorker.setGames(NATIVE_GAMES.filter(isGameRunning));

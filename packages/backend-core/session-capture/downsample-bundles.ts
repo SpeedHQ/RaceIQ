@@ -10,6 +10,7 @@ import { laps, sessions } from "@raceiq/db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { gzipCaptureFileInPlace } from "./gzip-swap";
+import { createSplitCodec } from "./split-windows";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
 
 export type DownsampleCaptureBundle = {
@@ -64,15 +65,7 @@ export async function prepareDownsampleCaptureBundles(
         sourceRevision: getSessionCaptureSourceRevision(await stat(source.rawFile), windows, source.gameId),
         windows,
         source: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
-        codec: {
-          gameId: game.id,
-          appendsDelayedFinishFrame: game.appendsDelayedFinishFrame,
-          createState: () => game.createParserState(),
-          ...(game.captureParserCheckpoint ? { captureCheckpoint: (state: unknown) => game.captureParserCheckpoint!(state) } : {}),
-          ...(game.restoreParserCheckpoint ? { restoreCheckpoint: (state: unknown, payload: Uint8Array) => game.restoreParserCheckpoint!(state, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)) } : {}),
-          parseFrame: (frame: Uint8Array, state: unknown) => game.tryParse(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-          primeFrame: (frame: Uint8Array, state: unknown) => game.primeParserState(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-        },
+        codec: createSplitCodec(game),
         bootstrapVersion: PARSER_BOOTSTRAP_VERSION,
       });
       created.push(directory);

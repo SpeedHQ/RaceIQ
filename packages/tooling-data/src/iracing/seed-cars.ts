@@ -2,13 +2,13 @@ import { ROOT_DIR } from "../root";
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { csvCell } from "../lib/csv";
 import { optionValue } from "../lib/cli";
+import { readJsonSource } from "./read-json-source";
 
 const DEFAULT_SOURCE = "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_cars.json";
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/cars.csv");
@@ -63,24 +63,6 @@ function localImageUrl(ordinal: number, image: string): string {
     throw new Error(`Unsupported iRacing car image extension for car ${ordinal}: ${image}`);
   }
   return `${PUBLIC_IMAGES_PREFIX}/${ordinal}${extension === ".jpeg" ? ".jpg" : extension}`;
-}
-
-async function readSource(source: string): Promise<unknown> {
-  if (/^https?:\/\//i.test(source)) {
-    const response = await fetch(source, {
-      headers: { "User-Agent": "RaceIQ iRacing car catalog seed" },
-    });
-    if (!response.ok) {
-      throw new Error(`Could not download ${source}: ${response.status} ${response.statusText}`);
-    }
-    return response.json();
-  }
-
-  const sourcePath = resolve(source);
-  if (!existsSync(sourcePath)) {
-    throw new Error(`Seed source does not exist: ${sourcePath}`);
-  }
-  return JSON.parse(readFileSync(sourcePath, "utf-8"));
 }
 
 function parseCars(payload: unknown, includeRetired: boolean): SeedCar[] {
@@ -240,7 +222,7 @@ const imagesOutput = resolve(optionValue("--images-output") ?? DEFAULT_IMAGES_OU
 const includeRetired = process.argv.includes("--include-retired");
 const skipImages = process.argv.includes("--skip-images");
 const reuseImages = process.argv.includes("--reuse-images");
-const cars = parseCars(await readSource(source), includeRetired);
+const cars = parseCars(await readJsonSource(source, "RaceIQ iRacing car catalog seed"), includeRetired);
 let downloadedImages = 0;
 if (!skipImages) {
   downloadedImages = await downloadImages(cars, imagesOutput, reuseImages);

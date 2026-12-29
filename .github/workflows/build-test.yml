@@ -323,13 +323,11 @@ jobs:
       fail-fast: false
       matrix:
         suite: [unit]
-    runs-on: &suite-runner
+    runs-on:
       - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs.
-      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
       RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
@@ -349,7 +347,7 @@ jobs:
         with:
           node-version: 22
 
-      # The build job runs on one CPU type only; three integration jobs make it likely that the other type also gets a saved cache.
+      # The build job runs on one CPU type only, so another job saves its cache too.
       - uses: ./.github/actions/bun-cache
         with:
           save: ${{ matrix.suite == 'integration' }}
@@ -360,7 +358,7 @@ jobs:
         id: turbo-cache
         uses: ./.github/actions/turbo-cache
         with:
-          scope: ${{ matrix.suite }}${{ matrix.leg }}
+          scope: ${{ matrix.suite }}
 
       - name: Set fixture cache path
         shell: bash
@@ -369,11 +367,11 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
+          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
       # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
       - name: Keep integration test files in memory
-        if: ${{ matrix.leg }}
+        if: matrix.suite == 'integration'
         run: bun packages/tooling/ci/memory-temp-dir.ts
       - name: Run ${{ matrix.suite }} tests
         run: |
@@ -395,25 +393,26 @@ jobs:
           key: ${{ steps.turbo-cache.outputs.key }}
 
       - name: Upload integration test times
-        if: ${{ !cancelled() && matrix.leg }}
+        if: ${{ !cancelled() && matrix.suite == 'integration' }}
         uses: actions/upload-artifact@v7
         with:
-          name: raceiq-integration-times-${{ matrix.leg }}
+          name: raceiq-integration-times
           path: test-reports
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
 
   test-integration:
-    name: test (${{ matrix.suite }} ${{ matrix.leg }}/3)
+    name: test (${{ matrix.suite }})
     timeout-minutes: 30
     needs: plan
     strategy:
       fail-fast: false
       matrix:
         suite: [integration]
-        leg: [1, 2, 3]
-    runs-on: *suite-runner
+    runs-on:
+      - mars-ubuntu-6vcpu-12gmem
+      - mars-retry-3
     env: *suite-env
     steps: *suite-steps
 
@@ -516,10 +515,21 @@ jobs:
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit
-        uses: fallow-rs/fallow@v3
+        uses: fallow-rs/fallow@v4
         with:
           command: audit
           comment: true
+      # The audit only warns about new copies.
+      - name: New duplicated code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bunx fallow audit --base "$BASE_SHA" --format json --quiet > fallow-audit.json
+          introduced=$(jq -e '.attribution.duplication_introduced' fallow-audit.json)
+          if [ "$introduced" -gt 0 ]; then
+            echo "::error::This change adds $introduced copied code block(s). Share the code, or suppress a copy that must stay separate. Run 'fallow audit' to see it."
+            exit 1
+          fi
   # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
   # until it has passed 30 runs in a row.
   smoke:
@@ -554,8 +564,8 @@ jobs:
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-fast, smoke]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast]
     permissions:
       contents: read
       pull-requests: read

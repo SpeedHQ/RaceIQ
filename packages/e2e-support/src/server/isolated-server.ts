@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { availablePorts } from "./available-ports";
 
-export interface IsolatedServerOptions {
+interface IsolatedServerOptions {
   env?: Record<string, string>;
   sourceEntry?: string;
   /** `disabled` answers the password question before the first start, `new-install` leaves it open for the wizard, `older-release` leaves the database untouched. */
@@ -53,8 +53,8 @@ export class IsolatedServer {
     } finally { clearTimeout(timer); }
   }
   /** Runs the backend from source, so integration tests need no compiled build. The Bun test preload sets test mode, which would select another database file. */
-  static startFromSource(dataDir: string): Promise<IsolatedServer> {
-    return IsolatedServer.start(dataDir, { env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, sourceEntry: "apps/backend/src/bootstrap.ts" });
+  static startFromSource(dataDir: string, { env, onboardingComplete }: Pick<IsolatedServerOptions, "env" | "onboardingComplete"> = {}): Promise<IsolatedServer> {
+    return IsolatedServer.start(dataDir, { onboardingComplete, env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", ...env }, sourceEntry: "apps/backend/src/bootstrap.ts" });
   }
   static async start(dataDir: string, options: IsolatedServerOptions = {}): Promise<IsolatedServer> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -95,6 +95,7 @@ export class IsolatedServer {
     throw new Error(`Strategy backfill did not settle: ${this.logs.slice(-12).join("")}`);
   }
   async restart(): Promise<void> { await this.stopChild(this.backend); this.backend = null; await this.startBackend(); }
+  // fallow-ignore-next-line unused-class-member -- race-strategy integration tests call this on the started server
   async crash(): Promise<void> {
     const backend = this.backend;
     if (!backend || backend.exitCode !== null || backend.signalCode !== null) throw new Error("Expected a running backend to crash");
@@ -102,6 +103,7 @@ export class IsolatedServer {
     this.backend = null;
   }
   /** Fault injection touches only this runner-owned disposable database. */
+  // fallow-ignore-next-line unused-class-member -- race-strategy integration tests call this on the started server
   async setPersistenceFailure(enabled: boolean, table: "strategy_lap_metrics" | "strategy_source_admissions" | "laps" = "strategy_lap_metrics"): Promise<void> {
     const sql = enabled
       ? `CREATE TRIGGER strategy_e2e_fail BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'strategy E2E injected storage failure'); END`

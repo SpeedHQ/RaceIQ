@@ -106,6 +106,7 @@ export const createSessionRoutes = (
     const { gameId } = c.req.valid("query");
     return c.json<SessionMeta[]>(await getSessions(gameId));
   })
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 400 return so Hono infers the typed RPC response
   .get("/api/sessions/:id/recap", zValidator("param", IdParamSchema), zValidator("query", GameIdQuerySchema), async (c) => {
     const { id } = c.req.valid("param");
     const { gameId } = c.req.valid("query");

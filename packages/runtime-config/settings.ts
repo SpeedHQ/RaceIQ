@@ -11,6 +11,7 @@ import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/rac
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
+import { LOCAL_REASONING_OPTIONS } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
@@ -22,6 +23,12 @@ const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 // installs and defaults resolve to "" (no provider selected) — the user must
 // explicitly pick a provider in Settings before any AI feature runs.
 const AiProviderSchema = z.enum(["", "gemini", "openai", "anthropic", "deepseek", "openai-compatible", "chatgpt-subscription"]).default("");
+
+const LocalReasoningSelectionSchema = z.strictObject({
+  endpoint: z.string().min(1),
+  model: z.string().min(1),
+  option: z.enum(LOCAL_REASONING_OPTIONS),
+}).nullable().default(null);
 
 const MAX_PAGE_NAME = 40;
 const PanelPageSchema = z.object({
@@ -44,7 +51,6 @@ export const PanelLayoutSchema = PanelPageSchema.extend({
   activePage: z.number().int().min(0).optional(),
   knownPresets: z.array(z.string()).optional(),
 });
-export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
 export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
 const AppSettingsSchema = z.object({
@@ -62,11 +68,13 @@ const AppSettingsSchema = z.object({
   aiModel: z.string().default(""),
   aiThinkingBudget: z.number().int().min(0).nullable().default(null),
   aiReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
+  aiLocalReasoning: LocalReasoningSelectionSchema,
   chatProvider: AiProviderSchema.default(""),
   chatModel: z.string().default(""),
   chatThinkingBudget: z.number().int().min(0).nullable().default(null),
   chatReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
   chatSubscriptionReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).nullable().default(null),
+  chatLocalReasoning: LocalReasoningSelectionSchema,
   aiChatVoiceMode: z.enum(VOICE_CHAT_MODES).default("auto"),
   // Auto-tune analyst provider/model. Independent of the lap-analysis
   // provider (aiProvider) so the user can point auto-tune at a different
@@ -373,4 +381,3 @@ export function setCommunityTunesSyncState(version: string): void {
  * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
 export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
-export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

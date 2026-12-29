@@ -1,13 +1,10 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isSpotterRenderParametersV1, type SpotterRenderParametersV1 } from "./spotter-contracts";
 import { RACE_ENGINEER_AUTOMATIC_EVENTS, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
-export const LIVE_ENGINEER_PROTOCOL_VERSION = 3 as const;
-export const LIVE_ENGINEER_RENDERING_VERSION = "opponent-pace-v1" as const;
-export const SPOTTER_RENDERING_VERSION = "spotter-v1" as const;
-export type OpponentPaceRelationV1 = "fastest-in-class" | "setting-race-pace" | "within-class-pace" | "off-class-pace" | "outlier-lap";
+type OpponentPaceRelationV1 = "fastest-in-class" | "setting-race-pace" | "within-class-pace" | "off-class-pace" | "outlier-lap";
 export type OpponentPaceTextKeyV1 = "live_engineer_opponent_fastest" | "live_engineer_opponent_setting_race_pace" | "live_engineer_opponent_within_pace" | "live_engineer_opponent_off_pace" | "live_engineer_opponent_outlier";
 export type SpotterTextKeyV1 = "live_engineer_spotter_car_left" | "live_engineer_spotter_car_right" | "live_engineer_spotter_still_there" | "live_engineer_spotter_three_wide_left" | "live_engineer_spotter_three_wide_right" | "live_engineer_spotter_clear_left" | "live_engineer_spotter_clear_right";
-export type LiveEngineerPriorityV1 = "high" | "normal" | "low";
+type LiveEngineerPriorityV1 = "high" | "normal" | "low";
 export interface OpponentPaceRenderParametersV1 { relation: OpponentPaceRelationV1; scope: "class" | "overall"; playerLapNumber: number; playerLapTimeMs: number; benchmarkLapTimeMs: number; deltaMs: number; benchmarkKind: "session-best" | "recent-race-pace"; benchmarkDriverName?: string; className?: string; }
 interface LiveEngineerCalloutCommonV3 { type: "live-engineer-callout"; protocolVersion: 3; decisionId: string; candidateId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; priority: LiveEngineerPriorityV1; createdSessionTimeMs: number; expiresSessionTimeMs: number; }
 export interface OpponentPaceCalloutMessageV3 extends LiveEngineerCalloutCommonV3 { family: "opponent-pace"; render: { renderingVersion: "opponent-pace-v1"; textKey: OpponentPaceTextKeyV1; parameters: OpponentPaceRenderParametersV1 }; }
@@ -51,7 +48,7 @@ export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV
     source: RaceEngineerSourceRef;
   }};
 }
-export type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
+type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
 export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; gameId?: GameId; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
 export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
 export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;

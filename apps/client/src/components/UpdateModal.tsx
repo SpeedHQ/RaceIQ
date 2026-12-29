@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { ReleaseNotes } from "@raceiq/settings/ui";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
-import { client } from "@/lib/rpc";
+import { installUpdate } from "./install-update";
 import { m } from "@raceiq/client-platform/messages";
-import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { getLocale } from "@raceiq/client-platform/runtime";
 
 const STEPS = ["downloading", "installing", "reconnecting", "complete"] as const;
@@ -48,18 +48,7 @@ export function UpdateModal({ version, currentVersion, newReleases, fullReleaseN
 
   const handleInstall = async () => {
     if (updatesDisabled) return;
-    setError(null);
-    telemetryStore.actions.setUpdateProgress({ stage: "downloading", percent: 0 });
-    try {
-      const res = await client.api.update.apply.$post();
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? `${m.update_failed_status()} (${res.status})`);
-      }
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : m.update_failed());
-      telemetryStore.actions.setUpdateProgress(null);
-    }
+    await installUpdate(setError);
   };
 
   // Auto-refresh after complete

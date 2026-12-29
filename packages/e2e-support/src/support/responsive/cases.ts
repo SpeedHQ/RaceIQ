@@ -56,6 +56,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "acc-landing", path: "/acc", viewports: DESKTOP_ONLY },
   { name: "ac-evo-landing", path: "/ac-evo", viewports: DESKTOP_ONLY },
   { name: "iracing-landing", path: "/iracing", viewports: DESKTOP_ONLY },
+  { name: "raceroom-landing", path: "/raceroom", viewports: DESKTOP_ONLY },
   { name: "f125-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "f1-2025" },
   { name: "acc-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "acc" },
   { name: "ac-evo-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "ac-evo" },
@@ -170,8 +171,3 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
     viewports: DESKTOP_ONLY,
   },
 ] as const;
-
-
-export const RESPONSIVE_SCREENSHOT_COUNT =
-  RESPONSIVE_VIEWPORTS.reduce((count, viewport) => count + RESPONSIVE_PAGES.filter((page) => !page.viewports || page.viewports.includes(viewport.name)).length, 0) +
-  RESPONSIVE_VIEWPORTS.reduce((count, viewport) => count + RESPONSIVE_INTERACTION_CASES.filter((screenshotCase) => (!screenshotCase.viewports || screenshotCase.viewports.includes(viewport.name)) && (!screenshotCase.mobileOnly || viewport.width < 768)).length, 0);

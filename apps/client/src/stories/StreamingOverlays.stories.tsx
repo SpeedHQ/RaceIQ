@@ -7,10 +7,16 @@ import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
-import { fakeForzaSemanticFixture } from "./fakeData";
+import { fakeForzaSemanticFixture, fakeIRacingSemanticFixture, fakeLastPitTires } from "./fakeData";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;
+
+const IRACING_LAST_PIT_FIXTURE: LiveFixture = {
+  ...fakeIRacingSemanticFixture,
+  frame: { ...fakeIRacingSemanticFixture.frame, context: { ...fakeIRacingSemanticFixture.frame.context, lastPitTires: fakeLastPitTires } },
+  view: { ...fakeIRacingSemanticFixture.view, lastPitTires: fakeLastPitTires },
+};
 
 const LIVE_HOST: OverlayHostStatus = { state: "running", editing: false };
 const EDITING_HOST: OverlayHostStatus = { state: "running", editing: true };
@@ -163,6 +169,15 @@ export const PitEstimateWaiting: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
       <WidgetGallery fixture={pitWaitingFixture()} widgets={["pit"]} />
+    </StoryShell>
+  ),
+};
+
+/** iRacing only measures tires at pit stops, so the widget shows how long the reading has been unchanged. */
+export const TiresFromLastPit: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <WidgetGallery fixture={IRACING_LAST_PIT_FIXTURE} widgets={["tires"]} />
     </StoryShell>
   ),
 };

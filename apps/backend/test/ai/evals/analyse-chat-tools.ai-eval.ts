@@ -105,6 +105,17 @@ function toolOutput(result: { events: ChatEvalEvent[] }, input: ChatEvalEvent | 
   return result.events.find((event) => event.type === "tool-output-available" && event.toolCallId === input.toolCallId);
 }
 
+function expectCornerMetricsOutput(result: { events: ChatEvalEvent[] }, cornerId: number): Record<string, unknown> {
+  const input = toolInput(result, "get_corner_metrics");
+  expect(input).toBeDefined();
+  const args = input!.input as Record<string, unknown>;
+  expect(args.lapId).toBe(lapId);
+  expect(args.cornerId).toBe(cornerId);
+  const outputEvent = toolOutput(result, input);
+  expect(outputEvent).toBeDefined();
+  return outputEvent!.output as Record<string, unknown>;
+}
+
 // Opt-in integration tests use real imported recorded telemetry and live provider/tools. Cached verdicts below are controlled schema-valid fixtures, not generated analyses.
 describeLive("Analyse lap chat live tool regressions", () => {
   test("measured Turn1 queries current lap metrics and grounds measured speeds", async () => {
@@ -113,14 +124,7 @@ describeLive("Analyse lap chat live tool regressions", () => {
     const result = await ask("For Turn 1, give my measured entry, minimum and exit speeds rounded to whole km/h.");
     const corners = await resolveLapCorners(lap.trackId, lap.gameId, lap.telemetry);
     const t1 = corners.find((corner) => corner.label.split(/[,/-]/).includes("T1") || corner.label === "T1");
-    const input = toolInput(result, "get_corner_metrics");
-    expect(input).toBeDefined();
-    const args = input!.input as Record<string, unknown>;
-    expect(args.lapId).toBe(lapId);
-    expect(args.cornerId).toBe(1);
-    const outputEvent = toolOutput(result, input);
-    expect(outputEvent).toBeDefined();
-    const output = outputEvent!.output as Record<string, unknown>;
+    const output = expectCornerMetricsOutput(result, 1);
     expect(output.lapId).toBe(lapId);
     expect(output.available).toBe(true);
     const corner = (output.corners as Array<Record<string, unknown>>)[0];
@@ -181,14 +185,7 @@ describeLive("Analyse lap chat live tool regressions", () => {
 
   test("missing corner reports tool reason without invented measurements or cached verdict", async () => {
     const result = await ask("Give measured entry, minimum and exit speeds for Turn 999.");
-    const input = toolInput(result, "get_corner_metrics");
-    expect(input).toBeDefined();
-    const args = input!.input as Record<string, unknown>;
-    expect(args.lapId).toBe(lapId);
-    expect(args.cornerId).toBe(999);
-    const outputEvent = toolOutput(result, input);
-    expect(outputEvent).toBeDefined();
-    const output = outputEvent!.output as Record<string, unknown>;
+    const output = expectCornerMetricsOutput(result, 999);
     expect(output.available).toBe(false);
     expect(String(output.reason)).toContain("corner 999 not found");
     expect(result.text).not.toMatch(/\b\d+(?:\.\d+)?\s*(?:km\/h|kmh|mph)\b/i);

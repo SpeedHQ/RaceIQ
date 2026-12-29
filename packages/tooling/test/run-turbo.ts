@@ -3,7 +3,6 @@ import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { assertEveryTestHasSuite } from "./check-shards";
 import { discoverTestOwners } from "./owners";
-import { integrationFilesDigest } from "./suite-legs";
 import { unitTimeReport } from "./unit-times";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -19,7 +18,6 @@ const env: Record<string, string | undefined> = {
   RACEIQ_TEST_ARCH: process.arch,
   RACEIQ_TEST_BUN_VERSION: Bun.version,
 };
-if (env.RACEIQ_TEST_LEG) env.RACEIQ_TEST_LEG_FILES_DIGEST = integrationFilesDigest(root);
 
 // Recording owners isolate DATA_DIR/temp dirs and bind OS-assigned ports; the only fixed
 // ports (apps/backend udp-recording) stay inside one owner, which runs its files serially.

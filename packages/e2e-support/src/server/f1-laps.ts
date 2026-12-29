@@ -11,6 +11,8 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
   rates: { lapSeconds?: number; fuelPerLap?: number; teamId?: number; initialFuelL?: number; initialWearPct?: number; sessionTimeOffsetS?: number; frameIdStart?: number; trackLengthM?: number; pitLaneTimerActive?: boolean;
     /** Session time of the newest frame the server processed. A server busy with a new session or a lap save then holds the sender back instead of losing packets. */
     processedMs?: () => number | null;
+    /** Asked when `laps` are driven: true adds another lap. */
+    keepDriving?: () => boolean;
     /** Per-wheel overrides use normalized FL, FR, RL, RR order, not F1 packet order. */
     initialWearPctByWheel?: readonly [number, number, number, number]; wearPerLapPctByWheel?: readonly [number, number, number, number] } = {}): Promise<void> {
   const lapSeconds = rates.lapSeconds ?? 60;
@@ -70,8 +72,11 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
     telemetry.writeInt8(4, 15);
     telemetry.writeUInt16LE(10_000, 16);
     telemetry.fill(90, 30, 38);
-    for (let lap = 0; lap <= laps; lap++) {
-      for (let frame = 0; frame < (lap < laps ? 120 : 1); frame++) {
+    const motionEx = Buffer.alloc(237);
+    let lastLap = laps;
+    for (let lap = 0; lap <= lastLap; lap++) {
+      if (lap === lastLap && rates.keepDriving?.()) lastLap++;
+      for (let frame = 0; frame < (lap < lastLap ? 120 : 1); frame++) {
         const progress = frame / 119;
         const time = timeOffset + lap * lapSeconds + progress * lapSeconds;
         // Refresh session metadata on the accelerated native clock so derived lap position stays fresh.
@@ -112,6 +117,7 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
         lapData.writeUInt8(2, 45);
         lapData.writeUInt8(rates.pitLaneTimerActive ? 1 : 0, 46);
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
+        await send(F1_PACKET_IDS.MOTION_EX, motionEx, time);
         await send(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, time);
         frameId++;
         await pace();

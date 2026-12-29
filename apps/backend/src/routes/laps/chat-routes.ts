@@ -23,7 +23,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
-import { lapChatAgent } from "../../ai/agents";
+import { lapChatRuntimeAgent } from "../../ai/agents";
 import {
   CHAT_RESOURCE_ID,
   chatMemoryMessagesToUiMessages,
@@ -37,9 +37,11 @@ import {
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { ChatBodySchema } from "./support";
+import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
 const ChatMessageParamsSchema = IdParamSchema.extend({
   messageId: z.string().min(1).max(256).regex(/^\S+$/),
@@ -76,7 +78,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   const resolveCorners = overrides.resolveLapCorners ?? resolveLapCorners;
   const promptBuilder = overrides.buildChatSystemPrompt ?? buildChatSystemPrompt;
   const streamResponse = overrides.streamAgentTurnResponse ?? streamAgentTurnResponse;
-  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatAgent as unknown as LapChatAgentStreamBoundary);
+  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatRuntimeAgent as unknown as LapChatAgentStreamBoundary);
   const activeThread = overrides.resolveActiveThread ?? resolveActiveThread;
   const saveSystemPrompt = overrides.ensureSystemPrompt ?? ensureSystemPrompt;
   const memoryProvider = overrides.getChatMemory ?? getChatMemory;
@@ -229,7 +231,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       });
     } catch (err: unknown) {
       console.error("[Chat] Stream failed:", err instanceof Error ? err.message : "Unknown provider error");
-      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : null;
+      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : unsupportedOperationMessage(err);
       return c.json({ error: recovery ?? "Chat request failed. Check provider settings and retry." }, recovery ? 409 : 500);
     }
   })
@@ -265,14 +267,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   .delete("/api/laps/:id/chat", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     try {
-      const memory = memoryProvider();
-      const base = chatThreadId(id);
-      const gens = await listThreadGenerations(base);
-      const ids = new Set(gens.map((g) => g.threadId));
-      ids.add(base);
-      for (const threadId of ids) {
-        await memory.deleteThread(threadId);
-      }
+      await deleteThreadGenerations(memoryProvider(), chatThreadId(id));
     } catch (error: unknown) {
       console.error("[Chat] Failed to clear thread:", error instanceof Error ? error.message : "Unknown memory error");
       return c.json({ error: "Could not clear chat history. Retry." }, 500);

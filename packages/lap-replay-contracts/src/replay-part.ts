@@ -21,7 +21,7 @@ export interface ReplayPartsResponse {
   parts: readonly ReplayPartRange[];
 }
 
-export type ReplaySummaryResponse = Pick<SemanticLapTelemetry, "insights" | "detectorCoverage" | "suspensionStops">;
+export type ReplaySummaryResponse = Pick<SemanticLapTelemetry, "insights" | "detectorCoverage" | "suspensionStops" | "suspensionIdle">;
 
 /**
  * The moments a replay plays, one entry per distinct lap time. Several frames can share a moment: the frames after
@@ -42,7 +42,7 @@ export interface ReplayPartSamples {
   continuesRun: boolean;
 }
 
-export interface ReplayPartChannel {
+interface ReplayPartChannel {
   readonly semanticId: string;
   readonly unit: string | null | undefined;
   valueAt(frame: number): unknown;

@@ -4,7 +4,7 @@ interface GameBrand {
   gameId: GameId;
   route: "/fm23" | "/f125" | "/acc" | "/ac-evo" | "/iracing" | "/lmu" | "/ams2" | "/raceroom";
   name: string;
-  logo: string;
+  logo?: string;
 }
 
 export const GAME_BRANDS: readonly GameBrand[] = [
@@ -15,7 +15,7 @@ export const GAME_BRANDS: readonly GameBrand[] = [
   { gameId: "iracing", route: "/iracing", name: "iRacing", logo: "/iracing-logo.svg" },
   { gameId: "lmu", route: "/lmu", name: "Le Mans Ultimate", logo: "/lmu-logo.svg" },
   { gameId: "ams2", route: "/ams2", name: "Automobilista 2", logo: "/ams2-logo.svg" },
-  { gameId: "raceroom", route: "/raceroom", name: "RaceRoom Racing Experience", logo: "/raceroom-logo.svg" },
+  { gameId: "raceroom", route: "/raceroom", name: "RaceRoom Racing Experience" },
 ];
 
 export function gameBrand(gameId: GameId): GameBrand {

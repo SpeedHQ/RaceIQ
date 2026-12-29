@@ -198,3 +198,26 @@ test("a hidden car body leaves the chassis and the tire readings of both cars in
     bCarVisible: "false", bChassisVisible: "true", bTireInfoVisibleCount: "4",
   });
 });
+
+test("a lap on its own leaves every reading of car B empty", async () => {
+  scene = await openScene({ laps: [circleLap(20), null] });
+  scene.controller.scrub(3);
+  await scene.settle();
+  expect(scene.dataset).toMatchObject({
+    sideAState: "ready", bX: "", bZ: "", bYaw: "", bScreenX: "", bCarVisible: "false", bMarkerVisible: "false",
+    bWheelVisibleCount: "0", bSuspensionVisibleCount: "0", bTireInfoVisibleCount: "0",
+  });
+  expect(scene.dataset.sideBState).toBeUndefined();
+  expect(scene.number("aX")).toBeGreaterThan(1000);
+});
+
+test("springs appear up close, and only on the car that recorded its suspension", async () => {
+  scene = await openScene({ laps: [circleLap(20, { values: { "suspension.norm-suspension-travel": [0.2, 0.4, 0.6, 0.8] } }), circleLap(20)] });
+  await scene.settle();
+  await zoomTo("0");
+  await scene.settle();
+  expect(scene.dataset).toMatchObject({ aCarVisible: "true", bCarVisible: "true", aSuspensionVisibleCount: "4", bSuspensionVisibleCount: "0" });
+  await zoomTo("1");
+  await scene.settle();
+  expect(scene.dataset).toMatchObject({ aCarVisible: "false", aSuspensionVisibleCount: "0" });
+});

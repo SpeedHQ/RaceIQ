@@ -4,7 +4,7 @@ import { discoveredTracks } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 
 
-export interface DiscoveredTrackRow {
+interface DiscoveredTrackRow {
   id: number;
   gameId: string;
   trackId: string;

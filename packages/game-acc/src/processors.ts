@@ -1,13 +1,12 @@
-import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
-import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import type { TripletProcessor } from "@raceiq/game-kunos/triplet-pipeline";
+import type { Triplet, TripletProcessor } from "@raceiq/game-kunos/triplet-pipeline";
 import { parseAccBuffers } from "./parser";
-import { accBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
+import { attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
 import { accBroadcastCapture } from "./broadcast-capture";
 import { AC_STATUS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
-import { readWString } from "./utils";
+import { accCarId, accTrackId, readAccCarModel, readAccTrackName } from "./native-identity";
 /** Gates triplet processing while ACC is outside a live or paused session. */
 export function isLiveStatus(status: number): boolean {
   return status === AC_STATUS.AC_LIVE || status === AC_STATUS.AC_PAUSE;
@@ -62,19 +61,38 @@ export class ParsingProcessor implements TripletProcessor {
     this.trackId = sourceTrackId < 0 ? "" : String(sourceTrackId);
   }
 
-  async process(triplet: { physics: Buffer; graphics: Buffer; staticData: Buffer; frameTimeMs?: number }): Promise<undefined> {
+  /** Resolve identities the source left open (-1), once per static page. */
+  private refreshSourceIdentity(staticData: Buffer): void {
+    if (staticData === this.lastStaticPage || staticData.length < STATIC.SIZE) return;
+    this.lastStaticPage = staticData;
+    if (this.sourceCarId < 0) {
+      const model = readAccCarModel(staticData);
+      if (model) this.carId = accCarId(model);
+    }
+    if (this.sourceTrackId < 0) {
+      const track = readAccTrackName(staticData);
+      if (track) this.trackId = accTrackId(track);
+    }
+  }
+
+  private async dispatchPacket(packet: TelemetryPacket, triplet: Triplet, sourceFrame: Buffer, frameReceivedAtMs: number): Promise<void> {
+    packet.TimestampMS = frameReceivedAtMs;
+    const playerCarIndex = triplet.graphics.length >= GRAPHICS.playerCarID.offset + 4
+      ? triplet.graphics.readInt32LE(GRAPHICS.playerCarID.offset)
+      : -1;
+    const cursor = accBroadcastCapture.prepare(frameReceivedAtMs);
+    attachAccBroadcastSnapshot(packet, playerCarIndex, accBroadcastCapture.snapshotForFrame(cursor, playerCarIndex));
+    await this.dispatch(packet, {
+      frame: sourceFrame,
+      capturePrefixRecords: () => [accBroadcastCapture.encode(cursor)],
+      captureSessionContextRecords: () => accBroadcastCapture.encodeSessionContext(cursor),
+      acknowledgeRecorded: () => accBroadcastCapture.acknowledge(cursor, playerCarIndex),
+    }, triplet.frameTimeMs);
+  }
+
+  async process(triplet: Triplet): Promise<undefined> {
     try {
-      if (triplet.staticData !== this.lastStaticPage && triplet.staticData.length >= STATIC.SIZE) {
-        this.lastStaticPage = triplet.staticData;
-        if (this.sourceCarId < 0) {
-          const model = readWString(triplet.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-          if (model) this.carId = String(getAccCarByModel(model)?.id ?? model);
-        }
-        if (this.sourceTrackId < 0) {
-          const track = readWString(triplet.staticData, STATIC.track.offset, STATIC.track.size);
-          if (track) this.trackId = String(getAccTrackByName(track)?.id ?? track);
-        }
-      }
+      this.refreshSourceIdentity(triplet.staticData);
       const sourceFrame = packTriplet(
         ACC_PACKED_MAGIC, this.sourceCarId, this.sourceTrackId,
         triplet.physics, triplet.graphics, triplet.staticData,
@@ -84,25 +102,9 @@ export class ParsingProcessor implements TripletProcessor {
       const packet = parseAccBuffers(triplet.physics, triplet.graphics, triplet.staticData, {
         carId: this.carId,
         trackId: this.trackId,
-        gameId: "acc",
         timestampMs,
       });
-      if (packet) {
-        const frameReceivedAtMs = timestampMs;
-        packet.TimestampMS = frameReceivedAtMs;
-        const playerCarIndex = triplet.graphics.length >= GRAPHICS.playerCarID.offset + 4
-          ? triplet.graphics.readInt32LE(GRAPHICS.playerCarID.offset)
-          : -1;
-        accBroadcastState.setPlayerCarIndex(playerCarIndex);
-        attachAccBroadcastSnapshot(packet, playerCarIndex, accBroadcastState.snapshot());
-        const cursor = accBroadcastCapture.prepare(frameReceivedAtMs);
-        await this.dispatch(packet, {
-          frame: sourceFrame,
-          capturePrefixRecords: () => [accBroadcastCapture.encode(cursor)],
-          captureSessionContextRecords: () => accBroadcastCapture.encodeSessionContext(cursor),
-          acknowledgeRecorded: () => accBroadcastCapture.acknowledge(cursor, playerCarIndex),
-        }, triplet.frameTimeMs);
-      }
+      if (packet) await this.dispatchPacket(packet, triplet, sourceFrame, timestampMs);
     } catch (err) {
       console.error("[ACC ParsingProcessor] Error:", err instanceof Error ? err.message : err);
       throw err;

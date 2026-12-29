@@ -12,7 +12,7 @@ const MAX_FRAGMENT_BYTES = 128 * 1024 * 1024;
 const decodeZlib = promisify(inflate);
 const decodeZstd = promisify(zstdDecompress);
 
-export interface F1ErpFragment {
+interface F1ErpFragment {
   readonly name: string;
   readonly flags: number;
   readonly storedSize: number;

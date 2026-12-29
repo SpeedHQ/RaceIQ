@@ -1,0 +1,49 @@
+{
+  "id": "silverstone-international",
+  "locale": "de",
+  "character": "Schnelle Geraden und zwei langsame technische Abschnitte, wobei The Link von Village direkt zur Hangar Straight führt.",
+  "corners": [
+    {
+      "key": "abbey",
+      "name": "Abbey",
+      "type": "sehr schnelle Rechtskurve",
+      "technique": "Lupf oder brems sanft, halte alle Eingaben weich und positionier das Auto für Farm",
+      "trap": "Am Ausgang zu viel Strecke nutzen und dadurch Farm beeinträchtigen"
+    },
+    {
+      "key": "farm",
+      "name": "Farm",
+      "type": "schnelle Linkskurve",
+      "technique": "Fahr sie voll oder fast voll mit weichem Gaseinsatz und bleib mittig für die nächste Bremszone",
+      "trap": "Abruptes Lupfen verursacht Übersteuern"
+    },
+    {
+      "key": "village",
+      "name": "Village",
+      "type": "langsame, enger werdende Rechtskurve",
+      "technique": "Brems in gerader Linie, lenk spät ein und warte geduldig auf den Scheitelpunkt",
+      "trap": "Sie verleitet zu zu viel Tempo am Eingang und wird dann enger"
+    },
+    {
+      "key": "stowe",
+      "name": "Stowe",
+      "type": "mittelschnelle bis schnelle Rechtskurve über eine leichte Kuppe, Anfahrt von The Link",
+      "technique": "Lass beim Bremsen links etwas Platz und bleib über der Kuppe weich",
+      "trap": "Das Auto wird über der Kuppe leicht"
+    },
+    {
+      "key": "vale",
+      "name": "Vale",
+      "type": "langsame Links-Rechts-Kombination",
+      "technique": "Opfere die Linkskurve etwas, um die Rechtskurve und die Anfahrt auf Club zu schützen",
+      "trap": "Wellige Bremszone bergab und hohe Sausage-Kerbs"
+    },
+    {
+      "key": "club",
+      "name": "Club",
+      "type": "schnelle letzte Rechtskurve",
+      "technique": "Belaste das Auto weich und nutz den Kerb am Scheitelpunkt und am Ausgang voll aus",
+      "trap": "Lupfen am Ausgang kann zum Dreher führen"
+    }
+  ]
+}

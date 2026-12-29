@@ -39,9 +39,9 @@ import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
 
 export type DriverProfileScope = Pick<DriverProfileScopeKey, "gameId" | "carId" | "trackId">;
-export type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
+type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
 
-export interface DriverProfileRunResult {
+interface DriverProfileRunResult {
   status: DriverProfileState;
   run: DriverProfileRunRow | null;
   summary?: DriverProfileSummary;
@@ -50,7 +50,7 @@ export interface DriverProfileRunResult {
   error?: string;
 }
 
-export interface DriverProfileRunOptions {
+interface DriverProfileRunOptions {
   /** Explicit/manual runs may regenerate a successful pool. */
   force?: boolean;
   trigger?: "manual" | "background" | "retry";

@@ -17,7 +17,7 @@
     "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package raceiq-e2e"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",

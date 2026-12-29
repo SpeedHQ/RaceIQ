@@ -1,6 +1,6 @@
-export type SeededFeature = "landing" | "sessions" | "compare" | "analyse" | "chats" | "tracks" | "cars" | "raw" | "driver" | "experiments" | "setups" | "track-info" | "track-laps";
+type SeededFeature = "landing" | "sessions" | "compare" | "analyse" | "chats" | "tracks" | "cars" | "raw" | "driver" | "experiments" | "setups" | "track-info" | "track-laps";
 
-export type SeededGame = {
+type SeededGame = {
   gameId: "fm-2023" | "f1-2025" | "acc" | "ac-evo" | "iracing";
   prefix: "fm23" | "f125" | "acc" | "ac-evo" | "iracing";
   name: string;
@@ -10,7 +10,7 @@ export type SeededGame = {
   unsupportedFeatures: readonly SeededFeature[];
 };
 
-export type SeededRouteCase = {
+type SeededRouteCase = {
   game: SeededGame;
   feature: SeededFeature;
   label: string;

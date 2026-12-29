@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { cornerMatchesId } from "../../../src/mastra/tools/corner-metrics";
+import { cornerMatchesId } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import { lapCornersFromSegments } from "../../../src/tracks/corner-resolution";
 import { packet } from "../../support/corner-packet";
 

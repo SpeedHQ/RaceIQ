@@ -4,14 +4,14 @@ import type { LiveEngineerQueueSnapshotV1 } from "@raceiq/live-engineer-core/con
 
 const DEV_EVENTS_CAPACITY = 500;
 
-export interface DevEventsState {
+interface DevEventsState {
   subscriptionWanted: boolean;
   subscribed: boolean;
   events: readonly DevPipelineEventWireV1[];
   queue: LiveEngineerQueueSnapshotV1 | null;
   paused: boolean;
 }
-export interface DevEventsActions extends StoreActionMap {
+interface DevEventsActions extends StoreActionMap {
   setSubscriptionWanted: (wanted: boolean) => void;
   setSubscription: (subscribed: boolean) => void;
   receive: (event: DevPipelineEventWireV1) => void;

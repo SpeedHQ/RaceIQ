@@ -10,10 +10,6 @@ import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { raceRoomServerAdapter } from "@raceiq/game-raceroom";
 
-export function nativeTelemetryGameIds() {
-  return ["acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"] as const;
-}
-
 export function serverGameAdapters(): ServerGameAdapter[] {
   return [
     f1ServerAdapter,

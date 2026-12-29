@@ -179,7 +179,7 @@ const STATE_LABELS: Readonly<Record<string, () => string>> = {
   invalid: m.lmu_state_invalid, "not-applicable": m.lmu_state_not_applicable,
   error: m.lmu_state_error, unknown: m.lmu_state_unknown, fresh: m.lmu_state_fresh,
 };
-export interface LmuPlayerDataProps {
+interface LmuPlayerDataProps {
   values: Readonly<Record<string, unknown>>;
   units: Readonly<Record<string, string | null | undefined>>;
   states: Readonly<Record<string, string | undefined>>;

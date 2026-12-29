@@ -1,4 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
 import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { Corner } from "./corners";
 import { populationVariance } from "./stats";
@@ -6,7 +7,7 @@ import { populationVariance } from "./stats";
 export const LINE_SPREAD_THRESHOLD_M = 1.5;
 /** Mean lateral spread (metres) at which the line-consistency score hits 0.
  *  ~1.5m reads ~70, ~3m ~40 — a car-width of scatter is already poor. */
-export const LINE_SPREAD_FULL_SCALE_M = 5;
+const LINE_SPREAD_FULL_SCALE_M = 5;
 export const INPUT_VAR_THRESHOLD = 0.02;
 
 export interface CornerConsistency {
@@ -17,14 +18,14 @@ export interface CornerConsistency {
   lowTrust: boolean; // any channel over its threshold
 }
 
-export interface LapConsistencyDelta {
+interface LapConsistencyDelta {
   perCorner: CornerConsistency[];
   overall: { lateralSpreadM: number; brakeVar: number; throttleVar: number; lowTrust: boolean };
 }
 
 /** Per-corner racing-line spread: full width for two laps, otherwise p10–p90,
  *  plus the full per-bin trace for charting. */
-export interface CornerLineSpread {
+interface CornerLineSpread {
   corner: string; // Corner.label
   lateralSpreadM: number; // racing-line bundle width, metres
   lowTrust: boolean;
@@ -198,17 +199,6 @@ function lateralDistancesPerBin(resampled: ResampledLap[], signed = false): numb
   return out;
 }
 
-/** Linear-interpolation percentile of an already-sorted-ascending array; 0 when empty. */
-function percentile(sortedAsc: number[], p: number): number {
-  const n = sortedAsc.length;
-  if (n === 0) return 0;
-  const idx = (n - 1) * p;
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sortedAsc[lo];
-  return sortedAsc[lo] + (sortedAsc[hi] - sortedAsc[lo]) * (idx - lo);
-}
-
 const MIN_LINE_SPREAD_LAPS = 2;
 
 /**
@@ -227,7 +217,7 @@ export function computeLineSpreadTrace(laps: TelemetryPacket[][], lapIds: number
     // Preserve the signed bundle width; unsigned distances cancel symmetric
     // lines. Two laps have no outliers to trim, so retain their full separation.
     const dev = offsets[i].slice().sort((a, b) => a - b);
-    spreadM.push(dev.length === 2 ? dev[1] - dev[0] : percentile(dev, 0.9) - percentile(dev, 0.1));
+    spreadM.push(dev.length === 2 ? dev[1] - dev[0] : percentileSorted(dev, 0.9) - percentileSorted(dev, 0.1));
   }
 
   // Median lap length keeps corner fractions aligned to resampled bins.

@@ -7,6 +7,7 @@ import { AnalyseTrackPanel } from "../components/analyse/AnalyseTrackPanel";
 import { AnalyseVizPanel } from "../components/analyse/AnalyseVizPanel";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime"
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 
 const frame: SemanticAnalysisFrame = {
   values: {
@@ -215,6 +216,71 @@ function ProfileVariantStory({ variant, vizMode, gameId = "f1-2025", includeCore
     </div>
   );
 }
+
+const evoIdle: SuspensionIdle = { travelM: [-0.0344, -0.0388, -0.0195, -0.0157], norm: [0.156, 0.112, 0.305, 0.343] };
+const evoSuspensionFrame = (travelM: readonly number[]): SemanticAnalysisFrame => ({
+  ...frame,
+  values: {
+    ...frame.values,
+    "inputs.steer": 0,
+    "suspension.suspension-travel-m": travelM,
+    "suspension.norm-suspension-travel": travelM.map((travel) => Math.max(0, Math.min(1, 0.5 + travel / 0.1))),
+  },
+});
+const evoParkedFrames = [evoSuspensionFrame(evoIdle.travelM)];
+const evoBrakingFrames = [evoSuspensionFrame([-0.002, 0.03, -0.045, -0.048])];
+
+function EvoSuspensionStory({ frames, suspensionIdle }: { frames: SemanticAnalysisFrame[]; suspensionIdle: SuspensionIdle | null }) {
+  const cursorRef = useRef(0);
+  const telemetryRef = useRef(frames);
+  const sceneSource = useMemo<SceneSource>(() => ({ framesRef: telemetryRef, cursorRef, playing: false, playbackSpeed: 1, seekGeneration: 0, recording: false }), []);
+  return (
+    <div className="h-screen w-screen bg-app-bg">
+      <AnalyseVizPanel
+        vizMode="2d"
+        onVizModeChange={() => {}}
+        currentFrame={frames[0]!}
+        semanticFrames={frames}
+        cursorRef={cursorRef}
+        displayTelemetryRef={telemetryRef}
+        sceneSource={sceneSource}
+        cursorIdx={0}
+        lapLine={null}
+        boundaries={null}
+        units={{ tempLabel: "°C" } as never}
+        gameId="ac-evo"
+        suspensionIdle={suspensionIdle}
+      />
+    </div>
+  );
+}
+
+const suspensionFillColors = (canvasElement: HTMLElement) =>
+  Array.from(canvasElement.querySelectorAll<HTMLElement>('[style*="top: 50%"], [style*="bottom: 50%"]'), (fill) => fill.style.backgroundColor);
+
+export const EvoSuspensionParked: Story = {
+  name: "2D Suspension Parked — AC Evo",
+  render: () => <EvoSuspensionStory frames={evoParkedFrames} suspensionIdle={evoIdle} />,
+  play: async ({ canvasElement }) => {
+    await expect(suspensionFillColors(canvasElement)).toEqual(Array(4).fill("var(--severity-nominal)"));
+  },
+};
+
+export const EvoSuspensionBraking: Story = {
+  name: "2D Suspension Braking — AC Evo",
+  render: () => <EvoSuspensionStory frames={evoBrakingFrames} suspensionIdle={evoIdle} />,
+  play: async ({ canvasElement }) => {
+    await expect(suspensionFillColors(canvasElement)).toEqual(["var(--severity-caution)", "var(--severity-critical)", "var(--operating-cold)", "var(--operating-cold)"]);
+  },
+};
+
+export const EvoSuspensionWithoutParkedHeight: Story = {
+  name: "2D Suspension Without Parked Height — AC Evo",
+  render: () => <EvoSuspensionStory frames={evoParkedFrames} suspensionIdle={null} />,
+  play: async ({ canvasElement }) => {
+    await expect(suspensionFillColors(canvasElement)).toEqual(Array(4).fill("var(--operating-cold)"));
+  },
+};
 
 export const ProfileTemperatures: Story = {
   render: () => <ProfileTemperaturesStory />,

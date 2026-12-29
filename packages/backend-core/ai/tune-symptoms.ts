@@ -7,17 +7,21 @@
  * deltas. This is the *evidence* the tune-intent LLM reasons over — no
  * setup knowledge lives here, only physics-derived observations.
  */
+import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
+import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
+import type { TuneIssueKind } from "@raceiq/shared/racing/tuning/issues";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Corner } from "../lap-analysis/corners";
-import { tireTempSymptoms } from "./tune-tire-symptoms";
+import { mean } from "./mean";
+import { type TireCorner, tireTempSymptoms } from "./tune-tire-symptoms";
 import { damperSymptoms } from "./tune-damper-symptoms";
 import { weightTransferSymptoms, cornerWeightTransfer } from "./tune-weight-transfer";
 
-export type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
-export type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
-export type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
-export type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
+type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
+type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
+type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
+type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
 
 export type Balance = "oversteer" | "understeer" | "neutral";
 export type Phase = "entry" | "mid" | "exit";
@@ -29,6 +33,10 @@ export interface PhaseSymptom {
   /** front-minus-rear mean |slip angle| (rad); +ve = understeer. */
   balanceMagnitude: number;
   brakeLockup: boolean;
+  /** Wheels past the lockup limit while braking; absent without a lockup. */
+  lockupWheels?: TireCorner[];
+  /** Exit phase only: a rear wheel spinning up under throttle. */
+  wheelspin?: boolean;
   bottoming: boolean;
 }
 
@@ -38,7 +46,7 @@ export interface CornerSymptom {
   /** Corner mid-point as a fraction of lap distance (0-1), for sector bucketing
    *  and track-map placement. Undefined when lap distance can't be derived. */
   distanceFrac?: number;
-  /** Apex speed (km/h) from detectCorners; undefined when unavailable. */
+  /** Apex speed (km/h), measured on this lap when the corner carries none. */
   minSpeedKph?: number;
   /** Slow/medium/fast band derived from minSpeedKph. Drives band-specific
    *  rules in tune-recommend.ts; undefined when apex speed is unknown. */
@@ -54,6 +62,14 @@ export interface TyreDeltas {
   FR: number;
   RL: number;
   RR: number;
+}
+
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface EnergySymptoms {
+  startFraction: number;
+  endFraction: number;
+  /** Start minus end, so negative when energy was added during the lap. */
+  usedFraction: number;
 }
 
 export interface TuneSymptoms {
@@ -75,6 +91,8 @@ export interface TuneSymptoms {
     /** Stint-level weight-transfer read (LLTD, static bias, dive, g envelope);
      *  load-derived fields null when the wheelLoad channel is absent. */
     weightTransfer: WeightTransferSymptoms | null;
+    /** Virtual energy over the lap; null when the car has none. */
+    energy?: EnergySymptoms | null;
   };
 }
 
@@ -84,7 +102,14 @@ export interface TuneSymptoms {
 export const BALANCE_THRESHOLD = 0.02;
 // Slip ratio magnitude while braking that counts as a locked wheel.
 export const LOCKUP_SLIP = 0.15;
-// Brake input (0..255 or 0..1) treated as "braking".
+// A driven wheel past this slip ratio under throttle is spinning.
+const WHEELSPIN_SLIP = 0.15;
+// Forza scales slip so that 1 is the loss of grip.
+const NORMALIZED_WHEELSPIN_SLIP = 1;
+const WHEELSPIN_FRAMES = 3;
+// Throttle input (0..1) treated as "on the power".
+export const THROTTLE_ON = 0.5;
+// Brake input (0..1) treated as "braking".
 export const BRAKE_ON = 0.2;
 // Normalised suspension travel treated as bottomed-out.
 export const BOTTOM_TRAVEL = 0.95;
@@ -101,17 +126,59 @@ export function classifySpeedBand(minSpeedKph?: number): SpeedBand | undefined {
   return "medium";
 }
 
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
+/** Brake as 0..1; every parser writes the pedal as 0..255. */
+export function brakeFrac(p: TelemetryPacket): number {
+  return (p.Brake ?? 0) / 255;
 }
 
-/** Normalise a brake reading that may be 0..1 or 0..255 into 0..1. */
-export function brakeFrac(p: TelemetryPacket): number {
-  const b = p.Brake ?? 0;
-  return b > 1 ? b / 255 : b;
+/** Throttle as 0..1; every parser writes the pedal as 0..255. */
+export function throttleFrac(p: TelemetryPacket): number {
+  return (p.Accel ?? 0) / 255;
+}
+
+/** Whether a game's slip is a fraction of the tire's peak instead of radians. */
+export function hasNormalizedSlip(gameId: GameId): boolean {
+  const { slipAngle } = resolveAnalysisTelemetry(tryGetGame(gameId));
+  return slipAngle.source !== "unavailable" && slipAngle.binding?.kind === "value"
+    && slipAngle.binding.semanticId === "tires.normalized-tire-slip-angle";
+}
+
+/** Slip ratio that counts as wheelspin; null when the game sends no slip ratio. */
+export function wheelspinLimit(gameId: GameId): number | null {
+  if (resolveAnalysisTelemetry(tryGetGame(gameId)).slipRatio.source !== "direct") return null;
+  return hasNormalizedSlip(gameId) ? NORMALIZED_WHEELSPIN_SLIP : WHEELSPIN_SLIP;
+}
+
+const WHEELS: readonly TireCorner[] = ["FL", "FR", "RL", "RR"];
+export const SLIP_RATIO = {
+  FL: "TireSlipRatioFL", FR: "TireSlipRatioFR", RL: "TireSlipRatioRL", RR: "TireSlipRatioRR",
+} as const satisfies Record<TireCorner, keyof TelemetryPacket>;
+
+export function lockedWheels(p: TelemetryPacket): TireCorner[] {
+  if (brakeFrac(p) <= BRAKE_ON) return [];
+  return WHEELS.filter((wheel) => Math.abs(p[SLIP_RATIO[wheel]]) > LOCKUP_SLIP);
+}
+
+/** Magnitude, because the sign of driven slip is not confirmed for every game; throttle already rules out locking. */
+function hasWheelspin(frames: readonly TelemetryPacket[], limit: number): boolean {
+  let run = 0;
+  for (const p of frames) {
+    const spinning = throttleFrac(p) >= THROTTLE_ON && brakeFrac(p) < BRAKE_ON
+      && (Math.abs(p.TireSlipRatioRL) > limit || Math.abs(p.TireSlipRatioRR) > limit);
+    run = spinning ? run + 1 : 0;
+    if (run === WHEELSPIN_FRAMES) return true;
+  }
+  return false;
+}
+
+/** Issue and cause-tree id of a symptom in one corner phase. */
+export function cornerSymptomId(cornerIndex: number, phase: Phase, kind: TuneIssueKind): string {
+  return `c${cornerIndex}:${phase}:${kind}`;
+}
+
+/** Issue and cause-tree id of a lap-wide symptom. */
+export function lapSymptomId(kind: TuneIssueKind, wheel?: TireCorner): string {
+  return wheel ? `lap:${kind}:${wheel}` : `lap:${kind}`;
 }
 
 function classifyBalance(frontSlip: number, rearSlip: number): {
@@ -132,7 +199,7 @@ export function supportsBottoming(packet: TelemetryPacket): boolean {
     && suspension.binding.semanticId === "suspension.norm-suspension-travel";
 }
 
-function summarisePhase(phase: Phase, frames: TelemetryPacket[]): PhaseSymptom {
+function summarisePhase(phase: Phase, frames: TelemetryPacket[], spinLimit: number | null): PhaseSymptom {
   const frontSlip = mean(
     frames.map((p) => (Math.abs(p.TireSlipAngleFL) + Math.abs(p.TireSlipAngleFR)) / 2),
   );
@@ -141,14 +208,7 @@ function summarisePhase(phase: Phase, frames: TelemetryPacket[]): PhaseSymptom {
   );
   const { balance, magnitude } = classifyBalance(frontSlip, rearSlip);
 
-  const brakeLockup = frames.some(
-    (p) =>
-      brakeFrac(p) > BRAKE_ON &&
-      (Math.abs(p.TireSlipRatioFL) > LOCKUP_SLIP ||
-        Math.abs(p.TireSlipRatioFR) > LOCKUP_SLIP ||
-        Math.abs(p.TireSlipRatioRL) > LOCKUP_SLIP ||
-        Math.abs(p.TireSlipRatioRR) > LOCKUP_SLIP),
-  );
+  const locked = new Set(frames.flatMap(lockedWheels));
 
   const bottoming = frames.some(
     (p) =>
@@ -158,7 +218,15 @@ function summarisePhase(phase: Phase, frames: TelemetryPacket[]): PhaseSymptom {
       p.NormSuspensionTravelRR > BOTTOM_TRAVEL),
   );
 
-  return { phase, balance, balanceMagnitude: magnitude, brakeLockup, bottoming };
+  return {
+    phase,
+    balance,
+    balanceMagnitude: magnitude,
+    brakeLockup: locked.size > 0,
+    ...(locked.size > 0 && { lockupWheels: WHEELS.filter((wheel) => locked.has(wheel)) }),
+    ...(phase === "exit" && spinLimit !== null && hasWheelspin(frames, spinLimit) && { wheelspin: true }),
+    bottoming,
+  };
 }
 
 /** Split a corner's frames into entry/mid/exit thirds by distance. */
@@ -173,9 +241,29 @@ function splitPhases(frames: TelemetryPacket[]): Record<Phase, TelemetryPacket[]
   };
 }
 
+/** A corner's frames in entry, mid and exit order; null when the lap has too few of them. */
+export function cornerPhaseFrames(packets: readonly TelemetryPacket[], corner: Corner): Record<Phase, TelemetryPacket[]> | null {
+  const lapStart = packets[0]?.DistanceTraveled ?? 0;
+  // detectCorners reports corner bounds relative to lap start, so match
+  // frames on the same relative distance — not absolute DistanceTraveled,
+  // which is cumulative and only coincides when a lap starts at 0.
+  const frames = packets.filter((p) => {
+    const rel = p.DistanceTraveled - lapStart;
+    return rel >= corner.distanceStart && rel <= corner.distanceEnd;
+  });
+  return frames.length < 3 ? null : splitPhases(frames);
+}
+
+/** Lowest speed in the frames, km/h; undefined without a finite speed. */
+export function lowestSpeedKph(frames: readonly TelemetryPacket[]): number | undefined {
+  let lowest = Infinity;
+  for (const { Speed } of frames) if (Number.isFinite(Speed) && Speed < lowest) lowest = Speed;
+  return lowest === Infinity ? undefined : lowest * 3.6;
+}
+
 export function telemetryToSymptoms(
   packets: TelemetryPacket[],
-  corners: Corner[],
+  corners: readonly Corner[],
 ): TuneSymptoms {
   const cornerSymptoms: CornerSymptom[] = [];
   const understeerCorners: string[] = [];
@@ -187,19 +275,14 @@ export function telemetryToSymptoms(
   const lapStart = packets.length > 0 ? packets[0].DistanceTraveled : 0;
   const lapSpan = packets.length > 0 ? packets[packets.length - 1].DistanceTraveled - lapStart : 0;
 
-  for (const corner of corners) {
-    // detectCorners reports corner bounds relative to lap start, so match
-    // frames on the same relative distance — not absolute DistanceTraveled,
-    // which is cumulative and only coincides when a lap starts at 0.
-    const frames = packets.filter((p) => {
-      const rel = p.DistanceTraveled - lapStart;
-      return rel >= corner.distanceStart && rel <= corner.distanceEnd;
-    });
-    if (frames.length < 3) continue;
+  const spinLimit = packets.length > 0 ? wheelspinLimit(packets[0].gameId) : null;
 
-    const split = splitPhases(frames);
+  for (const corner of corners) {
+    const split = cornerPhaseFrames(packets, corner);
+    if (!split) continue;
+    const frames = [...split.entry, ...split.mid, ...split.exit];
     const phases: PhaseSymptom[] = (["entry", "mid", "exit"] as Phase[]).map(
-      (phase) => summarisePhase(phase, split[phase]),
+      (phase) => summarisePhase(phase, split[phase], spinLimit),
     );
 
     const dominant = phases.filter((p) => p.balance !== "neutral");
@@ -212,12 +295,13 @@ export function telemetryToSymptoms(
     // onto the lap-distance span.
     const mid = (corner.distanceStart + corner.distanceEnd) / 2;
     const distanceFrac = lapSpan > 0 ? Math.min(1, Math.max(0, mid / lapSpan)) : undefined;
+    const minSpeedKph = corner.minSpeedKph ?? lowestSpeedKph(frames);
     cornerSymptoms.push({
       index: corner.index,
       label: corner.label,
       distanceFrac,
-      minSpeedKph: corner.minSpeedKph,
-      speedBand: classifySpeedBand(corner.minSpeedKph),
+      minSpeedKph,
+      speedBand: classifySpeedBand(minSpeedKph),
       phases,
       load: cornerWeightTransfer(frames),
     });
@@ -240,8 +324,21 @@ export function telemetryToSymptoms(
       tyreTemp: tireTempSymptoms(packets),
       damper: packets.length > 0 && packets.every(supportsBottoming) ? damperSymptoms(packets) : null,
       weightTransfer: weightTransferSymptoms(packets),
+      energy: energySymptoms(packets),
     },
   };
+}
+
+/** Null without virtual energy; a car that does not use it reports a constant 0. */
+function energySymptoms(packets: readonly TelemetryPacket[]): EnergySymptoms | null {
+  const levels = packets.flatMap((p) => {
+    const level = p.lmu?.virtualEnergy;
+    return level !== undefined && Number.isFinite(level) ? [level] : [];
+  });
+  if (!levels.some((level) => level > 0)) return null;
+  const startFraction = levels[0]!;
+  const endFraction = levels.at(-1)!;
+  return { startFraction, endFraction, usedFraction: startFraction - endFraction };
 }
 
 /** ACC-only: mean hot pressure delta vs target window mid, per corner. */

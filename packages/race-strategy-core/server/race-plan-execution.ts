@@ -10,7 +10,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
-import { optimizeRacePlanResult, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
+import { optimizeRacePlanResult, pitLossForService, planServiceRates, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
 import {
   RacePlanInputSchema,
   RacePlanSchema,
@@ -45,9 +45,9 @@ import { getRacePlanGenerationEvidence, getRacePlan, RacePlanNotFoundError } fro
 import { publishRacePlansChanged } from "./race-plan-events";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { PitServiceEvidence } from "./strategy-context";
-import { strategyPitState } from "./strategy-context";
-import { tyresChanged, stationaryInLap } from "./lap-conditions-backfill";
-import { getSessionRaceStrategy } from "./session-race-plan-queries";
+import { strategyPitState, tyresChanged } from "./strategy-context";
+import { stationaryInLap } from "./lap-conditions-backfill";
+import { getSessionRaceStrategy, loadActiveRacePlan } from "./session-race-plan-queries";
 import { advanceAutoRacePlan, autoPlanSnapshotStatus, AUTO_PLAN_DRIVER_KEY, saveAutoPlanInTransaction, supportsAutoRacePlan, type StoredAutoPlan } from "./auto-race-plan";
 import { advanceDamageTrack, lapDamage, repairAdvice, toDamageState, type DamageTrack } from "./damage-cost";
 import type { EventExecutor as DbExecutor, PipelineEvent } from "@raceiq/event-pipeline";
@@ -72,7 +72,7 @@ async function withDatabaseTransaction<T>(work: (tx: Transaction) => Promise<T>)
 const EMPTY_WEAR: FourWheels<number | null> = [null, null, null, null];
 const EMPTY_COMPOUNDS: FourWheels<string | null> = [null, null, null, null];
 
-export interface SnapshotCurrent {
+interface SnapshotCurrent {
   fuel: number | null;
   wear: FourWheels<number | null>;
   fittedCompounds: FourWheels<string | null>;
@@ -316,7 +316,7 @@ export function skippedStopAt(remainingStopLaps: readonly number[], lap: number)
   return remainingStopLaps.length > 0 && remainingStopLaps[0]! < lap;
 }
 
-export interface StopScheduleMatch {
+interface StopScheduleMatch {
   plannedLap: number | null;
   diff: number | null;
   nextIndex: number;
@@ -374,7 +374,14 @@ function rateFromPace(evidence: PaceEvidence, compound: string | null, wetness: 
   return { base: cell.baseLapSeconds, wearSlope: cell.wearSlope ?? 0, fuelSlope: cell.fuelSlope ?? 0 };
 }
 
-function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: { fuelPerLap: number | null; wearPerLap: number }): number | null {
+interface RemainingPlanRates {
+  fuelPerLap: number | null;
+  wearPerLap: number;
+  energyPerLap: number | null;
+  fuelReserve: number;
+}
+
+export function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, state: SnapshotCurrent, completedLaps: number, evidence: PaceEvidence, rates: RemainingPlanRates): number | null {
   const remainingLaps = plan.totalLaps - completedLaps;
   if (remainingLaps <= 0) return 0;
   const stops = execution.remainingStopLaps.filter((lap) => lap > completedLaps && lap < plan.totalLaps);
@@ -384,8 +391,9 @@ function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, sta
   let fuel = state.fuel ?? 0;
   let stintIndex = execution.currentPlanStintIndex;
   let total = 0;
-  const pitLoss = evidence.pitTime.laneLossSeconds + evidence.pitTime.serviceBaseSeconds + evidence.pitTime.tyreChangeSeconds;
-  for (const end of endLaps) {
+  const fuelPerLap = rates.fuelPerLap ?? 0;
+  const service = { refueling: supportsRaceRefueling(plan.gameId), pitTime: evidence.pitTime };
+  for (const [index, end] of endLaps.entries()) {
     const stint = plan.stints[Math.min(stintIndex, plan.stints.length - 1)]!;
     const compound = state.fittedCompounds.find((value) => value != null) ?? stint.compounds.find((value) => value != null) ?? null;
     const model = rateFromPace(evidence, compound, state.wetness) ?? rateFromPace(evidence, null, state.wetness);
@@ -394,13 +402,16 @@ function evaluatePlanRemaining(plan: RacePlan, execution: RacePlanExecution, sta
     for (let step = 0; step < length; step++) {
       total += model.base + model.wearSlope * wear + model.fuelSlope * fuel;
       wear = Math.max(0, wear + rates.wearPerLap);
-      fuel = Math.max(0, fuel - (rates.fuelPerLap ?? 0));
+      fuel = Math.max(0, fuel - fuelPerLap);
     }
     lap = end;
     if (end < plan.totalLaps) {
       const next = plan.stints[Math.min(stintIndex + 1, plan.stints.length - 1)];
       const changesTyres = next?.changeTires !== false;
-      total += pitLoss + (changesTyres ? evidence.pitTime.tyreChangeSeconds : 0);
+      const nextLength = endLaps[index + 1]! - end;
+      const fuelAdded = nextLength * fuelPerLap;
+      total += pitLossForService(service, fuelAdded, changesTyres, nextLength * (rates.energyPerLap ?? 0)).loss;
+      if (service.refueling && fuelAdded > 0) fuel = rates.fuelReserve + fuelAdded;
       if (changesTyres) wear = rates.wearPerLap;
       stintIndex = Math.min(stintIndex + 1, plan.stints.length - 1);
     }
@@ -895,8 +906,9 @@ async function applyRecalculationOffer(
   const context = await loadOptimizeContext(plan, sessionInfo.id, sessionInfo.gameId, currentState);
   const input = cleanPlanInput(plan, currentState.wetness, currentState.pitWindowIdealLap ?? null);
   const rates = await fallbackRates(sessionInfo.id, plan, currentState, completedLaps);
+  const liveInput = { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(sessionInfo.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, evidence, rates.wearPerLap) } };
   const optimization = optimizeLivePlan(
-    { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(sessionInfo.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, evidence, rates.wearPerLap) } },
+    liveInput,
     context,
     optimizerState(currentState, completedLaps, execution.stops.length, damage),
   );
@@ -904,7 +916,12 @@ async function applyRecalculationOffer(
   if (!result.ok || result.plans.length === 0) return { execution, changed: false, offer: null, optimization };
   const recommended = result.plans[0]!;
   if (recommended.projection.raceSeconds == null) return { execution, changed: false, offer: null, optimization };
-  const activeRemaining = evaluatePlanRemaining(plan, execution, currentState, completedLaps, evidence, rates);
+  const serviceRates = planServiceRates(liveInput, context.evidence);
+  const activeRemaining = evaluatePlanRemaining(plan, execution, currentState, completedLaps, evidence, {
+    ...serviceRates,
+    fuelPerLap: rates.fuelPerLap ?? serviceRates.fuelPerLap,
+    wearPerLap: rates.wearPerLap,
+  });
   if (activeRemaining == null) return { execution, changed: false, offer: null, optimization };
   const gain = activeRemaining - recommended.projection.raceSeconds;
   const hasExisting = execution.recalculated != null && execution.active === "recalculated";
@@ -973,171 +990,236 @@ function livePlanFor(plan: RacePlan, live: LiveTimedFinish): RacePlan {
   };
 }
 
-async function processLiveLapInternal(input: LiveLapInput, latest: boolean): Promise<LiveOptimization | undefined> {
-  const sessionInfo = await loadSession(input.sessionId);
-  if (!sessionInfo) return undefined;
-  const stateRow = await loadStateRow(input.sessionId);
+type AutoPlanLapResult = Awaited<ReturnType<typeof advanceAutoRacePlan>>;
+
+interface RecalculationOffer {
+  gainSeconds: number;
+  nextStopLap: number | null;
+  stops: number;
+}
+
+/** One completed lap while it is processed. Steps update it; nothing but pit evidence is stored before `persistLiveLap`. */
+interface LiveLapRun {
+  input: LiveLapInput;
+  session: SessionInfo;
+  stateJson: StrategyStateJson;
+  auto: AutoPlanLapResult;
+  /** The session plan as saved. */
+  plan: RacePlan | null;
+  /** The session plan, with the live finish lap when a race clock moves it. */
+  activePlan: RacePlan | null;
+  execution: RacePlanExecution | null;
+  executionChanged: boolean;
+  planSwitched: boolean;
+  noPlanStops: PitStopRecord[];
+  visits: PitServiceEvidence[];
+  processedVisits: Set<number>;
+  stopVisit: PitServiceEvidence | null;
+  offPlanReason: OffPlanReason | null;
+  offPlanLap: number;
+  replacementPlan: RacePlan | null;
+  hadReplacement: boolean;
+  offer: RecalculationOffer | null;
+  optimization: LiveOptimization | undefined;
+}
+
+async function advanceLiveAutoPlan(input: LiveLapInput, session: SessionInfo, sessionPlan: RacePlan | null, stored: StoredAutoPlan | null): Promise<AutoPlanLapResult> {
+  if (!supportsAutoRacePlan(session.gameId)) return { stored, plan: null, created: false };
+  const pitVisitSeen = input.visits.length > 0 || (await loadPitLaneEntries(input.sessionId)).length > 0;
+  return advanceAutoRacePlan({
+    session,
+    lap: input.lapNumber,
+    packet: input.packets.at(-1),
+    wetness: input.wetness,
+    sessionPlan,
+    stored,
+    pitVisitSeen,
+  });
+}
+
+function planMatchesSession(plan: RacePlan, session: SessionInfo): boolean {
+  if (plan.gameId !== session.gameId || plan.carId !== session.carId || plan.trackId !== session.trackId) return false;
+  return session.gameId !== "fm-2023" || session.pi == null || plan.pi === session.pi;
+}
+
+async function resolveSessionPlan(input: LiveLapInput, session: SessionInfo, storedAuto: StoredAutoPlan | null | undefined): Promise<{ auto: AutoPlanLapResult; plan: RacePlan | null }> {
   let strategy = await getSessionRaceStrategy(input.sessionId);
-  const autoCapable = supportsAutoRacePlan(sessionInfo.gameId);
-  let auto: { stored: StoredAutoPlan | null; plan: RacePlan | null; created: boolean } = { stored: stateRow.state.auto ?? null, plan: null, created: false };
-  if (autoCapable) {
-    const pitVisitSeen = input.visits.length > 0 || (await loadPitLaneEntries(input.sessionId)).length > 0;
-    auto = await advanceAutoRacePlan({
-      session: sessionInfo,
-      lap: input.lapNumber,
-      packet: input.packets.at(-1),
-      wetness: input.wetness,
-      sessionPlan: strategy?.plan ?? null,
-      stored: auto.stored,
-      pitVisitSeen,
-    });
-    if (auto.plan) strategy = { plan: auto.plan, driverKey: AUTO_PLAN_DRIVER_KEY };
-  }
-  const plan = strategy && strategy.plan.gameId === sessionInfo.gameId && strategy.plan.carId === sessionInfo.carId && strategy.plan.trackId === sessionInfo.trackId
-    ? (sessionInfo.gameId !== "fm-2023" || sessionInfo.pi == null || strategy.plan.pi === sessionInfo.pi ? strategy.plan : null)
-    : null;
-  let executionRow = await loadExecution(input.sessionId);
-  let execution = executionRow?.state ?? null;
-  if (plan && execution && execution.planId !== plan.id && execution.replacement?.planId !== plan.id) {
-    execution = await reanchorPlanOnSwitch(plan, execution);
-  } else if (plan && execution && auto.plan && !auto.created && execution.planId === plan.id) {
-    execution = await reanchorPlanOnSwitch(plan, execution);
-  }
-  if (plan && !execution) {
-    const originalPlan = plan;
-    const carriedStops = stateRow.state.pitStops ? [...stateRow.state.pitStops] : [];
-    execution = {
-      sessionId: input.sessionId,
-      planId: originalPlan.id,
-      originalPlanId: originalPlan.id,
-      replacement: null,
-      planUpdatedAt: originalPlan.updatedAt,
-      executionRevision: 1,
-      currentPlanStintIndex: 0,
-      stops: carriedStops,
-      active: "planned",
-      activeFeasible: true,
-      stopLimitExceeded: stopLimitExceeded(originalPlan, {
-        sessionId: input.sessionId, planId: originalPlan.id, originalPlanId: originalPlan.id, replacement: null, planUpdatedAt: originalPlan.updatedAt,
-        executionRevision: 1, currentPlanStintIndex: 0, stops: carriedStops, active: "planned", activeFeasible: true, stopLimitExceeded: false,
-        pitLaneEntries: [], damage: null, remainingStopLaps: originalPlan.stints.slice(0, -1).map((stint) => stint.endLap), liveFinishLap: null, recalculated: null, boxSuggestion: null,
-      }, 0),
-      pitLaneEntries: [],
-      damage: null,
-      remainingStopLaps: originalPlan.stints.slice(0, -1).map((stint) => stint.endLap),
-      liveFinishLap: null,
-      recalculated: null,
-      boxSuggestion: null,
-    };
-  }
-  if (execution) execution.pitLaneEntries = await loadPitLaneEntries(input.sessionId);
-  const stateJson = stateRow.state;
-  const planSwitched = execution != null && stateJson.changeView?.planId != null && execution.planId !== stateJson.changeView.planId;
-  let noPlanStops = stateJson.pitStops ?? [];
-  const previousCurrent = stateJson.current;
-  const visits: PitServiceEvidence[] = [...input.visits.map((visit) => ({ ...visit }))];
-  if (visits.length === 0) {
-    const inferred = inferVisitFromPackets(input.packets, input.lapNumber, sessionInfo.gameId);
-    if (inferred) visits.push(inferred);
-  }
+  const auto = await advanceLiveAutoPlan(input, session, strategy?.plan ?? null, storedAuto ?? null);
+  if (auto.plan) strategy = { plan: auto.plan, driverKey: AUTO_PLAN_DRIVER_KEY };
+  return { auto, plan: strategy && planMatchesSession(strategy.plan, session) ? strategy.plan : null };
+}
+
+function startExecution(sessionId: number, plan: RacePlan, carriedStops: PitStopRecord[]): RacePlanExecution {
+  const execution: RacePlanExecution = {
+    sessionId,
+    planId: plan.id,
+    originalPlanId: plan.id,
+    replacement: null,
+    planUpdatedAt: plan.updatedAt,
+    executionRevision: 1,
+    currentPlanStintIndex: 0,
+    stops: carriedStops,
+    active: "planned",
+    activeFeasible: true,
+    stopLimitExceeded: false,
+    pitLaneEntries: [],
+    damage: null,
+    remainingStopLaps: plan.stints.slice(0, -1).map((stint) => stint.endLap),
+    liveFinishLap: null,
+    recalculated: null,
+    boxSuggestion: null,
+  };
+  execution.stopLimitExceeded = stopLimitExceeded(plan, execution, 0);
+  return execution;
+}
+
+/** The driver switched plans, or the automatic plan was rewritten in place. */
+function planChangedUnderExecution(plan: RacePlan, execution: RacePlanExecution, auto: AutoPlanLapResult): boolean {
+  if (execution.planId === plan.id) return auto.plan != null && !auto.created;
+  return execution.replacement?.planId !== plan.id;
+}
+
+async function executionForPlan(sessionId: number, plan: RacePlan, stored: RacePlanExecution | null, auto: AutoPlanLapResult, stopsSoFar: PitStopRecord[] | undefined): Promise<RacePlanExecution> {
+  if (!stored) return startExecution(sessionId, plan, stopsSoFar ? [...stopsSoFar] : []);
+  return planChangedUnderExecution(plan, stored, auto) ? reanchorPlanOnSwitch(plan, stored) : stored;
+}
+
+async function loadLiveExecution(sessionId: number, plan: RacePlan | null, auto: AutoPlanLapResult, stopsSoFar: PitStopRecord[] | undefined): Promise<RacePlanExecution | null> {
+  const stored = (await loadExecution(sessionId))?.state ?? null;
+  const execution = plan ? await executionForPlan(sessionId, plan, stored, auto, stopsSoFar) : stored;
+  if (execution) execution.pitLaneEntries = await loadPitLaneEntries(sessionId);
+  return execution;
+}
+
+function pitVisitsOf(input: LiveLapInput, gameId: GameId): PitServiceEvidence[] {
+  if (input.visits.length > 0) return input.visits.map((visit) => ({ ...visit }));
+  const inferred = inferVisitFromPackets(input.packets, input.lapNumber, gameId);
+  return inferred ? [inferred] : [];
+}
+
+function runsDifferentPlan(execution: RacePlanExecution | null, before: StrategyChangeView | undefined): boolean {
+  return execution != null && before?.planId != null && execution.planId !== before.planId;
+}
+
+/** Loads everything the lap builds on, or null when the session is unknown. */
+async function startLiveLap(input: LiveLapInput): Promise<LiveLapRun | null> {
+  const session = await loadSession(input.sessionId);
+  if (!session) return null;
+  const { state: stateJson } = await loadStateRow(input.sessionId);
+  const { auto, plan } = await resolveSessionPlan(input, session, stateJson.auto);
+  const execution = await loadLiveExecution(input.sessionId, plan, auto, stateJson.pitStops);
+  const planSwitched = runsDifferentPlan(execution, stateJson.changeView);
+  const visits = pitVisitsOf(input, session.gameId);
   const processedVisits = new Set(stateJson.processedVisits ?? []);
-  let changedExecution = false;
-  let stopVisitThisLap: PitServiceEvidence | null = null;
-  let offPlanReason: OffPlanReason | null = null;
-  let reasonLap = input.lapNumber;
-
   const liveRace = plan ? await liveTimedFinish(plan, input) : null;
-  const activePlan = plan && liveRace ? livePlanFor(plan, liveRace) : plan ?? null;
-  if (execution) {
-    const liveFinishLap = liveRace?.finishLap ?? null;
-    if (liveFinishLap !== execution.liveFinishLap) {
-      execution.liveFinishLap = liveFinishLap;
-      changedExecution = true;
-    }
-  }
-  let replacementResult: { execution: RacePlanExecution; plan: RacePlan | null; feasible: boolean } | null = null;
-  let hadReplacement = false;
-  let offerInfo: { gainSeconds: number; nextStopLap: number | null; stops: number } | null = null;
-  let optimization: LiveOptimization | undefined;
+  const run: LiveLapRun = {
+    input,
+    session,
+    stateJson,
+    auto,
+    plan,
+    activePlan: plan && liveRace ? livePlanFor(plan, liveRace) : plan,
+    execution,
+    executionChanged: false,
+    planSwitched,
+    noPlanStops: stateJson.pitStops ?? [],
+    visits,
+    processedVisits,
+    stopVisit: null,
+    offPlanReason: null,
+    offPlanLap: input.lapNumber,
+    replacementPlan: null,
+    hadReplacement: false,
+    offer: null,
+    optimization: undefined,
+  };
+  setLiveFinishLap(run, liveRace?.finishLap ?? null);
+  return run;
+}
 
-  for (const visit of visits) {
-    const key = visit.entryLap;
-    if (processedVisits.has(key)) continue;
-    processedVisits.add(key);
-    const visitLap = visit.entryLap > 0 ? Math.min(visit.entryLap, input.lapNumber) : input.lapNumber;
-    const { kind, hasService } = stopServiceFromVisit(visit);
-    if (kind === "pit-stop") stopVisitThisLap = visit;
-    const serviceEntry: PitLaneEntry = {
-      lap: visitLap,
-      kind,
-      stationarySeconds: visit.stationarySeconds,
-      lossSeconds: null,
-      stopOrdinal: kind === "pit-stop" ? (execution ? execution.stops.length + 1 : noPlanStops.length + 1) : null,
-      ...(visit.penaltySeconds == null ? {} : { penaltySeconds: visit.penaltySeconds }),
-    };
-    if (execution) {
-      if (!execution.pitLaneEntries.some((entry) => entry.lap === visitLap)) execution.pitLaneEntries.push(serviceEntry);
-    }
-    await savePitLaneEntry(input.sessionId, sessionInfo, serviceEntry, input.recordedAt);
-    if (!hasService) continue;
-    const fitted = visit.compounds.some((value) => value != null) ? visit.compounds : (previousCurrent?.fittedCompounds ?? input.compounds);
-    if (execution && activePlan) {
-      const plan = activePlan;
-      const remaining = execution.remainingStopLaps;
-      const schedule = matchStopSchedule(plan, remaining, execution.currentPlanStintIndex, visitLap);
-      const plannedLap = schedule.plannedLap;
-      const diff = schedule.diff;
-      const nextIndex = schedule.nextIndex;
-      const verdict = tyreVerdict({ fuelAdded: visit.fuelAdded, tyresChanged: visit.tyresChanged, energyAdded: visit.energyAdded }, fitted, plan, nextIndex, sessionInfo.gameId);
-      const tyreOffPlan = verdict.some((wheel) => wheel.change === "off-plan" || wheel.compound === "off-plan");
-      const reason = schedule.reason ?? (tyreOffPlan ? "tyres" : null);
-      const record = makeStopRecord({
-        ordinal: execution.stops.length + 1,
-        lap: visitLap,
-        planStintIndex: nextIndex,
-        visit,
-        fitted,
-        verdict,
-        plannedLap,
-      });
-      execution.stops.push(record);
-      if (serviceEntry) serviceEntry.stopOrdinal = record.ordinal;
-      if (reason) {
-        offPlanReason = reason;
-        reasonLap = visitLap;
-      } else {
-        const delta = diff ?? 0;
-        execution.currentPlanStintIndex = nextIndex;
-        execution.remainingStopLaps = remaining.slice(1).map((lap) => lap + delta);
-        execution.active = delta !== 0 ? "re-anchored" : "planned";
-        execution.recalculated = null;
-        execution.boxSuggestion = null;
-      }
-      changedExecution = true;
-    } else {
-      const verdict: FourWheels<TyreVerdict> = [0, 1, 2, 3].map(() => ({ change: "not-checked", compound: "not-checked" })) as FourWheels<TyreVerdict>;
-      noPlanStops.push(makeStopRecord({ ordinal: noPlanStops.length + 1, lap: visitLap, planStintIndex: 0, visit, fitted, verdict, plannedLap: null }));
-    }
-  }
+function setLiveFinishLap(run: LiveLapRun, liveFinishLap: number | null): void {
+  if (!run.execution || run.execution.liveFinishLap === liveFinishLap) return;
+  run.execution.liveFinishLap = liveFinishLap;
+  run.executionChanged = true;
+}
 
-  const current = updateCurrentState(previousCurrent, input, stopVisitThisLap);
-  const currentStops = execution?.stops ?? noPlanStops;
-  const entries = execution?.pitLaneEntries ?? await loadPitLaneEntries(input.sessionId);
-  const evidence = await getPaceEvidence({ gameId: sessionInfo.gameId, carId: sessionInfo.carId, trackId: sessionInfo.trackId, pi: sessionInfo.pi }, { sessionId: input.sessionId });
-  const measuredChanged = await completeMeasurement(input.sessionId, sessionInfo, input, currentStops, entries, current);
-  if (measuredChanged) {
-    changedExecution = execution != null;
+function recordStopOnPlan(run: LiveLapRun, execution: RacePlanExecution, plan: RacePlan, visit: PitServiceEvidence, visitLap: number, fitted: FourWheels<string | null>): void {
+  const remaining = execution.remainingStopLaps;
+  const { plannedLap, diff, nextIndex, reason: scheduleReason } = matchStopSchedule(plan, remaining, execution.currentPlanStintIndex, visitLap);
+  const verdict = tyreVerdict({ fuelAdded: visit.fuelAdded, tyresChanged: visit.tyresChanged, energyAdded: visit.energyAdded }, fitted, plan, nextIndex, run.session.gameId);
+  const tyreOffPlan = verdict.some((wheel) => wheel.change === "off-plan" || wheel.compound === "off-plan");
+  const reason = scheduleReason ?? (tyreOffPlan ? "tyres" : null);
+  execution.stops.push(makeStopRecord({ ordinal: execution.stops.length + 1, lap: visitLap, planStintIndex: nextIndex, visit, fitted, verdict, plannedLap }));
+  run.executionChanged = true;
+  if (reason) {
+    run.offPlanReason = reason;
+    run.offPlanLap = visitLap;
+    return;
   }
+  const delta = diff ?? 0;
+  execution.currentPlanStintIndex = nextIndex;
+  execution.remainingStopLaps = remaining.slice(1).map((lap) => lap + delta);
+  execution.active = delta !== 0 ? "re-anchored" : "planned";
+  execution.recalculated = null;
+  execution.boxSuggestion = null;
+}
 
-  const lapDamageInfo = lapDamage(input.packets, sessionInfo.gameId);
-  const startWear = (previousCurrent?.wear ?? input.wearEnd).filter((value): value is number => value != null);
+function recordStopWithoutPlan(stops: PitStopRecord[], visit: PitServiceEvidence, visitLap: number, fitted: FourWheels<string | null>): void {
+  const verdict: FourWheels<TyreVerdict> = [0, 1, 2, 3].map(() => ({ change: "not-checked", compound: "not-checked" })) as FourWheels<TyreVerdict>;
+  stops.push(makeStopRecord({ ordinal: stops.length + 1, lap: visitLap, planStintIndex: 0, visit, fitted, verdict, plannedLap: null }));
+}
+
+/** The service's compounds, else those fitted before the lap, else those on the car now. */
+function compoundsAfterVisit(run: LiveLapRun, visit: PitServiceEvidence): FourWheels<string | null> {
+  if (visit.compounds.some((value) => value != null)) return visit.compounds;
+  return run.stateJson.current?.fittedCompounds ?? run.input.compounds;
+}
+
+function pitLaneEntryFor(run: LiveLapRun, visit: PitServiceEvidence, lap: number, kind: PitLaneEntry["kind"]): PitLaneEntry {
+  const stops = run.execution?.stops ?? run.noPlanStops;
+  return {
+    lap,
+    kind,
+    stationarySeconds: visit.stationarySeconds,
+    lossSeconds: null,
+    stopOrdinal: kind === "pit-stop" ? stops.length + 1 : null,
+    ...(visit.penaltySeconds == null ? {} : { penaltySeconds: visit.penaltySeconds }),
+  };
+}
+
+async function recordVisit(run: LiveLapRun, visit: PitServiceEvidence): Promise<void> {
+  const { input, session, execution, activePlan } = run;
+  const visitLap = visit.entryLap > 0 ? Math.min(visit.entryLap, input.lapNumber) : input.lapNumber;
+  const { kind, hasService } = stopServiceFromVisit(visit);
+  if (kind === "pit-stop") run.stopVisit = visit;
+  const entry = pitLaneEntryFor(run, visit, visitLap, kind);
+  if (execution && !execution.pitLaneEntries.some((known) => known.lap === visitLap)) execution.pitLaneEntries.push(entry);
+  await savePitLaneEntry(input.sessionId, session, entry, input.recordedAt);
+  if (!hasService) return;
+  const fitted = compoundsAfterVisit(run, visit);
+  if (execution && activePlan) recordStopOnPlan(run, execution, activePlan, visit, visitLap, fitted);
+  else recordStopWithoutPlan(run.noPlanStops, visit, visitLap, fitted);
+}
+
+async function recordNewVisits(run: LiveLapRun): Promise<void> {
+  for (const visit of run.visits) {
+    if (run.processedVisits.has(visit.entryLap)) continue;
+    run.processedVisits.add(visit.entryLap);
+    await recordVisit(run, visit);
+  }
+}
+
+function trackLapDamage(run: LiveLapRun, evidence: PaceEvidence): { track: DamageTrack | null; state: DamageState | null } {
+  const { input, stateJson, activePlan } = run;
+  const lapDamageInfo = lapDamage(input.packets, run.session.gameId);
+  const startWear = (stateJson.current?.wear ?? input.wearEnd).filter((value): value is number => value != null);
   const expectedLapSeconds = paceModelLapSeconds(evidence, {
     compound: input.compounds.find((value) => value != null) ?? null,
     wetness: input.wetness,
     wear: startWear.length > 0 ? startWear.reduce((sum, value) => sum + value, 0) / startWear.length : null,
     fuel: input.fuelStart,
   });
-  const damageTrack = advanceDamageTrack(stateJson.damage ?? null, {
+  const track = advanceDamageTrack(stateJson.damage ?? null, {
     lapNumber: input.lapNumber,
     channels: lapDamageInfo.end,
     lapSeconds: input.lapTime,
@@ -1145,136 +1227,205 @@ async function processLiveLapInternal(input: LiveLapInput, latest: boolean): Pro
     valid: input.valid,
     classification: input.classification,
   });
-  let damageState = toDamageState(damageTrack, {
+  const state = toDamageState(track, {
     remainingLaps: activePlan ? activePlan.totalLaps - input.lapNumber : null,
     repairSeconds: loadSettings().pitRepairSeconds,
     advice: null,
   });
-
-  if (execution && activePlan) {
-    if (!offPlanReason) {
-      if (planInfeasibleForWetness(activePlan, execution, sessionInfo.gameId, current.wetness)) {
-        offPlanReason = "infeasible";
-        reasonLap = input.lapNumber;
-      } else if (skippedStopAt(execution.remainingStopLaps, input.lapNumber)) {
-        offPlanReason = "skipped-stop";
-        reasonLap = input.lapNumber;
-      }
-    }
-    if (offPlanReason) {
-      hadReplacement = execution.replacement != null;
-      replacementResult = await applyReplacement(sessionInfo, activePlan, execution, current, evidence, input.lapNumber, offPlanReason, reasonLap, input.recordedAt, damageState, liveFuelCapacity(input.packets));
-      if (replacementResult.plan) {
-        execution = replacementResult.execution;
-        changedExecution = true;
-      } else if (execution.activeFeasible !== false) {
-        execution = replacementResult.execution;
-        changedExecution = true;
-      }
-    } else {
-      const offer = latest
-        ? await applyRecalculationOffer(sessionInfo, activePlan, execution, current, evidence, input.lapNumber, damageState)
-        : { changed: false, execution, offer: null, optimization: undefined };
-      optimization = offer.optimization;
-      offerInfo = offer.offer;
-      if (offer.changed) {
-        execution = offer.execution;
-        changedExecution = true;
-      }
-      const futureStops = execution.remainingStopLaps.filter((lap) => lap < activePlan.totalLaps).length;
-      execution.stopLimitExceeded = stopLimitExceeded(activePlan, execution, futureStops);
-      execution.pitLaneEntries = entries;
-    }
-  }
-
-  // Persist state and snapshot revision. Execution revision bumps only on execution changes.
-  if (execution) {
-    execution.pitLaneEntries = entries;
-    if (changedExecution && !replacementResult?.plan) execution.executionRevision += 1;
-  }
-  if (damageState) {
-    const advice = repairAdvice({
-      damage: damageState,
-      totalLaps: activePlan?.totalLaps ?? null,
-      nextStopLap: upcomingStopLaps(execution)?.[0] ?? null,
-      boxToRepair: execution != null && execution.active === "recalculated" && execution.boxSuggestion != null && execution.recalculated?.repairAtStop[0] === true,
-    });
-    damageState = { ...damageState, advice };
-  }
-  if (execution) execution.damage = damageState;
-  const afterView = strategyChangeView({ execution, damage: damageState, wetness: current.wetness, entries });
-  let planChange: PlanChange | null = null;
-  if (execution && replacementResult?.plan) {
-    planChange = {
-      kind: hadReplacement ? "updated" : "created",
-      reason: offPlanReason,
-      nextStopLap: upcomingStopLaps(execution)[0] ?? null,
-      remainingStops: upcomingStopLaps(execution).length,
-      projectedFinishSeconds: replacementResult.plan.projection?.raceSeconds ?? null,
-    };
-  } else if (execution && planSwitched) {
-    planChange = { kind: "switched", reason: null, nextStopLap: upcomingStopLaps(execution)[0] ?? null, remainingStops: upcomingStopLaps(execution).length, projectedFinishSeconds: null };
-  }
-  const drafts = detectStrategyEvents({
-    lap: input.lapNumber,
-    at: input.recordedAt,
-    before: stateJson.changeView ?? null,
-    after: afterView,
-    entries,
-    stops: currentStops,
-    planChange,
-    offPlanReason,
-    damage: damageState,
-    offer: offerInfo,
-    box: execution?.boxSuggestion ?? null,
-  });
-  if (auto.plan && auto.created) {
-    const stopLaps = execution?.planId === auto.plan.id ? upcomingStopLaps(execution) : auto.plan.stints.slice(0, -1).map((stint) => stint.endLap).filter((lap) => lap > input.lapNumber);
-    drafts.push({ lap: input.lapNumber, at: input.recordedAt, eventKey: "auto-plan-ready", severity: "info", payload: { planId: auto.plan.id, nextStopLap: stopLaps[0] ?? null, remainingStops: stopLaps.length }, dedupeKey: `auto-plan-ready:${auto.plan.id}` });
-  } else if (!plan && (auto.stored?.status.state === "waiting" || auto.stored?.status.state === "failed")) {
-    drafts.push({ lap: input.lapNumber, at: input.recordedAt, eventKey: "strategy-pending", severity: "info", payload: {}, dedupeKey: "strategy-pending" });
-  }
-  const nextStrategyState: StrategyStateJson = {
-    current,
-    pitStops: execution ? execution.stops : noPlanStops,
-    processedVisits: [...processedVisits],
-    damage: damageTrack,
-    damageState,
-    changeView: afterView,
-    ...(auto.stored ? { auto: auto.stored } : {}),
-  };
-  let persistedRevision = stateRow.revision;
-  let storedEvents: PipelineEvent<StrategyEventPayload>[] = [];
-  let autoSuperseded = false;
-  await withDatabaseWrite(() => withDatabaseTransaction(async (tx) => {
-    const latestRow = await loadStateRow(input.sessionId, tx);
-    persistedRevision = Math.max(latestRow.revision, 1) + 1;
-    if (auto.plan && !(await saveAutoPlanInTransaction(tx, input.sessionId, auto.plan, auto.created, input.recordedAt))) {
-      autoSuperseded = true;
-      return;
-    }
-    if (replacementResult?.plan && execution) {
-      await saveReplacementInTransaction(sessionInfo, replacementResult.plan, execution, nextStrategyState, input.lapNumber, persistedRevision, input.recordedAt, tx);
-    } else {
-      if (execution) await persistExecutionRow(input.sessionId, execution, input.recordedAt, tx);
-      await saveStateRow(input.sessionId, persistedRevision, input.lapNumber, nextStrategyState, input.recordedAt, tx);
-    }
-    storedEvents = await recordStrategyEvents(input.sessionId, drafts, tx);
-    for (const stop of currentStops) {
-      const entry = entries.find((candidate) => candidate.lap === stop.lap);
-      if (stop.measured && entry) await updateStrategyEventPayload(input.sessionId, pitStopDedupeKey(stop.lap), pitStopPayload(entry, stop), tx);
-    }
-  }));
-  if (autoSuperseded) return undefined;
-  publishStrategyEvents(storedEvents);
-  if (replacementResult?.plan) {
-    publishRacePlansChanged(sessionInfo.gameId);
-    wsManager.broadcastNotification({ type: "race-plans-updated", gameId: sessionInfo.gameId });
-  }
-  return optimization;
+  return { track, state };
 }
 
-export interface LapTaskQueue<T> {
+function suggestsBoxToRepair(execution: RacePlanExecution | null): boolean {
+  if (execution?.active !== "recalculated" || execution.boxSuggestion == null) return false;
+  return execution.recalculated?.repairAtStop[0] === true;
+}
+
+function withRepairAdvice(damage: DamageState | null, plan: RacePlan | null, execution: RacePlanExecution | null): DamageState | null {
+  if (!damage) return null;
+  const advice = repairAdvice({
+    damage,
+    totalLaps: plan?.totalLaps ?? null,
+    nextStopLap: upcomingStopLaps(execution)?.[0] ?? null,
+    boxToRepair: suggestsBoxToRepair(execution),
+  });
+  return { ...damage, advice };
+}
+
+/** A stop already judged off-plan this lap keeps its own reason and lap. */
+function checkPlanStillFits(run: LiveLapRun, plan: RacePlan, execution: RacePlanExecution, wetness: WetnessBucket): void {
+  if (run.offPlanReason) return;
+  if (planInfeasibleForWetness(plan, execution, run.session.gameId, wetness)) run.offPlanReason = "infeasible";
+  else if (skippedStopAt(execution.remainingStopLaps, run.input.lapNumber)) run.offPlanReason = "skipped-stop";
+}
+
+async function replaceOffPlan(run: LiveLapRun, plan: RacePlan, execution: RacePlanExecution, reason: OffPlanReason, current: SnapshotCurrent, evidence: PaceEvidence, damage: DamageState | null): Promise<void> {
+  const { input, session } = run;
+  run.hadReplacement = execution.replacement != null;
+  const result = await applyReplacement(session, plan, execution, current, evidence, input.lapNumber, reason, run.offPlanLap, input.recordedAt, damage, liveFuelCapacity(input.packets));
+  run.replacementPlan = result.plan;
+  if (!result.plan && execution.activeFeasible === false) return;
+  run.execution = result.execution;
+  run.executionChanged = true;
+}
+
+async function offerRecalculation(run: LiveLapRun, plan: RacePlan, execution: RacePlanExecution, current: SnapshotCurrent, evidence: PaceEvidence, damage: DamageState | null): Promise<void> {
+  const result = await applyRecalculationOffer(run.session, plan, execution, current, evidence, run.input.lapNumber, damage);
+  run.optimization = result.optimization;
+  run.offer = result.offer;
+  if (!result.changed) return;
+  run.execution = result.execution;
+  run.executionChanged = true;
+}
+
+/** Off plan, the plan is replaced at once. On plan, only the newest lap searches for a better one. */
+async function adjustPlan(run: LiveLapRun, latest: boolean, current: SnapshotCurrent, evidence: PaceEvidence, damage: DamageState | null): Promise<void> {
+  const { execution, activePlan } = run;
+  if (!execution || !activePlan) return;
+  checkPlanStillFits(run, activePlan, execution, current.wetness);
+  if (run.offPlanReason) {
+    await replaceOffPlan(run, activePlan, execution, run.offPlanReason, current, evidence, damage);
+    return;
+  }
+  if (latest) await offerRecalculation(run, activePlan, execution, current, evidence, damage);
+  const adjusted = run.execution ?? execution;
+  const futureStops = adjusted.remainingStopLaps.filter((lap) => lap < activePlan.totalLaps).length;
+  adjusted.stopLimitExceeded = stopLimitExceeded(activePlan, adjusted, futureStops);
+}
+
+function describePlanChange(run: LiveLapRun): PlanChange | null {
+  const { execution, planSwitched, replacementPlan } = run;
+  if (!execution || (!replacementPlan && !planSwitched)) return null;
+  const stopLaps = upcomingStopLaps(execution);
+  const stops = { nextStopLap: stopLaps[0] ?? null, remainingStops: stopLaps.length };
+  if (!replacementPlan) return { kind: "switched", reason: null, ...stops, projectedFinishSeconds: null };
+  return {
+    kind: run.hadReplacement ? "updated" : "created",
+    reason: run.offPlanReason,
+    ...stops,
+    projectedFinishSeconds: replacementPlan.projection?.raceSeconds ?? null,
+  };
+}
+
+type StrategyEventDraft = ReturnType<typeof detectStrategyEvents>[number];
+
+function stopLapsAhead(run: LiveLapRun, plan: RacePlan): number[] {
+  if (run.execution?.planId === plan.id) return upcomingStopLaps(run.execution);
+  return plan.stints.slice(0, -1).map((stint) => stint.endLap).filter((lap) => lap > run.input.lapNumber);
+}
+
+function autoPlanEvent(run: LiveLapRun): StrategyEventDraft | null {
+  const { input, auto } = run;
+  if (auto.plan && auto.created) {
+    const stopLaps = stopLapsAhead(run, auto.plan);
+    return { lap: input.lapNumber, at: input.recordedAt, eventKey: "auto-plan-ready", severity: "info", payload: { planId: auto.plan.id, nextStopLap: stopLaps[0] ?? null, remainingStops: stopLaps.length }, dedupeKey: `auto-plan-ready:${auto.plan.id}` };
+  }
+  const autoState = auto.stored?.status.state;
+  if (run.plan || (autoState !== "waiting" && autoState !== "failed")) return null;
+  return { lap: input.lapNumber, at: input.recordedAt, eventKey: "strategy-pending", severity: "info", payload: {}, dedupeKey: "strategy-pending" };
+}
+
+/** Stores the lap in one transaction. Null when a driver chose a plan meanwhile and the automatic plan must give way. */
+function persistLiveLap(run: LiveLapRun, state: StrategyStateJson, drafts: StrategyEventDraft[], stops: PitStopRecord[], entries: PitLaneEntry[]): Promise<PipelineEvent<StrategyEventPayload>[] | null> {
+  const { input, session, auto, execution, replacementPlan } = run;
+  const { sessionId, lapNumber, recordedAt } = input;
+  return withDatabaseWrite(() => withDatabaseTransaction(async (tx) => {
+    const latestRow = await loadStateRow(sessionId, tx);
+    const revision = Math.max(latestRow.revision, 1) + 1;
+    if (auto.plan && !(await saveAutoPlanInTransaction(tx, sessionId, auto.plan, auto.created, recordedAt))) return null;
+    if (replacementPlan && execution) {
+      await saveReplacementInTransaction(session, replacementPlan, execution, state, lapNumber, revision, recordedAt, tx);
+    } else {
+      if (execution) await persistExecutionRow(sessionId, execution, recordedAt, tx);
+      await saveStateRow(sessionId, revision, lapNumber, state, recordedAt, tx);
+    }
+    const events = await recordStrategyEvents(sessionId, drafts, tx);
+    await updateMeasuredStopEvents(sessionId, stops, entries, tx);
+    return events;
+  }));
+}
+
+async function updateMeasuredStopEvents(sessionId: number, stops: PitStopRecord[], entries: PitLaneEntry[], tx: Transaction): Promise<void> {
+  for (const stop of stops) {
+    const entry = entries.find((candidate) => candidate.lap === stop.lap);
+    if (stop.measured && entry) await updateStrategyEventPayload(sessionId, pitStopDedupeKey(stop.lap), pitStopPayload(entry, stop), tx);
+  }
+}
+
+function finishExecution(run: LiveLapRun, execution: RacePlanExecution, entries: PitLaneEntry[], damage: DamageState | null): void {
+  execution.pitLaneEntries = entries;
+  // applyReplacement already advanced the revision of a replaced plan.
+  if (run.executionChanged && !run.replacementPlan) execution.executionRevision += 1;
+  execution.damage = damage;
+}
+
+function detectLapEvents(run: LiveLapRun, after: StrategyChangeView, damage: DamageState | null, stops: PitStopRecord[], entries: PitLaneEntry[]): StrategyEventDraft[] {
+  const drafts = detectStrategyEvents({
+    lap: run.input.lapNumber,
+    at: run.input.recordedAt,
+    before: run.stateJson.changeView ?? null,
+    after,
+    entries,
+    stops,
+    planChange: describePlanChange(run),
+    offPlanReason: run.offPlanReason,
+    damage,
+    offer: run.offer,
+    box: run.execution?.boxSuggestion ?? null,
+  });
+  const autoEvent = autoPlanEvent(run);
+  if (autoEvent) drafts.push(autoEvent);
+  return drafts;
+}
+
+function nextStrategyState(run: LiveLapRun, current: SnapshotCurrent, damage: DamageTrack | null, damageState: DamageState | null, changeView: StrategyChangeView): StrategyStateJson {
+  const { auto, execution } = run;
+  return {
+    current,
+    pitStops: execution ? execution.stops : run.noPlanStops,
+    processedVisits: [...run.processedVisits],
+    damage,
+    damageState,
+    changeView,
+    ...(auto.stored ? { auto: auto.stored } : {}),
+  };
+}
+
+function publishLiveLap(run: LiveLapRun, events: PipelineEvent<StrategyEventPayload>[]): void {
+  publishStrategyEvents(events);
+  if (!run.replacementPlan) return;
+  const { gameId } = run.session;
+  publishRacePlansChanged(gameId);
+  wsManager.broadcastNotification({ type: "race-plans-updated", gameId });
+}
+
+async function processLiveLapInternal(input: LiveLapInput, latest: boolean): Promise<LiveOptimization | undefined> {
+  const run = await startLiveLap(input);
+  if (!run) return undefined;
+  const { session, stateJson } = run;
+  await recordNewVisits(run);
+
+  const current = updateCurrentState(stateJson.current, input, run.stopVisit);
+  const stops = run.execution?.stops ?? run.noPlanStops;
+  const entries = run.execution?.pitLaneEntries ?? await loadPitLaneEntries(input.sessionId);
+  const evidence = await getPaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: session.pi }, { sessionId: input.sessionId });
+  if (await completeMeasurement(input.sessionId, session, input, stops, entries, current)) run.executionChanged = true;
+
+  const damage = trackLapDamage(run, evidence);
+  await adjustPlan(run, latest, current, evidence, damage.state);
+
+  const { execution } = run;
+  const damageState = withRepairAdvice(damage.state, run.activePlan, execution);
+  if (execution) finishExecution(run, execution, entries, damageState);
+  const changeView = strategyChangeView({ execution, damage: damageState, wetness: current.wetness, entries });
+  const drafts = detectLapEvents(run, changeView, damageState, stops, entries);
+  const nextState = nextStrategyState(run, current, damage.track, damageState, changeView);
+  const events = await persistLiveLap(run, nextState, drafts, stops, entries);
+  if (!events) return undefined;
+  publishLiveLap(run, events);
+  return run.optimization;
+}
+
+interface LapTaskQueue<T> {
   push(item: T): Promise<void>;
   flush(): Promise<void>;
 }
@@ -1584,14 +1735,8 @@ export async function reanchorPlanOnSwitch(plan: RacePlan, execution: RacePlanEx
 }
 
 export async function switchSessionPlanOnActiveChange(scope: { sessionId: number; driverKey: string; gameId: GameId; carId: string; trackId: string; pi: number | null }): Promise<boolean> {
-  const active = await client.execute({
-    sql: `SELECT p.payload FROM active_race_plans a JOIN race_plans p ON p.id = a.plan_id
-      WHERE a.game_id = ? AND a.car_id = ? AND a.track_id = ?`,
-    args: [scope.gameId, scope.carId, scope.trackId],
-  });
-  const row = active.rows[0];
-  if (!row) return false;
-  const plan = RacePlanSchema.parse(JSON.parse(String(row.payload)));
+  const plan = await loadActiveRacePlan(scope);
+  if (!plan) return false;
   if (plan.gameId !== scope.gameId || plan.carId !== scope.carId || plan.trackId !== scope.trackId) return false;
   if (scope.gameId === "fm-2023" && scope.pi != null && plan.pi !== scope.pi) return false;
   const current = await client.execute({ sql: "SELECT plan_id FROM session_race_plans WHERE session_id = ?", args: [scope.sessionId] });

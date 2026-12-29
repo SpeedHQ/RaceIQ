@@ -3,6 +3,8 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { KUNOS_DUMP_FORMATS } from "@raceiq/capture-formats/kunos/dump";
 import {
   IRACING_DUMP_HEADER_SIZE,
   IRACING_DUMP_MAGIC,
@@ -108,6 +110,28 @@ describe("fixtures:create", () => {
       .toEqual([{ type: RAW_HEADER_RECORD_TYPE, wallMs: 1_790_000_000_000, monoMs: 1234.5, body: rawBody.toString("utf8") }]);
   });
 
+  test.each([
+    ["its own header", KUNOS_DUMP_FORMATS["ac-evo"]],
+    ["the ACC header it used before", KUNOS_DUMP_FORMATS.acc],
+  ] as const)("creates an AC Evo fixture from a dump with %s", async (_label, { magic, version }) => {
+    directory = await mkdtemp(join(tmpdir(), "raceiq-fixture-"));
+    const header = Buffer.alloc(16);
+    magic.copy(header, 0);
+    header.writeUInt32LE(version, 8);
+    const dump = Buffer.concat([
+      header,
+      record(0, Buffer.alloc(800, 1)), record(1, Buffer.alloc(GRAPHICS_EVO.SIZE, 2)), record(2, Buffer.alloc(256, 3)),
+    ]);
+    const dumpPath = join(directory, "ac-evo-2026-12-10T00-00-00-000Z.riqdump");
+    await writeFile(dumpPath, dump);
+
+    const indexPath = await createRecordingFixture({ dumpPath, outDir: join(directory, "out") });
+
+    expect(await fixtureFrames(indexPath)).toHaveLength(1);
+    expect(await restoredDump(indexPath)).toEqual(dump);
+    await expect(createRecordingFixture({ dumpPath, outDir: join(directory, "acc-out"), gameId: "acc" })).rejects.toThrow();
+  });
+
   test("streams every dump format exactly like the whole-buffer readers, across chunk boundaries", async () => {
     const dumpHeader = (magic: string, version: number, count: number) => {
       const header = Buffer.alloc(16);
@@ -122,15 +146,20 @@ describe("fixtures:create", () => {
       length.writeUInt32LE(40);
       return Buffer.concat([length, bytes(40, seed)]);
     };
+    const evoDump = (magic: string, version: number) => Buffer.concat([
+      dumpHeader(magic, version, 0),
+      record(0, bytes(20, 1)), record(1, bytes(GRAPHICS_EVO.MAPPED_SIZE, 2)), record(2, bytes(10, 3)),
+    ]);
     const dumps = [
       // Kunos: static deduplicated (carried forward), an unknown record type, and a truncated tail.
       ["ac-evo", Buffer.concat([
         dumpHeader("ACCTEST\0", 3, 0),
-        record(0, bytes(20, 1)), record(1, bytes(30, 2)), record(2, bytes(10, 3)),
-        record(0, bytes(20, 4)), record(1, bytes(30, 5)), record(9, bytes(3, 6)),
-        record(0, bytes(20, 7)), record(1, bytes(30, 8)), record(2, bytes(10, 9)),
+        record(0, bytes(20, 1)), record(1, bytes(GRAPHICS_EVO.SIZE, 2)), record(2, bytes(10, 3)),
+        record(0, bytes(20, 4)), record(1, bytes(GRAPHICS_EVO.SIZE, 5)), record(9, bytes(3, 6)),
+        record(0, bytes(20, 7)), record(1, bytes(GRAPHICS_EVO.SIZE, 8)), record(2, bytes(10, 9)),
         record(0, bytes(20, 10)).subarray(0, 12),
       ])],
+      ["ac-evo", evoDump("ACEVTST\0", 1)],
       ["acc", Buffer.concat([dumpHeader("ACCTEST\0", 2, 4), record(0, bytes(20, 1)), record(1, bytes(30, 2)), record(2, bytes(10, 3)), record(0, bytes(20, 4)), record(1, bytes(30, 5))])],
       ["lmu", Buffer.concat([dumpHeader("LMUQDMP\0", 2, 0), record(1, bytes(17 + 50, 1)), record(0, bytes(64, 2)), record(1, bytes(17, 3)), record(0, bytes(64, 4))])],
       ["lmu", Buffer.concat([dumpHeader("LMUQDMP\0", 1, 0), record(0, bytes(64, 2)), record(5, bytes(4, 3)), record(0, bytes(64, 4))])],
@@ -149,6 +178,13 @@ describe("fixtures:create", () => {
         for await (const frame of dumpSourceFramesAsync(gameId, chunks(dump, size))) streamed.push(frame);
         expect(streamed).toEqual(expected);
       }
+    }
+
+    for (const dump of [evoDump("ACEVTST\0", 1), evoDump("ACCTEST\0", 3)]) {
+      expect([...dumpSourceFrames("acc", dump)]).toEqual([]);
+      const streamed = [];
+      for await (const frame of dumpSourceFramesAsync("acc", chunks(dump, 7))) streamed.push(frame);
+      expect(streamed).toEqual([]);
     }
   });
 

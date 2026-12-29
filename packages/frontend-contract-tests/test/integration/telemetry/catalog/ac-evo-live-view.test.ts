@@ -7,7 +7,7 @@ import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 const RECORDING = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 
 test("AC Evo live tire grid receives distinct tread bands and core from native recording", () => {
-  const native = readKunosFrames(RECORDING, 2001)[2000];
+  const native = readKunosFrames("ac-evo", RECORDING, 2001)[2000];
   const packet = parseAcEvoBuffers(native.physics, native.graphics, native.staticData, createAcEvoParserCache());
   expect(packet).not.toBeNull();
   const projection = new LiveTelemetryProjector().project({ packet: packet!, receivedAtMs: packet!.TimestampMS });

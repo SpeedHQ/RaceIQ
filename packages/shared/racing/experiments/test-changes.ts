@@ -41,7 +41,7 @@ function normalizeDrill(raw: Record<string, unknown>): DrillChange | null {
 }
 
 /** Normalise one stored change object, or null if it is unusable. */
-export function normalizeTestChange(value: unknown): TestChange | null {
+function normalizeTestChange(value: unknown): TestChange | null {
   if (value == null || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "drill") return normalizeDrill(raw);

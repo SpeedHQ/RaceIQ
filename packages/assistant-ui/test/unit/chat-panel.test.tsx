@@ -1,4 +1,4 @@
-import { renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
+import { renderWithQueries, screen, testQueryClient, type UserEvent, waitFor } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
@@ -21,21 +21,35 @@ const stream = [
     usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
     subscriptionUsage: [{ model: "gpt-6.2-sol", inputTokens: 1000, cachedInputTokens: 500, outputTokens: 100 }],
   } },
-].map((part) => `data: ${JSON.stringify(part)}\n\n`).join("") + "data: [DONE]\n\n";
+];
+const eventStream = (parts: object[]) => parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join("") + "data: [DONE]\n\n";
+const comparison = (lapA: number, lapB: number) => ({
+  ok: true, lapA: { lapId: lapA, lapNumber: lapA, lapTime: 90 }, lapB: { lapId: lapB, lapNumber: lapB, lapTime: 90.2 }, timeDeltaSec: -0.2,
+  corners: [{ label: "T1", deltaSeconds: -0.2, timeA: 5, timeB: 5.2 }],
+});
 
 const controlLabels = new Proxy({}, { get: (_labels, name) => () => String(name) }) as ControlLabels;
 
+let reply: object[];
 let compacted: boolean;
 let prompts: string[];
+let localModels: object;
+
+const staticReplies = (): Record<string, object> => ({
+  "/api/ai-models": localModels,
+  "/api/ai-chat-pricing": { fetchedAt: 1_790_000_000_000, models: { "gpt-6.2-sol": { input: 2, cachedInput: 0.1, output: 10 } } },
+});
 
 beforeEach(() => {
+  reply = stream;
   compacted = false;
   prompts = [];
+  localModels = {};
   spyOn(globalThis, "fetch").mockImplementation(Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), "http://localhost");
     if (pathname === "/api/experiments/5/chat" && init?.method === "POST") {
       prompts.push(String(init.body));
-      return new Response(stream, { headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" } });
+      return new Response(eventStream(reply), { headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" } });
     }
     if (pathname === `/api/chats/${THREAD}/compact`) {
       compacted = true;
@@ -45,26 +59,30 @@ beforeEach(() => {
       const generations = [{ threadId: THREAD, generation: 1, active: !compacted }, { threadId: `${THREAD}~g2`, generation: 2, active: true }];
       return Response.json({ activeThreadId: compacted ? `${THREAD}~g2` : THREAD, generations: compacted ? generations : generations.slice(0, 1) });
     }
-    if (pathname === "/api/ai-chat-pricing") return Response.json({ fetchedAt: 1_790_000_000_000, models: { "gpt-6.2-sol": { input: 2, cachedInput: 0.1, output: 10 } } });
-    return Response.json({ status: "none" });
+    return Response.json(staticReplies()[pathname] ?? { status: "none" });
   }, { preconnect: fetch.preconnect }));
 });
 
 afterEach(() => mock.restore());
 
-async function open() {
+async function open(settings: object = {}, messages = history) {
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, {
-    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true,
+    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true, ...settings,
   });
   const routeTree = createRootRoute({
-    component: () => <ChatPanel kind="experiment" api="/api/experiments/5/chat" compactThreadId={THREAD} historyQueryKey={["chat", 5]} fetchHistory={async (generation) => generation ? [] : history} />,
+    component: () => <ChatPanel kind="experiment" api="/api/experiments/5/chat" compactThreadId={THREAD} historyQueryKey={["chat", 5]} fetchHistory={async (generation) => generation ? [] : messages} />,
   });
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
   const page = renderWithQueries(<ControlLabelsProvider labels={controlLabels}><RouterProvider router={router as never} /></ControlLabelsProvider>, queryClient);
   await screen.findByText("Saved reply");
   return page;
+}
+
+async function sendPrompt(user: UserEvent, prompt: string) {
+  await user.type(screen.getByRole("textbox", { name: m.ai_chat_message_input() }), prompt);
+  await user.click(screen.getByRole("button", { name: m.ai_chat_send_message() }));
 }
 
 const thoughtTimes = () => screen.queryAllByText(/^Thought for /).map((label) => label.textContent);
@@ -81,8 +99,7 @@ test("a sent prompt gets its streamed reply with thinking time, tokens and cost,
   const { user } = await open();
   const send = () => screen.getByRole<HTMLButtonElement>("button", { name: m.ai_chat_send_message() });
   expect(send().disabled).toBe(true);
-  await user.type(screen.getByRole("textbox", { name: m.ai_chat_message_input() }), "Explain this setup");
-  await user.click(send());
+  await sendPrompt(user, "Explain this setup");
   expect(await screen.findByText("Streamed reply")).toBeDefined();
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain("Explain this setup");
@@ -96,4 +113,36 @@ test("a sent prompt gets its streamed reply with thinking time, tokens and cost,
   expect(await screen.findByText("gen 2/2")).toBeDefined();
   expect(screen.queryByText("Streamed reply")).toBeNull();
   expect(screen.queryByText(/^Estimated API cost/)).toBeNull();
+});
+
+test("a lap comparison shows its card without opening the tool calls, both saved and streamed", async () => {
+  const { user } = await open({}, [...history, {
+    id: "compared", role: "assistant",
+    parts: [{ type: "tool-compare_laps", toolCallId: "saved", state: "output-available", input: {}, output: comparison(4, 7) }, { type: "text", text: "Lap 4 is faster" }],
+  } as UIMessage]);
+  expect(await screen.findByRole("region", { name: "Lap 4 against Lap 7" })).toBeDefined();
+
+  reply = [
+    { type: "tool-input-available", toolCallId: "live", toolName: "compare_laps", input: {} },
+    { type: "tool-output-available", toolCallId: "live", output: comparison(8, 9) },
+    ...stream,
+  ];
+  await sendPrompt(user, "Compare laps 8 and 9");
+  expect(await screen.findByRole("region", { name: "Lap 8 against Lap 9" })).toBeDefined();
+});
+
+test.each([
+  ["the chosen option", { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }, "off", "Reasoning level: Off"],
+  ["the model default", { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }, null, "Reasoning level: Model default"],
+  ["nothing for a model without thinking options", null, null, null],
+] as const)("the footer of a chat on a local model names %s", async (_name, reasoning, option, label) => {
+  const localEndpoint = "http://localhost:1234/v1";
+  localModels = { "openai-compatible": [{ id: "qwen", name: "qwen", contextLength: 8000, reasoning }] };
+  await open({
+    chatProvider: "openai-compatible", chatModel: "qwen", localEndpoint,
+    chatLocalReasoning: option && { endpoint: localEndpoint, model: "qwen", option },
+  });
+  await screen.findByText(/\/ 8/);
+  if (label) expect(await screen.findByText(label)).toBeDefined();
+  else expect(screen.queryByText(/Reasoning level/)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rename } from "node:fs/promises";
 import { getLapSliceSource } from "@raceiq/backend-core/db/lap-range-queries";
+import { getLapSliceIndex, saveLapSliceIndex } from "@raceiq/backend-core/db/lap-slice-index-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { _telemetryCacheForTest, onLapCacheInvalidated } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
@@ -15,14 +16,13 @@ import { installWorkerPool, runWorkerJobsInline } from "@raceiq/worker-pool/clie
 import { initServerGameAdapters } from "../../../src/games/init";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
-import { iracingFramesFromIbt } from "../../support/session-capture/generated-frames";
 import { multiplySlicedLaps } from "../../support/session-capture/multiply-sliced-laps";
-import { recordCapture, recordingFrames, type CaptureFrame, type RecordedCapture } from "../../support/session-capture/record-capture";
+import { prepareCapture, type PreparedRecording } from "../../support/session-capture/prepared-captures";
+import type { RecordedCapture } from "../../support/session-capture/record-capture";
 
 initGameAdapters();
 initServerGameAdapters();
 
-const SESSIONS = "packages/test-fixtures/artifacts/sessions";
 const captures: RecordedCapture[] = [];
 let pool: ReturnType<typeof createBackendWorkerPool>;
 
@@ -38,8 +38,8 @@ afterAll(async () => {
   await pool.close();
 });
 
-async function record(gameId: GameId, frames: AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>, lapLimit = 3) {
-  const capture = await recordCapture(gameId, frames, { lapLimit });
+async function prepareSliced(recording: PreparedRecording) {
+  const capture = await prepareCapture(recording);
   captures.push(capture);
   await runUserCompressionNow();
   return { capture, lapIds: capture.laps.map(({ lapId }) => lapId) };
@@ -115,12 +115,26 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
     /** Without the Forza lap whose clock restarts at the green light; its replay ends there. */
     let lapIds: number[];
     beforeAll(async () => {
-      ({ lapIds: allLapIds } = await record(gameId, recordingFrames(gameId, `${SESSIONS}/${name}/fixture.json`)));
+      ({ lapIds: allLapIds } = await prepareSliced(name));
       const sources = await Promise.all(allLapIds.map((lapId) => getLapSliceSource(lapId)));
       expect(sources).not.toContain(null);
       lapIds = allLapIds.filter((_, index) => sources[index]!.index.facts.largestClockRollback === 0);
       expect(lapIds.length).toBeGreaterThan(1);
     }, 240_000);
+
+    test("a slice index built under another parser version is not used", async () => {
+      const lapId = lapIds[0]!;
+      const { payload, ...key } = (await getLapSliceIndex(lapId))!;
+      const revised = key.parserVersion.replace("#2", "");
+      expect(revised === key.parserVersion).toBe(gameId !== "f1-2025");
+      await saveLapSliceIndex(lapId, { ...key, parserVersion: gameId === "f1-2025" ? revised : `${key.parserVersion}-old` }, payload, null);
+      try {
+        expect(await getLapSliceSource(lapId)).toBeNull();
+      } finally {
+        await saveLapSliceIndex(lapId, key, payload, null);
+      }
+      expect(await getLapSliceSource(lapId)).not.toBeNull();
+    });
 
     test("RB1: a time window holds recorded packets on the clock of the A and B replay", async () => {
       const window = await readWindow(lapIds, "time", 20, 25);
@@ -187,7 +201,7 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
 }
 
 test("B4: a game without world positions reports no-position", async () => {
-  const { lapIds } = await record("iracing", iracingFramesFromIbt(`${SESSIONS}/iracing-navarra-mx5-2026-10-19.ibt`), 1);
+  const { lapIds } = await prepareSliced("iracing-navarra-mx5-2026-10-19");
   const window = await readWindow(lapIds, "time", 5, 8);
   expect(window.laps).toEqual(lapIds.map((lapId) => ({ lapId, status: "unavailable", reason: "no-position" })));
   expect((await getLapById(lapIds[0]!))!.telemetry.some(placed)).toBe(false);
@@ -217,7 +231,8 @@ test("RB4: an aborted request is cancelled and the next one works", async () => 
 }, 60_000);
 
 test("RB5, B5: 100 laps in request order, with a deleted and a damaged one left out", async () => {
-  const { capture, lapIds } = await record("fm-2023", recordingFrames("fm-2023", `${SESSIONS}/fm-2023-with-pitting/fixture.json`));
+  const capture = captures[1]!;
+  const lapIds = capture.laps.map(({ lapId }) => lapId);
   const [damagedLap, ...sources] = lapIds as [number, ...number[]];
   const copies = await multiplySlicedLaps(capture, sources, 98);
   const missing = 987_654_321;

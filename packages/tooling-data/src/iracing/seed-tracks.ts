@@ -1,14 +1,17 @@
 import { ROOT_DIR } from "../root";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { IRacingCatalogTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 import { optionValue } from "../lib/cli";
 import { csvCell } from "../lib/csv";
+import { readJsonSource } from "./read-json-source";
 
 const DEFAULT_TRACKS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks.json";
 const DEFAULT_ASSETS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks_assets.json";
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/tracks.csv");
+const USER_AGENT = "RaceIQ iRacing track catalog seed";
 const MILES_TO_KM = 1.609344;
 
 /**
@@ -24,7 +27,7 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [27, "daytona-oval"],
   [44, "silverstone-s"],
   [95, "sebring"],
-  [126, "road-atlanta-s"],
+  [96, "sebring-school"],
   [127, "road-atlanta"],
   [128, "road-atlanta-s"],
   [133, "indianapolis-oval"],
@@ -35,8 +38,11 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [163, "spa"],
   [165, "spa"],
   [168, "suzuka"],
+  [174, "suzuka-east"],
+  [175, "suzuka-west"],
   [178, "indianapolis-oval"],
   [180, "oulton-park"],
+  [181, "oulton-park-fosters"],
   [191, "daytona-oval"],
   [192, "daytona"],
   [199, "zolder"],
@@ -45,11 +51,14 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [219, "mount-panorama"],
   [229, "austin"],
   [233, "donington"],
+  [234, "donington-national"],
   [239, "monza"],
+  [244, "monza-curva-grande"],
   [249, "nurburgring-nord"],
   [250, "nurburgring"],
   [252, "nordschleife"],
   [253, "nurburgring-nord"],
+  [255, "nurburgring"],
   [259, "nurburgring-s"],
   [266, "imola"],
   [268, "le-mans"],
@@ -69,6 +78,7 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [433, "watkins-glen-s"],
   [434, "watkins-glen"],
   [444, "fuji"],
+  [445, "fuji-classic"],
   [448, "indianapolis"],
   [453, "indianapolis-oval"],
   [465, "vir"],
@@ -78,6 +88,8 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [485, "zandvoort"],
   [498, "mugello"],
   [501, "misano"],
+  [508, "lime-rock"],
+  [509, "portimao"],
   [522, "indianapolis-oval"],
   [164, "spa"],
   [523, "spa"],
@@ -120,52 +132,8 @@ interface IRacingDataApiTrackAsset {
   };
 }
 
-interface SeedTrack {
-  ordinal: number;
-  name: string;
-  location: string;
-  country: string;
-  variant: string;
-  lengthKm: number;
-  commonTrackName: string;
-  category: string;
-  path: string;
-  mapUrl: string;
-  pitMapUrl: string;
-  startFinishMapUrl: string;
-  turnsMapUrl: string;
-  cornersPerLap: number;
-  pitRoadSpeedLimitMph: number | null;
-  numberPitStalls: number;
-  maxCars: number;
-  nightLighting: boolean;
-  rainEnabled: boolean;
-  latitude: number;
-  longitude: number;
-  timeZone: string;
+interface SeedTrack extends IRacingCatalogTrack {
   retired: boolean;
-}
-
-
-
-async function readSource(source: string): Promise<unknown> {
-  if (/^https?:\/\//i.test(source)) {
-    const response = await fetch(source, {
-      headers: { "User-Agent": "RaceIQ iRacing track catalog seed" },
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Could not download ${source}: ${response.status} ${response.statusText}`,
-      );
-    }
-    return response.json();
-  }
-
-  const sourcePath = resolve(source);
-  if (!existsSync(sourcePath)) {
-    throw new Error(`Seed source does not exist: ${sourcePath}`);
-  }
-  return JSON.parse(readFileSync(sourcePath, "utf-8"));
 }
 
 function parseAssets(payload: unknown): Map<number, IRacingDataApiTrackAsset> {
@@ -357,8 +325,8 @@ const assetsSource =
 const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
 const includeRetired = process.argv.includes("--include-retired");
 const [tracksPayload, assetsPayload] = await Promise.all([
-  readSource(tracksSource),
-  readSource(assetsSource),
+  readJsonSource(tracksSource, USER_AGENT),
+  readJsonSource(assetsSource, USER_AGENT),
 ]);
 const tracks = parseTracks(
   tracksPayload,

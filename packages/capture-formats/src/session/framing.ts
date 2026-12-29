@@ -4,7 +4,7 @@ import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } 
 import { gzip, gzipSync, gunzip, gunzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
-import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type AccBroadcastCaptureBatch } from "../acc/broadcast-capture";
+import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type RecordedAccBroadcastBatch } from "../acc/broadcast-capture";
 
 function isLmuSourceFrame(frame: Buffer): boolean {
   return isLmuSparseSourceFrame(frame);
@@ -12,6 +12,9 @@ function isLmuSourceFrame(frame: Buffer): boolean {
 export const META_FRAME_MAGIC = 0xffffffff;
 const META_FRAME_PAYLOAD_BYTES = 4;
 export const META_FRAME_BYTES = 8 + META_FRAME_PAYLOAD_BYTES;
+const MARKER_PAYLOAD_BYTES = 8;
+const SPARSE_DISTANCE_OFFSET = 4;
+const GENERIC_SPARSE_DISTANCE_OFFSET = 5;
 export const SEGMENT_BOUNDARY_MAGIC = 0x4d474553;
 export const SEGMENT_BOUNDARY_VERSION = 1;
 export const SEGMENT_CONTEXT_MAGIC = 0x58544753;
@@ -21,27 +24,27 @@ export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
 /** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
 export const PARSER_ANCHOR_INTERVAL = 64;
-export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7" | "raceroom";
+type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7" | "raceroom";
 const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7", "raceroom"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;
 export const SPARSE_CAPTURE_FORMAT_VERSION = 1;
 export const SESSION_SEGMENT_BOUNDARY = Symbol("session-segment-boundary");
 export const SESSION_SEGMENT_CONTEXT = Symbol("session-segment-context");
 export const SESSION_SEGMENT_CONTEXT_END = Symbol("session-segment-context-end");
-export type ParserBootstrapRecord = {
+type ParserBootstrapRecord = {
   kind: "parser-bootstrap";
   offset: number;
   gameId: ParserBootstrapGameId;
   formatVersion: number;
   payload: Buffer;
 };
-export type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
+type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
 export type SessionCaptureRecord =
   | { kind: "frame"; offset: number; endOffset: number; prefixOffset?: number; frame: Buffer; frameTimeMs?: number }
   | { kind: "segment-boundary"; offset: number; endOffset: number }
   | { kind: "segment-context"; offset: number; endOffset: number }
   | { kind: "segment-context-end"; offset: number; endOffset: number }
-  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: AccBroadcastCaptureBatch }
+  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: RecordedAccBroadcastBatch }
   | { kind: "acc-broadcast-malformed"; offset: number; endOffset: number; bytes: Buffer; reason: string }
   | { kind: "metadata"; offset: number; endOffset: number; bytes: Buffer }
   | (ParserBootstrapRecord & { endOffset: number });
@@ -114,7 +117,7 @@ export function encodeSparseCaptureFormatFrame(): Buffer {
 const TIMESTAMPED_LENGTH_FLAG = 0x80000000;
 const MAX_FRAME_LENGTH = 16 * 1024 * 1024;
 const MAX_SAFE_FRAME_TIME_MS = BigInt(Number.MAX_SAFE_INTEGER);
-export interface FramePrefix { length: number; prefixBytes: number; frameTimeMs?: number }
+interface FramePrefix { length: number; prefixBytes: number; frameTimeMs?: number }
 export function encodeFrameLength(length: number, frameTimeMs?: number): Buffer {
   if (!Number.isSafeInteger(length) || length < 0 || length > MAX_FRAME_LENGTH) throw new RangeError("Invalid capture frame length");
   if (frameTimeMs === undefined) {
@@ -155,12 +158,6 @@ function readRecorderFrameStreamStart(bytes: Buffer): number {
 }
 interface SessionFrameIterationOptions { skipMetaFrames?: boolean; allowEmptyFrames?: boolean; strict?: boolean; }
 
-/**
- * Decode canonical session records. Trailing truncation is ignored by default
- * for backwards-compatible recovery reads; recovery callers SHOULD pass
- * `{ strict: false }` explicitly. Pass `{ strict: true }` when the complete
- * capture boundary must be validated.
- */
 /** True when capture carries the sparse format marker or a checkpointed delta record. */
 export function containsSparseCaptureFrames(bytes: Buffer): boolean {
   let offset = readRecorderFrameStreamStart(bytes);
@@ -184,145 +181,333 @@ export function containsSparseCaptureFrames(bytes: Buffer): boolean {
   return false;
 }
 
+type SegmentMarkerKind = "segment-boundary" | "segment-context" | "segment-context-end";
+type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
+
+/** Checkpoint and prefix state carried from one capture record to the next. */
+class CaptureRecordState {
+  pendingPrefixOffset: number | undefined = undefined;
+  private previous: Buffer | null = null;
+  private checkpointOffset = -1;
+  private checkpointIdentity: string | null = null;
+  private checkpointKunosMagic = 0;
+
+  clearCheckpoint(): void {
+    this.previous = null;
+    this.checkpointOffset = -1;
+    this.checkpointIdentity = null;
+    this.checkpointKunosMagic = 0;
+  }
+
+  enterSegmentMarker(kind: SegmentMarkerKind): void {
+    this.pendingPrefixOffset = undefined;
+    if (kind !== "segment-context") this.clearCheckpoint();
+  }
+
+  decodeFrame(payload: Buffer, recordOffset: number): Buffer {
+    let frame = payload;
+    if (isLmuSparseFrame(payload)) frame = this.decodeLmuDelta(payload, recordOffset);
+    else if (isKunosSparseFrame(payload)) frame = this.decodeKunosDelta(payload, recordOffset);
+    else if (isGenericSparseFrame(payload)) frame = this.decodeGenericDelta(payload, recordOffset);
+    else this.startCheckpoint(payload, recordOffset);
+    this.previous = frame;
+    return frame;
+  }
+
+  private startCheckpoint(payload: Buffer, recordOffset: number): void {
+    const lmu = isLmuSourceFrame(payload);
+    const magic = lmu ? 0 : kunosSourceMagic(payload);
+    this.checkpointKunosMagic = magic;
+    this.checkpointIdentity = lmu ? "lmu-v2" : magic ? null : genericFrameIdentity(payload);
+    this.checkpointOffset = magic || this.checkpointIdentity ? recordOffset : -1;
+  }
+
+  private previousFrameForDelta(payload: Buffer, distanceOffset: number, recordOffset: number): Buffer {
+    if (!this.previous || this.checkpointOffset < 0) throw new Error(`Sparse frame at ${recordOffset} has no checkpoint`);
+    const backDistance = payload.length >= distanceOffset + 4 ? payload.readUInt32LE(distanceOffset) : 0;
+    if (backDistance <= 0 || recordOffset - backDistance !== this.checkpointOffset) throw new Error(`Invalid sparse checkpoint distance at ${recordOffset}`);
+    return this.previous;
+  }
+
+  private decodeLmuDelta(payload: Buffer, recordOffset: number): Buffer {
+    const previous = this.previousFrameForDelta(payload, SPARSE_DISTANCE_OFFSET, recordOffset);
+    if (this.checkpointIdentity !== "lmu-v2") throw new Error(`Invalid LMU sparse checkpoint identity at ${recordOffset}`);
+    const frame = decodeLmuSparseFrame(payload, previous);
+    if (!isLmuSourceFrame(frame)) throw new Error(`Invalid LMU sparse frame at ${recordOffset}`);
+    return frame;
+  }
+
+  private decodeKunosDelta(payload: Buffer, recordOffset: number): Buffer {
+    const previous = this.previousFrameForDelta(payload, SPARSE_DISTANCE_OFFSET, recordOffset);
+    const magic = this.checkpointKunosMagic;
+    if (magic === 0 || magic !== kunosSourceMagic(previous)) {
+      throw new Error(`Invalid Kunos sparse checkpoint identity at ${recordOffset}`);
+    }
+    const frame = decodeKunosSparseFrame(payload, previous);
+    if (kunosSourceMagic(frame) !== magic) throw new Error(`Invalid Kunos sparse frame identity at ${recordOffset}`);
+    return frame;
+  }
+
+  private decodeGenericDelta(payload: Buffer, recordOffset: number): Buffer {
+    const previous = this.previousFrameForDelta(payload, GENERIC_SPARSE_DISTANCE_OFFSET, recordOffset);
+    if (!this.checkpointIdentity || genericFrameIdentity(previous) !== this.checkpointIdentity) {
+      throw new Error(`Invalid generic sparse checkpoint identity at ${recordOffset}`);
+    }
+    return decodeGenericSparseFrame(payload, previous);
+  }
+}
+
+function frameRecord(state: CaptureRecordState, offset: number, endOffset: number, frame: Buffer, frameTimeMs: number | undefined): FrameRecord {
+  const record: FrameRecord = { kind: "frame", offset, endOffset, frame };
+  if (state.pendingPrefixOffset !== undefined) record.prefixOffset = state.pendingPrefixOffset;
+  if (frameTimeMs !== undefined) record.frameTimeMs = frameTimeMs;
+  return record;
+}
+
+function isAccBroadcastPayload(payload: Buffer): boolean {
+  return payload.length !== MARKER_PAYLOAD_BYTES && payload.length >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC;
+}
+
+function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, bytes: Buffer): SessionCaptureRecord {
+  try {
+    return { kind: "acc-broadcast", offset, endOffset, bytes, batch: decodeAccBroadcastCaptureRecord(payload) };
+  } catch (error) {
+    return { kind: "acc-broadcast-malformed", offset, endOffset, bytes, reason: error instanceof Error ? error.message : "invalid ACCB record" };
+  }
+}
+
+function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
+  const magic = payload.readUInt32LE(0);
+  const version = payload.readUInt32LE(4);
+  if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) return "segment-boundary";
+  if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) return "segment-context";
+  if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) return "segment-context-end";
+  return null;
+}
+
+/** End offset of the META record at `offset`, or -1 when the record is truncated. */
+function metaRecordEnd(bytes: Buffer, offset: number): number {
+  if (offset + 8 > bytes.length) return -1;
+  const endOffset = offset + 8 + bytes.readUInt32LE(offset + 4);
+  return endOffset > bytes.length ? -1 : endOffset;
+}
+
+/** Applies a META record to `state`; returns its record only when `emit` is set and the marker is meaningful. */
+function readMetaRecord(state: CaptureRecordState, bytes: Buffer, offset: number, endOffset: number, emit: boolean): SessionCaptureRecord | null {
+  const payload = bytes.subarray(offset + 8, endOffset);
+  if (isAccBroadcastPayload(payload)) {
+    state.pendingPrefixOffset ??= offset;
+    return emit ? accBroadcastRecord(payload, offset, endOffset, bytes.subarray(offset, endOffset)) : null;
+  }
+  if (payload.length === MARKER_PAYLOAD_BYTES) {
+    const kind = segmentMarkerKind(payload);
+    if (kind) state.enterSegmentMarker(kind);
+    return kind && emit ? { kind, offset, endOffset } : null;
+  }
+  return readPlainMetaRecord(state, payload, bytes, offset, endOffset, emit);
+}
+
+function readPlainMetaRecord(state: CaptureRecordState, payload: Buffer, bytes: Buffer, offset: number, endOffset: number, emit: boolean): SessionCaptureRecord | null {
+  const bootstrap = decodeParserBootstrapPayload(payload);
+  if (bootstrap) {
+    state.clearCheckpoint();
+    return emit ? { ...bootstrap, offset, endOffset } : null;
+  }
+  if (payload.length === META_FRAME_PAYLOAD_BYTES) return null;
+  state.pendingPrefixOffset ??= offset;
+  return emit ? { kind: "metadata", offset, endOffset, bytes: bytes.subarray(offset, endOffset) } : null;
+}
+
+function isCheckpointForDelta(delta: Buffer, checkpoint: Buffer): boolean {
+  if (isLmuSparseFrame(delta)) return isLmuSourceFrame(checkpoint);
+  if (isKunosSparseFrame(delta)) return kunosSourceMagic(checkpoint) !== 0;
+  return genericFrameIdentity(checkpoint) !== null;
+}
+
+/** Frame prefix at `offset`, or null when it is invalid or its payload is truncated. */
+function readCompleteFramePrefix(bytes: Buffer, offset: number): FramePrefix | null {
+  const prefix = readFramePrefix(bytes, offset);
+  return prefix && offset + prefix.prefixBytes + prefix.length <= bytes.length ? prefix : null;
+}
+
+function framePayloadAt(bytes: Buffer, offset: number): Buffer | null {
+  const prefix = readCompleteFramePrefix(bytes, offset);
+  if (!prefix) return null;
+  const payloadOffset = offset + prefix.prefixBytes;
+  return bytes.subarray(payloadOffset, payloadOffset + prefix.length);
+}
+
+/** Offset to decode from so that a delta at `requestedOffset` has its checkpoint. */
+function decodeStartOffset(bytes: Buffer, requestedOffset: number, streamStart: number): number {
+  if (!(requestedOffset > streamStart && requestedOffset + 4 <= bytes.length)) return streamStart;
+  const payload = framePayloadAt(bytes, requestedOffset);
+  if (!payload) return requestedOffset;
+  const generic = isGenericSparseFrame(payload);
+  if (!generic && !isLmuSparseFrame(payload) && !isKunosSparseFrame(payload)) return requestedOffset;
+  const backDistance = payload.readUInt32LE(generic ? GENERIC_SPARSE_DISTANCE_OFFSET : SPARSE_DISTANCE_OFFSET);
+  return requestedOffset - checkedBackDistance(bytes, payload, backDistance, requestedOffset, streamStart);
+}
+
+function checkedBackDistance(bytes: Buffer, delta: Buffer, backDistance: number, requestedOffset: number, streamStart: number): number {
+  if (backDistance === 0 || backDistance > requestedOffset - streamStart) throw new Error("Invalid sparse checkpoint distance");
+  const checkpoint = framePayloadAt(bytes.subarray(0, requestedOffset), requestedOffset - backDistance);
+  if (!checkpoint || !isCheckpointForDelta(delta, checkpoint)) throw new Error("Invalid sparse checkpoint distance");
+  return backDistance;
+}
+
+/**
+ * Decode canonical session records. Trailing truncation is ignored by default
+ * for backwards-compatible recovery reads; recovery callers SHOULD pass
+ * `{ strict: false }` explicitly. Pass `{ strict: true }` when the complete
+ * capture boundary must be validated.
+ */
 export function* iterateSessionCaptureRecords(
   bytes: Buffer,
   requestedOffset = readRecorderFrameStreamStart(bytes),
   options: SessionFrameIterationOptions = {},
 ): Generator<SessionCaptureRecord> {
-  let offset = readRecorderFrameStreamStart(bytes);
-  if (requestedOffset > offset && requestedOffset + 4 <= bytes.length) {
-    const requestedPrefix = readFramePrefix(bytes, requestedOffset);
-    const length = requestedPrefix?.length ?? 0;
-    const payloadOffset = requestedOffset + (requestedPrefix?.prefixBytes ?? 4);
-    const payload = requestedPrefix && payloadOffset + length <= bytes.length
-      ? bytes.subarray(payloadOffset, payloadOffset + length) : Buffer.alloc(0);
-    if (length > 0 && (isLmuSparseFrame(payload) || isKunosSparseFrame(payload) || isGenericSparseFrame(payload))) {
-      const backDistance = isGenericSparseFrame(payload) ? payload.readUInt32LE(5) : payload.readUInt32LE(4);
-      if (backDistance === 0 || backDistance > requestedOffset - offset) throw new Error("Invalid sparse checkpoint distance");
-      offset = requestedOffset - backDistance;
-      const checkpointPrefix = readFramePrefix(bytes, offset);
-      if (!checkpointPrefix || checkpointPrefix.length === 0 || offset + checkpointPrefix.prefixBytes + checkpointPrefix.length > requestedOffset) throw new Error("Invalid sparse checkpoint distance");
-      const checkpointPayload = bytes.subarray(offset + checkpointPrefix.prefixBytes, offset + checkpointPrefix.prefixBytes + checkpointPrefix.length);
-      if ((isLmuSparseFrame(payload) && !isLmuSourceFrame(checkpointPayload)) ||
-          (isKunosSparseFrame(payload) && !kunosSourceMagic(checkpointPayload)) ||
-          (isGenericSparseFrame(payload) && !genericFrameIdentity(checkpointPayload))) {
-        throw new Error("Invalid sparse checkpoint distance");
-      }
-    }
-    else offset = requestedOffset;
-  }
-  let checkpointOffset = -1;
-  let previous: Buffer | null = null;
-  let checkpointIdentity: string | null = null;
-  let pendingPrefixOffset: number | undefined;
+  let offset = decodeStartOffset(bytes, requestedOffset, readRecorderFrameStreamStart(bytes));
+  const state = new CaptureRecordState();
   while (offset + 4 <= bytes.length) {
-    const recordOffset = offset;
-    const isMeta = bytes.readUInt32LE(offset) === META_FRAME_MAGIC;
-    const prefix = isMeta ? null : readFramePrefix(bytes, offset);
-    if (!isMeta && !prefix) {
-      if (options.strict) throw new Error(`Truncated session capture record at ${offset}`);
-      return;
-    }
-    const length = isMeta ? META_FRAME_MAGIC : prefix!.length;
-    if (isMeta) {
-      if (offset + 8 > bytes.length) {
-        if (options.strict) throw new Error(`Truncated session capture record at ${offset}`);
-        return;
-      }
-      const payloadBytes = bytes.readUInt32LE(offset + 4);
-      if (offset + 8 + payloadBytes > bytes.length) {
-        if (options.strict) throw new Error(`Truncated session capture record at ${offset}`);
-        return;
-      }
-      const metaPayload = bytes.subarray(offset + 8, offset + 8 + payloadBytes);
-      if (payloadBytes !== 8 && payloadBytes >= 4 && metaPayload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
-        pendingPrefixOffset ??= recordOffset;
-        try {
-          const batch = decodeAccBroadcastCaptureRecord(metaPayload);
-          if (recordOffset >= requestedOffset) yield { kind: "acc-broadcast", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes), batch };
-        } catch (error) {
-          if (recordOffset >= requestedOffset) yield { kind: "acc-broadcast-malformed", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes), reason: error instanceof Error ? error.message : "invalid ACCB record" };
-        }
-      } else if (payloadBytes === 8) {
-        const magic = bytes.readUInt32LE(offset + 8);
-        const version = bytes.readUInt32LE(offset + 12);
-        if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) {
-          previous = null;
-          checkpointOffset = -1;
-          checkpointIdentity = null;
-          pendingPrefixOffset = undefined;
-          if (recordOffset >= requestedOffset) yield { kind: "segment-boundary", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
-        } else if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
-          pendingPrefixOffset = undefined;
-          if (recordOffset >= requestedOffset) yield { kind: "segment-context", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
-        } else if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
-          previous = null;
-          checkpointIdentity = null;
-          checkpointOffset = -1;
-          pendingPrefixOffset = undefined;
-          if (recordOffset >= requestedOffset) yield { kind: "segment-context-end", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
-        }
-      } else {
-        const bootstrap = decodeParserBootstrapPayload(bytes.subarray(offset + 8, offset + 8 + payloadBytes));
-        if (bootstrap) {
-          previous = null;
-          checkpointOffset = -1;
-          checkpointIdentity = null;
-          if (recordOffset >= requestedOffset) yield { ...bootstrap, offset: recordOffset, endOffset: offset + 8 + payloadBytes };
-        } else if (payloadBytes !== META_FRAME_PAYLOAD_BYTES) {
-          pendingPrefixOffset ??= recordOffset;
-          if (recordOffset >= requestedOffset) yield { kind: "metadata", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes) };
-        }
-      }
-      offset += 8 + payloadBytes;
+    if (bytes.readUInt32LE(offset) === META_FRAME_MAGIC) {
+      const endOffset = metaRecordEnd(bytes, offset);
+      if (endOffset < 0) break;
+      const record = readMetaRecord(state, bytes, offset, endOffset, offset >= requestedOffset);
+      if (record) yield record;
+      offset = endOffset;
       continue;
     }
-    const frameTimeMs = prefix?.frameTimeMs;
-    const payloadOffset = offset + prefix!.prefixBytes;
-    if (payloadOffset + length > bytes.length) {
-      if (options.strict) throw new Error(`Truncated session capture record at ${offset}`);
-      return;
-    }
-    const payload = bytes.subarray(payloadOffset, payloadOffset + length);
-    let frame = payload;
-    const lmuDelta = isLmuSparseFrame(payload);
-    const kunosDelta = isKunosSparseFrame(payload);
-    const genericDelta = isGenericSparseFrame(payload);
-    if (lmuDelta || kunosDelta || genericDelta) {
-      if (!previous || checkpointOffset < 0) throw new Error(`Sparse frame at ${recordOffset} has no checkpoint`);
-      const backDistance = genericDelta
-        ? (payload.length >= 9 ? payload.readUInt32LE(5) : 0)
-        : (payload.length >= 8 ? payload.readUInt32LE(4) : 0);
-      if (backDistance <= 0 || recordOffset - backDistance !== checkpointOffset) throw new Error(`Invalid sparse checkpoint distance at ${recordOffset}`);
-      if (lmuDelta && checkpointIdentity !== "lmu-v2") throw new Error(`Invalid LMU sparse checkpoint identity at ${recordOffset}`);
-      if (kunosDelta && (!checkpointIdentity || !checkpointIdentity.startsWith("kunos-") || Number(checkpointIdentity.slice(6)) !== kunosSourceMagic(previous))) {
-        throw new Error(`Invalid Kunos sparse checkpoint identity at ${recordOffset}`);
-      }
-      if (genericDelta && (!checkpointIdentity || genericFrameIdentity(previous) !== checkpointIdentity)) {
-        throw new Error(`Invalid generic sparse checkpoint identity at ${recordOffset}`);
-      }
-      frame = genericDelta ? decodeGenericSparseFrame(payload, previous)
-        : lmuDelta ? decodeLmuSparseFrame(payload, previous) : decodeKunosSparseFrame(payload, previous);
-      if (lmuDelta && !isLmuSourceFrame(frame)) throw new Error(`Invalid LMU sparse frame at ${recordOffset}`);
-      if (kunosDelta && kunosSourceMagic(frame) !== Number(checkpointIdentity!.slice(6))) {
-        throw new Error(`Invalid Kunos sparse frame identity at ${recordOffset}`);
-      }
-    } else {
-      const magic = kunosSourceMagic(payload);
-      checkpointIdentity = isLmuSourceFrame(payload) ? "lmu-v2" : magic ? `kunos-${magic}` : genericFrameIdentity(payload);
-      checkpointOffset = checkpointIdentity ? recordOffset : -1;
-    }
-    previous = frame;
-    if (recordOffset >= requestedOffset) {
-      const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: recordOffset, endOffset: payloadOffset + length, frame };
-      if (pendingPrefixOffset !== undefined) record.prefixOffset = pendingPrefixOffset;
-      if (frameTimeMs !== undefined) record.frameTimeMs = frameTimeMs;
-      yield record;
-    }
-    pendingPrefixOffset = undefined;
-    offset = payloadOffset + length;
+    const prefix = readCompleteFramePrefix(bytes, offset);
+    if (!prefix) break;
+    const payloadOffset = offset + prefix.prefixBytes;
+    const endOffset = payloadOffset + prefix.length;
+    const frame = state.decodeFrame(bytes.subarray(payloadOffset, endOffset), offset);
+    if (offset >= requestedOffset) yield frameRecord(state, offset, endOffset, frame, prefix.frameTimeMs);
+    state.pendingPrefixOffset = undefined;
+    offset = endOffset;
   }
   if (offset < bytes.length && options.strict) throw new Error(`Truncated session capture record at ${offset}`);
+}
+
+/** Reads exact byte counts from a chunked stream and tracks the stream offset. */
+class CaptureStreamReader {
+  offset = 0;
+  private readonly iterator: AsyncIterator<Uint8Array>;
+  private readonly strict: boolean;
+  private chunk: Buffer = Buffer.alloc(0);
+  private cursor = 0;
+  private ended = false;
+
+  constructor(iterator: AsyncIterator<Uint8Array>, strict: boolean) {
+    this.iterator = iterator;
+    this.strict = strict;
+  }
+
+  async take(length: number): Promise<Buffer | null> {
+    if (this.chunk.length - this.cursor < length && !this.ended) {
+      // Gather until the record fits, then copy once; merging per input chunk is quadratic for large frames.
+      const parts = this.cursor < this.chunk.length ? [this.chunk.subarray(this.cursor)] : [];
+      let available = this.chunk.length - this.cursor;
+      while (available < length) {
+        const next = await this.iterator.next();
+        if (next.done) { this.ended = true; break; }
+        parts.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
+        available += next.value.byteLength;
+      }
+      this.chunk = parts.length === 1 ? parts[0]! : Buffer.concat(parts, available);
+      this.cursor = 0;
+    }
+    const remaining = this.chunk.length - this.cursor;
+    if (remaining < length) {
+      if (this.strict && remaining > 0) throw new Error("Truncated session capture record");
+      return null;
+    }
+    const result = this.chunk.subarray(this.cursor, this.cursor + length);
+    this.cursor += length;
+    this.offset += length;
+    return result;
+  }
+
+  /** Gives back bytes of the most recent `take`. */
+  untake(length: number): void {
+    this.cursor -= length;
+    this.offset -= length;
+  }
+}
+
+function requireBytes(bytes: Buffer | null): Buffer {
+  if (!bytes) throw new Error("Truncated session capture record");
+  return bytes;
+}
+
+function readMetaPayloadSize(bytes: Buffer): number {
+  const size = bytes.readUInt32LE(0);
+  if (size > MAX_FRAME_LENGTH) throw new Error("Invalid META frame length");
+  return size;
+}
+
+function isReadableFrameLength(length: number, strict: boolean): boolean {
+  if (length <= MAX_FRAME_LENGTH) return true;
+  if (strict) throw new Error("Invalid capture frame length");
+  return false;
+}
+
+function readFrameTimestamp(bytes: Buffer): number {
+  const value = bytes.readBigUInt64LE(0);
+  if (value > MAX_SAFE_FRAME_TIME_MS) throw new Error("Invalid frame timestamp");
+  return Number(value);
+}
+
+/** Skips the recorder header; returns the payload size when the stream opens with any other META record. */
+async function takeStreamStart(reader: CaptureStreamReader): Promise<number | undefined> {
+  const first = await reader.take(4);
+  if (!first) return undefined;
+  if (first.readUInt32LE(0) !== META_FRAME_MAGIC) {
+    reader.untake(4);
+    return undefined;
+  }
+  const size = readMetaPayloadSize(requireBytes(await reader.take(4)));
+  if (size !== META_FRAME_PAYLOAD_BYTES) return size;
+  requireBytes(await reader.take(size));
+  return undefined;
+}
+
+function metaRecordBytes(payload: Buffer): Buffer {
+  const header = Buffer.allocUnsafe(8);
+  header.writeUInt32LE(META_FRAME_MAGIC, 0);
+  header.writeUInt32LE(payload.length, 4);
+  return Buffer.concat([header, payload]);
+}
+
+function isSparseCaptureFormatPayload(payload: Buffer): boolean {
+  return payload.readUInt32LE(0) === SPARSE_CAPTURE_FORMAT_MAGIC && payload.readUInt32LE(4) === SPARSE_CAPTURE_FORMAT_VERSION;
+}
+
+function readStreamedMarker(state: CaptureRecordState, payload: Buffer, offset: number, endOffset: number, strict: boolean): SessionCaptureRecord | null {
+  const kind = segmentMarkerKind(payload);
+  if (kind) {
+    state.enterSegmentMarker(kind);
+    return { kind, offset, endOffset };
+  }
+  if (strict && !isSparseCaptureFormatPayload(payload)) throw new Error(`Unknown capture segment marker at ${offset}`);
+  return null;
+}
+
+/** Unlike the buffer reader, strict streams reject unknown META records and lenient ones keep 4-byte metadata. */
+function readStreamedMetaRecord(state: CaptureRecordState, payload: Buffer, offset: number, endOffset: number, strict: boolean): SessionCaptureRecord | null {
+  if (isAccBroadcastPayload(payload)) {
+    state.pendingPrefixOffset ??= offset;
+    return accBroadcastRecord(payload, offset, endOffset, metaRecordBytes(payload));
+  }
+  if (payload.length === MARKER_PAYLOAD_BYTES) return readStreamedMarker(state, payload, offset, endOffset, strict);
+  const bootstrap = decodeParserBootstrapPayload(payload);
+  if (bootstrap) {
+    state.clearCheckpoint();
+    return { ...bootstrap, offset, endOffset };
+  }
+  if (strict) throw new Error(`Unknown capture metadata at ${offset}`);
+  state.pendingPrefixOffset ??= offset;
+  return { kind: "metadata", offset, endOffset, bytes: metaRecordBytes(payload) };
 }
 /**
  * Incrementally decodes decompressed session records. Offsets refer to the
@@ -333,163 +518,36 @@ export async function* iterateSessionCaptureRecordsAsync(
   options: { strict?: boolean } = {},
 ): AsyncGenerator<SessionCaptureRecord, number> {
   const iterator = source[Symbol.asyncIterator]();
-  let chunk: Buffer = Buffer.alloc(0);
-  let cursor = 0;
-  let offset = 0;
-  let ended = false;
   const strict = options.strict ?? true;
-  async function take(length: number): Promise<Buffer | null> {
-    if (length < 0 || length > MAX_FRAME_LENGTH + 12) throw new Error("Invalid capture record length");
-    if (chunk.length - cursor < length && !ended) {
-      // Gather until the record fits, then copy once; merging per input chunk is quadratic for large frames.
-      const parts = cursor < chunk.length ? [chunk.subarray(cursor)] : [];
-      let available = chunk.length - cursor;
-      while (available < length) {
-        const next = await iterator.next();
-        if (next.done) { ended = true; break; }
-        parts.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
-        available += next.value.byteLength;
-      }
-      chunk = parts.length === 1 ? parts[0]! : Buffer.concat(parts, available);
-      cursor = 0;
-    }
-    if (chunk.length - cursor < length) {
-      const remaining = chunk.length - cursor;
-      if (strict && remaining > 0) throw new Error("Truncated session capture record");
-      return null;
-    }
-    const result = chunk.subarray(cursor, cursor + length);
-    cursor += length;
-    offset += length;
-    return result;
-  }
+  const reader = new CaptureStreamReader(iterator, strict);
   try {
-    const first = await take(4);
-    if (!first) return offset;
-    let initialMetadataSize: number | undefined;
-    if (first.readUInt32LE(0) === META_FRAME_MAGIC) {
-      const rest = await take(4);
-      if (!rest) throw new Error("Truncated session capture record");
-      const size = rest.readUInt32LE(0);
-      if (size > MAX_FRAME_LENGTH) throw new Error("Invalid META frame length");
-      if (size === META_FRAME_PAYLOAD_BYTES) {
-        if (!await take(size)) throw new Error("Truncated session capture record");
-      } else {
-        initialMetadataSize = size;
-      }
-    } else {
-      // Keep first prefix for the ordinary record path.
-      cursor -= 4;
-      offset -= 4;
+    const state = new CaptureRecordState();
+    const leadingMetaSize = await takeStreamStart(reader);
+    if (leadingMetaSize !== undefined) {
+      const payload = requireBytes(await reader.take(leadingMetaSize));
+      const record = readStreamedMetaRecord(state, payload, 0, reader.offset, strict);
+      if (record) yield record;
     }
-    let previous: Buffer | null = null;
-    let checkpointOffset = -1;
-    let checkpointIdentity: string | null = null;
-    let pendingPrefixOffset: number | undefined;
-    for (;;) {
-      const initialMetadata = initialMetadataSize !== undefined;
-      const availablePrefix = initialMetadata ? first : await take(4);
-      if (!availablePrefix) return offset;
-      const recordOffset = initialMetadata ? 0 : offset - 4;
-      const stored = availablePrefix.readUInt32LE(0);
+    for (let prefix = await reader.take(4); prefix; prefix = await reader.take(4)) {
+      const recordOffset = reader.offset - 4;
+      const stored = prefix.readUInt32LE(0);
       if (stored === META_FRAME_MAGIC) {
-        let size: number;
-        if (initialMetadataSize !== undefined) {
-          size = initialMetadataSize;
-          initialMetadataSize = undefined;
-        } else {
-          const sizeBytes = await take(4);
-          if (!sizeBytes) throw new Error("Truncated session capture record");
-          size = sizeBytes.readUInt32LE(0);
-        }
-        if (size > MAX_FRAME_LENGTH) throw new Error("Invalid META frame length");
-        const payload = await take(size);
-        if (!payload) throw new Error("Truncated session capture record");
-        const endOffset = offset;
-        if (size !== 8 && size >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
-          pendingPrefixOffset ??= recordOffset;
-          const header = Buffer.allocUnsafe(8);
-          header.writeUInt32LE(META_FRAME_MAGIC, 0);
-          header.writeUInt32LE(size, 4);
-          const bytes = Buffer.concat([header, payload]);
-          try {
-            yield { kind: "acc-broadcast", offset: recordOffset, endOffset, bytes, batch: decodeAccBroadcastCaptureRecord(payload) };
-          } catch (error) {
-            yield { kind: "acc-broadcast-malformed", offset: recordOffset, endOffset, bytes, reason: error instanceof Error ? error.message : "invalid ACCB record" };
-          }
-        } else if (size === 8) {
-          const magic = payload.readUInt32LE(0), version = payload.readUInt32LE(4);
-          if (magic === SPARSE_CAPTURE_FORMAT_MAGIC && version === SPARSE_CAPTURE_FORMAT_VERSION) {
-            // Format marker does not change checkpoint state.
-          } else if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) {
-            previous = null; checkpointOffset = -1; checkpointIdentity = null;
-            pendingPrefixOffset = undefined;
-            yield { kind: "segment-boundary", offset: recordOffset, endOffset };
-          } else if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
-            pendingPrefixOffset = undefined;
-            yield { kind: "segment-context", offset: recordOffset, endOffset };
-          } else if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
-            previous = null; checkpointOffset = -1; checkpointIdentity = null;
-            pendingPrefixOffset = undefined;
-            yield { kind: "segment-context-end", offset: recordOffset, endOffset };
-          } else if (strict) throw new Error(`Unknown capture segment marker at ${recordOffset}`);
-        } else {
-          const bootstrap = decodeParserBootstrapPayload(payload);
-          if (bootstrap) {
-            previous = null; checkpointOffset = -1; checkpointIdentity = null;
-            yield { ...bootstrap, offset: recordOffset, endOffset };
-          } else if (strict) throw new Error(`Unknown capture metadata at ${recordOffset}`);
-          else {
-            pendingPrefixOffset ??= recordOffset;
-            const header = Buffer.allocUnsafe(8);
-            header.writeUInt32LE(META_FRAME_MAGIC, 0);
-            header.writeUInt32LE(size, 4);
-            yield { kind: "metadata", offset: recordOffset, endOffset, bytes: Buffer.concat([header, payload]) };
-          }
-        }
+        const size = readMetaPayloadSize(requireBytes(await reader.take(4)));
+        const payload = requireBytes(await reader.take(size));
+        const record = readStreamedMetaRecord(state, payload, recordOffset, reader.offset, strict);
+        if (record) yield record;
         continue;
       }
+      const length = stored & ~TIMESTAMPED_LENGTH_FLAG;
+      if (!isReadableFrameLength(length, strict)) return reader.offset;
       const timestamped = (stored & TIMESTAMPED_LENGTH_FLAG) !== 0;
-      const length = timestamped ? stored & ~TIMESTAMPED_LENGTH_FLAG : stored;
-      if (length > MAX_FRAME_LENGTH) {
-        if (strict) throw new Error("Invalid capture frame length");
-        return offset;
-      }
-      let frameTimeMs: number | undefined;
-      if (timestamped) {
-        const ts = await take(8);
-        if (!ts) throw new Error("Truncated session capture record");
-        const value = ts.readBigUInt64LE(0);
-        if (value > MAX_SAFE_FRAME_TIME_MS) throw new Error("Invalid frame timestamp");
-        frameTimeMs = Number(value);
-      }
-      const payload = await take(length);
-      if (!payload) throw new Error("Truncated session capture record");
-      let frame = payload;
-      const lmu = isLmuSparseFrame(payload), kunos = isKunosSparseFrame(payload), generic = isGenericSparseFrame(payload);
-      if (lmu || kunos || generic) {
-        if (!previous || checkpointOffset < 0) throw new Error(`Sparse frame at ${recordOffset} has no checkpoint`);
-        const distance = generic ? (payload.length >= 9 ? payload.readUInt32LE(5) : 0) : (payload.length >= 8 ? payload.readUInt32LE(4) : 0);
-        if (distance <= 0 || recordOffset - distance !== checkpointOffset) throw new Error(`Invalid sparse checkpoint distance at ${recordOffset}`);
-        if (lmu && checkpointIdentity !== "lmu-v2") throw new Error(`Invalid LMU sparse checkpoint identity at ${recordOffset}`);
-        if (kunos && (!checkpointIdentity?.startsWith("kunos-") || Number(checkpointIdentity.slice(6)) !== kunosSourceMagic(previous))) throw new Error(`Invalid Kunos sparse checkpoint identity at ${recordOffset}`);
-        if (generic && (!checkpointIdentity || genericFrameIdentity(previous) !== checkpointIdentity)) throw new Error(`Invalid generic sparse checkpoint identity at ${recordOffset}`);
-        frame = generic ? decodeGenericSparseFrame(payload, previous) : lmu ? decodeLmuSparseFrame(payload, previous) : decodeKunosSparseFrame(payload, previous);
-        if (lmu && !isLmuSourceFrame(frame)) throw new Error(`Invalid LMU sparse frame at ${recordOffset}`);
-        if (kunos && kunosSourceMagic(frame) !== Number(checkpointIdentity!.slice(6))) throw new Error(`Invalid Kunos sparse frame identity at ${recordOffset}`);
-      } else {
-        const magic = kunosSourceMagic(payload);
-        checkpointIdentity = isLmuSourceFrame(payload) ? "lmu-v2" : magic ? `kunos-${magic}` : genericFrameIdentity(payload);
-        checkpointOffset = checkpointIdentity ? recordOffset : -1;
-      }
-      previous = frame;
-      const endOffset = offset;
-      const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: recordOffset, endOffset, frame };
-      if (pendingPrefixOffset !== undefined) record.prefixOffset = pendingPrefixOffset;
-      if (frameTimeMs !== undefined) record.frameTimeMs = frameTimeMs;
-      yield record;
-      pendingPrefixOffset = undefined;
+      const frameTimeMs = timestamped ? readFrameTimestamp(requireBytes(await reader.take(8))) : undefined;
+      const payload = requireBytes(await reader.take(length));
+      const frame = state.decodeFrame(payload, recordOffset);
+      yield frameRecord(state, recordOffset, reader.offset, frame, frameTimeMs);
+      state.pendingPrefixOffset = undefined;
     }
+    return reader.offset;
   } finally {
     await iterator.return?.();
   }

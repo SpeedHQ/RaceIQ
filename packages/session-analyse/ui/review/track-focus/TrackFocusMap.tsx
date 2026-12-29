@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SECTOR_COLOR_VARS, severityColor } from "@raceiq/scene-3d/colors";
+import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
@@ -8,32 +8,7 @@ import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
 import type { RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
 import type { GeneratedLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { cornerViewBox, projectLine, RacingLineMapLayer } from "./racing-line-map";
-
-// Same threshold server-side (packages/backend-core/lap-analysis/consistency.ts LINE_SPREAD_THRESHOLD_M).
-const LINE_SPREAD_THRESHOLD_M = 1.5;
-
-function spreadColor(spreadM: number): string {
-  return spreadM < LINE_SPREAD_THRESHOLD_M ? severityColor(0) : spreadM < LINE_SPREAD_THRESHOLD_M * 2 ? severityColor(1) : severityColor(3);
-}
-/** Linear-interpolate `spreadM` at fraction `f` along the trace's own fracs array. */
-function spreadAt(trace: LineSpreadTrace, f: number): number {
-  const { fracs, spreadM } = trace;
-  const n = fracs.length;
-  if (n === 0) return 0;
-  if (n === 1 || f <= fracs[0]) return spreadM[0];
-  if (f >= fracs[n - 1]) return spreadM[n - 1];
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fracs[mid] <= f) lo = mid;
-    else hi = mid;
-  }
-  const span = fracs[hi] - fracs[lo];
-  if (span <= 0) return spreadM[lo];
-  const t = (f - fracs[lo]) / span;
-  return spreadM[lo] + (spreadM[hi] - spreadM[lo]) * t;
-}
+import { spreadAt, spreadColor } from "./line-spread";
 
 interface TrackFocusMapProps {
   telemetry: SemanticTuneSample[] | null;

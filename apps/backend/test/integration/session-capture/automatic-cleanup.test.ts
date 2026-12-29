@@ -13,6 +13,7 @@ import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { deleteEmptySessions, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -172,7 +173,7 @@ describe("automatic capture cleanup", () => {
     expect(current?.rawFile).not.toBeUndefined();
     expect(existsSync(current!.rawFile!)).toBe(true);
   });
-  test("preserves unpublished direct files and recovery metadata while referenced or unreferenced", async () => {
+  test("preserves unpublished direct files while referenced and removes only controlled orphan files", async () => {
     const directory = join(resolveRecordingDirectory(), "fm-2023", "own", `${timestampForFilename()}-${crypto.randomUUID()}`);
     mkdirSync(directory, { recursive: true });
     paths.push(directory);
@@ -195,44 +196,37 @@ describe("automatic capture cleanup", () => {
     expect(existsSync(manifest)).toBe(true);
     await db.delete(sessions).where(eq(sessions.id, row.id)).run();
     await cleanupOrphanSessionFiles(() => false);
-    expect(existsSync(raw)).toBe(true);
-    expect(existsSync(manifest)).toBe(true);
+    expect(existsSync(raw)).toBe(false);
+    expect(existsSync(manifest)).toBe(false);
     expect(readFileSync(unrelated, "utf8")).toBe("user notes");
   });
-  test("preserves unpublished telemetry across games and removes only confirmed empty standby parts", async () => {
-    const makeBundle = (game: string) => {
-      const directory = join(resolveRecordingDirectory(), game, "own", `${timestampForFilename()}-${crypto.randomUUID()}`);
-      mkdirSync(directory, { recursive: true });
-      paths.push(directory);
-      return directory;
-    };
-    const interrupted = makeBundle("ams2");
-    const recovery = join(interrupted, "capture-manifest.json.recovery");
-    const recoveredPart = join(interrupted, `${crypto.randomUUID()}.bin`);
-    const protectedEmpty = join(interrupted, `${crypto.randomUUID()}.bin`);
-    writeFileSync(recovery, "{truncated");
-    writeFileSync(recoveredPart, "unpublished AMS2 bytes");
-    writeFileSync(protectedEmpty, "");
-
-    const unpublished = makeBundle("raceroom");
-    const raw = join(unpublished, `${crypto.randomUUID()}.bin`);
-    const standby = join(unpublished, `${crypto.randomUUID()}.bin`);
-    const unrelated = join(unpublished, "notes.txt");
-    writeFileSync(raw, "unpublished RaceRoom bytes");
-    writeFileSync(standby, "");
-    writeFileSync(unrelated, "user notes");
-
-    const manifest = join(unpublished, "capture-manifest.json");
+  test("keeps the parts of a failed recording until its session is deleted", async () => {
+    const directory = join(resolveRecordingDirectory(), "raceroom", "own", `${timestampForFilename()}-${crypto.randomUUID()}`);
+    mkdirSync(directory, { recursive: true });
+    paths.push(directory);
+    const manifest = join(directory, "capture-manifest.json");
+    const part = join(directory, `${crypto.randomUUID()}.bin`);
+    const failure = join(directory, "capture-failure.json");
     writeFileSync(manifest, "{}");
+    writeFileSync(part, "telemetry of a failed recording");
+    writeFileSync(failure, "{}");
+    const row = await db.insert(sessions).values({
+      gameId: "raceroom", carId: "test-car", trackId: "test-track", rawFile: manifest, lapDetectorVersion: "test",
+    }).returning({ id: sessions.id }).get();
+    ids.push(row.id);
+
+    await deleteEmptySessions({ throughSessionId: row.id });
+    expect(await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, row.id)).get()).toEqual({ id: row.id });
+    expect(existsSync(failure)).toBe(true);
+
+    await db.update(sessions).set({ rawFile: null }).where(eq(sessions.id, row.id)).run();
     await cleanupOrphanSessionFiles();
-    expect(existsSync(standby)).toBe(true);
-    rmSync(manifest);
+    expect(existsSync(part)).toBe(true);
+
+    await db.update(sessions).set({ rawFile: manifest }).where(eq(sessions.id, row.id)).run();
+    await deleteSession(row.id);
+    expect(existsSync(failure)).toBe(false);
     await cleanupOrphanSessionFiles();
-    expect(existsSync(standby)).toBe(false);
-    expect(readFileSync(raw, "utf8")).toBe("unpublished RaceRoom bytes");
-    expect(readFileSync(recoveredPart, "utf8")).toBe("unpublished AMS2 bytes");
-    expect(readFileSync(recovery, "utf8")).toBe("{truncated");
-    expect(existsSync(protectedEmpty)).toBe(true);
-    expect(readFileSync(unrelated, "utf8")).toBe("user notes");
+    expect(existsSync(part)).toBe(false);
   });
 });

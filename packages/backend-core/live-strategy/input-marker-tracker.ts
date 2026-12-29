@@ -35,7 +35,7 @@ const HISTORY_CANDIDATE_LIMIT = 5;
 const PIT_CLASSIFICATIONS: Partial<Record<LapClassification, true>> = { out_lap: true, in_lap: true, pit_lap: true };
 const BEST_REFERENCES = ["session-best", "all-time-best"] as const;
 
-export interface MarkerSessionIdentity {
+interface MarkerSessionIdentity {
   gameId: GameId;
   trackIdentity: string;
   carIdentity: string;
@@ -50,7 +50,7 @@ export interface MarkerLapEvent {
   classification: LapClassification | null;
 }
 
-export type AllTimeBestLoader = (identity: MarkerSessionIdentity, trackLengthM: number) => Promise<MarkerReferenceLap | null>;
+type AllTimeBestLoader = (identity: MarkerSessionIdentity, trackLengthM: number) => Promise<MarkerReferenceLap | null>;
 
 interface ReferenceSlot {
   lap: MarkerReferenceLap;

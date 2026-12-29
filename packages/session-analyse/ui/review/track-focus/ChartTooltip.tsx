@@ -1,4 +1,4 @@
-export interface ChartTooltipRow {
+interface ChartTooltipRow {
   lapNumber: number;
   color: string;
   isPrimary?: boolean;
@@ -13,15 +13,13 @@ export interface ChartTooltipRow {
 export type TooltipDisplayMode = "per-lap" | "summary";
 
 interface ChartTooltipProps {
-  frac: number;
-  cornerLabel?: string | null;
   rows: ChartTooltipRow[];
   displayMode?: TooltipDisplayMode;
 }
 
-export interface LapTooltipSample { id: number; label: string; value: number; }
+interface LapTooltipSample { id: number; label: string; value: number; }
 
-function orderedTooltipStats(samples: readonly { id: number; value: number }[], primaryId: number | null): Array<readonly [string, number | undefined]> {
+export function orderedTooltipStats(samples: readonly { id: number; value: number }[], primaryId: number | null): Array<readonly [string, number | undefined]> {
   const sorted = samples.map(({ value }) => value).sort((a, b) => a - b);
   if (sorted.length === 0) return [];
   const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];

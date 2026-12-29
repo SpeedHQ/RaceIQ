@@ -12,10 +12,3 @@ export function readWString(buf: Buffer, offset: number, maxBytes: number): stri
   }
   return slice.slice(0, end).toString("utf16le");
 }
-
-/** Encode a JS string as null-terminated UTF-16LE for Windows W-suffix APIs */
-export function toWideString(str: string): Buffer {
-  const buf = Buffer.alloc((str.length + 1) * 2);
-  buf.write(str, "utf16le");
-  return buf;
-}

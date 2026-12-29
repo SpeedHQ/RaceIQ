@@ -9,14 +9,14 @@ export interface TrackCorridor {
 }
 
 /** Distances from the car's position reference to its wheel contact points, in metres. */
-export interface CarFootprint {
+interface CarFootprint {
   halfWheelbase: number;
   halfTrack: number;
 }
 
-export const DEFAULT_CAR_FOOTPRINT: CarFootprint = { halfWheelbase: 1.35, halfTrack: 0.8 };
+const DEFAULT_CAR_FOOTPRINT: CarFootprint = { halfWheelbase: 1.35, halfTrack: 0.8 };
 
-export interface WheelsOutside {
+interface WheelsOutside {
   /** Wheels beyond the track edges per frame, 0–4. */
   count: Uint8Array;
   /** Frames within reach of the pit lane, where crossing the edge line is expected. */

@@ -2,7 +2,7 @@ import { Schema } from "effect";
 export const NonNegativeInt = Schema.Natural;
 export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
-export const ManifestVersion = 3;
+const ManifestVersion = 3;
 export const MAX_CAPTURE_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7", "raceroom"]);
 export type GameId = typeof GameId.Type;
@@ -25,7 +25,6 @@ export const LapWindowSchema = Schema.Struct({
 export type LapWindow = typeof LapWindowSchema.Type;
 
 export const SourceDescriptorSchema = Schema.Struct({ path: Schema.String, revision: Schema.String });
-export type SourceDescriptor = typeof SourceDescriptorSchema.Type;
 
 export const ChunkSchema = Schema.Struct({
   id: Schema.String,
@@ -51,13 +50,12 @@ export const ChunkSchema = Schema.Struct({
 });
 export type Chunk = typeof ChunkSchema.Type;
 
-export const LmuFrameKeySchema = Schema.Struct({
+const LmuFrameKeySchema = Schema.Struct({
   sessionKey: Schema.String,
   captureSequence: Schema.String,
 });
-export type LmuFrameKey = typeof LmuFrameKeySchema.Type;
 
-export const OpponentCompanionSchema = Schema.Struct({
+const OpponentCompanionSchema = Schema.Struct({
   file: Schema.String,
   codecVersion: Schema.Literal(1),
   byteLength: NonNegativeInt,
@@ -66,7 +64,6 @@ export const OpponentCompanionSchema = Schema.Struct({
   frameKeyEnd: Schema.NullOr(LmuFrameKeySchema),
   committedPrefix: Schema.Struct({ byteLength: NonNegativeInt, recordCount: NonNegativeInt }),
 });
-export type OpponentCompanion = typeof OpponentCompanionSchema.Type;
 
 export const ManifestSchema = Schema.Struct({
   version: Schema.Literal(ManifestVersion),
@@ -83,7 +80,7 @@ export const ManifestSchema = Schema.Struct({
 });
 export type Manifest = typeof ManifestSchema.Type;
 
-export const ArchiveChunkSchema = Schema.Struct({
+const ArchiveChunkSchema = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["lap", "auxiliary"]),
   lapId: Schema.optional(Schema.String),
@@ -106,7 +103,7 @@ export const ArchiveChunkSchema = Schema.Struct({
   trailingContextFrameCount: Schema.optional(NonNegativeInt),
 });
 export type ArchiveChunk = typeof ArchiveChunkSchema.Type;
-export const ArchiveManifestSchema = Schema.Struct({
+const ArchiveManifestSchema = Schema.Struct({
   version: Schema.Literal(4),
   gameId: GameId,
   sourceRevision: Schema.String,
@@ -120,13 +117,13 @@ export type ArchiveManifest = typeof ArchiveManifestSchema.Type;
  * Append-only live archive index. Member descriptors are persisted incrementally by
  * the host; this value is a bounded snapshot, not a manifest rewritten per append.
  */
-export const LiveArchiveVersion = 5;
+const LiveArchiveVersion = 5;
 export const LiveArchiveMemberSchema = Schema.Struct({
   ...ArchiveChunkSchema.fields,
   generation: PositiveInt,
 });
 export type LiveArchiveMember = typeof LiveArchiveMemberSchema.Type;
-export const LiveArchiveIndexSchema = Schema.Struct({
+const liveArchiveHeaderFields = {
   version: Schema.Literal(LiveArchiveVersion),
   gameId: GameId,
   captureEpoch: Schema.String,
@@ -140,23 +137,14 @@ export const LiveArchiveIndexSchema = Schema.Struct({
   sourceRecordCount: NonNegativeInt,
   archiveFile: Schema.Literal("capture.bin.gz"),
   sealed: Schema.Boolean,
+};
+export const LiveArchiveIndexSchema = Schema.Struct({
+  ...liveArchiveHeaderFields,
   members: Schema.Array(LiveArchiveMemberSchema),
 });
 export type LiveArchiveIndex = typeof LiveArchiveIndexSchema.Type;
 export const LiveArchiveSnapshotSchema = Schema.Struct({
-  version: Schema.Literal(LiveArchiveVersion),
-  gameId: GameId,
-  captureEpoch: Schema.String,
-  attempt: Schema.String,
-  generation: NonNegativeInt,
-  committedArchiveLength: NonNegativeInt,
-  sourceDurableWatermark: NonNegativeInt,
-  metadataDurableWatermark: NonNegativeInt,
-  sourceRevision: Schema.String,
-  sourceByteLength: NonNegativeInt,
-  sourceRecordCount: NonNegativeInt,
-  archiveFile: Schema.Literal("capture.bin.gz"),
-  sealed: Schema.Boolean,
+  ...liveArchiveHeaderFields,
   member: LiveArchiveMemberSchema,
 });
 export type LiveArchiveSnapshot = typeof LiveArchiveSnapshotSchema.Type;

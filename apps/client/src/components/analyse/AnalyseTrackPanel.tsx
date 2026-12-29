@@ -1,5 +1,3 @@
-import type { GameId } from "@raceiq/shared/games/ids";
-import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "@raceiq/client-platform/messages";
@@ -12,26 +10,14 @@ import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { DEFAULT_TRACK_OVERLAYS, type TrackOverlayKey, type TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
 import {
-  type Point,
-  type SectorBoundaries,
-  type TrackMapBoundaries,
   type TrackMapHandle,
-  type TrackMapLabel,
+  type TrackMapSource,
   type TrackZoomBehavior,
 } from "./track-map/types";
 import { WeatherWidget } from "./WeatherWidget";
 
-interface AnalyseTrackPanelProps {
-  gameId?: GameId;
-  telemetry: SemanticAnalysisFrame[];
+interface AnalyseTrackPanelProps extends TrackMapSource {
   cursorIdx: number;
-  outline: Point[] | null;
-  closed?: boolean;
-  mapLabels?: TrackMapLabel[] | null;
-  boundaries: TrackMapBoundaries | null;
-  pitLines?: PitLine[] | null;
-  sectors: SectorBoundaries | null;
-  segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
   currentFrame: SemanticAnalysisFrame | null;
 
   aiPanelOpen?: boolean;

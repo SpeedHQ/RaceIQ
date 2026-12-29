@@ -39,10 +39,14 @@ const EVAL_LAP_ANALYST_INSTRUCTIONS = `You are a senior race engineer reviewing 
 
 Be specific and concrete. Cite numbers where helpful. Refer to the driver as "you". Use the units provided in the prompt.`;
 
-export function buildEvalLapAnalystAgent(apiKey: string): Agent {
+function resolveEvalModel(apiKey: string) {
   const modelId = resolveEvalModelId();
   if (!apiKey) throw new Error("AI evaluation API key not set. Configure it in Settings.");
-  const model = getMastraModelId({ provider: resolveEvalProvider(), model: modelId.slice(modelId.indexOf("/") + 1), apiKey });
+  return getMastraModelId({ provider: resolveEvalProvider(), model: modelId.slice(modelId.indexOf("/") + 1), apiKey });
+}
+
+export function buildEvalLapAnalystAgent(apiKey: string): Agent {
+  const model = resolveEvalModel(apiKey);
   return new Agent({
     id: "eval-lap-analyst",
     name: "Eval Lap Analyst",
@@ -53,9 +57,7 @@ export function buildEvalLapAnalystAgent(apiKey: string): Agent {
 }
 
 export function buildEvalCompareEngineerAgent(unit: "metric" | "imperial", apiKey: string): Agent {
-  const modelId = resolveEvalModelId();
-  if (!apiKey) throw new Error("AI evaluation API key not set. Configure it in Settings.");
-  const model = getMastraModelId({ provider: resolveEvalProvider(), model: modelId.slice(modelId.indexOf("/") + 1), apiKey });
+  const model = resolveEvalModel(apiKey);
   return new Agent({
     id: "eval-compare-engineer",
     name: "Eval Compare Engineer",

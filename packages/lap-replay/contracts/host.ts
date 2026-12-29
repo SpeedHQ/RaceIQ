@@ -29,7 +29,7 @@ export interface ReplayDataProps {
   estimatedSlipAngles?: readonly [number | null, number | null, number | null, number | null];
   angleDisclosure?: string;
 }
-export interface ReplayComparisonAiProps {
+interface ReplayComparisonAiProps {
   lapA: { id: number; label: string; lapTime: number };
   lapB: { id: number; label: string; lapTime: number };
   panelOpen?: boolean;
@@ -38,7 +38,7 @@ export interface ReplayComparisonAiProps {
   onJumpToFrac?: (fraction: number) => void;
   keyTerms?: string[];
 }
-export interface ReplayTimeLossProps {
+interface ReplayTimeLossProps {
   gameId: GameId;
   lap: LapMeta;
   /** Lap to compare with; null picks the fastest other valid lap of the session. */

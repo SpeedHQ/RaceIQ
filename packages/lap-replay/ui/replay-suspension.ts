@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import { frontRearHeave, isTravelQuad, leftRightHeave, normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import { frontRearHeave, isTravelQuad, leftRightHeave, normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, suspensionCornerThresholds, suspensionHeave, type SuspensionHeaveProfile, type SuspensionThresholds } from "@raceiq/scene-3d/suspension";
+import type { SuspensionCorners } from "@raceiq/shared/telemetry/suspension-idle";
 import type { SpectateLap, SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts";
 
 /**
@@ -35,6 +36,21 @@ export function replaySpringTravel(values: SpectateReading["values"], lap: Spect
   const normalized = values["suspension.norm-suspension-travel"];
   if (isTravelQuad(normalized)) return normalized;
   return isTravelQuad(raw) ? normalizeSuspensionTravel(raw, getGame(gameId).suspensionTravelRangeMm) : null;
+}
+
+const springThresholds = new WeakMap<SpectateLap["replay"], { profile: SuspensionHeaveProfile | null; thresholds: SuspensionThresholds }>();
+
+/** Spring tint thresholds per wheel, around the parked height on the same scale as `replaySpringTravel`. */
+export function replaySpringThresholds(lap: SpectateLap | null, gameId: GameId, profile: SuspensionHeaveProfile | null): SuspensionThresholds {
+  const { values } = getGame(gameId).suspensionThresholds;
+  if (!lap) return suspensionCornerThresholds(values, null);
+  const cached = springThresholds.get(lap.replay);
+  if (cached?.profile === profile) return cached.thresholds;
+  const idle = "suspensionIdle" in lap.replay ? lap.replay.suspensionIdle : null;
+  const rest = idle ? replaySpringTravel({ "suspension.suspension-travel-m": idle.travelM, "suspension.norm-suspension-travel": idle.norm }, lap, gameId, profile) : null;
+  const thresholds = suspensionCornerThresholds(values, rest as SuspensionCorners | null);
+  springThresholds.set(lap.replay, { profile, thresholds });
+  return thresholds;
 }
 
 /**

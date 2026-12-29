@@ -26,7 +26,7 @@
 import type { SvmDocument } from "./svm";
 import { getSvmFieldDescriptor } from "./fields";
 
-export type SvmArchitecture = "lmdh" | "lmh-front-hybrid" | "lmh-non-hybrid" | "unknown";
+type SvmArchitecture = "lmdh" | "lmh-front-hybrid" | "lmh-non-hybrid" | "unknown";
 
 export interface SvmCapabilities {
   readonly architecture: SvmArchitecture;
@@ -68,7 +68,8 @@ const DISTINCTIVE_MODEL_ALIASES: readonly [RegExp, Exclude<SvmArchitecture, "unk
   [/alpine\s*a[- ]?424/i, "lmdh"],
 ];
 
-function inferArchitecture(document: SvmDocument): SvmArchitecture {
+/** Reads only the car's identity, so recorded telemetry can ask without a setup file. */
+export function inferArchitecture(document: Pick<SvmDocument, "className" | "carId" | "carName">): SvmArchitecture {
   if (document.className !== "Hypercar") return "unknown";
   if (document.carId !== null) return ARCHITECTURE_BY_ID[document.carId] ?? "unknown";
   for (const [pattern, architecture] of DISTINCTIVE_MODEL_ALIASES) {
@@ -88,7 +89,7 @@ export function getSvmCapabilities(document: SvmDocument): SvmCapabilities {
   return { architecture, hybrid, frontDrive, abs };
 }
 
-export interface SvmFieldAccess {
+interface SvmFieldAccess {
   readonly editable: boolean;
   readonly reason: string | null;
 }

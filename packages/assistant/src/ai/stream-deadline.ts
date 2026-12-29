@@ -13,7 +13,7 @@
  */
 import { AiProviderError } from "./provider-error";
 
-export const STREAM_STALL_LIMITS = {
+const STREAM_STALL_LIMITS = {
   firstChunkMs: 90_000,
   idleMs: 60_000,
 } as const;

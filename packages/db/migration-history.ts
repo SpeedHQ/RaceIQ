@@ -13,15 +13,15 @@ export interface MigrationRelocation {
 
 export const raceroomTimingProvenanceRelocation = {
   name: "lap timing provenance",
-  oldVersions: [92, 104],
-  version: 105,
+  oldVersions: [92, 104, 105],
+  version: 106,
   requiredColumns: [{ table: "laps", column: "timing_source" }],
 } as const;
 
 export const raceroomSummaryRebuildRelocation = {
   name: "requeue RaceRoom summaries for native track metadata",
-  oldVersions: [105],
-  version: 106,
+  oldVersions: [105, 106],
+  version: 107,
   requiredColumns: [
     { table: "sessions", column: "id" },
     { table: "sessions", column: "game_id" },
@@ -127,7 +127,7 @@ export async function reconcileMigrationHistory(
     }
 
     // Delete all source versions before inserting targets. This handles the
-    // historical v105 -> 106 and v104 -> 105 chain atomically without a
+    // historical v106 -> 107 and v105 -> 106 chain atomically without a
     // transient primary-key collision; rollback restores every original row.
     for (const move of moves) {
       await tx.execute({

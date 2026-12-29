@@ -4,7 +4,6 @@ import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
-import { initDb } from "@raceiq/db/init";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
@@ -156,7 +155,6 @@ async function start(): Promise<void> {
     initGameAdapters(featureFlags().gt7);
     initServerGameAdapters();
     initMotecTargets();
-    await initDb();
     sessionIdHighWater ??= await getSessionIdHighWater();
     await hydrateDiscoveredAcEvoCars();
     await hydrateDiscoveredAcEvoTracks();
@@ -181,7 +179,7 @@ async function start(): Promise<void> {
         await testBarrier({ type: "stageEntered", stage: "dashboard" });
         if (stopping) return;
         console.log("[StartupWorker] Starting dashboard processor");
-        processor = startDashboardProcessor({ publicationHooks });
+        processor = startDashboardProcessor({ publicationHooks, ...(testPort ? { idleMs: 20 } : {}) });
       }
       if (!stopping) {
         const unsubscribeHistory = subscribeStrategyHistory((event) => {

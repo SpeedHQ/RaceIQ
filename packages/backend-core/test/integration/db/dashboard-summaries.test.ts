@@ -426,3 +426,74 @@ test("dashboard trigger revisions and lap projections roll back with source writ
   expect((await read("SELECT COUNT(*) AS count FROM dashboard_session_summaries WHERE session_id = ?", [sessionId])).map((row) => Number(row.count))).toEqual([0]);
   expect((await read("SELECT metadata_dirty FROM dashboard_summary_state WHERE session_id = ?", [sessionId])).map((row) => Number(row.metadata_dirty))).toEqual([0]);
 });
+
+test("publication rejects stale or malformed capture evidence and publishes nothing", async () => {
+  const sessionId = await seedSession();
+  const candidate = (await prepareDashboardPublicationCandidate(sessionId))!;
+  const evidence = {
+    sourceRevision: candidate.sourceRevision, captureRevision: "capture-v1",
+    duration: { status: "available" as const, elapsedSeconds: 3600 as number | null },
+    sectorLayout: { status: "available" as const, key: "layout", sectorCount: 2, starts: [0, 0.5] },
+    weather: { status: "unavailable" as const, revision: null, conditions: null },
+    trackLengthMeters: 5000, sourceSectorStarts: [0, 0.5],
+  };
+  const layout = evidence.sectorLayout;
+  const malformed: Parameters<typeof publishDashboardSession>[1][] = [
+    { ...evidence, sourceRevision: candidate.sourceRevision + 1 },
+    { ...evidence, captureRevision: " " },
+    { ...evidence, duration: { status: "available", elapsedSeconds: null } },
+    { ...evidence, duration: { status: "available", elapsedSeconds: -1 } },
+    { ...evidence, sectorLayout: { ...layout, key: " " } },
+    { ...evidence, sectorLayout: { ...layout, sectorCount: 17, starts: Array(17).fill(0) } },
+    { ...evidence, sectorLayout: { ...layout, starts: [0] } },
+    { ...evidence, sectorLayout: { ...layout, starts: [0, 1] } },
+    { ...evidence, sourceSectorStarts: [0] },
+    { ...evidence, sourceSectorStarts: [0, Number.NaN] },
+    { ...evidence, weather: { status: "available", revision: "w", conditions: null } },
+    { ...evidence, trackLengthMeters: 0 },
+  ];
+  for (const facts of malformed) {
+    await expect(publishDashboardSession(candidate, facts)).rejects.toThrow("Invalid or stale dashboard capture evidence");
+  }
+  expect(await read("SELECT session_id FROM dashboard_session_summaries WHERE session_id = ?", [sessionId])).toHaveLength(0);
+  expect(await publishDashboardSession(candidate, evidence)).toBe(true);
+});
+
+test("a metadata change keeps published capture facts, and a new track drops the sector layout", async () => {
+  const sessionId = await seedSession();
+  await db.insert(laps).values({
+    sessionId, lapNumber: 1, lapTime: 90, isValid: true, sectorTimes: [40, 50], createdAt: "2026-06-01T12:00:00.000Z",
+  }).run();
+  expect(await publish(sessionId, {
+    captureRevision: "capture-v1", elapsedSeconds: 3600,
+    sectorLayout: { key: "layout-8", sectorCount: 2, starts: [0, 0.5] }, weatherRevision: "weather-v1",
+  })).toBe(true);
+  const captureFacts = async () => (await read(`SELECT session_type, sector_layout_key, sector_count, sector_status, elapsed_seconds,
+    duration_status, weather_revision, weather_status, capture_revision, source_sector_starts_json,
+    json_extract(weather_conditions_json, '$.frames') AS weather_frames FROM dashboard_session_summaries WHERE session_id = ?`, [sessionId]))[0];
+  const kept = {
+    sector_status: "available", elapsed_seconds: 3600, duration_status: "available", weather_revision: "weather-v1",
+    weather_status: "available", capture_revision: "capture-v1", source_sector_starts_json: "[0,0.5]", weather_frames: 1,
+  };
+
+  await db.update(sessions).set({ sessionType: "practice" }).where(eq(sessions.id, sessionId)).run();
+  expect(await publish(sessionId)).toBe(true);
+  expect(await captureFacts()).toMatchObject({ ...kept, session_type: "practice", sector_layout_key: "layout-8", sector_count: 2 });
+
+  await db.update(sessions).set({ trackId: "9" }).where(eq(sessions.id, sessionId)).run();
+  expect(await publish(sessionId)).toBe(true);
+  expect(await captureFacts()).toMatchObject({ ...kept, sector_layout_key: null, sector_count: null });
+  expect(await read("SELECT sector_index FROM dashboard_session_sectors WHERE session_id = ?", [sessionId])).toHaveLength(0);
+});
+
+test("publication totals every lap of a session that exactly fills a read page", async () => {
+  const sessionId = await seedSession();
+  await db.insert(laps).values(Array.from({ length: 256 }, (_, index) => ({
+    sessionId, lapNumber: index + 1, lapTime: index % 2 ? 92 : 90, isValid: true, createdAt: "2026-06-01T12:00:00.000Z",
+  }))).run();
+  expect(await publish(sessionId)).toBe(true);
+  const [summary] = await read("SELECT lap_count, pace_laps, driven_seconds, best_lap_seconds, valid_mean_seconds, valid_m2_seconds FROM dashboard_session_summaries WHERE session_id = ?", [sessionId]);
+  expect(summary).toMatchObject({ lap_count: 256, pace_laps: 256, driven_seconds: 23296, best_lap_seconds: 90 });
+  expect(Number(summary?.valid_mean_seconds)).toBeCloseTo(91, 9);
+  expect(Number(summary?.valid_m2_seconds)).toBeCloseTo(256, 6);
+});

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "./acc-links";
+import { compareSetupLapTime } from "../compare-setup-lap-time";
 import { m } from "@raceiq/client-platform/messages";
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { Button } from "@raceiq/client-ui/button";
@@ -95,11 +96,7 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
   const filteredSetups = useMemo(() => {
     let s = setups;
     if (filterCar) s = s.filter((x) => x.carModel === filterCar);
-    return [...s].sort((a, b) => {
-      if (!a.lapTime) return 1;
-      if (!b.lapTime) return -1;
-      return a.lapTime.localeCompare(b.lapTime);
-    });
+    return [...s].sort(compareSetupLapTime);
   }, [setups, filterCar]);
 
   const uniqueCars = useMemo(() => [...new Set(setups.map((s) => s.carModel))].sort(), [setups]);

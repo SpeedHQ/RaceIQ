@@ -16,11 +16,11 @@ export function base64ToF32(value: string): Float32Array {
   const bytes = base64Bytes(value);
   return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
 }
-export function base64ToU32(value: string): Uint32Array {
+function base64ToU32(value: string): Uint32Array {
   const bytes = base64Bytes(value);
   return new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
 }
-export function base64ToU8(value: string): Uint8Array { return base64Bytes(value); }
+function base64ToU8(value: string): Uint8Array { return base64Bytes(value); }
 function encodeWheel(value: WheelTrace<Float32Array> | null): EncodedWheelTrace | null {
   return value ? { FL: typedArrayToBase64(value.FL), FR: typedArrayToBase64(value.FR), RL: typedArrayToBase64(value.RL), RR: typedArrayToBase64(value.RR) } : null;
 }

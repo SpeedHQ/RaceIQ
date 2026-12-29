@@ -79,6 +79,28 @@ test("unchanged unpaused frozen telemetry finalizes once and creates no repeated
   });
 });
 
+test("other fields changing while the simulation tick is frozen start no session", async () => {
+  await withClock(1_500_000, async (advance) => {
+    const frozen = snapshot(1, 0.25);
+    const harness = await createSource(frozen);
+    await harness.source.pollOnce();
+
+    for (let change = 1; change <= 5; change++) {
+      advance(3_100);
+      await harness.source.pollOnce();
+      const flickering = Buffer.from(frozen);
+      flickering.writeFloatLE(change / 10, R3E.throttle_raw);
+      harness.setMemory(flickering);
+      advance(16);
+      await harness.source.pollOnce();
+    }
+
+    expect(harness.sessions).toHaveLength(1);
+    expect(harness.finishes()).toBe(1);
+    await harness.source.stop();
+  });
+});
+
 test("frozen telemetry resumes under a new epoch once the snapshot genuinely advances", async () => {
   await withClock(2_000_000, async (advance) => {
     const harness = await createSource(snapshot(1, 0.25));

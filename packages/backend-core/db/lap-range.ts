@@ -7,7 +7,6 @@ import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resol
 
 /** The game's own lap fraction, distance driven as a fraction of the lap's total, or seconds since the lap started. */
 export type LapRangeAxis = "fraction" | "distance" | "time";
-export const LAP_RANGE_AXES: readonly LapRangeAxis[] = ["fraction", "distance", "time"];
 
 /** Inclusive. On the fraction and distance axes `start > end` wraps past the finish line. */
 export interface LapRange {

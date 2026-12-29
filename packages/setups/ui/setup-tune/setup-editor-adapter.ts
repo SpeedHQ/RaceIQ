@@ -1,7 +1,7 @@
 import type { SetupContentRow } from "@raceiq/shared/racing/setups/content";
 import type { SetupPart } from "./setup-parts";
 
-export interface SetupEditorRow {
+interface SetupEditorRow {
   label: () => string;
   /** One knob, a front/rear pair, or FL/FR/RL/RR. */
   knobs: readonly string[];

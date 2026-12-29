@@ -13,24 +13,24 @@ interface DropdownMenuItemBase {
   className?: string;
 }
 
-export interface DropdownMenuActionItem extends DropdownMenuItemBase {
+interface DropdownMenuActionItem extends DropdownMenuItemBase {
   type?: "action";
   onClick: () => void;
 }
 
-export interface DropdownMenuCheckboxItem extends DropdownMenuItemBase {
+interface DropdownMenuCheckboxItem extends DropdownMenuItemBase {
   type: "checkbox";
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
 }
 
 /** A rule between groups of items. */
-export interface DropdownMenuSeparator {
+interface DropdownMenuSeparator {
   key: string;
   type: "separator";
 }
 
-export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem | DropdownMenuSeparator;
+type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem | DropdownMenuSeparator;
 
 interface DropdownMenuProps {
   trigger: ReactNode;

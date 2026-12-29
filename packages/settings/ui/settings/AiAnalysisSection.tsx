@@ -2,10 +2,11 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
-import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
+import { AiModelPicker, AiNoModelsNotice, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiAnalysisState } from "./ai-state";
-import { GEMINI_THINKING_BUDGET_OPTIONS } from "./ai-state";
+import { GEMINI_THINKING_BUDGET_OPTIONS, refreshAfterModelChange } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
+import { LocalReasoningField } from "./LocalReasoningLevel";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 
 export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
@@ -67,12 +68,14 @@ export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
               onChange={(value) => {
                 setModel(value);
                 setThinkingBudget(null);
+                refreshAfterModelChange(provider, refreshModels);
               }}
               models={models}
               explicit={provider === "chatgpt-subscription"}
             />
           </div>
         )}
+        <LocalReasoningField id="ai-analysis-reasoning" state={state.localReasoning} />
         {provider === "openai" && (
           <OpenAiReasoningLevel id="ai-analysis-reasoning"
             value={state.reasoningLevel} onChange={state.setReasoningLevel} />
@@ -100,13 +103,7 @@ export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
         {provider === "chatgpt-subscription" && <AiSubscriptionUsage ready={hasProviderKey} />}
         {provider !== "" && provider !== "chatgpt-subscription" && !hasProviderKey && <p className="text-xs text-app-text-muted">{m.ai_add_key_hint()}</p>}
         {provider !== "" && hasProviderKey && !aiModelsFetching && models.length === 0 && (
-          <div className="flex items-center gap-2 text-xs text-app-text-muted">
-            <span>{m.ai_no_models()}</span>
-            <Button variant="app-ghost" size="app-sm" onClick={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving}>
-              <RefreshCw className="size-3" />
-              {m.ai_refresh()}
-            </Button>
-          </div>
+          <AiNoModelsNotice onRefresh={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving} />
         )}
         {(providerModelError || aiModelsError) && <p className="text-xs text-status-danger">{providerModelError || m.ai_load_models_failed()}</p>}
         {refreshModels.isError && (

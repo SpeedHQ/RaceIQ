@@ -4,6 +4,7 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
+    "./lap-selections": "./lap-selections.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -42,7 +43,7 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

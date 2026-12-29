@@ -1,1 +1,0 @@
-packages/game-raceroom-metadata/test/unit/catalog.test.ts

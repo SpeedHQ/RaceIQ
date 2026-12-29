@@ -10,7 +10,7 @@ import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/
 import { DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY } from "@raceiq/shared/telemetry/live/radar";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
-import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import type { GamePackStatus, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
@@ -23,12 +23,14 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   aiModel: "",
   aiThinkingBudget: null,
   aiReasoningLevel: "medium",
+  aiLocalReasoning: null,
   chatProvider: "gemini",
   chatModel: "",
   chatThinkingBudget: null,
   aiChatVoiceMode: "auto",
   chatReasoningLevel: "medium",
   chatSubscriptionReasoningLevel: null,
+  chatLocalReasoning: null,
   raceEngineerProvider: "",
   raceEngineerModel: "",
   raceEngineerTalkKey: "",
@@ -166,7 +168,7 @@ const initialTelemetryState = {
   lmuContextConsumers: 0,
 } as TelemetryState;
 
-export interface TelemetryActions extends StoreActionMap {
+interface TelemetryActions extends StoreActionMap {
   setConnected: (connected: boolean) => void;
   setTelemetrySchema: (schema: LiveTelemetrySchemaMessageV1) => void;
   setTelemetryFrame: (frame: LiveTelemetryFrameMessageV1) => void;
@@ -182,6 +184,8 @@ export interface TelemetryActions extends StoreActionMap {
   setUpdateAvailable: (version: string | null) => void;
   setUpdateProgress: (progress: TelemetryState["updateProgress"]) => void;
   setVersionInfo: (info: VersionInfo) => void;
+  /** Ignored until version info has loaded; that request carries the same list. */
+  setGamePacks: (packs: GamePackStatus[]) => void;
   setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
   setReprocessProgress: (progress: TelemetryState["reprocessProgress"]) => void;
   setBackgroundProcessing: (active: boolean) => void;
@@ -254,6 +258,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setBackgroundProcessing: (active) => store.setState((prev) => ({ ...prev, backgroundProcessing: active })),
   setUpdateProgress: (progress) => store.setState((prev) => ({ ...prev, updateProgress: progress })),
   setVersionInfo: (info) => store.setState((prev) => ({ ...prev, versionInfo: info })),
+  setGamePacks: (packs) => store.setState((prev) => (prev.versionInfo ? { ...prev, versionInfo: { ...prev.versionInfo, packs } } : prev)),
   setDevState: (state) => {
     if (store.get().devStatePaused) return;
     store.setState((prev) => ({ ...prev, devState: state }));

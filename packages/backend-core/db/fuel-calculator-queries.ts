@@ -20,7 +20,7 @@ export const NO_LIVE_FUEL_BASELINE: FuelCalculatorBaseline = {
   unit: null,
 };
 
-export interface FuelLapSample {
+interface FuelLapSample {
   fuelPerLap: number;
   lapTimeSeconds: number;
 }
@@ -36,7 +36,7 @@ function round(value: number, digits: number): number {
   return Math.round(value * factor) / factor;
 }
 
-export function summarizeFuelSamples(samples: readonly FuelLapSample[]): FuelCalculatorRecorded | null {
+function summarizeFuelSamples(samples: readonly FuelLapSample[]): FuelCalculatorRecorded | null {
   if (samples.length === 0) return null;
   const mid = median(samples.map((sample) => sample.fuelPerLap));
   const kept = samples.filter((sample) => Math.abs(sample.fuelPerLap - mid) <= mid * OUTLIER_FRACTION);
@@ -49,7 +49,7 @@ export function summarizeFuelSamples(samples: readonly FuelLapSample[]): FuelCal
   };
 }
 
-export function fuelUnitForGame(gameId: GameId): "L" | "%" {
+function fuelUnitForGame(gameId: GameId): "L" | "%" {
   return tryGetServerGame(gameId)?.telemetry.fuel.packetUnit === "fraction" ? "%" : "L";
 }
 

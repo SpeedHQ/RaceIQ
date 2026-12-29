@@ -226,6 +226,7 @@ export const resourceRoutes = new Hono()
     return c.body(body, 200, { "Content-Type": "application/json" });
   })
 
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/laps/:id/export", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     const lap = await getLapById(id);
@@ -354,7 +355,10 @@ export const resourceRoutes = new Hono()
     // Recompute sector times
     const packets = lap.telemetry;
     let sectors: number[] | null = null;
-    if (packets.length >= 50 && lap.trackId) {
+    if (lap.gameId === "raceroom") {
+      // The game's own sector times come from the first frame of the next lap, which this lap does not hold.
+      sectors = lap.sectorTimes ?? null;
+    } else if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
         lap.gameId,

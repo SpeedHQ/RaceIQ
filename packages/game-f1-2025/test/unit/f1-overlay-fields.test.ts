@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { F1_2026_PACKET_SIZES } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { decodeF1LapData, decodeF1Session } from "../../src/f1-packet-decoders";
 import { f1Parser } from "../../src/game-parser";
 
@@ -111,7 +112,7 @@ test("parser publishes session time left in milliseconds", () => {
   lap[29 + 23 * 57 + 19] = 1;
   lap[29 + 22 * 57 + 32] = 1;
   const telemetry = frame(6, 1448);
-  for (const buf of [session, motion, lap, telemetry]) f1Parser.tryParse(buf, state);
+  for (const buf of [session, motion, lap, frame(13, F1_2026_PACKET_SIZES[13]!), telemetry]) f1Parser.tryParse(buf, state);
   const participants = frame(4, 1470);
   participants[29] = 24;
   for (let i = 0; i < 24; i++) participants.write(`Driver ${i}`, 30 + i * 60 + 10, 32, "utf8");

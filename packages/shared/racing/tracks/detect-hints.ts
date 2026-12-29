@@ -18,7 +18,7 @@ import { resolve } from "node:path";
 import { SHARED_DIR } from "../../platform/runtime/data-paths";
 
 /** Detector tolerances for one corner. Absent fields mean "no allowance". */
-export interface CornerDetectHint {
+interface CornerDetectHint {
   /**
    * Max detected regions this one corner may occupy (default 1). A long
    * multi-apex turn — Road Atlanta's 10a/10b chicane, Suzuka's Degners — is one
@@ -38,7 +38,7 @@ export interface CornerDetectHint {
 /** Hints for one layout, keyed by official turn number. */
 export type DetectHints = Map<number, CornerDetectHint>;
 
-export const DETECT_HINTS_FILE = resolve(SHARED_DIR, "tracks", "detect-hints.json");
+const DETECT_HINTS_FILE = resolve(SHARED_DIR, "tracks", "detect-hints.json");
 
 /** Empty map shared by every layout that needs no allowances. */
 export const NO_DETECT_HINTS: DetectHints = new Map();
@@ -71,9 +71,4 @@ function loadFile(): Map<string, DetectHints> {
 /** Detector allowances for a layout. Empty map when the layout needs none. */
 export function loadDetectHints(slug: string): DetectHints {
   return loadFile().get(slug) ?? NO_DETECT_HINTS;
-}
-
-/** Every layout carrying at least one hint — for validation and reporting. */
-export function listDetectHintSlugs(): string[] {
-  return [...loadFile().keys()].sort();
 }

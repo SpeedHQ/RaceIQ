@@ -1,7 +1,8 @@
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
 import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import type { RaceStrategyApiResult } from "../contracts";
 
-export interface PlannerMessages extends RaceStrategyMessages {
+interface PlannerMessages extends RaceStrategyMessages {
   race_plan_optimize_failed: () => string;
   race_plan_min_pit_stops: () => string;
   race_plan_max_pit_stops: () => string;
@@ -56,6 +57,12 @@ export interface PlannerMessages extends RaceStrategyMessages {
 
 export function plannerMessages(messages: RaceStrategyMessages): PlannerMessages {
   return messages as PlannerMessages;
+}
+
+export function optimizeErrorText(body: Extract<RaceStrategyApiResult, { ok: false }>["body"], messages: PlannerMessages): string {
+  if (body?.limit === "maxPitStops") return messages.race_plan_error_max_pit_stops();
+  if (body?.field === "minPitStops" && body.error?.toLowerCase().includes("minimum")) return messages.race_plan_error_min_above_max();
+  return body?.error ?? messages.race_plan_optimize_failed();
 }
 
 export function conditionLabel(condition: WetnessBucket, messages: PlannerMessages): string {

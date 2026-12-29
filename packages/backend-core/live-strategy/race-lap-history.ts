@@ -8,7 +8,7 @@ const MAX_EVENTS = 500;
 const REPEAT_WINDOW_MS = 5000;
 const JOINED_AFTER_S = 5;
 
-export interface RaceLapCar {
+interface RaceLapCar {
   carId: string;
   isPlayer: boolean;
   position: number | null;
@@ -19,13 +19,13 @@ export interface RaceLapCar {
   pitted: boolean;
 }
 
-export interface RaceLapRow {
+interface RaceLapRow {
   lap: number;
   caution: boolean;
   cars: readonly RaceLapCar[];
 }
 
-export interface RecordedRaceEvent {
+interface RecordedRaceEvent {
   lap: number;
   sessionTimeMs: number;
   family: RaceEventV1["family"];
@@ -83,10 +83,12 @@ export class RaceLapHistory {
   }
 
   /** Null until the first frame on track. */
+  // fallow-ignore-next-line unused-class-member -- read through the race dependency in telemetry/live-pipeline.ts
   get recordingStart(): RecordingStart | null {
     return this.start;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the race dependency in live-strategy/engineer-queries.ts
   nameOf(carId: string): string | null {
     return this.names.get(carId) ?? null;
   }

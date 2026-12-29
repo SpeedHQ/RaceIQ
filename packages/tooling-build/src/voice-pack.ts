@@ -14,7 +14,7 @@ function languageOfArchive(source: string): LiveEngineerCalloutLanguage {
   return language;
 }
 
-export async function installVoicePack(source: string): Promise<LiveEngineerCalloutLanguage> {
+async function installVoicePack(source: string): Promise<LiveEngineerCalloutLanguage> {
   const requested = isLiveEngineerCalloutLanguage(source) ? source : null;
   const language = requested ?? languageOfArchive(source);
   const url = requested ? liveEngineerVoicePackageUrl(requested) : source;

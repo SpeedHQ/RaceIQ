@@ -6,6 +6,7 @@ import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import type { ReplayPartsResponse, SuspensionStops } from "@raceiq/lap-replay-contracts";
 import type { LapMeta, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { defineWorkerJob } from "@raceiq/worker-pool/job";
 import type { ReplayClock } from "../shared/prepare-samples";
@@ -37,6 +38,8 @@ export interface SemanticReplayInput {
   compact: boolean;
   unit: "metric" | "imperial";
   suspensionStops: SuspensionStops | null;
+  /** Parked height stored with the session; a lap without one is searched for its own parked frames. */
+  suspensionIdle: SuspensionIdle | null;
   /** Answers decided on the main thread that apply once the lap is known to parse; a lap that cannot parse is reported first. */
   beforeCapture?: ReplayFailure;
   afterCapture?: ReplayFailure;
@@ -83,7 +86,7 @@ export type ReplayPartResult =
   /** `inseparable`: the lap has to be read whole. `replaced`: the recording is no longer the one of the layout. */
   | { ok: false; layoutProblem: "inseparable" | "replaced" };
 
-export type ReplaySummaryInput = Pick<SemanticReplayInput, "lapId" | "meta" | "unit" | "suspensionStops">;
+export type ReplaySummaryInput = Pick<SemanticReplayInput, "lapId" | "meta" | "unit" | "suspensionStops" | "suspensionIdle">;
 export type ReplaySummaryResult = { ok: true; body: Uint8Array<ArrayBuffer> } | ({ ok: false } & ReplayFailure);
 
 export const replayPartsToken = defineWorkerJob<ReplayPartsInput, ReplayPartsResult>("replay-parts", "replay-part");

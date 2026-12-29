@@ -8,6 +8,18 @@ type SplitWindowGameAdapter = Pick<ServerGameAdapter,
   "id" | "appendsDelayedFinishFrame" | "createParserState" | "captureParserCheckpoint" | "restoreParserCheckpoint" | "tryParse">
   & Partial<Pick<ServerGameAdapter, "primeParserState">>;
 
+export function createSplitCodec(game: SplitWindowGameAdapter) {
+  return {
+    gameId: game.id,
+    appendsDelayedFinishFrame: game.appendsDelayedFinishFrame,
+    createState: () => game.createParserState(),
+    ...(game.captureParserCheckpoint ? { captureCheckpoint: (state: unknown) => game.captureParserCheckpoint!(state) } : {}),
+    ...(game.restoreParserCheckpoint ? { restoreCheckpoint: (state: unknown, payload: Uint8Array) => game.restoreParserCheckpoint!(state, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)) } : {}),
+    ...(game.tryParse ? { parseFrame: (frame: Uint8Array, state: unknown) => game.tryParse(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state) } : {}),
+    ...(game.primeParserState ? { primeFrame: (frame: Uint8Array, state: unknown) => game.primeParserState!(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state) } : {}),
+  };
+}
+
 /** Bind game-owned parser operations to package-owned generic preparation. */
 export function prepareLapWindowsForSplit(
   source: SessionCaptureSource,
@@ -20,15 +32,7 @@ export function prepareLapWindowsForSplit(
   return prepareSplitWindows({
     windows,
     source: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
-    codec: {
-      gameId: game.id,
-      appendsDelayedFinishFrame: game.appendsDelayedFinishFrame,
-      createState: () => game.createParserState(),
-      ...(game.captureParserCheckpoint ? { captureCheckpoint: (state: unknown) => game.captureParserCheckpoint!(state) } : {}),
-      ...(game.restoreParserCheckpoint ? { restoreCheckpoint: (state: unknown, payload: Uint8Array) => game.restoreParserCheckpoint!(state, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)) } : {}),
-      ...(game.tryParse ? { parseFrame: (frame: Uint8Array, state: unknown) => game.tryParse(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state) } : {}),
-      ...(game.primeParserState ? { primeFrame: (frame: Uint8Array, state: unknown) => game.primeParserState!(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state) } : {}),
-    },
+    codec: createSplitCodec(game),
     bootstrapVersion: PARSER_BOOTSTRAP_VERSION,
     signal,
     onProgress,

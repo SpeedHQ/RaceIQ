@@ -33,7 +33,7 @@ import { wsManager } from "../runtime/websocket-manager";
 import { isSessionTypeAllowed, isUnknownSessionType, lapRejectReason, type RunLapFacts } from "./lap-rules";
 import { type ExperimentRunEvent, publishExperimentRunEvent } from "./run-events";
 
-export interface OpenRunSummary {
+interface OpenRunSummary {
   id: number;
   experimentId: number;
   experimentName: string;
@@ -51,14 +51,14 @@ export interface LiveSessionIdentity {
   trackId: string;
 }
 
-export type ExperimentRunComparator = (
+type ExperimentRunComparator = (
   experimentId: number,
   comparedVersionId: number,
   versionId: number,
 ) => Promise<{ verdict: RunVerdict; deltaSec: number | null }>;
 
 /** Takes over publication and live-session tracking from a thread that only reads the game. */
-export interface ExperimentRunForwarder {
+interface ExperimentRunForwarder {
   publish(runId: number, kind: ExperimentRunEventKind): void;
   liveSessionChanged(session: LiveSessionIdentity | null): void;
 }
@@ -107,15 +107,19 @@ function activeState(run: ExperimentRunRow, gameId: string, version: VersionRow 
   return needsSetup(gameId, version) && !run.setupConfirmedAt ? "waiting-setup" : "recording";
 }
 
+function sameCar(gameId: string, carId: string, otherCarId: string): boolean {
+  return carId === otherCarId || (tryGetServerGame(gameId)?.isSameCar?.(carId, otherCarId) ?? false);
+}
+
 function identityConflicts(experiment: ExperimentRow, identity: LiveSessionIdentity): boolean {
   return identity.gameId !== experiment.gameId ||
-    (!!identity.carId && !!experiment.carId && identity.carId !== experiment.carId) ||
+    (!!identity.carId && !!experiment.carId && !sameCar(identity.gameId, identity.carId, experiment.carId)) ||
     (!!identity.trackId && !!experiment.trackId && identity.trackId !== experiment.trackId);
 }
 
 function identityMatches(experiment: ExperimentRow, identity: { gameId: string; carId: string; trackId: string }): boolean {
   return !!identity.carId && !!identity.trackId && identity.gameId === experiment.gameId &&
-    identity.carId === experiment.carId && identity.trackId === experiment.trackId;
+    !!experiment.carId && sameCar(identity.gameId, identity.carId, experiment.carId) && identity.trackId === experiment.trackId;
 }
 
 function isCounted(lap: RunLapRow): boolean {
@@ -268,7 +272,7 @@ export async function getOpenRunView(): Promise<ExperimentRunView | null> {
 
 const requireView = (runId: number) => io(async () => (await buildView(runId))!);
 
-export interface StartRunInput {
+interface StartRunInput {
   versionId?: number;
   targetLaps?: number;
   allowUnknownSession?: boolean;

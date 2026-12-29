@@ -204,6 +204,17 @@ test("favourite tie ranking preserves lap-count precedence", () => {
   expect(result.favouriteTrack).toMatchObject({ nativeId: "8", seconds: 100, laps: 2 });
 });
 
+test("favourite ties on time and laps go to the first game, then the first track", () => {
+  const result = reduceDashboard([
+    baseLap({ gameId: "iracing", trackId: "1" }),
+    baseLap({ id: 2, sessionId: 2, trackId: "9" }),
+    baseLap({ id: 3, sessionId: 3, trackId: "8" }),
+  ], [
+    baseSession({ gameId: "iracing", trackId: "1" }), baseSession({ id: 2, trackId: "9" }), baseSession({ id: 3 }),
+  ], request);
+  expect(result.favouriteTrack).toMatchObject({ gameId: "acc", nativeId: "8", seconds: 90, laps: 1 });
+});
+
 test("consistency uses valid same-context laps and podium evidence distinguishes zero from absent", () => {
   const consistent = reduceDashboard([
     baseLap({ lapTime: 90 }), baseLap({ id: 2, lapNumber: 2, lapTime: 92 }),

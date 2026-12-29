@@ -7,9 +7,11 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types"
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { useAlignedTelemetryZoom } from "./useAlignedTelemetryZoom";
-import { semanticTuneSamplesFromAlignedTrace, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
+import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { trackFractionRange } from "./aligned-telemetry-fidelity";
+import { alignedLapSamples } from "./aligned-lap-samples";
+import { laneIssueMarkers } from "./issue-markers";
 
 import { extractEdges, type Pt, type SectorTimesLite } from "../track-map-geometry";
 import { BalanceLanes } from "./BalanceLanes";
@@ -110,10 +112,7 @@ export function TrackFocusView({
     },
     [alignedSet, zoom.selectRangeMeters],
   );
-  const focusTelemetry = useMemo(() => {
-    const lap = alignedSet?.laps.find((candidate) => candidate.lapId === primaryLapId);
-    return lap ? semanticTuneSamplesFromAlignedTrace(lap, gameId, trackId, alignedSet?.nominalSpanMeters ?? 0) : null;
-  }, [alignedSet, gameId, primaryLapId, trackId]);
+  const focusTelemetry = useMemo(() => alignedLapSamples(alignedSet, primaryLapId, gameId, trackId), [alignedSet, gameId, primaryLapId, trackId]);
   const { data: issues } = useLapIssues(primaryLapId);
   const { data: lapInsights } = useLapInsights(primaryLapId);
   const { data: bounds } = useTrackBoundaries(trackId, gameId);
@@ -158,7 +157,7 @@ export function TrackFocusView({
   );
 }
 
-export interface TrackFocusViewProps {
+interface TrackFocusViewProps {
   gameId: GameId;
   alignedSet: AlignedLapSet | undefined;
   lapIds: readonly number[];
@@ -173,7 +172,7 @@ export interface TrackFocusViewProps {
  *  entirely from Storybook fixtures. Owns the local `cursorFrac` (synced
  *  across the map + all lanes) and `activeTab` state; everything else is
  *  passed in already resolved. */
-export interface TrackFocusViewInnerProps {
+interface TrackFocusViewInnerProps {
   gameId: GameId;
   baseTraces: TrackFocusTrace[];
   traces: (TrackFocusTrace | undefined)[];
@@ -308,15 +307,7 @@ export function TrackFocusViewInner({
     if (!bestTrace) return { corners: [], fracs: [] };
     return detectCorners(bestTrace);
   }, [corners, cornerFracs, resolvedTraces, primaryLapId]);
-  const issueMarkers = useMemo(() => {
-    const seen = new Set<number>();
-    return issues.flatMap((issue) => {
-      if (issue.distanceFrac == null || seen.has(issue.distanceFrac)) return [];
-      seen.add(issue.distanceFrac);
-      const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";
-      return [{ frac: issue.distanceFrac, color }];
-    });
-  }, [issues]);
+  const issueMarkers = useMemo(() => laneIssueMarkers(issues), [issues]);
   const handleIssueHover = useCallback(
     (issue: TuneIssue | null) => {
       setHoveredIssue(issue);
@@ -492,7 +483,6 @@ export function TrackFocusViewInner({
                   traces={resolvedTraces}
                   primaryLapId={primaryLapId}
                   cornerFracs={effectiveCorners.fracs}
-                  corners={effectiveCorners.corners}
                   issues={issues}
                   cursorFrac={cursorFrac}
                   onCursorFrac={setChartCursor}
@@ -585,7 +575,6 @@ export function TrackFocusViewInner({
                     traces={resolvedTraces}
                     cornerFracs={effectiveCorners.fracs}
                     annotationMarkers={issueMarkers}
-                    corners={effectiveCorners.corners}
                     cursorFrac={cursorFrac}
                     onCursorFrac={setChartCursor}
                     visibleRange={visibleLaneRange}

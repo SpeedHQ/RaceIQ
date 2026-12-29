@@ -11,7 +11,7 @@ import { gameStore, type GameState } from "@raceiq/client-platform/stores/game";
 import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
 import { uiStore, type UiState } from "@raceiq/client-platform/stores/ui";
 
-export type RaceIqRuntimeSnapshot = {
+type RaceIqRuntimeSnapshot = {
   capturedAtMs: number;
   server: unknown | null;
   stores: {
@@ -22,7 +22,7 @@ export type RaceIqRuntimeSnapshot = {
   };
 };
 
-export type RaceIqDevtoolsEvents = {
+type RaceIqDevtoolsEvents = {
   "runtime-snapshot": RaceIqRuntimeSnapshot;
   "request-runtime-snapshot": void;
   "toggle-server-state-pause": void;

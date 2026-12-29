@@ -19,7 +19,7 @@ import { initDb } from "@raceiq/db/init";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
+import { isFirstRun, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -63,17 +63,18 @@ import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
+import { assetPacks } from "./asset-packs";
 import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
 import { raceEngineerRadioEvents } from "./race-engineer";
 import { radioWorker } from "./radio";
-export interface BootOptions {
+interface BootOptions {
   httpPort?: number;
   udpPort?: number;
   recordingGameId?: string | null;
   testDependencies?: { workerPort: MessagePort };
 }
 
-export interface RunningServer {
+interface RunningServer {
   httpServer: Bun.Server<WSData>;
   httpPort: number;
   udpPort: number;
@@ -214,6 +215,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       void radioWorker.shutDown();
     },
     stopEventLoopMonitor,
+    stopAssetPacks: () => assetPacks.stop(),
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
@@ -233,6 +235,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       startupSessionIdHighWater,
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
+    subscribeSettingsSaved(() => void assetPacks.reconcile());
+    assetPacks.start();
   }
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);

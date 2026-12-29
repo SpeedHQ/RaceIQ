@@ -107,9 +107,9 @@ export function sessionAgentForFocus(focus: ExperimentFocus) {
 }
 
 export {
-  lapChatAgent,
-  compareEngineerAgent,
-  compareChatAgent,
+  lapChatAgent as lapChatRuntimeAgent,
+  compareEngineerAgent as compareEngineerRuntimeAgent,
+  compareChatAgent as compareChatRuntimeAgent,
   driverProfilerAgent,
   raceStrategistAgent as raceStrategistRuntimeAgent,
   liveRaceEngineerAgent as liveRaceEngineerRuntimeAgent,

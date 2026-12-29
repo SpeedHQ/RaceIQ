@@ -1,3 +1,4 @@
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of raceStrategyApi in ui/rpc.ts
 export interface RaceStrategyApiErrorBody {
   error?: string;
   code?: string;

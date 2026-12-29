@@ -3,6 +3,7 @@ import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
+import type { ReplayOpponentMetadata } from "@raceiq/lap-replay-contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapExcursion, LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { spyOn } from "bun:test";
@@ -38,9 +39,15 @@ export const boundaries = (raceLineSource: "game" | "generated" | null) => ({
   raceLine: raceLineSource && GAME_LINE, raceLineSource, generatedRaceLine: raceLineSource && GENERATED_LINE,
 });
 
+const OPPONENT_LAP: ReplayOpponentMetadata = {
+  kind: "opponent", id: "rival", reference: { kind: "opponent", playerLapId: 1, opponentLapId: "rival", sourceRevision: "1" }, trackId: "2", carId: "1", lapNumber: 3, lapTime: 12,
+};
+
 /** One lap in the real replay, with a fake renderer answering for the 3D scene. */
-export async function openScene({ gameId = "ac-evo", line = PERSONAL_LINE, lap = lapLine(), track = boundaries("game") }: {
+export async function openScene({ gameId = "ac-evo", line = PERSONAL_LINE, lap = lapLine(), track = boundaries("game"), opponent = false }: {
   gameId?: GameId; line?: PersonalRacingLine | (() => PersonalRacingLine); lap?: LapRacingLineComparison | (() => LapRacingLineComparison); track?: ReturnType<typeof boundaries> | null;
+  /** Shows another driver's lap instead of the player's own. */
+  opponent?: boolean;
 } = {}) {
   const frames: FrameRequestCallback[] = [];
   spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
@@ -56,7 +63,7 @@ export async function openScene({ gameId = "ac-evo", line = PERSONAL_LINE, lap =
   client.setQueryData(["track-boundaries", "2", gameId], track);
   const view = renderWithQueries(
     <ControlLabelsProvider labels={controlLabels}><GameRouteProvider value={gameId}>
-      {replayView({ gameId, lap: lapMeta(1, { gameId }), replay: recording({ simulator: gameId, channels: { "motion.yaw": () => Math.PI / 2 } }) })}
+      {replayView({ gameId, lap: opponent ? OPPONENT_LAP : lapMeta(1, { gameId }), replay: recording({ simulator: gameId, channels: { "motion.yaw": () => Math.PI / 2 } }) })}
     </GameRouteProvider></ControlLabelsProvider>, client);
   const renderer = await waitFor(() => {
     frame(performance.now());

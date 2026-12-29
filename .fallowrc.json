@@ -1,6 +1,7 @@
 {
   // This file is JSONC: fallow reads these comments; generic JSON tools may not.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "includeEntryExports": true,
   "entry": [
     "src/index.{ts,tsx,js,jsx}",
     "src/main.{ts,tsx,js,jsx}",
@@ -31,7 +32,42 @@
     // run-suite.ts passes this to Bun as a test preload by path.
     "packages/tooling/test/unit-guard.ts",
     // Compile-time assertions checked by tsc only; nothing imports or runs them.
-    "**/*.type-test.ts"
+    "**/*.type-test.ts",
+    // Compile-time catalog checks that tsc reads through the backend tsconfig; nothing imports them.
+    "apps/backend/test/support/telemetry/catalog-type-{valid,invalid}.ts",
+    // Release-gated: docs/contributing/telemetry-recordings.md keeps it out of production boot until the gate passes.
+    "apps/backend/src/session-capture/live-runtime.ts",
+    // Operator commands run by path; documented in the packages/tooling-data/src/**/README.md command tables.
+    "apps/backend/scripts/data/{backfill-unknown-cars,prepare-recording-fixture,split-seed-recordings}.ts",
+    "apps/backend/scripts/telemetry/ac-evo/diag-status.ts",
+    "apps/backend/scripts/telemetry/recordings/*.ts",
+    "apps/backend/scripts/tracks/verify-unknown-track-fix.ts",
+    "packages/tooling-data/src/data/{extract-demo-lap,reprocess-today-f1}.ts",
+    "packages/tooling-data/src/scrapers/scrape-*.ts",
+    "packages/tooling-data/src/telemetry/{ac-evo,acc,recordings}/*.ts",
+    "packages/tooling-data/src/tracks/{migrate-track-guides,migrate-track-meta,migrate-variant-corner-names,snapshot-track-guides}.ts",
+    // model-eval.ts spawns these by file name; docs/research documents lap-question-eval.
+    "apps/backend/scripts/quality/{coaching-luna-eval,compare-luna-eval,run-model-eval,subscription-model-eval,lap-question-eval}.ts",
+    // run-bench-ci.ts, a documented bench command, spawns the comparator and process bench by path.
+    "apps/backend/scripts/quality/bench-compare.ts",
+    // Benchmarks are run by path or spawned as child processes and workers by the bench that owns them.
+    "apps/backend/test/benchmarks/*.bench.ts",
+    "apps/backend/test/benchmarks/{replay-process-bench,process-bench-child,dashboard-contention-child,dashboard-read-model-process,dashboard-read-model-smoke,direct-lap-recording-worker,recorder-handoff-worker,pipeline-stages-memory-smoke}.ts",
+    "packages/tooling/quality/{replay-io-bench,run-bench-ci,test-updater}.ts",
+    "packages/tooling/quality/replay-load-bench.mjs",
+    // Playwright finds these through testDir in apps/client/playwright.config.ts.
+    "apps/client/src/stories/*.snapshot.ts",
+    // Local AC Evo scene preview: serve.ts bundles client.ts by path, and the README runs the checks.
+    "packages/lap-replay/dev/evo-indy/{serve,client,check-browser,check-lap,check-venue}.ts",
+    // Playwright configs selected with --config, and servers those configs start by path.
+    "apps/e2e/{responsive-screenshots,upgrade-smoke}.config.ts",
+    "apps/e2e/support/server/{initialize-access,start-dev-server}.ts",
+    "packages/game-lmu/test/support/opponent-cold-load.config.ts",
+    // Fixture generators run by hand; the fixture provenance notes record the commands.
+    "packages/game-ams2/test-support/generate-fixtures.ts",
+    "packages/game-lmu/test/support/derive-opponents-fixture.ts",
+    // Marketing asset exporters run by hand with `bun packages/tooling-marketing/src/marketing/<script>.ts`.
+    "packages/tooling-marketing/src/marketing/export-*.ts"
   ],
   // Fallow skips **/build/** by default; tooling-build keeps first-party build scripts there.
   "ignorePatterns": ["!packages/tooling-build/src/build/**"],
@@ -40,15 +76,46 @@
       "apps/*",
       "packages/*",
       "packages/game-lmu/test"
-    ]
+    ],
+    "settings": {
+      // Loaded by name through the "test" preload lists in these package.json files, which Fallow does not read.
+      "packages/{game-*,tooling-data}": { "ignoreDependencies": ["@raceiq/race-strategy-core"] },
+      "packages/game-ams2/test": { "ignoreDependencies": ["@raceiq/test-support"] },
+      "packages/{live-engineer-replay-tests,telemetry-processor}": { "ignoreDependencies": ["@raceiq/test-support"] },
+      // vite.config.ts resolve.dedupe resolves these from the client root, so the client must declare them.
+      "apps/client": { "ignoreDependencies": ["@assistant-ui/{core,store,tap}"] },
+      // copy-duckdb-runtime.ts resolves this package by string to copy its native addon.
+      "packages/tooling-build": { "ignoreDependencies": ["@duckdb/node-api"] }
+    }
   },
+  // Tests read recordings by file path; the declared edge makes Turbo rerun them when a fixture changes.
+  "ignoreDependencies": ["@raceiq/test-fixtures"],
+  // Tools installed on the machine, not npm packages: Claude Code CLI, macOS iconutil, LM Studio CLI.
+  "ignoreBinaries": ["claude", "iconutil", "lms"],
+  "usedClassMembers": [
+    // three's OrbitControls drives this DOM stand-in through the HTMLElement interface.
+    { "extends": "EventTarget", "members": ["style", "clientWidth", "clientHeight", "getBoundingClientRect", "setPointerCapture", "releasePointerCapture"] }
+  ],
   "baselines": {
-    "health": "fallow-baselines/health.json"
+    "health": "fallow-baselines/health.json",
+    "duplication": "fallow-baselines/duplication.json"
   },
-  "duplicates": {
-    // Hide pair-only clones; focus on widespread copy-paste
-    // worth refactoring. Lower to 2 to report every duplicate pair.
-    "minOccurrences": 3
+  "duplication": {
+    // Report every pair. The baseline lists the reviewed copies that stay apart.
+    "minOccurrences": 2,
+    "mode": "exact",
+    "ignoreSymlinks": false,
+    "tests": {
+      "ignore": false
+    },
+    "ignore": [
+      "**/*.test.*",
+      "**/*.spec.*",
+      // One number and phrase grammar per language. The structure repeats but every table and rule is that language's own.
+      "packages/live-engineer-core/src/callout-locales/{de,es,fr,it,nl,pt}.ts",
+      // One telemetry channel table per game. Channels map one-to-one, so a game's bindings must never come from another game's table.
+      "packages/game-{ac-evo,acc,f1-2025,fm-2023,lmu}-metadata/src/index.ts"
+    ]
     // Common additions (uncomment to enable):
     // "ignore": [
     //   "**/lib/**",          // for repos that publish transpiled output to lib/
@@ -75,6 +142,77 @@
     "rules": [{ "from": "race-events", "allow": [] }]
   },
   "rules": {
-    "unused-dependencies": "warn"
+    "code-duplication": "error",
+    "unused-dependency": "warn",
+    "unused-file": "error",
+    "unused-export": "error",
+    "unused-type": "error",
+    "unused-dev-dependency": "warn",
+    "unused-optional-dependency": "warn",
+    "unused-enum-member": "error",
+    "unused-class-member": "error",
+    "unused-namespace-member": "warn",
+    "unused-store-member": "warn",
+    "unprovided-inject": "warn",
+    "unrendered-component": "warn",
+    "unused-component-prop": "warn",
+    "unused-component-emit": "warn",
+    "unused-component-input": "warn",
+    "unused-component-output": "warn",
+    "unused-svelte-event": "warn",
+    "unused-effect-layer": "warn",
+    "unused-tagged-error": "warn",
+    "unproduced-catch-tag": "warn",
+    "unused-server-action": "warn",
+    "unused-load-data-key": "warn",
+    "prop-drilling": "off",
+    "thin-wrapper": "off",
+    "duplicate-prop-shape": "off",
+    "css-token-drift": "warn",
+    "css-duplicate-block": "warn",
+    "css-selector-complexity": "warn",
+    "css-dead-surface": "warn",
+    "css-broken-reference": "warn",
+    "high-cyclomatic-complexity": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "long-file": "error",
+    "unresolved-import": "error",
+    "unlisted-dependency": "error",
+    "unlisted-binary": "warn",
+    "duplicate-export": "error",
+    "duplicate-export-alias": "warn",
+    "type-only-dependency": "warn",
+    "test-only-dependency": "warn",
+    "dev-dependency-in-production": "warn",
+    "circular-dependency": "error",
+    "re-export-cycle": "warn",
+    "package-cycle": "warn",
+    "boundary-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-call-violation": "error",
+    "feature-flag": "off",
+    "stale-suppression": "warn",
+    "missing-suppression-reason": "off",
+    "unused-catalog-entry": "warn",
+    "empty-catalog-group": "warn",
+    "unresolved-catalog-reference": "error",
+    "unused-dependency-override": "warn",
+    "misconfigured-dependency-override": "error",
+    "policy-violation": "warn",
+    "invalid-client-export": "warn",
+    "mixed-client-server-barrel": "warn",
+    "misplaced-directive": "warn",
+    "route-collision": "error",
+    "dynamic-segment-name-conflict": "error",
+    "weakened-test": "warn",
+    "added-suppression": "warn",
+    "test-only-branch": "warn",
+    "diverged-clone-sibling": "off",
+    "added-dependency": "off",
+    "introduced-clone-group": "warn"
+  },
+  "security": {
+    "candidates": ["security-sinks", "server-leaks"]
   }
 }

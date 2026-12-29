@@ -1,12 +1,12 @@
 // Reviewed paraphrases of official LMU documentation, not community tuning rules.
 // Keep source review dates attached to facts; do not infer SVM click scales or bounds.
-export interface OfficialLmuSource {
+interface OfficialLmuSource {
   readonly title: string;
   readonly url: string;
   readonly reviewedAt: string;
 }
 
-export interface OfficialLmuSetupTopic {
+interface OfficialLmuSetupTopic {
   readonly id: string;
   readonly parameterId: string;
   readonly title: string;
@@ -49,7 +49,7 @@ export const LMU_OFFICIAL_MOTOR_MAP: OfficialLmuSetupTopic = {
   sources: [hypercar, energy],
 };
 
-export const LMU_OFFICIAL_SETUP_KNOWLEDGE: readonly OfficialLmuSetupTopic[] = [
+const LMU_OFFICIAL_SETUP_KNOWLEDGE: readonly OfficialLmuSetupTopic[] = [
   LMU_OFFICIAL_MOTOR_MAP,
   {
     id: "regeneration",

@@ -1,4 +1,5 @@
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
+import { f1FrameRange } from "@raceiq/test-support/recordings/f1-frame-range";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 
 /** One car's lap data, read straight from the game's bytes so results can be checked without the app's own parser. */
@@ -72,11 +73,7 @@ export class F1Recording {
 
   /** Every datagram the game sent for this frame. */
   range({ index }: RawFrame): [first: number, last: number] {
-    const id = this.datagrams[index]!.readUInt32LE(19);
-    let [start, end] = [index, index];
-    while (this.datagrams[start - 1]?.readUInt32LE(19) === id) start--;
-    while (this.datagrams[end + 1]?.readUInt32LE(19) === id) end++;
-    return [start, end];
+    return f1FrameRange(this.datagrams, index);
   }
 
   find(matches: (data: RawLapData, frame: RawFrame) => boolean, after: RawFrame | null = null): RawFrame {

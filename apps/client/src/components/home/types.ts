@@ -1,8 +1,19 @@
 import type { PeriodKey } from "@raceiq/client-platform/hooks/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardEntityTotal, DashboardRecentSession, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { ProcessingMetadata, SessionRecap } from "@raceiq/shared/racing/sessions/types";
-import type { TrackOutlineData } from "@/components/SessionRecap";
+
+export type TrackOutlineData =
+  | {
+      points?: { x: number; z: number }[];
+      labels?: { text: string; x: number; z: number }[];
+      recorded?: boolean;
+      source?: string;
+      pitLines?: PitLine[];
+    }
+  | { x: number; z: number }[]
+  | null;
 
 export type DashboardState = "loading" | "error" | "ready";
 

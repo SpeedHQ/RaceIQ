@@ -22,22 +22,22 @@
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",
     "@raceiq/client-ui": "workspace:*",
-    "@hono/zod-validator": "0.9.1",
+    "@hono/zod-validator": "0.9.3",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/voice-input": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
     "@tanstack/react-store": "0.11.4",
-    "hono": "5.0.3",
-    "lucide-react": "^1.92.0",
+    "hono": "5.0.6",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@raceiq/test-dom": "workspace:*",

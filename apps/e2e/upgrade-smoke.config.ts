@@ -9,6 +9,7 @@ const artifactDir = process.env.RACEIQ_UPGRADE_ARTIFACTS_DIR
 mkdirSync(artifactDir, { recursive: true });
 const replay = process.env.RACEIQ_UPGRADE_REPLAY === "1";
 
+// fallow-ignore-next-line unused-export -- Playwright loads the default export of the config file passed with --config
 export default defineConfig({
   testDir: "./tests/upgrade",
   testMatch: "source-release.spec.ts",

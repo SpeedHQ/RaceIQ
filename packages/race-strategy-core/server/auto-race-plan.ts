@@ -33,14 +33,14 @@ export interface StoredAutoPlan {
   firstStopEarliestLap: number | null;
 }
 
-export interface AutoPlanSession {
+interface AutoPlanSession {
   id: number;
   gameId: GameId;
   carId: string;
   trackId: string;
 }
 
-export interface AutoPlanEvaluation {
+interface AutoPlanEvaluation {
   status: AutoRacePlanStatus;
   plan: RacePlan | null;
   firstStopEarliestLap: number | null;
@@ -93,7 +93,7 @@ function autoPlanName(trackName: string, totalLaps: number): string {
   return `${trackName.trim().slice(0, 120 - suffix.length)}${suffix}`;
 }
 
-export async function evaluateAutoRacePlan(
+async function evaluateAutoRacePlan(
   session: AutoPlanSession,
   packet: TelemetryPacket | undefined,
   lap: number,
@@ -204,7 +204,7 @@ export async function evaluateAutoRacePlan(
   };
 }
 
-export interface AutoPlanLapArgs {
+interface AutoPlanLapArgs {
   session: AutoPlanSession;
   lap: number;
   packet: TelemetryPacket | undefined;
@@ -214,7 +214,7 @@ export interface AutoPlanLapArgs {
   pitVisitSeen: boolean;
 }
 
-export interface AutoPlanLapResult {
+interface AutoPlanLapResult {
   stored: StoredAutoPlan | null;
   plan: RacePlan | null;
   created: boolean;
@@ -275,7 +275,7 @@ export async function saveAutoPlanInTransaction(tx: Transaction, sessionId: numb
   return linked.rowsAffected > 0;
 }
 
-export async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute">): Promise<void> {
+async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute">): Promise<void> {
   await executor.execute({
     sql: `DELETE FROM race_plans WHERE json_extract(payload, '$.origin') = 'auto'
       AND id NOT IN (SELECT plan_id FROM session_race_plans)
@@ -284,7 +284,7 @@ export async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute"
   });
 }
 
-export interface AutoPlanSnapshotArgs {
+interface AutoPlanSnapshotArgs {
   live: boolean;
   session: AutoPlanSession;
   sessionPlan: RacePlan | null;

@@ -70,5 +70,4 @@ async function main() {
     console.log(`Wrote ${args.output}`);
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
-export { parseArgs };
 if (import.meta.main) await main();

@@ -32,6 +32,166 @@ test("sessions come 25 to a page, and a new search starts again at the first pag
   expect(screen.getByText("Showing 1–25 of 26")).toBeDefined();
 });
 
+const searchBox = () => screen.getByPlaceholderText<HTMLInputElement>("Search track, car or note");
+
+test("an address with search text and favourites restores both controls and the same rows", async () => {
+  const sessions = [sessionMeta(1, { notes: "wet", isFavorite: true }), sessionMeta(2, { notes: "wet" }), sessionMeta(3, { notes: "dry", isFavorite: true })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  await openSessions("/fm23/sessions?q=wet&favorites=true");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]!.textContent).toContain("wet");
+  expect(searchBox().value).toBe("wet");
+  expect(button("Favourites").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("typed filters go to the address without spaces around them, and reopening it shows the same rows", async () => {
+  const sessions = [sessionMeta(1, { notes: "911 test", isFavorite: true }), sessionMeta(2, { notes: "wet" })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  const first = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  await first.user.type(searchBox(), " 911 ");
+  expect(searchBox().value).toBe(" 911 ");
+  await waitFor(() => expect(first.router.state.location.search).toEqual({ q: "911" }));
+  expect(rows()).toHaveLength(1);
+  await first.user.click(button("Favourites"));
+  await waitFor(() => expect(first.router.state.location.search).toEqual({ q: "911", favorites: true }));
+  const shared = first.address();
+  await first.user.click(button("Favourites"));
+  await first.user.clear(searchBox());
+  await waitFor(() => expect(first.address()).toBe("/fm23/sessions"));
+  first.unmount();
+
+  await openSessions(shared);
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(searchBox().value).toBe("911");
+  expect(button("Favourites").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a filter starts at the first page and keeps the selection; Back returns to the earlier filter and page", async () => {
+  const sessions = Array.from({ length: 26 }, (_, index) => sessionMeta(index + 1, { notes: "wet", isFavorite: true }));
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  const { user, router, address } = await openSessions("/fm23/sessions");
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(within(rows()[0]!).getByRole("checkbox"));
+
+  await user.click(searchBox());
+  await user.paste("wet");
+  await screen.findByText("Showing 1–25 of 26");
+  expect(button("Clear")).toBeDefined();
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(button("Favourites"));
+  await screen.findByText("Showing 1–25 of 26");
+  expect(address()).toBe("/fm23/sessions?q=wet&favorites=true");
+
+  act(() => router.history.back());
+  await screen.findByText("Showing 26–26 of 26");
+  await waitFor(() => expect(button("Favourites").getAttribute("aria-pressed")).toBe("false"));
+  expect(searchBox().value).toBe("wet");
+  act(() => router.history.back());
+  await waitFor(() => expect(searchBox().value).toBe(""));
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+  expect(within(rows()[0]!).getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  act(() => router.history.forward());
+  await waitFor(() => expect(searchBox().value).toBe("wet"));
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+});
+
+test("a hand-written address with a number as search text filters by it", async () => {
+  const sessions = [sessionMeta(1, { notes: "911 test" }), sessionMeta(2, { notes: "wet" })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  await openSessions("/fm23/sessions?q=911");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]!.textContent).toContain("911 test");
+  expect(searchBox().value).toBe("911");
+});
+
+/** One race a day, newest first, so session 26 is alone on the second page in both views. */
+function twoPages(extra: Parameters<typeof sessionMeta>[1] = {}) {
+  const sessions = Array.from({ length: 26 }, (_, index) => sessionMeta(index + 1, { sessionType: "race", notes: "wet", createdAt: new Date(Date.UTC(2026, 10, 30 - index, 12)).toISOString(), ...extra }));
+  return sessionRoutes(sessions, sessions.map(({ id, createdAt }) => lapMeta(id + 100, id, { createdAt })));
+}
+
+/** Holds back every navigation that starts after `hold`, as the app does while it checks access. */
+function navigationGate() {
+  let gate = Promise.resolve();
+  return {
+    beforeLoad: () => gate,
+    hold: () => {
+      const held = Promise.withResolvers<void>();
+      gate = held.promise;
+      return () => act(async () => held.resolve());
+    },
+  };
+}
+
+test("Back from an open stage on the second page returns to the first page of the unfiltered list", async () => {
+  localStorage.clear();
+  answerRequests(twoPages());
+  const { beforeLoad, hold } = navigationGate();
+  const { user, router, address } = await openSessions("/fm23/sessions", undefined, { beforeLoad });
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(searchBox());
+  await user.paste("wet");
+  await waitFor(() => expect(address()).toBe("/fm23/sessions?q=wet"));
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(stage(26, "race"));
+  await waitFor(() => expect(stage(26, "race").dataset.state).toBe("open"));
+
+  const release = hold();
+  await act(async () => router.history.back());
+  await release();
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  expect(screen.getByText("Showing 1–25 of 26")).toBeDefined();
+  expect(searchBox().value).toBe("");
+  expect(address()).toBe("/fm23/sessions");
+  expect(router.state.location.state).not.toHaveProperty("sessionsPage");
+});
+
+test("leaving with a stage open keeps the page in place and the destination's own state", async () => {
+  localStorage.clear();
+  answerRequests(twoPages());
+  const { beforeLoad, hold } = navigationGate();
+  const { user, router, address } = await openSessions("/fm23/sessions", undefined, { beforeLoad });
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(stage(26, "race"));
+  await waitFor(() => expect(stage(26, "race").dataset.state).toBe("open"));
+
+  const release = hold();
+  await act(async () => { void router.navigate({ to: "/fm23/sessions/26/replay/126", hash: "lap", state: { marker: "kept" } } as never); });
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+  expect(stage(26, "race").dataset.state).toBe("open");
+  await release();
+  await screen.findByText("Another page");
+  expect(address()).toBe("/fm23/sessions/26/replay/126#lap");
+  expect(router.state.location.state).toMatchObject({ marker: "kept" });
+  expect(router.state.location.state).not.toHaveProperty("sessionsPage");
+});
+
+test.each([
+  ["list", "mine", "Mine"], ["list", "others", "Others"],
+  ["events", "mine", "Mine"], ["events", "others", "Others"],
+] as const)("coming back from an opponent replay in the %s view finds the session under %s once", async (view, ownership, tabName) => {
+  localStorage.setItem("raceiq:sessions-view", view);
+  answerRequests(twoPages({ ownership }));
+  const { user } = await openSessions("/fm23/sessions", undefined, { historyState: { opponentReplayReturnSessionId: 26 } });
+  await screen.findByText("Showing 26–26 of 26");
+  expect(button(tabName).getAttribute("aria-pressed")).toBe("true");
+  const session = () => view === "list" ? rows()[0]!.dataset.state : stage(26, "race").dataset.state;
+  await waitFor(() => expect(session()).toBe(view === "list" ? "selected" : "open"));
+
+  await user.click(button("Prev"));
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Favourites"));
+  await user.click(button("Favourites"));
+  expect(await screen.findByText("Showing 1–25 of 26")).toBeDefined();
+});
+
 test("a row's track name and outline open the track, the rest of the row opens its laps", async () => {
   answerRequests(sessionRoutes([sessionMeta(1)], [lapMeta(101, 1)]));
   const { user, router, address } = await openSessions("/fm23/sessions");
@@ -275,4 +435,22 @@ test("the menu of a lap rechecks its validity and reloads the laps", async () =>
   await waitFor(() => expect(reads()).toBeGreaterThan(before));
   expect(calls.filter(({ path }) => path === "/api/laps/101/recheck").map(({ method }) => method)).toEqual(["POST"]);
   expect(screen.queryByRole("button", { name: "Recheck validity" })).toBeNull();
+});
+
+test("a stage's checkbox selects the attempt that is open, not the fastest one", async () => {
+  localStorage.clear();
+  const sessions = [
+    sessionMeta(1, { sessionType: "practice-1", createdAt: "2026-12-01T18:00:00Z" }),
+    sessionMeta(2, { sessionType: "warmup", createdAt: "2026-12-01T18:10:00Z" }),
+  ];
+  const calls = answerRequests({
+    ...sessionRoutes(sessions, [lapMeta(101, 1, { lapTime: 80, createdAt: sessions[0]!.createdAt }), lapMeta(102, 2, { lapTime: 95, createdAt: sessions[1]!.createdAt })]),
+    "POST /api/sessions/bulk-delete": { deleted: 1 },
+  });
+  const { user } = await openSessions("/fm23/sessions?open=2");
+  await waitFor(() => expect(panels()).toBe(1));
+  await user.click(within(stage(1, "practice")).getByRole("checkbox"));
+  await user.click(button("Delete"));
+  await user.click(screen.getAllByRole("button", { name: /delete/i }).at(-1)!);
+  await waitFor(() => expect(calls.find(({ path }) => path === "/api/sessions/bulk-delete")?.body).toEqual({ ids: [2] }));
 });

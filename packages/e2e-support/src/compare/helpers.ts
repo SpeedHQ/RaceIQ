@@ -15,12 +15,12 @@ export type SeededLapPair = {
   lapB: SeededLapMeta;
 };
 
-export type TrackCarLapPair = SeededLapPair & {
+type TrackCarLapPair = SeededLapPair & {
   trackId: string;
   carId: string;
 };
 
-export function formatLapTime(seconds: number): string {
+function formatLapTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${(seconds % 60).toFixed(3).padStart(6, "0")}`;
 }

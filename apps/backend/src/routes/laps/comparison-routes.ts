@@ -16,7 +16,7 @@ import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTas
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
-import { compareChatAgent, compareEngineerAgent } from "../../ai/agents";
+import { compareChatRuntimeAgent, compareEngineerRuntimeAgent } from "../../ai/agents";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { beginAnalysisRun, finishAnalysisRun, getAnalysisRun } from "@raceiq/assistant/ai/analysis-run-registry";
@@ -25,19 +25,18 @@ import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt
 import {
   CHAT_RESOURCE_ID,
   compareChatThreadId,
-  generationThreadId,
   getChatMemory,
   ensureSystemPrompt,
-  listThreadGenerations,
   resolveActiveThread,
 } from "@raceiq/assistant/ai/chat-agent";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { AnalyseQuerySchema, ChatBodySchema, CompareParamsSchema } from "./support";
+import { deleteThreadGenerations, requestedThreadId } from "../chat-threads";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
-import { toClientAiError } from "@raceiq/assistant/ai/provider-error";
+import { toClientAiError, unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 const inputsAnalysisRunKey = (idA: number, idB: number) =>
   `inputs:${idA}:${idB}`;
 
@@ -124,8 +123,8 @@ export const comparisonRoutes = new Hono()
       const cornersB = await resolveLapCorners(lapB.trackId, lapB.gameId, lapB.telemetry);
       const task = `${compareTask}\nRequested language: ${settings.language}.\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
       const result = subscription
-        ? await consumeMastraGeneration(compareEngineerAgent.stream(task, options), true)
-        : await compareEngineerAgent.generate(task, options);
+        ? await consumeMastraGeneration(compareEngineerRuntimeAgent.stream(task, options), true)
+        : await compareEngineerRuntimeAgent.generate(task, options);
       const durationMs = Math.round(performance.now() - start);
 
       let object = (result as any).object;
@@ -191,11 +190,7 @@ export const comparisonRoutes = new Hono()
     const { id1, id2 } = c.req.valid("param");
     try {
       const memory = getChatMemory();
-      const base = compareChatThreadId(id1, id2);
-      const genParam = Number(c.req.query("gen"));
-      const threadId = Number.isInteger(genParam) && genParam >= 1
-        ? generationThreadId(base, genParam)
-        : await resolveActiveThread(base);
+      const threadId = await requestedThreadId(compareChatThreadId(id1, id2), c.req.query("gen"));
       const thread = await memory.getThreadById({ threadId });
       if (!thread) return c.json({ messages: [] });
       const result = await memory.recall({ threadId });
@@ -281,7 +276,7 @@ export const comparisonRoutes = new Hono()
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
-      const stream = await compareChatAgent.stream(
+      const stream = await compareChatRuntimeAgent.stream(
         messages,
         {
           requestContext,
@@ -308,21 +303,15 @@ export const comparisonRoutes = new Hono()
     } catch (err: any) {
       console.error("[CompareChat] Stream failed:", err.message);
       if (chatProvider === "chatgpt-subscription") return c.json({ error: toClientAiError(err).message }, 409);
-      return c.json({ error: "Chat request failed. Check provider settings and retry." }, 500);
+      const unsupported = unsupportedOperationMessage(err);
+      return c.json({ error: unsupported ?? "Chat request failed. Check provider settings and retry." }, unsupported ? 409 : 500);
     }
   })
 
   .delete("/api/laps/:id1/compare/:id2/chat", zValidator("param", CompareParamsSchema), async (c) => {
     const { id1, id2 } = c.req.valid("param");
     try {
-      const memory = getChatMemory();
-      const base = compareChatThreadId(id1, id2);
-      const gens = await listThreadGenerations(base);
-      const ids = new Set(gens.map((g) => g.threadId));
-      ids.add(base);
-      for (const threadId of ids) {
-        await memory.deleteThread(threadId);
-      }
+      await deleteThreadGenerations(getChatMemory(), compareChatThreadId(id1, id2));
     } catch (err: any) {
       console.error("[CompareChat] Failed to clear thread:", err.message);
     }

@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
+import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { CapturingDbAdapter, NullSessionRecorderAdapter, NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { processTelemetryBatch } from "@raceiq/telemetry-processor/batch";
 import { encodeRaceRoomFrame } from "@raceiq/game-raceroom/frame";
+import { raceRoomParser } from "@raceiq/game-raceroom/game-parser";
 import { R3E, snapshot } from "@raceiq/game-raceroom/test-support/snapshot";
+import { initServerGameAdapters } from "../../../src/games/init";
 
 const timestamp = 1_760_000_000_000;
 
@@ -43,4 +47,28 @@ test("replays early distance wrap, unavailable timer and authoritative finish da
   expect(completed.lapTime).toBe(60);
   expect(completed.invalidReason).toBe("game-invalidated");
   expect(completed.sectors).toEqual([19, 22, 19]);
+});
+
+test("live recording and batch processing give a lap the same sectors", async () => {
+  initServerGameAdapters();
+  const samples = 160;
+  const frames = Array.from({ length: samples * 2 + 1 }, (_, index) => {
+    const memory = snapshot(Math.floor(index / samples), (index % samples) / samples);
+    if (index === samples) [19, 41, 60].forEach((time, sector) => memory.writeFloatLE(time, R3E.sector_time_previous_self + 4 * sector));
+    return encodeRaceRoomFrame(memory, timestamp + index * 375, 1);
+  });
+  const db = new CapturingDbAdapter();
+  const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
+    bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter(),
+  });
+  const state = raceRoomParser.createParserState();
+  for (const frame of frames) await pipeline.processPacket(raceRoomParser.tryParse(frame, state)!);
+  await pipeline.finalizeCurrentSession();
+
+  const batch = await processTelemetryBatch("raceroom", frames.map((data) => ({ data })));
+  const batchSectors = batch.laps.filter((lap) => lap.complete).map((lap) => lap.sectors);
+  expect(batchSectors).toHaveLength(2);
+  expect(batchSectors[0]).toEqual([19, 22, 19]);
+  expect(batchSectors[1]).toHaveLength(3);
+  expect(db.laps.filter((lap) => lap.lapTime === 60).map((lap) => lap.sectors)).toEqual(batchSectors);
 });

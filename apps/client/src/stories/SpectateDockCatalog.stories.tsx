@@ -112,6 +112,25 @@ export const AddAndSave: Story = {
   },
 };
 
+export const ResetPanelLayout: Story = {
+  beforeEach: () => {
+    const docked = ["spectate-data-panel", "spectate-telemetry-panel"];
+    layoutStore.set({ [STORAGE_KEY]: { widths: { "spectate-data-panel": 280 }, railWidth: 600, docked, order: docked, name: "My page", knownPresets: ["classic"] } });
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const titleBars = () => [...canvasElement.querySelectorAll("[data-panel-titlebar]")].map((bar) => bar.getAttribute("data-panel-titlebar"));
+    await expect(titleBars()).toEqual(["spectate-data-panel", "spectate-telemetry-panel"]);
+    (await canvas.findByRole("button", { name: "Actions" })).focus();
+    await userEvent.keyboard("{Enter}");
+    (await within(canvasElement.ownerDocument.body).findByRole("menuitem", { name: "Reset panel layout" })).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(titleBars()).toEqual(["spectate-telemetry-panel", "spectate-data-panel"]));
+    await expect(layoutStore.get()[STORAGE_KEY]).toMatchObject({ widths: {}, railWidth: null, name: "My page" });
+    await expect(canvasElement.querySelector("[data-dock-status]")).toHaveTextContent("Panel layout reset");
+    await expect(activeTab(canvasElement)).toBe("My page");
+  },
+};
+
 export const RemoveReturnsCard: Story = {
   play: async (context) => {
     const { canvas, userEvent } = context;

@@ -12,7 +12,7 @@ export interface RacingLineApproach {
   options: (limits: VehicleLimits) => MinCurvatureOptions;
 }
 
-export const TRIMMED_STRAIGHT_PENALTY: StraightPenalty = { ...DEFAULT_STRAIGHT_PENALTY, skipAfterExit: 75, skipBeforeEntry: 25 };
+const TRIMMED_STRAIGHT_PENALTY: StraightPenalty = { ...DEFAULT_STRAIGHT_PENALTY, skipAfterExit: 75, skipBeforeEntry: 25 };
 export const NO_STRAIGHT_PENALTY: StraightPenalty = { ...DEFAULT_STRAIGHT_PENALTY, weight: 0 };
 
 const costs = (limits: VehicleLimits, extra: Omit<LineCosts, "limits">): LineCosts => ({ limits, ...extra });

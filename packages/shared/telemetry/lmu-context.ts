@@ -5,8 +5,8 @@ import type { LmuSupplementalObservation } from "./lmu-supplemental";
 import type { ResolutionProvenance, ResolvedValue, TelemetryTimestamp } from "./resolver/contracts";
 import type { TelemetryPacket } from "./types";
 
-export type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
-export interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
+type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
+interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
   observedAt: LmuTimestampWire;
   sourceObservation?: { timestamp: LmuTimestampWire; updateSequence: string };
 }
@@ -204,7 +204,7 @@ function isContextHead(wire: unknown, playerVehicleId: number | null): wire is L
     isLmuLiveContextWire(playerVehicleId === null ? { ...wire, competitors: [] } : wire);
 }
 
-export interface KnownCompetitorContext {
+interface KnownCompetitorContext {
   /** The context JSON without its trailing `competitors` property. */
   head: Buffer;
   wire: LmuLiveContextWire;
@@ -276,6 +276,19 @@ function decodeValidatedContext(value: LmuLiveContextWire, immutable: boolean, o
     immutableSupplemental.add(decoded.supplemental);
   }
   return decoded;
+}
+
+const sessionSupplementals = new WeakMap<readonly LmuSupplementalObservation[], readonly LmuSupplementalObservation[]>();
+/** Session-wide observations only; frames that share a decoded array also share its filtered copy. */
+export function sessionLmuSupplemental(supplemental: readonly LmuSupplementalObservation[]): readonly LmuSupplementalObservation[] {
+  const cached = sessionSupplementals.get(supplemental);
+  if (cached) return cached;
+  const session = supplemental.filter((entry) => entry.applicability === "session");
+  if (immutableSupplemental.has(supplemental)) {
+    immutableSupplemental.add(Object.freeze(session));
+    sessionSupplementals.set(supplemental, session);
+  }
+  return session;
 }
 
 /** Cache only validated, deeply frozen supplemental arrays created by this module. */

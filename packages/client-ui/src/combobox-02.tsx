@@ -16,7 +16,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { useControlLabels } from "./control-labels";
 
-export interface Combobox02Option {
+interface Combobox02Option {
   value: string;
   label: string;
   group?: string;
@@ -27,7 +27,7 @@ export interface Combobox02Option {
   action?: ReactNode;
 }
 
-export interface Combobox02Props {
+interface Combobox02Props {
   id?: string;
   value: string;
   onChange: (value: string) => void;

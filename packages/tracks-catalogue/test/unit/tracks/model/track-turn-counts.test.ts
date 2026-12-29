@@ -13,9 +13,9 @@
  * model at all) — a detector allowance, not a fact about the circuit.
  */
 import { describe, test, expect } from "bun:test";
-import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
+import { countTurns, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { officialTurnCount } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
-import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
+import { loadLabelledSegments, loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadDetectHints } from "@raceiq/shared/racing/tracks/detect-hints";
 import {
   generateTrackSegments,
@@ -25,6 +25,10 @@ import {
 import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
+
+test("COTA National has 15 turns although its numbering runs to 20", () => {
+  expect(countTurns(loadLabelledSegments("austin-national", "lmu"))).toBe(15);
+});
 
 describe("turn counts match real-world circuit data", () => {
   test("curated tracks exist", () => {

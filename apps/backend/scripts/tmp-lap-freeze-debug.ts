@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initDb } from "@raceiq/db/init";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { readManifestChunks } from "./capture-manifest-chunks";
 import { initServerGameAdapters } from "../src/games/init";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -13,8 +13,7 @@ initServerGameAdapters();
 await initDb();
 
 const dir = process.argv[2]!;
-const manifest = JSON.parse(readFileSync(resolve(dir, "capture-manifest.json"), "utf8")) as { chunks: { path: string; firstOrdinal: number }[] };
-const chunks = [...manifest.chunks].sort((a, b) => a.firstOrdinal - b.firstOrdinal);
+const chunks = readManifestChunks(dir);
 const packets = chunks.flatMap((chunk) => readRecordedTelemetry("ac-evo", resolve(dir, chunk.path)).packets);
 console.log(`packets=${packets.length}`);
 

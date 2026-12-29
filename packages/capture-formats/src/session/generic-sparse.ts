@@ -3,7 +3,7 @@ import { isF1PacketFormat } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
 // RQSD v1: [magic 4][version 1][checkpoint distance 4][source length 4]
 // [32-byte block bitmap][changed blocks]. Checkpoints are unmodified source frames.
-export const GENERIC_SPARSE_MAGIC = Buffer.from("RQSD", "ascii");
+const GENERIC_SPARSE_MAGIC = Buffer.from("RQSD", "ascii");
 const BLOCK_BYTES = 32;
 const HEADER_BYTES = 13;
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;

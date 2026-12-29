@@ -41,7 +41,7 @@ async function createHistoricalLocal104105Db() {
   await client.execute("INSERT INTO laps (id, session_id, lap_number, lap_time) VALUES (7, 1, 5, 55.995)");
   await client.execute("ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))");
   await client.execute("UPDATE laps SET timing_source = 'native' WHERE id = 7");
-  const summaryMigration = migrations.find((migration) => migration.version === 106)!;
+  const summaryMigration = migrations.find((migration) => migration.version === 107)!;
   for (const sql of summaryMigration.sql) await client.execute(sql);
   await client.execute(`INSERT INTO schema_migrations (version, name, applied_at) VALUES
     (104, 'lap timing provenance', 'local-provenance-time'),
@@ -57,19 +57,20 @@ async function expectRacePlanTables(client: Parameters<typeof reconcileMigration
 }
 
 describe("RaceRoom migration history reconciliation", () => {
-  test("fresh installation applies upstream v92 and RaceRoom v105/v106", async () => {
+  test("fresh installation applies upstream v92 and RaceRoom v106/v107", async () => {
     const client = newClient();
     try {
       await bootstrap(client);
       await reconcile(client);
       expect(await runMigrations(client)).toBe(migrations.length);
       await expectRacePlanTables(client);
-      const history = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,104,105,106) ORDER BY version");
+      const history = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,104,105,106,107) ORDER BY version");
       expect(history.rows.map((row) => ({ version: Number(row.version), name: String(row.name) }))).toEqual([
         { version: 92, name: "persist saved race plans" },
         { version: 104, name: "lap slice indexes" },
-        { version: 105, name: "lap timing provenance" },
-        { version: 106, name: "requeue RaceRoom summaries for native track metadata" },
+        { version: 105, name: "session suspension idle" },
+        { version: 106, name: "lap timing provenance" },
+        { version: 107, name: "requeue RaceRoom summaries for native track metadata" },
       ]);
     } finally {
       client.close();
@@ -86,22 +87,22 @@ describe("RaceRoom migration history reconciliation", () => {
       await expectRacePlanTables(client);
       const racePlans = await client.execute("SELECT name FROM schema_migrations WHERE version=92");
       expect(racePlans.rows.map((row) => String(row.name))).toEqual(["persist saved race plans"]);
-      expect((await client.execute("SELECT name FROM schema_migrations WHERE version=105")).rows.map((row) => String(row.name)))
-        .toEqual(["lap timing provenance"]);
       expect((await client.execute("SELECT name FROM schema_migrations WHERE version=106")).rows.map((row) => String(row.name)))
+        .toEqual(["lap timing provenance"]);
+      expect((await client.execute("SELECT name FROM schema_migrations WHERE version=107")).rows.map((row) => String(row.name)))
         .toEqual(["requeue RaceRoom summaries for native track metadata"]);
     } finally {
       client.close();
     }
   });
 
-  test("historical RaceRoom v92 moves transactionally to v105 and preserves lap data and timestamp", async () => {
+  test("historical RaceRoom v92 moves transactionally to v106 and preserves lap data and timestamp", async () => {
     const client = await createHistoricalRaceRoomDb();
     try {
       await reconcile(client);
       const moved = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE name='lap timing provenance'");
       expect(moved.rows.map((row) => ({ version: Number(row.version), name: String(row.name), applied_at: String(row.applied_at) })))
-        .toEqual([{ version: 105, name: "lap timing provenance", applied_at: "2026-12-24 20:11:12" }]);
+        .toEqual([{ version: 106, name: "lap timing provenance", applied_at: "2026-12-24 20:11:12" }]);
       await runMigrations(client);
       await expectRacePlanTables(client);
       const lap = await client.execute("SELECT id, lap_time, timing_source FROM laps WHERE id=7");
@@ -111,27 +112,27 @@ describe("RaceRoom migration history reconciliation", () => {
       expect(upstream.rows.map((row) => String(row.name))).toEqual(["persist saved race plans"]);
       expect((await client.execute("SELECT name FROM schema_migrations WHERE version=104")).rows.map((row) => String(row.name)))
         .toEqual(["lap slice indexes"]);
-      expect((await client.execute("SELECT name FROM schema_migrations WHERE version=106")).rows.map((row) => String(row.name)))
+      expect((await client.execute("SELECT name FROM schema_migrations WHERE version=107")).rows.map((row) => String(row.name)))
         .toEqual(["requeue RaceRoom summaries for native track metadata"]);
     } finally {
       client.close();
     }
   });
 
-  test("historical local v104/v105 moves atomically and lets upstream v104 run", async () => {
+  test("historical local v104/v105 moves atomically and lets upstream v104 and v105 run", async () => {
     const client = await createHistoricalLocal104105Db();
     try {
       await reconcile(client);
       const moved = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 104 ORDER BY version");
       expect(moved.rows.map((row) => ({ version: Number(row.version), name: String(row.name), applied_at: String(row.applied_at) })))
         .toEqual([
-          { version: 105, name: "lap timing provenance", applied_at: "local-provenance-time" },
-          { version: 106, name: "requeue RaceRoom summaries for native track metadata", applied_at: "local-summary-time" },
+          { version: 106, name: "lap timing provenance", applied_at: "local-provenance-time" },
+          { version: 107, name: "requeue RaceRoom summaries for native track metadata", applied_at: "local-summary-time" },
         ]);
       expect((await client.execute("SELECT session_id, capture_dirty, capture_ready FROM dashboard_summary_state WHERE session_id=1")).rows.map((row) => ({
         sessionId: Number(row.session_id), captureDirty: Number(row.capture_dirty), captureReady: Number(row.capture_ready),
       }))).toEqual([{ sessionId: 1, captureDirty: 1, captureReady: 1 }]);
-      expect(await runMigrations(client)).toBe(1);
+      expect(await runMigrations(client)).toBe(2);
       expect((await client.execute("SELECT name FROM schema_migrations WHERE version=104")).rows.map((row) => String(row.name)))
         .toEqual(["lap slice indexes"]);
       expect((await client.execute("SELECT id, lap_time, timing_source FROM laps WHERE id=7")).rows.map((row) => ({
@@ -139,6 +140,48 @@ describe("RaceRoom migration history reconciliation", () => {
       }))).toEqual([{ id: 7, lapTime: 55.995, timingSource: "native" }]);
       await reconcile(client);
       expect(await runMigrations(client)).toBe(0);
+    } finally {
+      client.close();
+    }
+  });
+
+  test("preview v105/v106 moves up and lets upstream v105 run", async () => {
+    const client = newClient();
+    try {
+      await bootstrap(client);
+      await runMigrations(client, 104);
+      await client.execute("INSERT INTO sessions (id, car_id, track_id, game_id) VALUES (1, '252', '263', 'raceroom')");
+      await client.execute("INSERT INTO laps (id, session_id, lap_number, lap_time) VALUES (7, 1, 5, 55.995)");
+      await client.execute("ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))");
+      await client.execute("UPDATE laps SET timing_source = 'native' WHERE id = 7");
+      await client.execute(`INSERT INTO schema_migrations (version, name, applied_at) VALUES
+        (105, 'lap timing provenance', 'preview-provenance-time'),
+        (106, 'requeue RaceRoom summaries for native track metadata', 'preview-summary-time')`);
+      await reconcile(client);
+      expect(await runMigrations(client)).toBe(1);
+      const history = await client.execute("SELECT version, name, applied_at FROM schema_migrations WHERE version >= 105 ORDER BY version");
+      expect(history.rows.map((row) => ({ version: Number(row.version), name: String(row.name), applied_at: String(row.applied_at) })))
+        .toEqual([
+          { version: 105, name: "session suspension idle", applied_at: expect.any(String) },
+          { version: 106, name: "lap timing provenance", applied_at: "preview-provenance-time" },
+          { version: 107, name: "requeue RaceRoom summaries for native track metadata", applied_at: "preview-summary-time" },
+        ]);
+      expect((await client.execute("SELECT timing_source FROM laps WHERE id=7")).rows.map((row) => String(row.timing_source))).toEqual(["native"]);
+    } finally {
+      client.close();
+    }
+  });
+
+  test("a released database is untouched by reconciliation and runs only the new migrations", async () => {
+    const client = newClient();
+    try {
+      await bootstrap(client);
+      await runMigrations(client, 105);
+      const before = await client.execute("SELECT version, name, applied_at FROM schema_migrations ORDER BY version");
+      await reconcile(client);
+      const after = await client.execute("SELECT version, name, applied_at FROM schema_migrations ORDER BY version");
+      expect(after.rows).toEqual(before.rows);
+      expect(await runMigrations(client)).toBe(migrations.filter((migration) => migration.version > 105).length);
     } finally {
       client.close();
     }
@@ -158,7 +201,7 @@ describe("RaceRoom migration history reconciliation", () => {
       await seed.execute("INSERT INTO laps (id, session_id, lap_number, lap_time) VALUES (7, 1, 5, 55.995)");
       await seed.execute("ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))");
       await seed.execute("UPDATE laps SET timing_source = 'native' WHERE id = 7");
-      const summaryMigration = migrations.find((migration) => migration.version === 106)!;
+      const summaryMigration = migrations.find((migration) => migration.version === 107)!;
       for (const sql of summaryMigration.sql) await seed.execute(sql);
       await seed.execute(`INSERT INTO schema_migrations (version, name, applied_at) VALUES
         (104, 'lap timing provenance', 'startup-provenance-time'),
@@ -193,8 +236,9 @@ describe("RaceRoom migration history reconciliation", () => {
       const first = await start();
       expect(first.exitCode).toBe(0);
       expect(first.output).toContain("v104: lap slice indexes");
-      expect(first.output).not.toContain("v105: lap timing provenance");
-      expect(first.output).not.toContain("v106: requeue RaceRoom summaries");
+      expect(first.output).toContain("v105: session suspension idle");
+      expect(first.output).not.toContain("v106: lap timing provenance");
+      expect(first.output).not.toContain("v107: requeue RaceRoom summaries");
 
       const inspect = createClient({ url: `file:${databasePath}` });
       try {
@@ -202,8 +246,9 @@ describe("RaceRoom migration history reconciliation", () => {
         expect(history.rows.map((row) => ({ version: Number(row.version), name: String(row.name), appliedAt: String(row.applied_at) })))
           .toEqual([
             { version: 104, name: "lap slice indexes", appliedAt: expect.any(String) },
-            { version: 105, name: "lap timing provenance", appliedAt: "startup-provenance-time" },
-            { version: 106, name: "requeue RaceRoom summaries for native track metadata", appliedAt: "startup-summary-time" },
+            { version: 105, name: "session suspension idle", appliedAt: expect.any(String) },
+            { version: 106, name: "lap timing provenance", appliedAt: "startup-provenance-time" },
+            { version: 107, name: "requeue RaceRoom summaries for native track metadata", appliedAt: "startup-summary-time" },
           ]);
         expect((await inspect.execute("SELECT timing_source FROM laps WHERE id=7")).rows.map((row) => String(row.timing_source)))
           .toEqual(["native"]);
@@ -421,13 +466,13 @@ describe("RaceRoom migration history reconciliation", () => {
     try {
       await bootstrap(collision);
       await collision.execute("CREATE TABLE laps (id INTEGER PRIMARY KEY, timing_source TEXT)");
-      await collision.execute("INSERT INTO schema_migrations (version, name) VALUES (92, ?), (105, 'unrelated v105')", [raceRoomHistory.name]);
-      await expect(reconcile(collision)).rejects.toThrow("Migration history conflict at v105");
+      await collision.execute("INSERT INTO schema_migrations (version, name) VALUES (92, ?), (106, 'unrelated v106')", [raceRoomHistory.name]);
+      await expect(reconcile(collision)).rejects.toThrow("Migration history conflict at v106");
       expect((await collision.execute("SELECT version, name FROM schema_migrations ORDER BY version")).rows
         .map((row) => ({ version: Number(row.version), name: String(row.name) })))
         .toEqual([
           { version: 92, name: raceRoomHistory.name },
-          { version: 105, name: "unrelated v105" },
+          { version: 106, name: "unrelated v106" },
         ]);
     } finally {
       collision.close();
@@ -437,18 +482,18 @@ describe("RaceRoom migration history reconciliation", () => {
   test("rolls back all relocations if a later relocation fails", async () => {
     const client = await createHistoricalRaceRoomDb();
     try {
-      await client.execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES (107, 'earlier known identity', 'earlier-time')");
+      await client.execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES (108, 'earlier known identity', 'earlier-time')");
       await client.execute(`CREATE TRIGGER reject_rr_history_delete BEFORE DELETE ON schema_migrations
         WHEN OLD.version = 92 BEGIN SELECT RAISE(ABORT, 'injected history relocation failure'); END`);
-      const testMigrations = [...migrations, { version: 108, name: "earlier known identity", sql: [] }];
+      const testMigrations = [...migrations, { version: 109, name: "earlier known identity", sql: [] }];
       await expect(reconcileMigrationHistory(client, [
-        { name: "earlier known identity", oldVersions: [107], version: 108 },
+        { name: "earlier known identity", oldVersions: [108], version: 109 },
         raceRoomHistory,
       ], testMigrations)).rejects.toThrow("injected history relocation failure");
-      const rows = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,105,107,108) ORDER BY version");
+      const rows = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,106,108,109) ORDER BY version");
       expect(rows.rows.map((row) => ({ version: Number(row.version), name: String(row.name) }))).toEqual([
         { version: 92, name: "lap timing provenance" },
-        { version: 107, name: "earlier known identity" },
+        { version: 108, name: "earlier known identity" },
       ]);
     } finally {
       client.close();

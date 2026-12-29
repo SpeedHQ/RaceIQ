@@ -13,7 +13,7 @@ export interface ImportedTelemetryRow {
   nativeValues: Readonly<Record<string, unknown>>;
 }
 /** Server-only runtime behavior owned by each game implementation. */
-export interface ServerGameRuntimePolicy {
+interface ServerGameRuntimePolicy {
   /** Pit strategy behavior and history seeding strategy. */
   pit: {
     /** Seed fuel history from prior sessions for this game. */
@@ -31,8 +31,8 @@ export interface ServerGameRuntimePolicy {
   createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
-export interface CarSetupRange { min: number; max: number; step: number }
-export interface FixedSetupRange { status: "fixed" }
+interface CarSetupRange { min: number; max: number; step: number }
+interface FixedSetupRange { status: "fixed" }
 export type SetupRange = CarSetupRange | FixedSetupRange | null;
 
 /** Game-owned per-car setup ranges, addressed by slug or display name. */
@@ -72,6 +72,12 @@ export interface ServerGameAdapter extends GameAdapter {
 
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
+  /**
+   * For games that send one frame in several datagrams: the frame still being received, as far as it is known.
+   * Does not change `state`. The single record kept after a lap can be the first datagram of a frame, and it
+   * must still show the finished lap.
+   */
+  openFrameSnapshot?(state: unknown): TelemetryPacket | null;
 
   /** Create per-game parser state (e.g. F1's multi-packet accumulator). null = stateless. */
   createParserState(): unknown;
@@ -137,7 +143,7 @@ export interface TrackOutlineDetails {
   source: "free-roam-route" | "bundled" | "none";
 }
 
-export interface TrackOutlineMap {
+interface TrackOutlineMap {
   points: Point[];
   labels: (Point & { text: string })[];
   pitLines: { kind: "pit-road" | "merge-line"; points: Point[] }[];

@@ -35,6 +35,7 @@ export class RaceRoomTelemetrySource {
   private previous: Buffer | null = null;
   private lastFrameAt = 0;
   private staleMappingHandled = false;
+  private frozenTick: number | null = null;
   private epoch = Date.now() >>> 0;
   private active = false;
   private lastErrorAt = 0;
@@ -84,6 +85,7 @@ export class RaceRoomTelemetrySource {
       this.reader.stop();
       this.previous = null;
       this.staleMappingHandled = false;
+      this.frozenTick = null;
       try { await this.endSession(); }
       finally {
         if (this.recorder?.recording) await this.recorder.stop();
@@ -111,14 +113,18 @@ export class RaceRoomTelemetrySource {
         this.staleMappingHandled = true;
         // A reader can keep an obsolete mapping alive after a fast game restart.
         this.reader.disconnect();
-        if (this.previous.readInt32LE(R3E.game_paused) !== 1) await this.endSession();
-        // Keep the frozen snapshot and tick so a repeated read after reconnect
-        // cannot start another session until telemetry genuinely advances.
+        if (this.previous.readInt32LE(R3E.game_paused) !== 1) {
+          await this.endSession();
+          this.frozenTick = this.previous.readInt32LE(R3E.player_game_simulation_ticks);
+        }
       }
       return;
     }
     const lastTick = this.previous?.readInt32LE(R3E.player_game_simulation_ticks);
     const tick = memory.readInt32LE(R3E.player_game_simulation_ticks);
+    // Fields outside the simulation can still change while it hangs; only a new tick may start another session.
+    if (tick === this.frozenTick) return;
+    this.frozenTick = null;
     if (isRaceRoomSessionEnd(memory) || (lastTick !== undefined && tick < lastTick)) await this.endSession();
     this.previous = Buffer.from(memory);
     this.lastFrameAt = time;

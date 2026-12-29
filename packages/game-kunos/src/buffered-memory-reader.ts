@@ -18,6 +18,7 @@ interface MappedFile {
   readableBytes?: number;
 }
 
+const FILE_MAP_READ = 0x0004;
 const MEMORY_BASIC_INFORMATION_SIZE = 48;
 const MEMORY_BASIC_INFORMATION_REGION_SIZE_OFFSET = 24;
 
@@ -26,7 +27,7 @@ const MEMORY_BASIC_INFORMATION_REGION_SIZE_OFFSET = 24;
  * Kunos game. ACC and AC Evo use the same transport with distinct mappings
  * and layouts.
  */
-export interface BufferedReaderOptions {
+interface BufferedReaderOptions {
   physicsSize: number;
   graphicsSize: number;
   staticSize: number;
@@ -145,75 +146,21 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
     if (!this._running || this._connected) return;
 
     try {
-      // Load FFI if needed
-      if (!this._kernel32) {
-        const { dlopen, FFIType, ptr } = require("bun:ffi");
-        this._kernel32 = dlopen("kernel32.dll", {
-          OpenFileMappingW: {
-            args: [FFIType.u32, FFIType.bool, FFIType.ptr],
-            returns: FFIType.ptr,
-          },
-          MapViewOfFile: {
-            args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.u32],
-            returns: FFIType.ptr,
-          },
-          VirtualQuery: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.u64 },
-          UnmapViewOfFile: { args: [FFIType.ptr], returns: FFIType.bool },
-          CloseHandle: { args: [FFIType.ptr], returns: FFIType.bool },
-          RtlCopyMemory: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.void },
-        });
-        this._ffiPtr = ptr;
-      }
+      if (!this._kernel32) this._loadKernel32();
 
-      // Open shared memory regions
-      const physicsSize = this._opts.physicsSize;
-      const graphicsSize = this._opts.graphicsSize;
-      const staticSize = this._opts.staticSize;
-      const FILE_MAP_READ = 0x0004;
+      const { physicsName, graphicsName, staticName, physicsSize, graphicsSize, staticSize } = this._opts;
+      const handles = [physicsName, graphicsName, staticName].map((name) => this._openMapping(name));
+      if (handles.some((handle) => !handle)) return;
 
-      const physicsName = this._opts.physicsName;
-      const graphicsName = this._opts.graphicsName;
-      const staticName = this._opts.staticName;
-      const physicsHandle = this._kernel32.symbols.OpenFileMappingW(
-        FILE_MAP_READ,
-        false,
-        this._ffiPtr!(Buffer.from(`${physicsName}\0`, "utf16le"))
-      );
-      const graphicsHandle = this._kernel32.symbols.OpenFileMappingW(
-        FILE_MAP_READ,
-        false,
-        this._ffiPtr!(Buffer.from(`${graphicsName}\0`, "utf16le"))
-      );
-      const staticHandle = this._kernel32.symbols.OpenFileMappingW(
-        FILE_MAP_READ,
-        false,
-        this._ffiPtr!(Buffer.from(`${staticName}\0`, "utf16le"))
-      );
-
-      if (!physicsHandle || !graphicsHandle || !staticHandle) {
+      const views = handles.map((handle) => this._kernel32.symbols.MapViewOfFile(handle, FILE_MAP_READ, 0, 0, 0));
+      if (views.some((view) => !view)) {
+        for (const handle of handles) this._kernel32.symbols.CloseHandle(handle);
         return;
       }
 
-      // Map views
-      const physicsView = this._kernel32.symbols.MapViewOfFile(physicsHandle, FILE_MAP_READ, 0, 0, 0);
-      const graphicsView = this._kernel32.symbols.MapViewOfFile(graphicsHandle, FILE_MAP_READ, 0, 0, 0);
-      const staticView = this._kernel32.symbols.MapViewOfFile(staticHandle, FILE_MAP_READ, 0, 0, 0);
-
-      if (!physicsView || !graphicsView || !staticView) {
-        this._kernel32.symbols.CloseHandle(physicsHandle);
-        this._kernel32.symbols.CloseHandle(graphicsHandle);
-        this._kernel32.symbols.CloseHandle(staticHandle);
-        return;
-      }
-
-      this._physics = { handle: Number(physicsHandle), view: Number(physicsView), size: physicsSize, readableBytes: this._queryRegionSize(physicsView, physicsSize) };
-      this._graphics = {
-        handle: Number(graphicsHandle),
-        view: Number(graphicsView),
-        size: graphicsSize,
-        readableBytes: this._queryRegionSize(graphicsView, graphicsSize),
-      };
-      this._static = { handle: Number(staticHandle), view: Number(staticView), size: staticSize, readableBytes: this._queryRegionSize(staticView, staticSize) };
+      this._physics = this._mappedFile(handles[0], views[0], physicsSize);
+      this._graphics = this._mappedFile(handles[1], views[1], graphicsSize);
+      this._static = this._mappedFile(handles[2], views[2], staticSize);
 
       this._connected = true;
       console.log(`[${this._opts.logPrefix} Buffered Reader] Connected to shared memory`);
@@ -224,6 +171,33 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
       console.error(`[${this._opts.logPrefix} Buffered Reader] Connection failed:`, e);
       this._disconnect();
     }
+  }
+
+  private _loadKernel32(): void {
+    const { dlopen, FFIType, ptr } = require("bun:ffi");
+    this._kernel32 = dlopen("kernel32.dll", {
+      OpenFileMappingW: {
+        args: [FFIType.u32, FFIType.bool, FFIType.ptr],
+        returns: FFIType.ptr,
+      },
+      MapViewOfFile: {
+        args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.u32],
+        returns: FFIType.ptr,
+      },
+      VirtualQuery: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.u64 },
+      UnmapViewOfFile: { args: [FFIType.ptr], returns: FFIType.bool },
+      CloseHandle: { args: [FFIType.ptr], returns: FFIType.bool },
+      RtlCopyMemory: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.void },
+    });
+    this._ffiPtr = ptr;
+  }
+
+  private _openMapping(name: string): unknown {
+    return this._kernel32.symbols.OpenFileMappingW(FILE_MAP_READ, false, this._ffiPtr!(Buffer.from(`${name}\0`, "utf16le")));
+  }
+
+  private _mappedFile(handle: unknown, view: unknown, size: number): MappedFile {
+    return { handle: Number(handle), view: Number(view), size, readableBytes: this._queryRegionSize(view, size) };
   }
 
   private _startPolling(): void {

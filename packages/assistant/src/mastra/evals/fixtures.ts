@@ -41,7 +41,7 @@ export interface LapFixture {
   __file: string;
 }
 
-export interface LapExpected {
+interface LapExpected {
   /** Top-N slowest corners the analyst should flag. */
   slowestCorners: string[];
   /** All corner names on the track (superset of slowestCorners). */
@@ -62,35 +62,31 @@ export interface ComparePairFixture {
   __file: string;
 }
 
-export interface CompareExpected {
+interface CompareExpected {
   fasterLap: "A" | "B";
   trackCorners: string[];
   /** Optional: which sector (1-based) is the faster lap gaining most in. */
   gainingSector?: number;
 }
 
-export function listLapFixtures(): LapFixture[] {
-  const dir = join(FIXTURES_ROOT, "laps");
+function listFixtures<T extends object>(subdir: string): (T & { __file: string })[] {
+  const dir = join(FIXTURES_ROOT, subdir);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .map((f) => {
       const full = join(dir, f);
-      const raw = JSON.parse(readFileSync(full, "utf-8")) as Omit<LapFixture, "__file">;
+      const raw = JSON.parse(readFileSync(full, "utf-8")) as T;
       return { ...raw, __file: full };
     });
 }
 
+export function listLapFixtures(): LapFixture[] {
+  return listFixtures<Omit<LapFixture, "__file">>("laps");
+}
+
 export function listComparePairFixtures(): ComparePairFixture[] {
-  const dir = join(FIXTURES_ROOT, "compare-pairs");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => {
-      const full = join(dir, f);
-      const raw = JSON.parse(readFileSync(full, "utf-8")) as Omit<ComparePairFixture, "__file">;
-      return { ...raw, __file: full };
-    });
+  return listFixtures<Omit<ComparePairFixture, "__file">>("compare-pairs");
 }
 
 /**

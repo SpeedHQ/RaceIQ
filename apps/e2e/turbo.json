@@ -35,6 +35,8 @@
         "@raceiq/game-iracing-metadata#transit",
         "@raceiq/game-lmu#transit",
         "@raceiq/game-lmu-metadata#transit",
+        "@raceiq/game-raceroom#transit",
+        "@raceiq/game-raceroom-metadata#transit",
         "@raceiq/scene-3d#transit",
         "@raceiq/shared#transit",
         "@raceiq/telemetry-core#transit",
