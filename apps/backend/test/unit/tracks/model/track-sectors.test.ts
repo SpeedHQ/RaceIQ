@@ -116,7 +116,7 @@ describe("computeLapSectors — sector source priority", () => {
   test("f1-2025 uses sector times from F1 SessionHistory packet", async () => {
     const f1Sectors = { s1: 26.7, s2: 27.4 };
     const packets = makeLapPackets(TRACK_LENGTH, LAP_TIME, "f1-2025", { f1Sectors });
-    const sectors = await computeLapSectors("3004", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
+    const sectors = await computeLapSectors("3004", "f1-2025", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
     expect(sectors).not.toBeNull();
     expect(sectors![0]).toBeCloseTo(f1Sectors.s1, 3);
     expect(sectors![1]).toBeCloseTo(f1Sectors.s2, 3);
@@ -126,7 +126,7 @@ describe("computeLapSectors — sector source priority", () => {
   test("f1-2025 sector times sum to lap time", async () => {
     const f1Sectors = { s1: 27.123, s2: 28.456 };
     const packets = makeLapPackets(TRACK_LENGTH, LAP_TIME, "f1-2025", { f1Sectors });
-    const sectors = await computeLapSectors("3004", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
+    const sectors = await computeLapSectors("3004", "f1-2025", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
     expect(sectors).not.toBeNull();
     expect(sectors!.reduce((sum, time) => sum + time, 0)).toBeCloseTo(LAP_TIME, 3);
   });
@@ -135,7 +135,7 @@ describe("computeLapSectors — sector source priority", () => {
     // No opts.f1Sectors → no f1 sub-object. F1 must never fall back to
     // distance-fraction — the game is the authority on its own splits.
     const packets = makeLapPackets(TRACK_LENGTH, LAP_TIME, "f1-2025");
-    const sectors = await computeLapSectors("3004", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
+    const sectors = await computeLapSectors("3004", "f1-2025", packets, LAP_TIME, { policy: F1_2025_LAP_DETECTOR_POLICY });
     expect(sectors).toBeNull();
   });
 
@@ -150,10 +150,10 @@ test("AMS2 prefers native sectors and falls back from the grid distance reset", 
   };
   packets.unshift({ ...packets[0], ams2, CurrentLap: -1, DistanceTraveled: 1764 });
   packets.at(-1)!.ams2 = { ...ams2, currentSectorTimes: [28, 16, 22] };
-  expect(computeLapSectors("test", packets, 66, { policy: AMS2_LAP_DETECTOR_POLICY })).toEqual([28, 16, 22]);
+  expect(computeLapSectors("test", "ams2", packets, 66, { policy: AMS2_LAP_DETECTOR_POLICY })).toEqual([28, 16, 22]);
 
   packets.at(-1)!.ams2!.currentSectorTimes = [28, 16, -1];
-  const fallback = computeLapSectors("test", packets, 66, { policy: AMS2_LAP_DETECTOR_POLICY });
+  const fallback = computeLapSectors("test", "ams2", packets, 66, { policy: AMS2_LAP_DETECTOR_POLICY });
   expect(fallback).toHaveLength(3);
   for (const sector of fallback ?? []) expect(Math.abs(sector - 22)).toBeLessThan(0.5);
 });
@@ -162,8 +162,8 @@ test("sector times of a lap opening on the previous lap's clock match the same l
   const lap = makeLapPackets(5891, 85, "ac-evo");
   const carried = [{ ...lap[0], CurrentLap: 92.446 }, ...lap.map(packet => ({ ...packet, LastLap: 92.421 }))];
 
-  const expected = computeLapSectors("test", lap, 85, { policy: undefined });
-  const actual = computeLapSectors("test", carried, 85, { policy: undefined });
+  const expected = computeLapSectors("test", "ac-evo", lap, 85, { policy: undefined });
+  const actual = computeLapSectors("test", "ac-evo", carried, 85, { policy: undefined });
 
   expect(expected).not.toBeNull();
   expect(actual).not.toBeNull();
@@ -174,12 +174,12 @@ test("sector times of a lap opening on the previous lap's clock match the same l
 test("ACC sectors follow the game's sector index, then distance when no change was recorded", () => {
   const lap = makeLapPackets(5891, 85, "acc");
   const indexed = lap.map((packet, index) => ({ ...packet, acc: { currentSectorIndex: index < 50 ? 0 : index < 120 ? 1 : 2 } }) as TelemetryPacket);
-  const sectors = computeLapSectors("test", indexed, 85, { policy: ACC_LAP_DETECTOR_POLICY })!;
+  const sectors = computeLapSectors("test", "acc", indexed, 85, { policy: ACC_LAP_DETECTOR_POLICY })!;
   expect(sectors[0]).toBeCloseTo(indexed[50]!.CurrentLap, 3);
   expect(sectors[1]).toBeCloseTo(indexed[120]!.CurrentLap - indexed[50]!.CurrentLap, 3);
   expect(sectors[2]).toBeCloseTo(85 - indexed[120]!.CurrentLap, 3);
 
-  const distance = computeLapSectors("test", lap, 85, { policy: undefined });
+  const distance = computeLapSectors("test", "acc", lap, 85, { policy: undefined });
   expect(distance).not.toBeNull();
-  expect(computeLapSectors("test", lap, 85, { policy: ACC_LAP_DETECTOR_POLICY })).toEqual(distance);
+  expect(computeLapSectors("test", "acc", lap, 85, { policy: ACC_LAP_DETECTOR_POLICY })).toEqual(distance);
 });

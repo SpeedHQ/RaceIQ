@@ -58,7 +58,7 @@ function GameStrip({ response, state, hiddenGames }: { response: DashboardRespon
       const card = response?.cards[gameId];
       const idle = card?.laps === 0;
       return <Link key={gameId} to={route} data-game-brand={gameId} aria-label={name} title={name} data-idle={idle || undefined}>
-        <img src={logo} alt="" />
+        {logo ? <img src={logo} alt="" /> : <span>{name}</span>}
         <span>
           <b><Skeleton loading={state === "loading" && !card}>{!card ? NO_VALUE : idle ? m.home_dash_no_laps() : formatLaps(card.laps)}</Skeleton></b>
           {card && !idle ? formatDriven(card.drivenSeconds) : "\u00a0"}

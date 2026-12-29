@@ -27,7 +27,8 @@
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
-    "@raceiq/client-platform": "workspace:*"
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/game-raceroom-metadata": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

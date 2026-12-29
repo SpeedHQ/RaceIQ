@@ -90,6 +90,7 @@ import {
 export const LAPS_ZIP_VERSION = 4;
 
 interface ManifestLap {
+  timingSource?: "native" | "derived-boundary" | null;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
@@ -640,6 +641,7 @@ const SPARSE_FRAME_ENCODERS: Partial<Record<GameId, (frame: Buffer, previous: Bu
   "f1-2025": encodeGenericSparseFrame,
   iracing: encodeGenericSparseFrame,
   ams2: encodeGenericSparseFrame,
+  raceroom: encodeGenericSparseFrame,
 };
 
 function packedKunosIdentity(frame: Buffer, magic: number): number | null {
@@ -655,7 +657,8 @@ function sparseFrameIdentity(gameId: GameId, frame: Buffer): string | number | n
     case "fm-2023":
     case "f1-2025":
     case "iracing":
-    case "ams2": return genericFrameIdentity(frame);
+    case "ams2":
+    case "raceroom": return genericFrameIdentity(frame);
     default: return null;
   }
 }
@@ -776,7 +779,7 @@ function describeSessionSource(row: RawLapRow, extension: ".ibt" | ".motec.zip" 
 }
 
 function manifestLaps(rows: RawLapRow[]): ManifestLap[] {
-  return rows.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes }));
+  return rows.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes }));
 }
 
 async function exportIbtSession(rows: RawLapRow[], allRows: RawLapRow[], wanted: ReadonlySet<number>): Promise<SessionExport> {
@@ -1121,6 +1124,7 @@ async function restoreExportedLapTimings(imported: readonly ImportedLap[], expor
       const sectorTimes = restorableSectorTimes(metadata);
       await tx.update(storedLaps).set({
         lapTime: metadata.lapTime, isValid: metadata.isValid,
+        timingSource: metadata.timingSource === "native" || metadata.timingSource === "derived-boundary" ? metadata.timingSource : null,
         ...(sectorTimes ? { sectorTimes } : {}),
         ...(metadata.isValid ? { invalidReason: null } : {}),
       }).where(eq(storedLaps.id, lap.lapId)).run();

@@ -152,5 +152,6 @@ describe("live route dashboard dispatch", () => {
     expect(liveDashboardForGame("acc")).toBe("acc");
     expect(liveDashboardForGame("ac-evo")).toBe("acc");
     expect(liveDashboardForGame("lmu")).toBe("lmu");
+    expect(liveDashboardForGame("raceroom")).toBe("forza");
   });
 });

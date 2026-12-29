@@ -83,7 +83,7 @@ const PIT_CATEGORIES: Readonly<Record<PitCycleReason, LapClassification>> = {
 
 // These sources do not provide the complete start/caution signals required of F1 and Kunos laps.
 // A quality-valid lap without detected non-pace evidence remains ordinary pace.
-const GAMES_WITHOUT_CAUTION_SIGNALS: readonly GameId[] = ["fm-2023", "iracing", "lmu", "ams2", "gt7"];
+const GAMES_WITHOUT_CAUTION_SIGNALS: readonly GameId[] = ["fm-2023", "iracing", "lmu", "ams2", "gt7", "raceroom"];
 
 function isF1RunningSession(first: TelemetryPacket): boolean {
   const sessionType = first.f1?.sessionType;

@@ -21,7 +21,8 @@ export const trackLapSectorRoutes = new Hono()
     async (c) => {
       const { trackId } = c.req.valid("param");
       const gameId = c.req.query("gameId") as GameId | undefined;
-      if (gameId === "lmu") {
+      // Both games report the finished lap's sectors only in the next lap, so the stored times are used.
+      if (gameId === "lmu" || gameId === "raceroom") {
         const trackLaps = await getLapSummariesByTrack(trackId, gameId);
         return c.json(Object.fromEntries(
           trackLaps
@@ -41,6 +42,7 @@ export const trackLapSectorRoutes = new Hono()
           if (!lapGameId) continue;
           const times = await computeLapSectors(
             trackId,
+            lapGameId,
             lapData.telemetry,
             lapMeta.lapTime,
             { sectors: resolveTrack(lapGameId, trackId).sectors, policy: getServerGame(lapGameId).lapPolicy },

@@ -8,6 +8,7 @@ import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { iracingServerAdapter } from "@raceiq/game-iracing";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
+import { raceRoomServerAdapter } from "@raceiq/game-raceroom";
 
 export function serverGameAdapters(): ServerGameAdapter[] {
   return [
@@ -18,6 +19,7 @@ export function serverGameAdapters(): ServerGameAdapter[] {
     iracingServerAdapter,
     lmuServerAdapter,
     ams2ServerAdapter,
+    raceRoomServerAdapter,
   ];
 }
 

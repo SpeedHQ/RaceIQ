@@ -88,6 +88,7 @@ export function liveDashboardForGame(gameId: GameId): LiveDashboard {
       return "iracing";
     case "ams2":
     case "gt7":
+    case "raceroom":
       return "forza";
     case "lmu":
       return "lmu";

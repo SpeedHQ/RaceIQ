@@ -133,6 +133,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -272,6 +277,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -332,6 +342,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -398,6 +413,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -506,6 +526,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no final-lap branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not expose verified laps-remaining data."
         }
       }
     },
@@ -626,6 +651,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -750,6 +780,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not provide the required race-strategy telemetry."
         }
       }
     },
@@ -944,6 +979,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not provide the required race-strategy telemetry."
         }
       }
     },
@@ -1247,6 +1287,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1335,6 +1380,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1458,6 +1508,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1550,6 +1605,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1611,6 +1671,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1659,6 +1724,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no lap-count branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "The lap-time callout covers completed RaceRoom laps."
         }
       }
     },
@@ -1797,6 +1867,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -1947,6 +2022,25 @@
           "missing": [
             "race.pit-status"
           ]
+        },
+        "raceroom": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "timing.current-lap-valid"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported"
+            }
+          }
         }
       }
     },
@@ -2071,6 +2165,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -2168,6 +2267,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -2232,6 +2336,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -2343,6 +2452,27 @@
           "missing": [
             "race.pit-status"
           ]
+        },
+        "raceroom": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or on pit road",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported"
+            }
+          }
         }
       }
     },
@@ -2417,6 +2547,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -2521,6 +2656,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not provide the required race-strategy telemetry."
         }
       }
     },
@@ -2668,6 +2808,23 @@
             "identity.player-car-class-id",
             "race.competitor.car-class-id"
           ]
+        },
+        "raceroom": {
+          "status": "supported",
+          "source": "frame",
+          "method": "overall position change with a known previous position",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [
+            "motion.speed"
+          ],
+          "variants": {
+            "position-changed": {
+              "status": "supported"
+            }
+          }
         }
       }
     },
@@ -2886,6 +3043,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -3001,6 +3163,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not provide the required race-strategy telemetry."
         }
       }
     },
@@ -3127,6 +3294,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no race-finished branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not expose a verified finish flag."
         }
       }
     },
@@ -3255,6 +3427,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no race-start branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not expose a verified race-start phase."
         }
       }
     },
@@ -3349,6 +3526,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no race clock branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not expose a verified race countdown."
         }
       }
     },
@@ -3441,6 +3623,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -3529,6 +3716,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -3587,6 +3779,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no session-over branch"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "RaceRoom does not expose a verified session-end state."
         }
       }
     },
@@ -3661,6 +3858,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -3847,6 +4049,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     },
@@ -3943,6 +4150,11 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
         }
       }
     }

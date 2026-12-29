@@ -11,4 +11,5 @@ export const TELEMETRY_PARSER_VERSIONS: Readonly<Record<GameId, string>> = {
   lmu: "lmu-source-frame@2",
   ams2: "ams2-shared-memory@2",
   gt7: "gt7-udp@1",
+  raceroom: "raceroom-shared-memory@1",
 };

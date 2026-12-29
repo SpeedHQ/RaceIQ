@@ -16,7 +16,7 @@ import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "
 import { isNextLapWindow } from "./prepare";
 import { SplitFailure } from "./split-failure";
 import { matchesNativeRecord } from "./streaming";
-const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
+const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7", "raceroom"]);
 
 interface SplitOptions {
   readonly sourcePath: string;
@@ -314,8 +314,12 @@ const hasLapFields = (chunk: PublishedChunk): boolean =>
   chunk.lapId !== undefined || chunk.lapNumber !== undefined ||
   chunk.ownedFrameByteOffset !== undefined || chunk.ownedFrameCount !== undefined;
 
-const hasValidAuxiliaryContext = (chunk: PublishedChunk, nativePrefixOffset: number | undefined, maxTrailingFrames: number): boolean => {
-  if (nativePrefixOffset === undefined) return chunk.parserBootstrapHash === undefined && chunk.trailingContextFrameCount === undefined;
+const hasValidAuxiliaryContext = (manifest: PublishedManifest, chunk: PublishedChunk, nativePrefixOffset: number | undefined, maxTrailingFrames: number): boolean => {
+  if (nativePrefixOffset === undefined) {
+    // A RaceRoom auxiliary part keeps a copy of the frame that opens the next lap.
+    const keepsBoundaryFrame = manifest.version === 3 && manifest.gameId === "raceroom" && chunk.trailingContextFrameCount === 1;
+    return chunk.parserBootstrapHash === undefined && (chunk.trailingContextFrameCount === undefined || keepsBoundaryFrame);
+  }
   return (chunk.parserBootstrapHash === undefined || isSha256(chunk.parserBootstrapHash)) &&
     (chunk.trailingContextFrameCount ?? 0) <= maxTrailingFrames;
 };
@@ -327,7 +331,7 @@ const verifyMemberOwner = ({ manifest, seenLapIds }: Verification, chunk: Publis
       throw new SplitFailure("VERIFY", `invalid or duplicate lap chunk: ${path}`);
     }
     seenLapIds.add(chunk.lapId!);
-  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(chunk, nativePrefixOffset, maxTrailingFrames)) {
+  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
     throw new SplitFailure("VERIFY", `auxiliary chunk has lap metadata: ${path}`);
   }
 };

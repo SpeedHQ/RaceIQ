@@ -9,6 +9,7 @@ import { f1Parser } from "@raceiq/game-f1-2025/game-parser";
 import { forzaParser } from "@raceiq/game-fm-2023/game-parser";
 import { captureIRacingParserCheckpoint, createIRacingParserState, restoreIRacingParserCheckpoint, type IRacingParserState } from "@raceiq/game-iracing/normalizer";
 import { iracingParser } from "@raceiq/game-iracing/game-parser";
+import { raceRoomParser, type RaceRoomParserState } from "@raceiq/game-raceroom/game-parser";
 import { ams2Parser, type AMS2ParserState } from "@raceiq/game-ams2/game-parser";
 import { lmuParser } from "@raceiq/game-lmu/game-parser";
 import { gt7Parser, type GT7ParserState } from "@raceiq/game-gt7/parser";
@@ -157,6 +158,23 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
       return frameLocalCodec((frame, timestampMs) => accParser.tryParse(frame, null, timestampMs));
     case "fm-2023":
       return frameLocalCodec((frame, timestampMs) => forzaParser.tryParse(frame, null, timestampMs));
+    case "raceroom":
+      return {
+        createState: raceRoomParser.createParserState,
+        captureState(state) {
+          const checkpoint = raceRoomParser.captureParserCheckpoint(state);
+          if (!checkpoint) throw new Error("Unexpected RaceRoom checkpoint");
+          return checkpoint;
+        },
+        restoreState(checkpoint) {
+          const state = raceRoomParser.restoreParserCheckpoint(null, checkpoint);
+          if (!state) throw new Error("Unexpected RaceRoom checkpoint");
+          return state;
+        },
+        parseFrame(frame, state) {
+          return raceRoomParser.tryParse(frame, state as RaceRoomParserState);
+        },
+      };
     case "ams2":
       return {
         createState: ams2Parser.createParserState,

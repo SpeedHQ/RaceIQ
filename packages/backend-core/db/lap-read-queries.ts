@@ -302,6 +302,7 @@ export type LapMetadataRow = FreeRoamRunRow & {
   gameId: string;
   ownership: string | null;
   carSetup: string | null;
+  timingSource?: "native" | "derived-boundary" | null;
   sectorTimes: number[] | null;
   catalogVersion: string | null;
   catalogHash: string | null;
@@ -326,7 +327,7 @@ export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | un
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
     experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
-    sectorTimes: laps.sectorTimes, ...lapVersionSelection,
+    timingSource: laps.timingSource, sectorTimes: laps.sectorTimes, ...lapVersionSelection,
     runMap: timeAttackRuns.map, runRouteId: timeAttackRuns.routeId, runSplitsMs: timeAttackRuns.splitsMs,
     standaloneCaptureReady,
   })
@@ -501,6 +502,7 @@ type LapResultRow = FreeRoamRunRow & {
   tuneName: string | null;
   gameId: string;
   carSetup: string | null;
+  timingSource?: "native" | "derived-boundary" | null;
   sectorTimes: number[] | null;
   catalogVersion: string | null;
   catalogHash: string | null;
@@ -547,6 +549,7 @@ export function buildLapResult(
     gameId: decodeGameId(row.gameId),
     carSetup: row.carSetup ?? undefined,
     sectorTimes: row.sectorTimes ?? undefined,
+    timingSource: row.timingSource ?? null,
     catalogVersion: row.catalogVersion ?? undefined,
     catalogHash: row.catalogHash ?? undefined,
     catalogSchemaVersion: row.catalogSchemaVersion ?? undefined,
@@ -587,6 +590,7 @@ async function readLapBatchRows(ids: number[], processingByLapId?: ReadonlyMap<n
       gameId: sessions.gameId,
       ownership: sessions.ownership,
       carSetup: laps.carSetup,
+      timingSource: laps.timingSource,
       sectorTimes: laps.sectorTimes,
       ...lapVersionSelection,
       standaloneCaptureReady,
@@ -753,6 +757,7 @@ export async function getLapsRaw(ids?: number[]) {
     createdAt: laps.createdAt,
     lapTime: laps.lapTime,
     isValid: laps.isValid,
+    timingSource: laps.timingSource,
     sectorTimes: laps.sectorTimes,
     pi: laps.pi,
     rawByteOffset: laps.rawByteOffset,

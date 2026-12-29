@@ -18,6 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
+import raceRoomSources from "@raceiq/game-raceroom/packet-sources.json" with { type: "json" };
 import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
@@ -53,6 +54,8 @@ const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
     scoring: "LMU.PlayerScoring",
   },
 };
+
+const RACEROOM_PACKET_SOURCES: Record<string, string[]> = raceRoomSources;
 
 const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
@@ -115,6 +118,7 @@ const GT7_PACKET_SOURCES: Record<string, string[]> = {
 const PACKET_SOURCE_OVERRIDES: Partial<
   Record<GameId, Record<string, string[]>>
 > = {
+  raceroom: RACEROOM_PACKET_SOURCES,
   ams2: AMS2_PACKET_SOURCES,
   gt7: GT7_PACKET_SOURCES,
   "f1-2025": {

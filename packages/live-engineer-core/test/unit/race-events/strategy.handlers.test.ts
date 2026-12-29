@@ -12,6 +12,7 @@ import { gt7Strategy } from "../../../src/race-events/games/gt7/strategy";
 import { iracingStrategy } from "../../../src/race-events/games/iracing/strategy";
 import { lmuStrategy } from "../../../src/race-events/games/lmu/strategy";
 import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
+import { raceroomStrategy } from "../../../src/race-events/games/raceroom/strategy";
 import { SINGLE_BATCH_SILENT_VARIANTS, runHandlerSteps, type EmittedDraft, type HandlerStep } from "../../support/race-events/handler-harness";
 
 type FrameHandler = Extract<AnyHandler, { kind: "frame" }>;
@@ -21,6 +22,7 @@ type Cell = { status: string; handler?: AnyHandler };
 const AREAS: Record<GameId, Record<string, Cell>> = {
   "fm-2023": fm2023Strategy, "f1-2025": f12025Strategy, acc: accStrategy, "ac-evo": acEvoStrategy,
   iracing: iracingStrategy, lmu: lmuStrategy, ams2: ams2Strategy, gt7: gt7Strategy,
+  raceroom: raceroomStrategy as Record<string, Cell>,
 };
 
 const handlerOf = (game: GameId, event: CalloutEventId): FrameHandler => {
@@ -442,6 +444,7 @@ describe("cell status", () => {
     lmu: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     ams2: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     gt7: { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
+    raceroom: { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
   };
   for (const [game, cells] of Object.entries(expected)) {
     test(`${game} strategy cells`, () => {
