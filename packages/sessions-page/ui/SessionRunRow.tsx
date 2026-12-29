@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
@@ -167,8 +167,20 @@ export function SessionRunRow(props: SessionRunProps & { /** Rows outside a day 
   );
 }
 
+/** The run's lap and notes: under its card, or in the selected run beside the list. */
+export function RunPanel({ id, lap, ...laps }: ComponentProps<typeof RunLaps> & { id?: string }) {
+  return (
+    <div id={id} data-session-panel className="ses-panel">
+      <RunLaps lap={lap} {...laps} />
+      <div className="ses-panel-note"><RunNotes lap={lap} /></div>
+    </div>
+  );
+}
+
+type SessionRunCardProps = SessionRunProps & { /** The selected run shows its lap beside the list, so the card has nothing to open. */ isSplit: boolean };
+
 /** A run as an event card, laid out like a session event with one stage. */
-export function SessionRunCard({ selection, ...props }: SessionRunProps & { selection: CardSelection }) {
+export function SessionRunCard({ selection, ...props }: SessionRunCardProps & { selection: CardSelection }) {
   const { session, lap, names } = props;
   const headingId = useId();
   const startedAt = parseUtcTimestamp(lap.createdAt);
@@ -185,16 +197,17 @@ export function SessionRunCard({ selection, ...props }: SessionRunProps & { sele
   );
 }
 
-function RunStage(props: SessionRunProps) {
-  const { session, lap, lapTable } = props;
+function RunStage(props: SessionRunCardProps) {
+  const { session, lap, lapTable, isSplit } = props;
   const counts = useCountLabels();
   const panelId = useId();
-  const { isBlocked, isBusy, isOpen, toggle, best, record } = useRun(props);
+  const { isBlocked, isBusy, isOpen: isOpenRequested, toggle, best, record } = useRun(props);
+  const isOpen = isOpenRequested && !isSplit;
   return (
     <>
       <div className="ses-stages">
         {/* oxlint-disable-next-line a11y/noStaticElementInteractions, a11y/useKeyWithClickEvents: the lap-count button is the keyboard control */}
-        <div className="ses-stage" data-free-roam-run={lap.freeRoamRun?.kind ?? "none"} data-state={isOpen ? "open" : "closed"} data-blocked={isBlocked ? "" : undefined} aria-busy={isBusy || undefined} onClick={toggle}>
+        <div className="ses-stage" data-free-roam-run={lap.freeRoamRun?.kind ?? "none"} data-state={isOpen ? "open" : "closed"} data-blocked={isBlocked ? "" : undefined} aria-busy={isBusy || undefined} onClick={isSplit ? undefined : toggle}>
           <div className="ses-head">
             <div className="ses-line"><RunType session={session} lap={lap} /></div>
             {!isBlocked && (
@@ -209,18 +222,13 @@ function RunStage(props: SessionRunProps) {
           <div className="ses-line ses-foot">
             <div>
               <RunSelect {...props} />
-              <button type="button" className="ses-link" disabled={isBlocked} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={(event) => { event.stopPropagation(); toggle(); }}>{isOpen ? m.sessions_hide_laps() : counts.laps(1)}</button>
+              {!isSplit && <button type="button" className="ses-link" disabled={isBlocked} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={(event) => { event.stopPropagation(); toggle(); }}>{isOpen ? m.sessions_hide_laps() : counts.laps(1)}</button>}
             </div>
             <div><RunFavorite lap={lap} /><RunReplayButton lap={lap} /></div>
           </div>
         </div>
       </div>
-      {isOpen && (
-        <div id={panelId} data-session-panel className="ses-panel">
-          <RunLaps session={session} lap={lap} lapTable={lapTable} best={best} />
-          <div className="ses-panel-note"><RunNotes lap={lap} /></div>
-        </div>
-      )}
+      {isOpen && <RunPanel id={panelId} session={session} lap={lap} lapTable={lapTable} best={best} />}
     </>
   );
 }

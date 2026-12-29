@@ -18,7 +18,7 @@ import { useCountLabels } from "./useCountLabels";
 import { useEventHeading, useEventSummary } from "./useEventSummary";
 import type { CardSelection } from "./useSelectedItem";
 
-type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "gameId" | "setOpenSessionId" | "selectedSessions" | "toggleRunSelection" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & {
+type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "gameId" | "isSplit" | "setOpenSessionId" | "selectedSessions" | "toggleRunSelection" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & {
   event: SessionEvent;
   open: { stage: SessionStage; run: SessionRun } | null;
   selection: CardSelection;
@@ -50,20 +50,20 @@ function MergeButton({ event, changeBoundary }: Pick<SessionEventCardProps, "eve
   return <button type="button" className="ses-link ses-merge" onClick={() => changeBoundary(event.sessions[0]!.id, "join")}>{m.sessions_event_merge()}</button>;
 }
 
-function EventDetails({ event, open, records, gameId, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: Omit<SessionEventCardProps, "selection">) {
-  const panelId = useId();
+function EventDetails({ event, open, records, gameId, isSplit, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: Omit<SessionEventCardProps, "selection">) {
   const openRun = open && !isRunBlocked(open.run) ? open : null;
+  const panelId = openRun ? eventPanelId(openRun.run) : undefined;
   return (
     <>
       <EventStages event={event} open={openRun} panelId={panelId} records={records} selectedSessions={selectedSessions} toggleRunSelection={toggleRunSelection} setOpenSessionId={setOpenSessionId} refreshProcessingStatus={lapTable.refreshProcessingStatus} selectedLaps={lapTable.selectedLaps} analyseSession={analyseSession} />
-      {openRun && <EventPanel id={panelId} event={event} stage={openRun.stage} run={openRun.run} gameId={gameId} lapTable={lapTable} setOpenSessionId={setOpenSessionId} saveSessionNotes={saveSessionNotes} analyseSession={analyseSession} changeBoundary={changeBoundary} />}
+      {openRun && !isSplit && <EventPanel event={event} stage={openRun.stage} run={openRun.run} gameId={gameId} lapTable={lapTable} setOpenSessionId={setOpenSessionId} saveSessionNotes={saveSessionNotes} analyseSession={analyseSession} changeBoundary={changeBoundary} />}
     </>
   );
 }
 
 type EventStagesProps = Pick<SessionEventCardProps, "event" | "records" | "selectedSessions" | "toggleRunSelection" | "setOpenSessionId" | "analyseSession"> & {
   open: SessionEventCardProps["open"];
-  panelId: string;
+  panelId: string | undefined;
   refreshProcessingStatus: () => void;
   selectedLaps: ReadonlySet<number>;
 };
@@ -96,14 +96,17 @@ function EventStages({ event, open, panelId, records, selectedSessions, toggleRu
   );
 }
 
-type EventPanelProps = Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & { id: string; stage: SessionStage; run: SessionRun };
+const eventPanelId = (run: SessionRun) => `session-laps-${run.sessions[0]!.id}`;
 
-function EventPanel({ id, event, stage, run, gameId, lapTable, setOpenSessionId, saveSessionNotes, analyseSession, changeBoundary }: EventPanelProps) {
+type EventPanelProps = Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & { stage: SessionStage; run: SessionRun };
+
+/** The laps of the open attempt: under its card, or in the selected event beside the list. */
+export function EventPanel({ event, stage, run, gameId, lapTable, setOpenSessionId, saveSessionNotes, analyseSession, changeBoundary }: EventPanelProps) {
   const stageLabel = useStageLabel();
   const first = run.sessions[0]!;
   const noted = run.sessions.filter((session) => session.notes);
   return (
-    <div id={id} data-session-panel className="ses-panel">
+    <div id={eventPanelId(run)} data-session-panel className="ses-panel">
       <div className="ses-panel-head">
         <h3>{m.sessions_stage_laps({ stage: stageLabel(stage.kind, first.sessionType) })}</h3>
         {stage.runs.length > 1 && <AttemptPicker runs={stage.runs} shown={run} showRun={(next) => setOpenSessionId(next.sessions[0]!.id)} />}

@@ -16,7 +16,7 @@ type SessionStageCardProps = {
   stage: SessionStage;
   isOpen: boolean;
   isBlocked: boolean;
-  panelId: string;
+  panelId: string | undefined;
   record: number | undefined;
   selected: boolean;
   selectedLaps: ReadonlySet<number>;

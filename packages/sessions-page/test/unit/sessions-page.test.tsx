@@ -146,6 +146,29 @@ test("a driver opens, switches and closes the stages of an event, and finds the 
   await waitFor(() => expect(stage(1, "race").dataset.state).toBe("open"));
 });
 
+test("on a wide window the laps open beside the list, one event at a time", async () => {
+  localStorage.clear();
+  widenWorkspace();
+  const { sessions, laps } = evening();
+  answerRequests(sessionRoutes(sessions, laps));
+  const { user, address } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  const focus = () => document.querySelector<HTMLElement>("[data-session-focus]")!;
+  const lapsButton = () => within(stage(1, "practice")).getByRole("button", { name: /lap/i });
+
+  await user.click(lapsButton());
+  expect(address()).toBe("/fm23/sessions?open=1");
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  expect(panels()).toBe(1);
+
+  await user.click(events()[0]!);
+  expect(panels()).toBe(0);
+  await user.click(lapsButton());
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  await user.click(lapsButton());
+  expect(panels()).toBe(0);
+});
+
 test("the event last used shows its sectors and stints, and filtering it out shows the first event", async () => {
   localStorage.clear();
   widenWorkspace();

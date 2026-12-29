@@ -7,21 +7,23 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { useId, type ReactNode } from "react";
-import type { SessionNames } from "../contracts";
-import { analysisSession, isRunBlocked, type SessionEvent, type SessionStage } from "./events";
+import { analysisSession, findOpenRun, isRunBlocked, type SessionEvent, type SessionStage } from "./events";
 import { formatDay, formatSectorTime, formatTime } from "./format";
 import { sessionCarName, sessionTrackName, type SessionListItem } from "./helpers";
-import { RunInvalid, RunOutline, RunRoute, RunType, runBest } from "./SessionRunRow";
+import { EventPanel } from "./SessionEventCard";
+import type { SessionEventListProps } from "./SessionEventList";
+import { RunInvalid, RunOutline, RunPanel, RunRoute, RunType, runBest } from "./SessionRunRow";
 import { SessionTrackOutline } from "./SessionTrackOutline";
 import { useStageLabel } from "./SessionType";
-import type { StintTable } from "./types";
 import { useEventHeading, useEventSummary } from "./useEventSummary";
 
-type FocusProps = { names: SessionNames; records: ReadonlyMap<string, number> };
+type FocusProps = Pick<SessionEventListProps, "names" | "records" | "lapTable">;
+type EventFocusProps = FocusProps & Pick<SessionEventListProps, "gameId" | "StintTable" | "openSessionId" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary">;
 
-/** The selected item of the Events view in full: its track, best times, best sectors and stints. */
-export function SessionFocusCard({ item, gameId, StintTable, ...props }: FocusProps & { item: SessionListItem; gameId: GameId | null; StintTable: StintTable }) {
-  return item.kind === "event" ? <EventFocus event={item.event} gameId={gameId} StintTable={StintTable} {...props} /> : <RunFocus session={item.session} lap={item.lap} {...props} />;
+/** The selected item of the Events view in full: its track, best times, best sectors, open laps and stints. */
+export function SessionFocusCard({ item, ...props }: EventFocusProps & { item: SessionListItem }) {
+  const { names, records, lapTable } = props;
+  return item.kind === "event" ? <EventFocus event={item.event} {...props} /> : <RunFocus session={item.session} lap={item.lap} names={names} records={records} lapTable={lapTable} />;
 }
 
 function FocusFrame({ heading, summary, details, children }: { heading: ReactNode; summary: string; details: string; children: ReactNode }) {
@@ -36,11 +38,12 @@ function FocusFrame({ heading, summary, details, children }: { heading: ReactNod
   );
 }
 
-function EventFocus({ event, names, records, gameId, StintTable }: FocusProps & { event: SessionEvent; gameId: GameId | null; StintTable: StintTable }) {
+function EventFocus({ event, names, records, gameId, StintTable, openSessionId, ...panel }: EventFocusProps & { event: SessionEvent }) {
   const stageLabel = useStageLabel();
   const summary = useEventSummary(event);
   const { trackName, carName, when } = useEventHeading(event, names, "long");
   const { trackId } = event.sessions[0]!;
+  const open = findOpenRun(event, openSessionId);
   const stageName = (stage: SessionStage) => stageLabel(stage.kind, stage.bestRun.sessions[0]!.sessionType);
   const stages = event.stages.filter((stage) => !isRunBlocked(stage.bestRun));
   const stintSources = stages.flatMap((stage) => stage.bestRun.sessions
@@ -54,6 +57,7 @@ function EventFocus({ event, names, records, gameId, StintTable }: FocusProps & 
           {stages.map((stage) => <StageNumbers key={stage.kind} stage={stage} name={stageName(stage)} record={trackId ? records.get(trackId) : undefined} gameId={gameId} />)}
         </dl>
       )}
+      {open && !isRunBlocked(open.run) && <EventPanel event={event} stage={open.stage} run={open.run} gameId={gameId} {...panel} />}
       <StintTable gameId={gameId} sources={stintSources} className="mt-6" />
     </FocusFrame>
   );
@@ -77,7 +81,7 @@ function StageNumbers({ stage, name, record, gameId }: { stage: SessionStage; na
 }
 
 /** A run is one lap of a free-roam visit; recap and stints describe the whole visit, so a run shows neither. */
-function RunFocus({ session, lap, names, records }: FocusProps & { session: SessionMeta; lap: LapMeta }) {
+function RunFocus({ session, lap, names, records, lapTable }: FocusProps & { session: SessionMeta; lap: LapMeta }) {
   const startedAt = parseUtcTimestamp(lap.createdAt);
   const { best, record } = runBest({ session, lap, records });
   return (
@@ -96,6 +100,7 @@ function RunFocus({ session, lap, names, records }: FocusProps & { session: Sess
           </div>
         </dl>
       )}
+      {lap.processing.state === "ready" && <RunPanel session={session} lap={lap} lapTable={lapTable} best={best} />}
     </FocusFrame>
   );
 }

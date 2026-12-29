@@ -173,6 +173,9 @@
 .ses-view .ses-focus > p.ses-dim { margin-top: 1px; }
 .ses-focus > .ses-trk { flex: 1 1 0; width: 100%; min-height: 0; margin: 24px 0; }
 .ses-focus > .ses-trk polyline { stroke-width: 4; }
+.ses-focus:has(> .ses-panel) > .ses-trk { flex: none; height: 150px; margin: 16px 0; }
+.ses-focus > .ses-panel { flex: none; margin: 20px -12px 0; padding: 0; border: 0; background: transparent; }
+.ses-focus > .ses-panel > :not(.min-w-0) { padding-inline: 12px; }
 .ses-nums { display: flex; flex-wrap: wrap; gap: 14px 36px; margin-top: auto; }
 .ses-nums dt { color: var(--tx2); font-size: 13px; }
 .ses-nums dd { margin-top: 10px; font-size: 32px; line-height: 1.1; }
