@@ -11,7 +11,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { NoteCell } from "./NoteCell";
 import type { SessionEventListProps } from "./SessionEventList";
-import { SessionLapPanel, type LapTableControls } from "./SessionLapPanel";
+import { SessionLapPanel, SessionTimelines, type LapTableControls } from "./SessionLapPanel";
 import { SessionStageCard } from "./SessionStageCard";
 import { useStageLabel } from "./SessionType";
 import { useCountLabels } from "./useCountLabels";
@@ -107,6 +107,7 @@ export function EventPanel({ event, stage, run, gameId, lapTable, setOpenSession
   const noted = run.sessions.filter((session) => session.notes);
   return (
     <div id={eventPanelId(run)} data-session-panel className="ses-panel">
+      <SessionTimelines sessions={run.sessions} laps={run.laps} gameId={gameId} />
       <div className="ses-panel-head">
         <h3>{m.sessions_stage_laps({ stage: stageLabel(stage.kind, first.sessionType) })}</h3>
         {stage.runs.length > 1 && <AttemptPicker runs={stage.runs} shown={run} showRun={(next) => setOpenSessionId(next.sessions[0]!.id)} />}

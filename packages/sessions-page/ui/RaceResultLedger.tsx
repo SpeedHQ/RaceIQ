@@ -265,12 +265,12 @@ export function RaceResultLedger({ sessionId, gameId, enabled, laps }: { session
   const nodes = buildRaceResultTimeline(resultQuery.data, laps);
 
   if (nodes.length === 0) {
-    if (resultQuery.isLoading) return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_loading_timeline()}</div>;
-    if (resultQuery.isError) return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_timeline_unavailable()}</div>;
-    return <div className="ses-result mt-5 text-sm text-app-text-secondary">{m.race_result_no_timeline()}</div>;
+    if (resultQuery.isLoading) return <div className="ses-result text-sm text-app-text-secondary">{m.race_result_loading_timeline()}</div>;
+    if (resultQuery.isError) return <div className="ses-result text-sm text-app-text-secondary">{m.race_result_timeline_unavailable()}</div>;
+    return <div className="ses-result text-sm text-app-text-secondary">{m.race_result_no_timeline()}</div>;
   }
   return (
-    <section aria-label={m.race_result_timeline()} className="ses-result mt-5">
+    <section aria-label={m.race_result_timeline()} className="ses-result">
       <div className="mb-3 text-base font-bold">{m.race_result_timeline()}</div>
       <div className="overflow-x-auto pb-1">
         <div className="flex min-w-max items-center">

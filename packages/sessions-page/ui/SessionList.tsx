@@ -18,7 +18,7 @@ import { LapPaceBars } from "./LapPaceBars";
 import { NoteCell } from "./NoteCell";
 import { RecordGap } from "./RecordGap";
 import { SessionCaptureSplitStatus } from "./SessionCaptureSplitStatus";
-import { SessionLapPanel, type LapTableControls } from "./SessionLapPanel";
+import { SessionLapPanel, SessionTimelines, type LapTableControls } from "./SessionLapPanel";
 import { SessionResultMeta } from "./SessionResultMeta";
 import { SessionRunRow } from "./SessionRunRow";
 import { SessionsEmpty, type SessionsEmptyState } from "./SessionsEmpty";
@@ -124,6 +124,7 @@ function SessionItem(props: SessionItemProps) {
       <SessionItemRow {...props} laps={laps} isOpen={isOpen} />
       {isOpen && (
         <div className="ses-more">
+          <SessionTimelines sessions={[session]} laps={laps} gameId={gameId} />
           <SessionLapPanel sessions={[session]} bestLapTime={session.bestLapTime} laps={laps} gameId={gameId} controls={lapTable}>
             <div className="ses-more-note"><NoteCell value={session.notes ?? undefined} onSave={(notes) => saveSessionNotes(session.id, notes)} /></div>
           </SessionLapPanel>

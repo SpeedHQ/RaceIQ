@@ -57,8 +57,8 @@ function EventFocus({ event, names, records, gameId, StintTable, openSessionId, 
           {stages.map((stage) => <StageNumbers key={stage.kind} stage={stage} name={stageName(stage)} record={trackId ? records.get(trackId) : undefined} gameId={gameId} />)}
         </dl>
       )}
-      {open && !isRunBlocked(open.run) && <EventPanel event={event} stage={open.stage} run={open.run} gameId={gameId} {...panel} />}
       <StintTable gameId={gameId} sources={stintSources} className="mt-6" />
+      {open && !isRunBlocked(open.run) && <EventPanel event={event} stage={open.stage} run={open.run} gameId={gameId} {...panel} />}
     </FocusFrame>
   );
 }
