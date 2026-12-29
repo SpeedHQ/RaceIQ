@@ -40,6 +40,8 @@
 ### Fixes
 
 - Experiment chats: a reply that records a drill or applies a setup change no longer disappears while it is still being written.
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
@@ -194,4 +196,4 @@
 - Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
-- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading and engineer message code is simpler, with the same results and speed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
