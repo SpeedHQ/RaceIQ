@@ -25,6 +25,7 @@
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
+- A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
 - **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark.
 - Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
 - Compare: **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
@@ -94,7 +95,7 @@
 - Corner guides for Forza's Eaglerock, Grand Oak, Hakone, Maple Valley and Sunset Peninsula now cover every turn on the map. Some notes described turns those circuits do not have.
 - Alternate layouts, such as the Homestead and Indianapolis ovals, no longer show corner notes written for the venue's main circuit, and AI chats no longer quote them.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
-- The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
+- The update card now shows RaceIQ finishing up before it installs the update and restarts.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.

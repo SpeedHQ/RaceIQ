@@ -19,7 +19,7 @@ export function ProcessingNoticeCard({ title, icon, className, onClose, children
     <div
       role="status"
       aria-label={title}
-      style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }}
+      style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px) + var(--update-card-clearance, 0px))" }}
       className={cn("pointer-events-none fixed right-4 w-72 rounded-lg border border-status-info/30 bg-app-surface p-4 shadow-xl", className)}
     >
       <div className="flex items-center gap-2">

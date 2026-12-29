@@ -15,9 +15,7 @@ function SidebarAt({ path, mobile = false }: { path: string; mobile?: boolean })
               forzaReceiving={false}
               hiddenGames={[]}
               mobile={mobile}
-              onShowUpdate={() => undefined}
               packetsPerSec={0}
-              updateAvailable={false}
             />
           </div>
         ),

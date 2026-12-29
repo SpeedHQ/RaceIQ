@@ -10,3 +10,5 @@ export { labels as reasoningLevelLabels } from "./settings/OpenAiReasoningLevel"
 export { ReleaseNotes } from "./ReleaseNotes";
 export { accessErrorMessage, PasswordField } from "./security/AccessSetupForm";
 export { RecordingLayoutMigration } from "./storage/RecordingLayoutMigration";
+export { ReleaseNotesDialog } from "./updates/ReleaseNotesDialog";
+export { QUIET_PILL, UpdateAction, UpdateStatus, updateTitle } from "./updates/UpdateDetails";

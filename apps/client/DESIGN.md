@@ -246,6 +246,7 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 - **Picker:** Cars and Tracks add a list left of the selected card, ordered by time driven. Without room for three columns it becomes a strip above them.
 - **Live:** One page for every game. The first screen holds delta and map, sectors, inputs, laps, pit call and race timeline; from 1180px it fits the visible height and only the lap list scrolls. Figures sit in fixed-width places and no card changes size or position while driving. Values that only one game sends go in cards below the first screen.
 - **Experiments:** The version page puts the branches in a small left column, the selected version large beside it and the chat on the right. The test screen has three columns: progress, runs and tires; current lap and map; figures and laps. It is the same for every run and state, and only its progress card and header hold test controls. From 1000px both fit the visible height and cards scroll inside; below that they become one column.
+- **Update notice:** one corner card per version, then a quiet sidebar tile. Both read one state, and long text opens in a centered dialog.
 - **Breakpoints:** Use the width of the `workspace` container, never the window. Below about 900–980px a split becomes one column in reading order, and nothing may scroll sideways except a strip, table or tab row.
 
 ### Buttons

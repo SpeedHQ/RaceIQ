@@ -6,8 +6,7 @@ import { AppSidebar } from "../../src/components/AppSidebar";
 import { renderPage } from "../support/app-page";
 
 function openSidebar(path: string, { hiddenGames = [] as string[] } = {}) {
-  const noop = () => undefined;
-  const Sidebar = () => <AppSidebar connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} onShowUpdate={noop} packetsPerSec={0} updateAvailable={false} />;
+  const Sidebar = () => <AppSidebar connected forzaReceiving={false} hiddenGames={hiddenGames} mobile={false} packetsPerSec={0} />;
   return renderPage(Sidebar, { path, gameId: gameIdForPathname(path) });
 }
 

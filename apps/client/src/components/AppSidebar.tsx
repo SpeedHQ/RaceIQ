@@ -2,7 +2,7 @@ import { Select } from "@base-ui/react/select";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import type { GameAdapter } from "@raceiq/shared/games/types";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Binary, BookOpen, Check, ChevronDown, Code2, FlaskConical, Gauge, GitCompareArrows, History, LayoutDashboard, MessagesSquare, MonitorPlay, RefreshCw, Video, X } from "lucide-react";
+import { Binary, BookOpen, Check, ChevronDown, Code2, FlaskConical, Gauge, GitCompareArrows, History, LayoutDashboard, MessagesSquare, MonitorPlay, Video, X } from "lucide-react";
 import { type ComponentType, type ReactElement, type ReactNode, useMemo, useState } from "react";
 import { Button } from "@raceiq/client-ui/button";
 import { m } from "@raceiq/client-platform/messages";
@@ -13,6 +13,8 @@ import { ConnectionStatus } from "./ConnectionStatus";
 import {
   CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";
+import type { UpdateView } from "@raceiq/client-platform/stores/update";
+import { toggleUpdateCard, UpdateTile } from "./UpdateTile";
 
 interface AppSidebarProps {
   connected: boolean;
@@ -20,10 +22,8 @@ interface AppSidebarProps {
   hiddenGames: readonly string[];
   mobile: boolean;
   onClose?: () => void;
-  onShowUpdate: () => void;
   packetsPerSec: number;
-  updateAvailable: boolean;
-  updateVersion?: string | null;
+  update?: { view: UpdateView; open: boolean } | null;
 }
 
 type SidebarIcon = ComponentType<{ className?: string }>;
@@ -58,15 +58,6 @@ function IconLink({ icon: Icon, ...link }: Omit<SidebarLinkProps, "children"> & 
     <SidebarLink {...link}>
       <Icon className="size-5 shrink-0" />
     </SidebarLink>
-  );
-}
-
-function SidebarAction({ icon: Icon, label, onClick }: { icon: SidebarIcon; label: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={`${ROW} ${IDLE}`}>
-      <Icon className="size-5 shrink-0" />
-      <span className={LABEL}>{label}</span>
-    </button>
   );
 }
 
@@ -261,10 +252,8 @@ export function AppSidebar({
   hiddenGames,
   mobile,
   onClose,
-  onShowUpdate,
   packetsPerSec,
-  updateAvailable,
-  updateVersion,
+  update,
 }: AppSidebarProps): ReactElement {
   const location = useLocation();
   const isDevRoute = location.pathname === "/dev" || location.pathname.startsWith("/dev/");
@@ -280,12 +269,6 @@ export function AppSidebar({
     void navigate({ to: replaceGameRoutePrefix(location.pathname, activeGame.routePrefix, game.routePrefix, supportedPageRoots) });
   };
 
-  const handleUpdate = () => {
-    onClose?.();
-    onShowUpdate();
-  };
-
-  const updateLabel = updateVersion ? `${m.root_update_available()} · v${updateVersion}` : m.root_update_available();
   const homeLink = <IconLink exact icon={HomeIcon} label={m.nav_home()} to="/" onClick={onClose} />;
 
   const nav = (
@@ -316,9 +299,9 @@ export function AppSidebar({
       ) : null}
 
       <div className="mt-auto shrink-0 pt-2">
+        {update && <UpdateTile update={update.view} open={update.open} onToggle={() => toggleUpdateCard(update.view, update.open)} labelClassName={LABEL} />}
         <IconLink icon={LiveIcon} label={m.tab_live()} to="/live" onClick={onClose} />
         <IconLink icon={OverlaysIcon} label={m.nav_overlays()} to="/overlays" onClick={onClose} />
-        {updateAvailable && <SidebarAction icon={RefreshCw} label={updateLabel} onClick={handleUpdate} />}
         <IconLink icon={SettingsIcon} label={m.nav_settings()} to="/settings" onClick={onClose} />
         {import.meta.env.DEV && <IconLink icon={DevIcon} label={m.nav_dev()} to="/dev" onClick={onClose} />}
         <ConnectionStatus connected={connected} packetsPerSec={packetsPerSec} forzaReceiving={forzaReceiving} labelClassName={LABEL} />
