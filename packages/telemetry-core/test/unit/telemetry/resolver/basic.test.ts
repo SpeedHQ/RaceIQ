@@ -371,3 +371,20 @@ describe("compiled telemetry resolver", () => {
     expect(first.value).toBe(42);
   });
 });
+
+test("a value resolved as another type is converted or reported invalid", () => {
+  const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+    simulator: "acc",
+    requested: [{ semanticId: "motion.speed" }, { semanticId: "race.pit-status" }],
+  });
+  const view = resolver.createFrameView(packet("acc", { acc: { pitStatus: "out" } as never }), {
+    timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n,
+  });
+  const speed = resolver.slot("motion.speed");
+  const pitStatus = resolver.slot("race.pit-status");
+  expect(view.resolveNumber(speed)).toMatchObject({ value: 42, state: "ok" });
+  expect(view.resolveBoolean(speed)).toMatchObject({ value: true, state: "ok" });
+  expect(view.resolveValue(pitStatus)).toMatchObject({ value: "out", state: "ok" });
+  expect(view.resolveNumber(pitStatus)).toMatchObject({ value: null, state: "invalid", confidence: 0, confidenceComponents: { inputCompleteness: 0 } });
+  expect(view.resolveBoolean(pitStatus)).toMatchObject({ value: null, state: "invalid", confidence: 0 });
+});
