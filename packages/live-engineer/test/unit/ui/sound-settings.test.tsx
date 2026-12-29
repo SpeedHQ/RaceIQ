@@ -6,7 +6,7 @@ import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
 import { LiveEngineerVoiceSettings } from "../../../ui/settings/LiveEngineerVoiceSettings";
-import { RadioModal } from "../../../ui/radio/RadioModal";
+import { RadioAudioSettings } from "../../../ui/radio/RadioSettings";
 
 const label = () => "";
 const labels = { cancel: m.common_cancel, clear: label, close: m.common_close, moreInfo: label, noData: label, noResults: label, notePlaceholder: label, noteTitle: label, save: m.common_save, search: label };
@@ -34,7 +34,7 @@ function openSettings(ui: ReactElement, answers: Record<string, object> = {}) {
 afterEach(() => { mock.restore(); });
 
 test("a new radio volume is saved, then heard once at that volume", async () => {
-  const { sent } = openSettings(<RadioModal />);
+  const { sent } = openSettings(<RadioAudioSettings />);
   const volume = screen.getByRole<HTMLInputElement>("slider", { name: /^Radio volume/ });
   fireEvent.blur(volume);
   expect(sent).toEqual([]);

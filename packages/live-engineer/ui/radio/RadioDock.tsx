@@ -6,7 +6,7 @@ import { Headphones, Mic } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AskEngineerPanel } from "./AskEngineerPanel";
 import { voiceStatusKey } from "./EngineerVoiceControls";
-import { RadioModal } from "./RadioModal";
+import { RadioAudioSettings, RadioGameSettings } from "./RadioSettings";
 import { useEngineerVoice } from "./useEngineerVoice";
 
 /** `inline` puts a labelled button where the page renders it instead of the fixed corner dock. */
@@ -40,7 +40,8 @@ export function RadioDock({ children, inline = false }: { children?: ReactNode; 
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>
           <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); void navigate({ to: "/settings/$section", params: { section: "live-engineer" } }); }} />
-          <RadioModal />
+          <RadioGameSettings />
+          <RadioAudioSettings />
         </DialogContent>
       </Dialog>
     </div>

@@ -81,7 +81,7 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "engineer-voice", section: "live-engineer", label: inGroup(m.live_engineer_voice_title, m.live_engineer_voice_select), available: "liveEngineer" },
   { id: "radio-static", section: "live-engineer", label: m.settings_radio_static, help: m.settings_radio_static_desc, available: "liveEngineer" },
   { id: "radio-volume", section: "live-engineer", label: m.settings_radio_volume, available: "liveEngineer" },
-  { id: "radio-game", section: "live-engineer", label: inGroup(m.settings_radio_race_engineer, m.threshold_game_label), available: "liveEngineer" },
+  { id: "radio-game", section: "live-engineer", label: m.settings_radio_by_game, available: "liveEngineer" },
   { id: "radio-spotter", section: "live-engineer", label: m.settings_radio_spotter, help: m.settings_radio_spotter_desc, available: "liveEngineer", within: "radio-game" },
   { id: "radio-race-engineer", section: "live-engineer", label: m.settings_radio_race_engineer, help: m.settings_radio_race_engineer_desc, available: "liveEngineer", within: "radio-game" },
   { id: "radio-stationary-callouts", section: "live-engineer", label: m.settings_radio_stationary_callouts, help: m.settings_radio_stationary_callouts_desc, available: "liveEngineer", within: "radio-game" },

@@ -2,7 +2,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { m } from "@raceiq/client-platform/messages";
 import { SettingGroup } from "@raceiq/client-ui/setting-row";
 import { type ReactNode, useEffect, useRef } from "react";
-import { RadioModal } from "../radio/RadioModal";
+import { RadioAudioSettings, RadioGameSettings } from "../radio/RadioSettings";
 import { useLiveEngineerStore } from "../store";
 import { EngineerQuestionSettings } from "./EngineerQuestionSettings";
 import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
@@ -17,11 +17,12 @@ export function LiveEngineerSection({ modelSetting }: { modelSetting: ReactNode 
   }, []);
   if (!enabled) return null;
   return <div className="space-y-9">
+    <RadioGameSettings />
+    <LiveEngineerVoiceSettings />
+    <SettingGroup title={m.label_sound()}><RadioAudioSettings /></SettingGroup>
+    <div ref={questionsRef} tabIndex={-1} className="scroll-mt-4 outline-none"><EngineerQuestionSettings modelSetting={modelSetting} /></div>
     <SettingGroup id="voice-packs" title={m.live_engineer_language_packs()} description={m.live_engineer_language_packs_hint()}>
       <LiveEngineerVoicePackCard allLanguages />
     </SettingGroup>
-    <LiveEngineerVoiceSettings />
-    <SettingGroup title={m.live_engineer_tab_features()}><RadioModal /></SettingGroup>
-    <div ref={questionsRef} tabIndex={-1} className="scroll-mt-4 outline-none"><EngineerQuestionSettings modelSetting={modelSetting} /></div>
   </div>;
 }

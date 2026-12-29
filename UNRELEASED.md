@@ -27,7 +27,7 @@
 - Overlays look like the rest of RaceIQ, with square edges, so widgets placed against each other read as one panel; your sizes and options stay as they were.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
-- **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark.
+- **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.
 - Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
 - Compare: **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
 - The setup wizard is redesigned: each step previews your choice, you can turn on the Race Engineer and Spotter and pick a voice, and the last step shows whether your game is sending data. It also explains that RaceIQ records in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
