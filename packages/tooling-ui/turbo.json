@@ -1,5 +1,8 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
-  "tags": ["tooling"]
+  "tags": ["tooling"],
+  "tasks": {
+    "test:integration": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/tooling/ci/combine-pr-visual-previews.ts", "$TURBO_ROOT$/packages/tooling/ci/comment-pr-screenshots.ts"] }
+  }
 }

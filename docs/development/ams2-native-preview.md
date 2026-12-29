@@ -22,7 +22,7 @@ git apply --check C:/path/to/raceiq-ams2-native.patch
 git apply C:/path/to/raceiq-ams2-native.patch
 bun install
 bun run typecheck
-bun test packages/game-ams2/test/ams2.test.ts apps/backend/test/games/shared/release-game-registration.test.ts
+bun test packages/game-ams2/test/unit/ams2.test.ts apps/backend/test/unit/games/shared/release-game-registration.test.ts
 bun run build
 ```
 

@@ -6,9 +6,9 @@ import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/race-strategy-core/contracts/auto-race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/shared/racing/strategy/auto-race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,
@@ -51,7 +51,9 @@ afterEach(async () => {
   for (const id of sessions.splice(0)) await deleteSession(id);
   for (const id of planIds) await client.execute({ sql: "DELETE FROM race_plans WHERE id = ?", args: [id] });
   planIds.clear();
-  await client.execute("DELETE FROM race_plans WHERE json_extract(payload, '$.origin') = 'auto'");
+  // Keeping an automatic plan makes it manual and active, so clean up by this file's cars.
+  await client.execute("DELETE FROM active_race_plans WHERE car_id LIKE 'auto-car-%'");
+  await client.execute("DELETE FROM race_plans WHERE car_id LIKE 'auto-car-%' OR json_extract(payload, '$.origin') = 'auto'");
   clearPaceEvidenceCache();
   clearSessionForecast();
   setSystemTime();

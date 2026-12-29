@@ -1,0 +1,130 @@
+{
+  "slug": "bahrain-endurance",
+  "track": "sakhir",
+  "layout": "endurance",
+  "layoutName": "Endurance",
+  "name": "Bahrain International Circuit",
+  "source": "Numbered Endurance Circuit map, 24 turns (https://www.racingcircuits.info/assets/images/maps/Middle%20East/Bahrain/Sakhir/Bahrain-Endurance-2007.png); directions and positions measured from the Le Mans Ultimate centerline",
+  "corners": [
+    {
+      "number": 1,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 2,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 3,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 4,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 5,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 6,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 7,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 8,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 9,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 10,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 11,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 12,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 13,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 14,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 15,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 16,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 17,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 18,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 19,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 20,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 21,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 22,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 23,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 24,
+      "name": "",
+      "direction": "right"
+    }
+  ]
+}

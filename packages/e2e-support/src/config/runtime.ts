@@ -2,8 +2,8 @@ import { availableParallelism } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-export type E2EServerMode = "dev" | "compiled";
-export type E2EServerSet = "all" | "fresh" | "tunes" | "tunes-unseeded" | "seeded" | "isolated";
+type E2EServerMode = "dev" | "compiled";
+type E2EServerSet = "all" | "tunes" | "seeded" | "isolated" | "smoke";
 
 export interface E2ERuntime {
   serverMode: E2EServerMode;
@@ -15,13 +15,9 @@ export interface E2ERuntime {
   screenshotWorkers: number;
   testWorkers: number;
   appRoot?: string;
-  needsFreshServer: boolean;
   needsTunesServer: boolean;
-  needsTunesUnseededServer: boolean;
   needsSeededServer: boolean;
-  freshInstall: ServerPorts;
   tunes: ServerPorts;
-  tunesUnseeded: ServerPorts;
   seeded: ServerPorts;
   /** One seeded server per worker slot; `seeded` is the current worker's lane. */
   seededLanes: ServerPorts[];
@@ -44,8 +40,8 @@ function readServerMode(): E2EServerMode {
 
 function readServerSet(): E2EServerSet {
   const value = process.env.PW_SERVER_SET ?? "all";
-  if (value !== "all" && value !== "fresh" && value !== "tunes" && value !== "tunes-unseeded" && value !== "seeded" && value !== "isolated") {
-    throw new Error(`Unsupported PW_SERVER_SET "${value}" (expected all, fresh, tunes, tunes-unseeded, seeded, or isolated)`);
+  if (value !== "all" && value !== "tunes" && value !== "seeded" && value !== "isolated" && value !== "smoke") {
+    throw new Error(`Unsupported PW_SERVER_SET "${value}" (expected all, tunes, seeded, isolated, or smoke)`);
   }
   return value;
 }
@@ -111,27 +107,13 @@ export const runtime: E2ERuntime = {
   screenshotWorkers: readPositiveWorkers(),
   testWorkers,
   ...(process.env.RACEIQ_APP_ROOT ? { appRoot: process.env.RACEIQ_APP_ROOT } : {}),
-  needsFreshServer: serverSet === "all" || serverSet === "fresh",
   needsTunesServer: serverSet === "all" || serverSet === "tunes",
-  needsTunesUnseededServer: serverSet === "all" || serverSet === "tunes-unseeded",
   needsSeededServer: serverSet === "all" || serverSet === "seeded",
-  freshInstall: {
-    port: process.env.PW_FRESH_INSTALL_PORT ?? "3118",
-    clientPort: process.env.PW_FRESH_INSTALL_CLIENT_PORT ?? "4118",
-    udpPort: process.env.PW_FRESH_INSTALL_UDP_PORT ?? "15318",
-    dataDir: dataDir(process.env.PW_FRESH_INSTALL_DATA_DIR, resolve(playwrightDir, "test-data")),
-  },
   tunes: {
     port: process.env.PW_TUNES_PORT ?? "3119",
     clientPort: process.env.PW_TUNES_CLIENT_PORT ?? "4119",
     udpPort: process.env.PW_TUNES_UDP_PORT ?? "15319",
     dataDir: dataDir(process.env.PW_TUNES_DATA_DIR, resolve(playwrightDir, "test-data-tunes")),
-  },
-  tunesUnseeded: {
-    port: process.env.PW_TUNES_UNSEEDED_PORT ?? "3121",
-    clientPort: process.env.PW_TUNES_UNSEEDED_CLIENT_PORT ?? "4121",
-    udpPort: process.env.PW_TUNES_UNSEEDED_UDP_PORT ?? "15321",
-    dataDir: dataDir(process.env.PW_TUNES_UNSEEDED_DATA_DIR, resolve(playwrightDir, "test-results", "test-data-tunes-unseeded")),
   },
   seeded: seededLanes[lane]!,
   seededLanes,

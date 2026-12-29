@@ -1,17 +1,39 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { buildRows, type RawUserTune } from "../tune/browser/buildRows";
 import { SetupBrowser } from "../tune/browser/SetupBrowser";
 import type { SourceTab, TuneRow } from "../tune/browser/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { SetupSettingsPanel } from "./SetupSettingsPanel";
-import type { CatalogTune, GameCarOption, SetupsMessages } from "../../contracts";
-import { useSetupsHost } from "../host";
+import type { CatalogTune, GameCarOption } from "../../contracts";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useCatalogTunes, useCloneCatalogTune, useDeleteTune, useDuplicateTune, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
+import type { InitialSetup, LibraryTune } from "../../contracts/start";
+import { NewExperimentModal } from "../tunes/experiment/NewExperimentModal";
+import { GameFileStatus, StartFromSetupButton } from "./GameFileStatus";
 
 const SOURCE_KEYS: Pick<SourceTab, "key">[] = [{ key: "all" }, { key: "community" }, { key: "user" }];
 
-function sourceLabels(m: SetupsMessages): Record<string, () => string> {
+function sourceLabels(): Record<string, () => string> {
   return { all: m.browser_all, community: m.browser_community, user: m.browser_yours };
+}
+
+function useStartColumns(gameId: "acc" | "ac-evo" | null, tunes: LibraryTune[], onStart: (setup: InitialSetup) => void) {
+  const tunesById = useMemo(() => new Map(tunes.map((tune) => [tune.id, tune])), [tunes]);
+  if (!gameId) return { renderStatus: undefined, renderAction: undefined };
+  const tuneFor = (row: TuneRow) => (row.dbId == null ? undefined : tunesById.get(row.dbId));
+  return {
+    renderStatus: (row: TuneRow) => {
+      const tune = tuneFor(row);
+      return tune ? <GameFileStatus gameId={gameId} tune={tune} /> : null;
+    },
+    renderAction: (row: TuneRow) => {
+      const tune = tuneFor(row);
+      return tune ? <StartFromSetupButton gameId={gameId} tune={tune} onStart={() => onStart({ tuneId: tune.id, carId: tune.carId, trackId: tune.trackId ?? null })} /> : null;
+    },
+  };
 }
 
 /** Timing-tower style tune browser for ACC / AC-EVO — same layout, filters,
@@ -19,7 +41,6 @@ function sourceLabels(m: SetupsMessages): Record<string, () => string> {
  *  summary and an "Import from file" link instead of the built-in JSON
  *  file-picker (ACC/AC-EVO import from the game's own Setups folder). */
 export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId; routePrefix: string; cars: GameCarOption[] }) {
-  const { formatLapTime, m, useCatalogTunes, useCloneCatalogTune, useDeleteTune, useDuplicateTune, useResolveNames, useUiStore, useUserTunes } = useSetupsHost();
   const navigate = useNavigate();
   const { data: userTunes = [] } = useUserTunes(gameId);
   const { data: apiCatalog = [] } = useCatalogTunes();
@@ -27,9 +48,12 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
   const del = useDeleteTune();
   const duplicate = useDuplicateTune();
   const uiLocale = useUiStore((s) => s.uiLocale);
+  const [starting, setStarting] = useState<InitialSetup | null>(null);
+  const startGameId = gameId === "acc" || gameId === "ac-evo" ? gameId : null;
+  const startColumns = useStartColumns(startGameId, userTunes as LibraryTune[], setStarting);
 
   const catalog: CatalogTune[] = apiCatalog;
-  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[], m, formatLapTime), [catalog, userTunes, m, formatLapTime]);
+  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
 
   const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
   const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);
@@ -67,10 +91,12 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
     return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...opts];
   }, [rows, names, uiLocale]);
 
-  const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: sourceLabels(m)[s.key]() })), [m, uiLocale]);
+  const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: sourceLabels()[s.key]() })), [uiLocale]);
 
   return (
+    <>
     <SetupBrowser
+      {...startColumns}
       rows={rows}
       carNames={carNames}
       trackNames={trackNames}
@@ -99,5 +125,17 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
         </Link>
       }
     />
+    {startGameId && starting && (
+      <NewExperimentModal
+        gameId={startGameId}
+        initialSetup={starting}
+        onClose={() => setStarting(null)}
+        onCreated={(id) => {
+          setStarting(null);
+          void navigate({ to: `${routePrefix}/experiments/${id}` as string });
+        }}
+      />
+    )}
+    </>
   );
 }

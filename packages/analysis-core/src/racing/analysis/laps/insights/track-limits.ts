@@ -1,7 +1,7 @@
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { medianCarOutside, trackExcursions, wheelsOutside, type TrackExcursion } from "../track-excursions";
-import type { InsightAccumulator } from "./scan";
+import type { InsightAccumulator } from "./accumulator";
 import { appendInsights, INSIGHT_ORDER, type LapInsight, type OrderedInsight, type TrackBoundaryReference } from "./types";
 
 /** Median car distance outside the corridor beyond which the boundaries cannot belong to this lap. */

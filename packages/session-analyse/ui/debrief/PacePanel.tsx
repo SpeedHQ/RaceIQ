@@ -1,11 +1,12 @@
 import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useMemo } from "react";
-import { useSessionAnalyseHost } from "../host";
 import { PANEL_CLASS } from "./shared";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 
 export function PacePanel({ laps, statLaps }: { laps: LapMeta[]; statLaps: LapMeta[] }) {
-  const { m, LapTimeChart, formatLapTime } = useSessionAnalyseHost();
   const { meanS, sdS, degSlopeSPerLap } = useMemo(() => stintStats(statLaps), [statLaps]);
   const stats = [
     { label: m.review_mean(), value: meanS != null ? formatLapTime(meanS) : "—" },

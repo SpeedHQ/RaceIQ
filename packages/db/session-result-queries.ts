@@ -61,7 +61,7 @@ export type StoredSessionResult = typeof sessionResults.$inferSelect & {
   events: (typeof pitEvents.$inferSelect)[];
 };
 
-export type PitEventInput = {
+type PitEventInput = {
   sequence: number;
   eventType?: string;
   lapNumber: number | null;

@@ -1,12 +1,12 @@
 import { ChevronDown, Trash2 } from "lucide-react";
 import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
 import { createPortal } from "react-dom";
-import { m } from "../../paraglide/messages";
-import { authenticatedFetch } from "@/lib/rpc";
-import { uiStore } from "../../stores/ui";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { ChatPanel, LapAnalysisText } from "@raceiq/assistant-ui/ui";
-import { Button } from "../ui/button";
-import { PanelSectionHeader } from "../ui/panel-section-header";
+import { Button } from "@raceiq/client-ui/button";
+import { PanelSectionHeader } from "@raceiq/client-ui/panel-section-header";
 import { useComparisonAiSettings } from "./compare-ai-hooks";
 import { InputsModal } from "./compare-ai-modals";
 import { InputsSection } from "./compare-ai-sections";
@@ -14,7 +14,7 @@ import { type CompareAiPanelHandle, type CompareAiPanelProps, fetchCompareChatHi
 
 export type { CompareAiPanelHandle } from "./compare-ai-types";
 
-export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelProps>(function CompareAiPanel({ lapA, lapB, panelOpen = false, headerTarget, segments: trackSegments, onJumpToFrac }, ref) {
+export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelProps>(function CompareAiPanel({ lapA, lapB, panelOpen = false, headerTarget, segments: trackSegments, onJumpToFrac, keyTerms = [] }, ref) {
   const { aiConfigured } = useComparisonAiSettings();
   const openSettings = uiStore.actions.openSettings;
   const [viewing, setViewing] = useState<InputsAnalysis | null>(null);
@@ -40,7 +40,7 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
         </div>,
         headerTarget,
       )}
-      <div className="flex max-h-[50%] min-h-0 shrink-0 flex-col gap-3 overflow-y-auto px-3 py-3">
+      <div className="flex max-h-[50%] min-h-0 shrink-0 flex-col gap-2 overflow-y-auto bg-app-surface px-3 py-2">
         {headerTarget === undefined && <PanelSectionHeader title={m.label_ai_analysis()} collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
         {!analysisCollapsed && (
             <InputsSection
@@ -60,6 +60,8 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
             </Button>
           </div>}
           <ChatPanel
+            kind="compare"
+            keyTerms={[...keyTerms, ...(trackSegments ?? []).map((segment) => segment.name)]}
             key={`${lapA.id}:${lapB.id}:${chatRemountKey}`}
             api={`/api/laps/${lapA.id}/compare/${lapB.id}/chat`}
             fetchHistory={(gen) => fetchCompareChatHistory(lapA.id, lapB.id, gen)}

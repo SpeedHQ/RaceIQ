@@ -27,6 +27,7 @@
  * null, and callers omit the LLTD context.
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { mean } from "./mean";
 
 type BalanceLean = "front" | "rear" | "even";
 
@@ -38,7 +39,8 @@ interface CornerLoad {
   peakLatG: number;
 }
 
-interface WeightTransferSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface WeightTransferSymptoms {
   /** Mean front share of lateral load transfer across loaded frames (0..1);
    *  null when wheelLoad is absent. >0.5 = front roll stiffness bias. */
   lltdFront: number | null;
@@ -71,13 +73,6 @@ const STATIC_G = 0.15;
 const MIN_FRAMES = 30;
 // gravity, m/s² — AccelerationX/Y are m/s²; convert to g for readable output.
 const G = 9.81;
-
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
-}
 
 /** Lateral g magnitude of a frame (AccelerationY is lateral, m/s²). */
 function latG(p: TelemetryPacket): number {

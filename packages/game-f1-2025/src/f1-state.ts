@@ -1,5 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { F1CarTelemetry2Data, F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { F1CarSetup, F1CarTelemetry2Data, F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
 import { F1_HEADER_SIZE, F1_PACKET_IDS, F1_SESSION_TYPES, type F1Header, type F1PacketFormat, isF1PacketFormat, F1_2026_PACKET_SIZES } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { decode2026CarStatus, decode2026CarTelemetry, decode2026CarTelemetry2, decode2026Motion, decode2026Participants, decode2026Session } from "./f1-2026-decoders";
 import {
@@ -16,7 +16,6 @@ import {
   decodeF1Event,
   decodeF1SessionHistory,
   type F1CarDamageData,
-  type F1CarSetupData,
   type F1CarStatusData,
   type F1CarTelemetryData,
   type F1DriverHistoryData,
@@ -43,7 +42,7 @@ import { getF1CompoundName } from "@raceiq/game-f1-2025-metadata/racing/compound
  * rates. This accumulator orders decoded updates, maintains session caches,
  * and assembles a unified TelemetryPacket snapshot.
  */
-export interface F1ParserCheckpointV1 {
+interface F1ParserCheckpointV1 {
   format: "raceiq:f1-2025-parser";
   version: 1;
   packetFormat?: F1PacketFormat;
@@ -55,7 +54,7 @@ export interface F1ParserCheckpointV1 {
   finalClassification: F1FinalClassificationData | null;
   carStatus: F1CarStatusData | null;
   carDamage: F1CarDamageData | null;
-  carSetup: F1CarSetupData | null;
+  carSetup: F1CarSetup | null;
   motionEx: F1MotionExData | null;
   session: F1SessionData | null;
   participants: F1ParticipantData[];
@@ -360,7 +359,7 @@ export class F1StateAccumulator {
   private finalClassification: F1FinalClassificationData | null = null;
   private carStatus: F1CarStatusData | null = null;
   private carDamage: F1CarDamageData | null = null;
-  private carSetup: F1CarSetupData | null = null;
+  private carSetup: F1CarSetup | null = null;
   private motionEx: F1MotionExData | null = null;
   private session: F1SessionData | null = null;
   private participants: F1ParticipantData[] = [];
@@ -674,6 +673,7 @@ export class F1StateAccumulator {
           lapValidBitFlags: history?.lastLapValidBitFlags ?? 0,
           lastLapValid: history ? (history.lastLapValidBitFlags & 1) !== 0 : undefined,
           currentLapTime: car.currentLapTime,
+          lapDistance: car.lapDistance,
           lastLapTime: car.lastLapTime,
           bestLapTime: history?.bestLapTime ?? car.bestLapTime,
           gapToLeader: car.deltaToRaceLeader,
@@ -733,6 +733,7 @@ export class F1StateAccumulator {
       airTemperature: sess?.airTemp ?? 0,
       rainPercentage: sess?.rainPercentage ?? 0,
       sessionType: F1_SESSION_TYPES[sess?.sessionType ?? 0] ?? "unknown",
+      weekendLinkIdentifier: sess?.weekendLinkIdentifier,
       totalLaps: sess?.totalLaps ?? 0,
       currentSector: ld.sector,
       sector1Time: ld.sector1Time,

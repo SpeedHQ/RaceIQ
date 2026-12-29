@@ -9,7 +9,7 @@
     "test:integration": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**/*.gz"]
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**/*.gz"]
     }
   }

@@ -1,3 +1,4 @@
+import type { LocalModelReasoning, LocalReasoningOption } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 type ProviderInfo = { id: string; name: string };
@@ -12,6 +13,16 @@ export type ProviderSetupState = {
 };
 export type ModelInfo = { id: string; name: string };
 
+export interface LocalReasoningState {
+  visible: boolean;
+  reasoning: LocalModelReasoning | null;
+  value: LocalReasoningOption | null;
+  loading: boolean;
+  checking: boolean;
+  problem: string | null;
+  choose: (option: LocalReasoningOption | null) => void;
+}
+
 type KeyInfo = { label: string; placeholder: string; helpText: string; helpUrl?: string };
 
 export interface AiAnalysisState {
@@ -23,6 +34,7 @@ export interface AiAnalysisState {
   setThinkingBudget: (value: number | null) => void;
   reasoningLevel: OpenAiReasoningLevel;
   setReasoningLevel: (value: OpenAiReasoningLevel) => void;
+  localReasoning: LocalReasoningState;
   apiKey: string;
   setApiKey: (value: string) => void;
   keyInfo?: KeyInfo;
@@ -54,6 +66,7 @@ export interface AiChatState {
   setChatThinkingBudget: (value: number | null) => void;
   chatReasoningLevel: OpenAiReasoningLevel;
   setChatReasoningLevel: (value: OpenAiReasoningLevel) => void;
+  localReasoning: LocalReasoningState;
   chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
   setChatSubscriptionReasoningLevel: (value: OpenAiReasoningLevel | null) => void;
   chatApiKey: string;
@@ -134,6 +147,11 @@ export interface AiDriverProfileState {
   driverProfileSaveError: string | null;
 }
 
+/** A local server's list also says which thinking options the picked model has. */
+export function refreshAfterModelChange(provider: string, refreshModels: AsyncAction): void {
+  if (provider === "openai-compatible") refreshModels.mutate();
+}
+
 export const GEMINI_THINKING_BUDGET_OPTIONS = [
   { label: "1,024", value: 1024 },
   { label: "2,048", value: 2048 },
@@ -141,6 +159,19 @@ export const GEMINI_THINKING_BUDGET_OPTIONS = [
   { label: "8,192", value: 8192 },
 ] as const;
 export const PROVIDER_KEY_MAP: Record<string, string> = { gemini: "gemini", openai: "openai", anthropic: "anthropic", deepseek: "deepseek", "openai-compatible": "openai-compatible" };
+type ProviderKeyFlags = Partial<Record<"geminiApiKeySet" | "openaiApiKeySet" | "anthropicApiKeySet" | "deepseekApiKeySet" | "openaiCompatibleApiKeySet", boolean>>;
+
+/** Which providers have a saved key. The ChatGPT subscription signs in instead, so callers add it. */
+export function providerKeyStatus(settings: ProviderKeyFlags): Record<string, boolean> {
+  return {
+    gemini: !!settings.geminiApiKeySet,
+    openai: !!settings.openaiApiKeySet,
+    anthropic: !!settings.anthropicApiKeySet,
+    deepseek: !!settings.deepseekApiKeySet,
+    "openai-compatible": !!settings.openaiCompatibleApiKeySet,
+  };
+}
+
 export const PROVIDER_KEY_LABELS: Record<string, KeyInfo> = {
   gemini: { label: "Gemini API Key", placeholder: "AIza...", helpText: "Get a free API key from", helpUrl: "https://aistudio.google.com/apikey" },
   openai: { label: "OpenAI API Key", placeholder: "sk-...", helpText: "Get an API key from", helpUrl: "https://platform.openai.com/api-keys" },

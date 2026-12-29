@@ -1,6 +1,5 @@
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
-
-export type TuneReviewTrackTab = "consistency" | "braking" | "throttle" | "dynamics" | "fuel" | "suspension";
 
 export type AnalyseSearch = {
   session?: number;

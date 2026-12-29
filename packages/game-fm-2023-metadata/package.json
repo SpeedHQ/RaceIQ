@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./racing/cars/fm-specs": "./src/racing/cars/fm-specs.ts",
     "./index": "./src/index.ts",
     "./racing/cars/fm": "./src/racing/cars/fm.ts",
     "./racing/tracks/catalogs/fm": "./src/racing/tracks/catalogs/fm.ts",

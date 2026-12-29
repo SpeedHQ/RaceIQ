@@ -4,46 +4,76 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Circuit Ricardo Tormo",
-  "source": "Sequential detected corners (flowing layout; official 14-turn numbering not reliably mapped)",
+  "source": "Official 14-turn circuit guide, https://www.circuitricardotormo.com/circuito/; turn positions measured from ACC centerline curvature",
   "corners": [
     {
       "number": 1,
-      "name": "",
+      "name": "Aspar",
       "direction": "left"
     },
     {
       "number": 2,
-      "name": "",
+      "name": "Doohan",
       "direction": "left"
     },
     {
       "number": 3,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 4,
-      "name": "",
-      "direction": "left"
+      "name": "Nico Terol",
+      "direction": "right"
     },
     {
       "number": 5,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 6,
-      "name": "",
-      "direction": "right"
+      "name": "Ángel Nieto",
+      "direction": "left"
     },
     {
       "number": 7,
-      "name": "",
-      "direction": "right"
+      "name": "Afición",
+      "direction": "left"
     },
     {
       "number": 8,
       "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 9,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 10,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 11,
+      "name": "Jaume Masià",
+      "direction": "right"
+    },
+    {
+      "number": 12,
+      "name": "Champi Herreros",
+      "direction": "right"
+    },
+    {
+      "number": 13,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 14,
+      "name": "Adrián Campos",
       "direction": "left"
     }
   ]

@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { WorkerJobError } from "@raceiq/worker-pool/job";
 import { loadDriverProfile } from "../driver-profile/load";
 import { loadDriverProfileOverview } from "../driver-profile/load-overview";
 import {
@@ -33,13 +34,17 @@ const RunsQuerySchema = z.object({
 type Scope = DriverProfileScope;
 
 export const driverRoutes = new Hono()
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 400 return so Hono infers the typed RPC response
   .get("/api/drivers/profile", zValidator("query", ProfileQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const scope: Scope = { gameId: parsedGame.data };
-    const fingerprint = await loadDriverProfile({ ...scope, computeMissingInsights: true });
+    const fingerprint = await loadDriverProfile({ ...scope, computeMissingInsights: true }).catch((error: unknown) => {
+      if (error instanceof WorkerJobError && error.reason === "recording") return null;
+      throw error;
+    });
+    if (!fingerprint) return c.json({ error: "Laps cannot be analyzed while a session is being recorded." }, 409);
     const { gameName } = resolveDriverProfileScopeNames(scope);
     return c.json({ fingerprint, gameName });
   })
@@ -50,8 +55,7 @@ export const driverRoutes = new Hono()
     return c.json(await loadDriverProfileOverview({ gameId: parsedGame.data }));
   })
   .get("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const { limit } = c.req.valid("query");
@@ -60,8 +64,7 @@ export const driverRoutes = new Hono()
     return c.json({ scope, gameName, ...(await getDriverProfileRunStatus(scope, limit)) });
   })
   .post("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const { runNow, retry } = c.req.valid("query");

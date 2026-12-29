@@ -1,0 +1,70 @@
+{
+  "id": "bahrain-endurance",
+  "locale": "en",
+  "character": "Bahrain with an extra twisty infield loop after Turn 4, used for the 2010 Grand Prix: 6.299 km and 24 turns.",
+  "sources": "https://www.bahraingp.com/blog/events/bahrain-gp-history/ ; https://www.racingcircuits.info/assets/images/maps/Middle%20East/Bahrain/Sakhir/Bahrain-Endurance-2007.png ; https://news.racecontrol.gg/tracks/le-mans-ultimate-bahrain-track-guide/",
+  "notes": "No coaching source covers the extra infield loop (Turns 5 to 13 of this layout), so it is not described.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "very tight right with heavy braking",
+      "technique": "Brake in a straight line after the 150 m board and be patient on throttle",
+      "trap": "Locking up, then wheelspin on exit"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "flat-out left kink",
+      "technique": "Cut the inside kerb and keep the outside wheels within the white line",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "type": "gentle right",
+      "technique": "Steer smoothly to avoid scrubbing speed",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "type": "tricky right over a crest",
+      "technique": "Brake just before the 100 m board, trail in and balance the car over the crest",
+      "trap": "Oversteer over the crest on exit"
+    },
+    {
+      "key": "fast-left",
+      "name": "Fast left (Grand Prix Turn 9)",
+      "type": "fast left leading into a braking zone",
+      "technique": "Turn just past the crest, then brake in a straight line",
+      "trap": "Locking up on the falling track"
+    },
+    {
+      "key": "tight-left",
+      "name": "Left hairpin (Grand Prix Turn 10)",
+      "type": "very tight left hairpin",
+      "technique": "Trail the brakes and turn in early",
+      "trap": "Poor traction on exit"
+    },
+    {
+      "key": "grand-prix-turn-13",
+      "name": "Late right (Grand Prix Turn 13)",
+      "type": "medium-speed right that tightens at the apex",
+      "technique": "Brake hard first, trail in and stay tight to the apex so throttle can come early",
+      "trap": "The wide entry invites too much apex speed"
+    },
+    {
+      "key": "final-corners",
+      "name": "Final double right",
+      "type": "double right onto the start straight",
+      "technique": "Brake hard in a straight line just before the 100 m board, trail in and let the car run wide between the two rights",
+      "trap": "Taking the exit kerb too early pulls the car wide"
+    }
+  ],
+  "priorityCorners": [
+    "turn-1",
+    "tight-left",
+    "final-corners"
+  ]
+}

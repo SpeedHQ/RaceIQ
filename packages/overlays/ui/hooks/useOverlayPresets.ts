@@ -1,41 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OverlayLayoutV1 } from "../../contracts/layout";
-import type { OverlayPresetList, OverlayPresetV1 } from "../../contracts/presets";
-import { client, errorFromResponse } from "../host";
+import type { OverlayPresetInput } from "../../contracts/presets";
+import { cacheOverlayPreset, deleteOverlayPreset, overlayPresetsQuery, putOverlayPreset, refreshOverlayLayouts } from "./overlay-layout-queries";
 
-const overlayPresetsQueryKey = (gameId: string) => ["overlays", "presets", gameId] as const;
+/** The saved layouts of one game; `null` loads nothing. */
+export function useOverlayPresetList(gameId: string | null) {
+  return useQuery({ ...overlayPresetsQuery(gameId ?? ""), enabled: gameId !== null });
+}
 
-export function useOverlayPresets(gameId: string) {
+export function useOverlayPresetMutations(gameId: string) {
   const queryClient = useQueryClient();
-  const headers = { "X-Game-Id": gameId };
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: overlayPresetsQueryKey(gameId) });
-
-  const query = useQuery({
-    queryKey: overlayPresetsQueryKey(gameId),
-    retry: false,
-    queryFn: async (): Promise<OverlayPresetV1[]> => {
-      const res = await client.api.overlays.presets.$get({}, { headers });
-      if (!res.ok) throw await errorFromResponse(res);
-      return ((await res.json()) as OverlayPresetList).presets;
-    },
-  });
 
   const save = useMutation({
-    mutationFn: async ({ id, name, layout }: { id: string; name: string; layout: OverlayLayoutV1 }): Promise<OverlayPresetV1> => {
-      const res = await client.api.overlays.presets[":id"].$put({ param: { id }, json: { name, layout } }, { headers });
-      if (!res.ok) throw await errorFromResponse(res);
-      return res.json() as Promise<OverlayPresetV1>;
-    },
-    onSuccess: invalidate,
+    mutationFn: ({ id, ...input }: OverlayPresetInput & { id: string }) => putOverlayPreset(gameId, id, input),
+    onSuccess: (preset) => cacheOverlayPreset(queryClient, preset),
   });
 
   const remove = useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      const res = await client.api.overlays.presets[":id"].$delete({ param: { id } }, { headers });
-      if (!res.ok) throw await errorFromResponse(res);
-    },
-    onSuccess: invalidate,
+    mutationFn: (id: string) => deleteOverlayPreset(gameId, id),
+    onSettled: () => refreshOverlayLayouts(queryClient, gameId),
   });
 
-  return { query, save, remove };
+  return { save, remove };
 }

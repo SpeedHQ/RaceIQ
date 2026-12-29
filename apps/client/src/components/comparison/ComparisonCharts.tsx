@@ -1,20 +1,29 @@
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { ChartRange } from "@/lib/chart-range";
 import { useEffect, useMemo, useState } from "react";
 import { TelemetryChart } from "@/components/TelemetryChart";
 import { TimeDelta } from "@/components/TimeDelta";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { COLOR_A, COLOR_B } from "@/lib/comparison-utils";
-import { prepareSpectateLap, sampleLap } from "@raceiq/lap-replay/ui"
-import { useLapSemanticTelemetry } from "@/hooks/laps";
-import type { useUnits } from "@/hooks/useUnits";
-import { useGameId } from "@/stores/game";
+import { replayPartsLap, sampleLapValues } from "@raceiq/lap-replay/ui"
+import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
+import type { ReplayPartsSource } from "@raceiq/lap-replay-contracts";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { buildSpectateChannels, channelValue } from "@raceiq/lap-replay/ui"
 import { CATEGORY_LABELS, classify, type Category } from "@raceiq/lap-replay/ui"
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
+
+type ChartSource = Pick<ReplayPartsSource, "list" | "parts">;
+
+function chartLap({ list, parts }: ChartSource, gameId: GameId, comparison: ComparisonData, side: "a" | "b") {
+  return replayPartsLap({ list, parts, summary: null }, { gameId, comparison, side });
+}
 
 export function ComparisonCharts({
   comparison,
+  replays,
   units,
   onCursorMove,
   onRangeSelect,
@@ -23,6 +32,7 @@ export function ComparisonCharts({
   onZoomOut,
 }: {
   comparison: ComparisonData;
+  replays: { a: LapReplayParts; b: LapReplayParts };
   units: ReturnType<typeof useUnits>;
   onCursorMove: (distance: number | null) => void;
   onRangeSelect?: (start: number, end: number) => void;
@@ -31,17 +41,18 @@ export function ComparisonCharts({
   onZoomOut?: () => void;
 }) {
   const gameId = useGameId();
-  const replayA = useLapSemanticTelemetry(comparison.lapA.id);
-  const replayB = useLapSemanticTelemetry(comparison.lapB.id);
+  // The insights over the whole lap arrive after its parts; the charts do not show them.
+  const listA = replays.a.source?.list, partsA = replays.a.source?.parts;
+  const listB = replays.b.source?.list, partsB = replays.b.source?.parts;
   const [category, setCategory] = useState<Category>("inputs");
   const pair = useMemo(() => {
-    if (!gameId || !replayA.data || !replayB.data) return null;
+    if (!gameId || !listA || !listB || !partsA?.every(Boolean) || !partsB?.every(Boolean)) return null;
     return {
       gameId, comparison,
-      a: prepareSpectateLap(replayA.data, comparison, "a"),
-      b: prepareSpectateLap(replayB.data, comparison, "b"),
+      a: chartLap({ list: listA, parts: partsA }, gameId, comparison, "a"),
+      b: chartLap({ list: listB, parts: partsB }, gameId, comparison, "b"),
     };
-  }, [gameId, comparison, replayA.data, replayB.data]);
+  }, [gameId, comparison, listA, partsA, listB, partsB]);
   const channels = useMemo(() => pair ? buildSpectateChannels(pair)
     .filter((channel) => channel.derived !== "delta")
     .flatMap((channel) => channel.components.map((component) => ({ channel, component })))
@@ -53,8 +64,8 @@ export function ComparisonCharts({
   const selectedCategory = categories.includes(category) ? category : categories[0];
   useEffect(() => setCategory("inputs"), [comparison.lapA.id, comparison.lapB.id]);
   const readings = useMemo(() => pair ? {
-    a: comparison.traces.elapsedTimeA.map((time) => Number.isFinite(time) ? sampleLap(pair.a, time, false) : null),
-    b: comparison.traces.elapsedTimeB.map((time) => Number.isFinite(time) ? sampleLap(pair.b, time, false) : null),
+    a: comparison.traces.elapsedTimeA.map((time) => Number.isFinite(time) ? sampleLapValues(pair.a, time) : null),
+    b: comparison.traces.elapsedTimeB.map((time) => Number.isFinite(time) ? sampleLapValues(pair.b, time) : null),
   } : null, [pair, comparison]);
   const charts = useMemo(() => {
     if (!readings) return [];
@@ -79,7 +90,7 @@ export function ComparisonCharts({
     });
   }, [readings, channels, selectedCategory, units, comparison.traces.distance]);
   const timeDelta = useMemo(() => comparison.timeDelta.map((delta) => -delta), [comparison.timeDelta]);
-  const error = replayA.error ?? replayB.error;
+  const error = pair ? null : replays.a.wholeLapError ?? replays.b.wholeLapError;
   const chartProps = { syncKey: "lap-compare", onCursorMove, onRangeSelect, visibleRange, onZoomOut };
   return (
     <div className="flex h-[42rem] min-h-0 min-w-0 flex-none flex-col gap-4 overflow-hidden @5xl/workspace:h-auto @5xl/workspace:flex-1">
@@ -107,7 +118,7 @@ export function ComparisonCharts({
         </div>
       {error ? <div role="alert" className="text-status-danger text-app-detail">
         <p>{m.spectate_replay_failed()} {error.message}</p>
-        <button type="button" onClick={() => { void replayA.refetch(); void replayB.refetch(); }} className="underline">{m.spectate_retry()}</button>
+        <button type="button" onClick={() => { for (const replay of [replays.a, replays.b]) if (replay.wholeLapError) replay.loading.retry(); }} className="underline">{m.spectate_retry()}</button>
       </div> : !pair ? <LoadingIndicator label={m.compare_loading()} /> : <>
         <div id="compare-telemetry-channels" role="tabpanel" aria-labelledby={selectedCategory ? `compare-category-${selectedCategory}` : undefined} data-testid="compare-telemetry-channels" className="mt-4 shrink-0">
           <div className="flex flex-col gap-4">

@@ -5,41 +5,5 @@
   ],
   "tags": ["game"],
   "tasks": {
-    "test": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/game-ams2/test/**/*.ts",
-        "$TURBO_ROOT$/packages/game-ams2/test/*-files.txt",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
-        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
-        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**/*.gz"
-      ]
-    },
-    "test:unit": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/game-ams2/test/**/*.ts",
-        "$TURBO_ROOT$/packages/game-ams2/test/*-files.txt"
-      ]
-    },
-    "test:integration": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/game-ams2/test/**/*.ts",
-        "$TURBO_ROOT$/packages/game-ams2/test/*-files.txt"
-      ]
-    },
-    "test:e2e:recordings": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/game-ams2/test/**/*.ts",
-        "$TURBO_ROOT$/packages/game-ams2/test/*-files.txt",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
-        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
-        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**/*.gz"
-      ]
-    }
   }
 }

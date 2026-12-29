@@ -14,7 +14,7 @@ export const PIT_CYCLE_REASONS = ["outlap", "inlap", "pit lap"] as const;
 /** Shared persisted reason vocabulary for every supported pit-state source. */
 export type PitCycleReason = (typeof PIT_CYCLE_REASONS)[number];
 
-export interface PitCycleLap {
+interface PitCycleLap {
   invalidReason?: string | null;
 }
 
@@ -24,7 +24,7 @@ const PIT_CYCLE_REASON_LOOKUP: Readonly<Record<PitCycleReason, true>> = {
   "pit lap": true,
 };
 
-export interface ForzaPitTransitionEvidence {
+interface ForzaPitTransitionEvidence {
   detected: boolean;
   raceOffObserved: boolean;
   timingGap: boolean;

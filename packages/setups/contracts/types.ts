@@ -1,9 +1,8 @@
 import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experiments/focus";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+export type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 
-export type ExperimentGameId = "acc" | "ac-evo" | "f1-2025";
+export type ExperimentGameId = "acc" | "ac-evo" | "lmu" | "f1-2025";
 
 export interface Experiment {
   id: number;
@@ -50,6 +49,7 @@ export interface ExperimentVersion {
   createdAt: string;
   lapCount: number;
   bestLapMs: number | null;
+  setupSha256?: string | null;
 }
 
 export interface ExperimentArmComparison {
@@ -86,6 +86,13 @@ export interface ExperimentActionRow {
   createdAt: string;
 }
 
+export interface StartExperimentRunInput {
+  experimentId: number;
+  versionId?: number;
+  targetLaps?: number;
+  allowUnknownSession?: boolean;
+}
+
 export interface CreateExperimentInput {
   gameId: ExperimentGameId;
   name: string;
@@ -96,24 +103,6 @@ export interface CreateExperimentInput {
   baseSetupPath?: string | null;
   notes?: string | null;
   focus?: ExperimentFocus;
-}
-
-export interface CatalogTune {
-  id: string;
-  name: string;
-  author: string;
-  carId: string;
-  category: "circuit" | "wet" | "low-drag" | "stable" | "track-specific";
-  trackId?: string;
-  description: string;
-  strengths: string[];
-  weaknesses: string[];
-  bestTracks?: string[];
-  strategies?: RaceStrategy[];
-  settings: TuneSettings;
-  source: "community";
-  sourceName: string;
-  gameId: string;
 }
 
 export interface TuneUsage {
@@ -154,15 +143,6 @@ export interface PitLine {
   points: Point[];
 }
 
-export interface TrackCorner {
-  index: number;
-  label: string;
-  distanceStart: number;
-  distanceEnd: number;
-  minSpeedKph?: number;
-  apexDistance?: number;
-}
-
 export interface TrackMapBoundaries {
   leftEdge: Point[];
   rightEdge: Point[];
@@ -173,27 +153,7 @@ export interface TrackMapBoundaries {
   additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[];
 }
 
-export interface TrackOverlays {
-  inputs: boolean;
-  segments: boolean;
-  sectors: boolean;
-  racingLine: boolean;
-}
-
-export type TrackOutlineData =
-  | {
-      points?: Point[];
-      projection?: TrackProjection | null;
-      ribbonEdges?: { leftEdge: Point[]; rightEdge: Point[] } | null;
-      labels?: { text: string; x: number; z: number }[];
-      recorded?: boolean;
-      source?: string;
-      pitLines?: PitLine[];
-      closed?: boolean;
-    }
-  | Point[];
-
-export type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
+type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
 
 /** The slice of the live telemetry view the setups experience reads. */
 export interface LiveTelemetryView {

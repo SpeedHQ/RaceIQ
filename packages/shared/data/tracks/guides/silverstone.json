@@ -56,8 +56,8 @@
       "key": "luffield",
       "name": "Luffield",
       "numbers": [7],
-      "type": "long slow left-hander",
-      "technique": "Double apex: hit early apex, drift out, tighten for second apex. Exit speed onto Wellington is huge",
+      "type": "long slow right-hander",
+      "technique": "Double apex: hit early apex, drift out, tighten for second apex. Exit speed carries through Woodcote onto the National Pits Straight",
       "trap": "Single apex line loses exit speed onto the long straight"
     },
     {
@@ -88,7 +88,7 @@
       "key": "chapel",
       "name": "Chapel",
       "numbers": [14],
-      "type": "fast right onto Hangar Straight",
+      "type": "fast left onto Hangar Straight",
       "technique": "Exit speed is everything — feeds the longest straight on the circuit",
       "trap": "Getting greedy through Becketts and arriving at Chapel offline"
     },

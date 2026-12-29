@@ -8,7 +8,7 @@ import { SHARED_DIR } from "@raceiq/runtime-config/paths";
 import { accRecorder } from "@raceiq/game-kunos/recorder";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { replayRecording } from "@raceiq/game-acc/replay";
-import { getAccReader } from "../../runtime/live-readers";
+import { readSharedMemory } from "../../runtime/live-readers";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "@raceiq/game-acc/utils";
 import { getAccSharedTrackName, getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
@@ -56,6 +56,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").r
 function getAccSourceDirs(): { slug: string; meta: AccSourceMeta; dir: string }[] {
   if (!existsSync(ACC_TUNES_DIR)) return [];
   return readdirSync(ACC_TUNES_DIR)
+    .sort()
     .filter((d) => {
       const p = resolve(ACC_TUNES_DIR, d);
       return statSync(p).isDirectory() && d !== "files" && existsSync(resolve(p, "_source.json"));
@@ -67,6 +68,14 @@ function getAccSourceDirs(): { slug: string; meta: AccSourceMeta; dir: string }[
     }));
 }
 
+function appendTrackSetups(all: AccSetup[], sourceSlug: string, sourceDir: string, trackDir: string): void {
+  const carFiles = readdirSync(resolve(sourceDir, trackDir)).filter((f) => f.endsWith(".json")).sort();
+  for (const cf of carFiles) {
+    const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, trackDir, cf), "utf-8"));
+    all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
+  }
+}
+
 /** Load setups for a specific track across all sources */
 function loadAccSetupsByTrack(trackSlug: string): AccSetup[] {
   const needle = norm(trackSlug);
@@ -74,15 +83,10 @@ function loadAccSetupsByTrack(trackSlug: string): AccSetup[] {
   for (const { slug: sourceSlug, dir: sourceDir } of getAccSourceDirs()) {
     // Find matching track directory
     let trackDirs: string[];
-    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
+    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()).sort(); } catch { continue; }
     for (const td of trackDirs) {
       if (norm(td) !== needle && !norm(td).includes(needle) && !needle.includes(norm(td))) continue;
-      // Load all car files in this track dir
-      const carFiles = readdirSync(resolve(sourceDir, td)).filter((f) => f.endsWith(".json"));
-      for (const cf of carFiles) {
-        const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, td, cf), "utf-8"));
-        all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
-      }
+      appendTrackSetups(all, sourceSlug, sourceDir, td);
     }
   }
   return all;
@@ -93,14 +97,8 @@ function loadAllAccSetups(): AccSetup[] {
   const all: AccSetup[] = [];
   for (const { slug: sourceSlug, dir: sourceDir } of getAccSourceDirs()) {
     let trackDirs: string[];
-    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
-    for (const td of trackDirs) {
-      const carFiles = readdirSync(resolve(sourceDir, td)).filter((f) => f.endsWith(".json"));
-      for (const cf of carFiles) {
-        const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, td, cf), "utf-8"));
-        all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
-      }
-    }
+    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()).sort(); } catch { continue; }
+    for (const td of trackDirs) appendTrackSetups(all, sourceSlug, sourceDir, td);
   }
   return all;
 }
@@ -309,8 +307,8 @@ export const accRoutes = new Hono()
   })
 
   // ── Debug ─────────────────────────────────────────────────────────────────
-  .get("/api/acc/debug/raw", (c) => {
-    const bufs = getAccReader()?.getDebugBuffers?.();
+  .get("/api/acc/debug/raw", async (c) => {
+    const bufs = await readSharedMemory("acc");
     if (!bufs) {
       return c.json({ error: "ACC not connected or getDebugBuffers not available" }, 503);
     }

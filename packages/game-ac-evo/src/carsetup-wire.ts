@@ -57,92 +57,107 @@ function tryFloats(bytes: Buffer): number[] | null {
   return out;
 }
 
+interface FieldTag {
+  no: number;
+  wire: number;
+  start: number;
+  end: number;
+}
+
+interface DecodedField {
+  field: WireField;
+  /** Offset just past the field, relative to the message being decoded. */
+  end: number;
+}
+
+type FieldReader = (buf: Buffer, tag: FieldTag, depth: number, absOffset: number) => DecodedField | null;
+
+type DecodedPayload =
+  | { type: "message"; fields: WireField[] }
+  | { type: "string"; value: string }
+  | { type: "bytes"; hex: string; floats: number[] | null };
+
+function readFieldTag(buf: Buffer, start: number): FieldTag | null {
+  const tag = readVarint(buf, start);
+  if (!tag) return null;
+  const no = Number(tag[0] >> 3n);
+  if (no === 0 || no > 10000) return null;
+  return { no, wire: Number(tag[0] & 7n), start, end: tag[1] };
+}
+
+function absoluteSpan(tag: FieldTag, valueStart: number, valueEnd: number, absOffset: number): Span {
+  return {
+    tagStart: absOffset + tag.start,
+    valueStart: absOffset + valueStart,
+    valueEnd: absOffset + valueEnd,
+  };
+}
+
+function readVarintField(buf: Buffer, tag: FieldTag, _depth: number, absOffset: number): DecodedField | null {
+  const value = readVarint(buf, tag.end);
+  if (!value) return null;
+  const [decoded, end] = value;
+  return { field: { no: tag.no, type: "varint", value: decoded.toString(), ...absoluteSpan(tag, tag.end, end, absOffset) }, end };
+}
+
+function readFixed64Field(buf: Buffer, tag: FieldTag, _depth: number, absOffset: number): DecodedField | null {
+  const end = tag.end + 8;
+  if (end > buf.length) return null;
+  return { field: { no: tag.no, type: "fixed64", double: buf.readDoubleLE(tag.end), ...absoluteSpan(tag, tag.end, end, absOffset) }, end };
+}
+
+function readFloatField(buf: Buffer, tag: FieldTag, _depth: number, absOffset: number): DecodedField | null {
+  const end = tag.end + 4;
+  if (end > buf.length) return null;
+  return { field: { no: tag.no, type: "float", value: buf.readFloatLE(tag.end), ...absoluteSpan(tag, tag.end, end, absOffset) }, end };
+}
+
+/** Wire type 2 does not say what it holds: prefer a nested message, then printable text, then raw bytes. */
+function decodePayload(bytes: Buffer, depth: number, absOffset: number): DecodedPayload {
+  const fields = bytes.length > 0 ? parseMessage(bytes, depth, absOffset) : [];
+  if (fields) return { type: "message", fields };
+  const text = bytes.toString("utf8");
+  if (/^[\x20-\x7e\r\n\t]+$/.test(text)) return { type: "string", value: text };
+  return { type: "bytes", hex: bytes.toString("hex"), floats: tryFloats(Buffer.from(bytes)) };
+}
+
+function readLengthDelimitedField(buf: Buffer, tag: FieldTag, depth: number, absOffset: number): DecodedField | null {
+  const length = readVarint(buf, tag.end);
+  if (!length) return null;
+  const valueStart = length[1];
+  const end = valueStart + Number(length[0]);
+  if (end > buf.length) return null;
+  const payload = decodePayload(buf.subarray(valueStart, end), depth + 1, absOffset + valueStart);
+  return {
+    field: {
+      no: tag.no,
+      ...payload,
+      ...absoluteSpan(tag, valueStart, end, absOffset),
+      lenStart: absOffset + tag.end,
+      lenEnd: absOffset + valueStart,
+    },
+    end,
+  };
+}
+
+/** Readers by protobuf wire type; the group types 3 and 4 never appear in these files. */
+const FIELD_READERS: Partial<Record<number, FieldReader>> = {
+  0: readVarintField,
+  1: readFixed64Field,
+  2: readLengthDelimitedField,
+  5: readFloatField,
+};
+
 function parseMessage(buf: Buffer, depth = 0, absOffset = 0): WireField[] | null {
   if (depth > 16) return null;
   const fields: WireField[] = [];
   let pos = 0;
   while (pos < buf.length) {
-    const tagStart = pos;
-    const tag = readVarint(buf, pos);
-    if (!tag) return null;
-    const no = Number(tag[0] >> 3n);
-    const wire = Number(tag[0] & 7n);
-    if (no === 0 || no > 10000) return null;
-    pos = tag[1];
-    if (wire === 0) {
-      const valueStart = pos;
-      const value = readVarint(buf, pos);
-      if (!value) return null;
-      pos = value[1];
-      fields.push({
-        no,
-        type: "varint",
-        value: value[0].toString(),
-        tagStart: absOffset + tagStart,
-        valueStart: absOffset + valueStart,
-        valueEnd: absOffset + pos,
-      });
-    } else if (wire === 1) {
-      if (pos + 8 > buf.length) return null;
-      fields.push({
-        no,
-        type: "fixed64",
-        double: buf.readDoubleLE(pos),
-        tagStart: absOffset + tagStart,
-        valueStart: absOffset + pos,
-        valueEnd: absOffset + pos + 8,
-      });
-      pos += 8;
-    } else if (wire === 5) {
-      if (pos + 4 > buf.length) return null;
-      fields.push({
-        no,
-        type: "float",
-        value: buf.readFloatLE(pos),
-        tagStart: absOffset + tagStart,
-        valueStart: absOffset + pos,
-        valueEnd: absOffset + pos + 4,
-      });
-      pos += 4;
-    } else if (wire === 2) {
-      const lenStart = pos;
-      const length = readVarint(buf, pos);
-      if (!length) return null;
-      const byteLength = Number(length[0]);
-      pos = length[1];
-      const lenEnd = pos;
-      if (pos + byteLength > buf.length) return null;
-      const bytes = buf.subarray(pos, pos + byteLength);
-      const valueStart = pos;
-      pos += byteLength;
-      const valueEnd = pos;
-      const span: LenSpan = {
-        tagStart: absOffset + tagStart,
-        lenStart: absOffset + lenStart,
-        lenEnd: absOffset + lenEnd,
-        valueStart: absOffset + valueStart,
-        valueEnd: absOffset + valueEnd,
-      };
-      const message = byteLength > 0 ? parseMessage(bytes, depth + 1, absOffset + valueStart) : [];
-      if (message) {
-        fields.push({ no, type: "message", fields: message, ...span });
-      } else {
-        const stringValue = bytes.toString("utf8");
-        if (/^[\x20-\x7e\r\n\t]+$/.test(stringValue)) {
-          fields.push({ no, type: "string", value: stringValue, ...span });
-        } else {
-          fields.push({
-            no,
-            type: "bytes",
-            hex: bytes.toString("hex"),
-            floats: tryFloats(Buffer.from(bytes)),
-            ...span,
-          });
-        }
-      }
-    } else {
-      return null;
-    }
+    const tag = readFieldTag(buf, pos);
+    const decoded = tag && FIELD_READERS[tag.wire]?.(buf, tag, depth, absOffset);
+    if (!decoded) return null;
+    fields.push(decoded.field);
+    pos = decoded.end;
   }
   return fields;
 }

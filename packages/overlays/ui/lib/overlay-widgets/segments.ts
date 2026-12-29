@@ -31,7 +31,7 @@ export type SegmentsProjection =
   | { state: "unsupported" }
   | { state: "live"; activeIndex: number | null; cards: SegmentCard[] };
 
-export function segmentTone(deltaS: number | undefined): SegmentTone {
+function segmentTone(deltaS: number | undefined): SegmentTone {
   if (deltaS === undefined) return "none";
   return Math.round(deltaS * 1000) === 0 ? "even" : deltaS < 0 ? "faster" : "slower";
 }
@@ -68,7 +68,7 @@ export function projectSegments(frame: LiveTelemetryFrameMessageV1): SegmentsPro
   return { state: "live", activeIndex: active !== null && active >= 0 && active < cards.length ? active : null, cards };
 }
 
-export interface SegmentNav {
+interface SegmentNav {
   count: number;
   index: number;
   /** Unbounded: grows by one each time the active index wraps last to first, so the strip never rewinds. */
@@ -87,7 +87,7 @@ export function advanceSegmentNav(nav: SegmentNav, count: number, index: number)
   return { count, index, position: nav.position + step };
 }
 
-export interface SegmentSlot {
+interface SegmentSlot {
   /** Virtual position; stable per card across navigation so CSS transitions can animate it. */
   slot: number;
   index: number;

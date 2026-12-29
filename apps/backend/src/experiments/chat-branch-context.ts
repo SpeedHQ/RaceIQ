@@ -15,7 +15,7 @@ export type ExperimentChatBranchContext = {
   setupContext: ActiveExperimentContext;
 };
 
-export type ExperimentChatBranchResolution =
+type ExperimentChatBranchResolution =
   | { ok: true; branch: ExperimentChatBranchContext }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string; code?: string };
 

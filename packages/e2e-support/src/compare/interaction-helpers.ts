@@ -1,23 +1,6 @@
-import { expect, type APIRequestContext, type Locator } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { fetchAlignedSet, getSeededLaps, type SeededLapPair } from "./helpers";
-
-export type ComparisonPayload = {
-  traces: {
-    distance: number[];
-    speedA: number[];
-    speedB: number[];
-    throttleA: number[];
-    throttleB: number[];
-    brakeA: number[];
-    brakeB: number[];
-    rpmA: number[];
-    rpmB: number[];
-    tireWearA?: number[];
-    tireWearB?: number[];
-  };
-  timeDelta: number[];
-};
 
 export async function getDistinctPair(request: APIRequestContext, gameId: GameId): Promise<SeededLapPair> {
   const laps = await getSeededLaps(request, gameId);
@@ -62,9 +45,4 @@ export function compareQuery(pair: SeededLapPair): string {
     lapB: String(pair.lapB.id),
     cursor: "7",
   }).toString();
-}
-
-export async function selectRacingLineMode(line: Locator, mode: "off" | "track" | "generated" | "personal") {
-  for (let step = 0; step < 4 && (await line.getAttribute("data-racing-line-mode")) !== mode; step++) await line.click();
-  await expect(line).toHaveAttribute("data-racing-line-mode", mode);
 }

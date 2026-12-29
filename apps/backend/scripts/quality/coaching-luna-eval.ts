@@ -20,12 +20,15 @@ import { comparisonRoutes } from "../../src/routes/laps/comparison-routes";
 import { resolveLapSegments } from "../../src/tracks/corner-resolution";
 import { tuneChatRoutes } from "../../src/routes/tune-chat-routes";
 import { initServerGameAdapters } from "../../src/games/init";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import { cornerCoachingJob } from "../../src/ai/corner-coaching-analysis";
 import { ACC_MODEL_EVAL_CONFIG, loadParsedModelEvalFixture } from "./model-eval-datasets";
 import { CORNER_COACHING_SCENARIOS, COACHING_SURFACES, OPEN_COACHING_PROMPTS, SEGMENT_TIMING_CASES } from "./coaching-luna-scenarios";
 
 const { DATA_DIR, EVAL_RACEIQ_ACCOUNT_DIR } = process.env;
 if (!DATA_DIR || !EVAL_RACEIQ_ACCOUNT_DIR || resolve(DATA_DIR) === resolve(EVAL_RACEIQ_ACCOUNT_DIR) || dirname(resolve(DATA_DIR)) !== resolve(tmpdir()) || !/^raceiq-model-eval-[\w-]+$/.test(basename(DATA_DIR))) throw Error("Use ai:model-eval --coaching-luna");
 await initDb();
+runWorkerJobsInline([cornerCoachingJob]);
 assert(!await db.select({ id: sessions.id }).from(sessions).limit(1).get());
 initGameAdapters(); initServerGameAdapters();
 const fixture = await loadParsedModelEvalFixture(ACC_MODEL_EVAL_CONFIG);

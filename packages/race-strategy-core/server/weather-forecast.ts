@@ -1,6 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { LMU_FORECAST_NODES, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
-import type { ForecastSample, WetnessBucket } from "../contracts/race-time-strategy";
+import type { ForecastSample, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 const LMU_NODE_FRACTION: Record<(typeof LMU_FORECAST_NODES)[number], number> = {
   START: 0,

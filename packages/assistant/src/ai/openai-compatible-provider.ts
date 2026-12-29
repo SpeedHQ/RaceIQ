@@ -4,7 +4,7 @@ import { isSupportedAiProvider } from "./provider-capabilities";
 import { endpointRequiresApiKey } from "@raceiq/shared/integrations/ai/providers";
 import { getSecret } from "@raceiq/backend-core/runtime/platform/keystore";
 
-export type ConfiguredAiProvider = AiProvider;
+type ConfiguredAiProvider = AiProvider;
 
 
 export async function getAiProviderApiKey(provider: ConfiguredAiProvider): Promise<string | undefined> {
@@ -51,4 +51,3 @@ export async function configureAiProviderEnvironment(
 }
 
 export const getLocalApiKey = () => getAiProviderApiKey("openai-compatible");
-export const configureLocalOpenAiEnvironment = (endpoint: string) => configureAiProviderEnvironment("openai-compatible", endpoint);

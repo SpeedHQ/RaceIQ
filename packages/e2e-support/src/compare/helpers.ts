@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Response } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
@@ -15,12 +15,12 @@ export type SeededLapPair = {
   lapB: SeededLapMeta;
 };
 
-export type TrackCarLapPair = SeededLapPair & {
+type TrackCarLapPair = SeededLapPair & {
   trackId: string;
   carId: string;
 };
 
-export function formatLapTime(seconds: number): string {
+function formatLapTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${(seconds % 60).toFixed(3).padStart(6, "0")}`;
 }
@@ -63,24 +63,12 @@ export function findTrackCarPairWithTwoLaps(laps: readonly SeededLapMeta[]): Tra
   return findPair(true) ?? findPair(false);
 }
 
-export function getFirstSeededLap(laps: readonly SeededLapMeta[]): SeededLapMeta | null {
-  return laps.filter((lap) => lap.trackId !== undefined && lap.carId !== undefined).sort((a, b) => a.id - b.id)[0] ?? null;
-}
-
-export const ALIGNED_TELEMETRY_ENDPOINT = "/api/laps/aligned-telemetry";
-
-export function alignedRequestMatches(response: Response, idA: number, idB: number, step: 1 | 0.1): boolean {
-  if (response.request().method() !== "POST" || new URL(response.url()).pathname !== ALIGNED_TELEMETRY_ENDPOINT) return false;
-  const body = response.request().postDataJSON() as { ids?: number[]; step?: number } | null;
-  return body?.step === step && body.ids?.length === 2 && body.ids[0] === idA && body.ids[1] === idB;
-}
-
 export async function fetchAlignedSet(
   request: APIRequestContext,
   pair: SeededLapPair,
   detail?: { start: number; end: number },
 ) {
-  const response = await request.post(ALIGNED_TELEMETRY_ENDPOINT, {
+  const response = await request.post("/api/laps/aligned-telemetry", {
     data: detail
       ? { ids: [pair.lapA.id, pair.lapB.id], step: 0.1, start: detail.start, end: detail.end }
       : { ids: [pair.lapA.id, pair.lapB.id], step: 1 },

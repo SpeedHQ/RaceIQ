@@ -4,7 +4,6 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { CarIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { fmCarCatalog, getFmCarSpecs } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
@@ -18,12 +17,10 @@ import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
 import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
+import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
-// Optional AMS2 thumbnails bundled under packages/game-ams2/assets/cars.
 function ams2CarImagePath(carId: string): string | null {
-  if (!/^\d{1,10}$/.test(carId)) return null;
-  const file = resolve(gameAssetsDir("ams2"), "cars", `${carId}.webp`);
-  return existsSync(file) ? file : null;
+  return /^\d{1,10}$/.test(carId) ? gamePackFile("ams2", `cars/${carId}.webp`) : null;
 }
 
 const CAR_DIMENSIONS_PATH = resolve(gameCatalogDir("fm-2023"), "car-dimensions.csv");
@@ -134,7 +131,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     }
 
     if (gameIdResult.data === "ams2") {
-      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: ams2CarImagePath(car.id) ? `/api/ams2-assets/cars/${car.id}` : "" }]));
+      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: `/api/ams2-assets/cars/${car.id}` }]));
       for (const { carId, name } of await listDiscoveredCars("ams2")) {
         if (!cars.has(carId)) cars.set(carId, { id: carId, name, path: "", category: "discovered", imageUrl: "" });
       }
@@ -173,6 +170,9 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const cars = Array.from(fmCarCatalog.entries()).map(([ordinal, car]) => ({
       id: String(ordinal),
       name: `${car.year} ${car.make} ${car.model}`,
+      year: car.year,
+      make: car.make,
+      model: car.model,
       specs: getFmCarSpecs(ordinal),
     }));
     cars.sort((a, b) => a.name.localeCompare(b.name));
@@ -181,19 +181,18 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
 
   .get("/api/ams2-assets/cars/:id", (c) => {
     const file = ams2CarImagePath(c.req.param("id"));
-    if (!file) return c.json({ error: "AMS2 car image not found" }, 404);
+    if (!file) return c.json({ error: "AMS2 car image not found" }, 404, { "Cache-Control": "no-store" });
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 
   .get("/api/lmu-assets/cars/:id", (c) => {
     const car = getLMUCar(c.req.param("id"));
-    if (!car?.thumbnail) return c.json({ error: "LMU car asset not found" }, 404);
-    const file = resolve(gameAssetsDir("lmu"), car.thumbnail);
-    if (!existsSync(file)) return c.json({ error: "LMU car asset not found" }, 404);
+    const file = car?.thumbnail ? gamePackFile("lmu", car.thumbnail) : null;
+    if (!file) return c.json({ error: "LMU car asset not found" }, 404, { "Cache-Control": "no-store" });
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 

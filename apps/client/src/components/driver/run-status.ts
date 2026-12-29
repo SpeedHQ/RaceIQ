@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { DriverProfileState } from "../../hooks/driver-profile";
 
 const LABELS: Record<DriverProfileState, () => string> = {

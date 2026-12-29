@@ -28,7 +28,7 @@ export interface AlignedTrace {
   tireWearB?: number[];
 }
 
-export interface CornerDelta {
+interface CornerDelta {
   label: string;
   deltaSeconds: number;
   timeA: number;

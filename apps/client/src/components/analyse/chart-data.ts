@@ -1,6 +1,6 @@
 import { semanticNumber, semanticWheelNumbers, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
-export interface ChartData {
+interface ChartData {
   speed: number[];
   throttle: number[];
   brake: number[];

@@ -7,7 +7,7 @@ import { BEEP_FULL_RANGE_SPEED_MPS, beepFarM, radarRangeM, type LiveRadarData } 
 import type { OverlaySampleTelemetry } from "../lib/overlay-widgets/sample";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { KPA_PER_PSI, type OverlayData, type OverlayPressure } from "../lib/streaming-data";
-import { overlaySampleData } from "../host";
+import { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps } from "../lib/sample-telemetry";
 import type { RecapSample } from "./widgets/RecapWidget";
 
 export interface LiveFixture {
@@ -107,12 +107,13 @@ const SAMPLE_RISKY_CARS: readonly LiveRiskyCar[] = [
   { carId: "3", level: "low", incidentCount: 0, trackCutCount: 1, driverName: "D. Pace", carNumber: "21" },
 ];
 
+// F1 25 reports fuel as a fraction of the tank.
+const SAMPLE_PIT_FUEL = { fuelPerLap: 0.022, currentLapFuelUsed: 0.011, fuelToFinish: 0.308 };
+
 let f1OverlayFixture: LiveFixture | undefined;
 
-/** Built on first use: the dashboard fixtures it extends come from the host. */
 export function getF1OverlayFixture(): LiveFixture {
   if (f1OverlayFixture) return f1OverlayFixture;
-  const { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors } = overlaySampleData();
   f1OverlayFixture = withChannels(
   fakeF1SemanticFixture,
   "overlays",
@@ -126,7 +127,7 @@ export function getF1OverlayFixture(): LiveFixture {
     { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
     { id: "race.safety-car-status", unit: null, value: 2 },
   ],
-  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: { ...fakeGapTrend, riskTracked: true, riskyCars: SAMPLE_RISKY_CARS } },
+  { sectors: fakeSectors, pit: { ...fakePit, ...SAMPLE_PIT_FUEL }, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: { ...fakeGapTrend, riskTracked: true, riskyCars: SAMPLE_RISKY_CARS } },
 );
   return f1OverlayFixture;
 }
@@ -134,7 +135,7 @@ export function getF1OverlayFixture(): LiveFixture {
 let sampleOverlayTelemetry: OverlaySampleTelemetry | undefined;
 
 export function getSampleOverlayTelemetry(): OverlaySampleTelemetry {
-  sampleOverlayTelemetry ??= { ...getF1OverlayFixture(), sessionLaps: overlaySampleData().fakeSessionLaps };
+  sampleOverlayTelemetry ??= { ...getF1OverlayFixture(), sessionLaps: fakeSessionLaps };
   return sampleOverlayTelemetry;
 }
 

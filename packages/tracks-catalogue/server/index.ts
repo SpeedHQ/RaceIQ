@@ -28,7 +28,8 @@ export const trackRoutes = new Hono()
   .route("/", trackOutlineRoutes)
   .route("/", trackGeometryRoutes)
   .route("/", timeAttackRoutes);
+export type TracksCatalogueRoutes = typeof trackRoutes;
 export { trackOutlineRoutes } from "./outline-routes";
 export { trackGeometryRoutes } from "./geometry-routes";
-export { trackSectorBoundaryRoutes, trackSegmentRoutes } from "./segments-routes";
-export { computeOutlineLength, resolveIRacingProjection, resolveTrackSegments, type TrackProjectionGeometry } from "./support";
+export { trackSegmentRoutes } from "./segments-routes";
+export { computeOutlineLength, resolveIRacingProjection, resolveTrackSegments } from "./support";

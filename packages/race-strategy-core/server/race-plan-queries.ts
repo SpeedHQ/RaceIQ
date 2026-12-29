@@ -12,10 +12,10 @@ import {
   type SetActiveRacePlanInput,
   RacePlanSummarySchema,
   type RacePlanSummary,
-} from "../contracts/race-plan";
-import { PlanProjectionSchema } from "../contracts/race-time-strategy";
-import { StintSummarySchema } from "../contracts/strategy-schemas";
-import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline, type RacePlanGenerationMissing, type RacePlanGenerationReadiness } from "../contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
+import { PlanProjectionSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { StintSummarySchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
+import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline, type RacePlanGenerationMissing, type RacePlanGenerationReadiness } from "@raceiq/shared/racing/strategy/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../contracts/race-plan-evidence";
 import { compoundsKnown, reportsTireCompounds, weatherMatches } from "../contracts/race-rules";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
@@ -34,10 +34,10 @@ export const RacePlanSaveSchema = RacePlanInputSchema.safeExtend({
   projection: PlanProjectionSchema.nullable().optional(),
   derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
 }).strict();
-export type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
+type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
 
 /** Coordinate with live capture without wrapping domain errors in Effect failures. */
-export async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
+async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
   const result = await withDatabaseWrite(async () => {
     const tx = await client.transaction("write");
     try {
@@ -213,7 +213,7 @@ function generationCandidate(evidence: StintSummary, weather: RacePlanWeather): 
     && weatherMatches(evidence.gameId, classifyRacePlanWeather(evidence.compatibility.conditions.weather), weather);
 }
 
-export type GenerationEvidenceInput = { gameId: string; carId: string; trackId: string; weather: RacePlanWeather; liveSessionId?: number | null; fuelOnly?: boolean };
+type GenerationEvidenceInput = { gameId: string; carId: string; trackId: string; weather: RacePlanWeather; liveSessionId?: number | null; fuelOnly?: boolean };
 
 function hasUsableTires(stint: StintSummary): boolean {
   return stint.tires.every((rate) => usableRate(rate, "wearFraction/lap"));

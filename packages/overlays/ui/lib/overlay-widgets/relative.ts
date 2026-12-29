@@ -5,7 +5,7 @@ import { hasSemantic, isFiniteNumber, isPositiveInteger, readSemantic, readSecon
 
 export type RelativeTrend = LiveGapTrendNeighbour & { side: "ahead" | "behind" };
 
-export type TrendOutcome = "gaining" | "losing" | "stable";
+type TrendOutcome = "gaining" | "losing" | "stable";
 
 /** Player's outcome: ahead closing and behind opening are gains; null while no direction is known. */
 export function trendOutcome(trend: RelativeTrend): TrendOutcome | null {

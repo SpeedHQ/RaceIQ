@@ -1,6 +1,8 @@
-import { Alert, AlertDescription, AlertTitle, Badge, Button } from "../bindings";
-import type { SettingsMessages } from "../../contracts";
-import { useSettingsHost } from "../host";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
+import { m } from "@raceiq/client-platform/messages";
+import { Alert, AlertDescription, AlertTitle } from "@raceiq/client-ui/alert";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
@@ -8,7 +10,7 @@ import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-c
 
 const queryKey = ["iracing-capture-status"];
 
-function stateLabel(m: SettingsMessages, state: IRacingCaptureStatus["state"]): string {
+function stateLabel(state: IRacingCaptureStatus["state"]): string {
   switch (state) {
     case "unavailable": return m.settings_iracing_state_unavailable();
     case "disconnected": return m.settings_iracing_state_disconnected();
@@ -20,7 +22,7 @@ function stateLabel(m: SettingsMessages, state: IRacingCaptureStatus["state"]): 
   }
 }
 
-function reasonLabel(m: SettingsMessages, reason: NonNullable<IRacingCaptureStatus["reason"]>): string {
+function reasonLabel(reason: NonNullable<IRacingCaptureStatus["reason"]>): string {
   switch (reason) {
     case "unsupported-platform": return m.settings_iracing_reason_unsupported();
     case "feature-disabled": return m.settings_iracing_reason_feature_disabled();
@@ -31,7 +33,6 @@ function reasonLabel(m: SettingsMessages, reason: NonNullable<IRacingCaptureStat
 }
 
 export function IRacingCapture() {
-  const { client, m } = useSettingsHost();
   const queryClient = useQueryClient();
   const enabled = getAllGames().some((game) => game.id === "iracing");
   const query = useQuery({
@@ -40,7 +41,7 @@ export function IRacingCapture() {
     queryFn: async () => {
       const response = await client.api.iracing.capture.$get();
       if (!response.ok) throw new Error(String(response.status));
-      return await response.json();
+      return await response.json() as IRacingCaptureStatus;
     },
     refetchInterval: 2000,
   });
@@ -48,7 +49,7 @@ export function IRacingCapture() {
     mutationFn: async (connected: boolean) => {
       const response = await client.api.iracing.capture.$put({ json: { connected } });
       if (!response.ok) throw new Error(String(response.status));
-      return await response.json();
+      return await response.json() as IRacingCaptureStatus;
     },
     onSuccess: async (status) => {
       queryClient.setQueryData(queryKey, status);
@@ -71,24 +72,24 @@ export function IRacingCapture() {
         <AlertDescription>{m.settings_iracing_opt_in_description()}</AlertDescription>
       </Alert>
       <div className="flex flex-wrap items-center gap-3">
-        {status && <StatusBadge m={m} state={status.state} />}
+        {status && <StatusBadge state={status.state} />}
         {status?.connected && <span className="text-sm text-muted-foreground">{m.settings_iracing_armed()}</span>}
       </div>
       {query.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_query_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_query_error()}</AlertDescription></Alert>}
       {mutation.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_mutation_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_mutation_error()}</AlertDescription></Alert>}
-      {status && <StatusAlerts m={m} status={status} />}
-      {status && <StatusDetails m={m} status={status} />}
+      {status && <StatusAlerts status={status} />}
+      {status && <StatusDetails status={status} />}
       <p className="text-xs text-muted-foreground">{m.settings_iracing_local_files_note()}</p>
       <div>
         <Button type="button" aria-busy={query.isLoading || mutation.isPending} disabled={query.isLoading || query.isError || mutation.isPending || !status?.supported} onClick={() => mutation.mutate(!status?.connected)}>
-          {buttonLabel(m, query.isLoading || mutation.isPending, status?.connected)}
+          {buttonLabel(query.isLoading || mutation.isPending, status?.connected)}
         </Button>
       </div>
     </section>
   );
 }
 
-type Props = { m: SettingsMessages; status: IRacingCaptureStatus };
+type Props = { status: IRacingCaptureStatus };
 
 function badgeVariant(state: IRacingCaptureStatus["state"]) {
   if (state === "recording") return "success";
@@ -96,25 +97,25 @@ function badgeVariant(state: IRacingCaptureStatus["state"]) {
   return "neutral";
 }
 
-function StatusBadge({ m, state }: { m: SettingsMessages; state: IRacingCaptureStatus["state"] }) {
-  return <Badge variant={badgeVariant(state)} aria-live="polite">{stateLabel(m, state)}</Badge>;
+function StatusBadge({ state }: { state: IRacingCaptureStatus["state"] }) {
+  return <Badge variant={badgeVariant(state)} aria-live="polite">{stateLabel(state)}</Badge>;
 }
 
-function buttonLabel(m: SettingsMessages, pending: boolean, connected: boolean | undefined): string {
+function buttonLabel(pending: boolean, connected: boolean | undefined): string {
   if (pending) return m.settings_iracing_pending();
   return connected ? m.settings_iracing_disconnect() : m.settings_iracing_connect();
 }
 
-function StatusAlerts({ m, status }: Props) {
+function StatusAlerts({ status }: Props) {
   return (
     <>
-      {!status.supported && <Alert variant="destructive"><AlertTitle>{m.settings_iracing_unavailable_title()}</AlertTitle><AlertDescription>{status.reason ? reasonLabel(m, status.reason) : m.settings_iracing_reason_unsupported()}</AlertDescription></Alert>}
-      {status.state === "error" && status.reason && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_state_error()}</AlertTitle><AlertDescription>{reasonLabel(m, status.reason)}</AlertDescription></Alert>}
+      {!status.supported && <Alert variant="destructive"><AlertTitle>{m.settings_iracing_unavailable_title()}</AlertTitle><AlertDescription>{status.reason ? reasonLabel(status.reason) : m.settings_iracing_reason_unsupported()}</AlertDescription></Alert>}
+      {status.state === "error" && status.reason && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_state_error()}</AlertTitle><AlertDescription>{reasonLabel(status.reason)}</AlertDescription></Alert>}
     </>
   );
 }
 
-function StatusDetails({ m, status }: Props) {
+function StatusDetails({ status }: Props) {
   return (
     <dl className="grid gap-2 text-sm sm:grid-cols-2">
       <div><dt className="font-medium">{m.settings_iracing_source_directory()}</dt><dd className="break-all text-muted-foreground">{status.sourceDirectory ?? m.settings_iracing_not_available()}</dd></div>

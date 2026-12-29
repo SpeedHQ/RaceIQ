@@ -7,12 +7,14 @@ import { replayRoutes } from "@raceiq/lap-replay/server";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { isTrustedLocalRequest } from "../../runtime/http-access";
+import { streamLapJson } from "./lap-json-stream";
+import { lmuLapPacket } from "./lmu-lap-packet";
+import { lmuReadingChanges } from "./lmu-reading-changes";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
 import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
@@ -35,6 +37,7 @@ import { computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consis
 import { hasWorldPositions } from "@raceiq/shared/racing/tracks/path";
 import { BulkDeleteSchema, LapsQuerySchema, CompareLineSpreadQuerySchema, AlignedTelemetryRequestSchema, LapInsightBackfillSchema } from "./support";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
+import { runReviewLineSpread } from "../../worker-pool/jobs/line-spread-runner";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
 
 const gzipAsync = promisify(gzip);
@@ -49,11 +52,11 @@ function processingFailure(processing: readonly ProcessingMetadata[]) {
 }
 
 export const resourceRoutes = new Hono()
-  .use("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async (c, next) => isTrustedLocalRequest(c.req.raw, c.req.method === "PUT")
+  .use("/api/replay/:source{(?:[a-z0-9]+-scene|game-installs)}/*", async (c, next) => isTrustedLocalRequest(c.req.raw, c.req.method === "PUT")
     ? next()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
-  .route("/", createSessionAnalyseRoutes(resolveLapCorners))
+  .route("/", createSessionAnalyseRoutes(runReviewLineSpread))
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
     const { gameId, sessionId } = c.req.valid("query");
     const lapList = sessionId != null ? await getSessionLaps(gameId!, sessionId) : await getLaps(gameId);
@@ -216,9 +219,14 @@ export const resourceRoutes = new Hono()
     // initial fetch instead of re-deriving on every render
     const insights = await getOrComputeLapInsights(id) ?? [];
 
-    return c.json({ ...lap, telemetry: gameId === "lmu" ? lap.telemetry.map(encodeLmuPacket) : lap.telemetry, sectorTimes, insights });
+    // LMU repeats its whole session context on each packet, so its readings are sent only when they change and other cars are left out.
+    const { telemetry, ...details } = lap;
+    const lmuReadings = gameId === "lmu" ? lmuReadingChanges(telemetry) : undefined;
+    const body = streamLapJson({ ...details, sectorTimes, insights, lmuReadings }, telemetry, lmuLapPacket);
+    return c.body(body, 200, { "Content-Type": "application/json" });
   })
 
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/laps/:id/export", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     const lap = await getLapById(id);
@@ -368,10 +376,13 @@ export const resourceRoutes = new Hono()
   })
 
   .delete("/api/laps", async (c) => {
-    const laps = await getLaps();
     let count = 0;
-    for (const lap of laps) {
-      if (await deleteLap(lap.id)) count++;
+    for (let page = await getLaps(); page.length > 0; page = await getLaps()) {
+      const before = count;
+      for (const lap of page) {
+        if (await deleteLap(lap.id)) count++;
+      }
+      if (count === before) break;
     }
     return c.json({ deleted: count });
   });

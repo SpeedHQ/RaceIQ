@@ -29,17 +29,6 @@ export type StructuredRequest<T> = TextRequest & {
   schemaName?: string;
 };
 
-export type ChatMessage = {
-  role: string;
-  content: unknown;
-};
-
-export type ChatRequest = {
-  systemPrompt: string;
-  messages: readonly ChatMessage[];
-  onAssistantResponse?: (text: string) => void | Promise<void>;
-};
-
 export interface ResolvedAi {
   feature: AiFeature;
   provider: AiProvider;

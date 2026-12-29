@@ -57,7 +57,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { type EvaluableLap, type EvaluationReason, REVIEW_LAP_CAP, selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import { computeLapConsistencyDelta, computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
-import { medianSorted, percentileSorted } from "../statistics";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
+import { medianSorted } from "../statistics";
 import { MIN_TELEMETRY_FRAMES } from "../lap-policy";
 
 /** Which way is better for a metric. Never used to judge an arm — only to say
@@ -248,7 +249,7 @@ export interface ArmLap {
 }
 
 /** An arm's curated laps plus the track geometry frame-based metrics need. */
-export interface MetricInput {
+interface MetricInput {
   laps: ArmLap[];
   corners?: Corner[];
 }
@@ -277,7 +278,7 @@ export interface MetadataOutcomeMetric extends OutcomeMetricBase {
 }
 
 /** One lap measured against the arm's reference lap. */
-export interface PairwiseReduceInput {
+interface PairwiseReduceInput {
   lap: EvaluableLap;
   telemetry: TelemetryPacket[];
   /** The arm's reference lap's frames (its median-lap-time lap). */

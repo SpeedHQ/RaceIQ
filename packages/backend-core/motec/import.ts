@@ -49,7 +49,7 @@ export { resolveMotecTarget };
 
 
 
-export interface MotecImportResult {
+interface MotecImportResult {
   gameId: string;
   laps: ImportedLap[];
   packetCount: number;
@@ -71,7 +71,7 @@ export interface MotecImportResult {
   limitations: readonly string[];
 }
 
-export interface MotecImportOptions {
+interface MotecImportOptions {
   /** Which game's transcoder to run the log through. */
   gameId: GameId;
   /** Native or game-normalized string IDs chosen by the user. */

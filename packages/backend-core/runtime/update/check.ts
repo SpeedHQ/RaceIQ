@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
+import type { ReleaseInfo, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import { writeStdout } from "../stdout";
 import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
@@ -16,7 +18,7 @@ const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1";
 // The native desktop host installs updates itself; the backend asks it over stdout.
 const DESKTOP_HOST = process.env.RACEIQ_DESKTOP === "1";
-const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel(process.stdout, (progress) => wsManager.broadcastNotification(progress)) : null;
+const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel({ write: writeStdout }, (progress) => wsManager.broadcastNotification(progress)) : null;
 // The desktop host owns installation on every platform; the Inno download path is only for the browser-hosted Windows binary.
 const INNO_UPDATES = IS_WINDOWS && !DESKTOP_HOST;
 
@@ -45,31 +47,9 @@ export function findServerInstallerAsset<T extends { name: string }>(assets: T[]
   return assets.find((a) => /^RaceIQ-Server-Setup-v.*\.exe$/.test(a.name)) ?? assets.find((a) => /^RaceIQ-Setup-v.*\.exe$/.test(a.name));
 }
 
-interface ReleaseInfo {
-  version: string;
-  notes: string;
-  date: string;
-}
-
-interface UpdateState {
-  current: string;
-  latest: string | null;
-  updateAvailable: boolean;
-  updatesDisabled: boolean;
-  externalUpdateUrl: string | null;
+/** Everything `/api/version` answers except the asset packs, which have their own service. */
+interface UpdateState extends Omit<VersionInfo, "packs"> {
   downloadUrl: string | null;
-  /** All releases newer than current version */
-  newReleases: ReleaseInfo[];
-  /** Deprecated compatibility field; release history now comes from API bodies. */
-  fullReleaseNotes: string | null;
-  currentReleaseNotes: string | null;
-  currentReleaseDate: string | null;
-  lastChecked: string | null;
-  checked: boolean;
-  /** The native desktop host installs updates; the dashboard shows its own update dialog. */
-  desktop: boolean;
-  /** `latest.json` notes for the version the desktop host can install. */
-  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";

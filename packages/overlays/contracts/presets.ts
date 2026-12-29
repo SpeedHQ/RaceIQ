@@ -17,12 +17,8 @@ export interface OverlayPresetInput {
   layout: OverlayLayoutV1;
 }
 
-export interface OverlayPresetList {
-  presets: OverlayPresetV1[];
-}
-
 /** Trimmed name, or null when empty or longer than the limit. */
-export function normalizeOverlayPresetName(value: unknown): string | null {
+function normalizeOverlayPresetName(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const name = value.trim();
   return name.length > 0 && name.length <= OVERLAY_PRESET_NAME_MAX_LENGTH ? name : null;

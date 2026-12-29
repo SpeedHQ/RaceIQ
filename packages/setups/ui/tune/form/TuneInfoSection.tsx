@@ -2,7 +2,17 @@ import type { TuneCategory } from "@raceiq/shared/racing/tuning/types";
 import type { Dispatch, SetStateAction } from "react";
 import { ALL_CATEGORIES } from "../tune-constants";
 import type { TuneFormCar } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Card, CardContent } from "@raceiq/client-ui/card";
+
+function CarSpecImage({ url, name }: { url: string; name: string }) {
+  const { key, src, onError } = useCarImageSource(useGameId(), url);
+  return src && <img key={key} src={src} alt={name} className="w-full object-contain bg-app-bg" onError={onError} />;
+}
 
 export function TuneInfoSection({
   allCars,
@@ -45,7 +55,6 @@ export function TuneInfoSection({
   description: string;
   setDescription: Dispatch<SetStateAction<string>>;
 }) {
-  const { AppInput, Button, Card, CardContent, m } = useSetupsHost();
   return (
     <div className="p-6 grid grid-cols-2 gap-4 max-w-2xl">
       <label className="col-span-2 space-y-1">
@@ -172,14 +181,7 @@ export function TuneInfoSection({
               )}
             </CardContent>
             {s.imageUrl && (
-              <img
-                src={s.imageUrl}
-                alt={carData.name}
-                className="w-full object-contain bg-app-bg"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
-              />
+              <CarSpecImage url={s.imageUrl} name={carData.name} />
             )}
           </Card>
         );

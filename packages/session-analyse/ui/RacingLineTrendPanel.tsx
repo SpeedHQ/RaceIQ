@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { CornerTarget, LapCornerComparison, LapRacingLineComparison, PersonalRacingLine } from "../contracts/racing-line";
-import type { SessionAnalyseMessages } from "../contracts/messages";
-import type { SessionAnalyseHost } from "../contracts/ui";
-import { useSessionAnalyseHost } from "./host";
+import { racingLineStatusText } from "@raceiq/client-platform/format/racing-line-status";
+import { useLapRacingLines, usePersonalRacingLine } from "@raceiq/client-platform/hooks/racing-line";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
 
 type Tone = "loss" | "gain" | "neutral";
 type NonReady = Exclude<PersonalRacingLine, { status: "ready" }> | Exclude<LapRacingLineComparison, { status: "ready" }>;
@@ -14,8 +16,6 @@ interface Units {
   speed: (metresPerSecond: number) => number;
   speedLabel: string;
 }
-type Messages = SessionAnalyseMessages;
-type Host = SessionAnalyseHost;
 
 interface RacingLineTrendLap { id: number; lapNumber: number }
 
@@ -31,22 +31,6 @@ const ROW_GRID = "grid grid-cols-[4.5rem_repeat(4,minmax(0,1fr))] items-center g
 function lossTone(value: number | null, lossWhenNegative: boolean): Tone {
   if (value === null || value === 0) return "neutral";
   return value < 0 === lossWhenNegative ? "loss" : "gain";
-}
-
-function statusText(m: SessionAnalyseMessages, state: NonReady): string {
-  if (state.status === "computing") return m.racing_line_status_computing();
-  if (state.status === "unavailable") {
-    switch (state.reason) {
-      case "unsupported-game":
-        return m.racing_line_status_unsupported_game();
-      case "no-track-boundaries":
-        return m.racing_line_status_no_track_boundaries();
-      case "coordinate-mismatch":
-        return m.racing_line_status_coordinate_mismatch();
-    }
-  }
-  if (state.status === "insufficient-data" && state.reason === "too-few-laps") return m.racing_line_status_too_few_laps();
-  return m.racing_line_status_insufficient_data();
 }
 
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
@@ -109,10 +93,10 @@ const secondsText = (value: number | null) => (value === null ? null : signed(Ma
 const cornerFor = (result: LapRacingLineComparison | undefined, index: number): LapCornerComparison | undefined =>
   result?.status === "ready" ? result.corners.find((corner) => corner.index === index) : undefined;
 
-const rowNote = (m: Messages, result: LapRacingLineComparison | undefined) =>
-  result === undefined || result.status === "computing" ? m.racing_line_status_computing() : result.status === "ready" ? null : statusText(m, result);
+const rowNote = (result: LapRacingLineComparison | undefined) =>
+  result === undefined || result.status === "computing" ? m.racing_line_status_computing() : result.status === "ready" ? null : racingLineStatusText(result);
 
-function TrendLapLabel({ lap, m, primaryLapId }: { lap: RacingLineTrendLap; m: Messages; primaryLapId: number }) {
+function TrendLapLabel({ lap, primaryLapId }: { lap: RacingLineTrendLap; primaryLapId: number }) {
   return (
     <span className="flex items-center gap-1 font-medium">
       {m.racing_line_trend_lap({ lap: lap.lapNumber })}
@@ -121,11 +105,11 @@ function TrendLapLabel({ lap, m, primaryLapId }: { lap: RacingLineTrendLap; m: M
   );
 }
 
-function SummaryRow({ lap, result, m, primaryLapId }: { lap: RacingLineTrendLap; result: LapRacingLineComparison | undefined; m: Messages; primaryLapId: number }) {
-  const note = rowNote(m, result);
+function SummaryRow({ lap, result, primaryLapId }: { lap: RacingLineTrendLap; result: LapRacingLineComparison | undefined; primaryLapId: number }) {
+  const note = rowNote(result);
   return (
     <div data-lap-id={lap.id} className={`${SUMMARY_GRID} border-t border-app-border/50 px-2 py-1.5`}>
-      <TrendLapLabel lap={lap} m={m} primaryLapId={primaryLapId} />
+      <TrendLapLabel lap={lap} primaryLapId={primaryLapId} />
       {result?.status === "ready" ? (
         <>
           <span className="text-right font-mono">{result.offset.median.toFixed(2)}</span>
@@ -137,7 +121,7 @@ function SummaryRow({ lap, result, m, primaryLapId }: { lap: RacingLineTrendLap;
   );
 }
 
-function SummarySection({ orderedLaps, results, m, primaryLapId }: { orderedLaps: readonly RacingLineTrendLap[]; results: readonly (LapRacingLineComparison | undefined)[]; m: Messages; primaryLapId: number }) {
+function SummarySection({ orderedLaps, results, primaryLapId }: { orderedLaps: readonly RacingLineTrendLap[]; results: readonly (LapRacingLineComparison | undefined)[]; primaryLapId: number }) {
   return (
     <section className="rounded-md border border-app-border bg-app-surface p-3">
       <h3 className="text-sm font-semibold">{m.racing_line_trend_summary_title()}</h3>
@@ -150,27 +134,25 @@ function SummarySection({ orderedLaps, results, m, primaryLapId }: { orderedLaps
           <span className="text-right">{m.racing_line_trend_excursions()}</span>
         </div>
         {orderedLaps.map((lap, index) => (
-          <SummaryRow key={lap.id} lap={lap} result={results[index]} m={m} primaryLapId={primaryLapId} />
+          <SummaryRow key={lap.id} lap={lap} result={results[index]} primaryLapId={primaryLapId} />
         ))}
       </div>
     </section>
   );
 }
 
-function CornerLapRow({ lap, result, corner, m, primaryLapId, units, Badge }: {
+function CornerLapRow({ lap, result, corner, primaryLapId, units }: {
   lap: RacingLineTrendLap;
   result: LapRacingLineComparison | undefined;
   corner: LapCornerComparison | undefined;
-  m: Messages;
   primaryLapId: number;
   units: Units;
-  Badge: Host["Badge"];
 }) {
-  const note = rowNote(m, result);
+  const note = rowNote(result);
   return (
     <div data-testid="racing-line-trend-lap-row" data-lap-id={lap.id} className={`${ROW_GRID} rounded py-1.5 ${lap.id === primaryLapId ? "bg-app-accent/5 px-1" : ""}`}>
       <span className="flex min-w-0 flex-col gap-0.5 font-medium">
-        <TrendLapLabel lap={lap} m={m} primaryLapId={primaryLapId} />
+        <TrendLapLabel lap={lap} primaryLapId={primaryLapId} />
         {corner && corner.wheelsOut > 0 && (
           <Badge variant="warning" size="compact" className="w-fit" title={m.racing_line_wheels_off_hint()}>{m.racing_line_wheels_off()}</Badge>
         )}
@@ -189,7 +171,7 @@ function CornerLapRow({ lap, result, corner, m, primaryLapId, units, Badge }: {
   );
 }
 
-function CornerSparklines({ target, comparisons, m }: { target: CornerTarget; comparisons: readonly (LapCornerComparison | undefined)[]; m: Messages }) {
+function CornerSparklines({ target, comparisons }: { target: CornerTarget; comparisons: readonly (LapCornerComparison | undefined)[] }) {
   return (
     <div className={`${ROW_GRID} mt-1 border-t border-app-border/60 pt-1.5`}>
       <span className="text-app-text-muted">{m.racing_line_trend_over_laps()}</span>
@@ -201,16 +183,14 @@ function CornerSparklines({ target, comparisons, m }: { target: CornerTarget; co
   );
 }
 
-function CornerItem({ target, orderedLaps, results, primaryLapId, selectedCorner, onSelectCorner, m, units, Badge, segmentLabel }: {
+function CornerItem({ target, orderedLaps, results, primaryLapId, selectedCorner, onSelectCorner, units, segmentLabel }: {
   target: CornerTarget;
   orderedLaps: readonly RacingLineTrendLap[];
   results: readonly (LapRacingLineComparison | undefined)[];
   primaryLapId: number;
   selectedCorner: number | null;
   onSelectCorner: (index: number | null) => void;
-  m: Messages;
   units: Units;
-  Badge: Host["Badge"];
   segmentLabel?: (segmentKey: string) => string | null;
 }) {
   const comparisons = orderedLaps.map((_, index) => cornerFor(results[index], target.index));
@@ -241,24 +221,22 @@ function CornerItem({ target, orderedLaps, results, primaryLapId, selectedCorner
           <span />
         </div>
         {orderedLaps.map((lap, index) => (
-          <CornerLapRow key={lap.id} lap={lap} result={results[index]} corner={comparisons[index]} m={m} primaryLapId={primaryLapId} units={units} Badge={Badge} />
+          <CornerLapRow key={lap.id} lap={lap} result={results[index]} corner={comparisons[index]} primaryLapId={primaryLapId} units={units} />
         ))}
-        <CornerSparklines target={target} comparisons={comparisons} m={m} />
+        <CornerSparklines target={target} comparisons={comparisons} />
       </div>
     </li>
   );
 }
 
-function CornerSection({ line, orderedLaps, results, primaryLapId, selectedCorner, onSelectCorner, m, units, Badge, segmentLabel, listRef }: {
+function CornerSection({ line, orderedLaps, results, primaryLapId, selectedCorner, onSelectCorner, units, segmentLabel, listRef }: {
   line: Extract<PersonalRacingLine, { status: "ready" }>;
   orderedLaps: readonly RacingLineTrendLap[];
   results: readonly (LapRacingLineComparison | undefined)[];
   primaryLapId: number;
   selectedCorner: number | null;
   onSelectCorner: (index: number | null) => void;
-  m: Messages;
   units: Units;
-  Badge: Host["Badge"];
   segmentLabel?: (segmentKey: string) => string | null;
   listRef: React.Ref<HTMLOListElement>;
 }) {
@@ -278,18 +256,18 @@ function CornerSection({ line, orderedLaps, results, primaryLapId, selectedCorne
       </div>
       <ol ref={listRef} className="flex flex-col gap-2">
         {line.corners.map((target) => (
-          <CornerItem key={target.index} target={target} orderedLaps={orderedLaps} results={results} primaryLapId={primaryLapId} selectedCorner={selectedCorner} onSelectCorner={onSelectCorner} m={m} units={units} Badge={Badge} segmentLabel={segmentLabel} />
+          <CornerItem key={target.index} target={target} orderedLaps={orderedLaps} results={results} primaryLapId={primaryLapId} selectedCorner={selectedCorner} onSelectCorner={onSelectCorner} units={units} segmentLabel={segmentLabel} />
         ))}
       </ol>
     </section>
   );
 }
 
-function PanelError({ m }: { m: Messages }) {
+function PanelError() {
   return <p data-testid="racing-line-error" role="alert" className="p-2 text-xs text-status-warning">{m.racing_line_error()}</p>;
 }
 
-function PanelSkeleton({ m }: { m: Messages }) {
+function PanelSkeleton() {
   return (
     <div data-testid="racing-line-trend-computing" className="flex flex-col gap-2 p-2" role="status" aria-label={m.racing_line_status_computing()}>
       <div className="h-4 w-1/3 animate-pulse rounded bg-app-surface-alt" />
@@ -299,14 +277,14 @@ function PanelSkeleton({ m }: { m: Messages }) {
   );
 }
 
-function PanelStatusMessage({ state, m }: { state: NonReady; m: Messages }) {
-  return <p data-testid="racing-line-trend-status" data-status={state.status} className="p-2 text-xs text-app-text-muted">{statusText(m, state)}</p>;
+function PanelStatusMessage({ state }: { state: NonReady }) {
+  return <p data-testid="racing-line-trend-status" data-status={state.status} className="p-2 text-xs text-app-text-muted">{racingLineStatusText(state)}</p>;
 }
 
-function PersonalStatus({ personalIsError, line, m }: { personalIsError: boolean; line: PersonalRacingLine | undefined; m: Messages }) {
-  if (personalIsError && !line) return <PanelError m={m} />;
-  if (!line || line.status === "computing") return <PanelSkeleton m={m} />;
-  if (line.status !== "ready") return <PanelStatusMessage state={line} m={m} />;
+function PersonalStatus({ personalIsError, line }: { personalIsError: boolean; line: PersonalRacingLine | undefined }) {
+  if (personalIsError && !line) return <PanelError />;
+  if (!line || line.status === "computing") return <PanelSkeleton />;
+  if (line.status !== "ready") return <PanelStatusMessage state={line} />;
   return null;
 }
 
@@ -335,7 +313,7 @@ function useScrollSelectedCorner(listRef: React.RefObject<HTMLOListElement | nul
   }, [selectedCorner]);
 }
 
-function ReadyTrendPanel({ line, orderedLaps, results, lapQueries, primaryLapId, selectedCorner, onSelectCorner, m, units, Badge, segmentLabel, listRef }: {
+function ReadyTrendPanel({ line, orderedLaps, results, lapQueries, primaryLapId, selectedCorner, onSelectCorner, units, segmentLabel, listRef }: {
   line: Extract<PersonalRacingLine, { status: "ready" }>;
   orderedLaps: readonly RacingLineTrendLap[];
   results: readonly (LapRacingLineComparison | undefined)[];
@@ -343,21 +321,19 @@ function ReadyTrendPanel({ line, orderedLaps, results, lapQueries, primaryLapId,
   primaryLapId: number;
   selectedCorner: number | null;
   onSelectCorner: (index: number | null) => void;
-  m: Messages;
   units: Units;
-  Badge: Host["Badge"];
   segmentLabel?: (segmentKey: string) => string | null;
   listRef: React.Ref<HTMLOListElement>;
 }) {
   const lapState = resolveLapState(results, lapQueries);
-  if (lapState.kind === "error") return <PanelError m={m} />;
-  if (lapState.kind === "pending") return <PanelSkeleton m={m} />;
-  if (lapState.kind === "blocked") return <PanelStatusMessage state={lapState.state} m={m} />;
+  if (lapState.kind === "error") return <PanelError />;
+  if (lapState.kind === "pending") return <PanelSkeleton />;
+  if (lapState.kind === "blocked") return <PanelStatusMessage state={lapState.state} />;
 
   return (
     <div data-testid="racing-line-trend" className="flex w-full flex-col gap-4 py-1 text-xs">
-      <SummarySection orderedLaps={orderedLaps} results={results} m={m} primaryLapId={primaryLapId} />
-      <CornerSection line={line} orderedLaps={orderedLaps} results={results} primaryLapId={primaryLapId} selectedCorner={selectedCorner} onSelectCorner={onSelectCorner} m={m} units={units} Badge={Badge} segmentLabel={segmentLabel} listRef={listRef} />
+      <SummarySection orderedLaps={orderedLaps} results={results} primaryLapId={primaryLapId} />
+      <CornerSection line={line} orderedLaps={orderedLaps} results={results} primaryLapId={primaryLapId} selectedCorner={selectedCorner} onSelectCorner={onSelectCorner} units={units} segmentLabel={segmentLabel} listRef={listRef} />
     </div>
   );
 }
@@ -372,7 +348,6 @@ export function RacingLineTrendPanel({ gameId, trackId, carId, laps, primaryLapI
   selectedCorner: number | null;
   onSelectCorner: (index: number | null) => void;
 }) {
-  const { m, Badge, usePersonalRacingLine, useLapRacingLines, useUnits } = useSessionAnalyseHost();
   const units = useUnits(gameId);
   const personal = usePersonalRacingLine(gameId, trackId, carId);
   const line = personal.data;
@@ -383,7 +358,7 @@ export function RacingLineTrendPanel({ gameId, trackId, carId, laps, primaryLapI
   const listRef = useRef<HTMLOListElement>(null);
   useScrollSelectedCorner(listRef, selectedCorner);
 
-  if (line?.status !== "ready") return <PersonalStatus personalIsError={personal.isError} line={line} m={m} />;
+  if (line?.status !== "ready") return <PersonalStatus personalIsError={personal.isError} line={line} />;
 
   return (
     <ReadyTrendPanel
@@ -394,9 +369,9 @@ export function RacingLineTrendPanel({ gameId, trackId, carId, laps, primaryLapI
       primaryLapId={primaryLapId}
       selectedCorner={selectedCorner}
       onSelectCorner={onSelectCorner}
-      m={m}
+     
       units={units}
-      Badge={Badge}
+     
       segmentLabel={segmentLabel}
       listRef={listRef}
     />

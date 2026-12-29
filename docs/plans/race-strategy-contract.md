@@ -139,7 +139,7 @@ Run after the last source edit on a fresh `bun run build`:
 
 - `bun run typecheck`: 44/44 packages pass.
 - `packages/race-strategy`: `bun run lint` clean; `bun run test:unit` 32 pass; `bun run test:integration` 86 pass (includes `audit-gaps.test.ts`: compact estimates `baseline: null`, `getStrategyStint`, one `race-plans-updated` broadcast per create/update/delete/set-active, active-plan reserve on unsupported fuel unit and Forza PI mismatch).
-- `bun run i18n:check-keys`: all 15 non-English locales complete (3493 keys). `bun test packages/tooling-release/test/changelog.test.ts`: 13 pass.
+- `bun run i18n:check-keys`: all 15 non-English locales complete (3493 keys). `bun test packages/tooling-release/test/unit/changelog.test.ts`: 13 pass.
 - `bun run test:e2e` (race-strategy project, compiled binary, isolated SQLite): 55 passed, 0 failed. New scenarios cover AF1–AF12 and C10 (Forza 0-based lap counter shows plan position on lap 1).
 - Fallow audit: verdict `warn`; no introduced errors.
 - Found and fixed during verification: `loadSettings()` did not refresh the in-memory settings cache, so tire-threshold overrides were lost after a server restart until settings were saved again.

@@ -22,24 +22,23 @@ on:
         required: false
         type: string
       runner-labels:
-        description: "JSON list of runner labels for the E2E matrix"
+        description: "JSON list of runner labels for the browser job"
         required: false
         type: string
-        default: '["mars-ubuntu-2vcpu-7gmem", "mars-retry-3"]'
+        default: '["mars-ubuntu-4vcpu-8gmem", "mars-retry-3"]'
       seed-runner:
         description: "Runner label for the seed database job"
         required: false
         type: string
         default: mars-ubuntu-2vcpu-3gmem
-      hardware-webgpu:
-        description: "Run the WebGPU gate (software adapters allowed; hardware not guaranteed)"
-        required: false
-        type: boolean
-        default: true
       verification-plan:
-        description: Validated browser matrix and prerequisites. Omit for full verification.
+        description: Selected browser projects, their server set and whether they need the seeded database. Omit for full verification.
         type: string
         default: ""
+      seed-ready:
+        description: Whether the caller uploaded the playwright-seeded-database artifact. Without a verification plan, this workflow seeds the database itself.
+        type: boolean
+        default: false
 
 jobs:
   prepare:
@@ -63,143 +62,44 @@ jobs:
   seed-database:
     name: Seed database
     needs: prepare
-    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'tunes') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
-    runs-on: ${{ inputs.seed-runner }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
+    if: ${{ needs.prepare.result == 'success' && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).seedDatabase }}
+    uses: ./.github/workflows/seed-database.yml
+    with:
+      target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
+      seed-runner: ${{ inputs.seed-runner }}
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
-
-      # The seed is a pure function of the files the seeder can execute or read (import graph of
-      # prepare-seeded-database.ts and the scripts it spawns), the migrations, bun.lock and the fixtures it imports.
-      # UI-only, test-only and unrelated-source changes leave the key alone and skip the ~4 minute seed.
-      # The local seed cache (packages/tooling/test/seeded-database.ts) uses the same script.
-      # Bump the v2 prefix to force a rebuild.
-      - name: Hash seeder inputs
-        id: seed-fixtures
-        run: echo "hash=$(bun packages/tooling-data/src/data/seed-fixture-key.ts)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore seeded database cache
-        id: seed-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
-
-      - uses: ./.github/actions/bun-cache
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-      - name: Install workspace dependencies
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        run: bun packages/tooling/ci/workflow-ops.ts install-retry
-
-      - name: Set fixture cache path
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
-      - name: Cache remote fixtures
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
-      - name: Pull seed fixtures
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        run: bun packages/tooling/ci/workflow-ops.ts pull-seed-fixtures
-      - name: Prepare seeded database
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        env:
-          DATA_DIR: apps/e2e/test-data-seed-producer
-        run: bun apps/e2e/support/server/prepare-seeded-database.ts
-
-      - name: Save seeded database cache
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          key: ${{ steps.seed-cache.outputs.cache-primary-key }}
-
-      - name: Upload seeded database
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-seeded-database
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          if-no-files-found: error
-          retention-days: 1
-
+  # One process runs every selected journey. Each of its two workers has its own seeded server, so journeys that change data stay apart.
   playwright:
-    name: E2E matrix
+    name: Journeys
     needs: [prepare, seed-database]
-    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && toJSON(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix) != '[]' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix }}
+    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).projects != '' }}
     uses: ./.github/workflows/playwright.yml
     with:
       server-mode: compiled
-      server-set: ${{ matrix.serverSet }}
-      projects: ${{ format('--project={0}', join(matrix.projects, ' --project=')) }}
-      shard: ${{ matrix.shard }}
-      workers: ${{ matrix.workers || 1 }}
+      projects: ${{ fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).projects }}
+      server-set: ${{ fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).serverSet }}
+      workers: 2
       runs-on: ${{ inputs.runner-labels }}
-      artifact-name: playwright-${{ matrix.name }}
-      diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}
+      artifact-name: playwright-journeys
+      diagnostic-artifact-name: server-diagnostics-journeys
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
-      seed-database-artifact: ${{ (matrix.serverSet == 'seeded' || matrix.serverSet == 'tunes') && 'playwright-seeded-database' || '' }}
-      seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || needs.seed-database.result == 'success' }}
-      verification-receipt: ${{ matrix.name }}
+      seed-database-artifact: ${{ fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).seedDatabase && 'playwright-seeded-database' || '' }}
+      seed-ready: ${{ !fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).seedDatabase || inputs.seed-ready || needs.seed-database.result == 'success' }}
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
       dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
       dist-platforms: ${{ inputs.dist-platforms }}
 
-  playwright-webgpu:
-    name: WebGPU (software allowed; hardware not guaranteed)
-    needs: [prepare, seed-database]
-    if: ${{ !cancelled() && needs.seed-database.result == 'success' && inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu }}
-    uses: ./.github/workflows/playwright.yml
-    with:
-      server-mode: compiled
-      server-set: seeded
-      projects: --project=lap-replay-webgpu
-      runs-on: '["mars-macos-2vcpu-6g"]'
-      artifact-name: playwright-lap-replay-webgpu
-      diagnostic-artifact-name: server-diagnostics-lap-replay-webgpu
-      target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
-      seed-database-artifact: playwright-seeded-database
-      paraglide-artifact: ${{ inputs.paraglide-artifact }}
-      dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
-      dist-platforms: ${{ inputs.dist-platforms }}
-
+  # With a verification plan, CI result makes the same checks, and this job would only delay it: a Mars job takes at
+  # least 90 seconds, however little it does.
   browser-results:
     name: Browser verification results
-    if: ${{ !cancelled() }}
-    needs: [prepare, seed-database, playwright, playwright-webgpu]
+    if: ${{ !cancelled() && inputs.verification-plan == '' }}
+    needs: [prepare, seed-database, playwright]
     runs-on:
       - mars-ubuntu-1vcpu-1g
       - mars-retry-3
     timeout-minutes: 5
     steps:
-      - name: Download completed browser row receipts
-        if: ${{ !cancelled() && needs.playwright.result == 'success' }}
-        uses: actions/download-artifact@v8
-        with:
-          pattern: verification-browser-*
-          path: ${{ runner.temp }}/browser-receipts
-          merge-multiple: true
       - name: Verify selected browser jobs
         if: ${{ !cancelled() }}
         uses: actions/github-script@v9
@@ -207,28 +107,15 @@ jobs:
           PLAN: ${{ inputs.verification-plan || needs.prepare.outputs.plan }}
           PREPARE: ${{ needs.prepare.result }}
           STANDALONE: ${{ inputs.verification-plan == '' }}
-          SEED: ${{ needs.seed-database.result }}
-          MATRIX: ${{ needs.playwright.result }}
-          WEBGPU: ${{ needs.playwright-webgpu.result }}
-          ENABLE_WEBGPU: ${{ inputs.hardware-webgpu }}
-          RECEIPTS: ${{ runner.temp }}/browser-receipts
+          SEED: ${{ inputs.seed-ready && 'success' || needs.seed-database.result }}
+          JOURNEYS: ${{ needs.playwright.result }}
         with:
           script: |
             if (process.env.PREPARE !== (process.env.STANDALONE === "true" ? "success" : "skipped")) {
               throw new Error("Browser planning did not complete as expected");
             }
-            const { matrix, seedDatabase, nativeWebgpu } = JSON.parse(process.env.PLAN);
-            if (!Array.isArray(matrix) || typeof nativeWebgpu !== "boolean" ||
-                seedDatabase !== (nativeWebgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)))) throw new Error("Invalid browser plan");
-            const webgpu = nativeWebgpu && process.env.ENABLE_WEBGPU === "true";
-            const expected = { MATRIX: matrix.length > 0, SEED: webgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)), WEBGPU: webgpu };
-            for (const [job, selected] of Object.entries(expected)) {
+            const { projects, seedDatabase } = JSON.parse(process.env.PLAN);
+            if (typeof projects !== "string" || typeof seedDatabase !== "boolean" || (seedDatabase && projects === "")) throw new Error("Invalid browser plan");
+            for (const [job, selected] of Object.entries({ JOURNEYS: projects !== "", SEED: seedDatabase })) {
               if (process.env[job] !== (selected ? "success" : "skipped")) throw new Error(`${job}: unexpected ${process.env[job]}`);
-            }
-            const { readFileSync } = require("node:fs");
-            const { join } = require("node:path");
-            for (const { name } of matrix) {
-              if (!/^[a-z0-9-]+$/.test(name) || readFileSync(join(process.env.RECEIPTS, `${name}.txt`), "utf8") !== name) {
-                throw new Error(`Missing successful browser row: ${name}`);
-              }
             }

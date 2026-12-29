@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { DamageState, PitLaneEntry, PitStopRecord } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { DamageState, PitLaneEntry, PitStopRecord } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { detectStrategyEvents, strategyChangeView, type PlanChange, type StrategyChangeInput, type StrategyChangeView } from "@raceiq/race-strategy-core/server/strategy-event-detection";
 
 const AT = "2026-01-01T00:00:00.000Z";

@@ -23,7 +23,7 @@ const MAX_VARIABLES = 4096;
 const MAX_BUFFER_LENGTH = 4 * 1024 * 1024;
 const MAX_SESSION_INFO_LENGTH = 4 * 1024 * 1024;
 
-export interface IRacingIbtMetadata {
+interface IRacingIbtMetadata {
   version: number;
   status: number;
   tickRate: number;

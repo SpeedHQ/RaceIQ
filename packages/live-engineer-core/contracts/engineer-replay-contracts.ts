@@ -13,11 +13,12 @@ export const ENGINEER_REPLAY_PRESETS = [
   { recordingGameId: "ams2", id: "ams2-multi-lap", backendScenario: "recorded-multi-lap", label: "Automobilista 2 race with pit stop", detail: "Recorded player laps 1–6, including the cooldown lap.", recordingBin: `${sessions}/ams2-race-pit-stop.bin.gz` },
 ] as const satisfies readonly { recordingGameId: GameId; id: string; backendScenario: string; label: string; detail: string; recordingBin: string }[];
 
-export type LiveEngineerReplayExecutionMode = "production-equivalent" | "diagnostic-all-games";
-export type LiveEngineerReplayClockQuality = "captured" | "native-session" | "nominal-100hz";
-export type LiveEngineerSystemLifecycle = "unavailable" | "baseline" | "ready";
-export type LiveEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
+type LiveEngineerReplayExecutionMode = "production-equivalent" | "diagnostic-all-games";
+type LiveEngineerReplayClockQuality = "captured" | "native-session" | "nominal-100hz";
+type LiveEngineerSystemLifecycle = "unavailable" | "baseline" | "ready";
+type LiveEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
 export type LiveEngineerReplayStage = "trigger" | "candidate" | "decision" | "selected" | "spotter" | "callout" | "voice-line";
+// fallow-ignore-next-line unused-type -- declaration files name this type
 export interface OpponentSourceCaptureV1 { source: "acc-broadcast"; status: "captured" | "unavailable" | "malformed"; recordCount: number; }
 export interface LiveEngineerReplayFrameV1 {
   frameIndex: number;
@@ -60,7 +61,7 @@ export interface LiveEngineerReplayAnnotationV1 {
   audioLineId?: string;
 }
 
-export interface LiveEngineerDependencyEvidenceV1 {
+interface LiveEngineerDependencyEvidenceV1 {
   semanticId: string;
   state: ResolvedValue<unknown>["state"] | "not-requested";
   freshness: ResolvedValue<unknown>["freshness"] | "unknown";

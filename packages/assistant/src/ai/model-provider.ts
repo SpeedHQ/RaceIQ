@@ -1,13 +1,7 @@
 import { RequestContext } from "@mastra/core/request-context";
+import { ModelRouterLanguageModel } from "@mastra/core/llm";
 
-import type {
-  AiFeature,
-  AiResult,
-  ChatRequest,
-  ResolvedAi,
-  StructuredRequest,
-  TextRequest,
-} from "@raceiq/assistant/ai/ai-types";
+import type { AiFeature, AiResult, ResolvedAi, StructuredRequest } from "@raceiq/assistant/ai/ai-types";
 import { resolveAi } from "./ai-runtime";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 import {
@@ -46,18 +40,38 @@ export async function getModel(
 }
 
 /**
+ * The SDK hands providers a signal derived from the caller's, and Bun can collect
+ * that before it fires, which leaves the request running and billed.
+ */
+function withRequestSignal(bound: BoundMastraModel, signal: AbortSignal): BoundMastraModel {
+  const model: object = typeof bound === "object" && "doStream" in bound
+    ? bound
+    : new ModelRouterLanguageModel(bound as ConstructorParameters<typeof ModelRouterLanguageModel>[0]);
+  return new Proxy(model, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property !== "doStream" && property !== "doGenerate") return value.bind(target);
+      return (options: object) => value.call(target, { ...options, abortSignal: signal });
+    },
+  }) as BoundMastraModel;
+}
+
+/**
  * Bind a resolved provider model to a request context without exposing
  * provider credentials or configuration to Mastra agents.
  */
 export function createModelContext(
   ai: ResolvedAi,
   context?: RequestContext,
+  signal?: AbortSignal,
 ): RequestContext | undefined {
-  const model = getResolvedAiInternals(ai)?.model;
-  if (model === undefined) return undefined;
+  const bound = getResolvedAiInternals(ai)?.model;
+  if (bound === undefined) return undefined;
 
   const requestContext = context ?? new RequestContext();
-  requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, model);
+  if (signal) requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, withRequestSignal(bound, signal));
+  else requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, bound);
   return requestContext;
 }
 
@@ -94,22 +108,6 @@ function textFor(result: MastraResult): string {
   return "";
 }
 
-export async function runAiChat(
-  ai: ResolvedAi,
-  _input: ChatRequest,
-  runMastra: (context: RequestContext) => Promise<Response>,
-): Promise<Response> {
-
-  const context = createModelContext(ai);
-  if (!context) {
-    throw new AiProviderError(
-      `Chat is not supported for ${ai.provider} provider on ${ai.feature} feature.`,
-      { code: "unsupported-operation", provider: ai.provider, modelId: ai.model },
-    );
-  }
-  return runMastra(context);
-}
-
 
 function normalizeMastraResult(result: MastraResult, model: string): AiResult {
   if (
@@ -126,25 +124,6 @@ function normalizeMastraResult(result: MastraResult, model: string): AiResult {
     analysis: textFor(result),
     usage: usageFor(result.usage, model),
   };
-}
-
-export async function runAiText(
-  ai: ResolvedAi,
-  input: TextRequest,
-  runMastra: (context: RequestContext) => Promise<unknown>,
-): Promise<AiResult> {
-  const internals = getResolvedAiInternals(ai);
-  if (!internals?.model) return ai.generateText(input);
-
-  const context = createModelContext(ai);
-  if (!context) {
-    throw new AiProviderError(
-      `Text generation is not supported for ${ai.provider} provider on ${ai.feature} feature.`,
-      { code: "unsupported-operation", provider: ai.provider, modelId: ai.model },
-    );
-  }
-  const result = await runMastra(context) as MastraResult;
-  return normalizeMastraResult(result, ai.model);
 }
 
 export async function runAiStructured(

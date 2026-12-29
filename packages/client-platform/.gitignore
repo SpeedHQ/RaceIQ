@@ -1,0 +1,4 @@
+# Compiled translations and the compiler cache are regenerated on build.
+project.inlang/cache/
+project.inlang/.cache/
+src/paraglide/

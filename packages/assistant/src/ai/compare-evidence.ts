@@ -41,19 +41,25 @@ export function coastAfterBrakeCorners(lap: Pick<Lap, "gameId" | "telemetry">, s
   }
   return hits;
 }
+
+/** Lap clock or speed where the car reaches `distance`, between packet `index` and the one before it. */
+export function valueAtDistance(packets: readonly TelemetryPacket[], lapClock: ArrayLike<number>, distance: number, index: number, field: "CurrentLap" | "Speed"): number {
+  const value = (at: number) => field === "CurrentLap" ? lapClock[at]! : packets[at].Speed;
+  const before = Math.max(0, index - 1), a = packets[before], b = packets[index];
+  if (b.DistanceTraveled === distance) return value(index);
+  if (!(a.DistanceTraveled <= distance && distance < b.DistanceTraveled && lapClock[before]! <= lapClock[index]!)) return NaN;
+  return value(before) + (value(index) - value(before)) * (distance - a.DistanceTraveled) / (b.DistanceTraveled - a.DistanceTraveled);
+}
+
 export function cornerPassage(packets: TelemetryPacket[], segment: PromptSegment, lapClock: ArrayLike<number>) {
   if (packets.length < 2) return null;
   const start = packets[0].DistanceTraveled, span = packets[packets.length - 1].DistanceTraveled - start;
   if (!(span > 0)) return null;
   function sampleAt(frac: number, field: "CurrentLap" | "Speed") {
-    const value = (index: number) => field === "CurrentLap" ? lapClock[index]! : packets[index].Speed;
     const d = start + frac * span;
     let lo = 0, hi = packets.length - 1;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (packets[mid].DistanceTraveled < d) lo = mid + 1; else hi = mid; }
-    const ai = Math.max(0, lo - 1), a = packets[ai], b = packets[lo];
-    if (b.DistanceTraveled === d) return value(lo);
-    if (!(a.DistanceTraveled <= d && d < b.DistanceTraveled && lapClock[ai]! <= lapClock[lo]!)) return NaN;
-    return value(ai) + (value(lo) - value(ai)) * (d - a.DistanceTraveled) / (b.DistanceTraveled - a.DistanceTraveled);
+    return valueAtDistance(packets, lapClock, d, lo, field);
   }
   const seconds = round(sampleAt(segment.endFrac, "CurrentLap") - sampleAt(segment.startFrac, "CurrentLap"), 3);
   if (!(seconds > 0 && Number.isFinite(seconds))) return null;

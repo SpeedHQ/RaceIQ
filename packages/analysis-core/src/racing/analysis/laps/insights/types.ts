@@ -1,6 +1,6 @@
 import type { AccelReference } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
-export type Event = [number, number];
+type Event = [number, number];
 
 /** Incremental equivalent of groupEvents, including gap and duration rules. */
 export class EventRun {
@@ -235,14 +235,6 @@ export function eventDurations(telemetry: readonly TelemetryPacket[]): number[] 
     if (Number.isFinite(seconds) && seconds > 0 && seconds <= 0.1) dt[i] = seconds;
   }
   return dt;
-}
-
-export function eventSeconds(dt: readonly number[], start: number, end: number, flags?: readonly boolean[]): number {
-  let seconds = 0;
-  for (let i = start; i <= end; i++) {
-    if (dt[i] > 0 && (!flags || flags[i])) seconds += dt[i];
-  }
-  return seconds;
 }
 
 export function groupEvents(flags: readonly boolean[], dt: readonly number[], minSeconds: number, mergeGapSeconds = 0): [number, number][] {

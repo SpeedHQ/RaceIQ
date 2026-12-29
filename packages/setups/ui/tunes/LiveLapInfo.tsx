@@ -1,5 +1,7 @@
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
-import { useSetupsHost } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { SectorTimes } from "@raceiq/client-ui/sector-times";
 
 /** Delta chip — green when ahead of reference, red when behind. */
 function Delta({ value }: { value: number }) {
@@ -20,7 +22,6 @@ function Delta({ value }: { value: number }) {
  * LiveSectorData / current packet — no client-side timing computation here.
  */
 export function LiveLapInfo({ sectors, currentLap, totalLaps }: { sectors: LiveSectorData | null; currentLap: number | null; totalLaps: number }) {
-  const { SectorTimes, formatLapTime, m } = useSetupsHost();
   const running = sectors ? (sectors.estimatedLap > 0 ? sectors.estimatedLap : sectors.currentSectorTime) : 0;
   return (
     <div className="flex flex-col gap-2 p-3">

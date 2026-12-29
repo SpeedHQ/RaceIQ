@@ -4,6 +4,7 @@ import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/t
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -42,6 +43,7 @@ export interface CapturedSession {
   sessionType?: string;
   versionIdentity?: TelemetryVersionIdentity;
   ownership?: SessionOwnership;
+  sourceEventId?: string | null;
 }
 
 export interface CapturedLap {
@@ -91,7 +93,12 @@ export interface DbAdapter {
     sessionType?: string,
     versionIdentity?: TelemetryVersionIdentity,
     ownership?: SessionOwnership,
+    sourceEventId?: string | null,
   ): Promise<number>;
+  /** Stores the game's event ID once; a stored value is never replaced. */
+  fillSessionSourceEventId?(sessionId: number, sourceEventId: string): Promise<void>;
+  /** Stores the session's parked suspension height, replacing an earlier estimate. */
+  saveSuspensionIdle?(sessionId: number, idle: SuspensionIdle): Promise<void>;
   insertLap(
     sessionId: number,
     lapNumber: number,
@@ -161,6 +168,8 @@ export interface LiveTelemetryPublication {
 }
 
 export interface WsAdapter {
+  /** Show a frame ahead of its processing; it must not count as a processed packet. */
+  publishPreview?(projection: LiveProjection): void;
   /** Legacy packet capture hook retained for callers/tests. */
   broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[], inputMarkers?: LiveInputMarkers | null): void;
   readonly wantsDevTelemetry?: boolean;
@@ -179,9 +188,16 @@ export class CapturingDbAdapter implements DbAdapter {
   private _lapId = 0;
   private readonly _lapIds: number[] = [];
 
-  insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership): Promise<number> {
-    this.sessions.push({ carId, trackId, gameId, sessionType, versionIdentity, ownership });
+  insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
+    this.sessions.push({ carId, trackId, gameId, sessionType, versionIdentity, ownership, sourceEventId });
     return Promise.resolve(++this._sessionId);
+  }
+
+  // fallow-ignore-next-line unused-class-member -- implements the optional DbAdapter method
+  fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+    const session = this.sessions[sessionId - 1];
+    if (session) session.sourceEventId ??= sourceEventId;
+    return Promise.resolve();
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {

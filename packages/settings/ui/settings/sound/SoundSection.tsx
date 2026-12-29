@@ -1,9 +1,15 @@
-import { Button, Input, Label, Switch, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { SOUND_PRESETS, getCountdownVolume, getSoundEnabled, getSoundType, getSoundUrl, getSoundVolume, setCountdownVolume, setSoundEnabled, setSoundType, setSoundUrl, setSoundVolume } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
+import { playBlip, preloadSound, previewCountdownTone, removeCachedSound } from "@raceiq/client-platform/media/sound";
+import { previewProximityBeep } from "@raceiq/live-engineer/ui";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { Switch } from "@raceiq/client-ui/switch";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useEffect, useState } from "react";
 
 export function SoundSection() {
-  const { getSoundEnabled, getSoundVolume, getSoundType, getSoundUrl, m, setSoundEnabled, SOUND_PRESETS, setSoundType, preloadSound, playBlip, setSoundUrl, removeCachedSound, setSoundVolume, getCountdownVolume, setCountdownVolume, previewCountdownTone, previewProximityBeep } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [soundEnabled, setSoundEnabledState] = useState(() => getSoundEnabled());

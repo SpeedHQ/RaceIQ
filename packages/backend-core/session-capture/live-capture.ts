@@ -40,6 +40,7 @@ interface Candidate {
 }
 
 /** Host DB boundary. Ingress methods only reserve bounded metadata and post controls. */
+// fallow-ignore-next-line unused-export -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
 export class LiveCaptureSession {
   readonly identity: LiveCaptureIdentity;
   readonly archivePath: string;
@@ -142,65 +143,101 @@ export class LiveCaptureSession {
     if (this.failure || this.closing) return;
     try {
       this.processedByteEnd = Math.max(this.processedByteEnd, processedByteEnd);
-      for (const transition of transitions) {
-        const window = transition.window;
-        if ((transition.kind === "window-start" || transition.kind === "candidate-start") && window?.startOffset !== null && window?.startOffset !== undefined) {
-          if (transition.kind === "window-start") {
-            for (const candidate of this.candidates.values()) {
-              if (candidate.preparationOnly && candidate.startByteOffset < window.startOffset) candidate.holdForResolution = false;
-            }
-          }
-          if (!this.candidates.has(window.startOffset)) {
-            if (transition.kind === "candidate-start") {
-              for (const [offset, candidate] of this.candidates) {
-                if (candidate.preparationOnly && !candidate.window && !candidate.holdForResolution) this.candidates.delete(offset);
-              }
-            }
-            const plan = locator ? materializeParserInitializationPlan(locator) : null;
-            if (!plan) throw new Error(`Parser initialization exceeds capture budget at source offset ${window.startOffset}`);
-            if (this.candidates.size >= 4) throw new Error("Live unresolved candidate budget exhausted");
-            const candidate: Candidate = { id: `${this.identity.captureEpoch}:${window.startOffset}`, startByteOffset: window.startOffset, preparationOnly: transition.kind === "candidate-start", holdForResolution: window.holdForResolution, binding: this.bindings.get(window.startOffset) };
-            this.candidates.set(window.startOffset, candidate);
-            const byteCost = plan.anchorPayload.byteLength + plan.precedingRecords.reduce((sum, record) => sum + record.frame.byteLength + 32, 0) + 512;
-            this.control("candidate-start", { candidateId: candidate.id, lapNumber: window.lapNumber, startByteOffset: window.startOffset, preparationOnly: candidate.preparationOnly, parserPlan: plan }, byteCost);
-            const persistedPlan = { ...plan, anchorPayload: Buffer.from(plan.anchorPayload).toString("base64"), precedingRecords: plan.precedingRecords.map((record) => ({ ...record, frame: record.frame.toString("base64") })) };
-            this.addJournal(window.startOffset, { kind: "candidate", candidateId: candidate.id, lapNumber: window.lapNumber,
-              startByteOffset: window.startOffset, preparationOnly: candidate.preparationOnly,
-              holdForResolution: candidate.holdForResolution, parserPlan: persistedPlan });
-          }
-          const existing = this.candidates.get(window.startOffset);
-          if (transition.kind === "window-start" && existing?.preparationOnly) {
-            existing.preparationOnly = false;
-            existing.holdForResolution = false;
-            this.control("candidate-promote", { candidateId: existing.id, lapNumber: window.lapNumber }, 128);
-            this.addJournal(window.startOffset, { kind: "candidate-promote", candidateId: existing.id, lapNumber: window.lapNumber });
-          }
-        } else if (transition.kind === "window-abandoned" && window?.startOffset !== null && window?.startOffset !== undefined) {
-          const candidate = this.candidates.get(window.startOffset);
-          if (candidate) {
-            if (candidate.window || candidate.binding || this.bindings.has(window.startOffset)) throw new Error("Abandoned ownership already has a persisted lap");
-            this.control("candidate-discard", { candidateId: candidate.id }, 128);
-            this.addJournal(this.processedByteEnd, { kind: "candidate-discard", candidateId: candidate.id, startByteOffset: candidate.startByteOffset });
-            this.candidates.delete(window.startOffset);
-          }
-        } else if ((transition.kind === "window-finalized" || transition.kind === "final-incomplete") && window?.startOffset !== null && window?.startOffset !== undefined && window.frameCount > 0) {
-          const candidate = this.candidates.get(window.startOffset);
-          if (!candidate) {
-            throw new Error(`Authoritative window has no prepared initialization at ${window.startOffset}`);
-          }
-          candidate.window = window;
-          candidate.binding ??= this.bindings.get(window.startOffset);
-          candidate.observationByteEnd = this.processedByteEnd;
-          this.control("ownership-finalized", {
-            candidateId: candidate.id, revision: window.revision, ownershipSourceByteEnd: candidate.observationByteEnd,
-            window: { lapId: candidate.id, lapNumber: window.lapNumber, startByteOffset: candidate.startByteOffset,
-              frameCount: window.frameCount, trailingContextFrameCount: window.trailingContextFrameCount },
-          }, 512);
-          this.finalizeBoundCandidate(candidate);
-        }
+      for (const { kind, window } of transitions) {
+        if (window?.startOffset == null) continue;
+        this.applyTransition(kind, window, window.startOffset, locator);
       }
       if (!this.watermarkTimer) this.watermarkTimer = setTimeout(() => this.flushWatermark(), 8);
     } catch (error) { this.fail(error); }
+  }
+
+  private applyTransition(
+    kind: DetectorOwnershipTransition["kind"],
+    window: DetectorOwnershipWindow,
+    startOffset: number,
+    locator: ParserReplayLocator | null | undefined,
+  ): void {
+    switch (kind) {
+      case "candidate-start":
+        this.prepareCandidate(window, startOffset, locator);
+        break;
+      case "window-start":
+        this.startWindow(window, startOffset, locator);
+        break;
+      case "window-abandoned":
+        this.discardCandidate(startOffset);
+        break;
+      case "window-finalized":
+      case "final-incomplete":
+        if (window.frameCount > 0) this.finalizeWindow(window, startOffset);
+        break;
+    }
+  }
+
+  private prepareCandidate(window: DetectorOwnershipWindow, startOffset: number, locator: ParserReplayLocator | null | undefined): void {
+    if (this.candidates.has(startOffset)) return;
+    for (const [offset, candidate] of this.candidates) {
+      if (candidate.preparationOnly && !candidate.window && !candidate.holdForResolution) this.candidates.delete(offset);
+    }
+    this.addCandidate(window, startOffset, locator, true);
+  }
+
+  private startWindow(window: DetectorOwnershipWindow, startOffset: number, locator: ParserReplayLocator | null | undefined): void {
+    for (const candidate of this.candidates.values()) {
+      if (candidate.preparationOnly && candidate.startByteOffset < startOffset) candidate.holdForResolution = false;
+    }
+    const existing = this.candidates.get(startOffset);
+    if (!existing) this.addCandidate(window, startOffset, locator, false);
+    else if (existing.preparationOnly) this.promoteCandidate(existing, window, startOffset);
+  }
+
+  private addCandidate(
+    window: DetectorOwnershipWindow,
+    startOffset: number,
+    locator: ParserReplayLocator | null | undefined,
+    preparationOnly: boolean,
+  ): void {
+    const plan = locator ? materializeParserInitializationPlan(locator) : null;
+    if (!plan) throw new Error(`Parser initialization exceeds capture budget at source offset ${startOffset}`);
+    if (this.candidates.size >= 4) throw new Error("Live unresolved candidate budget exhausted");
+    const candidate: Candidate = { id: `${this.identity.captureEpoch}:${startOffset}`, startByteOffset: startOffset, preparationOnly, holdForResolution: window.holdForResolution, binding: this.bindings.get(startOffset) };
+    this.candidates.set(startOffset, candidate);
+    const byteCost = plan.anchorPayload.byteLength + plan.precedingRecords.reduce((sum, record) => sum + record.frame.byteLength + 32, 0) + 512;
+    this.control("candidate-start", { candidateId: candidate.id, lapNumber: window.lapNumber, startByteOffset: startOffset, preparationOnly: candidate.preparationOnly, parserPlan: plan }, byteCost);
+    const persistedPlan = { ...plan, anchorPayload: Buffer.from(plan.anchorPayload).toString("base64"), precedingRecords: plan.precedingRecords.map((record) => ({ ...record, frame: record.frame.toString("base64") })) };
+    this.addJournal(startOffset, { kind: "candidate", candidateId: candidate.id, lapNumber: window.lapNumber,
+      startByteOffset: startOffset, preparationOnly: candidate.preparationOnly,
+      holdForResolution: candidate.holdForResolution, parserPlan: persistedPlan });
+  }
+
+  private promoteCandidate(candidate: Candidate, window: DetectorOwnershipWindow, startOffset: number): void {
+    candidate.preparationOnly = false;
+    candidate.holdForResolution = false;
+    this.control("candidate-promote", { candidateId: candidate.id, lapNumber: window.lapNumber }, 128);
+    this.addJournal(startOffset, { kind: "candidate-promote", candidateId: candidate.id, lapNumber: window.lapNumber });
+  }
+
+  private discardCandidate(startOffset: number): void {
+    const candidate = this.candidates.get(startOffset);
+    if (!candidate) return;
+    if (candidate.window || candidate.binding || this.bindings.has(startOffset)) throw new Error("Abandoned ownership already has a persisted lap");
+    this.control("candidate-discard", { candidateId: candidate.id }, 128);
+    this.addJournal(this.processedByteEnd, { kind: "candidate-discard", candidateId: candidate.id, startByteOffset: candidate.startByteOffset });
+    this.candidates.delete(startOffset);
+  }
+
+  private finalizeWindow(window: DetectorOwnershipWindow, startOffset: number): void {
+    const candidate = this.candidates.get(startOffset);
+    if (!candidate) throw new Error(`Authoritative window has no prepared initialization at ${startOffset}`);
+    candidate.window = window;
+    candidate.binding ??= this.bindings.get(startOffset);
+    candidate.observationByteEnd = this.processedByteEnd;
+    this.control("ownership-finalized", {
+      candidateId: candidate.id, revision: window.revision, ownershipSourceByteEnd: candidate.observationByteEnd,
+      window: { lapId: candidate.id, lapNumber: window.lapNumber, startByteOffset: candidate.startByteOffset,
+        frameCount: window.frameCount, trailingContextFrameCount: window.trailingContextFrameCount },
+    }, 512);
+    this.finalizeBoundCandidate(candidate);
   }
 
   private finalizeBoundCandidate(candidate: Candidate): void {

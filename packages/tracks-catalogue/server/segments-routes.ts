@@ -1,8 +1,10 @@
 import { Hono } from "hono";
+import { loadTrackSegments, trackSegmentOffset } from "@raceiq/game-sdk/tracks/segments";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
+import { LOCALE_CODES, type LocaleCode } from "@raceiq/shared/platform/i18n/locales";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { getCorners, saveCorners } from "@raceiq/backend-core/db/track-queries";
@@ -29,6 +31,10 @@ import {
   resolveTrackSegments,
   resolveTrackOutline,
 } from "./support";
+
+const TrackGuideQuerySchema = GameIdQuerySchema.extend({
+  locale: z.enum(LOCALE_CODES as [LocaleCode, ...LocaleCode[]]).default("en"),
+});
 
 export const trackCornerRoutes = new Hono()
 
@@ -176,7 +182,9 @@ export const trackSectorBoundaryRoutes = new Hono()
         saveTrackGeometry(slug, gameId, {
           ...(geometry?.override !== undefined ? { override: geometry.override } : {}),
           sectors: { s1End, s2End },
-          segments: geometry?.segments ?? [],
+          segments: trackSegmentOffset(slug, gameId, trackId)
+            ? splitSegments(loadTrackSegments(slug, gameId, trackId)).geometry
+            : geometry?.segments ?? [],
         });
       }
 
@@ -232,6 +240,7 @@ export const trackSegmentRoutes = new Hono()
         layoutName: existing?.layoutName ?? "Full",
         name: existing?.name ?? slug,
         ...(existing?.source ? { source: existing.source } : {}),
+        skippedTurns: existing?.skippedTurns,
         corners: [...byKey.values()].sort((a, b) => a.number - b.number),
         straights: [...byAfter.values()].sort((a, b) => a.after - b.after),
       });
@@ -274,16 +283,15 @@ export const trackSegmentRoutes = new Hono()
   // the coach knows before you ask it anything.
   .get("/api/track-guide/:trackId",
     zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema),
+    zValidator("query", TrackGuideQuerySchema),
     async (c) => {
       const { trackId } = c.req.valid("param");
-      const gameId = c.req.query("gameId");
+      const { gameId, locale } = c.req.valid("query");
       if (gameId === "lmu") {
         const track = getLMUTrack(trackId);
-        // Name matching would hand a distinct layout (e.g. Bahrain Outer) the Grand Prix guide.
-        return c.json(track?.commonTrackName ? getTrackGuide(track.name, { slug: track.commonTrackName }) : null);
+        return c.json(track ? getTrackGuide(track.name, { slug: track.commonTrackName }, locale) : null);
       }
-      const guide = getTrackGuide(resolveTrackName(trackId, gameId), { slug: getSharedTrackName(trackId, gameId) });
+      const guide = getTrackGuide(resolveTrackName(trackId, gameId), { slug: getSharedTrackName(trackId, gameId) }, locale);
       return c.json(guide);
     }
   );

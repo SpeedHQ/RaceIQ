@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Runtime paths, data directory, environment, settings and OS integration shared by backend packages.",
   "exports": {
+    "./overlay-hotkey-event": "./overlay-hotkey-event.ts",
     "./dashboard-access-state": "./dashboard-access-state.ts",
     "./data-dir": "./data-dir.ts",
     "./env": "./env.ts",
@@ -12,18 +13,14 @@
     "./platform/launch-on-login": "./platform/launch-on-login.ts",
     "./platform/shell": "./platform/shell.ts",
     "./recording-directory": "./recording-directory.ts",
-    "./feature-flags": "./feature-flags.ts",
-    "./feature-flags-react": "./feature-flags-react.ts",
     "./overlay-hide-hotkey": "./overlay-hide-hotkey.ts",
     "./settings": "./settings.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
-    "react": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4"
   },
   "scripts": {
     "lint": "oxlint .",

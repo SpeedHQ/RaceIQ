@@ -1,6 +1,7 @@
 import { exec } from "node:child_process";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 
 /** Normalized process names (lowercase, no extension) per adapter, cached by adapter identity. */
 const processNamesByAdapter = new WeakMap<ServerGameAdapter, string[]>();
@@ -21,6 +22,7 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
  * callers never block the event loop waiting on `tasklist`.
  */
 let _processNames: Set<string> = new Set();
+let _mirroredGameId: string | null = null;
 let _refreshing = false;
 let _gamePid: number | null = null;
 let _lastScanAt = 0;
@@ -53,6 +55,7 @@ function refreshProcessCache(): void {
       }
       _processNames = names;
       _lastScanAt = performance.now();
+      announceRunningGame();
     }
   );
 }
@@ -77,11 +80,34 @@ export function isGameRunning(gameId: string): boolean {
   return (adapter && processNamesOf(adapter)?.some((name) => _processNames.has(name))) ?? false;
 }
 
+/** Workers do not scan processes; main tells them what it detected. */
+export function setMirroredRunningGame(gameId: string | null): void {
+  _mirroredGameId = gameId;
+  announceRunningGame();
+}
+
 /** Find which registered game is currently running. Returns null if none detected. */
 export function getRunningGame(): ServerGameAdapter | null {
+  if (_mirroredGameId) return getAllServerGames().find((adapter) => adapter.id === _mirroredGameId) ?? null;
   if (_processNames.size === 0) return null;
   for (const adapter of getAllServerGames()) {
     if (processNamesOf(adapter)?.some((name) => _processNames.has(name))) return adapter;
   }
   return null;
+}
+
+const _runningGameListeners = new Set<(gameId: GameId | null) => void>();
+let _announcedGameId: GameId | null = null;
+
+function announceRunningGame(): void {
+  const gameId = getRunningGame()?.id ?? null;
+  if (gameId === _announcedGameId) return;
+  _announcedGameId = gameId;
+  for (const listener of [..._runningGameListeners]) listener(gameId);
+}
+
+/** Called whenever `getRunningGame()` starts returning another game, or none. */
+export function subscribeRunningGame(listener: (gameId: GameId | null) => void): () => void {
+  _runningGameListeners.add(listener);
+  return () => { _runningGameListeners.delete(listener); };
 }

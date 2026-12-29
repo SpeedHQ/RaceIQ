@@ -1,10 +1,13 @@
-import { Badge, Button, Input, useSelectRecordingDirectory } from "../bindings";
-import { useSettingsHost } from "../host";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { useSelectRecordingDirectory } from "../storage/recording-storage";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
-
-type InstallStatus = { directory: string | null; source: "automatic" | "manual" | null; detected: boolean };
+import { gameInstallEndpoint, gameInstallQuery, type InstallStatus } from "../game-install";
 
 export function GameInstallLocation({ gameId, name, heading, toggle }: {
   gameId: GameId;
@@ -12,25 +15,14 @@ export function GameInstallLocation({ gameId, name, heading, toggle }: {
   heading: ReactNode;
   toggle: ReactNode;
 }) {
-  const { authenticatedFetch, m } = useSettingsHost();
   const queryClient = useQueryClient();
-  const queryKey = ["game-install", gameId] as const;
-  const endpoint = `/api/replay/game-installs/${gameId}`;
+  const query = gameInstallQuery(gameId);
   const [draft, setDraft] = useState<string | null>(null);
-  const install = useQuery({
-    queryKey,
-    queryFn: async (): Promise<InstallStatus | null> => {
-      const response = await authenticatedFetch(endpoint);
-      if (response.status === 403) return null;
-      if (!response.ok) throw new Error("game-install-status");
-      return response.json();
-    },
-    retry: false,
-  });
+  const install = useQuery(query);
   const picker = useSelectRecordingDirectory();
   const save = useMutation({
     mutationFn: async (selected: string | null): Promise<InstallStatus> => {
-      const response = await authenticatedFetch(endpoint, {
+      const response = await authenticatedFetch(gameInstallEndpoint(gameId), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ directory: selected }),
@@ -39,8 +31,8 @@ export function GameInstallLocation({ gameId, name, heading, toggle }: {
       return response.json();
     },
     onSuccess: async (status) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, status);
+      await queryClient.cancelQueries(query);
+      queryClient.setQueryData(query.queryKey, status);
       setDraft(null);
     },
   });

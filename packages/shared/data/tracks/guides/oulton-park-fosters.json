@@ -1,0 +1,62 @@
+{
+  "id": "oulton-park-fosters",
+  "locale": "en",
+  "character": "Shortest Oulton Park layout, linking the middle of Cascades straight to Knickerbrook and skipping the Island section and Hislops.",
+  "sources": "https://www.oultonpark.co.uk/about/circuit-map ; https://www.one2one.uk.net/oulton-park-fosters-circuit-guide ; https://coachdaveacademy.com/tutorials/oulton-park-track-guide/",
+  "corners": [
+    {
+      "key": "old-hall",
+      "name": "Old Hall",
+      "type": "fast right",
+      "technique": "Position the car far left, trail the brakes to help turn-in and wait for a good exit",
+      "trap": "Running wide onto the grass; track limits are strict"
+    },
+    {
+      "key": "cascades",
+      "name": "Cascades",
+      "type": "downhill left, with only the first half used",
+      "technique": "Be precise and smooth on entry and prioritise the exit onto the link straight",
+      "trap": "Aggressive inputs cost grip on the descent"
+    },
+    {
+      "key": "knickerbrook",
+      "name": "Knickerbrook",
+      "type": "fast right, approached much faster than on the International layout",
+      "technique": "Take it flat or on a balanced throttle, depending on the car",
+      "trap": "Braking here; the source advises against it on this layout"
+    },
+    {
+      "key": "clay-hill",
+      "name": "Clay Hill",
+      "type": "uphill left kink over a crest",
+      "technique": "Ease the car right first, then take the kink flat and stay settled over the brow",
+      "trap": "The road continues left after the crest, where the exit is hard to see"
+    },
+    {
+      "key": "druids",
+      "name": "Druids",
+      "type": "double-apex right",
+      "technique": "Trail the brakes to the first apex, let the car drift out, then take the second and get on throttle",
+      "trap": "Chasing the first apex and compromising the exit"
+    },
+    {
+      "key": "lodge",
+      "name": "Lodge",
+      "type": "technical downhill right",
+      "technique": "Stay left, trail the brakes and use a late apex with smooth throttle",
+      "trap": "The camber causes oversteer; it looks simpler than it is"
+    },
+    {
+      "key": "deer-leap",
+      "name": "Deer Leap",
+      "type": "left kink over the brow onto the start straight",
+      "technique": "Hug the inside line over the brow",
+      "trap": "The car goes light over the crest"
+    }
+  ],
+  "priorityCorners": [
+    "cascades",
+    "druids",
+    "lodge"
+  ]
+}

@@ -1,5 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { useTracksCatalogueHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
 type TrackSortKey = "name" | "laps";
 
@@ -26,9 +28,8 @@ export function useTrackListControls(): TrackListControls {
   return controls;
 }
 
-/** Search box and sort toggle shared by every Tracks tab; `summary` is an optional tab-specific count line. */
-export function TrackListToolbar({ summary }: { summary?: ReactNode }) {
-  const { m, AppInput, Tabs, TabsList, TabsTrigger } = useTracksCatalogueHost();
+/** Search box and sort toggle shared by the free-roam route tabs. */
+export function TrackListToolbar() {
   const { search, setSearch, sortKey, setSortKey } = useTrackListControls();
   return (
     <div className="flex items-center flex-wrap gap-3 mb-3">
@@ -51,7 +52,6 @@ export function TrackListToolbar({ summary }: { summary?: ReactNode }) {
           </TabsList>
         </Tabs>
       </div>
-      {summary && <div className="text-app-label text-app-text-muted uppercase tracking-wider whitespace-nowrap">{summary}</div>}
     </div>
   );
 }

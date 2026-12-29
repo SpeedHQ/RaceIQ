@@ -14,7 +14,7 @@ export const IRSDKVariableType = {
 export type IRSDKVariableType =
   (typeof IRSDKVariableType)[keyof typeof IRSDKVariableType];
 
-export interface IRacingVariableDescriptor {
+interface IRacingVariableDescriptor {
   type: IRSDKVariableType;
   offset: number;
   count: number;
@@ -101,10 +101,6 @@ export class IRacingVariableTable {
     return this.descriptors.has(name);
   }
 
-  getDescriptor(name: string): IRacingVariableDescriptor | undefined {
-    return this.descriptors.get(name);
-  }
-
   read(row: Buffer, name: string): IRacingValue | undefined {
     const descriptor = this.descriptors.get(name);
     if (!descriptor || row.length < this.rowLength) return undefined;
@@ -123,21 +119,6 @@ export class IRacingVariableTable {
             (entry) => typeof entry === "number" && !Number.isFinite(entry),
           ));
       if (!hasNonFiniteNumber) values[descriptor.name] = value;
-    }
-    return values;
-  }
-
-  readSelected(row: Buffer, names: readonly string[]): Record<string, IRacingValue> {
-    const values: Record<string, IRacingValue> = {};
-    for (const name of names) {
-      const value = this.read(row, name);
-      const hasNonFiniteNumber =
-        (typeof value === "number" && !Number.isFinite(value)) ||
-        (Array.isArray(value) &&
-          value.some(
-            (entry) => typeof entry === "number" && !Number.isFinite(entry),
-          ));
-      if (value !== undefined && !hasNonFiniteNumber) values[name] = value;
     }
     return values;
   }

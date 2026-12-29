@@ -1,11 +1,15 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, useSessions, useOpponentRemovalStatus, useStartOpponentRemoval } from "../bindings";
-import type { SettingsMessages } from "../../contracts";
-import { useSettingsHost } from "../host";
+import { previewOpponentRemoval, useOpponentRemovalStatus, useStartOpponentRemoval } from "../storage/opponent-removal";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { formatBytes } from "@raceiq/client-platform/format/format-bytes";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 import { useRef, useState } from "react";
 import type { OpponentRemovalPreview, OpponentRemovalSkip } from "@raceiq/shared/racing/sessions/opponent-removal";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
-function skipReason(m: SettingsMessages, reason: OpponentRemovalSkip["reason"]): string {
+function skipReason(reason: OpponentRemovalSkip["reason"]): string {
   switch (reason) {
     case "not-found": return m.storage_opponents_skip_not_found();
     case "not-recorded": return m.storage_opponents_skip_not_recorded();
@@ -18,7 +22,6 @@ function skipReason(m: SettingsMessages, reason: OpponentRemovalSkip["reason"]):
 }
 
 export function OpponentRemovalControls({ disabled = false }: { disabled?: boolean }) {
-  const { previewOpponentRemoval, m, getLocale, formatBytes } = useSettingsHost();
   const sessions = useSessions({ allGames: true });
   const statusQuery = useOpponentRemovalStatus();
   const start = useStartOpponentRemoval();
@@ -86,7 +89,7 @@ export function OpponentRemovalControls({ disabled = false }: { disabled?: boole
       {!running && <p>{m.storage_opponents_result({ sessions: status.removedSessionIds.length, size: formatBytes(status.freedBytes) })}</p>}
       {status.error && <p role="alert" className="text-status-danger">{status.error}</p>}
       {status.cleanupPendingSessionIds.length > 0 && <p role="alert">{m.storage_opponents_pending({ sessions: status.cleanupPendingSessionIds.join(", ") })}</p>}
-      {status.skipped.length > 0 && <div><p className="font-medium">{m.storage_opponents_skipped()}</p><ul>{status.skipped.map((item) => <li key={`${item.sessionIds.join(",")}:${item.reason}`}>#{item.sessionIds.join(", #")} — {skipReason(m, item.reason)}</li>)}</ul></div>}
+      {status.skipped.length > 0 && <div><p className="font-medium">{m.storage_opponents_skipped()}</p><ul>{status.skipped.map((item) => <li key={`${item.sessionIds.join(",")}:${item.reason}`}>#{item.sessionIds.join(", #")} — {skipReason(item.reason)}</li>)}</ul></div>}
       {status.failed.length > 0 && <div role="alert"><p className="font-medium">{m.storage_opponents_failed()}</p><ul>{status.failed.map((item) => <li key={item.sessionIds.join(",")}>#{item.sessionIds.join(", #")} — {item.message}</li>)}</ul></div>}
     </div>}
     <Dialog open={preview !== null} onOpenChange={(open) => { if (!open && !start.isPending) { setPreview(null); setError(null); } }}>
@@ -96,7 +99,7 @@ export function OpponentRemovalControls({ disabled = false }: { disabled?: boole
           <p className="break-words">{m.label_sessions()}: {preview.candidateSessionIds.map((id) => `#${id}`).join(", ") || m.label_none()}</p>
           <p>{m.storage_opponents_preview_bytes({ size: formatBytes(preview.companionBytes) })}</p>
           {preview.rewriteSessionIds.length > 0 && <p>{m.storage_opponents_rewrite()}</p>}
-          {preview.skipped.length > 0 && <div><p className="font-medium">{m.storage_opponents_skipped()}</p><ul>{preview.skipped.map((item) => <li key={`${item.sessionIds.join(",")}:${item.reason}`}>#{item.sessionIds.join(", #")} — {skipReason(m, item.reason)}</li>)}</ul></div>}
+          {preview.skipped.length > 0 && <div><p className="font-medium">{m.storage_opponents_skipped()}</p><ul>{preview.skipped.map((item) => <li key={`${item.sessionIds.join(",")}:${item.reason}`}>#{item.sessionIds.join(", #")} — {skipReason(item.reason)}</li>)}</ul></div>}
           {error && <p role="alert" className="text-status-danger">{error}</p>}
         </div>}
         <DialogFooter>

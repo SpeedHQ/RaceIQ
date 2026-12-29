@@ -4,21 +4,37 @@ import { useAuiState } from "@assistant-ui/react";
 import { useThreadTokenUsage } from "@assistant-ui/react-ai-sdk";
 import { contextWindowFor } from "@raceiq/shared/integrations/ai/context-window"
 import { estimateChatGptApiCost, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
+import { selectionApplies, type LocalModelReasoning, type LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { useQuery } from "@tanstack/react-query";
 
 
-import { Button } from "../host-components";
-import { useSettings } from "../host-components";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { localReasoningLabels, reasoningLevelLabels } from "@raceiq/settings/ui";
+import { fetchAiChatPricing } from "../rpc";
 import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
-import { useAssistantUiHost } from "../host";
 
 const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   gemini: { in: 0.1, out: 0.4 },
   openai: { in: 0.15, out: 0.6 },
   "openai-compatible": { in: 0, out: 0 },
 };
+
+type LocalModel = { id: string; contextLength?: number; reasoning?: LocalModelReasoning | null };
+
+function localReasoningEffort(
+  selection: LocalReasoningSelection | null | undefined,
+  endpoint: string | undefined,
+  model: string,
+  models: LocalModel[] | undefined,
+): string | null {
+  if (selectionApplies(selection, endpoint, model)) return localReasoningLabels[selection.option]();
+  return models?.find(({ id }) => id === model)?.reasoning ? m.ai_chat_model_default_effort() : null;
+}
 
 export function TokenUsageFooter({
   generations,
@@ -31,7 +47,6 @@ export function TokenUsageFooter({
   activeGen: number;
   onViewGen: (gen: number) => void;
 }) {
-  const { m, getLocale, fetchAiChatPricing, reasoningLevelLabels } = useAssistantUiHost();
   const usage = useThreadTokenUsage();
   const { displaySettings } = useSettings();
   const isRunning = useAuiState((s) => s.thread.isRunning);
@@ -50,7 +65,7 @@ export function TokenUsageFooter({
   const provider = displaySettings.chatProvider ?? "";
   const model = displaySettings.chatModel ?? "";
   const subscriptionEffort = displaySettings.chatSubscriptionReasoningLevel;
-  const effort = provider === "openai"
+  const cloudEffort = provider === "openai"
     ? reasoningLevelLabels[openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)]
     : provider === "chatgpt-subscription" && model
       ? subscriptionEffort && chatGptReasoningLevels(model).includes(subscriptionEffort)
@@ -61,12 +76,15 @@ export function TokenUsageFooter({
     queryFn: async () => {
       const res = await fetch("/api/ai-models?providers=openai-compatible");
       if (!res.ok) throw new Error(`ai-models failed (${res.status})`);
-      const body = (await res.json()) as { "openai-compatible"?: { id: string; contextLength?: number }[] };
+      const body = (await res.json()) as { "openai-compatible"?: LocalModel[] };
       return body["openai-compatible"] ?? [];
     },
     enabled: provider === "openai-compatible",
     staleTime: 60_000,
   });
+  const effort = provider === "openai-compatible"
+    ? localReasoningEffort(displaySettings.chatLocalReasoning, displaySettings.localEndpoint, model, openAiCompatibleModels)
+    : cloudEffort;
   const openAiCompatibleContext =
     provider === "openai-compatible"
       ? (openAiCompatibleModels?.find((m) => m.id === model) ?? (openAiCompatibleModels?.length === 1 ? openAiCompatibleModels[0] : undefined))?.contextLength
@@ -91,7 +109,7 @@ export function TokenUsageFooter({
   const maxGen = generations.length ? generations[generations.length - 1].generation : activeGen;
   const hasUsage = (usage?.totalTokens ?? 0) > 0;
   return (
-    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border/40 px-2 py-1 text-app-micro text-app-text-muted tabular-nums">
+    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border px-3 py-1.5 text-app-compact text-app-text-muted tabular-nums">
       {effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
       <span className="flex items-center gap-1" title={level === "ok" ? undefined : m.ai_chat_context_filling()}>
         <span>

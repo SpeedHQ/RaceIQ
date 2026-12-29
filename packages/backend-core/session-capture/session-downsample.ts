@@ -246,7 +246,7 @@ export function runScheduledSessionDownsampleEffect(request: SessionDownsampleRe
   }).pipe(Effect.ensuring(Ref.update(runtime.state, (current) => (current === "downsample" ? "maintenance" : current))));
 }
 
-export type SessionDownsampleRow = {
+type SessionDownsampleRow = {
   id: number;
   gameId: GameId;
   source: string | null;
@@ -258,14 +258,14 @@ export type SessionDownsampleRow = {
   carId: string;
   trackId: string;
 };
-export type SessionDownsampleGroup = {
+type SessionDownsampleGroup = {
   path: string;
   rows: SessionDownsampleRow[];
   source: { rawFile: string; source: string | null; gameId: GameId; carId: string; trackId: string };
   inspection: DownsampleRecordingInspection;
   size: number;
 };
-export type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
+type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
 
 const DAY_MS = 86_400_000;
 const MOTEC_SOURCE = "motec";
@@ -417,7 +417,7 @@ export async function previewSessionDownsample(request: SessionDownsampleRequest
   return plan.preview;
 }
 
-export function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
   const game = getServerGame(source.gameId);
   return {
     gameId: source.gameId,
@@ -436,7 +436,7 @@ export function createSessionDownsampleRecordingInput(source: SessionDownsampleG
   };
 }
 
-export type SessionDownsampleGroupResult =
+type SessionDownsampleGroupResult =
   | { kind: "converted"; sessionIds: number[]; freedBytes: number; warning: string | null }
   | { kind: "cap-only"; sessionIds: number[] }
   | { kind: "skipped"; skip: SessionDownsampleSkip };
@@ -459,6 +459,9 @@ async function isGzipCapture(path: string): Promise<boolean> {
   }
 }
 
+/** Sources whose rewrite came out no smaller, so scheduled passes do not repeat the rewrite until they change. */
+const notSmallerSources = new Map<string, string>();
+
 /** Caller owns a storage reservation; this function acquires the shared lock once. */
 export async function executeSessionDownsampleGroup(request: SessionDownsampleRequest, planned: SessionDownsampleGroup): Promise<SessionDownsampleGroupResult> {
   return withSessionCaptureMaintenanceLock(async () => {
@@ -469,6 +472,8 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       throw error;
     });
     if (sourceState === null) return { kind: "skipped", skip: { sessionIds, reason: "missing" } };
+    const rewriteIdentity = `${request.targetHz}:${planned.size}:${sourceState.ino}:${sourceState.mtimeMs}`;
+    if (notSmallerSources.get(planned.path) === rewriteIdentity) return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
     const currentPlan = await buildSessionDownsamplePlan(request, { onlyPath: planned.path });
     const group = currentPlan.groups.find((candidate) => candidate.path === planned.path);
     if (!group) {
@@ -531,6 +536,7 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       if (outputState.size >= group.size) {
         await unlink(newPath);
         outputCreated = false;
+        notSmallerSources.set(planned.path, rewriteIdentity);
         return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
       }
       captureBundles = await prepareDownsampleCaptureBundles(
@@ -539,12 +545,13 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       let outputBytes = outputState.size;
       for (const bundle of captureBundles) {
         outputBytes += (await stat(bundle.manifestPath)).size;
-        for (const chunk of bundle.manifest.chunks) outputBytes += chunk.byteLength;
+        for (const chunk of bundle.manifest.chunks) outputBytes += (await stat(join(dirname(bundle.manifestPath), chunk.path))).size;
       }
       if (outputBytes >= group.size) {
         for (const bundle of captureBundles) await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
         await unlink(newPath);
         outputCreated = false;
+        notSmallerSources.set(planned.path, rewriteIdentity);
         return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
       }
       await assertDownsampleQuiescent();

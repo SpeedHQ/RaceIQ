@@ -210,9 +210,32 @@ function meshReferences(model: Buffer): string[] {
   return refs;
 }
 
-async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeometry | undefined> {
-  const mesh = await read(name, "GfxMeshRes");
-  if (!mesh || mesh.length < 76) return undefined;
+/** Counts and byte offsets of the tables in a mesh resource. */
+interface MeshTables {
+  draws: number;
+  bufferCount: number;
+  references: number;
+  indexReference: number;
+  slotTable: number;
+  slotEnd: number;
+  elements: number;
+  elementEnd: number;
+}
+
+interface MeshDraw {
+  at: number;
+  topology: number;
+  width: number;
+  start: number;
+  count: number;
+  base: number;
+  stream: number;
+}
+
+const drawBytes = 88;
+
+function readMeshTables(mesh: Buffer): MeshTables | undefined {
+  if (mesh.length < 76) return undefined;
   const draws = mesh.readUInt32LE(0);
   const bufferCount = mesh.readUInt32LE(4);
   const indexBuffers = mesh.readUInt32LE(8);
@@ -223,89 +246,136 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
   const elementCount = mesh.readUInt32LE(36);
   const elements = 76 + mesh.readUInt32LE(40);
   const elementEnd = 76 + mesh.readUInt32LE(44);
-  if (!draws || !bufferCount || indexBuffers !== 1 || mesh.readUInt32LE(52) !== 88 * draws
-    || 60 + 88 * draws > references || 60 + 88 * draws > mesh.length
-    || indexReference >= mesh.length || elementEnd !== elements + 20 * elementCount || elementEnd > mesh.length) return undefined;
-  const indexUri = referenceString(mesh, indexReference);
-  const indexData = indexUri && await read(indexUri, "GfxBufferRes");
-  if (!indexData || indexData.length % 2) return undefined;
-  const bufferUris: string[] = [];
+  const drawEnd = 60 + drawBytes * draws;
+  if (!draws || !bufferCount || indexBuffers !== 1 || mesh.readUInt32LE(52) !== drawBytes * draws) return undefined;
+  if (drawEnd > references || elementEnd !== elements + 20 * elementCount) return undefined;
+  if (Math.max(drawEnd, indexReference + 1, elementEnd) > mesh.length) return undefined;
+  return { draws, bufferCount, references, indexReference, slotTable, slotEnd, elements, elementEnd };
+}
+
+function readBufferUris(mesh: Buffer, { bufferCount, references, indexReference }: MeshTables): string[] | undefined {
+  const uris: string[] = [];
   for (let i = 0, offset = references; i < bufferCount; i++) {
     const uri = referenceString(mesh, offset);
     if (!uri) return undefined;
     offset += Buffer.byteLength(uri) + 1;
     if (offset > indexReference) return undefined;
-    bufferUris.push(uri);
+    uris.push(uri);
   }
+  return uris;
+}
 
-  // Physical buffer descriptors select elements from the declaration table. The declared
-  // stream numbers are local to each layout and can repeat across physical buffers.
+// Physical buffer descriptors select elements from the declaration table. The declared
+// stream numbers are local to each layout and can repeat across physical buffers.
+function streamElement(mesh: Buffer, { elements, elementEnd }: MeshTables, stream: number): number | undefined {
+  const descriptor = elementEnd + 8 * stream;
+  if (descriptor + 8 > mesh.length || mesh.readUInt32LE(descriptor) !== 1) return undefined;
+  const offset = elements + 20 * mesh.readUInt32LE(descriptor + 4);
+  if (offset >= elementEnd || mesh.readUInt32LE(offset + 4) !== 0 || mesh.readUInt32LE(offset + 12) !== 0) return undefined;
+  return offset;
+}
+
+// TEXCOORD0 uses half2, half4 or float4. Keep only its primary UV pair.
+const uvStrides: Readonly<Record<number, number>> = { 29: 4, 35: 8, 51: 16 };
+
+function classifyStreams(mesh: Buffer, tables: MeshTables) {
   const positionStreams = new Set<number>();
   const uvWidths = new Map<number, number>();
-  for (let stream = 0; stream < bufferCount; stream++) {
-    const descriptor = elementEnd + 8 * stream;
-    if (descriptor + 8 > mesh.length || mesh.readUInt32LE(descriptor) !== 1) continue;
-    const offset = elements + 20 * mesh.readUInt32LE(descriptor + 4);
-    if (offset >= elementEnd || mesh.readUInt32LE(offset + 4) !== 0 || mesh.readUInt32LE(offset + 12) !== 0) continue;
-    const usage = mesh.readUInt32LE(offset + 8);
-    const format = mesh.readUInt32LE(offset + 16);
+  for (let stream = 0; stream < tables.bufferCount; stream++) {
+    const element = streamElement(mesh, tables, stream);
+    if (element === undefined) continue;
+    const usage = mesh.readUInt32LE(element + 8);
+    const format = mesh.readUInt32LE(element + 16);
     if (usage === 1 && format === 47) positionStreams.add(stream);
-    // TEXCOORD0 uses half2, half4 or float4. Keep only its primary UV pair.
-    if (usage === 5 && (format === 29 || format === 35 || format === 51)) {
-      uvWidths.set(stream, format === 29 ? 4 : format === 35 ? 8 : 16);
-    }
+    const uvStride = uvStrides[format];
+    if (usage === 5 && uvStride) uvWidths.set(stream, uvStride);
   }
-  const buffers = new Map<number, Buffer>();
-  const drawTable = Array.from({ length: draws }, (_, i) => {
-    const at = 60 + 88 * i;
-    return {
-      at,
-      topology: mesh.readUInt32LE(at + 20), width: mesh.readUInt32LE(at + 24), start: mesh.readUInt32LE(at + 28),
-      count: mesh.readUInt32LE(at + 32), base: mesh.readInt32LE(at + 36), stream: mesh.readUInt32LE(at + 72),
-    };
-  });
-  const slots: ModelGeometry["slots"] = [];
-  const uvByPosition = new Map<number, number>();
-  let completeUvs = true;
-  let indexCount = 0;
-  for (const { at, topology, width, start, count, stream } of drawTable) {
+  return { positionStreams, uvWidths };
+}
+
+function readDraws(mesh: Buffer, { draws }: MeshTables): MeshDraw[] {
+  const table: MeshDraw[] = [];
+  for (let i = 0; i < draws; i++) {
+    const at = 60 + drawBytes * i;
+    const count = mesh.readUInt32LE(at + 32);
     if (!count) continue;
-    if (topology !== 4 || width !== 2 || count % 3 || start + count > indexData.length / 2
-      || !positionStreams.has(stream)) return undefined;
-    if (!buffers.has(stream)) {
-      const positions = await read(bufferUris[stream]!, "GfxBufferRes");
-      if (!positions || positions.length % 12) return undefined;
-      buffers.set(stream, positions);
-    }
-    if (slotTable > indexReference && slotEnd <= elements) {
-      const slot = tableString(mesh, slotTable, slotEnd, mesh.readUInt32LE(at + 64));
-      if (slot) slots.push({ start: indexCount, count, slot });
-    }
-    if (completeUvs) {
-      const streamCount = mesh.readUInt32LE(at + 16);
-      let uvStream: number | undefined;
-      completeUvs = streamCount > 0 && stream + streamCount <= bufferCount;
-      // A draw's stream run starts at its position buffer; up to four indices are inline.
-      for (let i = 0; completeUvs && i < streamCount; i++) {
-        const buffer = stream + i;
-        if (i < 4 && mesh.readUInt32LE(at + 72 + 4 * i) !== buffer) completeUvs = false;
-        if (!uvWidths.has(buffer)) continue;
-        if (uvStream !== undefined) completeUvs = false;
-        uvStream = buffer;
-      }
-      const previous = uvByPosition.get(stream);
-      if (uvStream === undefined || (previous !== undefined && previous !== uvStream)) completeUvs = false;
-      if (completeUvs) uvByPosition.set(stream, uvStream!);
-    }
-    indexCount += count;
+    table.push({
+      at, count,
+      topology: mesh.readUInt32LE(at + 20), width: mesh.readUInt32LE(at + 24), start: mesh.readUInt32LE(at + 28),
+      base: mesh.readInt32LE(at + 36), stream: mesh.readUInt32LE(at + 72),
+    });
   }
-  if (!indexCount) return undefined;
-  const indices = new Uint32Array(indexCount);
+  return table;
+}
+
+function isTriangleList({ topology, width, start, count }: MeshDraw, indexCount: number): boolean {
+  return topology === 4 && width === 2 && count % 3 === 0 && start + count <= indexCount;
+}
+
+async function readPositionBuffers(
+  draws: MeshDraw[], indexCount: number, positionStreams: ReadonlySet<number>, bufferUris: string[], read: ReadF1Resource,
+): Promise<Map<number, Buffer> | undefined> {
+  const buffers = new Map<number, Buffer>();
+  for (const draw of draws) {
+    const { stream } = draw;
+    if (!isTriangleList(draw, indexCount) || !positionStreams.has(stream)) return undefined;
+    if (buffers.has(stream)) continue;
+    const positions = await read(bufferUris[stream]!, "GfxBufferRes");
+    if (!positions || positions.length % 12) return undefined;
+    buffers.set(stream, positions);
+  }
+  return buffers;
+}
+
+function readSlots(mesh: Buffer, { slotTable, slotEnd, indexReference, elements }: MeshTables, draws: MeshDraw[]): ModelGeometry["slots"] {
+  const slots: ModelGeometry["slots"] = [];
+  if (slotTable <= indexReference || slotEnd > elements) return slots;
+  let start = 0;
+  for (const { at, count } of draws) {
+    const slot = tableString(mesh, slotTable, slotEnd, mesh.readUInt32LE(at + 64));
+    if (slot) slots.push({ start, count, slot });
+    start += count;
+  }
+  return slots;
+}
+
+/** The one UV stream a draw binds; undefined when its streams are malformed or name none or several. */
+function drawUvStream(mesh: Buffer, { at, stream }: MeshDraw, uvWidths: ReadonlyMap<number, number>, bufferCount: number): number | undefined {
+  const streamCount = mesh.readUInt32LE(at + 16);
+  if (stream + streamCount > bufferCount) return undefined;
+  let uvStream: number | undefined;
+  // A draw's stream run starts at its position buffer; up to four indices are inline.
+  for (let i = 0; i < streamCount; i++) {
+    const buffer = stream + i;
+    if (i < 4 && mesh.readUInt32LE(at + 72 + 4 * i) !== buffer) return undefined;
+    if (!uvWidths.has(buffer)) continue;
+    if (uvStream !== undefined) return undefined;
+    uvStream = buffer;
+  }
+  return uvStream;
+}
+
+/** The UV stream of each position stream, or undefined unless every draw has one and they agree. */
+function pairUvStreams(
+  mesh: Buffer, draws: MeshDraw[], uvWidths: ReadonlyMap<number, number>, bufferCount: number,
+): Map<number, number> | undefined {
+  const uvByPosition = new Map<number, number>();
+  for (const draw of draws) {
+    const uvStream = drawUvStream(mesh, draw, uvWidths, bufferCount);
+    if (uvStream === undefined) return undefined;
+    if ((uvByPosition.get(draw.stream) ?? uvStream) !== uvStream) return undefined;
+    uvByPosition.set(draw.stream, uvStream);
+  }
+  return uvByPosition;
+}
+
+/** Renumbers the drawn vertices densely in order of first use, per position stream. */
+function remapVertices(indexData: Buffer, draws: MeshDraw[], buffers: ReadonlyMap<number, Buffer>) {
+  const indices = new Uint32Array(draws.reduce((total, draw) => total + draw.count, 0));
   const remap = new Map<number, Map<number, number>>();
   let written = 0;
-  let vertices = 0;
-  for (const { start, count, base, stream } of drawTable) {
-    if (!count) continue;
+  let vertexCount = 0;
+  for (const { start, count, base, stream } of draws) {
     const positions = buffers.get(stream)!;
     let local = remap.get(stream);
     if (!local) remap.set(stream, local = new Map());
@@ -313,43 +383,89 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
       const vertex = indexData.readUInt16LE(2 * i) + base;
       if (vertex < 0 || vertex * 12 + 12 > positions.length) return undefined;
       let mapped = local.get(vertex);
-      if (mapped === undefined) local.set(vertex, mapped = vertices++);
+      if (mapped === undefined) local.set(vertex, mapped = vertexCount++);
       indices[written++] = mapped;
     }
   }
-  const positions = new Float32Array(vertices * 3);
-  let uvs = completeUvs ? new Float32Array(vertices * 2) : undefined;
+  return { indices, remap, vertexCount };
+}
+
+/** Copies one stream's used vertices. Returns false on an invalid position; an invalid UV only drops the UVs. */
+function copyVertices(
+  source: Buffer, local: ReadonlyMap<number, number>, target: Pick<ModelGeometry, "positions" | "uvs">, uvData: DataView | undefined, uvStride: number,
+): boolean {
+  const { positions } = target;
+  let uvs = uvData && target.uvs;
+  for (const [vertex, mapped] of local) {
+    for (let i = 0; i < 3; i++) {
+      const position = source.readFloatLE(vertex * 12 + 4 * i);
+      if (!Number.isFinite(position)) return false;
+      positions[mapped * 3 + i] = position;
+    }
+    if (!uvs) continue;
+    const at = vertex * uvStride;
+    const u = uvStride === 16 ? uvData!.getFloat32(at, true) : uvData!.getFloat16(at, true);
+    const v = uvStride === 16 ? uvData!.getFloat32(at + 4, true) : uvData!.getFloat16(at + 2, true);
+    uvs[mapped * 2] = u;
+    uvs[mapped * 2 + 1] = v;
+    // Both are widened from at most 32 bits, so their sum is finite exactly when each of them is.
+    if (!Number.isFinite(u + v)) uvs = target.uvs = undefined;
+  }
+  return true;
+}
+
+async function readVertices(
+  { remap, vertexCount }: { remap: ReadonlyMap<number, ReadonlyMap<number, number>>; vertexCount: number },
+  buffers: ReadonlyMap<number, Buffer>, uvByPosition: ReadonlyMap<number, number> | undefined, uvWidths: ReadonlyMap<number, number>,
+  bufferUris: string[], read: ReadF1Resource,
+): Promise<Pick<ModelGeometry, "positions" | "uvs"> | undefined> {
+  const vertices: Pick<ModelGeometry, "positions" | "uvs"> = {
+    positions: new Float32Array(vertexCount * 3),
+    uvs: uvByPosition && new Float32Array(vertexCount * 2),
+  };
   for (const [stream, local] of remap) {
-    const buffer = buffers.get(stream)!;
+    const source = buffers.get(stream)!;
     let uvData: DataView | undefined;
     let uvStride = 0;
-    if (uvs) {
-      const uvStream = uvByPosition.get(stream)!;
+    if (vertices.uvs) {
+      const uvStream = uvByPosition!.get(stream)!;
       uvStride = uvWidths.get(uvStream)!;
-      const source = await read(bufferUris[uvStream]!, "GfxBufferRes").catch(() => undefined);
-      if (source && source.length / uvStride === buffer.length / 12) {
-        uvData = new DataView(source.buffer, source.byteOffset, source.byteLength);
-      } else uvs = undefined;
+      const data = await read(bufferUris[uvStream]!, "GfxBufferRes").catch(() => undefined);
+      if (data && data.length / uvStride === source.length / 12) {
+        uvData = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      } else vertices.uvs = undefined;
     }
-    for (const [vertex, mapped] of local) {
-      for (let i = 0; i < 3; i++) {
-        const position = buffer.readFloatLE(vertex * 12 + 4 * i);
-        if (!Number.isFinite(position)) return undefined;
-        positions[mapped * 3 + i] = position;
-      }
-      if (uvs && uvData) {
-        const at = vertex * uvStride;
-        const u = uvStride === 16 ? uvData.getFloat32(at, true) : uvData.getFloat16(at, true);
-        const v = uvStride === 16 ? uvData.getFloat32(at + 4, true) : uvData.getFloat16(at + 2, true);
-        if (!Number.isFinite(u) || !Number.isFinite(v)) uvs = undefined;
-        else {
-          uvs[mapped * 2] = u;
-          uvs[mapped * 2 + 1] = v;
-        }
-      }
-    }
+    if (!copyVertices(source, local, vertices, uvData, uvStride)) return undefined;
   }
-  return { positions, indices, uvs, slots };
+  return vertices;
+}
+
+async function readIndexData(mesh: Buffer, { indexReference }: MeshTables, read: ReadF1Resource): Promise<Buffer | undefined> {
+  const uri = referenceString(mesh, indexReference);
+  const data = uri && await read(uri, "GfxBufferRes");
+  return !data || data.length % 2 ? undefined : data;
+}
+
+async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeometry | undefined> {
+  const mesh = await read(name, "GfxMeshRes");
+  const tables = mesh && readMeshTables(mesh);
+  if (!tables) return undefined;
+  const indexData = await readIndexData(mesh, tables, read);
+  if (!indexData) return undefined;
+  const bufferUris = readBufferUris(mesh, tables);
+  if (!bufferUris) return undefined;
+  const draws = readDraws(mesh, tables);
+  if (!draws.length) return undefined;
+
+  const { positionStreams, uvWidths } = classifyStreams(mesh, tables);
+  const buffers = await readPositionBuffers(draws, indexData.length / 2, positionStreams, bufferUris, read);
+  if (!buffers) return undefined;
+  const remapped = remapVertices(indexData, draws, buffers);
+  if (!remapped) return undefined;
+  const uvByPosition = pairUvStreams(mesh, draws, uvWidths, tables.bufferCount);
+  const vertices = await readVertices(remapped, buffers, uvByPosition, uvWidths, bufferUris, read);
+  if (!vertices) return undefined;
+  return { positions: vertices.positions, indices: remapped.indices, uvs: vertices.uvs, slots: readSlots(mesh, tables, draws) };
 }
 
 function buildBatch(name: string, placements: Placement[], tree: true | undefined): F1SceneMesh {
@@ -416,6 +532,72 @@ function nearbyInstances(model: Buffer, instances: Instance[], corridor: F1Track
 
 export const treeModel = /speedtrees?|(?:^|[/_.])trees?(?:[_.]|$)/i;
 
+type Bindings = Map<string, Map<string, string> | undefined>;
+
+interface SceneryTarget {
+  meshes: F1SceneMesh[];
+  cells: Map<string, Placement[]>;
+  corridor: F1TrackCorridor;
+}
+
+/** Use a single authored LOD. Repeated trackside objects use their authored coarse geometry. */
+async function loadModelGeometry(model: Buffer, coarse: boolean, read: ReadF1Resource): Promise<ModelGeometry | undefined> {
+  const refs = meshReferences(model);
+  if (coarse) refs.reverse();
+  for (const mesh of refs) {
+    const geometry = await loadMesh(mesh, read);
+    if (geometry) return geometry;
+  }
+  return undefined;
+}
+
+async function bindVariant(
+  key: string, unbound: SceneGeometry, slots: ModelGeometry["slots"], bindings: Bindings, read: ReadF1Resource,
+): Promise<SceneGeometry | null> {
+  if (!bindings.has(key)) bindings.set(key, await readMaterialBindings(key, read));
+  const binding = bindings.get(key);
+  return binding ? bindScenery(unbound, slots, binding) : unbound;
+}
+
+function addInstance(instance: Instance, geometry: SceneGeometry, tree: true | undefined, { meshes, cells, corridor }: SceneryTarget) {
+  const { name, transform } = instance;
+  if (!transform) {
+    const selected = corridor.trim({ name, kind: "scenery", ...geometry, tree });
+    if (selected) meshes.push(selected);
+    return;
+  }
+  // Trees batch apart so the wireframe style can leave them out.
+  const cellKey = `${Math.floor(transform[12]! / cellSize)},${Math.floor(transform[14]! / cellSize)}${geometry.uvs ? "" : ":plain"}${tree ? ":tree" : ""}`;
+  let cell = cells.get(cellKey);
+  if (!cell) cells.set(cellKey, cell = []);
+  cell.push({ instance, geometry });
+}
+
+async function addInstances(
+  instances: Instance[], { slots, ...unbound }: ModelGeometry, tree: true | undefined, bindings: Bindings, target: SceneryTarget, read: ReadF1Resource,
+) {
+  const variants = new Map<string, SceneGeometry | null>();
+  for (const instance of instances) {
+    let geometry: SceneGeometry | null | undefined = unbound;
+    const key = instance.binding;
+    if (key && slots.length) {
+      geometry = variants.get(key);
+      if (geometry === undefined) {
+        geometry = await bindVariant(key, unbound, slots, bindings, read);
+        variants.set(key, geometry);
+      }
+    }
+    if (geometry) addInstance(instance, geometry, tree, target);
+  }
+}
+
+function addBatches({ meshes, cells, corridor }: SceneryTarget) {
+  for (const [cell, placements] of cells) {
+    const selected = corridor.trim(buildBatch(`scenery:${cell}`, placements, cell.endsWith(":tree") || undefined));
+    if (selected) meshes.push(selected);
+  }
+}
+
 export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<string>, meshes: F1SceneMesh[], corridor: F1TrackCorridor): Promise<number> {
   const models = new Map<string, Instance[]>();
   let omitted = 0;
@@ -423,58 +605,16 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
     const data = await read(layer, "WOInstances");
     if (data) omitted += readInstances(data, models);
   }
-  const cells = new Map<string, Placement[]>();
-  const bindings = new Map<string, Map<string, string> | undefined>();
+  const target: SceneryTarget = { meshes, cells: new Map(), corridor };
+  const bindings: Bindings = new Map();
   for (const [name, instances] of models) {
-    const tree = treeModel.test(name) || undefined;
     const model = await read(name, "GfxModelRes");
     const nearby = model ? nearbyInstances(model, instances, corridor) : instances;
     if (!nearby.length) continue;
-    const refs = model && meshReferences(model);
-    let geometry: ModelGeometry | undefined;
-    if (refs) {
-      // Use a single authored LOD. Repeated trackside objects use their authored coarse geometry.
-      if (instances.length > 10) refs.reverse();
-      for (const mesh of refs) {
-        geometry = await loadMesh(mesh, read);
-        if (geometry) break;
-      }
-    }
-    if (!geometry) {
-      omitted += nearby.length;
-      continue;
-    }
-    const { slots, ...unbound } = geometry;
-    const variants = new Map<string, SceneGeometry | null>();
-    for (const instance of nearby) {
-      let bound: SceneGeometry = unbound;
-      const key = instance.binding;
-      if (key && slots.length) {
-        let variant = variants.get(key);
-        if (variant === undefined) {
-          if (!bindings.has(key)) bindings.set(key, await readMaterialBindings(key, read));
-          const binding = bindings.get(key);
-          variant = binding ? bindScenery(unbound, slots, binding) : unbound;
-          variants.set(key, variant);
-        }
-        if (!variant) continue;
-        bound = variant;
-      }
-      if (!instance.transform) {
-        const selected = corridor.trim({ name: instance.name, kind: "scenery", ...bound, tree });
-        if (selected) meshes.push(selected);
-        continue;
-      }
-      // Trees batch apart so the wireframe style can leave them out.
-      const cellKey = `${Math.floor(instance.transform[12]! / cellSize)},${Math.floor(instance.transform[14]! / cellSize)}${bound.uvs ? "" : ":plain"}${tree ? ":tree" : ""}`;
-      let cell = cells.get(cellKey);
-      if (!cell) cells.set(cellKey, cell = []);
-      cell.push({ instance, geometry: bound });
-    }
+    const geometry = model && await loadModelGeometry(model, instances.length > 10, read);
+    if (geometry) await addInstances(nearby, geometry, treeModel.test(name) || undefined, bindings, target, read);
+    else omitted += nearby.length;
   }
-  for (const [cell, placements] of cells) {
-    const selected = corridor.trim(buildBatch(`scenery:${cell}`, placements, cell.endsWith(":tree") || undefined));
-    if (selected) meshes.push(selected);
-  }
+  addBatches(target);
   return omitted;
 }

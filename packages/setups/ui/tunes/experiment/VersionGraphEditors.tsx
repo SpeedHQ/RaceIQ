@@ -1,6 +1,9 @@
 import { useState } from "react";
 import type { ExperimentVersion } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useSetTestNote } from "../../queries/experiments";
 
 /** Generic free-text per-node editor. Seeds from the node's stored value,
  *  saves via the supplied mutation, and only enables Save when the text
@@ -22,7 +25,6 @@ function NodeTextEditor({
   onSave: (next: string | null, done: () => void) => void;
   rows?: number;
 }) {
-  const { Button, m } = useSetupsHost();
   const [draft, setDraft] = useState(value ?? "");
   // Re-seed when the server value changes (e.g. after undo) unless the user is
   // mid-edit with unsaved changes.
@@ -69,7 +71,6 @@ function NodeTextEditor({
 
 /** Driver's subjective feel comment for this version. */
 function DriverCommentEditor({ sessionId, versionId, note, rows }: { sessionId: number; versionId: number; note: string | null; rows?: number }) {
-  const { m, useSetTestNote } = useSetupsHost();
   const setNote = useSetTestNote();
   return (
     <NodeTextEditor
@@ -88,7 +89,6 @@ function DriverCommentEditor({ sessionId, versionId, note, rows }: { sessionId: 
  *  and persisted across chat compaction. READ-ONLY in the UI: only the setup
  *  engineer agent edits it, so the driver can't accidentally clobber it. */
 function EngineerNotesView({ notes }: { notes: string | null }) {
-  const { m } = useSetupsHost();
   return (
     <div className="px-3 py-2 space-y-1">
       <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.experiment_engineer_notes()}</div>
@@ -103,7 +103,6 @@ function EngineerNotesView({ notes }: { notes: string | null }) {
 
 /** Modal wrapping both per-node comment editors, opened from a node's "Notes" button. */
 export function NotesModal({ sessionId, test, onClose }: { sessionId: number; test: ExperimentVersion; onClose: () => void }) {
-  const { Dialog, DialogContent, DialogHeader, DialogTitle, m } = useSetupsHost();
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable">

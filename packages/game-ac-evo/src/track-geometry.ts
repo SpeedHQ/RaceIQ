@@ -1,6 +1,7 @@
 import type { TrackGeometry, TrackGeometryProvider, TrackRouteSegments } from "@raceiq/game-sdk/games/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
+import { createPackCache } from "@raceiq/shared/platform/runtime/asset-packs";
 import { loadBundledPointCsvByName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { toProviderTrackGeometry } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
@@ -18,7 +19,7 @@ const TOURIST_CENTERLINE_SLUG = "nurburgring-nord";
 const TOURIST_START = { x: 3565.4, z: 5164.8 };
 const TOURIST_FINISH = { x: 5036.5, z: 4255.8 };
 
-let touristRouteCache: Point[] | null | undefined;
+const touristRouteCache = createPackCache<string, Point[]>("ac-evo");
 
 function nearestNode(line: readonly Point[], target: { x: number; z: number }): number {
   let best = 0;
@@ -35,13 +36,13 @@ function nearestNode(line: readonly Point[], target: { x: number; z: number }): 
 
 /** The Nordschleife centre line from the Tourist start round to its finish, wrapping past the circuit's own line. */
 function touristRoute(): Point[] | null {
-  if (touristRouteCache !== undefined) return touristRouteCache;
-  const ring = loadAcEvoCenterLineByName(TOURIST_CENTERLINE_SLUG);
-  if (!ring) return (touristRouteCache = null);
-  const start = nearestNode(ring, TOURIST_START);
-  const finish = nearestNode(ring, TOURIST_FINISH);
-  touristRouteCache = start <= finish ? ring.slice(start, finish + 1) : [...ring.slice(start), ...ring.slice(0, finish + 1)];
-  return touristRouteCache;
+  return touristRouteCache.resolve(TOURIST_CENTERLINE_SLUG, () => {
+    const ring = loadAcEvoCenterLineByName(TOURIST_CENTERLINE_SLUG);
+    if (!ring) return null;
+    const start = nearestNode(ring, TOURIST_START);
+    const finish = nearestNode(ring, TOURIST_FINISH);
+    return start <= finish ? ring.slice(start, finish + 1) : [...ring.slice(start), ...ring.slice(0, finish + 1)];
+  });
 }
 
 function raceLineFor(trackId: string): Point[] | null {

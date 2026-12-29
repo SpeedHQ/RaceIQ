@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./rendering/road-ribbon": "./src/rendering/road-ribbon.ts",
     "./wireframe-utils": "./src/wireframe-utils.ts",
     "./wireframe-data": "./src/wireframe-data.ts",
     "./suspension": "./src/suspension.ts",
@@ -14,6 +15,9 @@
     "./model-types": "./src/model-types.ts",
     "./rendering/css-values": "./src/rendering/css-values.ts",
     "./rendering/css-canvas": "./src/rendering/css-canvas.ts",
+    "./rendering/venue-sky": "./src/rendering/venue-sky.ts",
+  "./rendering/venue-source": "./src/rendering/venue-source.ts",
+    "./rendering/installed-track": "./src/rendering/installed-track.ts",
     "./rendering/venue-stream": "./src/rendering/venue-stream.ts",
     "./wireframe/SceneRuntime": "./src/wireframe/SceneRuntime.ts",
     "./wireframe/SceneOverlays": "./src/wireframe/SceneOverlays.ts",
@@ -45,7 +49,7 @@
     "meshoptimizer": "1.3.0"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
@@ -55,6 +59,6 @@
     "@raceiq/game-lmu-metadata": "workspace:*"
   },
   "peerDependencies": {
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   }
 }

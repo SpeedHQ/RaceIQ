@@ -14,9 +14,9 @@ export const LapRacingLineParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
-export const RacingLinePhaseSchema = z.enum(["brake", "corner", "throttle", "full"]);
+const RacingLinePhaseSchema = z.enum(["brake", "corner", "throttle", "full"]);
 
-export const GeneratedLineSchema = z.object({
+const GeneratedLineSchema = z.object({
   points: z.array(z.tuple([z.number(), z.number()])),
   distance: z.array(z.number()),
   speed: z.array(z.number()),
@@ -24,7 +24,7 @@ export const GeneratedLineSchema = z.object({
   length: z.number(),
 });
 
-export const CornerTargetSchema = z.object({
+const CornerTargetSchema = z.object({
   index: z.number().int().positive(),
   segmentKey: z.string().nullable(),
   brakeAt: z.number(),
@@ -40,9 +40,9 @@ export const CornerTargetSchema = z.object({
   confidence: z.enum(["high", "low"]).optional(),
 });
 
-export const EnvelopeSourceSchema = z.enum(["saturated", "demonstrated"]);
+const EnvelopeSourceSchema = z.enum(["saturated", "demonstrated"]);
 
-export const GripEnvelopeBinSchema = z.object({
+const GripEnvelopeBinSchema = z.object({
   speed: z.number(),
   samples: z.number().int().nonnegative(),
   lateral: z.number().optional(),
@@ -62,7 +62,7 @@ export const GripEnvelopeSchema = z.object({
 });
 
 /** Effective limit at one envelope speed: what the speed profile actually used there, m/s². */
-export const GeneratorLimitSchema = z.object({
+const GeneratorLimitSchema = z.object({
   speed: z.number(),
   lateral: z.number(),
   braking: z.number(),
@@ -70,7 +70,7 @@ export const GeneratorLimitSchema = z.object({
 });
 
 /** Every input the generator applied beyond the track geometry. */
-export const RacingLineGeneratorSchema = z.object({
+const RacingLineGeneratorSchema = z.object({
   limits: z.array(GeneratorLimitSchema),
   /** Clearance kept from each track edge, m. */
   margin: z.number(),
@@ -80,9 +80,9 @@ export const RacingLineGeneratorSchema = z.object({
 });
 
 /** Which laps the limits were fitted from: the assigned tune, one recorded game setup, or every setup run in the car. */
-export const RacingLineBasisScopeSchema = z.enum(["tune", "setup", "car"]);
+const RacingLineBasisScopeSchema = z.enum(["tune", "setup", "car"]);
 
-export const RacingLineBasisSchema = z.object({
+const RacingLineBasisSchema = z.object({
   scope: RacingLineBasisScopeSchema.optional(),
   lapIds: z.array(z.number().int().positive()),
   lapSetHash: z.string(),
@@ -90,8 +90,8 @@ export const RacingLineBasisSchema = z.object({
   computedAt: z.string(),
 });
 
-export const InsufficientDataReasonSchema = z.enum(["too-few-laps", "no-saturated-lateral", "no-saturated-braking", "no-drive"]);
-export const RacingLineUnavailableReasonSchema = z.enum(["unsupported-game", "no-track-boundaries", "coordinate-mismatch"]);
+const InsufficientDataReasonSchema = z.enum(["too-few-laps", "no-saturated-lateral", "no-saturated-braking", "no-drive"]);
+const RacingLineUnavailableReasonSchema = z.enum(["unsupported-game", "no-track-boundaries", "coordinate-mismatch"]);
 
 const ComputingSchema = z.object({ status: z.literal("computing"), retryAfterMs: z.number().int().positive() });
 const InsufficientDataSchema = z.object({ status: z.literal("insufficient-data"), reason: InsufficientDataReasonSchema, envelope: GripEnvelopeSchema.optional() });
@@ -112,9 +112,9 @@ export const PersonalRacingLineSchema = z.discriminatedUnion("status", [
   UnavailableSchema,
 ]);
 
-export const WheelsOutSchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+const WheelsOutSchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 
-export const LapCornerComparisonSchema = z.object({
+const LapCornerComparisonSchema = z.object({
   index: z.number().int().positive(),
   brakeAt: z.number().nullable(),
   apexSpeed: z.number().nullable(),
@@ -126,7 +126,7 @@ export const LapCornerComparisonSchema = z.object({
   wheelsOut: WheelsOutSchema,
 });
 
-export const LapExcursionSchema = z.object({
+const LapExcursionSchema = z.object({
   startDistance: z.number(),
   endDistance: z.number(),
   startFrame: z.number().int().nonnegative(),
@@ -134,7 +134,7 @@ export const LapExcursionSchema = z.object({
   maxWheelsOut: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
 });
 
-export const LapRacingLineComparisonSchema = z.discriminatedUnion("status", [
+const LapRacingLineComparisonSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ready"),
     basisLapSetHash: z.string(),
@@ -155,7 +155,6 @@ export type CornerTarget = z.infer<typeof CornerTargetSchema>;
 export type GripEnvelope = z.infer<typeof GripEnvelopeSchema>;
 export type GripEnvelopeBin = z.infer<typeof GripEnvelopeBinSchema>;
 export type GeneratorLimit = z.infer<typeof GeneratorLimitSchema>;
-export type RacingLineGenerator = z.infer<typeof RacingLineGeneratorSchema>;
 export type PersonalRacingLine = z.infer<typeof PersonalRacingLineSchema>;
 export type LapCornerComparison = z.infer<typeof LapCornerComparisonSchema>;
 export type LapExcursion = z.infer<typeof LapExcursionSchema>;

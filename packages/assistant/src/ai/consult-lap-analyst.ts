@@ -24,6 +24,7 @@ import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-comp
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of consultLapAnalystForSession in the backend
 export interface LapAnalystConsult {
   available: boolean;
   summary: string;
@@ -76,7 +77,7 @@ return async function consultLapAnalystForSession(
 
   const hideTools = provider === "openai-compatible";
   const result = await generate(prompt, {
-    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId),
+    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId, lap.trackId),
     maxSteps: 5,
     ...(hideTools ? { activeTools: ["get_lap_window" as const] } : {}),
     modelSettings: { maxOutputTokens: 4096, temperature: 0 },

@@ -1,12 +1,13 @@
-import { Button, Input, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
-import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
+import { AiModelPicker, AiNoModelsNotice, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiDriverProfileState } from "./ai-state";
 import { GEMINI_THINKING_BUDGET_OPTIONS } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
 export function AiDriverProfileSection({ state }: { state: AiDriverProfileState }) {
-  const { m } = useSettingsHost();
   const {
     driverProfileBackgroundEnabled,
     setDriverProfileBackgroundEnabled,
@@ -139,13 +140,7 @@ export function AiDriverProfileSection({ state }: { state: AiDriverProfileState 
         {driverProfileProvider === "chatgpt-subscription" && <AiSubscriptionUsage ready={hasDriverProfileProviderKey} />}
         {driverProfileProvider !== "" && driverProfileProvider !== "chatgpt-subscription" && !hasDriverProfileProviderKey && <p className="text-xs text-app-text-muted">{m.ai_add_key_hint()}</p>}
         {driverProfileProvider !== "" && hasDriverProfileProviderKey && !aiModelsFetching && driverProfileModels.length === 0 && (
-          <div className="flex items-center gap-2 text-xs text-app-text-muted">
-            <span>{m.ai_no_models()}</span>
-            <Button variant="app-ghost" size="app-sm" onClick={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving}>
-              <RefreshCw className="size-3" />
-              {m.ai_refresh()}
-            </Button>
-          </div>
+          <AiNoModelsNotice onRefresh={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving} />
         )}
         {driverProfileProvider !== "" && hasDriverProfileProviderKey && (driverProfileProviderModelError || aiModelsError) && (
           <p className="text-xs text-status-danger">{driverProfileProviderModelError || m.ai_load_models_failed()}</p>

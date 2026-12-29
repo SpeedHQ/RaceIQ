@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { gameStore } from "../stores/game";
+import { gameStore } from "@raceiq/client-platform/stores/game";
 
 export function GameStoryScope({ gameId, children }: { gameId: GameId; children: ReactNode }) {
   const [ready, setReady] = useState(false);

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../games/init";
 import { importRoutes } from "./import-routes";

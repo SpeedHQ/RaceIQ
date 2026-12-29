@@ -1,6 +1,7 @@
 import { migrations } from "./migrations";
 import { pendingMigrations } from "./migration-plan";
-import { client, readClient } from "./index";
+import { applyMigration } from "./apply-migration";
+import { client } from "./index";
 import { withDatabaseWrite } from "./write-coordination";
 
 let initPromise: Promise<void> | null = null;
@@ -19,20 +20,8 @@ let initPromise: Promise<void> | null = null;
 export function initDb(): Promise<void> {
   if (!initPromise) initPromise = withDatabaseWrite(async () => {
 
-// Wait up to 5s when another connection holds the lock. Set this first: switching
-// to WAL needs a lock too, and fails immediately without a busy timeout.
-await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
-// SQLite runs on the main thread; FULL flushes the WAL to disk on every commit, which
-// stalls telemetry ingest on Windows. WAL + NORMAL stays corruption-safe and only syncs at checkpoints.
-await client.execute("PRAGMA synchronous = NORMAL");
-await client.execute("PRAGMA foreign_keys = ON");
-if (readClient !== client) {
-  await readClient.execute("PRAGMA busy_timeout = 5000");
-  await readClient.execute("PRAGMA foreign_keys = ON");
-  await readClient.execute("PRAGMA query_only = ON");
-}
 
 // ── Migration system ────────────────────────────────────────────────
 await client.execute(`
@@ -128,26 +117,7 @@ async function runMigrations() {
   try {
     for (const migration of pending) {
       console.log(`[DB]   v${migration.version}: ${migration.name}`);
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of migration.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (stmtErr: unknown) {
-            // ALTER TABLE ADD COLUMN is idempotent — ignore "duplicate column name" errors
-            const msg = stmtErr instanceof Error ? stmtErr.message : String(stmtErr);
-            if (!msg.includes("duplicate column name")) throw stmtErr;
-          }
-        }
-        await tx.execute({
-          sql: "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
-          args: [migration.version, migration.name],
-        });
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw err;
-      }
+      await applyMigration(client, migration);
     }
   } finally {
     await client.execute("PRAGMA foreign_keys = ON");

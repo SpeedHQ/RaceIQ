@@ -5,14 +5,14 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { getAllGames, getGame } from "@raceiq/shared/games/registry";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import type { SpectateLap, SpectateReading } from "@raceiq/lap-replay-contracts";
-import { chassisAttitude, prepareSpectateLap, replaySpringTravel, sampleLap, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "@raceiq/lap-replay/ui";
-import { isTravelQuad, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import { chassisAttitude, prepareSpectateLap, replaySpringThresholds, replaySpringTravel, sampleLap, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "@raceiq/lap-replay/ui";
+import { isTravelQuad, meanHeave, sceneSuspensionHeaveProfile, suspensionCornerThresholds, suspensionHeave, type SuspensionHeaveProfile, type SuspensionThresholds } from "@raceiq/scene-3d/suspension";
 import { suspensionColor } from "@raceiq/scene-3d/wireframe-utils";
 import { client } from "../../lib/rpc";
-import { rpcJson } from "../../lib/rpc-json";
-import { formatLapTime } from "../../lib/format";
-import { SearchSelect } from "../ui/SearchSelect";
-import { Button } from "../ui/button";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
 
 /** What the replay renders for one car at one instant, in car-group metres and radians. */
 interface TravelPose {
@@ -103,7 +103,7 @@ function afterPose(reading: SpectateReading, lap: SpectateLap, gameId: GameId, p
 const VIEW_W = 360, VIEW_H = 180, PX_PER_M = 60, GROUND_Y = 150, WHEEL_R = 0.33;
 
 /** Side (pitch) or front (roll) schematic in the road frame; travel scaled by `gain`, body tilt by `tiltGain`. */
-function CarView({ pose, view, gain, tiltGain, thresholds }: { pose: TravelPose; view: "side" | "front"; gain: number; tiltGain: number; thresholds: number[] }) {
+function CarView({ pose, view, gain, tiltGain, thresholds }: { pose: TravelPose; view: "side" | "front"; gain: number; tiltGain: number; thresholds: SuspensionThresholds }) {
   const side = view === "side";
   // Side: x = forward (front on the right), wheels FL & RL. Front: x = right, wheels FL & FR.
   const halfSpan = side ? 1.3 : 0.8;
@@ -125,7 +125,7 @@ function CarView({ pose, view, gain, tiltGain, thresholds }: { pose: TravelPose;
         <g key={wheel}>
           <circle cx={x(at)} cy={y(WHEEL_R)} r={WHEEL_R * PX_PER_M} fill="none" stroke="currentColor" />
           <line x1={x(at)} x2={x(at)} y1={y(WHEEL_R)} y2={y(WHEEL_R + SPRING_REST_M + (pose.springTop[wheel]! - SPRING_REST_M) * gain)}
-            stroke={suspensionColor(pose.travel[wheel]!, thresholds)} strokeWidth={5} strokeLinecap="round" />
+            stroke={suspensionColor(pose.travel[wheel]!, thresholds[wheel]!)} strokeWidth={5} strokeLinecap="round" />
           <text x={x(at)} y={y(-0.2)} textAnchor="middle" fontSize={11} fill="currentColor">{WHEELS[wheel]}</text>
         </g>
       ))}
@@ -239,7 +239,8 @@ export function ReplayTravelComparison() {
   }, [playing, lap]);
 
   const reading = lap ? sampleLap(lap, time, true) : null;
-  const thresholds = getGame(gameId).suspensionThresholds.values;
+  const beforeThresholds = suspensionCornerThresholds(getGame(gameId).suspensionThresholds.values, null);
+  const afterThresholds = replaySpringThresholds(lap, gameId, lap && sceneSuspensionHeaveProfile(lap.samples, gameId));
   const stops = lap && "suspensionStops" in lap.replay ? lap.replay.suspensionStops : null;
   const lapOptions = (laps.data ?? []).map(item => ({
     value: String(item.id),
@@ -281,7 +282,7 @@ export function ReplayTravelComparison() {
             {" · "}Travel ×{gain}, tilt ×{tiltGain}; drawn in the road frame, so wheels sit on the ground line.
           </p>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {([["Before", before(reading)], ["After", after(reading)]] as const).map(([title, pose]) => (
+            {([["Before", before(reading), beforeThresholds], ["After", after(reading), afterThresholds]] as const).map(([title, pose, thresholds]) => (
               <section key={title} className="rounded border border-app-border p-3">
                 <h3 className="mb-2 text-sm font-semibold">{title}</h3>
                 <div className="grid grid-cols-2 gap-2">

@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 
 const WHEEL_FAMILIES: Record<string, () => string> = {
   "susp-overload": m.driver_fault_susp_overload,

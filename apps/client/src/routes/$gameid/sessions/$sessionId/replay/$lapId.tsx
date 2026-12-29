@@ -1,14 +1,14 @@
-import { m } from "../../../../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { createFileRoute } from "@tanstack/react-router";
 import { useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import { LapAnalyse } from "../../../../../components/analyse/LapAnalyse";
 import { OpponentLapReplay } from "../../../../../components/analyse/OpponentLapReplay";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
-import { gameIdForRoutePrefix } from "../../../../../lib/game-routes";
-import { useSessionLaps } from "../../../../../hooks/laps";
-import { usePrefetchReplayTrackBoundaries } from "../../../../../hooks/track-queries";
-import { useGameId } from "../../../../../stores/game";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
+import { useSessionLaps } from "@raceiq/client-platform/hooks/laps";
+import { usePrefetchReplayTrackBoundaries } from "@raceiq/client-platform/hooks/track-queries";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 
 function GameSessionReplayRoute() {
   const { gameid, sessionId, lapId } = Route.useParams();

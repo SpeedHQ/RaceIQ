@@ -28,8 +28,11 @@ export function buildKunosAiContext(
     }
   }
 
+  // CSV fixtures keep the ACC sample on the first frame only. The game's average does not depend on the frame.
+  const fuelSample = accLast ?? accFirst;
+  if (fuelSample) lines.push(`Fuel per lap: ${fuelSample.fuelPerLap.toFixed(2)}L`);
+
   if (accLast) {
-    lines.push(`Fuel per lap: ${accLast.fuelPerLap.toFixed(2)}L`);
     lines.push(`Tire core temps (end) — FL: ${accLast.tireCoreTemp[0].toFixed(1)}°C, FR: ${accLast.tireCoreTemp[1].toFixed(1)}°C, RL: ${accLast.tireCoreTemp[2].toFixed(1)}°C, RR: ${accLast.tireCoreTemp[3].toFixed(1)}°C`);
     lines.push(`Brake pad wear — FL: ${(accLast.brakePadWear[0] * 100).toFixed(1)}%, FR: ${(accLast.brakePadWear[1] * 100).toFixed(1)}%, RL: ${(accLast.brakePadWear[2] * 100).toFixed(1)}%, RR: ${(accLast.brakePadWear[3] * 100).toFixed(1)}%`);
 

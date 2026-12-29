@@ -86,7 +86,7 @@ type Tile = {
   error?: string;
 };
 
-type VenueRequest = (path: string, init: RequestInit) => Promise<Response>;
+export type VenueRequest = (path: string, init: RequestInit) => Promise<Response>;
 
 export class VenueHttpError extends Error {
   readonly status: number;
@@ -98,7 +98,11 @@ export class VenueHttpError extends Error {
 
 async function get(request: VenueRequest, path: string, signal: AbortSignal) {
   const response = await request(path, { signal, mode: "same-origin" });
-  if (!response.ok) throw new VenueHttpError(path, response.status);
+  if (!response.ok) {
+    // An unread body keeps its connection open.
+    void response.body?.cancel();
+    throw new VenueHttpError(path, response.status);
+  }
   return response;
 }
 
@@ -383,7 +387,7 @@ type VenueProgress = {
 };
 
 /** A point on the ground under a car, in world space. */
-export type RevealTarget = { x: number; y: number; z: number };
+type RevealTarget = { x: number; y: number; z: number };
 
 export interface VenueStream {
   update(worldX: number, worldZ: number, overview?: boolean, camera?: THREE.Camera): void;

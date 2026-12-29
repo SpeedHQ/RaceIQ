@@ -25,8 +25,9 @@ on:
         description: "Head ref for affected mode"
         type: string
 concurrency:
-  group: build-test-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # The event keeps a pull request from a fork's `main` branch out of the `main` group.
+  group: build-test-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 
 jobs:
@@ -37,6 +38,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       verification: ${{ steps.select.outputs.plan }}
+      main_base: ${{ steps.main-base.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,13 +48,29 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - run: bun install --frozen-lockfile --ignore-scripts
+      # Every other job waits for this one, and the selection needs no package except Turbo.
+      - name: Install Turbo
+        run: |
+          mkdir "$RUNNER_TEMP/turbo" && cd "$RUNNER_TEMP/turbo" && echo '{}' > package.json
+          bun add --ignore-scripts "turbo@$(jq -r .devDependencies.turbo "$GITHUB_WORKSPACE/package.json")"
+          mv node_modules "$GITHUB_WORKSPACE/"
+      # A newer push cancels the run before it, so the previous commit may never have been verified.
+      - name: Find the last main commit that passed
+        id: main-base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-test.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "sha=${sha:-$BEFORE}" >> "$GITHUB_OUTPUT"
       - name: Select verification jobs
         id: select
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref }}
+          # A push to main uses the base only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || steps.main-base.outputs.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -122,8 +140,8 @@ jobs:
         with:
           name: raceiq-paraglide
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -206,14 +224,15 @@ jobs:
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
   test:
+    name: checks
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
       - uses: actions/checkout@v7
@@ -295,22 +314,128 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
 
-  test-suites:
+  # Kept apart from test-integration so that E2E and visual checks wait for the fast suites only.
+  test-fast:
     name: test (${{ matrix.suite }})
     timeout-minutes: 30
     needs: plan
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, tooling, integration]
+        suite: [unit]
+    runs-on:
+      - mars-ubuntu-4vcpu-8gmem
+      - mars-retry-3
+    env: &suite-env
+      BUN_TEST_WORKERS: "1"
+      RACEIQ_TEST_REPORT_DIR: test-reports
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
+    steps: &suite-steps
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - uses: actions/setup-node@v7
+        # Only integration tests start Node themselves.
+        if: matrix.suite == 'integration'
+        with:
+          node-version: 22
+
+      # The build job runs on one CPU type only, so another job saves its cache too.
+      - uses: ./.github/actions/bun-cache
+        with:
+          save: ${{ matrix.suite == 'integration' }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Restore Turbo task cache
+        id: turbo-cache
+        uses: ./.github/actions/turbo-cache
+        with:
+          scope: ${{ matrix.suite }}
+
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
+      # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
+      - name: Keep integration test files in memory
+        if: matrix.suite == 'integration'
+        run: bun packages/tooling/ci/memory-temp-dir.ts
+      - name: Run ${{ matrix.suite }} tests
+        run: |
+          args=("test:$SUITE" --log-order=stream --concurrency=100%)
+          if [ "$AFFECTED" = true ]; then args+=(--affected); fi
+          if [ "$FORCE" = true ]; then args+=(--force); fi
+          bun packages/tooling/test/run-turbo.ts "${args[@]}"
+        env:
+          SUITE: ${{ matrix.suite }}
+          AFFECTED: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected') }}
+          # Only pull requests reuse results. Main runs every test and refreshes the cache for them.
+          FORCE: ${{ github.event_name != 'pull_request' }}
+      # Turbo stores passing tasks only, so a failed run can still save what passed.
+      - name: Save Turbo task cache
+        if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        uses: actions/cache/save@v5
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo-cache.outputs.key }}
+
+      - name: Upload integration test times
+        if: ${{ !cancelled() && matrix.suite == 'integration' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-integration-times
+          path: test-reports
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  test-integration:
+    name: test (${{ matrix.suite }})
+    timeout-minutes: 30
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration]
+    runs-on:
+      - mars-ubuntu-6vcpu-12gmem
+      - mars-retry-3
+    env: *suite-env
+    steps: *suite-steps
+
+  seed-database:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.verification).browser.seedDatabase
+    uses: ./.github/workflows/seed-database.yml
+    with:
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+
+  # Outside test-integration because pull requests skip it: it takes about 14 minutes.
+  test-recordings:
+    name: test (recordings)
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 45
+    needs: plan
     runs-on:
       - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
-      TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
+      # The upgrade tests build old releases, so they need the release tags.
       - uses: actions/checkout@v7
         with:
           ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
@@ -328,10 +453,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Only the test job saves the Turbo cache; parallel legs would race for one key.
-      - name: Restore Turbo task cache
-        uses: ./.github/actions/turbo-cache
-
       - name: Set fixture cache path
         shell: bash
         run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
@@ -339,18 +460,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
-      - name: Run ${{ matrix.suite }} tests
-        run: |
-          args=("test:$SUITE" --log-order=stream --concurrency=100%)
-          if [ "$AFFECTED" = true ]; then args+=(--affected); fi
-          bun packages/tooling/test/run-turbo.ts "${args[@]}"
-        env:
-          SUITE: ${{ matrix.suite }}
-          AFFECTED: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected') }}
-
-
+          key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
+      - name: Run recording tests
+        run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
 
   changelog:
     timeout-minutes: 30
@@ -371,7 +484,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git fetch --no-tags --depth=1 origin "+$BASE_REF:refs/remotes/origin/$BASE_REF"
           bun packages/tooling-release/src/release/check-changelog.ts
 
   fallow:
@@ -402,27 +515,57 @@ jobs:
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit
-        uses: fallow-rs/fallow@v3
+        uses: fallow-rs/fallow@v4
         with:
           command: audit
           comment: true
-  # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
-  # platform the build job did not cover builds locally.
+      # The audit only warns about new copies.
+      - name: New duplicated code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bunx fallow audit --base "$BASE_SHA" --format json --quiet > fallow-audit.json
+          introduced=$(jq -e '.attribution.duplication_introduced' fallow-audit.json)
+          if [ "$introduced" -gt 0 ]; then
+            echo "::error::This change adds $introduced copied code block(s). Share the code, or suppress a copy that must stay separate. Run 'fallow audit' to see it."
+            exit 1
+          fi
+  # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
+  # until it has passed 30 runs in a row.
+  smoke:
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && fromJSON(needs.plan.outputs.verification).expected.smoke }}
+    needs: [plan, build]
+    uses: ./.github/workflows/playwright.yml
+    with:
+      projects: --project=smoke
+      share-dist: true
+      server-set: smoke
+      artifact-name: playwright-smoke
+      diagnostic-artifact-name: server-diagnostics-smoke
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+      dist-artifact-prefix: raceiq-dist
+      dist-platforms: ${{ needs.build.outputs.linux }}
+
+  # Waits for smoke, so smoke never queues behind this long job and a broken app stops them early.
+  # A failed seed stops its journeys, unless every selected one needs no seed, and CI result names the seed.
+  # The browser job downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. On any other platform the browser job builds locally.
   playwright-e2e:
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-suites.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
-    needs: [plan, build, test, test-suites]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
+    needs: [plan, build, test, test-fast, seed-database, smoke]
     uses: ./.github/workflows/playwright-e2e.yml
     with:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
-      dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.smoke.outputs.dist-platform) || '' }}
+      seed-ready: ${{ needs.seed-database.result == 'success' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-suites.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-suites]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast]
     permissions:
       contents: read
       pull-requests: read
@@ -434,3 +577,66 @@ jobs:
       base-ref: ${{ github.event.pull_request.base.sha }}
       responsive: ${{ fromJSON(needs.plan.outputs.verification).responsive }}
       storybook: ${{ fromJSON(needs.plan.outputs.verification).storybook }}
+
+  ci-result:
+    name: CI result
+    if: ${{ always() }}
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, smoke, playwright-e2e, visual-regression]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      problems: ${{ steps.evaluate.outputs.problems }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packages/tooling/ci
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Evaluate job results
+        id: evaluate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PLANNING_SKIPPED: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || startsWith(github.head_ref, 'release/v')) }}
+        run: bun packages/tooling/ci/ci-result.ts
+
+  main-failure-issue:
+    name: Report failing main
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
+    needs: [ci-result]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        uses: actions/github-script@v9
+        env:
+          PROBLEMS: ${{ needs.ci-result.outputs.problems }}
+        with:
+          script: |
+            const title = "Verification is failing on main";
+            const { owner, repo } = context.repo;
+            const { data: passed } = await github.rest.actions.listWorkflowRuns({
+              owner, repo, workflow_id: "build-test.yml", branch: "main", event: "push", status: "success", per_page: 1,
+            });
+            const lastPass = passed.workflow_runs[0]?.head_sha;
+            const commits = lastPass
+              ? (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${lastPass}...${context.sha}` })).data.commits
+              : [];
+            const problems = JSON.parse(process.env.PROBLEMS || "[]");
+            const body = [
+              `Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+              "",
+              "Failed:",
+              ...(problems.length > 0 ? problems.map(problem => `- ${problem}`) : ["- see the run"]),
+              "",
+              lastPass ? `Commits since the last pass (${lastPass}...${context.sha}):` : `No earlier passing run; failing at ${context.sha}.`,
+              ...commits.map(commit => `- ${commit.sha.slice(0, 9)} ${commit.commit.message.split("\n")[0]}`),
+            ].join("\n");
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", creator: "github-actions[bot]" });
+            const issue = open.find(candidate => candidate.title === title && !candidate.pull_request);
+            if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, body });
+            else await github.rest.issues.create({ owner, repo, title, body });

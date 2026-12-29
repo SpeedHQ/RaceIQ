@@ -4,19 +4,20 @@ import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import { archiveIdentity } from "../evo-scene-install";
 import { packet, type SceneResources } from "../scene-engine/packet";
 import type { SceneDecoder } from "../scene-engine/scene-decoder";
+import type { decodeSceneOnPool } from "../scene-engine/scene-job-tokens";
 import type { FmLayout } from "./layouts";
 import { fmDedupePath } from "./install";
 import { fmTextureArchivePaths, resolveTrackSurfaces } from "./surfaces";
 import { instanceSurfaceSource, surfaceSourceKey, type FmSurface, type FmSurfaceSource } from "./texture";
 import { classifyFmMaterial, isFmHelperMaterial, type FmMaterialInfo, type FmMaterialKind } from "./materials";
-import { materialSlots, readMaterialSource, locateGeometryBuffers, readMeshHeader, readModelBounds, type GeometryBuffers, type MeshHeader } from "./modelbin";
+import { materialSlots, readMaterialSource, readNameRecord, locateGeometryBuffers, readMeshHeader, readModelBounds, type GeometryBuffers, type MeshHeader } from "./modelbin";
+import { readTrackGeoFields } from "./track-geo";
 import {
   FmArchive,
   FmDedupe,
   decodeModelbin,
   decodePvs,
   readBurgChunks,
-  rev4CC,
   createAssetManifestScanner,
   type AssetManifestRibbon,
   type BurgChunk,
@@ -293,27 +294,6 @@ function selectedRenderMeshes<T extends { lod: number; lodMask: number; material
     const mesh = meshes[index]!;
     return mesh.lod === minLod || mesh.lodMask === 0xffff;
   });
-}
-
-function readNameRecord(
-  bytes: Uint8Array,
-  view: DataView,
-  meta: number,
-  limit: number,
-  cache: Map<number, string | undefined>,
-): string | undefined {
-  if (cache.has(meta)) return cache.get(meta);
-  let name: string | undefined;
-  if (meta >= 0 && meta + 16 <= limit && rev4CC(bytes, meta) === "Name") {
-    const nameLen = view.getUint16(meta + 14, true) - 8;
-    if (nameLen >= 0 && meta + 16 + nameLen <= limit) {
-      let text = "";
-      for (let i = 0; i < nameLen; i++) text += String.fromCharCode(bytes[meta + 16 + i]);
-      name = text;
-    }
-  }
-  cache.set(meta, name);
-  return name;
 }
 
 function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength = bytes.length): { bbox: FmBounds; meshes: FmMetaMesh[] } {
@@ -682,15 +662,8 @@ function readTrackWaypoints(archive: FmArchive): Float32Array | undefined {
   try {
     const data = archive.read(name);
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const head = new TextDecoder().decode(data.subarray(0, Math.min(4096, data.byteLength)));
-    const start = head.indexOf("MLPDataStart:");
-    const end = head.indexOf("MLPDataEnd:");
-    if (start < 0) return undefined;
-    const fields: Record<string, { count: number; offset: number }> = {};
-    for (const line of head.substring(start, end > 0 ? end : 4096).split("\n")) {
-      const match = line.trim().match(/^(\w+):(\w+):(\d+):(\d+):\s+(\d+)$/);
-      if (match) fields[match[1]!] = { count: Number(match[3]), offset: Number(match[5]) };
-    }
+    const fields = readTrackGeoFields(data);
+    if (!fields) return undefined;
     const fx = fields.fWaypointX;
     const fy = fields.fWaypointY;
     if (!fx || !fy || fy.count < fx.count || fx.count < 2) return undefined;
@@ -705,7 +678,7 @@ function readTrackWaypoints(archive: FmArchive): Float32Array | undefined {
   }
 }
 
-type FmVenueDecode = <Input, Result extends object>(decoder: string, input: Input, lane?: "interactive" | "background") => Promise<Result>;
+type FmVenueDecode = typeof decodeSceneOnPool;
 
 interface ArchiveSources {
   lowerEntries: Map<string, string>;
@@ -1002,17 +975,16 @@ function placeInstances(
   return { instances, fogBounds };
 }
 
-async function buildRawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
+async function buildRawVenue(root: string, layout: FmLayout, decodeScene: FmVenueDecode): Promise<RawVenue> {
   const dedupeFile = fmDedupePath(root);
   const archiveSources = readArchiveSources(layout, dedupeFile);
   const dedupe = archiveIdentity(dedupeFile) !== undefined ? dedupeFile : undefined;
-  const manifestPending = decodeOnPool<FmManifestInput, AssetManifestRibbon>(
+  const manifestPending = decodeScene(
     "fm-venue-manifest",
     { binZip: layout.binZip, dedupe, ribbonId: archiveSources.pvsRibbonId },
-    "background",
   );
   const metaPending = Promise.all(splitMembers([...archiveSources.memberSizes.keys()]).map(part =>
-    decodeOnPool<FmMetaInput, FmMetaResult>("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
+    decodeScene("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
   const pvs = decodePvs(archiveSources.pvsBytes);
   const [manifest, metaResults] = await Promise.all([manifestPending, metaPending]);
   const metaByMember = new Map<string, FmModelMeta>();
@@ -1027,7 +999,7 @@ async function buildRawVenue(root: string, layout: FmLayout, decodeOnPool: FmVen
   return { models, instances, stats, fogBounds, textureArchives: fmTextureArchivePaths(root, layout.binZip) };
 }
 
-function rawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
+function rawVenue(root: string, layout: FmLayout, decodeScene: FmVenueDecode): Promise<RawVenue> {
   const key = rawKey(layout);
   const existing = rawCache.get(key);
   if (existing) {
@@ -1035,7 +1007,7 @@ function rawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): 
     rawCache.set(key, existing);
     return existing;
   }
-  const pending = buildRawVenue(root, layout, decodeOnPool);
+  const pending = buildRawVenue(root, layout, decodeScene);
   rawCache.set(key, pending);
   if (rawCache.size > 2) {
     const oldest = rawCache.keys().next().value;
@@ -1303,7 +1275,7 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
   };
 }
 
-export async function fmVenueIndex(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
+export async function fmVenueIndex(root: string, layout: FmLayout, decodeScene: FmVenueDecode, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
   const key = `${rawKey(layout)}|${mirrorX ? 1 : 0}`;
   const cached = layoutCache.get(key);
   if (cached) {
@@ -1311,7 +1283,7 @@ export async function fmVenueIndex(root: string, layout: FmLayout, decodeOnPool:
     layoutCache.set(key, cached);
     return cached;
   }
-  const raw = await rawVenue(root, layout, decodeOnPool);
+  const raw = await rawVenue(root, layout, decodeScene);
   const index = buildVenue(root, layout, raw, mirrorX);
   layoutCache.set(key, index);
   if (layoutCache.size > 2) {

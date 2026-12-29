@@ -126,7 +126,7 @@ export function normalizePacketSetup(setup: Record<string, unknown>): F1Setup {
   return out;
 }
 
-export function parseLapTime(raw: string): number {
+function parseLapTime(raw: string): number {
   const m = raw.trim().match(/^(\d+):([0-9]+(?:\.[0-9]+)?)$/);
   if (!m) return Number.POSITIVE_INFINITY;
   return parseInt(m[1], 10) * 60 + parseFloat(m[2]);

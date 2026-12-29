@@ -1,18 +1,19 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { ChevronDown, Download, FileDown, NotebookPen, Sparkles, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { formatLapTime } from "../../lib/format";
-import { useMotecTargets, type MotecTargetInfo } from "../../hooks/catalog-queries";
-import { m } from "../../paraglide/messages";
-import { Button } from "../ui/button";
-import { SearchSelect } from "../ui/SearchSelect";
-import { FavoriteToggleButton } from "../FavoriteToggleButton";
-import { ProcessingStatus } from "../ProcessingStatus";
-import { queryKeys } from "../../hooks/query-keys";
+import type { DockAction } from "@raceiq/lap-replay/ui";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
   return {
@@ -20,19 +21,18 @@ function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
     label: m.analyse_lap_option({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime), ownership: lap.ownership === "others" ? m.import_ownership_others({}, { locale }) : m.import_ownership_mine({}, { locale }), invalid: !lap.isValid ? " ✕" : "" }),
   };
 }
-import { DropdownMenu } from "../ui/DropdownMenu";
-import { NoteModal } from "../ui/NoteModal";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { NoteModal } from "@raceiq/client-ui/NoteModal";
 import { DataGuideModal } from "./DataGuideModal";
-import { MotecImportModal } from "./MotecImportModal";
-import { MotecBadge } from "@raceiq/sessions-page/ui";
-import { OwnershipChoice } from "../import/OwnershipChoice";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 interface Props {
   gameId: GameId;
   onBack?: () => void;
   sessionFocused?: boolean;
   onAnalyseSession?: () => void;
   panelHeaderRef: Ref<HTMLDivElement>;
+  /** Spectate dock page actions, listed in this header's Actions menu. */
+  dockActions: readonly DockAction[];
   // Selection state
   selectedTrack: string | null;
   selectedCar: string | null;
@@ -78,6 +78,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   sessionFocused,
   onAnalyseSession,
   panelHeaderRef,
+  dockActions,
   selectedTrack,
   selectedCar,
   selectedLapId,
@@ -278,7 +279,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           />
           <DropdownMenu
             trigger={
-              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin}>
+              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin} data-lap-actions="">
                 {exportingBin ? m.analyse_exporting() : importingBin ? m.analyse_importing() : m.label_actions()}
                 <ChevronDown className="size-3.5" />
               </Button>
@@ -327,6 +328,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                     },
                   ]
                 : []),
+              ...(dockActions.length ? [{ key: "dock-separator", type: "separator" as const }, ...dockActions] : []),
             ]}
           />
           {loading && <span className="text-xs text-app-text-muted animate-pulse">{m.common_loading()}</span>}

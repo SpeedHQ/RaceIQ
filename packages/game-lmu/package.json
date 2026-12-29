@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./setup-directory": "./src/setup-directory.ts",
     "./track-geometry": "./src/track-geometry.ts",
     "./import-duckdb": "./src/import-duckdb.ts",
     "./lap-policy": "./src/lap-policy.ts",
@@ -22,7 +23,7 @@
   },
   "dependencies": {
     "@raceiq/game-catalogs": "workspace:*",
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -32,11 +33,7 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-lmu-tests",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-lmu-tests",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-lmu-tests",
-    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-lmu-tests"
+    "typecheck": "bun check --project tsconfig.json"
   },
   "raceiq": {
     "testOwner": false

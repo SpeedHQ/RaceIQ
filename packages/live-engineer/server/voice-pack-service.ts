@@ -21,7 +21,7 @@ import {
 import { INSTALLED_VOICE_PACK_ROOT, installPack } from "@raceiq/live-engineer-core/audio-installation";
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { getLiveEngineerCalloutLanguage, loadSettings } from "@raceiq/runtime-config/settings";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { PackVoice } from "./voice-library";
 
@@ -33,7 +33,7 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000;
 const PROGRESS_BROADCAST_MS = 250;
 
 type Candidate = LiveEngineerVoicePackageRelease & { metadataUrl: string; archiveUrl: string };
-export interface LiveEngineerVoicePackServiceOptions {
+interface LiveEngineerVoicePackServiceOptions {
   fetchImpl?: VoicePackFetch;
   now?: () => Date;
   root?: string;

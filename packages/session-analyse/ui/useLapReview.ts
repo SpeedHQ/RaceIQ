@@ -4,8 +4,8 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useSearch } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { useSessionAnalyseHost } from "./host";
 import { resolveLapSelection } from "./lap-selection";
+import { useAlignedTelemetry } from "@raceiq/client-platform/hooks/aligned-telemetry";
 
 export interface LapReview {
   gameId: GameId;
@@ -21,7 +21,6 @@ export interface LapReview {
 
 /** Resolves which laps a review shows and loads their aligned telemetry. Session reviews honour an explicit `laps` selection; experiment reviews focus one evaluated lap. */
 export function useLapReview({ gameId, laps, mode }: { gameId: GameId; laps: LapMeta[]; mode: "session" | "experiment" }): LapReview {
-  const { useAlignedTelemetry } = useSessionAnalyseHost();
   const search = useSearch({ strict: false }) as { lap?: number; laps?: string; primary?: number };
   const evaluationLaps = useMemo(() => selectEvaluationLaps(laps).chosen, [laps]);
   const { displayedLaps, selectionInvalid, primaryLapId, primaryLap } = resolveLapSelection({ laps, evaluationLaps, search, stayOnSessionReview: mode === "session" });

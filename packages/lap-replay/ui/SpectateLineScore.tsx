@@ -1,6 +1,6 @@
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { ReplayLineSpread as LineSpreadTrace } from "../contracts/host"
-import { useMessages } from "./host"
+import { m } from "@raceiq/client-platform/messages";
 import { useSyncExternalStore } from "react";
 import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 import { meanLineSpread, windowLineSpread, type RaceLineSpread } from "./spectate-line-spread";
@@ -10,7 +10,7 @@ type LineScoreProps = { pair: ReplaySession; controller: SpectateController } & 
   | { trace?: never; raceLine: RaceLineSpread }
 );
 
-export function SpectateLineScore({ trace, raceLine, pair, controller }: LineScoreProps) { const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectateLineScore({ trace, raceLine, pair, controller }: LineScoreProps) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const startTime = Math.max(0, snapshot.time - 1);
 const start = raceLine ? null : controller.sample(startTime).a?.distance;
 const end = snapshot.a?.distance;
@@ -24,7 +24,7 @@ const score = spread === null ? null : Math.max(0, Math.min(100, Math.round(100 
 const color = score === null ? undefined : severityRangeColor(100 - score, [20, 40]);
 const label = raceLine ? `${m.spectate_line_similarity()} · ${m.overlay_racing_line()}` : m.spectate_line_similarity();
 return (
-  <section className={`absolute right-3 z-20 w-40 rounded-md border border-app-border bg-app-bg/90 px-3 py-2 shadow-sm backdrop-blur-sm ${raceLine ? "bottom-3 sm:bottom-auto sm:top-3" : "top-3"}`} aria-label={label}>
+  <section className={`absolute right-3 z-20 w-40 rounded-md border border-app-border bg-app-bg/90 px-3 py-2 shadow-sm backdrop-blur-sm ${raceLine ? "bottom-3 sm:bottom-auto sm:top-3" : "top-3 max-sm:left-[3.75rem] max-sm:right-auto"}`} aria-label={label}>
     <div className="text-app-caption font-medium text-app-text-muted">{label} <span className="text-app-text-dim">· 1 s</span></div>
     {score !== null && spread !== null ? (
       <>

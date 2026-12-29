@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
+import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import { getBuiltinTelemetryDerivation } from "../derivations/builtins";
 import { sources } from "../resolver/value";
 import { liveSemanticIds } from "./semantics";
@@ -8,8 +9,8 @@ import { liveSemanticIds } from "./semantics";
 const cache = new Map<GameId, ReadonlySet<string>>();
 
 /**
- * Keys of `nativeValues` the live schema for `gameId` can read: the catalog
- * sources of every live semantic id (and derivation inputs), minus the leading
+ * Keys of `nativeValues` the live frames for `gameId` can read: the catalog
+ * sources of every live and Race Engineer semantic id (and derivation inputs), minus the leading
  * source-namespace segment (`iRacing.LFshockDefl` -> `LFshockDefl`).
  */
 export function liveNativeKeys(gameId: GameId): ReadonlySet<string> {
@@ -32,6 +33,7 @@ export function liveNativeKeys(gameId: GameId): ReadonlySet<string> {
     }
   };
   for (const id of liveSemanticIds(gameId)) visit(id);
+  for (const id of RACE_ENGINEER_CALLOUT_SEMANTIC_IDS) visit(id);
   cache.set(gameId, keys);
   return keys;
 }

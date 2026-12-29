@@ -11,7 +11,7 @@ import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pip
 import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, type DbAdapter, type TimeAttackRunRecord } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 export interface ReplaySession extends TelemetryVersionIdentity {
-  id: number; gameId: GameId; carId: string; trackId: string; sessionType: string | null; ownership: SessionOwnership;
+  id: number; gameId: GameId; carId: string; trackId: string; sessionType: string | null; sourceEventId: string | null; eventBoundary: null; ownership: SessionOwnership;
   rawFile: string | null; lapDetectorVersion: string | null; captureManifestFile: string | null; captureFormatVersion: number | null;
 }
 export interface ReplayLap extends TelemetryVersionIdentity {
@@ -50,7 +50,7 @@ class SeedReplay extends NullDbAdapter {
     if (trackId) this.tracks.set(trackId, { gameId: "ac-evo", trackId, name, trackName: name, trackConfiguration });
     return carId && trackId ? { carId, trackId } : undefined;
   }
-  override async insertSession(...[carId, trackId, gameId, sessionType, identity, ownership]: Parameters<DbAdapter["insertSession"]>) {
+  override async insertSession(...[carId, trackId, gameId, sessionType, identity, ownership, sourceEventId]: Parameters<DbAdapter["insertSession"]>) {
     if (gameId === "ams2") {
       const car = getAMS2DiscoveredCarName(carId), track = getAMS2DiscoveredTrackName(trackId);
       if (car) this.cars.set(carId, { gameId, carId, name: car });
@@ -61,10 +61,11 @@ class SeedReplay extends NullDbAdapter {
       const session = this.sessions.at(-1)!;
       if (session.gameId !== gameId) throw new Error("Cannot continue a session across games");
       await this.updateSessionCarTrack(session.id, carId, trackId);
+      if (sourceEventId) await this.fillSessionSourceEventId(session.id, sourceEventId);
       return session.id;
     }
     const id = this.sessions.length + 1;
-    this.sessions.push({ ...(identity ?? currentTelemetryVersionIdentity(gameId)), id, carId, trackId, gameId, sessionType: sessionType ?? null,
+    this.sessions.push({ ...(identity ?? currentTelemetryVersionIdentity(gameId)), id, carId, trackId, gameId, sessionType: sessionType ?? null, sourceEventId: sourceEventId ?? null, eventBoundary: null,
       ownership: ownership ?? "mine", rawFile: null, captureManifestFile: null, captureFormatVersion: null, lapDetectorVersion: null });
     this.sessionIds.add(id);
     return id;
@@ -78,6 +79,9 @@ class SeedReplay extends NullDbAdapter {
     }
   }
   override async updateSessionCarTrack(id: number, carId: string, trackId: string) { Object.assign(this.sessions[id - 1]!, { carId, trackId }); }
+  async fillSessionSourceEventId(id: number, sourceEventId: string) {
+    this.sessions[id - 1]!.sourceEventId ??= sourceEventId;
+  }
   async correctProvisionalAcEvoSessionType(id: number, provisional: string | null, sessionType: string) {
     const session = this.sessions[id - 1]!;
     if (session.gameId === "ac-evo" && session.sessionType === provisional) session.sessionType = sessionType;

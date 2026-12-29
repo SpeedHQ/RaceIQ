@@ -99,8 +99,9 @@ Generated — do not hand-edit. This doc is the only place the numbers live; CLA
 | Forza Motorsport (fm-2023) | 71 | 68/71 (96%) | 0/71 (0%) | 0/71 (0%) | daytona-oval, fujimi-kaido, fujimi-kaido-r |
 | F1 25 (f1-2025) | 24 | 24/24 (100%) | 0/24 (0%) | 0/24 (0%) | — |
 | ACC (acc) | 25 | 25/25 (100%) | 0/25 (0%) | 0/25 (0%) | — |
-| AC Evo (ac-evo) | 36 | 23/36 (64%) | 0/36 (0%) | 0/36 (0%) | austin-club, austin-national, donington-national, fuji-short, oulton-park-fosters, paul-ricard-1c-v2, paul-ricard-3a, paul-ricard-3c, spielberg-national, suzuka-east, suzuka-west, watkins-glen-inner-loop, watkins-glen-s-inner-loop |
-| **Total** | **156** | **140/156 (90%)** | **0/156 (0%)** | **0/156 (0%)** | |
+| AC Evo (ac-evo) | 36 | 25/36 (69%) | 0/36 (0%) | 0/36 (0%) | austin-club, donington-national, fuji-short, oulton-park-fosters, paul-ricard-1c-v2, paul-ricard-3c, spielberg-national, suzuka-east, suzuka-west, watkins-glen-inner-loop, watkins-glen-s-inner-loop |
+| Le Mans Ultimate (lmu) | 26 | 26/26 (100%) | 0/26 (0%) | 0/26 (0%) | — |
+| **Total** | **182** | **168/182 (92%)** | **0/182 (0%)** | **0/182 (0%)** | |
 <!-- track-coverage:end -->
 
 Both verified columns read 0 on purpose. Sebring and Suzuka were curated carefully
@@ -293,13 +294,13 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 
 #### AC Evo (ac-evo)
 
-23/36 (64%) curated · 0/36 (0%) meta-verified · 0/36 (0%) segments-verified
+25/36 (69%) curated · 0/36 (0%) meta-verified · 0/36 (0%) segments-verified
 
 | Track | Curated roster | Meta verified | Segments verified |
 |-------|----------------|---------------|-------------------|
 | austin | ✅ | — | — |
 | austin-club | — | — | — |
-| austin-national | — | — | — |
+| austin-national | ✅ | — | — |
 | brands-hatch | ✅ | — | — |
 | brands-hatch-indy | ✅ | — | — |
 | donington | ✅ | — | — |
@@ -319,7 +320,7 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 | oulton-park-fosters | — | — | — |
 | paul-ricard | ✅ | — | — |
 | paul-ricard-1c-v2 | — | — | — |
-| paul-ricard-3a | — | — | — |
+| paul-ricard-3a | ✅ | — | — |
 | paul-ricard-3c | — | — | — |
 | road-atlanta | ✅ | — | — |
 | sebring | ✅ | — | — |
@@ -333,6 +334,39 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 | watkins-glen-inner-loop | — | — | — |
 | watkins-glen-s | ✅ | — | — |
 | watkins-glen-s-inner-loop | — | — | — |
+
+#### Le Mans Ultimate (lmu)
+
+26/26 (100%) curated · 0/26 (0%) meta-verified · 0/26 (0%) segments-verified
+
+| Track | Curated roster | Meta verified | Segments verified |
+|-------|----------------|---------------|-------------------|
+| austin | ✅ | — | — |
+| austin-national | ✅ | — | — |
+| bahrain-endurance | ✅ | — | — |
+| bahrain-outer | ✅ | — | — |
+| bahrain-paddock | ✅ | — | — |
+| catalunya-no-chicane | ✅ | — | — |
+| daytona | ✅ | — | — |
+| fuji | ✅ | — | — |
+| imola | ✅ | — | — |
+| interlagos | ✅ | — | — |
+| laguna-seca | ✅ | — | — |
+| le-mans | ✅ | — | — |
+| lusail | ✅ | — | — |
+| lusail-short | ✅ | — | — |
+| monza | ✅ | — | — |
+| paul-ricard | ✅ | — | — |
+| paul-ricard-1a-v2-short | ✅ | — | — |
+| paul-ricard-3a | ✅ | — | — |
+| portimao | ✅ | — | — |
+| sakhir | ✅ | — | — |
+| sebring | ✅ | — | — |
+| sebring-school | ✅ | — | — |
+| silverstone | ✅ | — | — |
+| silverstone-s | ✅ | — | — |
+| silverstone-s2 | ✅ | — | — |
+| spa | ✅ | — | — |
 <!-- track-detail:end -->
 
 ### Signing off
@@ -369,6 +403,6 @@ If a track looks wrong in the app: fix that track's curated data.
 | Coverage stats | `packages/shared/racing/tracks/curation/coverage.ts` |
 | Verification ledger | `packages/shared/racing/tracks/curation/verified.ts` → `packages/shared/data/tracks/verified.json` |
 | CLI | `packages/tooling-data/src/tracks/track-coverage.ts` |
-| Guards | `apps/backend/test/tracks/track-coverage.test.ts`, `packages/test-support/src/tracks/known-gaps.ts` |
+| Guards | `packages/tooling-data/test/unit/tracks/track-coverage.test.ts`, `packages/test-support/src/tracks/known-gaps.ts` |
 
-`apps/backend/test/tracks/track-coverage.test.ts` fails if the committed table drifts from the repo, so none of this can silently rot.
+`packages/tooling-data/test/unit/tracks/track-coverage.test.ts` fails if the committed table drifts from the repo, so none of this can silently rot.

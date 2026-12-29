@@ -3,21 +3,25 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { CATEGORY_COLORS } from "../tune-constants";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { TuneRow } from "./types";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
+import { TableCell as TD, TableRow as TRow } from "@raceiq/client-ui/table";
+import { fetchTuneUsage } from "../../rpc";
 
 // Resolve at render time — calling m.*() at module scope would freeze the locale.
 const SOURCE_LABEL: Record<TuneRow["source"], () => string> = {
   community: () => {
-  const { m } = useSetupsHost();
   return m.browser_community();
 },
   user: () => {
-  const { m } = useSetupsHost();
   return m.tune_source_yours();
 },
 };
 
-export interface TuneBrowserRowProps {
+interface TuneBrowserRowProps {
   row: TuneRow;
   rank: number;
   showLapTime: boolean;
@@ -33,10 +37,11 @@ export interface TuneBrowserRowProps {
   renderSettings: (row: TuneRow) => ReactNode;
   /** Read-only mode hides the per-row owner/clone actions. */
   readOnly?: boolean;
+  renderStatus?: (row: TuneRow) => ReactNode;
+  renderAction?: (row: TuneRow) => ReactNode;
 }
 
-export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly }: TuneBrowserRowProps) {
-  const { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SessionTypeBadge, TableCell: TD, TableRow: TRow, fetchTuneUsage, getLocale, m } = useSetupsHost();
+export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly, renderStatus, renderAction }: TuneBrowserRowProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -52,7 +57,7 @@ export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isO
   const catLabel =
     row.category === "circuit" ? m.tune_category_circuit() : row.category === "wet" ? m.tune_category_wet() : row.category === "low-drag" ? m.tune_category_low_drag() : row.category === "stable" ? m.tune_category_stable() : row.category === "track-specific" ? m.tune_category_track_specific() : row.category;
   const handleKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
     onToggle();
   };
@@ -95,13 +100,19 @@ export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isO
             </span>
           </TD>
         )}
+        {renderStatus && <TD className="px-3 py-2">{renderStatus(row)}</TD>}
+        {renderAction && (
+          <TD className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
+            {renderAction(row)}
+          </TD>
+        )}
         <TD className={`hidden @3xl/workspace:table-cell px-3 py-2 text-center ${isOpen ? "text-app-accent" : "text-app-text-dim"}`}>
           <span className={`inline-block transition-transform ${isOpen ? "rotate-90" : ""}`}>›</span>
         </TD>
       </TRow>
       {isOpen && (
         <TRow className="relative transition-colors">
-          <TD colSpan={showLapTime ? 8 : 7} className="px-3 py-2 text-app-text">
+          <TD colSpan={(showLapTime ? 8 : 7) + (renderStatus ? 1 : 0) + (renderAction ? 1 : 0)} className="px-3 py-2 text-app-text">
             <div className="px-1 pb-2 pt-1 @3xl/workspace:px-8">
               {(row.sessionType || row.description) && (
                 <div className="mb-3.5 flex flex-wrap items-center gap-2">

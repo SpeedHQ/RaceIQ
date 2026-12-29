@@ -14,7 +14,7 @@ Practice: two valid finishes at 53.88128662109375 and 53.681549072265625 seconds
 then a native-invalid completed lap at 54.957366943359375 seconds.
 The next inlap timer clears from 52.9088134765625 to -1 on frame 27422.
 Pit mode turns on at frame 27424. The corrected detector retains 52.9088134765625.
-Regression: apps/backend/test/lap-analysis/lap-export-import-roundtrip.test.ts,
+Regression: apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts,
 AMS2 native invalid finish and pit timer clear preserve saved timing and replay.
 
 Candidate only. Native evidence and production persistence/replay/ZIP regression passed.

@@ -1,28 +1,28 @@
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
-import type { AcEvoParserCache } from "./parser";
-import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_CAR_LOCATION, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
+import {
+  hasRequiredBufferSizes,
+  isAcEvoSessionOver,
+  normalizeAcEvoSuspensionTravel,
+  resolveAcEvoCarIdentity,
+  resolveAcEvoPitStatus,
+  resolveAcEvoValidLap,
+  type AcEvoParserCache,
+} from "./parser";
+import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
 import { readCString, resolveAcEvoSessionType } from "./utils";
-import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { calibratePlayerSlot } from "./player-slot";
 import { integrateDistance } from "./distance";
 import { readAcEvoSessionPhase } from "./time-attack";
+
+function positiveSeconds(milliseconds: number): number {
+  return milliseconds > 0 ? milliseconds / 1000 : 0;
+}
+
 export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buffer, cache: AcEvoParserCache, timestampMs = 0): LapIndexPacket | null {
-  if (physics.length < EVO_PHYSICS.SIZE || graphics.length < GRAPHICS_EVO.SIZE || stat.length < STATIC_EVO.SIZE) return null;
+  if (!hasRequiredBufferSizes(physics, graphics, stat)) return null;
   const status = graphics.readInt32LE(GRAPHICS_EVO.status.offset);
-  if (status === ACEVO_STATUS.AC_OFF || status === ACEVO_STATUS.AC_REPLAY) return null;
-  const car = readCString(graphics, GRAPHICS_EVO.car_model.offset, GRAPHICS_EVO.car_model.size);
-  const track = readCString(stat, STATIC_EVO.track.offset, STATIC_EVO.track.size);
-  const cfg = readCString(stat, STATIC_EVO.track_configuration.offset, STATIC_EVO.track_configuration.size);
-  if (car !== cache.lastCarModel) {
-    cache.lastCarModel = car;
-    cache.carId = acEvoCarId(car);
-  }
-  if (track !== cache.lastTrack || cfg !== cache.lastTrackConfiguration) {
-    cache.lastTrack = track;
-    cache.lastTrackConfiguration = cfg;
-    cache.trackId = track.trim() ? acEvoTrackId(track, cfg) : "";
-  }
-  const current = graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset), last = graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset), best = graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset);
+  if (isAcEvoSessionOver(status)) return null;
+  const { carModelStr: car, trackStr: track, trackCfgStr: cfg } = resolveAcEvoCarIdentity(graphics, stat, cache);
   const speed = physics.readFloatLE(EVO_PHYSICS.speedKmh.offset) / 3.6;
   const distance = integrateDistance(cache.distanceState, physics.readInt32LE(EVO_PHYSICS.packetId.offset), speed, graphics.readFloatLE(GRAPHICS_EVO.current_km.offset));
   const activeCars = graphics.readUInt8(GRAPHICS_EVO.active_cars.offset);
@@ -32,18 +32,17 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordinateBase = GRAPHICS_EVO.car_coordinates_base.offset + playerSlot * 12;
   const racePosition = graphics.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
-  const isInPitLane = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_lane.offset) !== 0;
-  const isInPitBox = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_box.offset) !== 0;
-  const carLocation = graphics.readInt32LE(GRAPHICS_EVO.car_location.offset);
-  const pitStatus =
-    isInPitBox ? "in_pit" :
-    isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE ? "pit_lane" :
-    carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
+  const isInPitLane = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_lane.offset);
+  const isInPitBox = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_box.offset);
+  const pitStatus = resolveAcEvoPitStatus(isInPitBox, isInPitLane, graphics.readInt32LE(GRAPHICS_EVO.car_location.offset));
   const flagStatus = ACEVO_FLAG_NAMES[graphics.readInt32LE(GRAPHICS_EVO.flag.offset)] ?? "none";
   const sessionName = readCString(stat, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const sessionType = resolveAcEvoSessionType(stat, graphics);
-  const isValidLapRaw = graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset);
-  const isValidLap = isValidLapRaw ? true : isInPitLane || isInPitBox ? null : false;
+  const isValidLap = resolveAcEvoValidLap(graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset), isInPitLane, isInPitBox);
+  const suspFL = physics.readFloatLE(EVO_PHYSICS.suspTravelFL.offset);
+  const suspFR = physics.readFloatLE(EVO_PHYSICS.suspTravelFR.offset);
+  const suspRL = physics.readFloatLE(EVO_PHYSICS.suspTravelRL.offset);
+  const suspRR = physics.readFloatLE(EVO_PHYSICS.suspTravelRR.offset);
   return {
     gameId: "ac-evo",
     acEvoIdentity: { carName: car, trackName: track, trackConfiguration: cfg },
@@ -55,9 +54,9 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     CarClass: 0,
     TimestampMS: timestampMs,
     LapNumber: graphics.readInt32LE(GRAPHICS_EVO.total_lap_count.offset) + 1,
-    CurrentLap: current > 0 ? current / 1000 : 0,
-    LastLap: last > 0 ? last / 1000 : 0,
-    BestLap: best > 0 ? best / 1000 : 0,
+    CurrentLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset)),
+    LastLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset)),
+    BestLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset)),
     DistanceTraveled: distance,
     PositionX: graphics.readFloatLE(coordinateBase),
     PositionY: graphics.readFloatLE(coordinateBase + 4),
@@ -69,6 +68,14 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     TireWearFR: physics.readFloatLE(EVO_PHYSICS.tyreWearFR.offset),
     TireWearRL: physics.readFloatLE(EVO_PHYSICS.tyreWearRL.offset),
     TireWearRR: physics.readFloatLE(EVO_PHYSICS.tyreWearRR.offset),
+    SuspensionTravelMFL: suspFL,
+    SuspensionTravelMFR: suspFR,
+    SuspensionTravelMRL: suspRL,
+    SuspensionTravelMRR: suspRR,
+    NormSuspensionTravelFL: normalizeAcEvoSuspensionTravel(suspFL),
+    NormSuspensionTravelFR: normalizeAcEvoSuspensionTravel(suspFR),
+    NormSuspensionTravelRL: normalizeAcEvoSuspensionTravel(suspRL),
+    NormSuspensionTravelRR: normalizeAcEvoSuspensionTravel(suspRR),
     RacePosition: racePosition,
     acc: {
       isValidLap, pitStatus, flagStatus,

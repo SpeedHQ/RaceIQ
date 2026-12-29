@@ -1,4 +1,3 @@
-import { useSessionAnalyseHost } from "./host";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
@@ -9,6 +8,14 @@ import { useReviewLaps } from "./queries";
 import { SessionReviewLayout } from "./SessionReviewLayout";
 import { showsNoValidLaps } from "./lap-selection";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
+import { IRacingIncidentReport } from "./IRacingIncidentReport";
+import { useCarName, useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useSessionLaps } from "@raceiq/client-platform/hooks/laps";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { getGameRoute } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
 
 export function SessionProcessingShell({
   processing,
@@ -21,7 +28,6 @@ export function SessionProcessingShell({
   error?: string;
   onRefresh?: () => void;
 }) {
-  const { m, Button } = useSessionAnalyseHost();
   if (!loading && !error && (!processing || processing.state === "ready")) return null;
   const checking = loading || (!error && processing == null);
   const pending = processing?.state === "queued" || processing?.state === "processing";
@@ -52,7 +58,6 @@ export function SessionProcessingShell({
 
 
 export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { gameId: GameId; trackId?: string; carId?: string; sessionId?: number }) {
-  const { m, Button, IRacingIncidentReport, useSessions, useSessionLaps, useTrackName, useResolveNames, useCarName, getGameRoute } = useSessionAnalyseHost();
   const navigate = useNavigate();
   const [lapPickerOpen, setLapPickerOpen] = useState(false);
   const search = useSearch({ strict: false }) as { laps?: string; view?: string; tab?: string };

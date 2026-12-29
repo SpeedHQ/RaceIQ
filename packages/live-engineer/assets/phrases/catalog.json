@@ -554,6 +554,16 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.incident-limit-near",
+      "spokenText": "You are close to the incident limit.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pace-lineup",
+      "spokenText": "Line up behind the pace car.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.penalty-issued",
       "spokenText": "Penalty issued.",
       "role": "fixed"
@@ -651,6 +661,16 @@
     {
       "segmentId": "race-engineer.mechanical-flag",
       "spokenText": "Mechanical flag. Box this lap for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.slow-down-flag",
+      "spokenText": "Slow down penalty. Give the time back.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.debris-flag",
+      "spokenText": "Debris on track.",
       "role": "fixed"
     },
     {

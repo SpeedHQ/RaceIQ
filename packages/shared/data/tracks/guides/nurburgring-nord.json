@@ -1,0 +1,105 @@
+{
+  "id": "nurburgring-nord",
+  "locale": "en",
+  "character": "Narrow, 20.8 km public-road circuit with huge elevation change, many blind crests and little margin.",
+  "sources": "https://ringbook.app/guides/nordschleife-corner-names ; https://nring.info/nurburgring-nordschleife-corners/hatzenbach/ ; https://nring.info/nurburgring-nordschleife-corners/flugplatz/ ; https://nring.info/nurburgring-nordschleife-corners/schwedenkreuz/ ; https://nring.info/nurburgring-nordschleife-corners/aremberg/ ; https://nring.info/nurburgring-nordschleife-corners/fuchsrohre-foxhole/ ; https://nring.info/nurburgring-nordschleife-corners/adenauer-forst/ ; https://nring.info/nurburgring-nordschleife-corners/wehrseifen/ ; https://nring.info/nurburgring-nordschleife-corners/bergwerk/ ; https://nring.info/nurburgring-nordschleife-corners/caracciola-karussell/ ; https://nring.info/nurburgring-nordschleife-corners/hohe-acht/ ; https://nring.info/nurburgring-nordschleife-corners/brunnchen-youtube-corner/ ; https://nring.info/nurburgring-nordschleife-corners/schwalbenschwanz/ ; https://nring.info/nurburgring-nordschleife-corners/dottinger-hohe/",
+  "notes": "Entries carry no turn numbers: published counts disagree (73 official corners, 31 named sections).",
+  "corners": [
+    {
+      "key": "hatzenbach",
+      "name": "Hatzenbach",
+      "type": "technical sequence of quick direction changes",
+      "technique": "Be precise with the line and carry momentum through the whole sequence",
+      "trap": "One poor turn-in point costs speed in every following bend"
+    },
+    {
+      "key": "flugplatz",
+      "name": "Flugplatz",
+      "type": "fast double right after a crest",
+      "technique": "Be precise with line, steering and throttle to carry speed onto the next fast section",
+      "trap": "The car can go light over the crest just before the turn"
+    },
+    {
+      "key": "schwedenkreuz",
+      "name": "Schwedenkreuz",
+      "type": "very fast left",
+      "technique": "Brake before the corner, then be on throttle at entry to keep the car balanced",
+      "trap": "Braking or lifting in the corner while the car is light"
+    },
+    {
+      "key": "aremberg",
+      "name": "Aremberg",
+      "type": "slow right after a high-speed approach",
+      "technique": "Brake hard before turn-in and take a late apex",
+      "trap": "The corner is hidden until you are close to it"
+    },
+    {
+      "key": "fuchsroehre",
+      "name": "Fuchsröhre",
+      "type": "very fast downhill section into a compression",
+      "technique": "Manage the throttle precisely to stay stable through the compression",
+      "trap": "The compression and bumps unsettle the car"
+    },
+    {
+      "key": "adenauer-forst",
+      "name": "Adenauer Forst",
+      "type": "slow, off-camber chicane hidden by a crest",
+      "technique": "Slow the car early and keep it smooth to hold momentum through the chicane",
+      "trap": "Arriving too fast from Fuchsröhre; the crest hides the chicane"
+    },
+    {
+      "key": "wehrseifen",
+      "name": "Wehrseifen",
+      "type": "slow, tight downhill corner",
+      "technique": "Slow enough before entry to keep control on the descent",
+      "trap": "Carrying too much speed downhill"
+    },
+    {
+      "key": "bergwerk",
+      "name": "Bergwerk",
+      "type": "slow right with a blind approach",
+      "technique": "Take a late apex and prioritise the uphill exit",
+      "trap": "The approach hides how much speed must be lost"
+    },
+    {
+      "key": "karussell",
+      "name": "Karussell",
+      "type": "banked concrete left-hand hairpin",
+      "technique": "Enter at relatively low speed, hold the banking and accelerate out",
+      "trap": "Rough concrete upsets the car if entry speed is too high"
+    },
+    {
+      "key": "hohe-acht",
+      "name": "Hohe Acht",
+      "type": "tight uphill right at the highest point of the lap",
+      "technique": "Use the slight camber to carry speed on a precise line",
+      "trap": "Missing the line leaves the car out of place for the descent that follows"
+    },
+    {
+      "key": "bruennchen",
+      "name": "Brünnchen",
+      "type": "two downhill rights, the second tighter",
+      "technique": "Judge the braking for the downhill slope and save grip for the second right, then accelerate uphill",
+      "trap": "The descent causes understeer when entry speed is too high"
+    },
+    {
+      "key": "schwalbenschwanz",
+      "name": "Schwalbenschwanz",
+      "type": "technical section ending in the banked Kleines Karussell",
+      "technique": "Be patient and precise through its three apexes",
+      "trap": "Rushing the entry spoils the last apex"
+    },
+    {
+      "key": "doettinger-hoehe",
+      "name": "Döttinger Höhe",
+      "type": "long straight, slightly uphill at first",
+      "technique": "Prioritise the exit that leads onto it, then stay flat",
+      "trap": "The uphill start limits acceleration, so a slow exit costs time all the way along"
+    }
+  ],
+  "priorityCorners": [
+    "bergwerk",
+    "schwalbenschwanz",
+    "wehrseifen"
+  ]
+}

@@ -1,7 +1,8 @@
-import { Switch, useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Switch } from "@raceiq/client-ui/switch";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
@@ -10,7 +11,6 @@ import { TireThresholdControls } from "./TireThresholdControls";
 import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
 
 export function GamesSection() {
-  const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];

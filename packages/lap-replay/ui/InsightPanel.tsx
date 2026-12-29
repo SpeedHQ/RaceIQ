@@ -1,8 +1,8 @@
 import type { InsightCategory, LapDetectorCoverage, LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types"
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { useMessages } from "./host"
-import { Button } from "./host"
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 const SEVERITY_COLOR: Record<string, string> = {
   info: "var(--app-text-dim)",
@@ -11,7 +11,7 @@ const SEVERITY_COLOR: Record<string, string> = {
 };
 const SEVERITY_RANK: Record<LapInsight["severity"], number> = { critical: 3, warning: 2, info: 1 };
 
-function InsightRow({ insight, onJump }: { insight: LapInsight; onJump: (idx: number) => void }) { const m = useMessages(); const [eventIdx, setEventIdx] = useState(0);
+function InsightRow({ insight, onJump }: { insight: LapInsight; onJump: (idx: number) => void }) { const [eventIdx, setEventIdx] = useState(0);
 const hasMultiple = insight.frameIndices.length > 1;
 
 return (
@@ -63,7 +63,7 @@ return (
   </div>
 ); }
 
-export function InsightPanel({ insights, detectorCoverage, onJumpToFrame }: { insights: LapInsight[]; detectorCoverage: LapDetectorCoverage[]; onJumpToFrame: (frameIdx: number) => void }) { const m = useMessages(); const categories: { key: InsightCategory; icon: string; label: string }[] = [
+export function InsightPanel({ insights, detectorCoverage, onJumpToFrame }: { insights: LapInsight[]; detectorCoverage: LapDetectorCoverage[]; onJumpToFrame: (frameIdx: number) => void }) { const categories: { key: InsightCategory; icon: string; label: string }[] = [
   { key: "suspension", icon: "🔧", label: m.insight_category_suspension() },
   { key: "tires", icon: "🛞", label: m.label_tires() },
   { key: "driving", icon: "🏎️", label: m.insight_category_driving() },

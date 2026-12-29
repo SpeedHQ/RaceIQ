@@ -7,15 +7,15 @@
     {
       "key": "big-bend",
       "name": "Big Bend",
-      "numbers": [1],
-      "type": "fast, sweeping right-hander off the front straight (Turn 1)",
+      "numbers": [1, 2],
+      "type": "fast, sweeping right-hander off the front straight (Turns 1-2)",
       "technique": "Commit with smooth steering, carry speed into the Lefthander-Righthander that follows",
       "trap": "Over-slowing and giving up momentum through the following section"
     },
     {
       "key": "west-bend",
       "name": "West Bend",
-      "numbers": [5],
+      "numbers": [6],
       "type": "tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit",
       "technique": "Moderate braking, be ready for the corner to tighten right before the apex",
       "trap": "Misjudging the tightening radius and running wide right where the camber turns against you"

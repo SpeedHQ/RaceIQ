@@ -1,48 +1,19 @@
-import { getGameRoute, useGameId } from "../stores/game";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, MessageSquare, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
-import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { usePendingMetadataRefetchInterval } from "@/hooks/session-queries";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-import { Button } from "./ui/button";
-import { ProcessingStatus } from "./ProcessingStatus";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import type { ChatLapSummary, ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
+import { usePendingMetadataRefetchInterval } from "@raceiq/client-platform/hooks/session-queries";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { Button } from "@raceiq/client-ui/button";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { authenticatedFetch } from "@/lib/rpc";
-interface LapSummary {
-  id: number;
-  sessionId: number;
-  lapNumber: number;
-  lapTime: number;
-  isValid: boolean;
-  carName: string;
-  trackName: string;
-  carId: string;
-  trackId: string;
-  gameId: string;
-  processing: ProcessingMetadata;
-}
-interface TuneSummary {
-  id: number;
-  seq: number;
-  name: string;
-  carName: string;
-  gameId: string;
-}
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 
-interface ChatRow {
-  threadId: string;
-  type: "analyse" | "compare" | "tune";
-  laps: LapSummary[];
-  tune?: TuneSummary;
-  trackName: string;
-  createdAt: string;
-  updatedAt: string;
-}
 function formatLapTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds - m * 60;
@@ -68,7 +39,7 @@ export function ChatsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<{ gameId: string | null; message: string } | null>(null);
-  const pendingLapRefetchInterval = usePendingMetadataRefetchInterval<LapSummary>();
+  const pendingLapRefetchInterval = usePendingMetadataRefetchInterval<ChatLapSummary>();
   const chatsQueryKey = ["chats", gameId] as const;
   const chatsQuery = useQuery({
     queryKey: chatsQueryKey,

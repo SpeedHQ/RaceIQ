@@ -64,7 +64,7 @@ A stint's `sourceStints` reference MAY point at an `active` stint. The server st
 snapshot as it is at save time. Non-aggregate single `sourceStintId` references still require
 sealed stints.
 
-## Stint metrics (algorithm `stint-metrics-v7`)
+## Stint metrics (algorithm `stint-metrics-v8`)
 
 Invalid laps contribute fuel, tire and energy samples, unless the recording covers only part of the
 lap. They remain excluded from pace and keep the

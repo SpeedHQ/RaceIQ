@@ -158,7 +158,7 @@ Phases 2 and 3 are one milestone: the repo must build and AC5 must pass at each 
 ## Affected components
 
 - `packages/live-engineer-core` (main work), `packages/backend-core/telemetry/live-pipeline.ts`, `packages/tooling-catalog/src/race-engineer/**`, `apps/backend/scripts/live-engineer/write-callout-baselines.ts`, `apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts`.
-- External test importers: `apps/backend/test/live-strategy/acc-fuel-scenarios.test.ts`, `live-engineer-phrase-catalog.test.ts`, `apps/backend/test/runtime/live-engineer-websocket.test.ts`, `packages/game-f1-2025/test/f1-telemetry-contract.test.ts`, `packages/game-iracing/test/iracing-ibt-reader.test.ts`, `packages/game-lmu/test/e2e/backend/lmu-adapter.test.ts`.
+- External test importers: `apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts`, `live-engineer-phrase-catalog.test.ts`, `apps/backend/test/unit/runtime/live-engineer-websocket.test.ts`, `packages/game-f1-2025/test/unit/f1-telemetry-contract.test.ts`, `packages/game-iracing/test/integration/iracing-ibt-reader.test.ts`, `packages/game-lmu/test/unit/e2e/backend/lmu-adapter.test.ts`.
 
 ## Validation (E2E)
 
@@ -166,11 +166,11 @@ Entry point: recorded telemetry replayed through the real pipeline (`write-callo
 
 | Scenario | Setup | Action | Expected | Covers |
 |---|---|---|---|---|
-| S1 driver-output equivalence | Phase 0 baselines | `bun test apps/backend/test/live-engineer/callout-baselines.test.ts` | Callout + voice-line streams equal baseline for every preset | AC5, E1–E3, E5–E8, E11 |
+| S1 driver-output equivalence | Phase 0 baselines | `bun test apps/backend/test/integration/live-engineer/callout-baselines.test.ts` | Callout + voice-line streams equal baseline for every preset | AC5, E1–E3, E5–E8, E11 |
 | S2 event stream review | Same presets | Regenerate event-stream baseline | Diff vs old trigger stream contains only: removed `severity`, added fact fields, newly produced not-spoken events (E10). Reviewed and re-pinned | AC3, AC6, E10 |
 | S3 policy independence | Test flips every policy rule to `speak: false` | Replay all presets | Event stream identical to S2; zero callouts | AC2, E4, E8 |
 | S4 spotter path | AC Evo / ACC multi-lap presets with traffic | Replay | Spotter callouts identical to baseline; no `spotter-events` publications | AC4, E7 |
-| S5 live websocket | `apps/backend/test/runtime/live-engineer-websocket.test.ts` | Run | Callout messages over WS unchanged | AC5 |
+| S5 live websocket | `apps/backend/test/unit/runtime/live-engineer-websocket.test.ts` | Run | Callout messages over WS unchanged | AC5 |
 | S6 capabilities | `callout-baselines.test.ts` capability test | Run | Matches snapshot except listed E10 entries | AC6, E9 |
 | S7 tooling | `bun run race-engineer:catalog:check`, `bun run bench:race-engineer` | Run | Check passes; bench within 10 % | AC8, AC9, E12 |
 | S8 boundaries | `fallow architecture` | Run | No producer → policy imports | AC1 |

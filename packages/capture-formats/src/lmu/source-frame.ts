@@ -13,10 +13,8 @@ import {
   canHandleLMUSourceFrame,
 } from "./frame-header";
 
-export const LMU_SOURCE_SCHEMA_VERSION_V2 = 2;
-export const LMU_SOURCE_SCHEMA_VERSION = 3;
-export const LMU_SOURCE_SCHEMA_VERSION_SYNTHETIC = 4;
-export const LMU_SOURCE_SCHEMA_VERSION_PARTITION = 5;
+const LMU_SOURCE_SCHEMA_VERSION_V2 = 2;
+const LMU_SOURCE_SCHEMA_VERSION = 3;
 const FLAG_HAS_SCORING = 1;
 const CONTEXT_LENGTH_SIZE = 4;
 const TELEMETRY_PAYLOAD_OFFSET = LMU_SOURCE_FRAME_HEADER_SIZE;
@@ -35,10 +33,10 @@ export interface LMUSourceFrame {
   lmuContext?: LmuLiveContext;
   syntheticChannels?: readonly string[];
 }
-export interface LMUSourceFrameV2 extends LMUSourceFrame { schemaVersion: 2; rawSharedMemory: Buffer; }
-export interface LMUSourceFrameV3 extends LMUSourceFrame { schemaVersion: 3; rawSharedMemory: Buffer; lmuContext: LmuLiveContext; }
-export interface LMUSourceFrameV4 extends LMUSourceFrame { schemaVersion: 4; syntheticChannels: readonly string[]; }
-export interface LMUSourcePayload {
+interface LMUSourceFrameV2 extends LMUSourceFrame { schemaVersion: 2; rawSharedMemory: Buffer; }
+interface LMUSourceFrameV3 extends LMUSourceFrame { schemaVersion: 3; rawSharedMemory: Buffer; lmuContext: LmuLiveContext; }
+interface LMUSourceFrameV4 extends LMUSourceFrame { schemaVersion: 4; syntheticChannels: readonly string[]; }
+interface LMUSourcePayload {
   gameVersion: number;
   sessionEvent: number;
   captureTimestampMs: number;

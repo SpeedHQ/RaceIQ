@@ -12,7 +12,7 @@ import { eventDurations } from "../insights/types";
 // Positive = wheelspin (acceleration), Negative = lockup (braking)
 // Range: -1 (full lock) to +inf (full spin on ice), 0 = no slip
 
-export function slipRatio(wheelRotSpeed: number, groundSpeed: number, wheelRadius: number): number {
+function slipRatio(wheelRotSpeed: number, groundSpeed: number, wheelRadius: number): number {
   const wheelSpeed = Math.abs(wheelRotSpeed) * wheelRadius;
   const vRef = Math.max(wheelSpeed, groundSpeed, 0.1); // avoid div/0
   return (wheelSpeed - groundSpeed) / vRef;
@@ -21,7 +21,7 @@ export function slipRatio(wheelRotSpeed: number, groundSpeed: number, wheelRadiu
 // ── Effective Wheel Radius ─────────────────────────────────────────
 // Derived from average wheel speed vs ground speed when driving straight
 
-export function effectiveWheelRadius(pkt: TelemetryPacket): number {
+function effectiveWheelRadius(pkt: TelemetryPacket): number {
   // ACC publishes authoritative per-tire radius in the static page — use it
   // directly (averaged) instead of back-solving from rotation vs ground speed,
   // which is unreliable under slip/lockup and at low speed.
@@ -236,7 +236,7 @@ export function steerBalance(pkt: TelemetryPacket): SteerBalance {
     severity,
   };
 }
-export interface SemanticBalanceSignals {
+interface SemanticBalanceSignals {
   speedMps: number;
   accelerationX: number;
   yawRate: number;
@@ -284,7 +284,7 @@ export function steerBalanceFromSignals(signals: SemanticBalanceSignals): SteerB
   };
 }
 
-export interface SemanticWheelDynamicsFrame {
+interface SemanticWheelDynamicsFrame {
   speedMps: number;
   steer: number;
   wheelRotationRadS: { fl: number; fr: number; rl: number; rr: number };
@@ -305,7 +305,7 @@ export function semanticWheelDynamics(frame: SemanticWheelDynamicsFrame): {
 // Share of the current normalized shock compression. This can show chassis
 // movement, but it is not a measured or estimated tire load.
 
-export interface SuspensionCompression {
+interface SuspensionCompression {
   fl: number;
   fr: number;
   rl: number;
@@ -354,7 +354,7 @@ export interface AllWheelStates {
   rr: WheelState;
 }
 
-export function wheelState(
+function wheelState(
   wheelRotSpeed: number,
   groundSpeed: number,
   wheelRadius: number,
@@ -379,7 +379,7 @@ export function wheelState(
   return { state: "grip", slipRatio: sr };
 }
 
-export interface WheelDynamicsFrame {
+interface WheelDynamicsFrame {
   speedMps: number;
   steer: number;
   wheelRotationRadS: { fl: number; fr: number; rl: number; rr: number };
@@ -397,22 +397,6 @@ export function wheelDynamicsFrame(frame: WheelDynamicsFrame): AllWheelStates {
     rl: wheelState(frame.wheelRotationRadS.rl, gs, frame.wheelRadiusM, 0, turningLeft),
     rr: wheelState(frame.wheelRotationRadS.rr, gs, frame.wheelRadiusM, 0, turningRight),
   };
-}
-
-/** Historical packet compatibility wrapper. Live callers must use wheelDynamicsFrame. */
-export function allWheelStates(pkt: TelemetryPacket): AllWheelStates {
-  const r = effectiveWheelRadius(pkt);
-  return wheelDynamicsFrame({
-    speedMps: pkt.Speed,
-    steer: pkt.Steer,
-    wheelRotationRadS: {
-      fl: pkt.WheelRotationSpeedFL,
-      fr: pkt.WheelRotationSpeedFR,
-      rl: pkt.WheelRotationSpeedRL,
-      rr: pkt.WheelRotationSpeedRR,
-    },
-    wheelRadiusM: r,
-  });
 }
 
 /**
@@ -521,11 +505,3 @@ export function calibratedWheelStates(telemetry: readonly TelemetryPacket[]): Al
 // ── Cornering Efficiency ───────────────────────────────────────────
 // Ratio of lateral acceleration to combined slip — higher = more efficient cornering.
 // Drops when tires are beyond their peak slip angle.
-
-export function corneringEfficiency(pkt: TelemetryPacket): number {
-  const latG = Math.abs(pkt.AccelerationX) / 9.81;
-  const avgCombinedSlip = (Math.abs(pkt.TireCombinedSlipFL) + Math.abs(pkt.TireCombinedSlipFR) + Math.abs(pkt.TireCombinedSlipRL) + Math.abs(pkt.TireCombinedSlipRR)) / 4;
-
-  if (avgCombinedSlip < 0.01) return 1; // not cornering
-  return Math.min(2, latG / avgCombinedSlip);
-}

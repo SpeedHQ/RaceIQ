@@ -3,8 +3,8 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
-import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
+import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
+import { RecordingIncompleteError, reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
@@ -106,6 +106,7 @@ export const createSessionRoutes = (
     const { gameId } = c.req.valid("query");
     return c.json<SessionMeta[]>(await getSessions(gameId));
   })
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 400 return so Hono infers the typed RPC response
   .get("/api/sessions/:id/recap", zValidator("param", IdParamSchema), zValidator("query", GameIdQuerySchema), async (c) => {
     const { id } = c.req.valid("param");
     const { gameId } = c.req.valid("query");
@@ -166,6 +167,12 @@ export const createSessionRoutes = (
     if (!await setSessionFavorite(id, favorite)) return c.json({ error: "Session not found" }, 404);
     return c.json({ ok: true, sessionId: id, favorite });
   })
+  .patch("/api/sessions/:id/event-boundary", zValidator("param", IdParamSchema), zValidator("json", z.object({ boundary: z.enum(["start", "join"]).nullable() }).strict()), async (c) => {
+    const { id } = c.req.valid("param");
+    const { boundary } = c.req.valid("json");
+    if (!await setSessionEventBoundary(id, boundary)) return c.json({ error: "Session not found" }, 404);
+    return c.json({ ok: true, sessionId: id, boundary });
+  })
   .post("/api/sessions/:id/reprocess", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     try {
@@ -184,7 +191,7 @@ export const createSessionRoutes = (
       if (error instanceof SessionNotFoundError) {
         return c.json({ error: error.message }, 404);
       }
-      if (error instanceof SessionRecordingActiveError) {
+      if (error instanceof SessionRecordingActiveError || error instanceof RecordingIncompleteError) {
         return c.json({ error: error.message }, 409);
       }
       throw error;
@@ -212,3 +219,5 @@ export const createSessionRoutes = (
     }
     return c.json({ deleted: lapCount, sessions: ids.length });
   });
+
+export type SessionRoutes = ReturnType<typeof createSessionRoutes>;

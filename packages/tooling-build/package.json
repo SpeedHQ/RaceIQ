@@ -7,10 +7,14 @@
     "./build/copy-duckdb-runtime": "./src/build/copy-duckdb-runtime.ts"
   },
   "dependencies": {
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-iracing-metadata": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -24,10 +28,13 @@
     "build:e2e": "cd ../.. && bun packages/tooling/build-browser.ts",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-build",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-build",
-    "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/tooling-build"
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/tooling-build"
   },
   "devDependencies": {
-    "@raceiq/test-support": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-servers": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/tracks-catalogue": "workspace:*"
   }
 }

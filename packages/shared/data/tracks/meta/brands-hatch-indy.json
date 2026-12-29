@@ -4,7 +4,7 @@
   "layout": "indy",
   "layoutName": "Indy",
   "name": "Brands Hatch",
-  "source": "Official circuit map (Indy layout)",
+  "source": "TSL Timing Indy circuit map for corner names; brandshatch.co.uk circuit layouts for the total (2 left, 5 right)",
   "corners": [
     {
       "number": 1,
@@ -28,7 +28,17 @@
     },
     {
       "number": 5,
+      "name": "McLaren",
+      "direction": "right"
+    },
+    {
+      "number": 6,
       "name": "Clearways",
+      "direction": "right"
+    },
+    {
+      "number": 7,
+      "name": "Clark Curve",
       "direction": "right"
     }
   ],
@@ -38,7 +48,7 @@
       "name": "Cooper Straight"
     },
     {
-      "after": 5,
+      "after": 7,
       "name": "Brabham Straight"
     }
   ]

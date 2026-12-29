@@ -30,6 +30,21 @@ describe("streaming data", () => {
     expect(project(schema, frame, 0, "imperial")).toMatchObject({ speed: 112, speedUnit: "mph" });
   });
 
+  it("shows iRacing tire health from the last pit reading and never from the live wear channel", () => {
+    const schema = makeSchema(["tires.tire-wear"], "iracing");
+    const wheels = { fl: 0.25, fr: null, rl: 0.5, rr: 0 };
+    const tires = project(schema, makeFrame(schema, [null], { lastPitTires: { wear: { wheels, unchangedForMs: 120_000 } } })).tires;
+    expect(tires?.lastPitUnchangedForMs).toBe(120_000);
+    expect(tires?.wheels.fl.healthPct).toBe(75);
+    expect(tires?.wheels.fr.healthPct).toBeUndefined();
+    expect(tires?.wheels.rl.healthPct).toBe(50);
+    expect(tires?.wheels.rr.healthPct).toBe(100);
+
+    const withheld = project(schema, makeFrame(schema, [[0.1, 0.1, 0.1, 0.1]], { lastPitTires: {} }));
+    expect(withheld.tires).toBeUndefined();
+    expect(withheld.tiresDataStatus).toBe("waiting");
+  });
+
   it("supports percentage and ratio pedal units and withholds unknown units", () => {
     const percent = makeSchema(["inputs.accel", "inputs.brake"], "acc", { "inputs.accel": "%", "inputs.brake": "ratio" });
     expect(project(percent, makeFrame(percent, [50, 0.5]))).toMatchObject({ throttlePct: 50, brakePct: 50 });
@@ -125,7 +140,29 @@ describe("streaming data", () => {
     expect(absentPlayer.nearby).toEqual([]);
   });
 
-  it("marks other games unsupported rather than fabricating race order", () => {
+  it("projects race order without gaps for every game that reports competitor positions", () => {
+    const indexes = [10, 11, 12];
+    for (const game of ["iracing", "lmu"] as const) {
+      const schema = makeSchema(["race.race-position", "race.competitor.position", "race.competitor.driver-name"], game);
+      const data = project(schema, makeFrame(schema, [2, [3, 0, 1, 2], ["Three", "Pace Car", "One", "Me"]]));
+      expect(data.raceDataStatus).toBe("available");
+      expect(data.standings.map((row) => row.name)).toEqual(["One", "Me", "Three"]);
+      expect(data.nearby.find((row) => row.isPlayer)?.name).toBe("Me");
+      expect(data.standings.every((row) => row.gapToLeaderS === undefined)).toBe(true);
+    }
+    const accValues: Record<string, unknown> = {
+      "race.race-position": 2, "identity.player-car-index": 12, "race.competitor.car-index": indexes, "race.competitor.driver-name": ["Three", "One", "Me"],
+      "race.competitor.position": [3, 1, 2], "race.competitor.car-class-id": ["GT3", "GT3", "GT3"], "race.competitor.car-class-name": ["GT3", "GT3", "GT3"],
+      "race.competitor.laps-complete": [4, 4, 4], "race.competitor.pit-status": ["out", "out", "out"], "race.competitor.connected": [true, true, true],
+      "timing.competitor.last-lap-time": [100, 99, 99.5], "timing.competitor.last-lap-valid": [true, true, true],
+    };
+    const accSchema = makeSchema(Object.keys(accValues), "acc");
+    const accFrame = makeFrame(accSchema, Object.values(accValues), { opponentSource: { state: "available" } as never });
+    expect(project(accSchema, accFrame).standings.map((row) => row.name)).toEqual(["One", "Me", "Three"]);
+    expect(project(accSchema, makeFrame(accSchema, Object.values(accValues))).raceDataStatus).toBe("waiting");
+  });
+
+  it("marks games without competitor positions unsupported rather than fabricating race order", () => {
     const acc = makeSchema([], "acc");
     expect(project(acc, makeFrame(acc, [])).raceDataStatus).toBe("unsupported");
     expect(project(acc, makeFrame(acc, [])).standings).toEqual([]);

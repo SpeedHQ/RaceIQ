@@ -56,7 +56,7 @@ export type LiveEngineerVoicePackCollection = {
   download: LiveEngineerVoicePackDownload | null;
 };
 
-export interface LiveEngineerVoicePackageIdentity {
+interface LiveEngineerVoicePackageIdentity {
   engineVersion: number;
   packageVersion: string;
   language: string;
@@ -68,7 +68,7 @@ export interface LiveEngineerVoicePackageRelease extends LiveEngineerVoicePackag
 
 export type LiveEngineerVoiceGender = "female" | "male";
 
-export interface LiveEngineerVoiceEntry {
+interface LiveEngineerVoiceEntry {
   voiceId: string;
   displayName: string;
   language: LiveEngineerCalloutLanguage;

@@ -19,7 +19,7 @@ interface ResponsivePage {
   sessionView?: SessionView;
 }
 
-export type SessionView = "Debrief" | "Track" | "Coaching";
+export type SessionView = "Debrief" | "Track" | "Coaching" | "Time loss";
 
 const DESKTOP_ONLY = ["desktop"] as const;
 
@@ -29,10 +29,13 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-live", path: "/live", liveGameId: "fm-2023" },
   { name: "live-pit", path: "/live/pit", viewports: DESKTOP_ONLY, liveGameId: "fm-2023" },
   { name: "fm23-sessions", path: "/fm23/sessions" },
+  { name: "fm23-sessions-list", path: "/fm23/sessions?view=list" },
+  { name: "lmu-sessions", path: "/lmu/sessions" },
   { name: "fm23-analyse", path: "/fm23/sessions/analyse" },
   { name: "acc-session-debrief", path: "/acc/sessions/{sessionId}/analyse", sessionView: "Debrief" },
   { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Track" },
   { name: "acc-session-coaching", path: "/acc/sessions/{sessionId}/analyse/coaching", viewports: DESKTOP_ONLY, sessionView: "Coaching" },
+  { name: "acc-session-time-loss", path: "/acc/sessions/{sessionId}/analyse/time-loss", sessionView: "Time loss" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },
   { name: "fm23-tracks", path: "/fm23/tracks" },
@@ -40,6 +43,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-chats", path: "/fm23/chats" },
   { name: "fm23-driver", path: "/fm23/driver" },
   { name: "f125-experiments", path: "/f125/experiments", seedReadyText: "Demo setup experiment" },
+  { name: "overlays-game", path: "/overlays/game" },
   { name: "fm23-setups", path: "/fm23/setups" },
   { name: "acc-setups", path: "/acc/setups" },
   { name: "f125-cars", path: "/f125/cars" },
@@ -68,6 +72,11 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "iracing-track-detail", path: "/iracing/tracks/18/info", viewports: DESKTOP_ONLY, readyText: "Road America" },
   { name: "f125-setups", path: "/f125/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setups", path: "/ac-evo/setups", viewports: DESKTOP_ONLY },
+  { name: "ac-evo-setup-editor", path: "/ac-evo/setups/new" },
+  { name: "lmu-setups", path: "/lmu/setups", viewports: DESKTOP_ONLY },
+  { name: "lmu-setup-editor", path: "/lmu/setups/edit?path=Fuji%2Fbaseline.svm" },
+  { name: "lmu-setup-guide", path: "/lmu/setups/guides", viewports: DESKTOP_ONLY },
+  { name: "lmu-experiments", path: "/lmu/experiments", viewports: DESKTOP_ONLY },
 
   // Seeded data states. These cover real lap-heavy and experiment detail
   // compositions for every game.
@@ -146,9 +155,18 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
     mobileOnly: false,
     viewports: DESKTOP_ONLY,
   },
+  {
+    name: "lmu-replay-half-loaded",
+    path: "/lmu/sessions/analyse",
+    kind: "replay-half-loaded",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
+  {
+    name: "fm23-compare-replay-more-laps",
+    path: "/fm23/compare",
+    kind: "compare-replay-field",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
 ] as const;
-
-
-export const RESPONSIVE_SCREENSHOT_COUNT =
-  RESPONSIVE_VIEWPORTS.reduce((count, viewport) => count + RESPONSIVE_PAGES.filter((page) => !page.viewports || page.viewports.includes(viewport.name)).length, 0) +
-  RESPONSIVE_VIEWPORTS.reduce((count, viewport) => count + RESPONSIVE_INTERACTION_CASES.filter((screenshotCase) => (!screenshotCase.viewports || screenshotCase.viewports.includes(viewport.name)) && (!screenshotCase.mobileOnly || viewport.width < 768)).length, 0);

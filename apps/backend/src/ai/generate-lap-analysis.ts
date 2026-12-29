@@ -3,7 +3,7 @@ import { createGenerateLapAnalysis } from "@raceiq/assistant/ai/generate-lap-ana
 import { resolveLapCorners } from "../tracks/corner-resolution";
 import { runtimeLapAnalystAgent } from "../mastra/agents/lap-analyst";
 
-export type { AnalysisUsage, CornerFraction, LapAnalysisResult, GenerateLapAnalysisDeps } from "@raceiq/assistant/ai/generate-lap-analysis";
+export type { GenerateLapAnalysisDeps } from "@raceiq/assistant/ai/generate-lap-analysis";
 export const generateLapAnalysis = createGenerateLapAnalysis(
   resolveLapCorners,
   (prompt, options) => runtimeLapAnalystAgent.generate(prompt, options as never),

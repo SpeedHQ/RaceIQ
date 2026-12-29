@@ -6,7 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { raceSessionKind, raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { AUTO_PLAN_LOCK_LAPS, QUICK_PLAN_DEFAULTS, type AutoRacePlanStatus } from "../contracts/auto-race-plan";
+import { AUTO_PLAN_LOCK_LAPS, QUICK_PLAN_DEFAULTS, type AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { generateRacePlanStints } from "../contracts/generate-race-plan";
 import { optimizeRacePlanResult, type OptimizeRacePlanInput } from "../contracts/optimize-race-plan";
 import {
@@ -17,9 +17,9 @@ import {
   type RacePlanGenerationReadiness,
   type RacePlanInput,
   type RacePlanWeather,
-} from "../contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
 import { defaultMinPitStops } from "../contracts/race-rules";
-import type { WetnessBucket } from "../contracts/race-time-strategy";
+import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getPaceEvidence } from "./pace-evidence";
 import { enrichPlanSources } from "./plan-sources";
 import { getRacePlanGenerationReport } from "./race-plan-queries";
@@ -33,14 +33,14 @@ export interface StoredAutoPlan {
   firstStopEarliestLap: number | null;
 }
 
-export interface AutoPlanSession {
+interface AutoPlanSession {
   id: number;
   gameId: GameId;
   carId: string;
   trackId: string;
 }
 
-export interface AutoPlanEvaluation {
+interface AutoPlanEvaluation {
   status: AutoRacePlanStatus;
   plan: RacePlan | null;
   firstStopEarliestLap: number | null;
@@ -93,7 +93,7 @@ function autoPlanName(trackName: string, totalLaps: number): string {
   return `${trackName.trim().slice(0, 120 - suffix.length)}${suffix}`;
 }
 
-export async function evaluateAutoRacePlan(
+async function evaluateAutoRacePlan(
   session: AutoPlanSession,
   packet: TelemetryPacket | undefined,
   lap: number,
@@ -204,7 +204,7 @@ export async function evaluateAutoRacePlan(
   };
 }
 
-export interface AutoPlanLapArgs {
+interface AutoPlanLapArgs {
   session: AutoPlanSession;
   lap: number;
   packet: TelemetryPacket | undefined;
@@ -214,7 +214,7 @@ export interface AutoPlanLapArgs {
   pitVisitSeen: boolean;
 }
 
-export interface AutoPlanLapResult {
+interface AutoPlanLapResult {
   stored: StoredAutoPlan | null;
   plan: RacePlan | null;
   created: boolean;
@@ -275,7 +275,7 @@ export async function saveAutoPlanInTransaction(tx: Transaction, sessionId: numb
   return linked.rowsAffected > 0;
 }
 
-export async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute">): Promise<void> {
+async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute">): Promise<void> {
   await executor.execute({
     sql: `DELETE FROM race_plans WHERE json_extract(payload, '$.origin') = 'auto'
       AND id NOT IN (SELECT plan_id FROM session_race_plans)
@@ -284,7 +284,7 @@ export async function pruneOrphanAutoPlans(executor: Pick<Transaction, "execute"
   });
 }
 
-export interface AutoPlanSnapshotArgs {
+interface AutoPlanSnapshotArgs {
   live: boolean;
   session: AutoPlanSession;
   sessionPlan: RacePlan | null;

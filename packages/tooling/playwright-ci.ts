@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { projectsWithoutTests } from "./ci/e2e-project-inventory";
 import { pullSpecFixtures } from "./test/seeded-database";
 
 const [command, ...commandArgs] = Bun.argv.slice(2);
@@ -19,7 +20,8 @@ if (!nodeExecutable) {
   process.exit(2);
 }
 
-if (command === "test" && !commandArgs.includes("--list")) await pullSpecFixtures();
+// Smoke makes its own data, so it needs no recordings.
+if (command === "test" && !commandArgs.includes("--list") && Bun.env.PW_SERVER_SET !== "smoke") await pullSpecFixtures();
 
 const child = Bun.spawn([nodeExecutable, playwrightCli, ...playwrightArgs], {
   cwd: process.cwd(),
@@ -29,7 +31,6 @@ const child = Bun.spawn([nodeExecutable, playwrightCli, ...playwrightArgs], {
 });
 
 const captureStdout = command === "test" && commandArgs.includes("--list");
-const hasShard = commandArgs.some((arg) => arg === "--shard" || arg.startsWith("--shard="));
 const stdoutChunks: Uint8Array[] = [];
 
 async function streamOutput(stream: ReadableStream<Uint8Array>, target: NodeJS.WriteStream, capture = false): Promise<void> {
@@ -49,8 +50,13 @@ const stdout = new TextDecoder().decode(Buffer.concat(stdoutChunks));
 
 if (command === "test" && commandArgs.includes("--list")) {
   if (exitCode !== 0) process.exit(exitCode);
-  if (!hasShard && !/Total:\s+[1-9]\d*\s+tests/.test(stdout)) {
+  if (!/Total:\s+[1-9]\d*\s+tests/.test(stdout)) {
     console.error(`No Playwright tests discovered for ${projectArgs.join(" ")}`);
+    process.exit(1);
+  }
+  const empty = projectsWithoutTests(stdout, projectArgs.map((arg) => arg.replace(/^--project=/, "")));
+  if (empty.length > 0) {
+    console.error(`No Playwright tests discovered for: ${empty.join(", ")}`);
     process.exit(1);
   }
 }

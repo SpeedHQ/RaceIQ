@@ -3,7 +3,7 @@ import { useOverlayData } from "../../hooks/useOverlayData";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { useOverlaySample } from "./sample";
 import type { WidgetStatus } from "./timing-common";
-import { useTelemetryStore } from "../../host";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 interface WidgetFeed {
   status: Exclude<WidgetStatus, "unsupported">;

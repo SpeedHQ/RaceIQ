@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { availableGameIdsForWidget, isWidgetAvailableForGame } from "../../ui/lib/overlay-widget-availability";
+import { availableGameIdsForWidget, isWidgetAvailableForGame } from "../../contracts/overlay-widget-availability";
 
 describe("overlay widget availability", () => {
   test("FM 2023 reports no competitor timing, session timing or flags", () => {
@@ -15,6 +15,13 @@ describe("overlay widget availability", () => {
   test("Le Mans Ultimate reports relative gaps and flags", () => {
     expect(isWidgetAvailableForGame("relative", "lmu")).toBe(true);
     expect(isWidgetAvailableForGame("flags", "lmu")).toBe(true);
+  });
+
+  test("race order is offered only where the game reports competitor positions", () => {
+    const games = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+    for (const widget of ["standings", "nearby"] as const) {
+      expect(availableGameIdsForWidget(widget, games)).toEqual(["f1-2025", "acc", "iracing", "lmu"]);
+    }
   });
 
   test("electronics follows its channel mappings", () => {

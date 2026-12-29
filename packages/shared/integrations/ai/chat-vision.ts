@@ -1,4 +1,4 @@
-export type ChatVisionCapability = "supported" | "unsupported" | "unknown";
+type ChatVisionCapability = "supported" | "unsupported" | "unknown";
 
 const GEMINI_VISION_MODELS = [
   "gemini-1.5-flash",
@@ -75,7 +75,7 @@ export function resolveChatVisionCapability(provider: string | undefined, model:
   return "unknown";
 }
 
-export type ChatImageGate =
+type ChatImageGate =
   | { allowed: true }
   | { allowed: false; capability: "unsupported" | "unknown" };
 

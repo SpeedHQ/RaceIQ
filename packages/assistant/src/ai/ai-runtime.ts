@@ -1,11 +1,14 @@
+import { DEFAULT_LOCAL_ENDPOINT } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { ChatGptAccountBinding } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 import { getChatGptCatalog } from "./chatgpt-subscription-catalog";
+import type { LmStudioReasoningWire } from "./lm-studio-metadata";
+import { resolveLocalReasoningPolicy } from "./lm-studio-reasoning";
 import { assertEndpointApiKey, getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
-import { AI_FEATURES, AI_PROVIDERS, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
+import { AI_FEATURES, AI_PROVIDERS, subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
 import {
   AiProviderError,
 } from "@raceiq/assistant/ai/provider-error";
@@ -33,7 +36,7 @@ type AdapterConfig = { feature: AiFeature; model: string; thinkingBudget: number
 
 
 function sectionFor(feature: AiFeature): "Chat" | "Analysis" {
-  return feature === "chat" || feature === "compaction" ? "Chat" : "Analysis";
+  return subscriptionCatalogFeature(feature) === "chat" ? "Chat" : "Analysis";
 }
 
 export function selectedAiSettings(settings: AppSettings, feature: AiFeature): {
@@ -61,11 +64,23 @@ export function configureSubscriptionHost(host: SubscriptionHost | null) {
   subscriptionHost = host;
 }
 
+async function resolveLocalAi(config: AdapterConfig, settings: AppSettings, reasoningWire?: LmStudioReasoningWire): Promise<ResolvedAi> {
+  const apiKey = await getAiProviderApiKey("openai-compatible");
+  const endpoint = settings.localEndpoint || DEFAULT_LOCAL_ENDPOINT;
+  assertEndpointApiKey(endpoint, apiKey);
+  const { localReasoningSetting } = AI_FEATURES[config.feature];
+  const reasoningPolicy = localReasoningSetting
+    ? await resolveLocalReasoningPolicy({ selection: settings[localReasoningSetting], endpoint, apiKey, model: config.model, wire: reasoningWire })
+    : undefined;
+  return resolvedAiFromAdapter(new OpenAiCompatibleProviderAdapter({ ...config, endpoint, apiKey, reasoningPolicy }));
+}
+
 export async function resolveAi(
   feature: AiFeature,
   settings: AppSettings = loadSettings(),
   source?: "background-driver-profile",
   onSubscriptionUsage?: NonNullable<ConstructorParameters<typeof ChatGptSubscriptionAdapter>[3]>["onUsage"],
+  reasoningWire?: LmStudioReasoningWire,
 ): Promise<ResolvedAi> {
   const selected = selectedAiSettings(settings, feature);
   const section = sectionFor(feature);
@@ -100,27 +115,23 @@ export async function resolveAi(
     }
     const binding = await subscriptionHost.bindActive();
     const catalog = await getChatGptCatalog(binding);
-    if (!catalog.some((entry) => entry.id === model && entry.features.includes(feature === "compaction" ? "chat" : feature))) {
+    if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
       throw new AiProviderError("Choose an available ChatGPT model in Settings.", {
         code: "unsupported-operation", provider, modelId: model, statusCode: 422,
       });
     }
     const effort = settings.chatSubscriptionReasoningLevel;
+    const levels = chatGptReasoningLevels(model);
+    if (feature === "raceEngineer") {
+      return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, { onUsage: onSubscriptionUsage, reasoningEffort: levels[0] }));
+    }
     return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, feature === "chat" ? {
       onUsage: onSubscriptionUsage,
-      reasoningEffort: effort && chatGptReasoningLevels(model).includes(effort) ? effort : undefined,
+      reasoningEffort: effort && levels.includes(effort) ? effort : undefined,
     } : undefined));
   }
+  if (provider === "openai-compatible") return resolveLocalAi(config, settings, reasoningWire);
   const apiKey = await getAiProviderApiKey(provider);
-  if (provider === "openai-compatible") {
-    const endpoint = settings.localEndpoint || "http://localhost:1234/v1";
-    assertEndpointApiKey(endpoint, apiKey);
-    return resolvedAiFromAdapter(new OpenAiCompatibleProviderAdapter({
-      ...config,
-      endpoint,
-      apiKey,
-    }));
-  }
   const definition = PROVIDER_ADAPTERS[provider];
   if (!definition) {
     throw new AiProviderError(`Unsupported AI provider: ${provider}`, {

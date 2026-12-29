@@ -43,21 +43,19 @@
     },
     {
       "number": 8,
-      "covers": [
-        9
-      ],
+      "covers": [9],
       "name": "Castle Section",
       "direction": "left"
     },
     {
       "number": 10,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 11,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 12,
@@ -87,17 +85,17 @@
     {
       "number": 17,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 18,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 19,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 20,

@@ -33,6 +33,7 @@ export const OVERLAY_WIDGETS = [
   "tiregauges",
   "pitwindow",
   "race",
+  "experiment",
   "menu",
 ] as const;
 
@@ -73,7 +74,7 @@ export function hasTrackMapZoom(widget: string): boolean {
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number];
 
 /** Widgets that accept mouse input in the locked in-game overlay. */
-export const INTERACTIVE_OVERLAY_WIDGETS: readonly OverlayWidget[] = ["menu"];
+export const INTERACTIVE_OVERLAY_WIDGETS: readonly OverlayWidget[] = ["menu", "experiment"];
 
 export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height: number }> = {
   driving: { width: 640, height: 200 },
@@ -108,6 +109,7 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   tiregauges: { width: 420, height: 260 },
   pitwindow: { width: 420, height: 360 },
   race: { width: 480, height: 410 },
+  experiment: { width: 420, height: 210 },
   menu: { width: 56, height: 56 },
 };
 
@@ -121,8 +123,8 @@ export const OVERLAY_MAX_OPACITY = 1;
 
 export type OverlayUnit = "metric" | "imperial";
 
-export const MENU_WINDOW_MIN_WIDTH = 480;
-export const MENU_WINDOW_MIN_HEIGHT = 320;
+const MENU_WINDOW_MIN_WIDTH = 480;
+const MENU_WINDOW_MIN_HEIGHT = 320;
 export const DEFAULT_MENU_WINDOW_SIZE = { width: 960, height: 640 } as const;
 
 export interface OverlayMenuWindow {
@@ -179,7 +181,7 @@ export const EMPTY_OVERLAY_LAYOUT: OverlayLayoutV1 = Object.freeze({
   placements: Object.freeze([]) as unknown as OverlayPlacement[],
 }) as OverlayLayoutV1;
 
-export type OverlayHostState = "unsupported" | "stopped" | "starting" | "running" | "failed";
+type OverlayHostState = "unsupported" | "stopped" | "starting" | "running" | "failed";
 export type OverlayHostReason = "platform" | "feature-disabled" | "no-desktop-host" | "window-error";
 
 /** A monitor the desktop host reported in its last `overlay-applied`, in physical pixels. */
@@ -200,6 +202,10 @@ export interface OverlayHostStatus {
   hideHotkey: string;
   /** False only while the desktop host reports it could not register `hideHotkey`. */
   hideHotkeyRegistered: boolean;
+  /** Global talk key a listening session currently wants; null when none does. */
+  talkKey: string | null;
+  /** False only while `talkKey` could not be registered; null without a desktop host. */
+  talkKeyRegistered: boolean | null;
 }
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);

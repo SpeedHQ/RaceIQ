@@ -210,7 +210,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "iracing.lapDistancePct": "timing.lap-fraction",
   "iracing.sdkCurrentLapTime": "timing.current-lap",
   "iracing.sectorStarts": "timing.sector.layout.start-fractions",
-  "iracing.incidents": "race.incident-flags",
+  "iracing.incidents": "race.player-incident-count",
   "iracing.trackWetness": "weather.track-wetness",
   "iracing.sessionFlags": "session.session-flags",
   "iracing.sessionState": "session.session-state",
@@ -661,8 +661,8 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     description: "iRacing lap distance normalized to 0-1.",
   },
   "iracing.incidents": {
-    unit: "flags",
-    description: "iRacing player incident event flags retained by current source frame.",
+    unit: "count",
+    description: "iRacing incident points accumulated by the player's own driving in the current session.",
   },
   "iracing.sectorStarts": {
     unit: "fraction",

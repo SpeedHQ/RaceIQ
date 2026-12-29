@@ -1,6 +1,8 @@
+import type { LapRejectReason } from "@raceiq/shared/racing/experiments/run";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 
-export type RiskyLevel = "medium" | "high";
+type RiskyLevel = "medium" | "high";
 
 export type Variants = readonly string[];
 export type TrackSide = "left" | "centre" | "right";
@@ -28,7 +30,7 @@ export const GAP_EVENT_KEYS = [
 ] as const;
 export type GapEventKey = (typeof GAP_EVENT_KEYS)[number];
 
-export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "none"] as const;
+export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "slow_down", "debris", "none"] as const;
 export type FlagKey = (typeof FLAG_KEYS)[number];
 
 export const DAMAGE_PARTS = [
@@ -53,12 +55,22 @@ export interface GapLine {
   withGap(gap: string): string;
   generic: readonly [string, string];
 }
-export interface FuelLines {
+interface FuelLines {
   generic: readonly [string, string, string];
   withLaps(laps: string): readonly [string, string];
 }
 
+export interface ExperimentLines {
+  version(label: string): string;
+  cleanLaps(count: number): string;
+  rejected: Readonly<Record<LapRejectReason, string>>;
+  targetReached(count: number): string;
+  setupFound: string;
+  lapCounted(count: number, target: number): string;
+}
+
 export interface CalloutLocale {
+  experiment: ExperimentLines;
   integerWords(value: number): string;
   digitWords: readonly string[];
   scopeTitle: Readonly<Record<CalloutScope, string>>;
@@ -85,6 +97,7 @@ export interface CalloutLocale {
   previewLines: Readonly<Record<PreviewLineId, string>>;
   radioCheck: string;
   greeting: Variants;
+  engineerQuestion: { checking: Variants; failures: Readonly<Record<EngineerAskError, string>> };
   spotter: Readonly<Record<SpotterStateV1, string>>;
   compose: { joiners: readonly string[]; lowercaseStart: RegExp | null };
   position(value: number): string;
@@ -119,6 +132,8 @@ export interface CalloutLocale {
   paceUpdate(faster: boolean, delta: string): Variants;
   multiclassBehind: Variants;
   multiclassFasterBehind: Variants;
+  incidentLimit(remaining: string, one: boolean): Variants;
+  paceLineup: { single(row: string): Variants; left(row: string): Variants; right(row: string): Variants };
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {

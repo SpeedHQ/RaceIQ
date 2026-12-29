@@ -1,11 +1,8 @@
 import type { RecordingGameSupport, ParsedFrames } from "@raceiq/test-support/recordings/parse-dump";
 import { accServerAdapter } from "../../src/index";
 import { parseAccBuffers } from "../../src/parser";
-import { readWString } from "../../src/utils";
+import { accCarId, accTrackId, readAccCarModel, readAccTrackName } from "../../src/native-identity";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { STATIC } from "@raceiq/capture-formats/acc/structs";
-import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc";
-import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { readFileSync } from "node:fs";
@@ -23,102 +20,120 @@ function readKunosFramesOnce(dumpPath: string): KunosFrames {
   return frames;
 }
 
-export function readAccPackets(dumpPath: string): ParsedFrames {
-  let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
+interface DumpFrame {
+  physics: Buffer;
+  graphics: Buffer;
+  staticData: Buffer;
+}
+
+function readDumpFrames(dumpPath: string): readonly DumpFrame[] | null {
   try {
-    frames = readKunosFramesOnce(dumpPath);
+    return readKunosFramesOnce(dumpPath);
   } catch {
-    return { packets: [], carModel: null, trackName: null };
+    return null;
   }
-  let carModel: string | null = null;
-  let trackName: string | null = null;
-  let carId = "";
-  let trackId = "";
+}
+
+interface AccIdentity {
+  carModel: string | null;
+  trackName: string | null;
+  carId: string;
+  trackId: string;
+}
+
+const UNIDENTIFIED: AccIdentity = { carModel: null, trackName: null, carId: "", trackId: "" };
+
+/** Early frames can precede the static page's names, so each one is read until both IDs are known. */
+function completeIdentity(identity: AccIdentity, staticData: Buffer): AccIdentity {
+  if (identity.carId && identity.trackId) return identity;
+  const carModel = readAccCarModel(staticData);
+  const trackName = readAccTrackName(staticData);
+  return {
+    carModel: carModel || identity.carModel,
+    trackName: trackName || identity.trackName,
+    carId: carModel ? accCarId(carModel) : identity.carId,
+    trackId: trackName ? accTrackId(trackName) : identity.trackId,
+  };
+}
+
+export function readAccPackets(dumpPath: string): ParsedFrames {
+  let identity = UNIDENTIFIED;
   const packets: TelemetryPacket[] = [];
-  for (const frame of frames) {
-    if (!carId || !trackId) {
-      const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-      const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-      if (cm) { carModel = cm; carId = String(getAccCarByModel(cm)?.id ?? cm); }
-      if (tn) { trackName = tn; trackId = String(getAccTrackByName(tn)?.id ?? tn); }
-    }
-    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, { carId, trackId });
+  for (const frame of readDumpFrames(dumpPath) ?? []) {
+    identity = completeIdentity(identity, frame.staticData);
+    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, { carId: identity.carId, trackId: identity.trackId });
     if (packet) packets.push(packet);
   }
-  return { packets, carModel, trackName };
+  return { packets, carModel: identity.carModel, trackName: identity.trackName };
+}
+
+interface RecordedPacket {
+  packet: TelemetryPacket;
+  carModel: string | null;
+  trackName: string | null;
+}
+
+/**
+ * ACCTEST recorder format. Parse and process each frame immediately so
+ * full-session packet objects are not retained in a second array.
+ */
+async function* packetsFromFrames(frames: readonly DumpFrame[], frameStride: number): AsyncGenerator<RecordedPacket> {
+  let identity = UNIDENTIFIED;
+  let processedFrames = 0;
+  for (let index = 0; index < frames.length; index += frameStride) {
+    const { physics, graphics, staticData } = frames[index]!;
+    identity = completeIdentity(identity, staticData);
+    const { carModel, trackName, carId, trackId } = identity;
+    const packet = parseAccBuffers(physics, graphics, staticData, { carId, trackId });
+    if (packet) yield { packet, carModel, trackName };
+    // Capture adapter writes resolve synchronously. Yield
+    // periodically so long recordings do not defer GC until suite timeout.
+    if ((++processedFrames & 1023) === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
+}
+
+function readSessionBin(dumpPath: string): Buffer | null {
+  let raw: Buffer;
+  try {
+    raw = readFileSync(dumpPath);
+    if (dumpPath.endsWith(".gz")) raw = gunzipSync(raw);
+  } catch {
+    return null;
+  }
+  return raw.length >= 4 && raw.readUInt32LE(0) === META_FRAME_MAGIC ? raw : null;
+}
+
+/** Session bin format (packed triplets). */
+function* packetsFromSessionBin(raw: Buffer): Generator<RecordedPacket> {
+  const parserState = accServerAdapter.createParserState?.() ?? null;
+  let offset = 0;
+  while (offset + 4 <= raw.length) {
+    const frameLen = raw.readUInt32LE(offset);
+    if (frameLen === META_FRAME_MAGIC) {
+      offset += 8 + raw.readUInt32LE(offset + 4);
+      continue;
+    }
+    offset += 4;
+    if (offset + frameLen > raw.length) return;
+    const packet = accServerAdapter.tryParse(raw.subarray(offset, offset + frameLen), parserState);
+    offset += frameLen;
+    if (packet) yield { packet, carModel: null, trackName: null };
+  }
 }
 
 export const accRecordingSupport: RecordingGameSupport = {
   adapter: accServerAdapter,
   async *readPackets(dumpPath, options) {
-    let carModel: string | null = null;
-    let trackName: string | null = null;
-    let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
-    try {
-      frames = readKunosFramesOnce(dumpPath);
-    } catch {
+    const frames = readDumpFrames(dumpPath);
+    if (!frames) return;
+    if (frames.length > 0) {
+      const frameStride = Math.max(1, Math.floor(options.accFrameStride ?? DEFAULT_ACC_FRAME_STRIDE));
+      yield* packetsFromFrames(frames, frameStride);
       return;
     }
-
-    if (frames.length > 0) {
-      // ACCTEST recorder format. Parse and process each frame immediately so
-      // full-session packet objects are not retained in a second array.
-      let carId = "";
-      let trackId = "";
-      const frameStride = Math.max(1, Math.floor(options.accFrameStride ?? DEFAULT_ACC_FRAME_STRIDE));
-      let frameIndex = 0;
-      let processedFrames = 0;
-      for (const frame of frames) {
-        if (frameIndex++ % frameStride !== 0) continue;
-        if (!carId || !trackId) {
-          const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-          const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-          if (cm) {
-            carModel = cm;
-            carId = String(getAccCarByModel(cm)?.id ?? cm);
-          }
-          if (tn) {
-            trackName = tn;
-            trackId = String(getAccTrackByName(tn)?.id ?? tn);
-          }
-        }
-        const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, { carId, trackId });
-        if (packet) yield { packet, carModel, trackName };
-        // Capture adapter writes resolve synchronously. Yield
-        // periodically so long recordings do not defer GC until suite timeout.
-        if ((++processedFrames & 1023) === 0) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        }
-      }
-    } else {
-      let raw: Buffer;
-      try {
-        raw = readFileSync(dumpPath);
-        if (dumpPath.endsWith(".gz")) raw = gunzipSync(raw);
-      } catch {
-        return;
-      }
-      if (raw.length < 4 || raw.readUInt32LE(0) !== META_FRAME_MAGIC) {
-        return;
-      }
-
-      // Session bin format (packed triplets)
-      const serverGame = accServerAdapter;
-      const parserState = serverGame.createParserState?.() ?? null;
-      let offset = 8 + raw.readUInt32LE(4); // skip meta frame
-      while (offset < raw.length) {
-        if (offset + 4 > raw.length) break;
-        const frameLen = raw.readUInt32LE(offset);
-        if (frameLen === META_FRAME_MAGIC) {
-          offset += 8 + raw.readUInt32LE(offset + 4);
-          continue;
-        }
-        offset += 4;
-        if (offset + frameLen > raw.length) break;
-        const packet = serverGame.tryParse(raw.subarray(offset, offset + frameLen), parserState);
-        offset += frameLen;
-        if (packet) yield { packet, carModel, trackName };
-      }
-    }
+    const sessionBin = readSessionBin(dumpPath);
+    if (sessionBin) yield* packetsFromSessionBin(sessionBin);
   },
 };

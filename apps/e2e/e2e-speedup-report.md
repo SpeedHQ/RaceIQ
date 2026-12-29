@@ -69,9 +69,9 @@ wall). Flip `CI_E2E_WORKERS_PER_SHARD` to 2 on runners with 4+ vCPU; shard count
 - Local default `trace: off` (`PW_TRACE` overrides; CI stays `retain-on-failure`). Lap-replay summed time 573s → 423s.
 
 ### Test content
-- Polling assertions moved to unit tests: `opponentCatalogRefetchInterval` (`apps/client/src/hooks/opponents.ts`) and
-  `pendingMetadataRefetchInterval` (`apps/client/src/hooks/session-queries.ts`), covered by
-  `apps/client/test/polling-intervals.test.ts` (12 cases). E7 (`lmu-opponents.spec.ts:773`) and E9
+- Polling assertions moved to unit tests: `opponentCatalogRefetchInterval` (`packages/client-platform/src/hooks/opponents.ts`) and
+  `pendingMetadataRefetchInterval` (`packages/client-platform/src/hooks/session-queries.ts`), covered by
+  `apps/client/test/unit/polling-intervals.test.ts` (12 cases). E7 (`lmu-opponents.spec.ts:773`) and E9
   (`navigation.spec.ts:155`) keep the state transitions and the "Refresh status" refetch, and drop the
   `waitForTimeout(2_300)` no-request checks, interval timing, hidden/visible toggles and route-exit checks.
 - iRacing incident report test (`group-review.spec.ts:196`) uses the seeded Navarra IBT session (the seed already
@@ -80,7 +80,7 @@ wall). Flip `CI_E2E_WORKERS_PER_SHARD` to 2 on runners with 4+ vCPU; shard count
 - `GET /api/iracing/sessions/:id/incidents` caches its report (16 entries) keyed on session row, all lap rows and
   capture file size/mtime/inode. Cold 3.3s → repeat 1ms; the Analyse page asks on every visit.
   Regression test: `rebuilds a repeated report after a lap row changes` in
-  `apps/backend/test/routes/iracing-incident-report.test.ts` (14/14 pass).
+  `apps/backend/test/integration/routes/iracing-incident-report.test.ts` (14/14 pass).
 
 ### Tried and dropped
 - GPU flags (`--use-angle=d3d11 --ignore-gpu-blocklist`): faster summed time but 4 failures vs 2.

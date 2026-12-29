@@ -1,7 +1,7 @@
 import { Settings2 } from "lucide-react";
-import { m } from "@/paraglide/messages";
-import { Button } from "../ui/button";
-import { DropdownMenu } from "../ui/DropdownMenu";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 
 interface AiPanelMenuProps {
   onClearChat: () => void;

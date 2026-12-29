@@ -4,7 +4,7 @@
   "layout": "national",
   "layoutName": "National",
   "name": "Silverstone Racing Circuit",
-  "source": "derived from track geometry (layout variant, sequential numbering)",
+  "source": "National Circuit map (https://www.racingcircuits.info/assets/images/maps/Europe/United%20Kingdom/Silverstone/Silverstone-National-2021.png); the map names corners without numbers, so numbers follow lap order",
   "corners": [
     {
       "number": 1,

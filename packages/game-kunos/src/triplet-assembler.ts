@@ -12,6 +12,7 @@ import type { IRealtimeKunosMemoryReader } from "./memory-reader";
 import type { Triplet } from "./triplet-pipeline";
 import type { TraceLogger } from "@raceiq/game-sdk/runtime/trace-logger";
 import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { OrderedDispatcher, STALL_PREVIEW_MS } from "@raceiq/game-sdk/games/shared/ordered-dispatcher";
 import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 interface PollingMetrics {
@@ -21,66 +22,36 @@ interface PollingMetrics {
   successfulTriplets: number;
   totalPolls: number;
 }
-export class OrderedTripletDispatcher {
-  private readonly process: (triplet: Triplet) => Promise<void>;
-  private readonly onError?: (error: unknown) => void;
-  private readonly queue: Triplet[] = [];
-  private accepting = true;
-  private drainPromise: Promise<void> | null = null;
-  private _pendingCount = 0;
-
-  constructor(
-    process: (triplet: Triplet) => Promise<void>,
-    onError?: (error: unknown) => void,
-  ) {
-    this.process = process;
-    this.onError = onError;
-  }
-
-  get pendingCount(): number {
-    return this._pendingCount;
-  }
-
-  enqueue(triplet: Triplet): boolean {
-    if (!this.accepting) return false;
-    this.queue.push(triplet);
-    this._pendingCount++;
-    this.drainPromise ??= this.drain();
-    return true;
-  }
-
-  async close(): Promise<void> {
-    this.accepting = false;
-    await this.drainPromise;
-  }
-
-  private async drain(): Promise<void> {
-    while (this.queue.length > 0) {
-      const triplet = this.queue.shift()!;
-      try {
-        await this.process(triplet);
-      } catch (error) {
-        try {
-          this.onError?.(error);
-        } catch (reportingError) {
-          console.error("[OrderedTripletDispatcher] Error reporter failed:", reportingError);
-        }
-      } finally {
-        this._pendingCount--;
-      }
-    }
-    this.drainPromise = null;
-  }
+export interface TripletBacklogOptions {
+  /** Frames kept while processing is stalled; later frames are dropped. Unlimited when omitted. */
+  maxPendingFrames?: number;
+  /** Called once per stall, when the first frame is dropped. */
+  onOverflow?(error: Error): void;
+  /** Called with each new frame while the oldest queued one has waited longer than `STALL_PREVIEW_MS`. */
+  onStalledFrame?(triplet: Triplet): void;
 }
 
 const CAPTURE_POLL_INTERVAL_MS = 2;
+
+export function captureMetricsEnabledByDefault(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1";
+}
+
+/** Both source pages start with an i32 packet ID. */
+function readPacketId(page: Buffer): number | null {
+  return page.length >= 4 ? page.readInt32LE(0) : null;
+}
+
+function packetDelta(current: number | null, previous: number | null): number {
+  return current !== null && previous !== null ? current - previous : 0;
+}
 
 export class TripletAssembler {
   private readonly _logger: TraceLogger | undefined;
   private _memoryReader: IRealtimeKunosMemoryReader;
   private _pollingTimer: ReturnType<typeof setInterval> | null = null;
   private _running = false;
-  private _dispatcher: OrderedTripletDispatcher | null = null;
+  private _dispatcher: OrderedDispatcher<Triplet> | null = null;
   private readonly _captureRateLimiter = new NativeCaptureRateLimiter();
 
   // Observability
@@ -95,10 +66,12 @@ export class TripletAssembler {
   private _metricsInterval: ReturnType<typeof setInterval> | null = null;
   private _enableMetrics = false;
   private readonly _logPrefix: string;
+  private readonly _backlog: TripletBacklogOptions;
   private _lastPhysicsPacketId: number | null = null;
   private _lastGraphicsPacketId: number | null = null;
 
-  constructor(memoryReader: IRealtimeKunosMemoryReader, enableMetrics = false, logPrefix = "Kunos", logger?: TraceLogger) {
+  constructor(memoryReader: IRealtimeKunosMemoryReader, enableMetrics = false, logPrefix = "Kunos", logger?: TraceLogger, backlog: TripletBacklogOptions = {}) {
+    this._backlog = backlog;
     this._logger = logger;
     this._memoryReader = memoryReader;
     this._enableMetrics = enableMetrics;
@@ -110,7 +83,7 @@ export class TripletAssembler {
     this._running = true;
     this._captureRateLimiter.reset();
     this._lastPollTime = performance.now();
-    this._dispatcher = new OrderedTripletDispatcher(
+    this._dispatcher = new OrderedDispatcher<Triplet>(
       async (triplet) => {
         const callbackStartTime = performance.now();
         await callback(triplet);
@@ -139,6 +112,7 @@ export class TripletAssembler {
         }
       },
       (error) => console.error("[TripletAssembler] Error in callback:", error),
+      { maxPending: this._backlog.maxPendingFrames, onOverflow: this._backlog.onOverflow },
     );
 
     // Poll well above the highest recording frequency: a timer at exactly the
@@ -146,70 +120,7 @@ export class TripletAssembler {
     // The rate limiter's phase-locked deadline admits frames at the exact rate.
     // Snapshot references synchronously so polling never waits for downstream
     // persistence; the dispatcher owns FIFO drain.
-    this._pollingTimer = setInterval(() => {
-      const pollStartTime = performance.now();
-      if (!this._captureRateLimiter.shouldCapture(pollStartTime, getRecordingFrequencyHz())) return;
-      const intervalMs = pollStartTime - this._lastPollTime;
-
-      if (this._enableMetrics) {
-        this._metrics.pollIntervalMs.push(intervalMs);
-      }
-
-      const buffers = this._memoryReader.getLatestBuffers();
-      if (buffers.physics && buffers.graphics && buffers.staticData) {
-        const physicsPacketId = buffers.physics.length >= 4 ? buffers.physics.readInt32LE(0) : null;
-        const graphicsPacketId = buffers.graphics.length >= 4 ? buffers.graphics.readInt32LE(0) : null;
-        const physicsDelta = physicsPacketId !== null && this._lastPhysicsPacketId !== null
-          ? physicsPacketId - this._lastPhysicsPacketId
-          : 0;
-        const graphicsDelta = graphicsPacketId !== null && this._lastGraphicsPacketId !== null
-          ? graphicsPacketId - this._lastGraphicsPacketId
-          : 0;
-
-        if (intervalMs >= 50) {
-          this._logger?.trace(
-            {
-              component: "capture",
-              event: "assembler-gap",
-              game: this._logPrefix,
-              intervalMs,
-              queueDepth: this._dispatcher!.pendingCount,
-              physicsPacketDelta: physicsDelta,
-              graphicsPacketDelta: graphicsDelta,
-            },
-            "Kunos capture assembler polling gap",
-          );
-        }
-        if (physicsDelta > 30 || graphicsDelta > 20) {
-          this._logger?.trace(
-            {
-              component: "capture",
-              event: "source-gap",
-              game: this._logPrefix,
-              physicsPacketId,
-              physicsPacketDelta: physicsDelta,
-              graphicsPacketId,
-              graphicsPacketDelta: graphicsDelta,
-            },
-            "Kunos source packet sequence gap",
-          );
-        }
-
-        this._lastPhysicsPacketId = physicsPacketId;
-        this._lastGraphicsPacketId = graphicsPacketId;
-        this._dispatcher!.enqueue({
-          physics: buffers.physics,
-          graphics: buffers.graphics,
-          staticData: buffers.staticData,
-          frameTimeMs: Date.now(),
-        });
-      } else if (this._enableMetrics) {
-        this._metrics.missedTriplets++;
-      }
-
-      this._lastPollTime = pollStartTime;
-      this._metrics.totalPolls++;
-    }, CAPTURE_POLL_INTERVAL_MS);
+    this._pollingTimer = setInterval(() => this._poll(), CAPTURE_POLL_INTERVAL_MS);
 
     console.log(`[TripletAssembler] Started polling every ${CAPTURE_POLL_INTERVAL_MS}ms with selected capture ceiling${this._enableMetrics ? " (observability enabled)" : ""}`);
 
@@ -239,6 +150,71 @@ export class TripletAssembler {
       this._logMetrics();
     }
     console.log("[TripletAssembler] Stopped");
+  }
+
+  private _poll(): void {
+    const pollStartTime = performance.now();
+    if (!this._captureRateLimiter.shouldCapture(pollStartTime, getRecordingFrequencyHz())) return;
+    const intervalMs = pollStartTime - this._lastPollTime;
+
+    if (this._enableMetrics) {
+      this._metrics.pollIntervalMs.push(intervalMs);
+    }
+
+    const { physics, graphics, staticData } = this._memoryReader.getLatestBuffers();
+    if (physics && graphics && staticData) {
+      this._trackSourceSequence(intervalMs, physics, graphics);
+      this._admit({ physics, graphics, staticData, frameTimeMs: Date.now() });
+    } else if (this._enableMetrics) {
+      this._metrics.missedTriplets++;
+    }
+
+    this._lastPollTime = pollStartTime;
+    this._metrics.totalPolls++;
+  }
+
+  private _trackSourceSequence(intervalMs: number, physics: Buffer, graphics: Buffer): void {
+    const physicsPacketId = readPacketId(physics);
+    const graphicsPacketId = readPacketId(graphics);
+    const physicsDelta = packetDelta(physicsPacketId, this._lastPhysicsPacketId);
+    const graphicsDelta = packetDelta(graphicsPacketId, this._lastGraphicsPacketId);
+
+    if (intervalMs >= 50) {
+      this._logger?.trace(
+        {
+          component: "capture",
+          event: "assembler-gap",
+          game: this._logPrefix,
+          intervalMs,
+          queueDepth: this._dispatcher!.pendingCount,
+          physicsPacketDelta: physicsDelta,
+          graphicsPacketDelta: graphicsDelta,
+        },
+        "Kunos capture assembler polling gap",
+      );
+    }
+    if (physicsDelta > 30 || graphicsDelta > 20) {
+      this._logger?.trace(
+        {
+          component: "capture",
+          event: "source-gap",
+          game: this._logPrefix,
+          physicsPacketId,
+          physicsPacketDelta: physicsDelta,
+          graphicsPacketId,
+          graphicsPacketDelta: graphicsDelta,
+        },
+        "Kunos source packet sequence gap",
+      );
+    }
+
+    this._lastPhysicsPacketId = physicsPacketId;
+    this._lastGraphicsPacketId = graphicsPacketId;
+  }
+
+  private _admit(triplet: Triplet): void {
+    this._dispatcher!.enqueue(triplet);
+    if (this._dispatcher!.oldestPendingAgeMs > STALL_PREVIEW_MS) this._backlog.onStalledFrame?.(triplet);
   }
 
   private _logMetrics(): void {

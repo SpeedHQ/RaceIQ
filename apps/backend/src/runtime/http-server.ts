@@ -1,8 +1,14 @@
 import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
+import { isRadioAudioClient, RADIO_AUDIO_MAIN_PATH, type RadioAudioClient } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
+import { radioWorker } from "./radio";
+import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { carImageOwner } from "@raceiq/shared/games/car-image-owner";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { assetPackManifest, gamePackRoot } from "@raceiq/shared/platform/runtime/asset-packs";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
@@ -27,6 +33,27 @@ interface HttpServerOptions {
   access?: HttpAccess;
 }
 
+/** Folders that can hold one game's car images; a packed build has only the installed pack. */
+function carImageRoots(gameId: GameId, staticDir: string | null, devPublicDir: string | null): string[] {
+  if (assetPackManifest()) {
+    const root = gamePackRoot(gameId);
+    return root ? [resolve(root, "public")] : [];
+  }
+  if (staticDir) return [staticDir];
+  return devPublicDir ? [devPublicDir, resolve(gameAssetsDir(gameId), "public")] : [];
+}
+
+async function carImageResponse(pathname: string, roots: readonly string[]): Promise<Response> {
+  for (const root of roots) {
+    const filePath = resolve(root, pathname.slice(1));
+    if (!filePath.startsWith(`${root}${sep}`)) continue;
+    const file = Bun.file(filePath);
+    if (await file.exists()) return new Response(file, { headers: { "X-RaceIQ": "1" } });
+  }
+  // The image can arrive with its asset pack, so browsers must ask again.
+  return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-RaceIQ": "1" } });
+}
+
 export function clearHttpPort(port: number): void {
   try {
     if (IS_WINDOWS) {
@@ -45,8 +72,11 @@ export function clearHttpPort(port: number): void {
 export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   ...httpAccess,
   authorize: (request) => httpAccess.authorize(request),
+  isSignedIn: (request) => httpAccess.isSignedIn(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
+  const listenSockets = new WeakSet<WSData>();
+  const radioSockets = new WeakMap<WSData, RadioAudioClient>();
   const server = Bun.serve<WSData>({
     port,
     hostname: access.hostname,
@@ -61,13 +91,33 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
+        const upgraded = server.upgrade(req, { data: {
+          createdAt: Date.now(), devTelemetrySubscribed: false, conversationAccess: await access.isSignedIn(req),
+        } });
         if (upgraded) return undefined as unknown as Response;
+      }
+
+      if (url.pathname === "/api/voice-chat/listen") {
+        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false };
+        listenSockets.add(data);
+        if (withDirectLocalAiAccess(req, () => server.upgrade(req, { data }))) return undefined as unknown as Response;
+      }
+
+      if (url.pathname === RADIO_AUDIO_MAIN_PATH) {
+        const client = url.searchParams.get("client");
+        if (!isRadioAudioClient(client)) return new Response("Unknown client", { status: 400 });
+        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false };
+        radioSockets.set(data, client);
+        if (server.upgrade(req, { data })) return undefined as unknown as Response;
+        return new Response("Upgrade Required", { status: 426 });
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
       }
+
+      const imageOwner = carImageOwner(url.pathname);
+      if (imageOwner) return carImageResponse(decodeURIComponent(url.pathname), carImageRoots(imageOwner, staticDir, devPublicDir));
 
       if (staticDir) {
         const pathname = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
@@ -105,37 +155,23 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
           }
         }
       }
-      const pathname = decodeURIComponent(url.pathname);
-      const gameAsset = pathname.startsWith("/car-images/f1/")
-        ? { game: "f1-2025", relative: pathname.slice(1) }
-        : pathname.startsWith("/car-images/ac-evo-")
-          ? { game: "ac-evo", relative: pathname.slice(1) }
-        : pathname.startsWith("/car-images/acc-")
-          ? { game: "acc", relative: pathname.slice(1) }
-          : pathname.startsWith("/car-images/")
-            ? { game: "fm-2023", relative: pathname.slice(1) }
-            : pathname.startsWith("/iracing-car-images/")
-              ? { game: "iracing", relative: pathname.slice(1) }
-              : null;
-      if (devPublicDir && gameAsset) {
-        const root = resolve(gameAssetsDir(gameAsset.game), "public");
-        const filePath = resolve(root, gameAsset.relative);
-        if (filePath.startsWith(`${root}${sep}`)) {
-          const file = Bun.file(filePath);
-          if (await file.exists()) return new Response(file);
-        }
-      }
-
       return app.fetch(req);
     },
     websocket: {
       open(ws) {
-        wsManager.addClient(ws);
+        const radioClient = radioSockets.get(ws.data);
+        if (radioClient) radioWorker.relay.open(ws, radioClient);
+        else if (listenSockets.has(ws.data)) voiceChatListen.open(ws);
+        else wsManager.addClient(ws);
       },
       close(ws) {
-        wsManager.removeClient(ws);
+        if (radioSockets.has(ws.data)) radioWorker.relay.close(ws);
+        else if (listenSockets.has(ws.data)) voiceChatListen.close(ws);
+        else wsManager.removeClient(ws);
       },
       message(ws, msg) {
+        if (radioSockets.has(ws.data)) return radioWorker.relay.message(ws, msg);
+        if (listenSockets.has(ws.data)) return voiceChatListen.message(ws, msg);
         wsManager.handleMessage(ws, typeof msg === "string" ? msg : Buffer.from(msg));
       },
     },

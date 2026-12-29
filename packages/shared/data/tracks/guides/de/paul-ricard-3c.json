@@ -1,0 +1,49 @@
+{
+  "id": "paul-ricard-3c",
+  "locale": "de",
+  "character": "Mittellange Variante von Paul Ricard, die die Nordschleife auslässt und die Mistral Straight mit der Chicane Nord teilt.",
+  "corners": [
+    {
+      "key": "chicane-nord",
+      "name": "Chicane Nord",
+      "type": "Links-rechts-Schikane mit hartem Bremsen auf der Mistral Straight",
+      "technique": "Brems vollständig geradeaus, brems für die Rotation in die Linkskurve hinein, dann lös die Bremse, um das Auto für die Rechtskurve zu stabilisieren",
+      "trap": "In der Einfahrt überziehen"
+    },
+    {
+      "key": "signes",
+      "name": "Courbe de Signes",
+      "type": "sehr schnelle Rechtskurve",
+      "technique": "Lenk spät ein und nutz einen späten Scheitelpunkt; viele GT-Autos fahren hier voll",
+      "trap": "Fehler sind bei diesem Tempo teuer, besonders auf kalten Reifen"
+    },
+    {
+      "key": "beausset",
+      "name": "Double Droite du Beausset",
+      "type": "lange Doppel-Rechts unter hoher Last",
+      "technique": "Brems bis zum ersten Scheitelpunkt in die Kurve hinein, dann halt das Gas konstant und nutz die volle Breite",
+      "trap": "Zu viel Lenkwinkel überlastet die Hinterreifen"
+    },
+    {
+      "key": "bendor",
+      "name": "Virage de Bendor",
+      "type": "mittelschnelle Linkskurve",
+      "technique": "Brems tief in die Kurve hinein, nimm einen späten Scheitelpunkt und nutz den ganzen Ausgang",
+      "trap": "Ein früher Scheitelpunkt schränkt den Ausgang ein"
+    },
+    {
+      "key": "lac",
+      "name": "Virage du Lac",
+      "type": "langsame Linkskurve",
+      "technique": "Brems bis zu einem späten Scheitelpunkt in die Kurve hinein und bleib links für die letzte Kurve",
+      "trap": "Zu frühes Gas"
+    },
+    {
+      "key": "pont",
+      "name": "Virage du Pont",
+      "type": "letzte Rechtskurve auf die Startgerade",
+      "technique": "Brems moderat, nutz den inneren Kerb und gib dem Ausgangstempo Vorrang",
+      "trap": "Auf das Eingangstempo fixiert sein; achte am Ausgang auf die Track Limits"
+    }
+  ]
+}

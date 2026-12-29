@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { parseStoredDriverProfileSummary } from "@raceiq/shared/integrations/ai/driver-profile-summary";
 import type { DriverProfileState } from "../../hooks/driver-profile";
 import { formatDate } from "./format";

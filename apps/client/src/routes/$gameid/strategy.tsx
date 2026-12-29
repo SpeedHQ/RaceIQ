@@ -1,6 +1,6 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { RaceStrategiesPage } from "@raceiq/race-strategy/ui";
-import { gameIdForRoutePrefix, supportsGameFeature } from "@/lib/game-routes";
+import { gameIdForRoutePrefix, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 
 function GameStrategyRoute() {
   const { gameid } = Route.useParams();

@@ -25,6 +25,11 @@ on:
         type: string
         required: false
         default: ""
+      render-only:
+        description: "The caller collects the shard renders itself"
+        type: boolean
+        required: false
+        default: false
   # Manual dispatch remains available for any PR, including non-client changes.
   workflow_dispatch:
     inputs:
@@ -49,9 +54,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     runs-on:
-      - mars-ubuntu-2vcpu-6g
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
@@ -164,7 +169,7 @@ jobs:
         run: bun packages/tooling/ci/workflow-ops.ts fail-render
   collect:
     name: Collect
-    if: needs.render.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: ${{ !inputs.render-only && needs.render.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     needs: render
     runs-on:
       - mars-ubuntu-2vcpu-6g
@@ -193,7 +198,7 @@ jobs:
         env:
           SHARDS: ${{ runner.temp }}/screenshot-renders
         run: |
-          for shard in 1 2 3 4; do
+          for shard in 1 2; do
             dir="$SHARDS/pr-screenshot-render-$shard"
             test "$(cat "$dir/current-status.txt")" = success
             test "$(cat "$dir/base-status.txt")" = success

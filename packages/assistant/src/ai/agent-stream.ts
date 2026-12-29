@@ -7,7 +7,7 @@ import { withStallDeadline } from "./stream-deadline";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 
 // The stall deadline is part of this module's contract for callers and tests.
-export { STREAM_STALL_LIMITS, withStallDeadline } from "./stream-deadline";
+export { withStallDeadline } from "./stream-deadline";
 
 /**
  * Route-agnostic bridge from a Mastra agent stream to an AI SDK v5 UI-message
@@ -39,7 +39,7 @@ interface AgentTurnMemory {
   saveMessages(args: { messages: unknown[] }): Promise<unknown>;
 }
 
-export interface StreamAgentTurnOptions {
+interface StreamAgentTurnOptions {
   /** Result of an agent's `.stream()` call. */
   agentStream: AgentStream;
   /** UI messages passed through for stream reconstruction. */
@@ -63,6 +63,27 @@ export interface StreamAgentTurnOptions {
 }
 
 
+interface StoredTurnMessage {
+  id?: unknown;
+  role?: unknown;
+  createdAt?: unknown;
+  content?: { metadata?: Record<string, unknown> };
+}
+
+function findTurnMessage(
+  messages: StoredTurnMessage[],
+  role: "assistant" | "user",
+  messageId: unknown,
+  turnStartedAt: number,
+): StoredTurnMessage | undefined {
+  return messages.find((message) => message.role === role && message.id === messageId) ??
+    [...messages].reverse().find((message) => {
+      if (message.role !== role) return false;
+      const createdAt = message.createdAt instanceof Date ? message.createdAt.getTime() : Date.parse(String(message.createdAt ?? ""));
+      return Number.isFinite(createdAt) && createdAt >= turnStartedAt;
+    });
+}
+
 export async function persistAssistantTurnToMemory(
   responseMessage: any,
   memory: AgentTurnMemory,
@@ -78,13 +99,7 @@ export async function persistAssistantTurnToMemory(
 
   for (let attempt = 0; attempt < 40; attempt++) {
     const raw: any[] = (await memory.recall({ threadId })).messages ?? [];
-    const target =
-      raw.find((message) => message.role === "assistant" && message.id === responseMessage.id) ??
-      [...raw].reverse().find((message) => {
-        if (message.role !== "assistant") return false;
-        const createdAt = message.createdAt instanceof Date ? message.createdAt.getTime() : Date.parse(String(message.createdAt ?? ""));
-        return Number.isFinite(createdAt) && createdAt >= turnStartedAt;
-      });
+    const target = findTurnMessage(raw, "assistant", responseMessage.id, turnStartedAt);
     if (target) {
       const metadata = {
         ...(target.content?.metadata ?? {}),
@@ -133,13 +148,7 @@ export async function restoreOriginalUserMessage(
 
   for (let attempt = 0; attempt < 40; attempt++) {
     const raw: any[] = (await memory.recall({ threadId })).messages ?? [];
-    const target =
-      raw.find((message) => message.role === "user" && message.id === original.id) ??
-      [...raw].reverse().find((message) => {
-        if (message.role !== "user") return false;
-        const createdAt = message.createdAt instanceof Date ? message.createdAt.getTime() : Date.parse(String(message.createdAt ?? ""));
-        return Number.isFinite(createdAt) && createdAt >= turnStartedAt;
-      });
+    const target = findTurnMessage(raw, "user", original.id, turnStartedAt);
     if (target) {
       await memory.saveMessages({
         messages: [{

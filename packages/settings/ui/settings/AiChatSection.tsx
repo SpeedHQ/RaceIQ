@@ -1,15 +1,16 @@
-import { Button, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
-import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
+import { AiModelPicker, AiNoModelsNotice, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiChatState } from "./ai-state";
-import { GEMINI_THINKING_BUDGET_OPTIONS } from "./ai-state";
+import { GEMINI_THINKING_BUDGET_OPTIONS, refreshAfterModelChange } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
+import { LocalReasoningField } from "./LocalReasoningLevel";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 export function AiChatSection({ state }: { state: AiChatState }) {
-  const { m } = useSettingsHost();
   const {
     chatProvider,
     setChatProvider,
@@ -77,12 +78,14 @@ export function AiChatSection({ state }: { state: AiChatState }) {
               onChange={(value) => {
                 setChatModel(value);
                 setChatThinkingBudget(null);
+                refreshAfterModelChange(chatProvider, refreshModels);
               }}
               models={chatModels}
               explicit={chatProvider === "chatgpt-subscription"}
             />
           </div>
         )}
+        <LocalReasoningField id="ai-chat-reasoning" state={state.localReasoning} />
         {chatProvider === "openai" && (
           <OpenAiReasoningLevel id="ai-chat-reasoning"
             value={state.chatReasoningLevel} onChange={state.setChatReasoningLevel} />
@@ -120,13 +123,7 @@ export function AiChatSection({ state }: { state: AiChatState }) {
         {chatProvider === "chatgpt-subscription" && <AiSubscriptionUsage ready={hasChatProviderKey} />}
         {chatProvider !== "" && chatProvider !== "chatgpt-subscription" && !hasChatProviderKey && <p className="text-xs text-app-text-muted">{m.ai_add_key_hint()}</p>}
         {chatProvider !== "" && hasChatProviderKey && !aiModelsFetching && chatModels.length === 0 && (
-          <div className="flex items-center gap-2 text-xs text-app-text-muted">
-            <span>{m.ai_no_models()}</span>
-            <Button variant="app-ghost" size="app-sm" onClick={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving}>
-              <RefreshCw className="size-3" />
-              {m.ai_refresh()}
-            </Button>
-          </div>
+          <AiNoModelsNotice onRefresh={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving} />
         )}
         {chatProvider !== "" && hasChatProviderKey && (chatProviderModelError || aiModelsError) && <p className="text-xs text-status-danger">{chatProviderModelError || m.ai_load_models_failed()}</p>}
         {chatSaveError && <p className="text-xs text-status-danger">{chatSaveError}</p>}

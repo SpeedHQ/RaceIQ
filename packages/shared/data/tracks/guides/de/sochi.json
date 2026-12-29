@@ -1,0 +1,35 @@
+{
+  "id": "sochi",
+  "locale": "de",
+  "character": "Ehemalige F1-Strecke rund um den Olympiapark von Sochi mit einer ungewöhnlich langen Kurve 3 mit konstantem Radius und überwiegend 90-Grad-Kurven. Reifen- und Bremsenmanagement in den anhaltend langen Kurven ist die zentrale Herausforderung.",
+  "corners": [
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "harte Bremskurve nach der Hauptgeraden",
+      "technique": "Brems hart, später Scheitelpunkt",
+      "trap": "Zu starkes Bremsen und Schwungverlust in Kurve 3 hinein"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "type": "sehr lange 180-Grad-Linkskurve mit enger werdendem Radius (längste Kurve aller modernen F1-Strecken)",
+      "technique": "Geduldige, progressive Linie, während die Kurve über ihren gesamten Radius enger wird",
+      "trap": "Ein zu früher Scheitelpunkt lässt dir keinen Platz mehr, weil die Kurve immer enger wird"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "type": "markante 180-Grad-Linkskurve",
+      "technique": "Lenk sanft und entschlossen durch den langen Radius",
+      "trap": "Es an der Einfahrt übertreiben, sodass dir mitten in der Kurve die Strecke ausgeht"
+    },
+    {
+      "key": "turn-12-13",
+      "name": "Turn 12-13",
+      "type": "schnelle, lang gezogene Kombination, gefahren mit rund 240 km/h",
+      "technique": "Lupf nur minimal, lenk sanft durch den Richtungswechsel",
+      "trap": "Jede Korrektur bei diesem Tempo kostet deutlich Zeit"
+    }
+  ]
+}

@@ -25,8 +25,13 @@ pub struct Backend {
     pub keep_running_when_closed: AtomicBool,
     // `bun --watch` restarts the backend whenever a source file changes, even mid-shutdown.
     watched: AtomicBool,
+    // The backend has opened nothing yet: a previous one still owns the data directory.
+    waiting_for_data: AtomicBool,
 }
 
+const READY_TIMEOUT: Duration = Duration::from_secs(60);
+// Longer than the backend's own limit, so its explanation arrives first.
+const DATA_WAIT_TIMEOUT: Duration = Duration::from_secs(200);
 const WATCHED_SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
 pub fn load_keep_running(app: &AppHandle) -> Result<bool, String> {
@@ -88,6 +93,47 @@ enum BackendMessage {
     UpdateCheck,
     #[serde(rename = "raceiq-desktop-set", rename_all = "camelCase")]
     DesktopSet { keep_running_when_closed: bool },
+    #[serde(rename = "raceiq-startup-waiting")]
+    StartupWaiting,
+    #[serde(rename = "raceiq-startup-resumed")]
+    StartupResumed,
+    #[serde(rename = "raceiq-startup-blocked")]
+    StartupBlocked(StartupBlocked),
+}
+
+#[derive(Deserialize)]
+struct StartupBlocked {
+    reason: String,
+    folder: String,
+    owner: Option<String>,
+    pid: Option<u32>,
+}
+
+impl StartupBlocked {
+    fn message(&self, language: &str) -> String {
+        if self.reason == "timeout" {
+            return crate::i18n::message(language, "desktop_startup_wait_timeout", &[]);
+        }
+        match (&self.owner, self.pid) {
+            (Some(owner), Some(pid)) => crate::i18n::message(
+                language,
+                "desktop_startup_data_in_use",
+                &[("owner", owner), ("pid", &pid.to_string())],
+            ),
+            _ => crate::i18n::message(
+                language,
+                "desktop_startup_data_in_use_unknown",
+                &[("folder", &self.folder)],
+            ),
+        }
+    }
+}
+
+enum Startup {
+    Ready(u32, String),
+    Waiting,
+    Resumed,
+    Blocked(StartupBlocked),
 }
 
 
@@ -152,6 +198,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     drop(reserved_port);
     command
         .env("RACEIQ_DESKTOP", "1")
+        .env("RACEIQ_DESKTOP_HOST_PID", std::process::id().to_string())
         .env("DATA_DIR", &directory)
         .env("SERVER_PORT", server_port.to_string())
         .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
@@ -204,7 +251,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                         }
                     }
                     ready_seen = true;
-                    let _ = send.send((protocol_version, url));
+                    let _ = send.send(Startup::Ready(protocol_version, url));
                 }
                 Ok(BackendMessage::UpdateInstall {
                     protocol_version,
@@ -214,6 +261,15 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                 Ok(BackendMessage::DesktopSet {
                     keep_running_when_closed,
                 }) => set_keep_running(&reader_app, keep_running_when_closed),
+                Ok(BackendMessage::StartupWaiting) => {
+                    let _ = send.send(Startup::Waiting);
+                }
+                Ok(BackendMessage::StartupResumed) => {
+                    let _ = send.send(Startup::Resumed);
+                }
+                Ok(BackendMessage::StartupBlocked(blocked)) => {
+                    let _ = send.send(Startup::Blocked(blocked));
+                }
                 Err(_) if ready_seen && line.starts_with('{') => {
                     if let Some(record) = crate::overlay::parse_record(&line) {
                         crate::overlay::handle_record(&reader_app, record);
@@ -235,18 +291,58 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
             append_backend_stderr(&log_path, &line);
         }
     });
-    let (protocol_version, url) =
-        receive
-            .recv_timeout(Duration::from_secs(60))
-            .map_err(|error| {
-                format!(
-                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
-                )
-            })?;
+    let (protocol_version, url) = wait_until_ready(app, &receive)?;
     if protocol_version != 1 {
         return Err("Incompatible backend readiness protocol".into());
     }
     validate_url(&url)
+}
+
+fn wait_until_ready(
+    app: &AppHandle,
+    receive: &mpsc::Receiver<Startup>,
+) -> Result<(u32, String), String> {
+    let state = app.state::<Backend>();
+    let mut deadline = Instant::now() + READY_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let waiting = state.waiting_for_data.load(Ordering::SeqCst);
+        let poll = if waiting { remaining.min(Duration::from_secs(1)) } else { remaining };
+        match receive.recv_timeout(poll) {
+            Ok(Startup::Ready(protocol_version, url)) => return Ok((protocol_version, url)),
+            Ok(Startup::Waiting) => {
+                state.waiting_for_data.store(true, Ordering::SeqCst);
+                deadline = Instant::now() + DATA_WAIT_TIMEOUT;
+                show_startup_wait(app);
+            }
+            Ok(Startup::Resumed) => {
+                state.waiting_for_data.store(false, Ordering::SeqCst);
+                deadline = Instant::now() + READY_TIMEOUT;
+            }
+            Ok(Startup::Blocked(blocked)) => {
+                return Err(blocked.message(&crate::i18n::language(app)))
+            }
+            // Repeated because the first attempt can run before the startup page has loaded.
+            Err(mpsc::RecvTimeoutError::Timeout) if waiting && !remaining.is_zero() => {
+                show_startup_wait(app)
+            }
+            Err(error) => {
+                return Err(format!(
+                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
+                ))
+            }
+        }
+    }
+}
+
+fn show_startup_wait(app: &AppHandle) {
+    let text = crate::i18n::message(&crate::i18n::language(app), "desktop_startup_waiting", &[]);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval(format!(
+            "document.querySelector('[role=status]')?.replaceChildren({})",
+            serde_json::Value::from(text)
+        ));
+    }
 }
 
 /// `bun run dev:tauri` serves the dashboard from Vite so the debug host gets hot reload.
@@ -424,12 +520,20 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
         if child
             .try_wait()
             .map_err(|error| error.to_string())?
-            .is_none()
+            .is_some()
         {
-            // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
-            #[cfg(unix)]
-            request_graceful_exit(&child)?;
+            // Whoever saw it exit has already reported why; nothing is left to shut down.
+            return Ok(());
         }
+        if app.state::<Backend>().waiting_for_data.load(Ordering::SeqCst) {
+            // This backend has not opened any data, and it reads no shutdown request while it waits.
+            child.kill().map_err(|error| error.to_string())?;
+            child.wait().map_err(|error| error.to_string())?;
+            return Ok(());
+        }
+        // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
+        #[cfg(unix)]
+        request_graceful_exit(&child)?;
         let status = if app.state::<Backend>().watched.load(Ordering::SeqCst) {
             match wait_for_watched_exit(&mut child)? {
                 Some(status) => status,
@@ -492,7 +596,7 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage};
+    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage, StartupBlocked};
 
     #[test]
     fn appends_backend_stderr_after_existing_log_lines() {
@@ -520,6 +624,31 @@ mod tests {
                 keep_running_when_closed: true
             }
         ));
+    }
+
+    #[test]
+    fn explains_who_holds_the_data_directory() {
+        let blocked = |line: &str| -> StartupBlocked {
+            match serde_json::from_str(line).expect("record parses") {
+                BackendMessage::StartupBlocked(blocked) => blocked,
+                _ => panic!("unexpected record"),
+            }
+        };
+        let known = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"in-use","folder":"D:\\data","owner":"C:\\dev\\raceiq","pid":42}"#,
+        )
+        .message("en");
+        assert!(known.contains(r"C:\dev\raceiq") && known.contains("42"), "{known}");
+        let unknown = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"in-use","folder":"D:\\data","owner":null,"pid":null}"#,
+        )
+        .message("en");
+        assert!(unknown.contains(r"D:\data"), "{unknown}");
+        let timeout = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"timeout","folder":"D:\\data","owner":"x","pid":42}"#,
+        )
+        .message("en");
+        assert!(timeout.contains("previous RaceIQ session"), "{timeout}");
     }
 
     #[test]

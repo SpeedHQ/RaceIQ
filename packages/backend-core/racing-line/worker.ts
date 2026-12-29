@@ -1,6 +1,6 @@
-import { Effect } from "effect";
 import { getRacingLineCache, putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isGamePackReady } from "@raceiq/shared/platform/runtime/asset-packs";
 import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { invalidateLapInsights } from "../lap-analysis/metrics-store";
 import { log } from "../runtime/logger";
@@ -9,7 +9,6 @@ import { racingLineRelativePath, writeRacingLineSvg } from "./svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const FAILURE_COOLDOWN_MS = 30_000;
-const BUILD_TIMEOUT_MS = 60_000;
 
 /** Lap ids of the basis set and its hash; the runner loads and solves them off the main thread. */
 export interface RacingLineBuildJob {
@@ -21,7 +20,7 @@ export interface RacingLineBuildJob {
   basisScope: RacingLineBasisScope;
 }
 
-export type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
+type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
 
 let runBuild: RacingLineBuildRunner | undefined;
 
@@ -40,9 +39,7 @@ const jobKey = (gameId: string, trackId: string, carId: string, routeId?: string
 function build(job: RacingLineBuildJob): Promise<PersonalRacingLine> {
   const runner = runBuild;
   if (!runner) return Promise.reject(new Error("Racing line build runner is not configured"));
-  return Effect.runPromise(Effect.tryPromise(() => runner(job)).pipe(
-    Effect.timeoutOrElse({ duration: BUILD_TIMEOUT_MS, orElse: () => Effect.fail(new Error(`Racing line build timed out after ${BUILD_TIMEOUT_MS} ms`)) }),
-  ));
+  return runner(job);
 }
 
 async function runJob(key: string, gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<void> {
@@ -98,8 +95,12 @@ export function isRacingLineBuildFailing(gameId: string, trackId: string, carId:
   return failed !== undefined && Date.now() - failed < FAILURE_COOLDOWN_MS;
 }
 
-/** Queues one build per key; jobs run one at a time and repeat requests while one is pending are ignored. */
+/**
+ * Queues one build per key; jobs run one at a time and repeat requests while one is pending are ignored.
+ * Without the game's current track files the result would be stored as unavailable for good, so nothing is queued.
+ */
 export function enqueueRacingLineBuild(gameId: GameId, trackId: string, carId: string, routeId?: string | null): void {
+  if (!isGamePackReady(gameId)) return;
   const key = jobKey(gameId, trackId, carId, routeId);
   if (queued.has(key)) return;
   const failed = failedAt.get(key);

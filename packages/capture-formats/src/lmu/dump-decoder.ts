@@ -14,12 +14,12 @@ export const LMU_DUMP_RAW_MEMORY_HEADER_SIZE = 17;
 export const LMU_DUMP_RAW_MEMORY_NEW = 0;
 export const LMU_DUMP_RAW_MEMORY_SAME = 1;
 
-export interface LMUDumpRecord {
+interface LMUDumpRecord {
   readonly type: number;
   readonly payload: Buffer;
 }
 
-export interface LMURawMemoryRecord {
+interface LMURawMemoryRecord {
   readonly wallMs: number;
   readonly monotonicMs: number;
   /** Whole mapping; identical consecutive copies are stored once and repeated here. */
@@ -38,7 +38,7 @@ function isReadableVersion(bytes: Buffer): boolean {
 }
 
 /** Every complete record of an LMU dump (all versions), payloads viewing `bytes`. */
-export function* iterateLMUDumpRecords(bytes: Buffer): Generator<LMUDumpRecord> {
+function* iterateLMUDumpRecords(bytes: Buffer): Generator<LMUDumpRecord> {
   if (!isReadableVersion(bytes)) return;
   const declared = bytes.readUInt32LE(12);
   const maximum = declared === 0 ? Number.MAX_SAFE_INTEGER : declared;

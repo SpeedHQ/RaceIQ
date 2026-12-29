@@ -35,18 +35,18 @@ const asPitCycleReason = (reason: string | null): PitCycleReason | null =>
 
 export type TelemetryBatchInput = TelemetryBatchFrame | { type: "segment-context"; completeLapStart?: boolean } | { type: "segment-context-end" } | { type: "segment-boundary" };
 export interface TelemetryBatchFrame { data: Buffer; rawByteOffset?: number; timestampMs?: number; frameTimeMs?: number }
-export interface TelemetryBatchLap {
+interface TelemetryBatchLap {
   classification: LapClassification | null;
   sessionKey: number; lapNumber: number; lapTime: number; packets: readonly TelemetryPacket[];
   sectors: number[] | null; valid: boolean; invalidReason: string | null;
   byteOffset: number | null; frameCount: number; complete: boolean;
 }
-export interface TelemetryBatchSession {
+interface TelemetryBatchSession {
   sessionKey: number; gameId: GameId; carId: string; trackId: string;
   sessionUID?: string;
 }
-export interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps: TelemetryBatchLap[] }
-export interface TelemetryBatchOptions {
+interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps: TelemetryBatchLap[] }
+interface TelemetryBatchOptions {
   now?: () => number; policies?: Partial<Record<GameId, LapDetectorPolicy>>;
   sectors?: SectorComputationOptions["sectors"];
 }

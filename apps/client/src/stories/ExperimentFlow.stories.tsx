@@ -3,12 +3,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, userEvent, within } from "storybook/test";
 import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/setups/ui";
-import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
-import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
+import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@raceiq/setups/contracts";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
-import { validateTuneReviewSearch } from "@/lib/game-routes";
+import { validateTuneReviewSearch } from "@raceiq/client-platform/routes/game-routes";
 
 /**
  * The experiment flow end to end — list → workspace → review — in both
@@ -37,8 +37,7 @@ import { validateTuneReviewSearch } from "@/lib/game-routes";
 const CAR_ID = 42;
 const DRIVER_ID = 43;
 
-/** Filename the drop story uploads; also seeded into the Setups listing so the
- *  drop matches an existing file instead of hitting `place-setup`. */
+/** Filename the drop story uploads and the Setups listing also contains. */
 const DROPPED_SETUP_NAME = "quali_low_fuel.json";
 
 /** Minimal ACC setup JSON — enough to clear `AccSetupJsonSchema`'s shape gate
@@ -348,16 +347,26 @@ function seededClient() {
   return qc;
 }
 
+function withClient(Story: React.ComponentType, qc: QueryClient) {
+  const Comp = () => (
+    <QueryClientProvider client={qc}>
+      <div style={{ height: "100vh", background: "var(--app-bg)" }}>
+        <Story />
+      </div>
+    </QueryClientProvider>
+  );
+  const rootRoute = createRootRoute({ component: Comp });
+  return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+}
+
 function withProviders(Story: React.ComponentType) {
   const qc = seededClient();
   const Comp = () => (
     <QueryClientProvider client={qc}>
       <GameStoryScope gameId="acc">
-        <SessionAnalyseHostProvider>
           <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}>
             <Story />
           </div>
-        </SessionAnalyseHostProvider>
       </GameStoryScope>
     </QueryClientProvider>
   );
@@ -393,33 +402,22 @@ export const ListEmpty: StoryObj = {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       qc.setQueryData(["experiments", "acc"], []);
       qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
 };
 
-// ── 1b. New-experiment modal: the dropped-setup card ────────────────────────
+// ── 1b. New-experiment modal: a dropped setup file ──────────────────────────
 
 /**
  * The state after a driver drops a setup file into "New experiment".
  *
  * Worth a story of its own because it is pure client state — there is no route
  * that renders it and no query that produces it, so it was previously only
- * reachable by having the game installed and a real setup on disk. That is how
- * it ended up shipping as a stack of contradictory status sentences ("Placed X
- * …" directly above "X is already in your Setups folder").
+ * reachable by having the game installed and a real setup on disk.
  *
- * The seeded Setups listing contains the same filename the story uploads, so
- * the drop resolves against it and pins car + track without any network call —
- * the `place-setup` POST is never reached.
+ * The file names its car, so the drop picks the car. Nothing is copied into the
+ * game until the driver submits, so `place-setup` is never called.
  */
 export const NewExperimentDroppedSetup: StoryObj = {
   render: () => <ExperimentList gameId="acc" onOpen={() => {}} />,
@@ -428,27 +426,23 @@ export const NewExperimentDroppedSetup: StoryObj = {
       const qc = seededClient();
       qc.setQueryData(["setup-files", "acc"], {
         baseDir: "C:/Users/driver/Documents/Assetto Corsa Competizione/Setups",
+        expectedDir: "C:/Users/driver/Documents/Assetto Corsa Competizione/Setups",
         files: [
           {
             carModel: "huracan_gt3_evo2",
             trackName: "spa",
             fileName: DROPPED_SETUP_NAME,
             absolutePath: `C:/Setups/huracan_gt3_evo2/spa/${DROPPED_SETUP_NAME}`,
+            modifiedAt: "2026-01-01T12:00:00.000Z",
           },
         ],
-        tracks: ["spa", "monza", "sebring"],
-        trackNames: { spa: "Spa-Francorchamps", monza: "Monza", sebring: "Sebring GP" },
-        cars: [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }],
+        trackOptions: [
+          { trackId: "spa", folder: "spa", name: "Spa-Francorchamps" },
+          { trackId: "monza", folder: "monza", name: "Monza" },
+        ],
+        cars: [{ model: "huracan_gt3_evo2", name: "Huracan GT3", carId: "huracan_gt3_evo2" }],
       });
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
   play: async ({ canvasElement }) => {
@@ -464,8 +458,8 @@ export const NewExperimentDroppedSetup: StoryObj = {
     // what the real click-to-browse path ends up doing anyway.
     Object.defineProperty(input, "files", { value: [file], configurable: true });
     fireEvent.change(input);
-    // The card only appears after processFile awaits file.text().
-    await modal.findByText(/Found in Setups/i);
+    // The name only appears after the file's text was read and validated.
+    await modal.findByText(DROPPED_SETUP_NAME);
   },
 };
 
@@ -473,7 +467,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
 
 /** Car focus: two setup arms, the applied knob change on v2, driver comment. */
 export const WorkspaceCarFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -489,7 +483,7 @@ export const WorkspaceCarFocus: StoryObj = {
  * `AppliedChangesList` the car-focus variant uses.
  */
 export const WorkspaceDriverFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} manageActivation={false} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={DRIVER_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -525,9 +519,7 @@ export const ReturnedToBaseReview: StoryObj = {
       component: () => (
         <QueryClientProvider client={qc}>
           <GameStoryScope gameId="acc">
-            <SessionAnalyseHostProvider>
               <Outlet />
-            </SessionAnalyseHostProvider>
           </GameStoryScope>
         </QueryClientProvider>
       ),
@@ -535,7 +527,7 @@ export const ReturnedToBaseReview: StoryObj = {
     const workspaceRoute = createRoute({
       getParentRoute: () => rootRoute,
       path: "/acc/experiments/$experimentId",
-      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
+      component: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
     });
     const reviewRoute = createRoute({
       getParentRoute: () => rootRoute,

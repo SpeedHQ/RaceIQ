@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
-import { useLiveEngineerHost } from "./host";
+import type { LiveEngineerEngineStatus } from "../contracts/engine";
+import { engine } from "./rpc";
 
 const engineQueryKey = ["live-engineer-engine"] as const;
 const INSTALLING_POLL_MS = 1500;
 
 export function useLiveEngineerEngineStatus(active: boolean) {
-  const { engine } = useLiveEngineerHost();
   return useQuery<LiveEngineerEngineStatus>({
     queryKey: engineQueryKey,
     queryFn: () => engine.status(),
@@ -18,7 +17,6 @@ export function useLiveEngineerEngineStatus(active: boolean) {
 }
 
 export function useLiveEngineerEngineInstall() {
-  const { engine } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => engine.install(),

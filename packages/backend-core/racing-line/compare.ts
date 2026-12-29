@@ -6,7 +6,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 export type ReadyRacingLine = Extract<PersonalRacingLine, { status: "ready" }>;
 
-export interface LapLineComparison {
+interface LapLineComparison {
   offset: { median: number; p95: number };
   distance: number[];
   corners: LapCornerComparison[];
@@ -86,7 +86,7 @@ export function offsetPercentile(offsets: ArrayLike<number>, fraction: number): 
   return finite[Math.min(finite.length - 1, Math.floor(finite.length * fraction))];
 }
 
-export function lineTimes(distance: readonly number[], speed: readonly number[]): Float64Array {
+function lineTimes(distance: readonly number[], speed: readonly number[]): Float64Array {
   const time = new Float64Array(distance.length);
   for (let i = 1; i < distance.length; i++) time[i] = time[i - 1] + (distance[i] - distance[i - 1]) / Math.max(1, (speed[i] + speed[i - 1]) / 2);
   return time;

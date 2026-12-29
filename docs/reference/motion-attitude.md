@@ -49,6 +49,11 @@ AMS2 also renders in Lap Replay; it is not yet a column in the compatibility mat
   the body stays at its recorded height. Opponent laps and laps without recorded
   height skip that lift. Spring color and Live's body bounce still use travel
   scaled to the lap's 2nd–98th percentile (ACC and iRacing use fixed ranges).
+  AC Evo has no fixed zero for travel, so each corner's spring and bar colors are
+  placed around its parked height: the median over the session's settled frames
+  below 0.5 m/s, using only pit-box frames once there are any (a car stopped out on
+  track can stand on a slope), stored in `sessions.suspension_idle` (null = never parked, static
+  color thresholds).
   AMS2 travel is extension-positive (front travel falls under braking, r = −0.90;
   total travel falls with speed, r = −0.58), so RaceIQ flips it; FM, F1, ACC,
   iRacing and LMU travel rises under braking and with speed.

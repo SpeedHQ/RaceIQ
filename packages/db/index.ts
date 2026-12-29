@@ -1,4 +1,5 @@
 import { createClient as createSqliteClient, type Client } from "@libsql/client/sqlite3";
+import { channel } from "node:diagnostics_channel";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { assertDashboardDatabasePresent } from "@raceiq/runtime-config/dashboard-access-state";
+import { openReadClient, openWriteClient } from "./sqlite-connections";
 import { createDatabaseWorkerClient, installDatabaseWriteAuthority } from "./write-coordination";
 
 // Always resolve the data dir, even when the DB itself lives in memory: the
@@ -59,13 +61,24 @@ if (!disabled && !IN_MEMORY && process.env.RACEIQ_TEST_MODE !== "1") {
 // Only the backend/main entry point can install the local permit owner.
 if (!disabled && isMainThread) installDatabaseWriteAuthority();
 
+const turnedOff = channel("raceiq:database-turned-off");
+
 function unavailable<T extends object>(): T {
-  return new Proxy({} as T, { get() { throw new Error("Database access during recording conversion"); } });
+  return new Proxy({} as T, {
+    get() {
+      turnedOff.publish(undefined);
+      throw new Error("The database is turned off in this process");
+    },
+  });
 }
 
+// Application reads use a separate connection so they never enter another
+// operation's write transaction or wait for the application write permit.
+const separateReadClient = disabled || IN_MEMORY ? null : openReadClient(DB_PATH);
+
 const client: Client = disabled ? unavailable<Client>() : isMainThread
-  ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` })
-  : createDatabaseWorkerClient();
+  ? IN_MEMORY ? createSqliteClient({ url: ":memory:" }) : openWriteClient(DB_PATH)
+  : createDatabaseWorkerClient(separateReadClient);
 
 // Bindings are created synchronously so importing this module can never block
 // and `db` can never be observed in its temporal dead zone. All async setup
@@ -75,9 +88,7 @@ type AppDatabase = LibSQLDatabase<typeof schema> & { $client: Client };
 export const db = disabled ? unavailable<AppDatabase>() : connect(client);
 export { client };
 
-// Application reads use a separate connection so they never enter another
-// operation's write transaction or wait for the application write permit.
-export const readClient: Client = disabled || IN_MEMORY ? client : createSqliteClient({ url: `file:${DB_PATH}` });
+export const readClient: Client = separateReadClient ?? client;
 export const readDb = disabled ? db : connect(readClient);
 
 export function closeDb(): void {

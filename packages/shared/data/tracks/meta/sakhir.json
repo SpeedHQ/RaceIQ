@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Bahrain International Circuit",
-  "source": "Official F1 track map (15 turns); numbered corners",
+  "source": "Official F1 track map (15 turns); numbered corners; turn positions checked against F1 2025 centerline curvature",
   "corners": [
     {
       "number": 1,
@@ -29,22 +29,22 @@
     {
       "number": 5,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 6,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 7,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 8,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 9,
@@ -61,7 +61,7 @@
     {
       "number": 11,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 12,
@@ -70,15 +70,18 @@
     },
     {
       "number": 13,
-      "covers": [
-        14
-      ],
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 14,
       "name": "",
       "direction": "right"
     },
     {
       "number": 15,
-      "name": ""
+      "name": "",
+      "direction": "right"
     }
   ]
 }

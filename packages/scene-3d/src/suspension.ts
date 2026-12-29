@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
+import type { SuspensionCorners } from "@raceiq/shared/telemetry/suspension-idle";
 import type { SemanticAnalysisFrame } from "./semantic-frame";
 
 type TravelFrames = readonly Pick<SemanticAnalysisFrame, "values">[];
@@ -83,6 +84,37 @@ export function suspensionHeave(values: unknown, profile: SuspensionHeaveProfile
   if (!profile || !isTravelQuad(values)) return false;
   for (let index = 0; index < 4; index++) out[index] = values[index] * profile.compression - profile.medians[index]!;
   return true;
+}
+
+/** Color thresholds in percent of travel, one set per corner: FL, FR, RL, RR. */
+export type SuspensionThresholds = readonly [readonly number[], readonly number[], readonly number[], readonly number[]];
+
+/** Travel in percent that a car parked at mid-scale has; the static thresholds are placed around it. */
+const STATIC_REST = 50;
+/** A parked corner stays green for at least this much travel, in percent, to either side. */
+const REST_TOLERANCE = 5;
+
+/** Moves the thresholds to a corner's own parked height, squeezing them where the scale ends close to it. */
+function thresholdsAroundRest(thresholds: readonly number[], restNorm: number): readonly number[] {
+  const rest = restNorm * 100;
+  const compressionRoom = Math.min(1, (100 - rest) / (100 - STATIC_REST));
+  const extensionRoom = Math.min(1, rest / STATIC_REST);
+  let previous = -Infinity;
+  return thresholds.map((threshold) => {
+    const offset = threshold - STATIC_REST;
+    const moved = offset < 0
+      ? Math.min(rest + offset * extensionRoom, rest - REST_TOLERANCE)
+      : Math.max(rest + offset * compressionRoom, rest + REST_TOLERANCE);
+    previous = Math.max(previous, moved);
+    return previous;
+  });
+}
+
+/** Per-corner color thresholds. Without a parked height every corner keeps the game's static thresholds. */
+export function suspensionCornerThresholds(thresholds: readonly number[], restNorm: SuspensionCorners | null | undefined): SuspensionThresholds {
+  if (!restNorm) return [thresholds, thresholds, thresholds, thresholds];
+  const [fl, fr, rl, rr] = restNorm;
+  return [thresholdsAroundRest(thresholds, fl), thresholdsAroundRest(thresholds, fr), thresholdsAroundRest(thresholds, rl), thresholdsAroundRest(thresholds, rr)];
 }
 
 export function normalizeSuspensionTravel(values: readonly unknown[] | null | undefined, range: SuspensionTravelRangeMm): [number, number, number, number] {

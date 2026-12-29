@@ -1,8 +1,8 @@
-export type ZipEntries = Record<string, Uint8Array>;
+type ZipEntries = Record<string, Uint8Array>;
 
 const MIB = 1024 * 1024;
 
-export const MAX_ARCHIVE_UPLOAD_BYTES = 512 * MIB;
+const MAX_ARCHIVE_UPLOAD_BYTES = 512 * MIB;
 
 export interface ZipExtractionLimits {
   maxArchiveBytes: number;

@@ -4,7 +4,7 @@ import { formatClock, type WidgetStatus } from "../../lib/overlay-widgets/timing
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
 import { sessionLapText } from "./widget-format";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export function SessionWidget({ unit }: { unit: "metric" | "imperial" }) {
   const feed = useWidgetFeed(unit);

@@ -1,29 +1,34 @@
-export type AiFeature = "analysis" | "chat" | "autoTune" | "driverProfile" | "compaction";
+export type AiFeature = "analysis" | "chat" | "autoTune" | "driverProfile" | "raceEngineer" | "compaction";
 export { AI_PROVIDERS, type AiProvider } from "@raceiq/shared/integrations/ai/providers";
 
-export type AiFeatureConfig = {
-  providerSetting: "aiProvider" | "chatProvider" | "autoTuneProvider" | "driverProfileProvider";
-  modelSetting: "aiModel" | "chatModel" | "autoTuneModel" | "driverProfileModel";
+type AiFeatureConfig = {
+  providerSetting: "aiProvider" | "chatProvider" | "autoTuneProvider" | "driverProfileProvider" | "raceEngineerProvider";
+  modelSetting: "aiModel" | "chatModel" | "autoTuneModel" | "driverProfileModel" | "raceEngineerModel";
   thinkingBudgetSetting: "aiThinkingBudget" | "chatThinkingBudget" | "driverProfileThinkingBudget";
-  fallbackFeature?: "analysis";
+  /** LM Studio thinking choice; features without one keep their requests unchanged. */
+  localReasoningSetting?: "aiLocalReasoning" | "chatLocalReasoning";
+  fallbackFeature?: "analysis" | "chat";
 };
 
 /**
  * Single source of truth for which settings drive each AI feature.
  *
  * Auto-tune retains dedicated provider/model fields but falls back to analysis
- * when those fields are empty. Compaction intentionally reuses chat settings.
+ * when those fields are empty. Race Engineer falls back to chat the same way.
+ * Compaction intentionally reuses chat settings.
  */
 export const AI_FEATURES: Record<AiFeature, AiFeatureConfig> = {
   analysis: {
     providerSetting: "aiProvider",
     modelSetting: "aiModel",
     thinkingBudgetSetting: "aiThinkingBudget",
+    localReasoningSetting: "aiLocalReasoning",
   },
   chat: {
     providerSetting: "chatProvider",
     modelSetting: "chatModel",
     thinkingBudgetSetting: "chatThinkingBudget",
+    localReasoningSetting: "chatLocalReasoning",
   },
   autoTune: {
     providerSetting: "autoTuneProvider",
@@ -36,9 +41,20 @@ export const AI_FEATURES: Record<AiFeature, AiFeatureConfig> = {
     modelSetting: "driverProfileModel",
     thinkingBudgetSetting: "driverProfileThinkingBudget",
   },
+  raceEngineer: {
+    providerSetting: "raceEngineerProvider",
+    modelSetting: "raceEngineerModel",
+    thinkingBudgetSetting: "chatThinkingBudget",
+    fallbackFeature: "chat",
+  },
   compaction: {
     providerSetting: "chatProvider",
     modelSetting: "chatModel",
     thinkingBudgetSetting: "chatThinkingBudget",
   },
 };
+
+/** The ChatGPT catalog has no separate entry for features that run on chat models. */
+export function subscriptionCatalogFeature(feature: AiFeature): Exclude<AiFeature, "raceEngineer" | "compaction"> {
+  return feature === "raceEngineer" || feature === "compaction" ? "chat" : feature;
+}

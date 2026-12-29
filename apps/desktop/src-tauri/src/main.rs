@@ -11,6 +11,8 @@ mod shutdown;
 #[cfg(any(target_os = "macos", windows, test))]
 #[cfg_attr(windows, allow(dead_code))]
 mod startup;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod talk_key;
 #[cfg(target_os = "macos")]
 mod titlebar;
 mod updater;
@@ -244,6 +246,7 @@ fn main() {
     builder
         .manage(backend::Backend::default())
         .manage(overlay::Overlay::default())
+        .manage(talk_key::TalkKey::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(updater::UpdateState::default())
         .manage(navigation::Home::default())
@@ -276,7 +279,7 @@ fn main() {
                 match backend::start(&handle) {
                     Ok(url) => {
                         navigation::set_home(&handle, url.clone());
-                        radio::ensure(&handle, &url);
+                        radio::ensure(&url);
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {
                                 backend::report_failure(&handle, &error.to_string());
@@ -315,7 +318,7 @@ fn main() {
                             let mut exit_code = code.unwrap_or(0);
                             // Overlays close before the graceful backend drain starts.
                             overlay::close_all(&handle);
-                            radio::close(&handle);
+                            radio::close();
                             if let Err(error) = backend::stop(&handle) {
                                 exit_code = 1;
                                 handle.dialog().message(format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."))

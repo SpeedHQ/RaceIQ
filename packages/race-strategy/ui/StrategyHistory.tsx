@@ -5,8 +5,13 @@ import type { MetricRate, PitEstimateRecord, StrategyEstimatesClearedMessage } f
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { useClearPitEstimateHistory, usePitEstimatePage, useStrategyStints } from "./stint-strategy";
-import { useRaceStrategyHost } from "./host";
-import { compoundLabel, formatSessionClock, setupText, useStrategyFormat } from "./strategy-format";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { formatSessionClock, setupText, useStrategyFormat } from "./strategy-format";
 import { useCatalogLabels } from "./catalog-labels";
 import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
 import { Disclosure } from "./Disclosure";
@@ -138,21 +143,19 @@ function useClearedEstimates(gameId: GameId, sessionId: number | null, driverKey
 }
 
 function RetryAlert({ message, onRetry }: { message: string; onRetry(): void }) {
-  const { m, Button } = useRaceStrategyHost();
   return <p role="alert" className="flex flex-wrap items-center gap-2 text-status-danger">{message} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></p>;
 }
 
 const fieldLabelClass = "flex min-w-0 flex-col gap-1 text-xs text-app-text-muted";
 
 function SessionSelect({ sessions, currentSessionId, sessionId, onSelect, m }: { sessions: SessionMeta[]; currentSessionId: number | null; sessionId: number | null; onSelect(id: number): void; m: RaceStrategyMessages }) {
-  const { Select } = useRaceStrategyHost();
   const currentListed = sessions.some((item) => item.id === currentSessionId);
   return <div className={fieldLabelClass}>
     <label className={fieldLabelClass}>{m.review_session()}
-      <Select value={sessionId ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
+      <NativeSelect value={sessionId ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
         {currentSessionId != null && !currentListed && <option value={currentSessionId}>{m.review_session()} {currentSessionId} · {m.strategy_current_stint()}</option>}
         {sessions.map((item) => <option key={item.id} value={item.id}>{m.review_session()} {item.id} · {new Date(item.createdAt).toLocaleString()}{item.id === currentSessionId ? ` · ${m.strategy_current_stint()}` : ""}</option>)}
-      </Select>
+      </NativeSelect>
     </label>
     <span className="text-[11px]">{m.review_session()} {sessionId} · {sessionId === currentSessionId ? m.strategy_current_stint() : m.strategy_previous_sessions()}</span>
   </div>;
@@ -164,7 +167,6 @@ function driverLabel(driver: string, m: RaceStrategyMessages) {
 }
 
 function ClearConfirmDialog({ open, driver, session, onConfirm, onCancel, m }: { open: boolean; driver: string; session: number | null; onConfirm(): void; onCancel(): void; m: RaceStrategyMessages }) {
-  const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } = useRaceStrategyHost();
   return <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
     <DialogContent size="lg">
       <DialogHeader>
@@ -192,7 +194,6 @@ function EstimateList({ query, supportsRefueling, m }: { query: EstimatePageQuer
 function HistoryActions({ cursor, nextCursor, driverKey, clearing, onLatest, onOlder, onClear, m }: {
   cursor: string | null; nextCursor: string | null | undefined; driverKey: string | null; clearing: boolean; onLatest(): void; onOlder(cursor: string): void; onClear(): void; m: RaceStrategyMessages;
 }) {
-  const { Button } = useRaceStrategyHost();
   return <div className="flex flex-wrap items-center gap-2">
     {cursor && <Button variant="app-outline" size="app-sm" onClick={onLatest}>{m.strategy_recent_estimates()}</Button>}
     {nextCursor && <Button variant="app-outline" size="app-sm" onClick={() => onOlder(nextCursor)}>{m.strategy_older_estimates()}</Button>}
@@ -224,10 +225,9 @@ function HistoryFilters({ sessions, currentSessionId, sessionId, driverKey, allD
   sessions: SessionMeta[]; currentSessionId: number | null; sessionId: number | null; driverKey: string | null; allDrivers: string[];
   onSelectSession(id: number): void; onSelectDriver(driver: string | null): void; m: RaceStrategyMessages;
 }) {
-  const { Select } = useRaceStrategyHost();
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
     <SessionSelect sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} onSelect={onSelectSession} m={m} />
-    <label className={fieldLabelClass}>{m.label_driver()}<Select value={driverKey ?? ""} onChange={(event) => onSelectDriver(event.target.value || null)}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverLabel(driver, m)}</option>)}</Select></label>
+    <label className={fieldLabelClass}>{m.label_driver()}<NativeSelect value={driverKey ?? ""} onChange={(event) => onSelectDriver(event.target.value || null)}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverLabel(driver, m)}</option>)}</NativeSelect></label>
   </div>;
 }
 
@@ -243,7 +243,6 @@ function isStaleCursorError(cursor: string | null, query: { isError: boolean; er
 }
 
 export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSessionId, defaultDriverKey }: { gameId: GameId; currentSessionId: number | null; defaultDriverKey: string | null }) {
-  const { m, useSessions } = useRaceStrategyHost();
   const sessionsQuery = useSessions({ gameId });
   const sessions = useMemo(() => [...(sessionsQuery.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [sessionsQuery.data]);
   const { sessionId, driverKey, cursor, setCursor, setSelectedSessionId, setDriverKey } = useHistorySelection(gameId, currentSessionId, defaultDriverKey, sessions, sessionsQuery.isSuccess);

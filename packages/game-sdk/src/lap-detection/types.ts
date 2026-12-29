@@ -9,14 +9,7 @@ import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-pol
 import type { TraceLogger } from "../runtime/trace-logger";
 
 // Re-export all event/state types so callers only need one import point
-export type {
-  SessionState,
-  LapSavedEvent,
-  LapSavedNotification,
-  LapCompleteEvent,
-  LapFuelData,
-  LapTireWearData,
-} from "./detector";
+export type { SessionState, LapSavedEvent, LapSavedNotification, LapCompleteEvent } from "./detector";
 
 import type {
   SessionState,
@@ -27,13 +20,9 @@ import type {
   LapTireWearData,
 } from "./detector";
 
-import type {
-  DetectorOwnershipState,
-  DetectorOwnershipTransition,
-  DetectorOwnershipWindow,
-} from "@raceiq/telemetry-core/processor/ordinal-engine";
+import type { DetectorOwnershipState, DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
-export type { DetectorOwnershipState, DetectorOwnershipTransition, DetectorOwnershipWindow };
+export type { DetectorOwnershipState };
 export type LapOwnershipTransition = DetectorOwnershipTransition;
 export interface LapOwnershipSource {
   getOwnershipState(): DetectorOwnershipState;

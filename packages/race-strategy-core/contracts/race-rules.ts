@@ -1,9 +1,9 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
-import type { WetnessBucket } from "./race-time-strategy";
-import type { RacePlanWeatherCategory } from "./race-plan";
+import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import type { RacePlanWeatherCategory } from "@raceiq/shared/racing/strategy/race-plan";
 
-export type CompoundClass = "dry" | "inter" | "wet" | "unknown";
+type CompoundClass = "dry" | "inter" | "wet" | "unknown";
 
 /** F1 2025 race pit stops cannot replenish fuel. Fuel usage remains a measured resource. */
 export function supportsRaceRefueling(gameId: GameId): boolean {
@@ -28,7 +28,7 @@ export function declaredCompoundOptions(gameId: string): readonly string[] {
 }
 
 /** Games whose telemetry classifies dry or wet conditions; others record unknown weather. */
-export function reportsWeather(gameId: string): boolean {
+function reportsWeather(gameId: string): boolean {
   return WEATHER_GAMES[gameId] === true;
 }
 

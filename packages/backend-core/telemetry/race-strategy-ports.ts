@@ -42,7 +42,7 @@ export interface StrategyRebuildPort {
   activate(transaction: Transaction, expected: { gameId: GameId; carId: string; trackId: string; ownership: string }, laps: readonly Row[]): Promise<StrategyHistoryUpdatedMessage[]>;
 }
 
-export interface RaceStrategyRuntime {
+interface RaceStrategyRuntime {
   createPitTracker(): PitTrackerPort;
   createLiveTracker(notify: (message: Record<string, unknown>) => void): DurableStrategyPort;
   createRebuild(sessionId: number, driverKey: string, fallbackTime: string): StrategyRebuildPort;

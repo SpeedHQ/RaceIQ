@@ -52,6 +52,11 @@ export class AiProviderError extends Error {
   }
 }
 
+/** Text for a request that cannot succeed until the driver changes a setting; null for other failures. */
+export function unsupportedOperationMessage(error: unknown): string | null {
+  return error instanceof AiProviderError && error.code === "unsupported-operation" ? error.message : null;
+}
+
 export type ClientAiError = {
   message: string;
   statusCode: number | null;

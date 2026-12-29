@@ -4,40 +4,20 @@ import type { DriverProfileSummary } from "@raceiq/shared/integrations/ai/driver
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
+import type { DriverProfileRun, DriverProfileRunStatus } from "@raceiq/shared/racing/driver-profile/run";
 import { client } from "../lib/rpc";
-import { rpcJson } from "../lib/rpc-json";
-import { useGameId } from "../stores/game";
-import { queryKeys } from "./query-keys";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
-export interface DriverProfileResponse {
+interface DriverProfileResponse {
   fingerprint: DriverFingerprint;
   gameName: string;
 }
-export type DriverProfileRunStatus = "queued" | "running" | "succeeded" | "failed";
+export type { DriverProfileRun };
 export type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
 
-export interface DriverProfileRun {
-  id: number;
-  scopeKey: string;
-  gameId: GameId;
-  carId: string | null;
-  trackId: string | null;
-  poolKey: string;
-  status: DriverProfileRunStatus;
-  fingerprint: string | null;
-  plan: string | null;
-  error: string | null;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
-  createdAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-}
-
-export interface DriverProfileRunsResponse {
+interface DriverProfileRunsResponse {
   scope: { gameId: GameId };
   gameName: string;
   state: DriverProfileState;
@@ -48,7 +28,7 @@ export interface DriverProfileRunsResponse {
   runs: DriverProfileRun[];
 }
 
-export interface DriverProfileRunMutationResponse {
+interface DriverProfileRunMutationResponse {
   scope: DriverProfileRunsResponse["scope"];
   gameName: string;
   state: DriverProfileState;
@@ -59,7 +39,7 @@ export interface DriverProfileRunMutationResponse {
   error?: string;
 }
 
-export interface DriverProfileRunScope {
+interface DriverProfileRunScope {
   gameId?: GameId | null;
 }
 

@@ -92,4 +92,4 @@ Every lap with aligned track boundaries gets a **Wheels Off Track** static insig
 - **Integration:** translated boundaries and an unsupported game (A3); the version-bump recompute (A7).
 - **Unit, where E2E is too coarse:** a synthetic corridor for the run split at the lap boundary (A4) and hairpin hint jumps (A6).
 - **Timing:** one run over every bundled track for the three games (A6).
-- **Gates:** `bun run typecheck`, `bun run lint`, the changed test files, and `bun test packages/tooling-release/test/changelog.test.ts`.
+- **Gates:** `bun run typecheck`, `bun run lint`, the changed test files, and `bun test packages/tooling-release/test/unit/changelog.test.ts`.

@@ -9,8 +9,8 @@ import { incidentFilter, stoppedCarFilter } from "./stopped-car";
 import { spotterFilter } from "./spotter";
 import type { CalloutPriority, CalloutRule } from "./types";
 
-export const DEFAULT_EXPIRES_MS = 12_000;
-export const SPOTTER_EXPIRES_MS = 2_000;
+const DEFAULT_EXPIRES_MS = 12_000;
+const SPOTTER_EXPIRES_MS = 2_000;
 const HAZARD_EXPIRES_MS = 4_000;
 
 const PRIORITIES = {
@@ -20,7 +20,7 @@ const PRIORITIES = {
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
   "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
-  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "rain-changed": "low",
+  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
@@ -35,7 +35,7 @@ const PRIORITIES = {
   "spotter-position": "low", "spotter-overlap": "high",
 } as const satisfies Record<RaceEventKey, CalloutPriority>;
 
-export const RACE_EVENT_KEYS = Object.keys(PRIORITIES) as RaceEventKey[];
+const RACE_EVENT_KEYS = Object.keys(PRIORITIES) as RaceEventKey[];
 const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-") || key.startsWith("risky-driver-"));
 
 const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
@@ -43,7 +43,7 @@ const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
   priority: PRIORITIES[eventKey],
-  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" ? "none" : "default",
+  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" || eventKey === "incident-limit-near" ? "none" : "default",
   expiresMs: DEFAULT_EXPIRES_MS,
 });
 

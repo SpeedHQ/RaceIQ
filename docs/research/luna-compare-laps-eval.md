@@ -66,7 +66,7 @@ EVAL_RACEIQ_ACCOUNT_DIR="/path/to/connected/raceiq/data" bun run ai:model-eval -
 
 The launcher creates and removes a separate temporary fixture database. Each run binds the two recorded laps to the Compare Engineer’s pair and segment tools. No user laps are graded. Each JSON result records lap order, requested and observed model, tool calls, and either a failure or the selected priorities, final report, and audit. Missing or unexpected model identity, incomplete generation, unsupported claims, and failed checks produce a nonzero exit.
 
-Focused checks: `bun test apps/backend/test/ai/evals/compare-claims.test.ts apps/backend/test/ai/evals/model-eval-datasets.test.ts --timeout 60000` (10 passed). The scorer regressions cover reversed labels, contradictory verdicts, the two observed coaching errors, and invented segment gains.
+Focused checks: `bun test apps/backend/test/unit/ai/evals/compare-claims.test.ts apps/backend/test/unit/ai/evals/model-eval-datasets.test.ts --timeout 60000` (10 passed). The scorer regressions cover reversed labels, contradictory verdicts, the two observed coaching errors, and invented segment gains.
 
 ## Lap Analysis Chat and Driver Coach
 

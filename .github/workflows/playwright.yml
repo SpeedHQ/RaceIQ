@@ -15,21 +15,15 @@ on:
         default: '["mars-ubuntu-2vcpu-6g", "mars-retry-3"]'
       projects:
         description: "Playwright project flags passed to the gate"
-        required: false
+        required: true
         type: string
-        default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-setups --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=seeded-imports"
-      shard:
-        description: "Optional Playwright shard in N/M format"
-        required: false
-        type: string
-        default: ""
       workers:
         description: "Playwright workers per job (PW_WORKERS); each worker owns a seeded server lane"
         required: false
         type: number
         default: 1
       server-set:
-        description: "Playwright server set: all, fresh, tunes, tunes-unseeded, or seeded"
+        description: "Playwright server set: all, tunes, seeded, isolated, or smoke"
         required: false
         type: string
         default: all
@@ -38,6 +32,11 @@ on:
         required: false
         type: string
         default: ""
+      share-dist:
+        description: "Upload a locally built dist as <prefix>-<os>-<arch> for later jobs"
+        required: false
+        type: boolean
+        default: false
       dist-platforms:
         description: "Comma-separated <os>-<arch> platforms that have a prebuilt dist artifact"
         required: false
@@ -70,15 +69,17 @@ on:
         description: Whether a required upstream seed artifact completed successfully
         type: boolean
         default: true
-      verification-receipt:
-        description: Matrix row name for the browser aggregate
-        type: string
-        default: ""
 
+    outputs:
+      dist-platform:
+        description: "Platform of the dist this job built and uploaded; empty when it built none"
+        value: ${{ jobs.playwright.outputs.dist-platform }}
 
 jobs:
   playwright:
     if: inputs.seed-ready
+    outputs:
+      dist-platform: ${{ steps.shared-dist.outcome == 'success' && steps.dist.outputs.platform || '' }}
     timeout-minutes: 30
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
@@ -110,6 +111,7 @@ jobs:
           PLATFORMS: ${{ inputs.dist-platforms }}
         run: |
           platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
           case ",$PLATFORMS," in
             *",$platform,"*) echo "artifact=$PREFIX-$platform" >> "$GITHUB_OUTPUT" ;;
             *) echo "::notice::No prebuilt dist for $platform; building the compiled server locally" ;;
@@ -131,7 +133,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.paraglide-artifact }}
-          path: apps/client
+          path: packages/client-platform
         continue-on-error: true
       - name: Restore Turbo task cache
         id: turbo-cache
@@ -140,6 +142,17 @@ jobs:
       - name: Build local compiled server
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
         run: bunx turbo run build --concurrency=1
+      - name: Share compiled dist artifact
+        id: shared-dist
+        if: inputs.share-dist && inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.dist-artifact-prefix }}-${{ steps.dist.outputs.platform }}
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
       - name: Resolve Playwright browser cache
         id: playwright-cache
@@ -177,7 +190,7 @@ jobs:
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: ${{ inputs.workers }}
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
-        run: bun run ../../packages/tooling/playwright-ci.ts test --list ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
+        run: bun run ../../packages/tooling/playwright-ci.ts test --list
 
       - name: Run Playwright gate
         working-directory: apps/e2e
@@ -190,7 +203,7 @@ jobs:
           RACEIQ_DISABLE_TRAY: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
           PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'apps/e2e/test-data-seed-artifact/app.db' || '' }}
-        run: bun run ../../packages/tooling/playwright-ci.ts test ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
+        run: bun run ../../packages/tooling/playwright-ci.ts test
 
       - name: Upload Playwright artifacts
         if: always()
@@ -212,21 +225,9 @@ jobs:
           path: |
             apps/e2e/test-data*/raceiq*.log
             apps/e2e/test-data*/crash.log
+            apps/e2e/test-results/test-data*/raceiq*.log
+            apps/e2e/test-results/test-data*/crash.log
             dist/crash.log
             crash.log
           retention-days: 7
           if-no-files-found: warn
-
-      - name: Record successful browser row
-        if: inputs.verification-receipt != ''
-        env:
-          ROW: ${{ inputs.verification-receipt }}
-        run: bun -e 'await Bun.write(`apps/e2e/${process.env.ROW}.txt`, process.env.ROW)'
-      - name: Upload successful browser row receipt
-        if: inputs.verification-receipt != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: verification-browser-${{ inputs.verification-receipt }}
-          path: apps/e2e/${{ inputs.verification-receipt }}.txt
-          if-no-files-found: error
-          retention-days: 1

@@ -22,6 +22,21 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 export const runsToTime = (frame: Reader): boolean =>
   frame.ok("race.is-timed-race") === true || frame.ok("timing.total-laps") === 0;
 
+/** iRacing reports this many laps, or none, when the race has no lap limit. */
+const UNLIMITED_LAPS = 32_767;
+const UNLIMITED_SESSION_S = 604_800;
+
+export const lapLimit = (frame: Reader): number | undefined => {
+  const total = frame.ok("timing.total-laps");
+  return finite(total) && Number.isInteger(total) && total > 0 && total < UNLIMITED_LAPS ? total : undefined;
+};
+
+/** Seconds left on the session clock, or undefined when the session has no time limit. */
+export const limitedSessionSeconds = (frame: Reader): number | undefined => {
+  const seconds = frame.ok("timing.session-time-remain");
+  return finite(seconds) && seconds >= 0 && seconds < UNLIMITED_SESSION_S ? seconds : undefined;
+};
+
 const followLap = (clock: TimedRaceClock, lap: number | undefined): void => {
   if (lap !== undefined && clock.lap !== undefined && lap < clock.lap) Object.assign(clock, createTimedRaceClock(), { previousMs: undefined });
   clock.lap = lap ?? clock.lap;

@@ -3,16 +3,16 @@ import { useMemo } from "react";
 import { buildRows, type RawUserTune } from "../browser/buildRows";
 import { SetupBrowser } from "../browser/SetupBrowser";
 import type { SourceTab, TuneRow } from "../browser/types";
+import { normalizeImportedSettings } from "../form/imported-settings";
 import { withDefaults } from "../form/TuneForm";
 import { TuneSettingsPanel } from "../TuneSettingsPanel";
 import type { CatalogTune } from "../../../contracts";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import { useSetupsHost } from "../../host";
-
-const REQUIRED_SECTIONS = ["tires", "gearing", "alignment", "antiRollBars", "springs", "damping", "aero", "differential", "brakes"] as const;
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useRefreshCommunityTunes, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
 
 export function Fm23TuneBrowser() {
-  const { formatLapTime, m, useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useRefreshCommunityTunes, useResolveNames, useUserTunes } = useSetupsHost();
   const navigate = useNavigate();
   const { data: userTunes = [] } = useUserTunes();
   const { data: apiCatalog = [] } = useCatalogTunes();
@@ -32,15 +32,7 @@ export function Fm23TuneBrowser() {
   const handleImportFile = async (file: File) => {
     try {
       const parsed: any = JSON.parse(await file.text());
-      const s = parsed.settings ?? parsed;
-      for (const key of REQUIRED_SECTIONS) {
-        if (!s?.[key]) throw new Error(`Missing section: ${key}`);
-      }
-      const normalizedSettings = {
-        ...s,
-        springs: { ...s.springs, ...(parsed.unitSystem === "imperial" ? { unit: "lb/in" } : parsed.unitSystem === "metric" ? { unit: "kgf/mm" } : {}) },
-        aero: { ...s.aero, ...(parsed.unitSystem === "imperial" ? { unit: "lb" } : parsed.unitSystem === "metric" ? { unit: "kgf" } : {}) },
-      };
+      const normalizedSettings = normalizeImportedSettings(parsed.settings ?? parsed, parsed.unitSystem);
       await createTune.mutateAsync({
         gameId: "fm-2023",
         name: parsed.name || file.name.replace(/\.json$/i, "") || m.tune_source_imported_tune(),
@@ -57,7 +49,7 @@ export function Fm23TuneBrowser() {
   };
 
   const catalog: CatalogTune[] = apiCatalog;
-  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[], m, formatLapTime), [catalog, userTunes, m, formatLapTime]);
+  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
 
   const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
   const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);

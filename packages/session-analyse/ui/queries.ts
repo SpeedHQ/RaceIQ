@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSessionAnalyseHost } from "./host";
+import { fetchReviewLaps, fetchSessionLineSpread } from "./rpc";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 
 export function useReviewLaps(trackId: string | null, carId: string | null, limit = 5) {
-  const { useGameId, fetchReviewLaps } = useSessionAnalyseHost();
   const gameId = useGameId();
   return useQuery({
     queryKey: ["review-laps", gameId ?? null, trackId, carId, limit],
@@ -18,7 +18,6 @@ export function useReviewLaps(trackId: string | null, carId: string | null, limi
 }
 
 export function useSessionLineSpread(sessionId: number | null, lapIds: readonly number[], enabled = true) {
-  const { useGameId, fetchSessionLineSpread } = useSessionAnalyseHost();
   const gameId = useGameId();
   const orderedIds = useMemo(() => [...lapIds], [lapIds]);
   const query = useQuery({

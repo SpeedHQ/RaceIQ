@@ -8,7 +8,7 @@ import { z } from "zod";
  * See SpeedHQ/RaceIQ#515.
  */
 
-export const CORNER_ACTION_TARGETS = ["solo", "A", "B", "linked"] as const;
+const CORNER_ACTION_TARGETS = ["solo", "A", "B", "linked"] as const;
 export type CornerActionTarget = (typeof CORNER_ACTION_TARGETS)[number];
 
 /** Hard cap so a runaway response cannot flood the renderer. */
@@ -21,7 +21,7 @@ const SpanSchema = z
   })
   .refine((span) => span.end > span.start, { message: "span.end must exceed span.start" });
 
-export const CornerActionSchema = z.object({
+const CornerActionSchema = z.object({
   /** Stable per response; used to discard stale actions. */
   id: z.string().min(1).max(64),
   /** Canonical turn key or exact prompt label from the track roster. */
@@ -39,8 +39,6 @@ export const CornerActionSchema = z.object({
 });
 
 export type CornerAction = z.infer<typeof CornerActionSchema>;
-
-export const CornerActionsSchema = z.array(CornerActionSchema).max(MAX_CORNER_ACTIONS);
 
 /**
  * Tolerant structured-output field: invalid entries are dropped individually so
@@ -61,7 +59,7 @@ export function parseCornerActions(value: unknown): CornerAction[] {
   return actions;
 }
 
-export type CornerActionSpanPart =
+type CornerActionSpanPart =
   | { kind: "text"; text: string }
   | { kind: "action"; action: CornerAction; text: string };
 
@@ -188,4 +186,35 @@ export function resolveTurnReference(reference: string, turns: readonly TurnIden
   if (token.length === 0) return null;
   const matches = turns.filter((turn) => candidatesFor(turn).includes(token));
   return matches.length === 1 ? matches[0] : null;
+}
+
+// Code and existing links come first so turns inside them are skipped.
+const TURN_REFERENCE =
+  /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\)|(?<![A-Za-z0-9_])((?:turn\s+|t)\d+)((?:\s*[-–/]\s*(?:turn\s+|t)?\d+)*)(?![A-Za-z0-9_])/gi;
+
+/**
+ * Find every turn the text names (`T1`, `Turn 10`, `T12-13`, `T1 (Paddock Hill Bend)`)
+ * that exists in the loaded roster, as actions ready to render as links.
+ */
+export function cornerReferences(text: string, turns: readonly TurnIdentity[], target: CornerActionTarget): CornerAction[] {
+  if (turns.length === 0) return [];
+  const actions: CornerAction[] = [];
+  const pattern = new RegExp(TURN_REFERENCE);
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const [reference, first, rest] = match;
+    if (!first) continue;
+    const start = match.index;
+    let end = start + reference.length;
+    let turn = resolveCornerKey(`t${reference.match(/\d+/g)!.join("-")}`, turns);
+    if (!turn && rest) {
+      // Not one combined corner: link the first turn and look at the rest separately.
+      end = start + first.length;
+      turn = resolveCornerKey(`t${first.match(/\d+/)![0]}`, turns);
+    }
+    const name = turn && /^\s*\(([^()\n]+)\)/.exec(text.slice(end));
+    if (turn && name && candidatesFor(turn).includes(normalizeTurnToken(name[1]))) end += name[0].length;
+    pattern.lastIndex = end;
+    if (turn) actions.push({ id: `ref-${start}`, cornerKey: turn.key, label: text.slice(start, end), target, span: { start, end } });
+  }
+  return actions;
 }

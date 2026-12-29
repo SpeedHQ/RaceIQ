@@ -4,15 +4,14 @@ import { resolve } from "node:path";
 const repoRoot = resolve(process.cwd());
 const tsconfig = resolve(repoRoot, "apps/e2e/tsconfig.json");
 
+// fallow-ignore-next-line unused-export -- Playwright loads the default export of the config file passed with --config
 export default defineConfig({
   testDir: repoRoot,
   testMatch: [
     "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts",
-    "packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts",
-    "packages/game-lmu/test/e2e/browser/compare/sessions-opponent-cold-load.spec.ts",
   ],
   tsconfig,
-  grep: /\[(?:E2|E7|E9)\]/,
+  grep: /\[E2\]/,
   outputDir: resolve(repoRoot, "apps/e2e/test-results/opponent-cold-load"),
   fullyParallel: false,
   workers: 1,

@@ -1,70 +1,51 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { SingleReplaySession } from "@raceiq/lap-replay/ui";
-import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapReference, ReplayOpponentMetadata, SpectateSegment } from "@raceiq/lap-replay-contracts";
-import { useSessionLaps } from "@/hooks/laps";
-import { useSessions } from "@/hooks/session-queries";
-import { useOpponentLapCatalog, useOpponentLapSemanticTelemetry, OpponentQueryError } from "@/hooks/opponents";
-import { useCarName } from "@/hooks/catalog-queries";
-import { useTrackOutline, useTrackSectors } from "@/hooks/track-queries";
-import { useGameId } from "@/stores/game";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { OpponentLapCatalog, OpponentLapSummary, ReplayOpponentMetadata, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import { useSessionLaps } from "@raceiq/client-platform/hooks/laps";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { useOpponentLapCatalog, useOpponentLapSemanticTelemetry, OpponentQueryError } from "@raceiq/client-platform/hooks/opponents";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackOutline, useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { OpponentLapSelector } from "@/components/comparison/ComparisonSelectors";
-import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+
+type LapsQuery = ReturnType<typeof useSessionLaps>;
+type CatalogQuery = ReturnType<typeof useOpponentLapCatalog>;
+type ReplayQuery = ReturnType<typeof useOpponentLapSemanticTelemetry>;
+type ReplayReference = ReplayOpponentMetadata["reference"];
+interface ReplayStatus {
+  state: string;
+  message: string;
+  refresh?: () => void;
+}
+
 export function OpponentLapReplay({ anchor, opponentLapId, sourceRevision }: { anchor: LapMeta | undefined; opponentLapId: string; sourceRevision: string }) {
   const navigate = useNavigate();
   const gameId = useGameId();
   const sessionsQuery = useSessions({ allGames: true });
-  const savedSessions = (sessionsQuery.data ?? []).filter((session) => session.gameId === "lmu");
   const [targetSessionId, setTargetSessionId] = useState<number | null>(null);
   const targetLapsQuery = useSessionLaps(targetSessionId);
-  const targetAnchor = targetLapsQuery.data?.filter((lap) => lap.processing.state === "ready").sort((a, b) => a.lapNumber - b.lapNumber)[0];
-  const switching = targetSessionId != null && targetSessionId !== anchor?.sessionId;
-  const activeAnchor = switching ? targetAnchor : anchor;
+  const switching = isOtherSession(targetSessionId, anchor);
+  const activeAnchor = switching ? firstReadyLap(targetLapsQuery.data) : anchor;
   const playerLapsQuery = useSessionLaps(activeAnchor?.sessionId ?? null);
   const playerCarName = useCarName(activeAnchor?.carId).data;
-  const anchorReady = activeAnchor?.processing.state === "ready";
-  const catalogQuery = useOpponentLapCatalog(gameId === "lmu" && anchorReady ? activeAnchor.id : null);
+  const playerLapId = readyLmuLapId(gameId, activeAnchor);
+  const catalogQuery = useOpponentLapCatalog(playerLapId);
   const catalog = catalogQuery.data;
-  const summary = catalog?.laps.find((lap) => lap.opponentLapId === opponentLapId);
-  const reference: OpponentLapReference | null = gameId === "lmu" && anchorReady && !catalogQuery.isFetching && catalog?.indexState === "ready" &&
-    catalog.sourceRevision === sourceRevision && summary?.mode === "telemetry"
-    ? { kind: "opponent", playerLapId: activeAnchor!.id, opponentLapId, sourceRevision }
-    : null;
+  const summary = findOpponentLap(catalog, opponentLapId);
+  const reference = replayReference(playerLapId, catalogQuery, summary, sourceRevision);
   const replayQuery = useOpponentLapSemanticTelemetry(reference);
-  const sectorTimes = summary?.sectors.every((sector) => sector.duration.state === "ok" && typeof sector.duration.value === "number")
-    ? summary.sectors.map((sector) => sector.duration.state === "ok" ? sector.duration.value! : 0)
-    : undefined;
-  const metadata: ReplayOpponentMetadata | null = reference && summary && activeAnchor?.trackId ? {
-    kind: "opponent",
-    id: opponentLapId,
-    reference,
-    trackId: activeAnchor.trackId,
-    lapNumber: summary.lapNumber,
-    lapTime: summary.lapTime.state === "ok" && typeof summary.lapTime.value === "number" ? summary.lapTime.value : null,
-    ...(sectorTimes ? { sectorTimes } : {}),
-  } : null;
-  const { data: outlineData } = useTrackOutline(activeAnchor?.trackId ?? undefined);
-  const outline = Array.isArray(outlineData) ? outlineData : outlineData?.points ?? null;
-  const { data: sectorData } = useTrackSectors(activeAnchor?.trackId ?? undefined);
-  const segments = getSpectateSegments(sectorData);
-  const trackLengthM = typeof sectorData === "object" && sectorData !== null && "totalDist" in sectorData &&
-    typeof sectorData.totalDist === "number" && Number.isFinite(sectorData.totalDist) && sectorData.totalDist > 0 ? sectorData.totalDist : undefined;
   const error = catalogQuery.error ?? replayQuery.error;
-  const selector = <OpponentLapSelector key={`${activeAnchor?.id ?? "none"}:${sourceRevision}:${opponentLapId}`} laps={catalog?.laps ?? []} sessions={catalog?.sessions ?? []} value={opponentLapId} selectImmediately
-    playerLaps={playerLapsQuery.data ?? []} selectedPlayerLapId={activeAnchor?.id}
-    playerCarName={playerCarName || activeAnchor?.carId}
-    savedSessions={savedSessions} selectedSavedSessionId={targetSessionId ?? activeAnchor?.sessionId}
-    onSavedSessionChange={setTargetSessionId}
-    onChange={(id) => {
-      if (!activeAnchor || !catalog) return;
-      void navigate({ search: ((previous: Record<string, unknown>) => ({ ...previous, opponentLap: id ?? undefined, opponentRevision: id ? catalog.sourceRevision : undefined })) as never, replace: true, resetScroll: false });
-    }}
-    onPlayerLapChange={(id) => {
-      if (!activeAnchor) return;
-      void navigate({ to: `/lmu/sessions/${activeAnchor.sessionId}/replay/${id}` as never, search: {} as never, resetScroll: false });
-    }} />;
+  const metadata = replayMetadata(reference, summary, activeAnchor);
+  const track = useReplayTrack(activeAnchor);
+  const selector = <ReplayLapSelector key={`${activeAnchor?.id ?? "none"}:${sourceRevision}:${opponentLapId}`} navigate={navigate} activeAnchor={activeAnchor} catalog={catalog} opponentLapId={opponentLapId}
+    playerLaps={playerLapsQuery.data} playerCarName={playerCarName}
+    sessions={sessionsQuery.data} targetSessionId={targetSessionId} onSavedSessionChange={setTargetSessionId} />;
   useEffect(() => {
     if (!switching || !activeAnchor || !catalog || catalogQuery.isFetching || catalog.indexState !== "ready") return;
     const playable = catalog.laps.find((lap) => lap.mode === "telemetry");
@@ -74,48 +55,202 @@ export function OpponentLapReplay({ anchor, opponentLapId, sourceRevision }: { a
       resetScroll: false });
     setTargetSessionId(null);
   }, [switching, activeAnchor, catalog, catalogQuery.isFetching, navigate]);
-  if (gameId !== "lmu") return <>{selector}<State state="unavailable">{m.analyse_unavailable()}</State></>;
-  if (switching && targetLapsQuery.error) return <>{selector}<State state="unavailable" refresh={() => { void targetLapsQuery.refetch(); }}>{m.analyse_unavailable()}</State></>;
-  if (switching && (targetLapsQuery.isLoading || !targetLapsQuery.data)) return <>{selector}<State state="loading">{m.compare_loading()}</State></>;
-  if (switching && !targetAnchor) return <>{selector}<State state="missing">{m.analyse_unavailable()}</State></>;
-  if (!activeAnchor) return <>{selector}<State state="missing">{m.analyse_unavailable()}</State></>;
-  if (!catalog && catalogQuery.isFetching) return <>{selector}<State state="loading">{m.compare_loading()}</State></>;
-  if (error instanceof OpponentQueryError) {
-    const state = error.code === "OPPONENT_DATA_REMOVED" ? "removed"
-      : error.code === "SOURCE_CHANGED" ? "source-changed"
-        : error.code === "OPPONENT_LAP_NOT_FOUND" ? "missing"
-          : error.code === "OPPONENT_INDEX_FAILED" ? "failed" : "unavailable";
-    return <>{selector}<State state={state} refresh={state === "failed" ? () => { void catalogQuery.refetch(); } : undefined}>{state === "removed" ? m.compare_opponent_removed() : state === "failed" ? m.compare_opponent_index_failed() : m.analyse_unavailable()}</State></>;
-  }
-  if (catalogQuery.error) return <>{selector}<State state="unavailable" refresh={() => { void catalogQuery.refetch(); }}>{m.sessions_opponents_unavailable()}</State></>;
-  if (catalogQuery.isFetching) return <>{selector}<State state="loading">{m.sessions_opponents_loading()}</State></>;
-  if (catalog?.opponentRetention === "removed") return <>{selector}<State state="removed">{m.compare_opponent_removed()}</State></>;
-  if (catalog?.opponentRetention === "not-recorded") return <>{selector}<State state="not-recorded">{m.compare_opponent_not_recorded()}</State></>;
-  if (catalog?.opponentAvailability === "missing" || catalog?.opponentAvailability === "corrupt") return <>{selector}<State state={catalog.opponentAvailability}>{catalog.opponentAvailability === "corrupt" ? m.storage_opponents_skip_invalid_source() : m.lmu_state_missing()}</State></>;
-  if (catalog?.indexState === "failed") return <>{selector}<State state="failed" refresh={() => { void catalogQuery.refetch(); }}>{m.compare_opponent_index_failed()}</State></>;
-  if (catalog?.indexState === "not-required") return <>{selector}<State state="not-required">{m.sessions_opponents_unavailable()}</State></>;
-  if (catalog?.indexState !== "ready") return <>{selector}<State state={catalog?.indexState ?? "loading"}>{catalog?.indexState === "waiting-finalization" ? m.compare_opponent_index_waiting() : catalog?.indexState === "queued" ? m.compare_opponent_index_queued() : catalog?.indexState === "building" ? m.compare_opponent_index_building() : m.compare_loading()}</State></>;
-  if (catalog.sourceRevision !== sourceRevision) return <>{selector}<State state="source-changed">{m.analyse_unavailable()}</State></>;
-  if (!summary || summary.mode !== "telemetry") return <>{selector}<State state="missing">{m.analyse_unavailable()}</State></>;
-  if (!metadata) return <>{selector}<State state="unavailable">{m.analyse_unavailable()}</State></>;
-  if (replayQuery.isFetching && !replayQuery.data) return <>{selector}<State state="loading">{m.analyse_loading_telemetry()}</State></>;
-  if (replayQuery.error) return <>{selector}<State state="unavailable" refresh={() => { void replayQuery.refetch(); }}>{m.analyse_unavailable()}</State></>;
-  if (!replayQuery.data || replayQuery.data.envelopes.length === 0) return <>{selector}<State state="empty">{m.analyse_no_telemetry_data()}</State></>;
+  const status = replayStatus({ gameId, switching, targetLapsQuery, activeAnchor, catalogQuery, error, summary, metadata, sourceRevision, replayQuery });
+  if (status) return <>{selector}<State state={status.state} refresh={status.refresh}>{status.message}</State></>;
   return <section data-testid="opponent-lap-replay" data-opponent-state="ready" data-opponent-lap-id={opponentLapId} className="flex h-full min-h-0 flex-1 flex-col gap-2 p-3">
     <header className="flex flex-wrap items-center justify-start gap-3 border-b border-app-border pb-3 text-sm text-app-text-secondary">
-      <Button variant="app-ghost" size="app-sm" onClick={() => { void navigate({ to: "/lmu/sessions" as never, search: {} as never, state: { opponentReplayReturnSessionId: activeAnchor.sessionId } as never, resetScroll: false }); }}>
+      <Button variant="app-ghost" size="app-sm" onClick={() => { void navigate({ to: "/lmu/sessions" as never, search: {} as never, state: { opponentReplayReturnSessionId: activeAnchor!.sessionId } as never, resetScroll: false }); }}>
         {m.label_sessions()}
       </Button>
       {selector}
     </header>
-    <SingleReplaySession gameId="lmu" lap={metadata} replay={replayQuery.data} outline={outline} segments={segments} trackLengthM={trackLengthM} ai={() => null} aiOpen={false} onAiOpenChange={() => undefined} panelHeaderTarget={null} />
+    <SingleReplaySession gameId="lmu" lap={metadata!} replay={replayQuery.data!} {...track} ai={() => null} aiOpen={false} onAiOpenChange={() => undefined} panelHeaderTarget={null} />
   </section>;
+}
+
+const EMPTY_CATALOG: Pick<OpponentLapCatalog, "laps" | "sessions"> = { laps: [], sessions: [] };
+
+function ReplayLapSelector({ navigate, activeAnchor, catalog, opponentLapId, playerLaps, playerCarName, sessions, targetSessionId, onSavedSessionChange }: {
+  navigate: ReturnType<typeof useNavigate>;
+  activeAnchor: LapMeta | undefined;
+  catalog: OpponentLapCatalog | undefined;
+  opponentLapId: string;
+  playerLaps: LapMeta[] | undefined;
+  playerCarName: string | undefined;
+  sessions: SessionMeta[] | undefined;
+  targetSessionId: number | null;
+  onSavedSessionChange: (id: number) => void;
+}) {
+  const savedSessions = (sessions ?? []).filter((session) => session.gameId === "lmu");
+  const { laps, sessions: recordedSessions } = catalog ?? EMPTY_CATALOG;
+  return <OpponentLapSelector laps={laps} sessions={recordedSessions} value={opponentLapId} selectImmediately
+    playerLaps={playerLaps} selectedPlayerLapId={activeAnchor?.id}
+    playerCarName={playerCarName || activeAnchor?.carId}
+    savedSessions={savedSessions} selectedSavedSessionId={targetSessionId ?? activeAnchor?.sessionId}
+    onSavedSessionChange={onSavedSessionChange}
+    onChange={(id) => {
+      if (!activeAnchor || !catalog) return;
+      void navigate({ search: ((previous: Record<string, unknown>) => ({ ...previous, opponentLap: id ?? undefined, opponentRevision: id ? catalog.sourceRevision : undefined })) as never, replace: true, resetScroll: false });
+    }}
+    onPlayerLapChange={(id) => {
+      if (!activeAnchor) return;
+      void navigate({ to: `/lmu/sessions/${activeAnchor.sessionId}/replay/${id}` as never, search: {} as never, resetScroll: false });
+    }} />;
+}
+
+const firstReadyLap = (laps: LapMeta[] | undefined) =>
+  laps?.filter((lap) => lap.processing.state === "ready").sort((a, b) => a.lapNumber - b.lapNumber)[0];
+
+const isOtherSession = (sessionId: number | null, anchor: LapMeta | undefined) => sessionId != null && sessionId !== anchor?.sessionId;
+
+const readyLmuLapId = (gameId: GameId | null, lap: LapMeta | undefined) =>
+  gameId === "lmu" && lap?.processing.state === "ready" ? lap.id : null;
+
+const findOpponentLap = (catalog: OpponentLapCatalog | undefined, opponentLapId: string) =>
+  catalog?.laps.find((lap) => lap.opponentLapId === opponentLapId);
+
+function replayReference(playerLapId: number | null, catalogQuery: CatalogQuery, summary: OpponentLapSummary | undefined, sourceRevision: string): ReplayReference | null {
+  if (playerLapId == null || catalogQuery.isFetching) return null;
+  if (catalogQuery.data?.indexState !== "ready" || catalogQuery.data.sourceRevision !== sourceRevision) return null;
+  if (summary?.mode !== "telemetry") return null;
+  return { kind: "opponent", playerLapId, opponentLapId: summary.opponentLapId, sourceRevision };
+}
+
+function replayMetadata(reference: ReplayReference | null, summary: OpponentLapSummary | undefined, anchor: LapMeta | undefined): ReplayOpponentMetadata | null {
+  if (!reference || !summary || !anchor?.trackId) return null;
+  const sectorTimes = completeSectorTimes(summary);
+  return {
+    kind: "opponent",
+    id: summary.opponentLapId,
+    reference,
+    trackId: anchor.trackId,
+    lapNumber: summary.lapNumber,
+    lapTime: summary.lapTime.state === "ok" && typeof summary.lapTime.value === "number" ? summary.lapTime.value : null,
+    ...(sectorTimes ? { sectorTimes } : {}),
+  };
+}
+
+function completeSectorTimes({ sectors }: OpponentLapSummary): number[] | undefined {
+  const times: number[] = [];
+  for (const { duration } of sectors) {
+    if (duration.state !== "ok" || typeof duration.value !== "number") return undefined;
+    times.push(duration.value);
+  }
+  return times;
+}
+
+function useReplayTrack(anchor: LapMeta | undefined) {
+  const trackId = anchor?.trackId ?? undefined;
+  const { data: outlineData } = useTrackOutline(trackId);
+  const { data: sectorData } = useTrackSectors(trackId);
+  return {
+    outline: Array.isArray(outlineData) ? outlineData : outlineData?.points ?? null,
+    segments: getSpectateSegments(sectorData),
+    trackLengthM: getTrackLength(sectorData),
+  };
+}
+
+/** The first thing that keeps the replay from being shown, or null when it is ready. */
+function replayStatus({ gameId, switching, targetLapsQuery, activeAnchor, catalogQuery, error, summary, metadata, sourceRevision, replayQuery }: {
+  gameId: GameId | null;
+  switching: boolean;
+  targetLapsQuery: LapsQuery;
+  activeAnchor: LapMeta | undefined;
+  catalogQuery: CatalogQuery;
+  error: Error | null;
+  summary: OpponentLapSummary | undefined;
+  metadata: ReplayOpponentMetadata | null;
+  sourceRevision: string;
+  replayQuery: ReplayQuery;
+}): ReplayStatus | null {
+  if (gameId !== "lmu") return { state: "unavailable", message: m.analyse_unavailable() };
+  return (switching ? switchStatus(targetLapsQuery) : null)
+    ?? anchorStatus(activeAnchor, catalogQuery)
+    ?? errorStatus(error, catalogQuery)
+    ?? catalogStatus(catalogQuery)
+    ?? lapStatus(catalogQuery.data, summary, metadata, sourceRevision)
+    ?? telemetryStatus(replayQuery);
+}
+
+function switchStatus(targetLapsQuery: LapsQuery): ReplayStatus | null {
+  if (targetLapsQuery.error) return { state: "unavailable", message: m.analyse_unavailable(), refresh: () => { void targetLapsQuery.refetch(); } };
+  if (targetLapsQuery.isLoading || !targetLapsQuery.data) return { state: "loading", message: m.compare_loading() };
+  return null;
+}
+
+function anchorStatus(activeAnchor: LapMeta | undefined, catalogQuery: CatalogQuery): ReplayStatus | null {
+  if (!activeAnchor) return { state: "missing", message: m.analyse_unavailable() };
+  if (!catalogQuery.data && catalogQuery.isFetching) return { state: "loading", message: m.compare_loading() };
+  return null;
+}
+
+const OPPONENT_ERROR_STATES: Record<string, string | undefined> = {
+  OPPONENT_DATA_REMOVED: "removed",
+  SOURCE_CHANGED: "source-changed",
+  OPPONENT_LAP_NOT_FOUND: "missing",
+  OPPONENT_INDEX_FAILED: "failed",
+};
+
+function errorStatus(error: Error | null, catalogQuery: CatalogQuery): ReplayStatus | null {
+  const refresh = () => { void catalogQuery.refetch(); };
+  if (error instanceof OpponentQueryError) {
+    const state = OPPONENT_ERROR_STATES[error.code ?? ""] ?? "unavailable";
+    if (state === "removed") return { state, message: m.compare_opponent_removed() };
+    if (state === "failed") return { state, message: m.compare_opponent_index_failed(), refresh };
+    return { state, message: m.analyse_unavailable() };
+  }
+  return catalogQuery.error ? { state: "unavailable", message: m.sessions_opponents_unavailable(), refresh } : null;
+}
+
+function catalogStatus(catalogQuery: CatalogQuery): ReplayStatus | null {
+  if (catalogQuery.isFetching) return { state: "loading", message: m.sessions_opponents_loading() };
+  const catalog = catalogQuery.data;
+  if (!catalog) return { state: "loading", message: m.compare_loading() };
+  return opponentDataStatus(catalog) ?? indexStatus(catalog.indexState, () => { void catalogQuery.refetch(); });
+}
+
+function opponentDataStatus({ opponentRetention, opponentAvailability }: OpponentLapCatalog): ReplayStatus | null {
+  if (opponentRetention === "removed") return { state: "removed", message: m.compare_opponent_removed() };
+  if (opponentRetention === "not-recorded") return { state: "not-recorded", message: m.compare_opponent_not_recorded() };
+  if (opponentAvailability === "missing") return { state: "missing", message: m.lmu_state_missing() };
+  if (opponentAvailability === "corrupt") return { state: "corrupt", message: m.storage_opponents_skip_invalid_source() };
+  return null;
+}
+
+function indexStatus(state: OpponentLapCatalog["indexState"], refresh: () => void): ReplayStatus | null {
+  switch (state) {
+    case "ready": return null;
+    case "failed": return { state, message: m.compare_opponent_index_failed(), refresh };
+    case "not-required": return { state, message: m.sessions_opponents_unavailable() };
+    case "waiting-finalization": return { state, message: m.compare_opponent_index_waiting() };
+    case "queued": return { state, message: m.compare_opponent_index_queued() };
+    case "building": return { state, message: m.compare_opponent_index_building() };
+    default: return { state: state ?? "loading", message: m.compare_loading() };
+  }
+}
+
+function lapStatus(catalog: OpponentLapCatalog | undefined, summary: OpponentLapSummary | undefined, metadata: ReplayOpponentMetadata | null, sourceRevision: string): ReplayStatus | null {
+  if (catalog?.sourceRevision !== sourceRevision) return { state: "source-changed", message: m.analyse_unavailable() };
+  if (summary?.mode !== "telemetry") return { state: "missing", message: m.analyse_unavailable() };
+  if (!metadata) return { state: "unavailable", message: m.analyse_unavailable() };
+  return null;
+}
+
+function telemetryStatus(replayQuery: ReplayQuery): ReplayStatus | null {
+  if (replayQuery.isFetching && !replayQuery.data) return { state: "loading", message: m.analyse_loading_telemetry() };
+  if (replayQuery.error) return { state: "unavailable", message: m.analyse_unavailable(), refresh: () => { void replayQuery.refetch(); } };
+  if (!replayQuery.data || replayQuery.data.envelopes.length === 0) return { state: "empty", message: m.analyse_no_telemetry_data() };
+  return null;
 }
 
 function State({ state, children, refresh }: { state: string; children: string; refresh?: () => void }) {
   return <div role={state === "failed" ? "alert" : "status"} data-opponent-state={state} className="flex flex-wrap items-center gap-2 p-4 text-app-text-secondary">
     <span>{children}</span>{refresh && <Button type="button" variant="app-outline" size="app-sm" onClick={refresh}>{m.recording_processing_refresh()}</Button>}
   </div>;
+}
+function getTrackLength(data: unknown): number | undefined {
+  return typeof data === "object" && data !== null && "totalDist" in data &&
+    typeof data.totalDist === "number" && Number.isFinite(data.totalDist) && data.totalDist > 0 ? data.totalDist : undefined;
 }
 function getSpectateSegments(data: unknown): SpectateSegment[] {
   if (typeof data !== "object" || data === null || !("segments" in data) || !Array.isArray(data.segments)) return [];

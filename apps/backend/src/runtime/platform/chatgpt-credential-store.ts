@@ -12,7 +12,7 @@ $scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
 $entropy = [Text.Encoding]::UTF8.GetBytes('RaceIQ.ChatGPTSubscription.v1')
 `;
 
-export interface ChatGptCredentialCipher {
+interface ChatGptCredentialCipher {
   protect(plaintext: Uint8Array): Promise<Uint8Array>;
   unprotect(ciphertext: Uint8Array): Promise<Uint8Array>;
 }

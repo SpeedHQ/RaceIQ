@@ -16,9 +16,9 @@
       "key": "turn-5-6",
       "name": "Turn 5-6",
       "numbers": [5, 6],
-      "type": "fast, high-speed left-right combination",
-      "technique": "Commit with minimal lift, smooth steering through the direction change",
-      "trap": "Lifting unnecessarily through the high-speed section"
+      "type": "flat-out kink into a tight right hairpin",
+      "technique": "Stay flat through Turn 5, brake hard in a straight line, late apex at Turn 6",
+      "trap": "Braking too late and missing the Turn 6 apex"
     },
     {
       "key": "turn-11-13",
@@ -32,9 +32,9 @@
       "key": "turn-14",
       "name": "Turn 14",
       "numbers": [14],
-      "type": "final, medium-speed corner",
-      "technique": "Late apex, clean exit onto the pit straight",
-      "trap": "Compromised exit costs time all the way to the line"
+      "type": "heavy-braking right hairpin at the end of the back straight",
+      "technique": "Brake hard from top speed, late apex, clean exit toward the final left",
+      "trap": "Locking the front from the highest speed on the lap"
     }
   ],
   "priorityCorners": ["turn-1-2","turn-11-13","turn-14"]
