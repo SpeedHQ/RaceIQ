@@ -80,6 +80,16 @@ describe("symptomsToIntents — handling rules", () => {
     expect(find(intents, "Brake Bias")?.direction).toBe("increase");
   });
 
+  test.each([
+    [["FL"], "decrease"],
+    [["FL", "RR"], "decrease"],
+    [["RL"], "increase"],
+    [["RL", "RR"], "increase"],
+  ] as const)("locked %p moves brake bias: %s", (lockupWheels, direction) => {
+    const sym = symptoms([corner("T3", [phase("entry", "neutral", 0, { brakeLockup: true, lockupWheels: [...lockupWheels] })], "slow")]);
+    expect(find(symptomsToIntents(sym, "acc"), "Brake Bias")?.direction).toBe(direction);
+  });
+
   test("brake lockup nets against entry oversteer on brake bias", () => {
     // Same weight entry-oversteer (bias forward, +) and lockup (bias rearward, −)
     // cancel → no brake-bias intent survives.

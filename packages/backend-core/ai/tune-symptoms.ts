@@ -343,7 +343,7 @@ function energySymptoms(packets: readonly TelemetryPacket[]): EnergySymptoms | n
 
 /** ACC-only: mean hot pressure delta vs target window mid, per corner. */
 function tyrePressureDeltas(packets: TelemetryPacket[]): TyreDeltas | null {
-  const withPressure = packets.filter((p) => p.TirePressureFrontLeft != null);
+  const withPressure = packets.filter((p) => p.gameId === "acc" && p.TirePressureFrontLeft != null);
   if (withPressure.length === 0) return null;
   return {
     FL: mean(withPressure.map((p) => (p.TirePressureFrontLeft ?? 0))) - ACC_PRESSURE_TARGET,

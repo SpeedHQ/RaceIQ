@@ -142,12 +142,35 @@ const LAYOUTS_SHARING_MAIN_GUIDE = new Map([
   ["watkins-glen-inner-loop", "watkins-glen"],
 ]);
 
+/** Layouts a game maps to the main circuit's slug although they skip some of its corners, by guide corner key. */
+const LAYOUTS_SKIPPING_CORNERS: [RegExp, string, readonly string[]][] = [
+  [/^watkins glen international (gp|grand prix)$/, "watkins-glen", ["bus-stop-chicane"]],
+];
+
 interface GuideMatch {
   guide: TrackGuideFile;
   labels: Map<number, string>;
+  skipped: readonly string[];
+}
+
+function withoutCorners(guide: TrackGuideFile, skipped: readonly string[]): TrackGuideFile {
+  if (skipped.length === 0) return guide;
+  return {
+    ...guide,
+    corners: guide.corners.filter(({ key }) => !skipped.includes(key)),
+    priorityCorners: guide.priorityCorners.filter((key) => !skipped.includes(key)),
+  };
 }
 
 function matchGuide(trackName: string, track?: GameTrack): GuideMatch | null {
+  const match = findGuideAndLabels(trackName, track);
+  if (!match) return null;
+  const norm = normalise(trackName);
+  const skipped = LAYOUTS_SKIPPING_CORNERS.find(([pattern, id]) => id === match.guide.id && pattern.test(norm))?.[2] ?? [];
+  return { guide: withoutCorners(match.guide, skipped), labels: match.labels, skipped };
+}
+
+function findGuideAndLabels(trackName: string, track?: GameTrack): Pick<GuideMatch, "guide" | "labels"> | null {
   const norm = normalise(trackName);
   const layout = LAYOUT_KEYWORDS.find(([pattern]) => pattern.test(norm));
   if (layout) {
@@ -252,8 +275,10 @@ function groupCornersByLabel(corners: TrackGuideCornerFile[], labels: Map<number
 export function getTrackGuide(trackName: string, track?: GameTrack, locale: LocaleCode = "en"): ResolvedTrackGuide | null {
   const match = matchGuide(trackName, track);
   if (!match) return null;
-  const { labels } = match;
-  const { guide, locale: guideLocale } = loadLocalizedTrackGuide(match.guide, locale);
+  const { labels, skipped } = match;
+  const base = loadTrackGuide(match.guide.id) ?? match.guide;
+  const { guide: localized, locale: guideLocale } = loadLocalizedTrackGuide(base, locale);
+  const guide = withoutCorners(localized, skipped);
   const isPriority = (c: TrackGuideCornerFile) => guide.priorityCorners.includes(c.key);
   const byLabel = groupCornersByLabel(guide.corners, labels);
 
