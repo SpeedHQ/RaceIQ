@@ -94,6 +94,9 @@ export function parseLayout(stored: unknown, panels: readonly SpectateWorkspaceP
 export function readLocalLayout(key: string): unknown {
   try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
 }
+export function removeLocalLayout(key: string) {
+  try { localStorage.removeItem(key); } catch { /* Storage may be unavailable. */ }
+}
 export function writeLocalLayout(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
 }

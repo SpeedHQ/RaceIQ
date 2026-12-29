@@ -1,0 +1,39 @@
+{
+  "id": "mexico-city",
+  "locale": "de",
+  "character": "Hoch gelegene Strecke (2.200 m) mit dünner Luft, die Aerodynamik- und Motorleistung verringert. Eine sehr lange Hauptgerade führt in die harte Bremszone von Kurve 1, und die Runde endet im engen Stadionabschnitt durch das Foro Sol.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Rechtskurve mit harter Bremszone",
+      "technique": "Brems früh, um den geringeren Aero-Grip in der Höhe auszugleichen, später Scheitelpunkt",
+      "trap": "Den Bremsweg falsch einschätzen, weil die dünnere Luft Abtrieb und Luftwiderstand verringert"
+    },
+    {
+      "key": "turn-4-6",
+      "name": "Turn 4-6",
+      "numbers": [4, 5, 6],
+      "type": "langsame Links-rechts-Schikane in eine enge Rechtskurve",
+      "technique": "Brems hart, opfere Eingangstempo in Kurve 4 für eine saubere Linie durch die Kurven 5 und 6, die die S-Kurven vorbereiten",
+      "trap": "Wer aus Kurve 5 weit hinausgetragen wird, ruiniert Kurve 6 und die folgenden S-Kurven"
+    },
+    {
+      "key": "stadium-section",
+      "name": "Stadium Section",
+      "numbers": [12, 13],
+      "type": "enge, technische Kurven durch das Baseballstadion Foro Sol",
+      "technique": "Geduldige, präzise Eingaben bei niedrigem Tempo, nutz die Atmosphäre, aber konzentrier dich weiter auf die enger werdende Linie",
+      "trap": "Sich vom Stadionpublikum ablenken lassen und Bremspunkte verpassen"
+    },
+    {
+      "key": "final-corner",
+      "name": "Final Corner",
+      "numbers": [15, 16, 17],
+      "type": "lange Rechtskurve auf die Boxengerade",
+      "technique": "Geh progressiv ans Gas, während sich die Kurve öffnet, ein sauberer Ausgang ist entscheidend",
+      "trap": "Zu frühes Gasgeben, bevor sich die Kurve ganz öffnet, führt zum Rutschen"
+    }
+  ]
+}

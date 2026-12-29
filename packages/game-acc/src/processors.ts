@@ -3,7 +3,7 @@ import type { GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import type { Triplet, TripletProcessor } from "@raceiq/game-kunos/triplet-pipeline";
 import { parseAccBuffers } from "./parser";
-import { accBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
+import { attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
 import { accBroadcastCapture } from "./broadcast-capture";
 import { AC_STATUS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { accCarId, accTrackId, readAccCarModel, readAccTrackName } from "./native-identity";
@@ -80,9 +80,8 @@ export class ParsingProcessor implements TripletProcessor {
     const playerCarIndex = triplet.graphics.length >= GRAPHICS.playerCarID.offset + 4
       ? triplet.graphics.readInt32LE(GRAPHICS.playerCarID.offset)
       : -1;
-    accBroadcastState.setPlayerCarIndex(playerCarIndex);
-    attachAccBroadcastSnapshot(packet, playerCarIndex, accBroadcastState.snapshot());
     const cursor = accBroadcastCapture.prepare(frameReceivedAtMs);
+    attachAccBroadcastSnapshot(packet, playerCarIndex, accBroadcastCapture.snapshotForFrame(cursor, playerCarIndex));
     await this.dispatch(packet, {
       frame: sourceFrame,
       capturePrefixRecords: () => [accBroadcastCapture.encode(cursor)],

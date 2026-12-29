@@ -14,7 +14,7 @@ import { lapSliceIndexes } from "@raceiq/db/schema";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
-/** Fields of `lmu` that come from the opponent file, which range reads do not open. `lmuContext.competitors` comes from it too. */
+/** Fields of `lmu` that come from the opponent file, which saved-lap reads do not open. `lmuContext.competitors` comes from it too. */
 export const LMU_OPPONENT_FIELDS = [
   "playerCarIndex", "competitorCarIndex", "competitorPosition", "competitorLapsComplete", "competitorDriverName",
   "competitorCarClassId", "competitorLastLapTime", "competitorBestLapTime", "competitorPositionX", "competitorPositionY",

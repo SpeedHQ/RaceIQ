@@ -7,6 +7,7 @@ import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f
 
 function standingStartFrames(options: { startEvidence?: boolean; distanceScale?: number; duration?: number; flashback?: { from: number; to: number } } = {}): TelemetryBatchInput[] {
   let sequence = 0;
+  let frameNumber = 0;
   const frames: TelemetryBatchInput[] = [{ type: "segment-context" }];
   const add = (id: number, time: number, body: Buffer) => {
     const data = Buffer.alloc(F1_HEADER_SIZE + body.length);
@@ -14,21 +15,27 @@ function standingStartFrames(options: { startEvidence?: boolean; distanceScale?:
     data[2] = 25; data[3] = 1; data[5] = 1; data[6] = id;
     data.writeBigUInt64LE(1n, 7);
     data.writeFloatLE(time, 15);
-    data.writeUInt32LE(++sequence, 19);
-    data.writeUInt32LE(sequence, 23);
+    data.writeUInt32LE(frameNumber, 19);
+    data.writeUInt32LE(frameNumber, 23);
     data[28] = 255;
     body.copy(data, F1_HEADER_SIZE);
-    frames.push({ data, rawByteOffset: sequence * 100 });
+    frames.push({ data, rawByteOffset: ++sequence * 100 });
   };
   const session = Buffer.alloc(125);
   session[6] = 15;
   session.writeUInt16LE(3000, 4);
   const lap = Buffer.alloc(57);
   lap[33] = 1;
-  add(F1_PACKET_IDS.MOTION, 0, Buffer.alloc(60));
+  const addGameFrame = (time: number, lapData: Buffer, motion: Buffer) => {
+    frameNumber++;
+    add(F1_PACKET_IDS.LAP_DATA, time, lapData);
+    add(F1_PACKET_IDS.MOTION, time, motion);
+    add(F1_PACKET_IDS.MOTION_EX, time, Buffer.alloc(237));
+    add(F1_PACKET_IDS.CAR_TELEMETRY, time, Buffer.alloc(60));
+    add(F1_PACKET_IDS.CAR_STATUS, time, Buffer.alloc(55));
+  };
   add(F1_PACKET_IDS.SESSION, 0, session);
-  add(F1_PACKET_IDS.LAP_DATA, 0, lap);
-  add(F1_PACKET_IDS.CAR_TELEMETRY, 0, Buffer.alloc(60));
+  addGameFrame(0, lap, Buffer.alloc(60));
   if (options.startEvidence !== false) {
     add(F1_PACKET_IDS.EVENT, 0.01, Buffer.from("STLG\x05", "ascii"));
     add(F1_PACKET_IDS.EVENT, 0.02, Buffer.from("LGOT", "ascii"));
@@ -45,16 +52,13 @@ function standingStartFrames(options: { startEvidence?: boolean; distanceScale?:
     const sample = Buffer.from(lap);
     sample.writeUInt32LE(second * 1000, 4);
     sample.writeFloatLE(second * (options.distanceScale ?? 50), 20);
-    const packets: Array<[number, Buffer]> = [[F1_PACKET_IDS.MOTION, motion], [F1_PACKET_IDS.LAP_DATA, sample]];
-    // The rewound time and distance must arrive in one emission to form a flashback.
-    if (options.flashback) packets.reverse();
-    for (const [id, body] of packets) add(id, second + 1, body);
+    addGameFrame(second + 1, sample, motion);
   }
   const boundary = Buffer.from(lap);
   boundary[33] = 2;
   boundary.writeUInt32LE((options.duration ?? 60) * 1000, 0);
   boundary.writeFloatLE(3050, 24);
-  add(F1_PACKET_IDS.LAP_DATA, 62, boundary);
+  addGameFrame(62, boundary, Buffer.alloc(60));
   return frames;
 }
 function forzaFrame(lap: number, currentLap: number, lastLap: number, distance: number): Buffer {

@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "b91134ecfa232956eabdd2eb8189fe1ffa54d7087a18cef5ddbc4e5faa058ea6"
+    "contentHash": "193a35376ca1ebe41b7b9c0d1c484ad0b057972d5bc98b8f48684de4098ee70c"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -59606,7 +59606,7 @@
           }
         },
         "ac-evo": {
-          "kind": "derived",
+          "kind": "direct",
           "nativeUnit": "ratio",
           "sources": {
             "FL": [
@@ -59623,27 +59623,12 @@
             ]
           },
           "freshness": "continuous",
-          "normalization": "Math.max(0, Math.min(1, 0.5 + suspFL / 0.1)) | Math.max(0, Math.min(1, 0.5 + suspFR / 0.1)) | Math.max(0, Math.min(1, 0.5 + suspRL / 0.1)) | Math.max(0, Math.min(1, 0.5 + suspRR / 0.1))",
           "description": "ac-evo maps 4 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "ac-evo:suspension.norm-suspension-travel:derived",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "AC-Evo.Physics.suspTravelFL",
-              "AC-Evo.Physics.suspTravelFR",
-              "AC-Evo.Physics.suspTravelRL",
-              "AC-Evo.Physics.suspTravelRR"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "c7f1ca207b43e3543ef0620bae3dcdb574afc176dbf94ea31c48840832ac71e2"
-          }
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",

@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { extractLmStudioContextLengths, getOpenAiCompatibleModelsDetailed, getOpenAiModelsDetailed } from "@raceiq/assistant/ai/providers";
+import { describe, expect, spyOn, test } from "bun:test";
+import { extractLmStudioContextLengths, parseLmStudioReasoning } from "@raceiq/assistant/ai/lm-studio-metadata";
+import { getOpenAiCompatibleModelsDetailed, getOpenAiModelsDetailed } from "@raceiq/assistant/ai/providers";
 
 describe("LM Studio context discovery", () => {
   test("uses loaded runtime context instead of model maximum", () => {
@@ -75,6 +76,53 @@ describe("LM Studio context discovery", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("LM Studio thinking options", () => {
+  const wire = { on: "wire-on", off: null };
+
+  test.each([
+    ["both options", { allowed_options: ["off", "on"], default: "on" }, { allowedOptions: ["on", "off"], default: "on", selectable: ["on"] }],
+    ["options RaceIQ does not know", { allowed_options: ["low", "on", "turbo"], default: "turbo" }, { allowedOptions: ["on"], default: null, selectable: ["on"] }],
+    ["a default that is not offered", { allowed_options: ["on"], default: "off" }, { allowedOptions: ["on"], default: null, selectable: ["on"] }],
+    ["only unknown options", { allowed_options: ["low", "high"], default: "low" }, null],
+    ["no options", { allowed_options: [], default: "on" }, null],
+    ["options that are not a list", { allowed_options: "on", default: "on" }, null],
+    ["no metadata", undefined, null],
+    ["a plain flag", true, null],
+  ])("reads %s", (_name, raw, expected) => {
+    expect(parseLmStudioReasoning(raw, wire)).toEqual(expected as never);
+  });
+
+  test("ships with no option selectable until a live check has passed", () => {
+    expect(parseLmStudioReasoning({ allowed_options: ["on", "off"], default: "on" })?.selectable).toEqual([]);
+  });
+
+  async function listModels(native: unknown, ids: string[]) {
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) =>
+      String(input).includes("/api/") ? Response.json(native) : Response.json({ data: ids.map((id) => ({ id })) })) as typeof fetch);
+    try {
+      return (await getOpenAiCompatibleModelsDetailed("http://local.test/v1", undefined, wire)).models;
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  }
+
+  test("finds a model by key, loaded instance or variant, and the exact key wins", async () => {
+    const native = {
+      models: [
+        { key: "qwen", variants: ["qwen@q4", "gemma"], loaded_instances: [{ id: "qwen:2" }], capabilities: { reasoning: { allowed_options: ["on"], default: "on" } } },
+        { key: "gemma", capabilities: {} },
+      ],
+    };
+    const models = await listModels(native, ["qwen", "qwen:2", "qwen@q4", "gemma", "unlisted"]);
+    expect(models.map(({ reasoning }) => reasoning && reasoning.allowedOptions)).toEqual([["on"], ["on"], ["on"], null, null]);
+  });
+
+  test("a server that is not LM Studio gets no thinking property", async () => {
+    const [model] = await listModels({ object: "list", data: [{ id: "qwen", object: "model" }] }, ["qwen"]);
+    expect(model).not.toHaveProperty("reasoning");
   });
 });
 

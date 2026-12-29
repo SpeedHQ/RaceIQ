@@ -8,6 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { validateSessionsSearch } from "../../contracts";
 import { SessionsPage } from "../../ui/SessionsPage";
 
 initGameAdapters();
@@ -29,12 +30,16 @@ export function sessionRoutes(sessions: SessionMeta[], laps: LapMeta[]) {
   return { "GET /api/sessions": () => sessions, "GET /api/laps": () => laps, "GET /api/resolve-names": { trackNames: { 2: "Fixture Ring" }, carNames: { 1: "Fixture car" } } };
 }
 
+type RenderOptions = { historyState?: object; beforeLoad?: () => Promise<void> };
+
 /** Renders the content where the app shows the sessions page; every other address renders its own path. */
-export async function renderAt(address: string, content: ReactNode, gameId: GameId = "fm-2023") {
-  const root = createRootRoute();
-  const sessions = createRoute({ getParentRoute: () => root, path: "/$gameid/sessions", component: () => content });
+export async function renderAt(address: string, content: ReactNode, gameId: GameId = "fm-2023", { historyState, beforeLoad }: RenderOptions = {}) {
+  const root = createRootRoute({ beforeLoad });
+  const sessions = createRoute({ getParentRoute: () => root, path: "/$gameid/sessions", validateSearch: validateSessionsSearch, component: () => content });
   const elsewhere = createRoute({ getParentRoute: () => root, path: "$", component: () => <p>Another page</p> });
-  const router = createRouter({ routeTree: root.addChildren([sessions, elsewhere]), history: createMemoryHistory({ initialEntries: [address] }) });
+  const history = createMemoryHistory({ initialEntries: [address] });
+  if (historyState) history.replace(address, historyState);
+  const router = createRouter({ routeTree: root.addChildren([sessions, elsewhere]), history });
   await router.load();
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
@@ -45,4 +50,4 @@ export async function renderAt(address: string, content: ReactNode, gameId: Game
   return { ...page, router, address: () => router.state.location.href };
 }
 
-export const openSessions = (address: string, gameId?: GameId) => renderAt(address, <SessionsPage SetupImport={SetupImport} />, gameId);
+export const openSessions = (address: string, gameId?: GameId, options?: RenderOptions) => renderAt(address, <SessionsPage SetupImport={SetupImport} />, gameId, options);

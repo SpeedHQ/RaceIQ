@@ -467,7 +467,7 @@ test("parses records that arrive one byte at a time", async () => {
     }, { strict: true })) records.push(record);
     expect(records).toEqual([
       { kind: "frame", offset: starts[2]!, endOffset: starts[3]!, frame: first, frameTimeMs: 7 },
-      { kind: "acc-broadcast", offset: starts[3]!, endOffset: starts[4]!, bytes: broadcast, batch: { frameReceivedAtMs: 100, events: [] } },
+      { kind: "acc-broadcast", offset: starts[3]!, endOffset: starts[4]!, bytes: broadcast, batch: { frameReceivedAtMs: 100, events: [], detectsRestarts: false } },
       { kind: "frame", offset: starts[4]!, endOffset: starts[5]!, prefixOffset: starts[3]!, frame: second },
       { kind: "acc-broadcast-malformed", offset: starts[5]!, endOffset: starts[6]!, bytes: malformedBroadcast, reason: "invalid ACCB magic" },
       { kind: "segment-boundary", offset: starts[6]!, endOffset: starts[7]! },

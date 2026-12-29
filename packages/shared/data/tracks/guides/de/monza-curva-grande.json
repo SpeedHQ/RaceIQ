@@ -1,0 +1,49 @@
+{
+  "id": "monza-curva-grande",
+  "locale": "de",
+  "character": "Monza ohne die erste Schikane: Curva Grande wird zu Kurve 1 und geht von der Hauptgeraden aus voll.",
+  "corners": [
+    {
+      "key": "curva-grande",
+      "name": "Curva Grande",
+      "type": "sehr schnelle, lange Rechtskurve, direkt von der Hauptgeraden aus angefahren",
+      "technique": "Bleib voll auf dem Gas; sie geht in allen Autos voll",
+      "trap": "Bremsen für die erste Schikane, die dieses Layout nicht nutzt"
+    },
+    {
+      "key": "roggia",
+      "name": "Variante della Roggia",
+      "type": "enge Links-Rechts-Schikane mit deutlich schnellerer Anfahrt",
+      "technique": "Brems am 150-m-Schild, etwa 30 m früher als üblich, und opfere den ersten Teil für den Ausgang",
+      "trap": "Den normalen Bremspunkt nutzen"
+    },
+    {
+      "key": "lesmo-1",
+      "name": "Lesmo 1",
+      "type": "mittelschnelle Rechtskurve",
+      "technique": "Brems kurz, löse die Bremse zum Scheitelpunkt hin und nutz den Kerb am Ausgang",
+      "trap": "Zu hastig ans Gas gehen, bevor das Auto für Lesmo 2 bereit ist"
+    },
+    {
+      "key": "lesmo-2",
+      "name": "Lesmo 2",
+      "type": "schnelle Rechtskurve",
+      "technique": "Brems und lenk zügig ein, dann nimm den Schwung mit",
+      "trap": "Zu stark bremsen und Tempo für die folgende Vollgaspassage verlieren"
+    },
+    {
+      "key": "ascari",
+      "name": "Variante Ascari",
+      "type": "schnelle dreiteilige Schikane, die enger wird",
+      "technique": "Halt dich im zweiten Teil zurück, um den Ausgang zu öffnen",
+      "trap": "Zu viel Tempo bringt das Auto in Unruhe; der erste Teil lässt sich leicht versehentlich abkürzen"
+    },
+    {
+      "key": "parabolica",
+      "name": "Curva Alboreto (Parabolica)",
+      "type": "lange letzte Rechtskurve",
+      "technique": "Brems und zieh entschlossen zum Scheitelpunkt, dann lass dich mit minimalem Lenkeinschlag nach außen treiben",
+      "trap": "Durchdrehende Räder durch Beschleunigen mit zu viel Lenkeinschlag"
+    }
+  ]
+}

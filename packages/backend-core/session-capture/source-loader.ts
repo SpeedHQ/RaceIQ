@@ -14,7 +14,7 @@ import { Schema } from "effect";
 import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "../motec/ldx";
 import { resolveMotecTarget } from "../motec/targets";
-import { countSourceFrameScanned } from "./test-instrumentation";
+import { countSourceFrameScanned, recordLmuOpponentIndexMetrics } from "./test-instrumentation";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
@@ -312,6 +312,7 @@ class CompanionJoiner {
   }
 
   private openIterator(source: SessionCaptureSource): AsyncIterator<SessionCaptureRecord> {
+    if (!this.iterator) recordLmuOpponentIndexMetrics({ companionOpens: 1 });
     return this.iterator ??= iterateSessionCaptureRecordsFromSource(
       source,
       // Companion records are the other half of a primary frame already counted, not extra source frames.

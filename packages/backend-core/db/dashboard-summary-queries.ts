@@ -2,6 +2,7 @@ import { client, readClient } from "@raceiq/db";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import type { TrackConditions } from "../ai/track-conditions";
+import { getTrackLengthMeters } from "../tracks/info";
 import type { GameId } from "@raceiq/shared/games/ids";
 
 export const DASHBOARD_PROCESSOR_VERSION = 6;
@@ -275,9 +276,15 @@ function parseStoredJson<T>(json: unknown): T | null {
   catch { return null; }
 }
 
-/** Sector layouts belong to a track, so a changed track drops the published one. */
-function captureFromPublication(prior: DbRow, trackKey: string | null): PublishedCapture {
-  const sectorLayoutKey = stringOrNull(prior.track_key) === trackKey ? stringOrNull(prior.sector_layout_key) : null;
+function sessionTrackLength(session: DbRow | null): number | null {
+  const trackId = stringOrNull(session?.track_id);
+  return session && trackId !== null ? getTrackLengthMeters(String(session.game_id), trackId) : null;
+}
+
+/** Sector layout and length belong to a track, so a changed track drops the published ones. */
+function captureFromPublication(prior: DbRow, trackKey: string | null, session: DbRow | null): PublishedCapture {
+  const sameTrack = stringOrNull(prior.track_key) === trackKey;
+  const sectorLayoutKey = sameTrack ? stringOrNull(prior.sector_layout_key) : null;
   return {
     sectorLayoutKey, sectorCount: sectorLayoutKey ? nullableNumber(prior.sector_count) : null,
     sectorStatus: sectorLayoutKey ? "available" : String(prior.sector_status ?? "pending"),
@@ -285,7 +292,8 @@ function captureFromPublication(prior: DbRow, trackKey: string | null): Publishe
     weatherRevision: stringOrNull(prior.weather_revision), weatherStatus: String(prior.weather_status ?? "pending"),
     weatherConditions: parseStoredJson<TrackConditions>(prior.weather_conditions_json),
     captureRevision: stringOrNull(prior.capture_revision), evidenceVersion: number(prior.evidence_version),
-    trackLengthMeters: nullableNumber(prior.track_length_meters), sourceSectorStarts: parseStoredJson<number[]>(prior.source_sector_starts_json),
+    trackLengthMeters: sameTrack ? nullableNumber(prior.track_length_meters) : sessionTrackLength(session),
+    sourceSectorStarts: parseStoredJson<number[]>(prior.source_sector_starts_json),
   };
 }
 
@@ -514,7 +522,7 @@ export async function publishDashboardSession(
 
   let capture = PENDING_CAPTURE;
   if (evidence) capture = captureFromEvidence(evidence);
-  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, trackKey);
+  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, trackKey, session);
 
   const isIncluded = session !== null && !candidate.deleted && session.ownership === "mine";
   const contribution = isIncluded ? await readSessionContribution(sessionId, { gameId, carKey, trackKey }, capture) : null;

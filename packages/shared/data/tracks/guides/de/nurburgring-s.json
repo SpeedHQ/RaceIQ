@@ -1,0 +1,56 @@
+{
+  "id": "nurburgring-s",
+  "locale": "de",
+  "character": "Kurze Grand-Prix-Variante, die die Mercedes Arena beibehält, aber vom Schumacher S direkt zur letzten Kurve abkürzt.",
+  "corners": [
+    {
+      "key": "castrol-s",
+      "name": "Castrol-S",
+      "type": "langsame Bergab-Haarnadel nach rechts",
+      "technique": "Brems auf gerader Linie, lenk verzögert ein und nimm einen späten Scheitelpunkt",
+      "trap": "Das Gefälle falsch einschätzen und weit hinausgetragen werden"
+    },
+    {
+      "key": "mercedes-arena",
+      "name": "Mercedes Arena",
+      "type": "langsamer Komplex aus mehreren Kurven",
+      "technique": "Nimm einen frühen ersten Scheitelpunkt, schalte früh hoch und konzentrier dich am Ausgang auf die Gaskontrolle",
+      "trap": "Im nach außen hängenden Mittelteil den Fluss verlieren"
+    },
+    {
+      "key": "valvoline-kurve",
+      "name": "Valvoline-Kurve",
+      "type": "lang gezogene Linkskurve bergab in eine engere Rechtskurve",
+      "technique": "Brems früh, brems in die Kurve hinein und sei spätestens am Scheitelpunkt am Gas",
+      "trap": "Das Überfahren des Kerbs bringt das Auto für die folgende Rechtskurve aus der Ruhe"
+    },
+    {
+      "key": "ford-kurve",
+      "name": "Ford-Kurve",
+      "type": "Rechtskurve mit hilfreicher Kompression",
+      "technique": "Geh früh ans Gas und nutze die Kompression, um auf den Kerb am Ausgang hinauszubeschleunigen",
+      "trap": "Ein früher Scheitelpunkt macht den Ausgang enger und verursacht Untersteuern"
+    },
+    {
+      "key": "dunlop-kehre",
+      "name": "Dunlop-Kehre",
+      "type": "Bergab-Haarnadel nach rechts",
+      "technique": "Bleib links, brems bis zum Scheitelpunkt in die Kurve hinein und gib progressiv Gas",
+      "trap": "Es gibt keinen offensichtlichen Bremspunkt, daher verschätzt man sich leicht"
+    },
+    {
+      "key": "schumacher-s",
+      "name": "Michael-Schumacher-S",
+      "type": "schnelle Links-Rechts-Schikane bergauf",
+      "technique": "Lupf, streif den linken Scheitelpunkt und nutze den rechten Kerb",
+      "trap": "Zu weit auf den Kerb am Scheitelpunkt zu fahren bringt das Auto aus der Ruhe"
+    },
+    {
+      "key": "coca-cola-kurve",
+      "name": "Coca-Cola-Kurve",
+      "type": "langsame letzte Rechtskurve, erreicht über die kurze Verbindung",
+      "technique": "Schalte spät herunter, halte eine innere Linie und gib sanft Gas",
+      "trap": "Zu frühes Herunterschalten bringt das Heck aus der Ruhe"
+    }
+  ]
+}

@@ -22,7 +22,7 @@ export async function replayRecording(
   const speed = options.speed ?? 1.0;
   const loop = options.loop ?? false;
 
-  const frames = readKunosFrames(filePath);
+  const frames = readKunosFrames("acc", filePath);
   if (frames.length === 0) throw new Error(`Recording file has no frames: ${filePath}`);
 
   // Resolve native numeric IDs from first frame's static data for packet identity.

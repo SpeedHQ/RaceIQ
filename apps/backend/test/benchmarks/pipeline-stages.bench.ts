@@ -5,9 +5,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { benchmarkContext, type BenchmarkMetric } from "./benchmark-metrics";
 import type { MitataStatistics } from "./mitata-harness";
 import { beginMemoryWindow, type MemorySample } from "./pipeline-stages-memory-sampler";
 import { MEMORY_LIMITATIONS, MEMORY_TRIALS, profileBunMemory, type PipelineGame, type PipelineStage, type StageMemory } from "./pipeline-stages-memory";
+import { pipelineMetrics } from "./pipeline-stages-metrics";
 import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
 
 await pullFixturesFor(import.meta.path);
@@ -177,6 +179,9 @@ try {
   };
   const report = {
     benchmark: "purposeful pipeline stages",
+    schemaVersion: 3,
+    suite: "pipeline",
+    context: benchmarkContext(),
     runtime: {
       bun: Bun.version,
       platform: process.platform,
@@ -207,6 +212,7 @@ try {
       exclusions: "Fixture loading, decompression, framing, input cloning, workload preparation, parser-state construction, and pipeline construction excluded from throughput timings by Mitata computed parameters.",
     },
     memoryLimitations: MEMORY_LIMITATIONS,
+    metrics: [] as BenchmarkMetric[],
     games: [] as PipelineGame[],
     errors: [] as { gameId: string; error: string }[],
   };
@@ -508,6 +514,14 @@ try {
       }
     }
   }
+  if (!memoryChild) {
+    report.metrics = pipelineMetrics({
+      gameIds: selected.map((fixture) => fixture.gameId),
+      memory: config.memory,
+      games: report.games,
+      errors: report.errors,
+    });
+  }
   if (!report.games.length || report.errors.length) process.exitCode = 1;
   await Bun.write(config.output, JSON.stringify(report, null, 2) + "\n");
   if (!memoryChild) {
@@ -524,5 +538,6 @@ try {
   stopMaintenanceTasks?.();
   if (priorDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = priorDataDir;
-  rmSync(isolatedDataDir, { recursive: true, force: true });
+  // The parent deletes a memory child's directory. Windows cannot delete it while this process has the database open.
+  if (memoryTempRoot === tmpdir()) rmSync(isolatedDataDir, { recursive: true, force: true });
 }

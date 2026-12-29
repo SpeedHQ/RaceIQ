@@ -116,22 +116,14 @@ export function cacheGet(id: number, publicationIdentity?: string): TelemetryPac
 export function cacheSet(id: number, packets: TelemetryPacket[], publicationIdentity?: string): void {
   replaceCacheEntry(lapKey(id), { kind: "telemetry", packets, bytes: estimateBytes(packets), publicationIdentity });
 }
-const COMPANION_IDENTITY = "\0companion:";
 
-/** Cache identity of an LMU lap whose opponents were joined from the companion file. */
-export function companionPublicationIdentity(publicationIdentity: string, companionRevision: string | undefined): string {
-  return `${publicationIdentity}${COMPANION_IDENTITY}${companionRevision}`;
-}
-
-/** The whole lap if it is cached for this recording, with or without opponents. Leaves other cached versions alone. */
-export function publishedLapCacheGet(id: number, publicationIdentity: string): { packets: TelemetryPacket[]; hasCompanion: boolean } | undefined {
+/** The whole lap if it is cached for this recording. Leaves other cached versions alone. */
+export function publishedLapCacheGet(id: number, publicationIdentity: string): TelemetryPacket[] | undefined {
   const key = lapKey(id);
   const entry = telemetryCache.get(key);
-  if (entry?.kind !== "telemetry" || entry.publicationIdentity === undefined) return undefined;
-  const hasCompanion = entry.publicationIdentity.startsWith(`${publicationIdentity}${COMPANION_IDENTITY}`);
-  if (!hasCompanion && entry.publicationIdentity !== publicationIdentity) return undefined;
+  if (entry?.kind !== "telemetry" || entry.publicationIdentity !== publicationIdentity) return undefined;
   touch(key, entry);
-  return { packets: entry.packets, hasCompanion };
+  return entry.packets;
 }
 
 function sliceKey(lapId: number, slice: number): string {
@@ -346,10 +338,29 @@ function normalizeReplayPacket(packet: TelemetryPacket, game: ReplayGame): void 
 type FinishTiming = Pick<TelemetryPacket, "LastLap" | "CurrentLap" | "LapNumber">;
 
 /** Shared replay/export rule: following frames are context only when they expose a delayed finish. */
-export function isDelayedFinishContext(last: FinishTiming, trailing: FinishTiming): boolean {
+function isDelayedFinishContext(last: FinishTiming, trailing: FinishTiming): boolean {
   const finishTime = trailing.LastLap ?? 0;
   const boundaryAdvanced = (trailing.LapNumber ?? 0) > (last.LapNumber ?? 0);
   return !(finishTime <= (last.CurrentLap ?? 0) || (finishTime === last.LastLap && !boundaryAdvanced));
+}
+
+/** True for a packet after a lap that ends it, with or without telling its time. */
+export function finishesLap(last: FinishTiming, trailing: FinishTiming): boolean {
+  return (trailing.LapNumber ?? 0) > (last.LapNumber ?? 0) || isDelayedFinishContext(last, trailing);
+}
+
+interface TrailingRecord<P> {
+  /** The lap's last frame, when a lost packet left it open until the next lap's first record closed it. */
+  own: P | null;
+  /** What tells the lap time. */
+  finish: P | null;
+}
+
+/** Sorts what the first record after a lap gives: the frame it closed and the frame it opened, as far as received. */
+export function splitTrailingRecord<P extends FinishTiming>(last: FinishTiming | null | undefined, closed: P | null, open: P | null): TrailingRecord<P> {
+  if (!closed) return { own: null, finish: open };
+  const closedEndsLap = last && open && !finishesLap(last, closed) && finishesLap(closed, open);
+  return closedEndsLap ? { own: closed, finish: open } : { own: null, finish: closed };
 }
 
 export function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: TelemetryPacket | null, game: ReplayGame): void {
@@ -545,6 +556,15 @@ export function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof ge
   } catch { return null; }
 }
 
+function openReplayFrame(game: ReplayGame, state: unknown, frameTimeMs: number | undefined): TelemetryPacket | null {
+  const packet = game.openFrameSnapshot?.(state) ?? null;
+  if (packet) {
+    applyReplayTime(packet, frameTimeMs);
+    normalizeReplayPacket(packet, game);
+  }
+  return packet;
+}
+
 function restoreLapParser(game: ReplayGame, state: unknown, record: Extract<SessionCaptureRecord, { kind: "parser-bootstrap" }>): unknown {
   if (record.gameId !== game.id || record.formatVersion !== PARSER_BOOTSTRAP_VERSION || !game.restoreParserCheckpoint) {
     throw new Error(`Parser checkpoint restore unavailable for ${game.id}`);
@@ -621,7 +641,9 @@ export class LapFrameDecoder {
       this.framesRead++;
       onFrame?.(offset, packet);
     } else {
-      this.trailing = packet;
+      const { own, finish } = splitTrailingRecord(this.packets.at(-1), packet, openReplayFrame(game, this.parserState, frameTimeMs));
+      if (own) this.packets.push(own);
+      this.trailing = finish;
       this.complete = true;
     }
   }
@@ -746,10 +768,12 @@ export function parseRawLapFramesFromBuffer(buf: Buffer, rawByteOffset: number, 
     const record = frameIndex.records[i]!;
     const prefix = readFramePrefix(buf, record.offset);
     const packet = parseReplayFrame(record.frame, serverGame, state, prefix?.frameTimeMs);
-    if (framesRead < rawFrameCount) {
-      if (packet) packets.push(packet);
-    } else {
-      appendDelayedFinishPacket(packets, packet, serverGame);
+    if (framesRead === rawFrameCount) {
+      const { own, finish } = splitTrailingRecord(packets.at(-1), packet, openReplayFrame(serverGame, state, prefix?.frameTimeMs));
+      if (own) packets.push(own);
+      appendDelayedFinishPacket(packets, finish, serverGame);
+    } else if (packet) {
+      packets.push(packet);
     }
     framesRead++;
   }
@@ -911,7 +935,7 @@ class SessionLapBatchDecoder {
     if (this.exhausted) return;
     const needsPacket = this.needsPacket();
     if (needsPacket || this.parserState != null) {
-      this.distribute(this.decodeFrame(frame, frameTimeMs, needsPacket));
+      this.distribute(this.decodeFrame(frame, frameTimeMs, needsPacket), frameTimeMs);
       this.collectFinishedLaps();
     }
     this.frameIndex++;
@@ -949,10 +973,17 @@ class SessionLapBatchDecoder {
     return null;
   }
 
-  private distribute(packet: TelemetryPacket | null): void {
+  private distribute(packet: TelemetryPacket | null, frameTimeMs: number | undefined): void {
     let packetClaimed = false;
     for (const lap of this.active) {
-      if (this.frameIndex === lap.end) finishLapPackets(lap.packets, packet, this.game);
+      if (this.frameIndex === lap.end) {
+        const { own, finish } = splitTrailingRecord(lap.packets.at(-1), packet, openReplayFrame(this.game, this.parserState, frameTimeMs));
+        if (own) {
+          lap.packets.push(packetClaimed ? cloneSessionPacket(own) : own);
+          packetClaimed = true;
+        }
+        finishLapPackets(lap.packets, finish, this.game);
+      }
       if (this.frameIndex >= lap.end || !packet || this.inContext) continue;
       // Overlapping laps rebase carried timestamps in place, so each lap needs its own copy.
       lap.packets.push(packetClaimed ? cloneSessionPacket(packet) : packet);

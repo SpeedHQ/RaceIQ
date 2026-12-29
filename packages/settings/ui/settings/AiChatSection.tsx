@@ -4,8 +4,9 @@ import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
 import { AiModelPicker, AiNoModelsNotice, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiChatState } from "./ai-state";
-import { GEMINI_THINKING_BUDGET_OPTIONS } from "./ai-state";
+import { GEMINI_THINKING_BUDGET_OPTIONS, refreshAfterModelChange } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
+import { LocalReasoningField } from "./LocalReasoningLevel";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
@@ -77,12 +78,14 @@ export function AiChatSection({ state }: { state: AiChatState }) {
               onChange={(value) => {
                 setChatModel(value);
                 setChatThinkingBudget(null);
+                refreshAfterModelChange(chatProvider, refreshModels);
               }}
               models={chatModels}
               explicit={chatProvider === "chatgpt-subscription"}
             />
           </div>
         )}
+        <LocalReasoningField id="ai-chat-reasoning" state={state.localReasoning} />
         {chatProvider === "openai" && (
           <OpenAiReasoningLevel id="ai-chat-reasoning"
             value={state.chatReasoningLevel} onChange={state.setChatReasoningLevel} />

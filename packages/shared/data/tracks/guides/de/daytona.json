@@ -1,0 +1,39 @@
+{
+  "id": "daytona",
+  "locale": "de",
+  "character": "Rundstrecke, die einen Abschnitt der steilen NASCAR-Oval-Überhöhung von Daytona mit einem technischen Infield-Teil verbindet. International Horseshoe und Le Mans Chicane (früher 'Bus Stop') sind die prägenden Infield-Passagen; das Ausgangstempo aus der Überhöhung nimmst du mit ins Tri-Oval.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Infield-Kurve nach der Oval-Überhöhung",
+      "technique": "Brems hart aus dem Tempo der Überhöhung, später Scheitelpunkt",
+      "trap": "Den Bremsweg falsch einschätzen, nachdem du Tempo aus der Überhöhung mitgenommen hast"
+    },
+    {
+      "key": "international-horseshoe",
+      "name": "International Horseshoe",
+      "numbers": [3],
+      "type": "flache, lang gezogene Rechtskurve bis hinunter in den 1. Gang",
+      "technique": "Brems geduldig in die Kurve hinein, niedriges Tempo, präzise Platzierung",
+      "trap": "Zu spät bremsen und den engen Scheitelpunkt verpassen"
+    },
+    {
+      "key": "le-mans-chicane",
+      "name": "Le Mans Chicane",
+      "numbers": [9, 10],
+      "type": "technische Schikane auf der Gegengeraden (früher 'Bus Stop')",
+      "technique": "Brems hart und präzise, sanfter Richtungswechsel durch die dreiteilige Schikane",
+      "trap": "Zu viel Tempo mit hineinnehmen, sodass am Ausgang die Strecke ausgeht"
+    },
+    {
+      "key": "oval-banking-rejoin",
+      "name": "Oval banking rejoin",
+      "numbers": [11, 12],
+      "type": "schnelle Rückkehr auf die Überhöhung des Tri-Ovals",
+      "technique": "Fahr entschlossen und sanft hinein, nutz die Überhöhung, um Tempo mitzunehmen",
+      "trap": "Zögern bei der Rückkehr auf das Oval kostet viel Zeit auf dem Weg zur Ziellinie"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 
 export function readAccPackets(binPath: string, maxFrames = Infinity) {
-  const frames = readKunosFrames(binPath);
+  const frames = readKunosFrames("acc", binPath);
   let carId = 0;
   let trackId = 0;
   const packets: Array<{ frameIndex: number; packet: TelemetryPacket }> = [];

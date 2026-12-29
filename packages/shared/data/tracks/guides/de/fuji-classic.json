@@ -1,0 +1,56 @@
+{
+  "id": "fuji-classic",
+  "locale": "de",
+  "character": "Fuji ohne die langsame Dunlop-Schikane: Eine schnellere Rechtskurve ersetzt sie und sorgt für eine schnellere Anfahrt in den letzten Sektor.",
+  "corners": [
+    {
+      "key": "tgr-corner",
+      "name": "TGR Corner",
+      "type": "enge Rechts-Haarnadel nach einer sehr schnellen Geraden",
+      "technique": "Brems kurz vor dem 150-m-Schild, brems in die Kurve hinein, lenk später ein und geh dosiert ans Gas",
+      "trap": "Untersteuern am Ausgang durch zu frühes Gas"
+    },
+    {
+      "key": "coca-cola-corner",
+      "name": "Coca-Cola Corner",
+      "type": "nach außen hängende Linkskurve nach einem Rechtsknick, der voll geht",
+      "technique": "Bleib rechts, brems knapp vor dem 50-m-Schild und nimm den Schwung mit",
+      "trap": "Der Kerb am Ausgang bringt das Auto aus der Ruhe"
+    },
+    {
+      "key": "100r",
+      "name": "100R",
+      "type": "lange Rechtskurve mit doppeltem Scheitelpunkt",
+      "technique": "Bleib eng, lupf, wenn die Strecke enger wird, und halte das Gas konstant",
+      "trap": "Weit hinausgetragen zu werden verdirbt die Anfahrt zur Haarnadel"
+    },
+    {
+      "key": "advan-corner",
+      "name": "Advan Corner",
+      "type": "Links-Haarnadel",
+      "technique": "Brems vor dem 50-m-Schild, brems in die Kurve hinein und nimm einen späten Scheitelpunkt",
+      "trap": "Untersteuern über die Kuppe"
+    },
+    {
+      "key": "300r",
+      "name": "300R",
+      "type": "Rechtsbögen, die voll gehen",
+      "technique": "Bleib voll auf dem Gas und fahr für die nächste Bremszone nach außen",
+      "trap": "Für die folgende Bremszone falsch positioniert sein"
+    },
+    {
+      "key": "classic-right",
+      "name": "Dunlop bypass",
+      "type": "mittelschnelle Rechtskurve anstelle der Schikane",
+      "technique": "Brems kurz vor dem 50-m-Schild, nimm den dritten Gang und lenk zackig ein, dann brems für die nächste Linkskurve etwas stärker ab",
+      "trap": "Den Bremspunkt der Schikane nutzen, der viel zu früh liegt"
+    },
+    {
+      "key": "panasonic-corner",
+      "name": "Panasonic Corner",
+      "type": "letzte Rechtskurve auf die lange Gerade",
+      "technique": "Nimm einen späten Scheitelpunkt und nutz am Ausgang die volle Breite",
+      "trap": "Ein schlechter Ausgang kostet Tempo auf der gesamten Geraden"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "spielberg",
+  "locale": "de",
+  "character": "Kurze Strecke mit großen Höhenunterschieden in den steirischen Bergen, mit nur einer Handvoll Kurven, aber großen Geschwindigkeitsunterschieden. Angesichts der kurzen Runde ist die Traktion aus den engen Kurven alles.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Bergauf-Rechtskurve mit hartem Bremsen",
+      "technique": "Brems hart in der Bergauf-Anfahrt und gib der Traktion am Ausgang Vorrang vor dem Tempo in der Einfahrt",
+      "trap": "Durchdrehende Räder am Bergauf-Ausgang kosten Zeit auf der gesamten folgenden Geraden"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "enge, nach außen hängende Rechtskurve",
+      "technique": "Brems geduldig in die Kurve hinein, triff einen späten Scheitelpunkt und geh bei der tückischen Querneigung sanft ans Gas",
+      "trap": "Zu frühes Gasgeben lässt das Heck am nach außen hängenden Ausgang schlagartig ausbrechen"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "mittelschnelle Bergab-Rechtskurve",
+      "technique": "Brems kräftig in der Bergab-Anfahrt, später Scheitelpunkt",
+      "trap": "Am Bergab-Ausgang weit hinausgetragen werden"
+    },
+    {
+      "key": "turn-6-7",
+      "name": "Turn 6-7",
+      "numbers": [6, 7],
+      "type": "zwei aufeinanderfolgende Linkskurven",
+      "technique": "Nimm Tempo durch Rauch T6 mit, fahr auf sauberer Linie in T7 und bereite dich auf die schnelle Rechtskurve T8 vor",
+      "trap": "Zu hartes Bremsen in der Bergab-Einfahrt und Verpassen der Ideallinie"
+    }
+  ]
+}

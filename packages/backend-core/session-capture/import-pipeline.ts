@@ -7,10 +7,10 @@ import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { deleteSessionForImportRollback, enqueueSessionCaptureSplit, revokeUnreferencedLmuOpponentIndexes, updateSessionSource } from "../db/session-queries";
-import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
+import { finishesLap, splitTrailingRecord } from "../db/telemetry-replay-storage";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
-import { PARSER_BOOTSTRAP_VERSION, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END, type SessionImportFrame } from "@raceiq/capture-formats/session/framing";
+import { encodeFrameLength, PARSER_BOOTSTRAP_VERSION, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END, type SessionImportFrame } from "@raceiq/capture-formats/session/framing";
 import { applyFrameTime } from "./frame-time";
 import { DirectSessionRecorderAdapter } from "./direct-recorder";
 import { LiveTelemetryPipeline } from "../telemetry/live-pipeline";
@@ -216,6 +216,9 @@ function isParserBootstrapFrame(frame: SessionFrame): frame is ParserBootstrapFr
     "kind" in frame && frame.kind === "parser-bootstrap";
 }
 
+/** Covers the seconds until every slow packet type of a game that sends a frame in parts has arrived. */
+const MAX_OPEN_FRAME_RECORDS = 8_192;
+
 /** Tracks canonical offsets for imports without persisting derived `.bin` bytes. */
 export class ImportSourceRecorder implements SessionRecorderAdapter {
   private activeState = false;
@@ -272,7 +275,7 @@ type ImportItemHandler<T> = (
   item: T,
   packetIndex: number,
   pipeline: LiveTelemetryPipeline,
-  capture: Pick<ImportCaptureAdapter, "sessionIds" | "continueSessionOnNextInsert">,
+  capture: ImportSessionTracker,
 ) => Promise<boolean>;
 
 async function importTelemetrySource<T>(
@@ -392,109 +395,182 @@ export function importSessionFrames(
 }
 
 export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFrame> {
-  const serverGame = getServerGame(gameId);
-  let state: unknown = serverGame.createParserState?.() ?? null;
-  let expectsSessionContext = gameId === "iracing";
-  let completeLapStart = false;
-  let inParserContext = false;
-let capturePrefixes: Buffer[] = [];
-  let parserContextRecords: Buffer[] = [];
-  let lastOwnedPacket: LapIndexPacket | null = null;
-  let sourceSequence = 0;
-  return async (sourceFrame, _packetIndex, pipeline, capture) => {
-      countSourceFrameScanned();
-      if (sourceFrame === SESSION_SEGMENT_BOUNDARY) {
-        if (capture.sessionIds.size > 0) {
-          await pipeline.flushIncompleteLap();
-          capture.continueSessionOnNextInsert();
-          pipeline.beginSessionSegment();
-        }
-        pipeline.expectCompleteLapStart();
-        state = serverGame.createParserState?.() ?? null;
-        expectsSessionContext = gameId === "iracing";
-        completeLapStart = true;
-        inParserContext = false;
-capturePrefixes = [];
-        parserContextRecords = [];
-        lastOwnedPacket = null;
-        return false;
-      }
-      if (sourceFrame === SESSION_SEGMENT_CONTEXT) {
-        if (lastOwnedPacket === null) pipeline.expectCompleteLapStart();
-        inParserContext = true;
-        return false;
-      }
-      if (sourceFrame === SESSION_SEGMENT_CONTEXT_END) {
-        inParserContext = false;
-        pipeline.recordSessionContextRecords(parserContextRecords);
-        parserContextRecords = [];
-        return false;
-      }
-      if (typeof sourceFrame === "object" && !Buffer.isBuffer(sourceFrame) && "kind" in sourceFrame && sourceFrame.kind === "metadata") {
-        (inParserContext ? parserContextRecords : capturePrefixes).push(sourceFrame.bytes);
-        return false;
-      }
-      if (isParserBootstrapFrame(sourceFrame)) {
-        if (sourceFrame.gameId !== gameId || sourceFrame.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-          throw new Error("Parser bootstrap does not match imported game");
-        }
-        if (!serverGame.restoreParserCheckpoint) {
-          throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-        }
-        state = serverGame.restoreParserCheckpoint(state, sourceFrame.payload);
-        pipeline.recordParserBootstrap(sourceFrame.gameId, sourceFrame.payload, completeLapStart);
-        inParserContext = false;
-        expectsSessionContext = false;
-        completeLapStart = false;
-        return false;
-      }
-      const frameTimeMs = Buffer.isBuffer(sourceFrame) ? undefined : sourceFrame.frameTimeMs;
-      const frame = Buffer.isBuffer(sourceFrame) ? sourceFrame : sourceFrame.frame;
-      if (inParserContext) {
-        const packet = lastOwnedPacket
-          ? serverGame.tryParseLapIndex(frame, state)
-          : (serverGame.tryParse(frame, state), null);
-        pipeline.recordSessionContextFrame(frame, false, frameTimeMs);
-        // Trailing context can complete detection, but is persisted outside the owned window.
-        if (lastOwnedPacket && packet &&
-            (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet))) {
-          applyFrameTime(packet, frameTimeMs);
-          await pipeline.processLapIndexPacket(packet, undefined, frameTimeMs);
-        }
-        return false;
-      }
-      if (completeLapStart && expectsSessionContext && isIRacingSessionFrame(frame)) {
-        serverGame.tryParse(frame, state);
-        pipeline.recordSessionContextFrame(frame, completeLapStart, frameTimeMs);
-        expectsSessionContext = false;
-        completeLapStart = false;
-        return false;
-      }
-      expectsSessionContext = false;
-      if (serverGame.isSessionEndFrame?.(frame)) {
-        await pipeline.finalizeCurrentSession();
-        return false;
-      }
-      pipeline.captureParserSource({ gameId, sequence: sourceSequence++, frame, locator: null, deferCapture: capturePrefixes.length > 0,
-        ...(frameTimeMs === undefined ? {} : { timestampMs: frameTimeMs }) });
-      const packet = serverGame.tryParseLapIndex(frame, state);
-      if (!packet) {
-        if (completeLapStart) pipeline.recordSessionContextFrame(frame, true, frameTimeMs);
-        return false;
-      }
-      completeLapStart = false;
-      lastOwnedPacket = packet;
-      applyFrameTime(packet, frameTimeMs);
-      countIndexSampleMaterialized();
-      const prefixes = capturePrefixes;
-      capturePrefixes = [];
-      await pipeline.processLapIndexPacket(packet, prefixes.length > 0 ? {
-        frame,
-        capturePrefixRecords: () => prefixes,
-        acknowledgeRecorded: () => {},
-      } : frame, frameTimeMs);
-      return true;
+  const replay = new SessionFrameReplay(gameId);
+  return (sourceFrame, _packetIndex, pipeline, capture) => replay.accept(sourceFrame, pipeline, capture);
+}
+
+type ImportSessionTracker = Pick<ImportCaptureAdapter, "sessionIds" | "continueSessionOnNextInsert">;
+type ImportPipeline = Parameters<ImportItemHandler<SessionFrame>>[2];
+interface TimedFrame { readonly frame: Buffer; readonly frameTimeMs: number | undefined }
+
+const encodeTimedFrame = ({ frame, frameTimeMs }: TimedFrame) => Buffer.concat([encodeFrameLength(frame.length, frameTimeMs), frame]);
+
+/** Parser and segment state of one imported frame stream. */
+class SessionFrameReplay {
+  private readonly gameId: GameId;
+  private readonly game: ReturnType<typeof getServerGame>;
+  private state: unknown;
+  private expectsSessionContext: boolean;
+  private completeLapStart = false;
+  private inParserContext = false;
+  private capturePrefixes: Buffer[] = [];
+  private parserContextRecords: Buffer[] = [];
+  private lastOwnedPacket: LapIndexPacket | null = null;
+  /** What the next snapshot is made of; a session that starts on that snapshot needs it in its own file. */
+  private openFrameRecords: TimedFrame[] = [];
+  private sourceSequence = 0;
+
+  constructor(gameId: GameId) {
+    this.gameId = gameId;
+    this.game = getServerGame(gameId);
+    this.state = this.game.createParserState?.() ?? null;
+    this.expectsSessionContext = gameId === "iracing";
+  }
+
+  /** True when the frame gave the lap detector a packet. */
+  async accept(sourceFrame: SessionFrame, pipeline: ImportPipeline, capture: ImportSessionTracker): Promise<boolean> {
+    countSourceFrameScanned();
+    if (sourceFrame === SESSION_SEGMENT_BOUNDARY) {
+      await this.startSegment(pipeline, capture);
+      return false;
+    }
+    if (sourceFrame === SESSION_SEGMENT_CONTEXT) {
+      if (this.lastOwnedPacket === null) pipeline.expectCompleteLapStart();
+      this.inParserContext = true;
+      return false;
+    }
+    if (sourceFrame === SESSION_SEGMENT_CONTEXT_END) {
+      this.inParserContext = false;
+      pipeline.recordSessionContextRecords(this.parserContextRecords);
+      this.parserContextRecords = [];
+      return false;
+    }
+    if (typeof sourceFrame === "object" && !Buffer.isBuffer(sourceFrame) && "kind" in sourceFrame && sourceFrame.kind === "metadata") {
+      (this.inParserContext ? this.parserContextRecords : this.capturePrefixes).push(sourceFrame.bytes);
+      return false;
+    }
+    if (isParserBootstrapFrame(sourceFrame)) {
+      this.restoreParser(sourceFrame, pipeline);
+      return false;
+    }
+    const frameTimeMs = Buffer.isBuffer(sourceFrame) ? undefined : sourceFrame.frameTimeMs;
+    const frame = Buffer.isBuffer(sourceFrame) ? sourceFrame : sourceFrame.frame;
+    if (this.inParserContext) {
+      await this.acceptContextFrame(frame, frameTimeMs, pipeline);
+      return false;
+    }
+    return this.acceptFrame(frame, frameTimeMs, pipeline);
+  }
+
+  private async startSegment(pipeline: ImportPipeline, capture: ImportSessionTracker): Promise<void> {
+    if (capture.sessionIds.size > 0) {
+      await pipeline.flushIncompleteLap();
+      capture.continueSessionOnNextInsert();
+      pipeline.beginSessionSegment();
+    }
+    pipeline.expectCompleteLapStart();
+    this.state = this.game.createParserState?.() ?? null;
+    this.expectsSessionContext = this.gameId === "iracing";
+    this.completeLapStart = true;
+    this.inParserContext = false;
+    this.capturePrefixes = [];
+    this.parserContextRecords = [];
+    this.lastOwnedPacket = null;
+    this.openFrameRecords = [];
+  }
+
+  private restoreParser(bootstrap: ParserBootstrapFrame, pipeline: ImportPipeline): void {
+    if (bootstrap.gameId !== this.gameId || bootstrap.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
+      throw new Error("Parser bootstrap does not match imported game");
+    }
+    if (!this.game.restoreParserCheckpoint) {
+      throw new Error(`Parser checkpoint restore unavailable for ${this.gameId}`);
+    }
+    this.state = this.game.restoreParserCheckpoint(this.state, bootstrap.payload);
+    pipeline.recordParserBootstrap(bootstrap.gameId, bootstrap.payload, this.completeLapStart);
+    this.inParserContext = false;
+    this.expectsSessionContext = false;
+    this.completeLapStart = false;
+  }
+
+  /** Trailing context can complete detection, but is persisted outside the owned window. */
+  private async acceptContextFrame(frame: Buffer, frameTimeMs: number | undefined, pipeline: ImportPipeline): Promise<void> {
+    const last = this.lastOwnedPacket;
+    const closed = last ? this.game.tryParseLapIndex(frame, this.state) : this.game.tryParse(frame, this.state);
+    pipeline.recordSessionContextFrame(frame, false, frameTimeMs);
+    if (!last) return;
+    const { own, finish } = splitTrailingRecord<LapIndexPacket>(last, closed, this.game.openFrameSnapshot?.(this.state) ?? null);
+    if (own) {
+      this.lastOwnedPacket = own;
+      applyFrameTime(own, frameTimeMs);
+      await pipeline.processLapIndexPacket(own, undefined, frameTimeMs);
+    }
+    if (finish && finishesLap(own ?? last, finish)) {
+      applyFrameTime(finish, frameTimeMs);
+      await pipeline.processLapIndexPacket(finish, undefined, frameTimeMs);
+    }
+  }
+
+  private async acceptFrame(frame: Buffer, frameTimeMs: number | undefined, pipeline: ImportPipeline): Promise<boolean> {
+    if (this.completeLapStart && this.expectsSessionContext && isIRacingSessionFrame(frame)) {
+      this.game.tryParse(frame, this.state);
+      pipeline.recordSessionContextFrame(frame, true, frameTimeMs);
+      this.expectsSessionContext = false;
+      this.completeLapStart = false;
+      return false;
+    }
+    this.expectsSessionContext = false;
+    if (this.game.isSessionEndFrame?.(frame)) {
+      await pipeline.finalizeCurrentSession();
+      return false;
+    }
+    pipeline.captureParserSource({ gameId: this.gameId, sequence: this.sourceSequence++, frame, locator: null, deferCapture: this.capturePrefixes.length > 0,
+      ...(frameTimeMs === undefined ? {} : { timestampMs: frameTimeMs }) });
+    const packet = this.parseOwned(frame);
+    if (!packet) {
+      this.keepOpenFrameRecord(frame, frameTimeMs, pipeline);
+      return false;
+    }
+    this.completeLapStart = false;
+    this.lastOwnedPacket = packet;
+    applyFrameTime(packet, frameTimeMs);
+    countIndexSampleMaterialized();
+    await pipeline.processLapIndexPacket(packet, this.takeSource(frame), frameTimeMs);
+    return true;
+  }
+
+  /** Null, too, for a frame that ends the lap before the stream's first one. */
+  private parseOwned(frame: Buffer): LapIndexPacket | null {
+    const packet = this.game.tryParseLapIndex(frame, this.state);
+    if (!packet || this.lastOwnedPacket) return packet;
+    const open = this.game.openFrameSnapshot?.(this.state);
+    return open && open.LapNumber > packet.LapNumber ? null : packet;
+  }
+
+  private keepOpenFrameRecord(frame: Buffer, frameTimeMs: number | undefined, pipeline: ImportPipeline): void {
+    if (this.completeLapStart) {
+      pipeline.recordSessionContextFrame(frame, true, frameTimeMs);
+      return;
+    }
+    if (!this.game.openFrameSnapshot) return;
+    if (this.openFrameRecords.length === MAX_OPEN_FRAME_RECORDS) this.openFrameRecords.shift();
+    this.openFrameRecords.push({ frame, frameTimeMs });
+  }
+
+  /** The frame with the records that must be stored before it. */
+  private takeSource(frame: Buffer) {
+    const prefixes = this.capturePrefixes;
+    const frameRecords = this.openFrameRecords;
+    if (prefixes.length === 0 && frameRecords.length === 0) return frame;
+    this.capturePrefixes = [];
+    this.openFrameRecords = [];
+    return {
+      frame,
+      capturePrefixRecords: () => prefixes,
+      captureSessionContextRecords: () => frameRecords.map(encodeTimedFrame),
+      acknowledgeRecorded: () => {},
     };
+  }
 }
 
 export function importSessionPackets(

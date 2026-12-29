@@ -1,0 +1,39 @@
+{
+  "id": "baku",
+  "locale": "de",
+  "character": "Stadtkurs der extremen Kontraste — ein superenger Burgabschnitt durch Bakus Altstadt, gefolgt von der längsten Geraden im Kalender. Verlangt Präzision bei niedrigem Tempo und Mut bei über 300 km/h.",
+  "corners": [
+    {
+      "key": "turn-1-3",
+      "name": "Turn 1-3",
+      "numbers": [1, 2, 3],
+      "type": "drei einzelne 90-Grad-Linkskurven",
+      "technique": "Brems für jede in gerader Linie, nimm einen späten Scheitelpunkt und priorisier die Ausgänge von Kurve 2 und Kurve 3 auf die folgenden Geraden",
+      "trap": "Zu spätes Bremsen für Kurve 1 aus dem höchsten Tempo der Runde"
+    },
+    {
+      "key": "castle-section",
+      "name": "Castle Section",
+      "numbers": [8, 9],
+      "type": "extrem enger, langsamer Abschnitt an der alten Stadtmauer",
+      "technique": "Präzision vor Tempo — die Strecke wird drastisch enger, platzier das Auto geduldig und exakt",
+      "trap": "Jede Fehleinschätzung riskiert hier Mauerkontakt auf beiden Seiten"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12",
+      "numbers": [12],
+      "type": "Linkskurve, die den Anstieg an der Burg vorbei beendet",
+      "technique": "Bring Ruhe ins Auto, dann geh früh ans Gas durch die Kurven 13 und 14",
+      "trap": "Ein langsamer Ausgang kostet Tempo bis Kurve 15"
+    },
+    {
+      "key": "turn-15-16",
+      "name": "Turn 15-16",
+      "numbers": [15, 16],
+      "type": "Linkskurve bergab in Kurve 15, dann die Linkskurve, mit der der Weg zur Ziellinie beginnt",
+      "technique": "Brems früh und gerade für die bergab führende Kurve 15, dann nimm in Kurve 16 einen späten Scheitelpunkt und geh so früh wie möglich auf Vollgas",
+      "trap": "Blockierende Räder bergab in Kurve 15 oder ein langsamer Ausgang aus Kurve 16, der auf der gesamten Geraden Zeit kostet"
+    }
+  ]
+}

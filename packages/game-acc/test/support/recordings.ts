@@ -15,7 +15,7 @@ let lastFrames: { path: string; frames: KunosFrames } | null = null;
 
 function readKunosFramesOnce(dumpPath: string): KunosFrames {
   if (lastFrames?.path === dumpPath) return lastFrames.frames;
-  const frames = readKunosFrames(dumpPath);
+  const frames = readKunosFrames("acc", dumpPath);
   lastFrames = { path: dumpPath, frames };
   return frames;
 }

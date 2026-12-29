@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type SubscriptionFeature = "analysis" | "chat" | "autoTune" | "driverProfile";
 
+import { normalizeLocalEndpoint, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 export { isAiProvider } from "@raceiq/shared/integrations/ai/providers";
 
 type ProviderId = AiProvider;
-type ModelInfo = { id: string; name: string; contextLength?: number };
+type ModelInfo = { id: string; name: string; contextLength?: number; reasoning?: LocalModelReasoning | null };
 type ModelsResponse = {
   gemini: ModelInfo[];
   openai: ModelInfo[];
@@ -16,6 +17,8 @@ type ModelsResponse = {
   deepseek?: ModelInfo[];
   "openai-compatible": ModelInfo[];
   "chatgpt-subscription"?: (ModelInfo & { features: SubscriptionFeature[]; supportsImages: boolean })[];
+  /** Server the `openai-compatible` models came from. */
+  _localEndpoint?: string;
   _errors?: Partial<Record<ProviderId, string | null>>;
 };
 
@@ -67,6 +70,9 @@ export function useAiModelData(selectedProviders: ProviderId[], keyStatus: Recor
       return response.json() as Promise<ModelsResponse>;
     },
     onSuccess: (data) => {
+      // The endpoint can change while a refresh runs; the previous server's list must not replace the new one.
+      const settings = qc.getQueryData<{ localEndpoint?: string }>(["settings"]);
+      if (settings && data._localEndpoint && data._localEndpoint !== normalizeLocalEndpoint(settings.localEndpoint)) return;
       qc.setQueryData(["ai-models", selectedProvidersCsv], data);
     },
   });
