@@ -117,9 +117,9 @@ test("the map width set with the keyboard and an open AI panel are still there o
   act(() => separator().focus());
   await first.user.keyboard("{ArrowRight}");
   expect(width()).toBe(before + 16);
-  expect(screen.queryByRole("region", { name: "AI Analysis" })).toBeNull();
-  await first.user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  expect(screen.queryByRole("region", { name: "AI chat" })).toBeNull();
+  await first.user.click(screen.getByRole("button", { name: "AI chat" }));
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
   first.unmount();
   mock.restore();
   withoutGraphics();
@@ -128,7 +128,7 @@ test("the map width set with the keyboard and an open AI panel are still there o
   await openCompare(FOCUS);
   await channels();
   await waitFor(() => expect(width()).toBe(before + 16));
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
 });
 
 test("a failed comparison shows the error without charts, and the next visit loads it", async () => {
@@ -373,21 +373,19 @@ test("a linked lap the game does not have leaves Lap A empty, and choosing one c
 test("the AI panel keeps its controls in the header, stays open across the views, and closes from its button", async () => {
   const { user } = await openCompare(FOCUS);
   await channels();
-  await user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  await user.click(screen.getByRole("button", { name: "Collapse AI Analysis" }));
-  expect(screen.getByRole("button", { name: "Expand AI Analysis" }).getAttribute("aria-expanded")).toBe("false");
+  await user.click(screen.getByRole("button", { name: "AI chat" }));
   expect(screen.getByRole("button", { name: "Clear chat" })).toBeDefined();
 
   await user.click(screen.getByRole("tab", { name: "Spectate" }));
   const spectate = screen.getByRole("tabpanel", { name: "Spectate" });
-  expect(await within(spectate).findByRole("button", { name: "Collapse AI Analysis" })).toBeDefined();
+  expect(await within(spectate).findByRole("button", { name: "Clear chat" })).toBeDefined();
   expect(screen.getByRole("button", { name: "AI Analysis" }).getAttribute("aria-pressed")).toBe("true");
 
   await user.click(screen.getByRole("tab", { name: "Focus View" }));
-  const toggle = await screen.findByRole("button", { name: "AI Analysis" });
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  const toggle = await screen.findByRole("button", { name: "AI chat" });
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
   await user.click(toggle);
-  expect(screen.queryByRole("region", { name: "AI Analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "AI chat" })).toBeNull();
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
@@ -414,7 +412,7 @@ test("an outdated comparison report says the lap was detected again, and regener
   const report = { segments: [], coaching: [] };
   let regenerated = 0;
   const path = "/api/laps/7/compare/8/inputs-analyse";
-  const { user } = await openCompare({ ...FOCUS, ai: 1 }, { laps, settings: { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true }, routes: {
+  const { user } = await openCompare({ ...PAIR, view: "summary" }, { laps, settings: { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true }, routes: {
     ...compareRoutes(laps),
     [`GET ${path}/status`]: { status: "none" },
     [`POST ${path}`]: ({ search }: { search: URLSearchParams }) => {

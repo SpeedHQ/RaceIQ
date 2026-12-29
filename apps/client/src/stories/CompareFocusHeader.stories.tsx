@@ -33,7 +33,7 @@ export const TwoLaps: Story = {
     await expect(canvas.getByText("−1.163 s")).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: "Spectate" }));
     await expect(args.tabs.onViewChange).toHaveBeenCalledWith("spectate");
-    await userEvent.click(canvas.getByRole("button", { name: "AI Analysis" }));
+    await userEvent.click(canvas.getByRole("button", { name: "AI chat" }));
     await expect(args.onAiPanelToggle).toHaveBeenCalledOnce();
   },
 };
@@ -53,7 +53,7 @@ export const NoLapsChosen: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Lap A" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Lap B" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "AI Analysis" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "AI chat" })).toBeDisabled();
   },
 };
 
@@ -77,7 +77,7 @@ export const WithoutLaps: Story = {
 export const AiPanelOpen: Story = {
   args: { aiPanelOpen: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "AI Analysis" })).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.getByRole("button", { name: "AI chat" })).toHaveAttribute("aria-expanded", "true");
   },
 };
 

@@ -66,7 +66,7 @@ test("the clock plays, pauses and changes speed, and a second lap starts from ze
   await page.user.selectOptions(screen.getByRole("combobox", { name: "Playback speed" }), "2");
   expect(controller().getSnapshot().speed).toBe(2);
   seek(4);
-  await page.press("AI Analysis");
+  await page.press("AI chat");
   expect(screen.getByText("Lap chat")).toBeDefined();
   expect(time()).toBe(4);
   expect(screen.queryByRole("switch", { name: "Lock cars to same track position" })).toBeNull();

@@ -8,19 +8,28 @@ interface AnalyseAiSidebarProps {
   headerTarget: HTMLDivElement | null;
   carName: string;
   trackName: string;
-  segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
+  segments: { name: string }[] | null;
   aiPanelRef: RefObject<AiPanelHandle | null>;
-  onJumpToFrac: (frac: number) => void;
+  onClearReport: () => void;
+  /** Runs when the saved report is gone together with the chat. */
+  onReportCleared: () => void;
 }
 
-export function AnalyseAiSidebar({ lapId, headerTarget, carName, trackName, segments, aiPanelRef, onJumpToFrac }: AnalyseAiSidebarProps) {
+export function AnalyseAiSidebar({ lapId, headerTarget, carName, trackName, segments, aiPanelRef, onClearReport, onReportCleared }: AnalyseAiSidebarProps) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-app-bg">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-app-bg px-2 pb-2">
       {headerTarget && createPortal(
-        <AiPanelMenu onClearChat={() => aiPanelRef.current?.clearChat()} onClearAnalysis={() => aiPanelRef.current?.clearAnalysis()} onClearAll={() => aiPanelRef.current?.clearAll()} />,
+        <AiPanelMenu
+          onClearChat={() => aiPanelRef.current?.clearChat()}
+          onClearAnalysis={onClearReport}
+          onClearAll={() => {
+            aiPanelRef.current?.clearAll();
+            onReportCleared();
+          }}
+        />,
         headerTarget,
       )}
-      <AiPanel ref={aiPanelRef} lapId={lapId} carName={carName} trackName={trackName} segments={segments} panelOpen={true} onJumpToFrac={onJumpToFrac} />
+      <AiPanel ref={aiPanelRef} lapId={lapId} carName={carName} trackName={trackName} segments={segments} />
     </div>
   );
 }

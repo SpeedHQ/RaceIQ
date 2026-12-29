@@ -13,7 +13,7 @@ type Story = StoryObj<typeof meta>;
 export const Spectate: Story = {
   play: async ({ canvas, userEvent, args }) => {
     await expect(canvas.getByRole("tab", { name: "Spectate" })).toHaveAttribute("aria-selected", "true");
-    await expect(canvas.queryByRole("button", { name: "AI Analysis" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "AI chat" })).toBeNull();
     await userEvent.click(canvas.getByRole("tab", { name: "Focus View" }));
     await expect(args.onViewChange).toHaveBeenCalledWith("compare");
     await userEvent.keyboard("{ArrowRight}");

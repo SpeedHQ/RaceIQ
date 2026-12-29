@@ -8,7 +8,7 @@ import { useVoiceControls } from "../ai-chat/voice/voice-context";
 import { UserMessageAttachments } from "./attachment";
 import { MarkdownText } from "./markdown-text";
 import { ToolFallback } from "./tool-fallback";
-import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./tool-group";
+import { ToolCalls } from "./tool-group";
 import { TooltipIconButton } from "./tooltip-icon-button";
 
 import { cn } from "@raceiq/frontend-pure/class-names";
@@ -53,14 +53,14 @@ const AssistantMessage: FC = () => {
   const { Text: TextComponent, ToolFallback: ToolFallbackComponent = ToolFallback, ToolGroup, ReasoningGroup } = useContext(ThreadComponentsContext);
   const message = useAuiState((state) => state.message);
   const ACTION_BAR_PT = "pt-1.5";
-  const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
+  const ACTION_BAR_HEIGHT = `min-h-9.5 ${ACTION_BAR_PT}`;
   return (
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-9.5 pb-9.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
-      <div data-slot="aui_assistant-message-content" className="text-foreground px-1 text-app-detail leading-relaxed wrap-break-word @md:text-app-subtext">
+      <div data-slot="aui_assistant-message-content" className="min-w-0 text-app-subtext leading-relaxed text-app-text-secondary wrap-anywhere">
         <ReasoningTimeLabel />
         <MessagePrimitive.GroupedParts groupBy={groupPartByType({ reasoning: [], "tool-call": ["group-chainOfThought", "group-tool"], "standalone-tool-call": [] })}>
           {({ part, children }) => {
@@ -74,12 +74,7 @@ const AssistantMessage: FC = () => {
                 }).length;
                 if (visibleCount === 0) return null;
                 if (ToolGroup) return <ToolGroup group={part}>{children}</ToolGroup>;
-                return (
-                  <ToolGroupRoot variant="ghost">
-                    <ToolGroupTrigger count={visibleCount} active={part.status.type === "running"} />
-                    <ToolGroupContent>{children}</ToolGroupContent>
-                  </ToolGroupRoot>
-                );
+                return <ToolCalls indices={part.indices} count={visibleCount}>{children}</ToolCalls>;
               }
               case "group-reasoning":
                 return ReasoningGroup ? <ReasoningGroup group={part}>{children}</ReasoningGroup> : <ReasoningGroupFallback group={part}>{children}</ReasoningGroupFallback>;
@@ -101,10 +96,10 @@ const AssistantMessage: FC = () => {
                   <span
                     data-slot="aui_assistant-message-indicator"
                     role="status"
-                    className="inline-flex items-center gap-2 text-app-label text-app-text-muted"
+                    className="inline-flex items-center gap-2 text-app-detail text-app-text-muted"
                     aria-label={m.ai_chat_assistant_working()}
                   >
-                    <span aria-hidden="true" className="size-1.5 rounded-full bg-app-accent motion-safe:animate-pulse" />
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-app-text-muted motion-safe:animate-pulse" />
                     <span>{m.ai_chat_engineer_working()}</span>
                   </span>
                 );
@@ -115,7 +110,7 @@ const AssistantMessage: FC = () => {
         </MessagePrimitive.GroupedParts>
         <MessageError />
       </div>
-      <div data-slot="aui_assistant-message-footer" className={cn("ms-1 flex items-center", ACTION_BAR_HEIGHT)}>
+      <div data-slot="aui_assistant-message-footer" className={cn("flex items-center", ACTION_BAR_HEIGHT)}>
         <BranchPicker />
         <AssistantActionBar />
       </div>
@@ -125,7 +120,7 @@ const AssistantMessage: FC = () => {
 
 const AssistantActionBar: FC = () => {
   return (
-    <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200">
+    <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-2 flex duration-200 [&_button]:size-8 [&_button]:!rounded-full [&_button]:text-app-text-muted [&_button:hover]:bg-app-selected [&_button:hover]:text-app-text pointer-coarse:[&_button]:size-11">
       <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip={m.ai_chat_copy()} />}>
         <AuiIf condition={(s) => s.message.isCopied}>
           <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
@@ -178,7 +173,7 @@ const PlayReplyButton: FC = () => {
       disabled={snapshot.phase === "loading"}
       onClick={() => (playing ? session.stopReplay() : session.replay(id, sentences))}
     >
-      {preparing ? <Loader2Icon className="animate-spin text-app-accent" /> : playing ? <SquareIcon /> : <Volume2Icon />}
+      {preparing ? <Loader2Icon className="motion-safe:animate-spin" /> : playing ? <SquareIcon /> : <Volume2Icon />}
     </TooltipIconButton>
   );
 };
@@ -186,12 +181,12 @@ const PlayReplyButton: FC = () => {
 const UserMessage: FC = () => (
   <MessagePrimitive.Root
     data-slot="aui_user-message-root"
-    className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(48px,1fr)_auto] content-start gap-y-2 px-1 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+    className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(max(48px,14%),1fr)_auto] content-start gap-y-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
     data-role="user"
   >
     <UserMessageAttachments />
     <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-      <div className="aui-user-message-content peer bg-app-surface-hover text-foreground rounded-lg px-3 py-2 text-app-detail leading-relaxed @md:text-app-subtext wrap-break-word empty:hidden">
+      <div className="aui-user-message-content peer rounded-[18px] rounded-br-[5px] bg-app-selected px-[15px] py-[9px] text-app-subtext leading-relaxed text-app-text wrap-anywhere empty:hidden">
         <MessagePrimitive.Parts />
       </div>
       <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">

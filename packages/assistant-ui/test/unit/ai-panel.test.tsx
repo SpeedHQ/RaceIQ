@@ -11,8 +11,8 @@ test("without an AI provider the panel says so, and its button leads to the setu
     requests.push(`${init?.method ?? "GET"} ${input instanceof Request ? input.url : input}`);
     return Response.json({}, { status: 404 });
   }) as typeof fetch);
-  const { user } = renderWithQueries(<AiPanel lapId={7} carName="Fixture Car" trackName="Fixture Ring" panelOpen />);
-  expect(await screen.findByText("AI not set up")).toBeDefined();
+  const { user } = renderWithQueries(<AiPanel lapId={7} carName="Fixture Car" trackName="Fixture Ring" segments={null} />);
+  expect(await screen.findByText("Add an AI provider key to chat.")).toBeDefined();
   const before = uiStore.get();
   requests.length = 0;
   await user.click(screen.getAllByRole("button", { name: "Set up AI" })[0]!);

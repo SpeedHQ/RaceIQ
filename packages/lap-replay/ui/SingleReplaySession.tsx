@@ -34,10 +34,12 @@ export interface SingleReplaySessionProps {
   onAiOpenChange: (open: boolean) => void;
   onController?: (controller: SpectateController | null) => void;
   panelHeaderTarget: HTMLDivElement | null;
+  /** Shown above the replay; its corner links play in this replay. */
+  children?: ReactNode;
 }
 
 /** One native replay clock rendered through the same scene and panels as comparison. */
-export function SingleReplaySession({ gameId, lap, replay, loading, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget }: SingleReplaySessionProps) {
+export function SingleReplaySession({ gameId, lap, replay, loading, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget, children }: SingleReplaySessionProps) {
   const inParts = "list" in replay;
   const a = useMemo(() => {
     if ("list" in replay) return replayPartsLap(replay, { gameId, projection: trackProjection ?? null, trackLengthM });
@@ -148,5 +150,5 @@ export function SingleReplaySession({ gameId, lap, replay, loading, outline, tra
   return <SpectateView pair={session} controller={controller} loading={loading} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} segments={segments} cornerFocus={cornerFocus}
     ai={ai} aiOpen={aiOpen} onAiOpenChange={onAiOpenChange} telemetryOpen={telemetryOpen}
     onTelemetryOpenChange={setTelemetryOpen} carPanelOpen={carPanelOpen} onCarPanelOpenChange={setCarPanelOpen}
-    panelHeaderTarget={panelHeaderTarget} />;
+    panelHeaderTarget={panelHeaderTarget}>{children}</SpectateView>;
 }

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
-import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
+import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, ReportButton, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
+import { InputsReport, InputsReportRunning } from "@/components/comparison/InputsReport";
+import type { InputsAnalysis } from "@/components/comparison/compare-ai-types";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { cornerReferences, type CornerAction, type TurnIdentity } from "@raceiq/lap-replay-contracts";
 
@@ -58,15 +60,6 @@ const segments: Segment[] = [
 
 const usage = { inputTokens: 18432, outputTokens: 1204, costUsd: 0.0631, durationMs: 8420, model: "claude-sonnet-5" };
 
-/** Sidebar-width frame — the AI panel is a fixed 22rem column in the app. */
-function SidebarFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="w-[22rem] border border-app-border bg-app-surface/50 p-3" style={{ background: "var(--app-bg)" }}>
-      {children}
-    </div>
-  );
-}
-
 const meta: Meta = {
   title: "AI/Analysis",
   parameters: { layout: "centered" },
@@ -81,23 +74,45 @@ const meta: Meta = {
 
 export default meta;
 
-/** Collapsed state: what the analyse and compare panels show by default. */
-export const SummaryRow: StoryObj = {
+const idleReport = { report: null, outdated: null, loading: false, deleting: false, error: null, remove: async () => {} };
+const reportButton = {
+  report: idleReport, configured: true, runLabel: "Analyse Lap", runningLabel: "Generating analysis…", onRun: () => {},
+  finished: { openLabel: "Lap analysis", deleteLabel: "Delete lap analysis", deleteConfirmation: "Delete this analysis?", onOpen: () => {} },
+};
+
+export const ReportReady: StoryObj = { render: () => <ReportButton {...reportButton} /> };
+
+export const ReportWithoutProvider: StoryObj = { render: () => <ReportButton {...reportButton} configured={false} /> };
+
+export const ReportRunning: StoryObj = { render: () => <ReportButton {...reportButton} report={{ ...idleReport, loading: true }} /> };
+
+export const ReportFailed: StoryObj = { render: () => <ReportButton {...reportButton} report={{ ...idleReport, error: "The model did not answer in time." }} /> };
+
+export const ReportOutdated: StoryObj = { render: () => <ReportButton {...reportButton} report={{ ...idleReport, report: analysis, outdated: {} }} /> };
+
+const compareReport: InputsAnalysis = {
+  verdict: "Lap A wins through the fast middle of the lap. It gives time back at T3, where it brakes early and waits for the throttle.",
+  segments: [
+    { name: "T3", type: "corner", deltaSeconds: 0.16, throttle: "Back on the throttle later, and more slowly.", brake: "Brakes earlier and holds a little brake to the apex.", steering: "Turns in earlier, then needs a second input.", action: "Brake where lap B does, then turn in once.", severity: "major" },
+    { name: "T9", type: "corner", deltaSeconds: -0.43, throttle: "At full throttle earlier.", brake: "Releases the brake sooner.", steering: "One clean input.", severity: "moderate" },
+    { name: "Kemmel straight", throttle: "Similar on both laps.", brake: "No braking.", steering: "Similar on both laps.", severity: "minor" },
+  ],
+  coaching: [
+    { tip: "Brake later into T3", detail: "It is the largest loss on this lap." },
+    { tip: "Open the steering sooner out of T3", detail: "The throttle can then stay down." },
+  ],
+};
+
+/** The report on two laps, as the Summary of a comparison shows it. */
+export const CompareReport: StoryObj = {
   render: () => (
-    <SidebarFrame>
-      <AnalysisSummaryRow detail={`${analysis.corners.length} corners · ${analysis.coaching.length} tips · ${analysis.setup.length} setup`} onView={() => {}} />
-    </SidebarFrame>
+    <div className="@container/report w-[1200px] max-w-full">
+      <InputsReport analysis={compareReport} outdated={null} error={null} disabled={false} isNew={false} onRegenerate={() => {}} onDelete={() => {}} />
+    </div>
   ),
 };
 
-/** Same row with a custom headline — the compare panel's inputs comparison. */
-export const SummaryRowCustomTitle: StoryObj = {
-  render: () => (
-    <SidebarFrame>
-      <AnalysisSummaryRow title="Inputs analysed" detail="14 segments · 3 tips" onView={() => {}} />
-    </SidebarFrame>
-  ),
-};
+export const CompareReportRunning: StoryObj = { render: () => <div className="w-[600px]"><InputsReportRunning /></div> };
 
 /** The analysis tab body, as rendered inside the modal. */
 export const Display: StoryObj = {
@@ -126,14 +141,14 @@ export const SetupTabWithoutTune: StoryObj = {
   ),
 };
 
-/** Row plus the tabbed modal — click View, then switch between the tabs. */
-export const RowOpensModal: StoryObj = {
+/** The report button plus the tabbed report it opens. */
+export const ReportOpens: StoryObj = {
   render: () => {
     const [open, setOpen] = useState(true);
     const [tab, setTab] = useState("analysis");
     return (
-      <SidebarFrame>
-        <AnalysisSummaryRow detail={`${analysis.corners.length} corners · ${analysis.coaching.length} tips · ${analysis.setup.length} setup`} onView={() => setOpen(true)} />
+      <>
+        <ReportButton {...reportButton} report={{ ...idleReport, report: analysis }} finished={{ ...reportButton.finished, onOpen: () => setOpen(true) }} />
         {open && (
           <AnalysisModalShell
             subtitle="Porsche 911 GT3 R · Spa-Francorchamps"
@@ -152,7 +167,7 @@ export const RowOpensModal: StoryObj = {
             )}
           </AnalysisModalShell>
         )}
-      </SidebarFrame>
+      </>
     );
   },
 };

@@ -3,7 +3,7 @@ import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
-import type { AiPanelHandle } from "@raceiq/assistant-ui/ui";
+import { type AiPanelHandle, LapReport, useLapReport } from "@raceiq/assistant-ui/ui";
 import { useCookieState } from "../../hooks/useCookieState";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { client } from "../../lib/rpc";
@@ -109,6 +109,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   }, [search.ai, setAiPanelOpen]);
   const [setup, setSetup] = useState<F1CarSetup | null>(null);
   const aiPanelRef = useRef<AiPanelHandle>(null);
+  const lapReport = useLapReport(selectedLapReady ? selectedLapId : null);
   const [viewingTuneId, setViewingTuneId] = useState<number | null>(null);
   const replayController = useRef<SpectateController | null>(null);
   const [panelHeaderTarget, setPanelHeaderTarget] = useState<HTMLDivElement | null>(null);
@@ -296,12 +297,24 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
               carName={carName}
               segments={segments}
               aiPanelRef={aiPanelRef}
+              onClearReport={() => void lapReport.remove()}
+              onReportCleared={lapReport.forget}
+            />
+          ) : null}
+        >
+          <div className="shrink-0 px-3 py-2">
+            <LapReport
+              report={lapReport}
+              lapId={selectedLap.id}
+              carName={carName}
+              trackName={trackName}
+              segments={segments}
               onJumpToFrac={(frac) => {
                 replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
               }}
             />
-          ) : null}
-        />
+          </div>
+        </SingleReplaySession>
         </DockActionsContext.Provider>
       )}
       <AnalyseWorkspaceModals

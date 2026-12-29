@@ -12,6 +12,7 @@ import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { Button } from "@raceiq/client-ui/button";
 import { deleteLapChatMessage } from "../rpc";
 
+import { ChatCard } from "./chat-card";
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
 import { ChatPanelThread } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
@@ -117,25 +118,27 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
 
   if (!aiConfigured) {
     return (
-      emptyState ?? (
-        <div className="flex flex-col gap-1.5 pt-2">
-          <p className="text-app-compact text-app-text-dim">{m.ai_chat_add_provider_key()}</p>
-          <Button type="button" variant="ai-action" size="app-md" onClick={() => uiStore.actions.openSettings("ai")} className="w-full">
-            {m.ai_chat_setup_ai()}
-          </Button>
-        </div>
-      )
+      <ChatCard className={className}>
+        {emptyState ?? (
+          <>
+            <p>{m.ai_chat_add_provider_key()}</p>
+            <Button type="button" variant="app-ghost" onClick={() => uiStore.actions.openSettings("ai")} className="h-10 self-start !rounded-full bg-app-selected px-[18px] text-app-text hover:bg-app-border">
+              {m.ai_chat_setup_ai()}
+            </Button>
+          </>
+        )}
+      </ChatCard>
     );
   }
   if (isError) {
     return (
-      <div role="alert" className="flex h-full min-h-0 flex-col gap-1.5 pt-2 text-app-compact text-status-danger">
-        {historyError instanceof Error ? historyError.message : m.common_error()}
-      </div>
+      <ChatCard className={className}>
+        <p role="alert" className="text-status-danger wrap-anywhere">{historyError instanceof Error ? historyError.message : m.common_error()}</p>
+      </ChatCard>
     );
   }
   if (!isSuccess || (!!compactThreadId && !runStatusFetched)) {
-    return <div className="flex h-full min-h-0 flex-col gap-1.5 pt-2 text-app-compact text-app-text-dim">{m.common_loading()}</div>;
+    return <ChatCard className={className}><p>{m.common_loading()}</p></ChatCard>;
   }
   return (
     <ChatPanelThread
@@ -169,7 +172,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       imageNotice={visionCapability === "unsupported" ? m.ai_chat_image_unsupported() : visionCapability === "unknown" ? m.ai_chat_image_unverified() : undefined}
       onRemoveFailedTurn={removeFailedTurn}
       onClearChat={() => void clearChat()}
-      headerStart={readOnly ? undefined : <ChatModelSwitcher />}
+      modelPicker={readOnly ? undefined : <ChatModelSwitcher />}
     />
   );
 }

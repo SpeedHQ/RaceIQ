@@ -48,6 +48,7 @@ export function SpectateView({
   chatKeyTerms,
   field,
   loading,
+  children,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -70,6 +71,8 @@ export function SpectateView({
   field?: ReplayField;
   /** Present when the lap loads in parts. */
   loading?: ReplayPartsLoading;
+  /** Shown above the workspace; its corner links play in this replay. */
+  children?: ReactNode;
 }) {
 const { CompareAiPanel, TimeLossPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -124,6 +127,7 @@ useEffect(() => {
 }, [cornerFocus.active, cornerFocus.clear]);
 return (
   <CornerFocusProvider value={cornerFocus}>
+  {children}
   <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={racingLinePages} onPageSelected={onPageSelected} panels={[
     { id: single ? "replay-telemetry-panel" : "spectate-telemetry-panel", label: m.spectate_telemetry(), open: telemetryOpen, toggle: onTelemetryOpenChange, collapseOnNarrow: true,
       headerControls: <div ref={setTelemetryHeaderControls} className="shrink-0 pr-3" />,
@@ -140,7 +144,7 @@ return (
       content: <TimeLossPanel gameId={pair.gameId} lap={timeLossLap} reference={playerLapB} playback={playback} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, toggle: setInsightsOpen,
       content: <SpectateInsightsPanel pair={pair} controller={controller} loading={loading} /> }] : []),
-    ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, toggle: onAiOpenChange, pinned: true,
+    ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: single ? m.ai_chat_title() : m.label_ai_analysis(), open: aiOpen, ...(single && { width: 380 }), toggle: onAiOpenChange, pinned: true,
       headerControls: <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
       content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen keyTerms={chatKeyTerms} headerTarget={aiHeaderControls}
         lapA={{ id: playerLapA.id, label: `${m.compare_lap_label()} ${playerLapA.lapNumber} (${formatLapTime(playerLapA.lapTime)})`, lapTime: playerLapA.lapTime }}

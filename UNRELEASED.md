@@ -24,6 +24,8 @@
 - Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 - AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
+- AI chats: watch each lookup run and finish, and see your voice and the reply as a live wave in place of the message box.
+- Compare: select **Compare both laps with AI** on **Summary** to read the verdict, corner cards and coaching for lap A in the page. Reports saved before this update need to be run again.
 - The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
 - Overlays: each game keeps its own active on-screen layout and RaceIQ switches to it automatically when you start the game, with Race starter as the default.

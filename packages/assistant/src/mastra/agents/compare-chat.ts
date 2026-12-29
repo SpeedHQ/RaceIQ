@@ -30,6 +30,7 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
       CORNER_COACHING_FORMAT +
       DELTA_TABLE_PROMPT +
       "\nThe server provides lap IDs and authoritative per-segment timing deltas in context. Use those values; never ask the driver for IDs or recalculate timing deltas." +
+      "\nLap A is the driver's lap and Lap B is the target. Coach Lap A only, and only where it loses time to Lap B." +
       "\nUse only the two selected laps, even for fastest-corner questions. If neither provides a usable reference, say so. Do not use other laps from history or claim a session best." +
       "\nAnswer from measured telemetry without requiring a report. Only generate a report when the driver explicitly requests one." +
       CHAT_TONE_PROMPT +

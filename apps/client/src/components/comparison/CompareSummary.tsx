@@ -102,7 +102,7 @@ function SectorGaps({ a, b }: { a: LapMeta; b: LapMeta }) {
     .filter(({ timeA, timeB }) => timeA !== null || timeB !== null);
   if (sectors.length === 0) return null;
   return (
-    <ul aria-label={m.review_sectors()} className="grid grid-cols-1 gap-x-7 gap-y-3.5 border-t border-app-border pt-4 @lg/workspace:grid-cols-3">
+    <ul aria-label={m.review_sectors()} className="grid grid-cols-1 gap-x-7 gap-y-3.5 border-t border-app-border pt-4 @md/verdict:grid-cols-3">
       {sectors.map(({ sector, timeA, timeB }) => {
         const gap = timeA === null || timeB === null ? null : roundedGap(timeA, timeB);
         return (
@@ -162,7 +162,7 @@ export interface CompareSummaryHandle {
 }
 
 /** The first page of a comparison: who was faster, where, and by how much. */
-export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison, notice, replays, segments, onDistanceChange, onOpenTimeLoss, className }: {
+export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison, notice, replays, segments, onDistanceChange, onOpenTimeLoss, report, className }: {
   ref?: Ref<CompareSummaryHandle>;
   gameId: GameId;
   lapA: LapSide;
@@ -177,6 +177,8 @@ export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison,
   segments: SegmentTiming[];
   onDistanceChange: (distance: number | null) => void;
   onOpenTimeLoss: () => void;
+  /** The button for the AI report on this pair. */
+  report?: ReactNode;
   className?: string;
 }) {
   const [mapMode, setMapMode] = useState<MapMode>("time");
@@ -202,10 +204,10 @@ export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison,
 
   return (
     <div id="compare-body-summary" role="tabpanel" aria-labelledby="compare-tab-summary" className={className}>
-      <div className="grid min-w-0 grid-cols-1 content-center gap-x-[30px] gap-y-6 pb-6 @5xl/workspace:min-h-[max(32.5rem,calc(100cqh-14.5rem))] @5xl/workspace:grid-cols-2">
-        <div className="grid min-w-0 grid-cols-1 content-center gap-6">
+      <div className="grid min-w-0 grid-cols-1 content-center gap-x-[30px] gap-y-6 pb-6 @5xl/workspace:min-h-[max(28.875rem,calc(100cqh-18.125rem))] @5xl/workspace:grid-cols-2">
+        <div className="@container/verdict grid min-w-0 grid-cols-1 content-center gap-6">
           {a && b && <LapVerdict a={a} b={b} loss={loss} />}
-          <div className="grid min-w-0 grid-cols-1 gap-x-7 gap-y-5 @lg/workspace:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-x-7 gap-y-5 @lg/verdict:grid-cols-2">
             <LapPoster {...lapA} side="a" faster={gap < 0} />
             <LapPoster {...lapB} side="b" faster={gap > 0}>{reference && <ReferenceModeToggle {...reference} />}</LapPoster>
           </div>
@@ -215,6 +217,7 @@ export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison,
         {comparison && !loss && <LossStatus failed={failed} onRetry={retry} />}
         {a && b && set && loss && <CompareSummaryMap gameId={gameId} trackId={a.trackId} set={set} lapId={a.id} refId={b.id} loss={loss} edges={edges} mode={mapMode} onModeChange={setMapMode} cursor={cursor} onCursor={moveCursor} />}
       </div>
+      {report && <div className="mb-[14px] has-[[data-slot=compare-ai-report]]:mb-8">{report}</div>}
       {comparison && a && b && <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="grid min-w-0 content-start gap-[14px]">
           <GapChart comparison={comparison} onCursorMove={moveFromGapChart} />

@@ -23,7 +23,7 @@ export function ChatModelSwitcher() {
   if (!provider || (models.length === 0 && !aiModelsFetching)) return null;
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1">
+    <div className="-ms-2 flex min-w-0 max-w-full items-center gap-1">
       <AiModelPicker
         id="ai-chat-inline-model"
         value={currentModel}
@@ -32,7 +32,7 @@ export function ChatModelSwitcher() {
         }}
         models={models}
         explicit
-        className="h-7 w-full max-w-56"
+        className="h-7 max-w-44"
       />
       {saveSettings.isError && <span role="alert" className="truncate text-status-danger">{m.ai_save_chat_settings_failed()}</span>}
     </div>

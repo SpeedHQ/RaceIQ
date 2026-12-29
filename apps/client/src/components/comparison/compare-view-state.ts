@@ -111,7 +111,7 @@ export function useCompareMapLayout(aiPanelOpen: boolean, comparison: Comparison
   }, [comparison, bodyView]);
   const fitted = (width: number) => clampCompareMapWidth(width, containerWidth, aiPanelOpen);
   const measured = containerWidth > 0;
-  const aiPanelWidth = Math.round(Math.min(310, (containerWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) * 0.88));
+  const aiPanelWidth = Math.round(Math.min(380, (containerWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) * 0.88));
   const columnsWidth = containerWidth - COLUMN_GAP - (aiPanelOpen ? aiPanelWidth + COLUMN_GAP : 0);
   // The default width is saved on the first visit, so it means the driver has not chosen one.
   const requestedWidth = savedWidth === COMPARE_MAP_DEFAULT_WIDTH ? Math.round(columnsWidth * MAP_SHARE) : savedWidth;

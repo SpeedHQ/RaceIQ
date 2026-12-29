@@ -44,13 +44,13 @@ export const Composer: FC = () => {
       {!voiceActive && imageNotice && <p role="status" className="px-1 text-app-compact text-app-text-muted">{imageNotice}</p>}
       {!voiceActive && (
         <ComposerPrimitive.AttachmentDropzone
-          render={<div data-slot="aui_composer-shell" className="flex w-full flex-col gap-1.5 rounded-(--composer-radius) border border-app-border-input bg-(--composer-bg) p-2 hover:border-app-border-hover transition-colors focus-within:border-ring data-[dragging=true]:border-dashed data-[dragging=true]:border-ring data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}
+          render={<div data-slot="aui_composer-shell" className="flex w-full flex-col gap-1.5 rounded-(--composer-radius) bg-(--composer-bg) p-1.5 ring-app-text-dim transition-shadow focus-within:ring-1 data-[dragging=true]:bg-app-selected data-[dragging=true]:ring-2" />}
         >
           <ComposerAttachments />
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 items-end gap-0.5">
             <ComposerPrimitive.Input
               placeholder={inputDisabled ? m.ai_chat_compacting() : m.ai_chat_send_message_placeholder()}
-              className="aui-composer-input caret-primary placeholder:text-muted-foreground max-h-40 min-h-9 w-full min-w-0 resize-none bg-transparent px-1.5 py-1.5 text-app-subtext leading-relaxed pointer-coarse:text-app-heading outline-none disabled:opacity-50 pointer-coarse:min-h-11"
+              className="aui-composer-input caret-primary placeholder:text-muted-foreground max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 ps-3 pe-1.5 text-app-subtext leading-relaxed pointer-coarse:text-app-heading outline-none disabled:opacity-50 pointer-coarse:min-h-11"
               rows={1}
               autoFocus
               enterKeyHint="send"
@@ -75,27 +75,26 @@ const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageN
   const isEmpty = useAuiState((s) => s.composer.isEmpty);
   const voice = useVoiceControls();
   return (
-    <div className="aui-composer-action-wrapper flex shrink-0 items-center gap-1">
+    <div className="aui-composer-action-wrapper flex shrink-0 items-center gap-0.5">
       {!imageDisabled && <ComposerAddAttachment />}
-      <div className="flex-1" />
       <AuiIf condition={(s) => s.thread.capabilities.dictation}>
         <AuiIf condition={(s) => s.composer.dictation == null}>
-          <ComposerPrimitive.Dictate render={<TooltipIconButton tooltip={m.ai_chat_voice_input()} side="bottom" type="button" variant="ghost" size="icon-sm" className="aui-composer-dictate" aria-label={m.ai_chat_start_voice_input()} />}><MicIcon className="aui-composer-dictate-icon size-4" /></ComposerPrimitive.Dictate>
+          <ComposerPrimitive.Dictate render={<TooltipIconButton tooltip={m.ai_chat_voice_input()} side="bottom" type="button" variant="ghost" size="icon-sm" className="aui-composer-dictate size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11" aria-label={m.ai_chat_start_voice_input()} />}><MicIcon className="aui-composer-dictate-icon size-4" /></ComposerPrimitive.Dictate>
         </AuiIf>
         <AuiIf condition={(s) => s.composer.dictation != null}>
-          <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={m.ai_chat_stop_dictation()} side="bottom" type="button" variant="destructive" size="icon-destructive" aria-label={m.ai_chat_stop_voice_input()} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
+          <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={m.ai_chat_stop_dictation()} side="bottom" type="button" variant="destructive" size="icon-destructive" className="size-9 !rounded-full pointer-coarse:size-11" aria-label={m.ai_chat_stop_voice_input()} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 fill-current motion-safe:animate-pulse" /></ComposerPrimitive.StopDictation>
         </AuiIf>
       </AuiIf>
       {voice && (
-        <TooltipIconButton tooltip={m.ai_voice_start()} side="bottom" type="button" variant="ghost" size="icon-sm" aria-label={m.ai_voice_start()} disabled={voice.disabled} onClick={voice.toggle}>
+        <TooltipIconButton tooltip={m.ai_voice_start()} side="bottom" type="button" variant="ghost" size="icon-sm" className="size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11" aria-label={m.ai_voice_start()} disabled={voice.disabled} onClick={voice.toggle}>
           <AudioLinesIcon className="size-4" />
         </TooltipIconButton>
       )}
       <AuiIf condition={(s) => !s.thread.isRunning}>
-        <ComposerPrimitive.Send render={<TooltipIconButton tooltip={sendDisabled && imageNotice ? imageNotice : m.ai_chat_send_message()} side="bottom" type="button" size="icon-lg" className="aui-composer-send size-7 rounded-md border-transparent bg-app-accent text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled disabled:bg-app-surface-hover disabled:text-app-text-muted pointer-coarse:size-11" aria-label={m.ai_chat_send_message()} disabled={isEmpty || sendDisabled} />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
+        <ComposerPrimitive.Send render={<TooltipIconButton tooltip={sendDisabled && imageNotice ? imageNotice : m.ai_chat_send_message()} side="bottom" type="button" size="icon-lg" className="aui-composer-send size-9 !rounded-full border-transparent bg-app-text text-app-card hover:bg-app-text-secondary hover:text-app-card disabled:bg-app-selected disabled:text-app-text-muted pointer-coarse:size-11" aria-label={m.ai_chat_send_message()} disabled={isEmpty || sendDisabled} />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
       </AuiIf>
       <AuiIf condition={(s) => s.thread.isRunning}>
-        <ComposerPrimitive.Cancel render={<Button variant="default" size="icon-lg" className="aui-composer-cancel size-7 rounded-md pointer-coarse:size-11" aria-label={m.ai_chat_stop_generating()} />}><SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" /></ComposerPrimitive.Cancel>
+        <ComposerPrimitive.Cancel render={<Button variant="default" size="icon-lg" className="aui-composer-cancel size-9 !rounded-full bg-app-text text-app-card hover:bg-app-text-secondary pointer-coarse:size-11" aria-label={m.ai_chat_stop_generating()} />}><SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" /></ComposerPrimitive.Cancel>
       </AuiIf>
     </div>
   );
@@ -103,8 +102,8 @@ const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageN
 
 export const EditComposer: FC = () => {
   return (
-    <MessagePrimitive.Root data-slot="aui_edit-composer-wrapper" className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]">
-      <ComposerPrimitive.Root className="aui-edit-composer-root border-app-border-input focus-within:border-ring ms-auto flex w-full max-w-[85%] flex-col rounded-(--composer-radius) border bg-(--composer-bg) shadow-none">
+    <MessagePrimitive.Root data-slot="aui_edit-composer-wrapper" className="flex flex-col [contain-intrinsic-size:auto_200px] [content-visibility:auto]">
+      <ComposerPrimitive.Root className="aui-edit-composer-root ms-auto flex w-full max-w-[86%] flex-col rounded-(--composer-radius) bg-(--composer-bg) ring-app-text-dim focus-within:ring-1">
         <ComposerPrimitive.Input className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-app-subtext leading-relaxed pointer-coarse:text-app-heading outline-none" autoFocus />
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" />}>{m.common_cancel()}</ComposerPrimitive.Cancel>

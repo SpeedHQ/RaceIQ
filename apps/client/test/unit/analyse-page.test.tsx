@@ -64,12 +64,14 @@ test("the guide explains the data panel and closes again", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Data Panel Guide" })).toBeNull());
 });
 
-test("without an AI provider the AI panel leads to the AI settings", async () => {
+test("without an AI provider the chat and the lap report lead to the AI settings", async () => {
   const { user } = await openAnalyse();
   await metrics();
-  await user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  expect(await screen.findByText("AI not set up")).toBeDefined();
-  await user.click(screen.getAllByRole("button", { name: "Set up AI" })[0]!);
+  await user.click(screen.getByRole("button", { name: "AI chat" }));
+  await user.click((await screen.findAllByRole("button", { name: "Set up AI" }))[0]!);
+  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
+  uiStore.actions.closeSettings();
+  await user.click(screen.getByRole("button", { name: "Analyse Lap" }));
   expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
   uiStore.actions.closeSettings();
 });

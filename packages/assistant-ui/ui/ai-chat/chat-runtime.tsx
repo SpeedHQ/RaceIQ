@@ -17,6 +17,7 @@ import { TooltipProvider } from "@raceiq/client-ui/tooltip";
 import { compactChatThread } from "../rpc";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
+import { CHAT_CARD, CHAT_TITLE } from "./chat-card";
 import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
 import { VoiceProvider } from "./voice/voice-context";
@@ -45,8 +46,8 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
   return (
     <DropdownMenu
       trigger={
-        <Button type="button" variant="app-ghost" size="icon-xs" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
-          <MoreHorizontal />
+        <Button type="button" variant="app-ghost" size="icon" className="size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
+          <MoreHorizontal className="size-[17px]" />
         </Button>
       }
       items={[
@@ -62,9 +63,9 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
 function ChatActionStatus({ exportError, compacting, compactError }: { exportError: boolean; compacting: boolean; compactError: string | null }) {
   return (
     <>
-      {exportError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
-      {compacting && <div role="status" className="shrink-0 px-2 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
-      {compactError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{compactError}</div>}
+      {exportError && <div role="alert" className="shrink-0 px-5 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
+      {compacting && <div role="status" className="shrink-0 px-5 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
+      {compactError && <div role="alert" className="shrink-0 px-5 py-1 text-status-danger">{compactError}</div>}
     </>
   );
 }
@@ -95,7 +96,7 @@ export function ChatPanelThread({
   imageDisabled,
   imageNotice,
   onRemoveFailedTurn,
-  headerStart,
+  modelPicker,
   keyTerms = [],
 }: {
   kind: ThreadProps["kind"];
@@ -125,7 +126,7 @@ export function ChatPanelThread({
   imageNotice?: string;
   onRemoveFailedTurn: (messageId: string) => Promise<void>;
   onClearChat: () => void;
-  headerStart?: React.ReactNode;
+  modelPicker?: React.ReactNode;
   keyTerms?: string[];
 }) {
   const [requestError, setRequestError] = useState<unknown>(null);
@@ -226,29 +227,27 @@ export function ChatPanelThread({
     })();
   };
 
-  const surfaceClassName = "flex min-h-0 flex-col text-app-label [&_svg]:size-3.5";
+  const surfaceClassName = cn(CHAT_CARD, "text-app-label [&_svg:not([class*='size-'])]:size-3.5");
   const chatSurface = (
     <>
       {requestError === "stale-experiment-head" && (
-        <div role="alert" className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
+        <div role="alert" className="mx-5 mb-2 shrink-0 rounded-xl bg-status-warning/10 px-3 py-2 text-app-label text-status-warning">
           {m.ai_chat_experiment_head_stale()}
         </div>
       )}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border px-3 py-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={cn("shrink-0 font-semibold text-app-text", fullscreen && "text-app-subtext")}>{m.ai_chat_title()}</span>
-          {headerStart}
-        </div>
-        <div className="flex items-center gap-1">
+      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-5">
+        <h2 className={CHAT_TITLE}>{m.ai_chat_title()}</h2>
+        <div className="-me-2 flex items-center">
           <Button
             type="button"
             variant="app-ghost"
-            size="icon-xs"
+            size="icon"
+            className="size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11"
             onClick={() => setFullscreen((open) => !open)}
             title={fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen()}
             aria-label={fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen()}
           >
-            {fullscreen ? <Minimize2 /> : <Maximize2 />}
+            {fullscreen ? <Minimize2 className="size-[17px]" /> : <Maximize2 className="size-[17px]" />}
           </Button>
           <ChatActions
             onCopy={copyChat}
@@ -262,7 +261,7 @@ export function ChatPanelThread({
       </div>
       <ChatActionStatus exportError={exportError} compacting={compacting} compactError={compactError} />
       {readOnly && (
-        <div className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
+        <div className="mx-5 mt-2 shrink-0 rounded-xl bg-status-warning/10 px-3 py-2 text-app-label text-status-warning">
           {m.ai_chat_read_only_notice()}
         </div>
       )}
@@ -278,6 +277,7 @@ export function ChatPanelThread({
         viewingGen={viewingGen}
         activeGen={activeGen}
         onViewGen={onViewGen}
+        start={modelPicker}
       />
     </>
   );

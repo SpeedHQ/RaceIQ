@@ -104,7 +104,7 @@ function compareCacheKey(idA: number, idB: number, kind: string): CompareCacheKe
   return {
     lapAId: Math.min(idA, idB),
     lapBId: Math.max(idA, idB),
-    kind: kind === "inputs" ? `inputs-evidence-v3-${idA < idB ? "forward" : "reverse"}` : kind,
+    kind: kind === "inputs" ? `inputs-evidence-v4-${idA < idB ? "forward" : "reverse"}` : kind,
   };
 }
 

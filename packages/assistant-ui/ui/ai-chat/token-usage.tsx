@@ -6,6 +6,7 @@ import { contextWindowFor } from "@raceiq/shared/integrations/ai/context-window"
 import { estimateChatGptApiCost, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
@@ -16,6 +17,8 @@ import { reasoningLevelLabels } from "@raceiq/settings/ui";
 import { fetchAiChatPricing } from "../rpc";
 import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
+import { VoiceFooterMode } from "./voice/voice-bar";
+import { useVoiceControls } from "./voice/voice-context";
 
 const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   gemini: { in: 0.1, out: 0.4 },
@@ -28,12 +31,15 @@ export function TokenUsageFooter({
   viewingGen,
   activeGen,
   onViewGen,
+  start,
 }: {
   generations: ChatGeneration[];
   viewingGen: number;
   activeGen: number;
   onViewGen: (gen: number) => void;
+  start?: ReactNode;
 }) {
+  const voice = useVoiceControls();
   const usage = useThreadTokenUsage();
   const { displaySettings } = useSettings();
   const isRunning = useAuiState((s) => s.thread.isRunning);
@@ -93,8 +99,9 @@ export function TokenUsageFooter({
   const maxGen = generations.length ? generations[generations.length - 1].generation : activeGen;
   const hasUsage = (usage?.totalTokens ?? 0) > 0;
   return (
-    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border px-3 py-1.5 text-app-compact text-app-text-muted tabular-nums">
-      {effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
+    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 px-8 pt-2 text-app-label text-app-text-muted tabular-nums">
+      {start}
+      {voice?.session.active ? <VoiceFooterMode voice={voice} /> : effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
       <span className="flex items-center gap-1" title={level === "ok" ? undefined : m.ai_chat_context_filling()}>
         <span>
           {formatTokens(used)} / {limit != null ? formatTokens(limit) : "?"}
@@ -124,7 +131,7 @@ export function TokenUsageFooter({
             type="button"
             onClick={() => onViewGen(Math.max(1, viewingGen - 1))}
             disabled={viewingGen <= 1}
-            className="px-1 rounded border border-app-border/50 hover:bg-app-surface-hover/20 disabled:opacity-30"
+            className="px-1 border-0 bg-transparent text-app-text-muted hover:bg-app-selected hover:text-app-text disabled:opacity-30"
             title={m.ai_chat_previous_generation()}
           >
             ‹
@@ -136,7 +143,7 @@ export function TokenUsageFooter({
             type="button"
             onClick={() => onViewGen(Math.min(maxGen, viewingGen + 1))}
             disabled={viewingGen >= maxGen}
-            className="px-1 rounded border border-app-border/50 hover:bg-app-surface-hover/20 disabled:opacity-30"
+            className="px-1 border-0 bg-transparent text-app-text-muted hover:bg-app-selected hover:text-app-text disabled:opacity-30"
             title={m.ai_chat_next_generation()}
           >
             ›
