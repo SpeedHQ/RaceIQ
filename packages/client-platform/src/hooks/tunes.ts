@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapCauseTrees } from "@raceiq/shared/racing/tuning/causes";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 import { client } from "../rpc/platform-client";
@@ -120,6 +121,16 @@ export function useDuplicateTune() {
       return res.json();
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.userTunes }),
+  });
+}
+
+/** Causes for the symptoms in `useLapIssues`. Reads the cache but sends no request until `enabled`. */
+export function useLapCauses(lapId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["lap-causes", lapId],
+    queryFn: async ({ signal }) => rpcJson<LapCauseTrees>(await client.api.laps[":id"].causes.$get({ param: { id: String(lapId) } }, { init: { signal } })),
+    enabled,
+    staleTime: 30_000,
   });
 }
 

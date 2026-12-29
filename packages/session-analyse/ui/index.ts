@@ -1,5 +1,7 @@
 export { AnalyseRoute } from "./AnalyseRoute";
 export { SessionProcessingShell } from "./SessionAnalysePage";
+export { CauseTree, type PreviewChange } from "./causes/CauseTree";
+export { IssuesView } from "./IssuesView";
 export { ExperimentReviewDashboard } from "./ExperimentReviewDashboard";
 export { SessionDebriefRoute } from "./SessionDebrief";
 export { supportsCoaching } from "./CoachingView";

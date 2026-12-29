@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { MessageChannel } from "node:worker_threads";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { getLapById, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { _telemetryCacheForTest, getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
@@ -112,6 +112,19 @@ describe("opponent route serialization", () => {
     } finally {
       await Promise.all(sessionIds.map(deleteSession));
     }
+  }, { timeout: 60_000 });
+
+  test("loading several laps at once keeps the opponents that a single lap has", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const { imported } = await importDefaultCapture();
+    const lapIds = imported.laps.map((lap) => lap.lapId);
+    const competitors = (laps: Awaited<ReturnType<typeof getLapsByIds>>) => laps.map(({ telemetry }) => telemetry[0]?.lmuContext?.competitors?.length);
+    _telemetryCacheForTest.clear();
+    const together = competitors(await getLapsByIds(lapIds));
+    _telemetryCacheForTest.clear();
+    expect(together).toEqual(competitors(await Promise.all(lapIds.map(async (id) => (await getLapById(id))!))));
+    expect(Math.min(...together.map((count) => count ?? 0))).toBeGreaterThan(1);
   }, { timeout: 60_000 });
 
   test("keeps opponent laps continuous across acquisition session-key generations", async () => {

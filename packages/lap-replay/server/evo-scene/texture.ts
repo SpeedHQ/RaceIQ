@@ -78,6 +78,72 @@ function bc7Decoder(data: Buffer, block: Uint8Array): (offset: number) => void {
     const pair = shift + count > 8 ? data[byte] | (data[byte + 1] << 8) : data[byte];
     return (pair >>> shift) & ((1 << count) - 1);
   }
+
+  function readEndpoints(mode: number, endpointCount: number): void {
+    const rgbBits = RGB_BITS[mode];
+    const alphaBits = ALPHA_BITS[mode];
+    const channels = alphaBits ? 4 : 3;
+    for (let c = 0; c < channels; c++) {
+      const size = c === 3 ? alphaBits : rgbBits;
+      for (let e = 0; e < endpointCount; e++) endpoints[e * 4 + c] = bits(size);
+    }
+  }
+
+  function expandEndpoints(mode: number, endpointCount: number): void {
+    const rgbBits = RGB_BITS[mode];
+    const alphaBits = ALPHA_BITS[mode];
+    const channels = alphaBits ? 4 : 3;
+    const hasP = (0xcb >>> mode) & 1;
+    let p = 0;
+    for (let e = 0; e < endpointCount; e++) {
+      if (hasP && (mode !== 1 || (e & 1) === 0)) p = bits(1);
+      for (let c = 0; c < channels; c++) {
+        const k = e * 4 + c;
+        endpoints[k] = expand((endpoints[k] << hasP) | p, (c === 3 ? alphaBits : rgbBits) + hasP);
+      }
+      if (!alphaBits) endpoints[e * 4 + 3] = 255;
+    }
+  }
+
+  function blendSharedIndices(mode: number, anchors: number, labels: number, labelBits: number): void {
+    const indexBits = mode <= 1 ? 3 : mode === 6 ? 4 : 2;
+    const weights = WEIGHTS[indexBits];
+    for (let i = 0; i < 16; i++) {
+      const a = ((labels >>> (i * labelBits)) & ((1 << labelBits) - 1)) * 8;
+      const weight = weights[bits(indexBits - ((anchors >>> i) & 1))];
+      const pixel = i * 4;
+      for (let c = 0; c < 4; c++) {
+        block[pixel + c] = (endpoints[a + c] * (64 - weight) + endpoints[a + c + 4] * weight + 32) >>> 6;
+      }
+    }
+  }
+
+  // Modes 4 and 5 have one subset, a color and an alpha index per texel, and an alpha channel that can trade places.
+  function blendSeparateIndices(mode: number, rotation: number, swapIndices: boolean): void {
+    const secondaryBits = mode === 4 ? 3 : 2;
+    const weights = WEIGHTS[2];
+    const secondary = WEIGHTS[secondaryBits];
+    // `1 >>> i` drops the implied top bit of the first index.
+    for (let i = 0; i < 16; i++) primaryWeights[i] = weights[bits(2 - (1 >>> i))];
+    for (let i = 0; i < 16; i++) {
+      const w = primaryWeights[i];
+      const w2 = secondary[bits(secondaryBits - (1 >>> i))];
+      const colorWeight = swapIndices ? w2 : w;
+      const alphaWeight = swapIndices ? w : w2;
+      const pixel = i * 4;
+      for (let c = 0; c < 4; c++) {
+        const weight = c === 3 ? alphaWeight : colorWeight;
+        block[pixel + c] = (endpoints[c] * (64 - weight) + endpoints[c + 4] * weight + 32) >>> 6;
+      }
+      if (rotation) {
+        const channel = pixel + rotation - 1;
+        const value = block[channel];
+        block[channel] = block[pixel + 3];
+        block[pixel + 3] = value;
+      }
+    }
+  }
+
   return (offset) => {
     const prefix = data[offset];
     if (prefix === 0) {
@@ -89,55 +155,24 @@ function bc7Decoder(data: Buffer, block: Uint8Array): (offset: number) => void {
     const subsets = SUBSETS[mode];
     start = offset;
     bit = mode + 1;
-    const partition = subsets > 1 ? bits(mode === 0 ? 4 : 6) : 0;
-    const anchors = subsets === 3 ? ANCHOR_3[partition] : subsets === 2 ? ANCHOR_2[partition] : 1;
-    const labels = subsets === 3 ? PARTITION_3[partition] : subsets === 2 ? PARTITION_2[partition] : 0;
-    const labelBits = subsets === 3 ? 2 : 1;
-    const rotation = mode === 4 || mode === 5 ? bits(2) : 0;
+    let anchors = 1, labels = 0, labelBits = 1;
+    if (subsets === 2) {
+      const partition = bits(6);
+      anchors = ANCHOR_2[partition];
+      labels = PARTITION_2[partition];
+    } else if (subsets === 3) {
+      const partition = bits(mode === 0 ? 4 : 6);
+      anchors = ANCHOR_3[partition];
+      labels = PARTITION_3[partition];
+      labelBits = 2;
+    }
+    const separateIndices = mode === 4 || mode === 5;
+    const rotation = separateIndices ? bits(2) : 0;
     const swapIndices = mode === 4 && bits(1) !== 0;
-    const endpointCount = subsets * 2;
-    const rgbBits = RGB_BITS[mode];
-    const alphaBits = ALPHA_BITS[mode];
-    const channels = alphaBits ? 4 : 3;
-    for (let c = 0; c < channels; c++) {
-      const size = c === 3 ? alphaBits : rgbBits;
-      for (let e = 0; e < endpointCount; e++) endpoints[e * 4 + c] = bits(size);
-    }
-    const hasP = (0xcb >>> mode) & 1;
-    let p = 0;
-    for (let e = 0; e < endpointCount; e++) {
-      if (hasP && (mode !== 1 || (e & 1) === 0)) p = bits(1);
-      for (let c = 0; c < channels; c++) {
-        const k = e * 4 + c;
-        endpoints[k] = expand((endpoints[k] << hasP) | p, (c === 3 ? alphaBits : rgbBits) + hasP);
-      }
-      if (!alphaBits) endpoints[e * 4 + 3] = 255;
-    }
-    const indexBits = mode <= 1 ? 3 : mode === 6 ? 4 : 2;
-    const secondaryBits = mode === 4 ? 3 : mode === 5 ? 2 : 0;
-    const weights = WEIGHTS[indexBits];
-    const secondary = WEIGHTS[secondaryBits];
-    if (secondaryBits) {
-      for (let i = 0; i < 16; i++) primaryWeights[i] = weights[bits(indexBits - (i === 0 ? 1 : 0))];
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = ((labels >>> (i * labelBits)) & ((1 << labelBits) - 1)) * 8;
-      const w = secondaryBits ? primaryWeights[i] : weights[bits(indexBits - ((anchors >>> i) & 1))];
-      const w2 = secondaryBits ? secondary[bits(secondaryBits - (i === 0 ? 1 : 0))] : w;
-      const colorWeight = swapIndices ? w2 : w;
-      const alphaWeight = swapIndices ? w : w2;
-      const pixel = i * 4;
-      for (let c = 0; c < 4; c++) {
-        const weight = c === 3 ? alphaWeight : colorWeight;
-        block[pixel + c] = (endpoints[a + c] * (64 - weight) + endpoints[a + c + 4] * weight + 32) >>> 6;
-      }
-      if (rotation) {
-        const channel = pixel + rotation - 1;
-        const value = block[channel];
-        block[channel] = block[pixel + 3];
-        block[pixel + 3] = value;
-      }
-    }
+    readEndpoints(mode, subsets * 2);
+    expandEndpoints(mode, subsets * 2);
+    if (separateIndices) blendSeparateIndices(mode, rotation, swapIndices);
+    else blendSharedIndices(mode, anchors, labels, labelBits);
   };
 }
 
@@ -152,24 +187,30 @@ function bcAlphaIndices(data: Buffer, offset: number, levels: Uint8Array): numbe
   return data.readUIntLE(offset + 2, 6);
 }
 
+/** BC4 blocks decode to opaque gray, BC5 blocks to a normal with its Z rebuilt. */
 function bcRedDecoder(data: Buffer, block: Uint8Array, bc5: boolean): (offset: number) => void {
+  const blockPixels = new Uint32Array(block.buffer);
   const red = new Uint8Array(8);
   const green = bc5 ? new Uint8Array(8) : null;
   return (offset) => {
     let r = bcAlphaIndices(data, offset, red);
     let g = green ? bcAlphaIndices(data, offset + 8, green) : 0;
     for (let pixel = 0; pixel < 64; pixel += 4) {
-      const x = block[pixel] = red[r & 7]!;
+      const x = red[r & 7]!;
       r = Math.floor(r / 8);
-      if (green) {
-        const y = block[pixel + 1] = green[g & 7]!;
-        g = Math.floor(g / 8);
-        const nx = x / 127.5 - 1;
-        const ny = y / 127.5 - 1;
-        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-        block[pixel + 2] = Math.round((nz + 1) * 127.5);
-        block[pixel + 3] = 255;
+      if (!green) {
+        blockPixels[pixel >>> 2] = 0xff000000 | (x * 0x010101);
+        continue;
       }
+      const y = green[g & 7]!;
+      g = Math.floor(g / 8);
+      const nx = x / 127.5 - 1;
+      const ny = y / 127.5 - 1;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+      block[pixel] = x;
+      block[pixel + 1] = y;
+      block[pixel + 2] = Math.round((nz + 1) * 127.5);
+      block[pixel + 3] = 255;
     }
   };
 }
@@ -212,16 +253,24 @@ function bcColorDecoder(data: Buffer, block: Uint8Array, bc3: boolean, opaque: b
   };
 }
 
+type BlockFormat = "bc1" | "bc3" | "bc4" | "bc5" | "bc7";
+const BLOCK_BYTES: Readonly<Record<BlockFormat, number>> = { bc1: 8, bc3: 16, bc4: 8, bc5: 16, bc7: 16 };
+
+/** Decodes the block at an offset of `data` into the 4×4 RGBA texels of `block`. */
+function blockDecoder(format: BlockFormat, data: Buffer, block: Uint8Array, opaque: boolean): (offset: number) => void {
+  if (format === "bc7") return bc7Decoder(data, block);
+  if (format === "bc4" || format === "bc5") return bcRedDecoder(data, block, format === "bc5");
+  return bcColorDecoder(data, block, format === "bc3", opaque);
+}
+
 /** Decode one tightly packed mip, without the EVO archive's fixed-size tile layout. */
 export function decodeBcColorMip(data: Buffer, width: number, height: number, format: "bc1" | "bc3" | "bc4" | "bc7"): Uint8Array {
   const rgba = new Uint8Array(width * height * 4);
   const pixels = new Uint32Array(rgba.buffer);
   const block = new Uint8Array(64);
   const blockPixels = new Uint32Array(block.buffer);
-  const gray = format === "bc4";
-  const blockBytes = gray || format === "bc1" ? 8 : 16;
-  const decode = gray ? bcRedDecoder(data, block, false)
-    : format === "bc7" ? bc7Decoder(data, block) : bcColorDecoder(data, block, format === "bc3", false);
+  const blockBytes = BLOCK_BYTES[format];
+  const decode = blockDecoder(format, data, block, false);
   let offset = 0;
   for (let y = 0; y < height; y += 4) {
     const rows = Math.min(4, height - y);
@@ -231,10 +280,7 @@ export function decodeBcColorMip(data: Buffer, width: number, height: number, fo
       const columns = Math.min(4, width - x);
       for (let row = 0; row < rows; row++) {
         const dest = (y + row) * width + x;
-        for (let col = 0; col < columns; col++) {
-          const texel = row * 4 + col;
-          pixels[dest + col] = gray ? (0xff000000 | (block[texel * 4]! * 0x010101)) : blockPixels[texel]!;
-        }
+        for (let col = 0; col < columns; col++) pixels[dest + col] = blockPixels[row * 4 + col]!;
       }
     }
   }
@@ -250,84 +296,147 @@ function readOptional(read: Read, path: string): Buffer | undefined {
   }
 }
 
-function decodeMip(read: Read, path: string, maxSize: number, kind: MaterialMap): DecodedTexture | null {
-  const bytes = readOptional(read, path);
-  if (!bytes) return null;
-  const { format, tileWidth, tileHeight, starts, counts, width: fullWidth, height: fullHeight } = tiledHeader(bytes);
-  const normal = kind === "normal";
-  const color = kind === "color" || kind === "emissive";
-  const singleChannel = !color && !normal && kind !== "splat";
-  // An absent format with 128×128 tiles is also used for uncompressed RGBA masks.
-  const rawMask = singleChannel && format === 0 && tileWidth === 128 && tileHeight === 128;
-  const bc7 = !rawMask && (format === 0 || format === 1);
-  const bc3 = format === 6 || format === 7;
-  const bc1 = format === 5 || format === 8;
-  const bc4 = format === 2;
-  const bc5 = (format === 3 || format === 9) && normal;
-  if (!(rawMask || bc7 || bc3 || bc1 || bc4 || bc5) || !fullWidth || !fullHeight) return null;
-  const blockBytes = bc1 || bc4 ? 8 : 16;
-  const tileStride = (tileWidth / 4) * blockBytes;
-  if (!rawMask && (tileWidth % 4 || tileHeight % 4 || tileStride * (tileHeight / 4) !== TILE_BYTES)) return null;
+type MapContent = "color" | "normal" | "mask" | "splat";
+const MAP_CONTENT: Readonly<Record<MaterialMap, MapContent>> = {
+  color: "color", emissive: "color", normal: "normal", splat: "splat",
+  occlusion: "mask", roughness: "mask", metalness: "mask", opacity: "mask",
+};
+const TILED_FORMATS: Readonly<Record<number, BlockFormat>> = {
+  0: "bc7", 1: "bc7", 2: "bc4", 3: "bc5", 5: "bc1", 6: "bc3", 7: "bc3", 8: "bc1", 9: "bc5",
+};
+const LINEAR_COLOR_FORMATS: Readonly<Record<number, true>> = { 1: true, 5: true, 6: true };
 
-  let width = fullWidth;
-  let height = fullHeight;
+type TiledHeader = ReturnType<typeof tiledHeader>;
+type TileLayout = { codec: "raw" } | { codec: BlockFormat; blockRowBytes: number };
+type TiledMip = { width: number; height: number; firstTile: number; tileCount: number };
+
+function tileCodec({ format, tileWidth, tileHeight }: TiledHeader, content: MapContent): TileLayout["codec"] | undefined {
+  // An absent format with 128×128 tiles is also used for uncompressed RGBA masks.
+  if (content === "mask" && format === 0 && tileWidth === 128 && tileHeight === 128) return "raw";
+  const codec = TILED_FORMATS[format];
+  return codec === "bc5" && content !== "normal" ? undefined : codec;
+}
+
+function tileLayout(header: TiledHeader, content: MapContent): TileLayout | null {
+  const codec = tileCodec(header, content);
+  if (!codec) return null;
+  if (codec === "raw") return { codec };
+  const { tileWidth, tileHeight } = header;
+  const blockRowBytes = (tileWidth / 4) * BLOCK_BYTES[codec];
+  if (tileWidth % 4 || tileHeight % 4 || blockRowBytes * (tileHeight / 4) !== TILE_BYTES) return null;
+  return { codec, blockRowBytes };
+}
+
+/** The largest mip with no side longer than `maxSize`. */
+function selectMip({ width, height, tileWidth, tileHeight, starts, counts }: TiledHeader, maxSize: number): TiledMip | null {
+  if (!width || !height) return null;
   let mip = 0;
   while (Math.max(width, height) > maxSize) {
     width = Math.max(1, Math.floor(width / 2));
     height = Math.max(1, Math.floor(height / 2));
     mip++;
   }
-  const tilesX = Math.ceil(width / tileWidth);
-  const tilesY = Math.ceil(height / tileHeight);
   const firstTile = starts[mip];
-  const tileCount = tilesX * tilesY;
+  const tileCount = Math.ceil(width / tileWidth) * Math.ceil(height / tileHeight);
   if (firstTile === undefined || (counts[mip] !== undefined && counts[mip] !== tileCount)) return null;
-  const mips = readOptional(read, `${path}mips`);
-  if (!mips || (firstTile + tileCount) * TILE_BYTES > mips.length) return null;
+  return { width, height, firstTile, tileCount };
+}
 
-  const rgba = new Uint8Array(width * height * (singleChannel ? 1 : 4));
-  const block = new Uint8Array(64);
-  const pixels = singleChannel ? null : new Uint32Array(rgba.buffer);
-  const blockPixels = new Uint32Array(block.buffer);
-  const decodeBlock = rawMask ? null : bc4 || bc5 ? bcRedDecoder(mips, block, bc5)
-    : bc7 ? bc7Decoder(mips, block) : bcColorDecoder(mips, block, bc3, normal);
-  let tileOffset = firstTile * TILE_BYTES;
-  for (let y = 0; y < height; y += tileHeight) {
-    const tileBottom = Math.min(height, y + tileHeight);
-    for (let x = 0; x < width; x += tileWidth) {
-      const tileRight = Math.min(width, x + tileWidth);
-      if (!decodeBlock) {
-        for (let row = y; row < tileBottom; row++) {
-          let source = tileOffset + (row - y) * tileWidth * 4;
-          let destination = row * width + x;
-          for (let col = x; col < tileRight; col++, source += 4) rgba[destination++] = mips[source]!;
-        }
-        tileOffset += TILE_BYTES;
-        continue;
-      }
-      for (let by = y; by < tileBottom; by += 4) {
-        let offset = tileOffset + ((by - y) / 4) * tileStride;
-        const rows = Math.min(4, tileBottom - by);
-        for (let bx = x; bx < tileRight; bx += 4) {
-          decodeBlock(offset);
-          offset += blockBytes;
-          const columns = Math.min(4, tileRight - bx);
-          for (let row = 0; row < rows; row++) {
-            const dest = (by + row) * width + bx;
-            for (let col = 0; col < columns; col++) {
-              const texel = row * 4 + col;
-              if (pixels) {
-                const red = block[texel * 4]!;
-                pixels[dest + col] = bc4 ? 0xff000000 | (red * 0x010101) : blockPixels[texel]!;
-              } else rgba[dest + col] = block[texel * 4]!;
-            }
-          }
-        }
-      }
-      tileOffset += TILE_BYTES;
+type VisitTile = (offset: number, left: number, right: number, top: number, bottom: number) => void;
+
+/** Visits a mip's tiles in stored order, clipped to its edges. */
+function forEachTile({ tileWidth, tileHeight }: TiledHeader, { width, height, firstTile }: TiledMip, visit: VisitTile): void {
+  let offset = firstTile * TILE_BYTES;
+  for (let top = 0; top < height; top += tileHeight) {
+    const bottom = Math.min(height, top + tileHeight);
+    for (let left = 0; left < width; left += tileWidth) {
+      visit(offset, left, Math.min(width, left + tileWidth), top, bottom);
+      offset += TILE_BYTES;
     }
   }
-  return { width, height, rgba, colorSpace: color && (format === 1 || format === 5 || format === 6) ? "linear" : undefined };
+}
+
+function copyRawRow(mips: Buffer, source: number, mask: Uint8Array, start: number, end: number): void {
+  for (let texel = start; texel < end; texel++, source += 4) mask[texel] = mips[source]!;
+}
+
+interface BlockTarget {
+  decode: (offset: number) => void;
+  block: Uint8Array;
+  blockPixels: Uint32Array;
+  blockBytes: number;
+  texels: Uint8Array;
+  /** The same memory as `texels` as whole RGBA pixels, or null when it holds one byte per texel. */
+  pixels: Uint32Array | null;
+  width: number;
+}
+
+function decodeBlockRow(target: BlockTarget, offset: number, left: number, right: number, top: number, rows: number): void {
+  const { decode, block, blockPixels, blockBytes, texels, pixels, width } = target;
+  for (let x = left; x < right; x += 4) {
+    decode(offset);
+    offset += blockBytes;
+    const columns = Math.min(4, right - x);
+    for (let row = 0; row < rows; row++) {
+      const dest = (top + row) * width + x;
+      for (let col = 0; col < columns; col++) {
+        const texel = row * 4 + col;
+        if (pixels) pixels[dest + col] = blockPixels[texel]!;
+        else texels[dest + col] = block[texel * 4]!;
+      }
+    }
+  }
+}
+
+function decodeTiles(mips: Buffer, header: TiledHeader, layout: TileLayout, mip: TiledMip, content: MapContent): Uint8Array {
+  const { width, height } = mip;
+  const mask = content === "mask";
+  const texels = new Uint8Array(width * height * (mask ? 1 : 4));
+  if (layout.codec === "raw") {
+    const rowBytes = header.tileWidth * 4;
+    forEachTile(header, mip, (offset, left, right, top, bottom) => {
+      for (let row = top; row < bottom; row++) {
+        copyRawRow(mips, offset + (row - top) * rowBytes, texels, row * width + left, row * width + right);
+      }
+    });
+    return texels;
+  }
+  const { codec, blockRowBytes } = layout;
+  const block = new Uint8Array(64);
+  const target: BlockTarget = {
+    decode: blockDecoder(codec, mips, block, content === "normal"),
+    block,
+    blockPixels: new Uint32Array(block.buffer),
+    blockBytes: BLOCK_BYTES[codec],
+    texels,
+    pixels: mask ? null : new Uint32Array(texels.buffer),
+    width,
+  };
+  forEachTile(header, mip, (offset, left, right, top, bottom) => {
+    for (let row = top; row < bottom; row += 4) {
+      decodeBlockRow(target, offset + ((row - top) / 4) * blockRowBytes, left, right, row, Math.min(4, bottom - row));
+    }
+  });
+  return texels;
+}
+
+function decodeMip(read: Read, path: string, maxSize: number, kind: MaterialMap): DecodedTexture | null {
+  const bytes = readOptional(read, path);
+  if (!bytes) return null;
+  const header = tiledHeader(bytes);
+  const content = MAP_CONTENT[kind];
+  const layout = tileLayout(header, content);
+  if (!layout) return null;
+  const mip = selectMip(header, maxSize);
+  if (!mip) return null;
+  const mips = readOptional(read, `${path}mips`);
+  if (!mips || (mip.firstTile + mip.tileCount) * TILE_BYTES > mips.length) return null;
+  return {
+    width: mip.width,
+    height: mip.height,
+    rgba: decodeTiles(mips, header, layout, mip, content),
+    colorSpace: content === "color" && LINEAR_COLOR_FORMATS[header.format] ? "linear" : undefined,
+  };
 }
 
 /** Decode one colour texture down to at most `maxSize` pixels on its longest side, or null when it is missing or in an unknown format. */

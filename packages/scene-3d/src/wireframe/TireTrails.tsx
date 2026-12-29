@@ -6,6 +6,7 @@ import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import type { CarModelEnrichment } from "../model-types";
 import { getWheelOffsets, resolveTrailLateralUtilization, trailColorFromState } from "../wireframe-utils";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 
 const TRAIL_LENGTH_M_DEFAULT = 4;
 const TRAIL_LENGTH_M_ACC = 2;
@@ -54,63 +55,100 @@ function framePathGrade(earlier: SemanticAnalysisFrame, earlierY: number, later:
 /** Default road height below the car frame origin where no wheel geometry places the contact. */
 export const CONTACT_DROP_M = 0.42;
 
+/**
+ * The part of the lap a short trail covers (its first sample, and how far into that segment it begins) and the pose
+ * it is drawn around. One reused object, so a frame allocates nothing.
+ */
+const trailSpan = { start: 0, fraction: 0, x: 0, y: 0, z: 0, hasHeight: false, sin: 0, cos: 1 };
+
+const planarValue = (sample: SemanticAnalysisFrame, id: "motion.position-x" | "motion.position-z") => semanticNumber(sample, id) ?? 0;
+
+function measureTrail(telemetry: SemanticAnalysisFrame[], cursorIdx: number, trailLength: number): void {
+  let start = cursorIdx, distance = 0, lastLength = 0;
+  while (start > 0 && cursorIdx - start < MAX_TRAIL_SAMPLES) {
+    const a = telemetry[start], b = telemetry[start - 1];
+    lastLength = Math.hypot(planarValue(a, "motion.position-x") - planarValue(b, "motion.position-x"), planarValue(a, "motion.position-z") - planarValue(b, "motion.position-z"));
+    distance += lastLength; start--; if (distance >= trailLength) break;
+  }
+  trailSpan.start = start;
+  trailSpan.fraction = distance > trailLength && lastLength > 1e-6 ? (distance - trailLength) / lastLength : 0;
+  const frame = telemetry[cursorIdx], y = semanticNumber(frame, "motion.position-y"), yaw = semanticNumber(frame, "motion.yaw") ?? 0;
+  trailSpan.x = planarValue(frame, "motion.position-x");
+  trailSpan.y = y ?? 0;
+  trailSpan.z = planarValue(frame, "motion.position-z");
+  trailSpan.hasHeight = y !== null;
+  trailSpan.sin = Math.sin(yaw);
+  trailSpan.cos = Math.cos(yaw);
+}
+
+export const wheelRadius = (model: CarModelEnrichment, wheel: number) => (wheel < 2 ? model.frontTireRadius : model.rearTireRadius) ?? model.tireRadius;
+
+/** Places a segment at the wheel's contact with the road, tilted with the body. */
+function placeContactSegment(from: THREE.Vector3, to: THREE.Vector3, rotation: THREE.Euler, a: SemanticAnalysisFrame, b: SemanticAnalysisFrame, mount: [number, number], model: CarModelEnrichment, wheel: number, blend: number): void {
+  const { x, y, z } = trailSpan;
+  const radius = wheelRadius(model, wheel), center = model.wheelCenters?.[wheel];
+  wheelContact(from, rotation, a, mount, center, radius, x, y, z);
+  wheelContact(to, rotation, b, mount, center, radius, x, y, z);
+  if (blend > 0) from.lerp(to, blend);
+}
+
+/** Places a segment at the car's centre plus the wheel's mount, dropped to the road. Without a recorded height it stays level. */
+function placeMountSegment(from: THREE.Vector3, to: THREE.Vector3, a: SemanticAnalysisFrame, b: SemanticAnalysisFrame, mount: [number, number], blend: number, contactDrop: number): void {
+  const { x: cx, y: cy, z: cz, sin: s, cos: c } = trailSpan;
+  const ax = planarValue(a, "motion.position-x"), az = planarValue(a, "motion.position-z");
+  const bx = planarValue(b, "motion.position-x"), bz = planarValue(b, "motion.position-z");
+  const dx = ax + (bx - ax) * blend - cx, dz = az + (bz - az) * blend - cz;
+  let fromY = 0, toY = 0, rise = 0;
+  if (trailSpan.hasHeight) {
+    const ay = semanticNumber(a, "motion.position-y") ?? cy, by = semanticNumber(b, "motion.position-y") ?? cy;
+    fromY = ay - cy + blend * (by - ay);
+    toY = by - cy;
+    // The path is the car's centre; axles sit ahead of or behind it on the same slope.
+    rise = mount[0] * (framePathGrade(a, ay, b, by) ?? 0);
+  }
+  from.set(dx * s + dz * c + mount[0], fromY - contactDrop + rise, dx * c - dz * s + mount[1]);
+  to.set((bx - cx) * s + (bz - cz) * c + mount[0], toY - contactDrop + rise, (bx - cx) * c - (bz - cz) * s + mount[1]);
+}
+
+/** Writes one segment into the mesh; false when it is too short to show. */
+function writeTrailSegment({ mesh, dummy }: TireTrailResource, instance: number, from: THREE.Vector3, to: THREE.Vector3, sample: SemanticAnalysisFrame, wheel: number, traction: AnalysisTelemetryMetric): boolean {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, length = Math.hypot(dx, dz);
+  if (length < 0.001) return false;
+  const state = resolveWheelStates(sample, traction)[wheel];
+  const slips = sample.values["tires.tire-slip-ratio"];
+  const slip = state?.slipRatio ?? (Array.isArray(slips) && typeof slips[wheel] === "number" ? slips[wheel] : 0);
+  dummy.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+  dummy.rotation.set(-Math.atan2(dy, length), Math.atan2(dx, dz), 0, "YXZ");
+  dummy.scale.set(TRAIL_WIDTH_M, 0.01, Math.hypot(length, dy)); dummy.updateMatrix();
+  mesh.setMatrixAt(instance, dummy.matrix);
+  mesh.setColorAt(instance, trailColorFromState(state?.state ?? "nominal", slip, resolveTrailLateralUtilization(sample, wheel)));
+  return true;
+}
+
+/** Adds one wheel's segments from `instance` on and returns the next free instance. */
+function writeWheelTrail(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, wheel: number, instance: number, traction: AnalysisTelemetryMetric, contactModel: CarModelEnrichment | undefined, contactDrop: number): number {
+  const mount = resource.offsets[wheel];
+  const [from, to] = resource.contactPoints ??= [new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = trailSpan.start; i < cursorIdx && instance < MAX_TRAIL_INSTANCES; i++) {
+    const a = telemetry[i], b = telemetry[i + 1];
+    const blend = i === trailSpan.start ? trailSpan.fraction : 0;
+    if (contactModel) placeContactSegment(from, to, resource.dummy.rotation, a, b, mount, contactModel, wheel, blend);
+    else placeMountSegment(from, to, a, b, mount, blend, contactDrop);
+    if (writeTrailSegment(resource, instance, from, to, a, wheel, traction)) instance++;
+  }
+  return instance;
+}
+
 /** `contactDrop`: road depth below the recorded position, in metres, when there is no contact model. */
 export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId, contactModel?: CarModelEnrichment, contactDrop = CONTACT_DROP_M): void {
   const mesh = resource.mesh, frame = telemetry[cursorIdx];
   if (!frame) { mesh.count = 0; return; }
-  const analysis = resolveAnalysisTelemetry(getGame(gameId));
-  const trailLength = gameId === "acc" ? TRAIL_LENGTH_M_ACC : TRAIL_LENGTH_M_DEFAULT;
-  let start = cursorIdx, distance = 0, lastLength = 0;
-  while (start > 0 && cursorIdx - start < MAX_TRAIL_SAMPLES) {
-    const a = telemetry[start], b = telemetry[start - 1];
-    lastLength = Math.hypot((semanticNumber(a, "motion.position-x") ?? 0) - (semanticNumber(b, "motion.position-x") ?? 0), (semanticNumber(a, "motion.position-z") ?? 0) - (semanticNumber(b, "motion.position-z") ?? 0));
-    distance += lastLength; start--; if (distance >= trailLength) break;
-  }
-  if (cursorIdx - start < 2) { mesh.count = 0; return; }
-  const fraction = distance > trailLength && lastLength > 1e-6 ? (distance - trailLength) / lastLength : 0;
-  const cx = semanticNumber(frame, "motion.position-x") ?? 0, cz = semanticNumber(frame, "motion.position-z") ?? 0;
-  const cy = semanticNumber(frame, "motion.position-y");
-  const s = Math.sin(semanticNumber(frame, "motion.yaw") ?? 0), c = Math.cos(semanticNumber(frame, "motion.yaw") ?? 0);
-  const contacts = contactModel && (resource.contactPoints ??= [new THREE.Vector3(), new THREE.Vector3()]);
+  const { traction } = resolveAnalysisTelemetry(getGame(gameId));
+  measureTrail(telemetry, cursorIdx, gameId === "acc" ? TRAIL_LENGTH_M_ACC : TRAIL_LENGTH_M_DEFAULT);
+  if (cursorIdx - trailSpan.start < 2) { mesh.count = 0; return; }
   let instance = 0;
   for (let wheel = 0; wheel < 4 && instance < MAX_TRAIL_INSTANCES; wheel++) {
-    const off = resource.offsets[wheel];
-    const radius = contactModel && ((wheel < 2 ? contactModel.frontTireRadius : contactModel.rearTireRadius) ?? contactModel.tireRadius);
-    const center = contactModel?.wheelCenters?.[wheel];
-    for (let i = start; i < cursorIdx && instance < MAX_TRAIL_INSTANCES; i++) {
-      const a = telemetry[i], b = telemetry[i + 1];
-      let x0: number, y0: number, z0: number, x1: number, y1: number, z1: number;
-      if (contacts && radius !== undefined) {
-        const [from, to] = contacts;
-        wheelContact(from, resource.dummy.rotation, a, off, center, radius, cx, cy ?? 0, cz);
-        wheelContact(to, resource.dummy.rotation, b, off, center, radius, cx, cy ?? 0, cz);
-        if (i === start && fraction > 0) from.lerp(to, fraction);
-        x0 = from.x; y0 = from.y; z0 = from.z;
-        x1 = to.x; y1 = to.y; z1 = to.z;
-      } else {
-        const ax = semanticNumber(a, "motion.position-x") ?? 0, az = semanticNumber(a, "motion.position-z") ?? 0;
-        const bx = semanticNumber(b, "motion.position-x") ?? 0, bz = semanticNumber(b, "motion.position-z") ?? 0;
-        const blend = i === start ? fraction : 0;
-        const dx = ax + (bx - ax) * blend - cx, dz = az + (bz - az) * blend - cz;
-        x0 = dx * s + dz * c + off[0]; z0 = dx * c - dz * s + off[1];
-        x1 = (bx - cx) * s + (bz - cz) * c + off[0]; z1 = (bx - cx) * c - (bz - cz) * s + off[1];
-        const ay = semanticNumber(a, "motion.position-y") ?? cy ?? 0, by = semanticNumber(b, "motion.position-y") ?? cy ?? 0;
-        // The path is the car's centre; axles sit ahead of or behind it on the same slope.
-        const rise = cy == null ? 0 : off[0] * (framePathGrade(a, ay, b, by) ?? 0);
-        y0 = (cy == null ? 0 : ay - cy + blend * (by - ay)) - contactDrop + rise;
-        y1 = (cy == null ? 0 : by - cy) - contactDrop + rise;
-      }
-      const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz); if (length < 0.001) continue;
-      const state = resolveWheelStates(a, analysis.traction)[wheel];
-      const slips = a.values["tires.tire-slip-ratio"];
-      const slip = state?.slipRatio ?? (Array.isArray(slips) && typeof slips[wheel] === "number" ? slips[wheel] : 0);
-      const dy = y1 - y0;
-      resource.dummy.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-      resource.dummy.rotation.set(-Math.atan2(dy, length), Math.atan2(dx, dz), 0, "YXZ");
-      resource.dummy.scale.set(TRAIL_WIDTH_M, 0.01, Math.hypot(length, dy)); resource.dummy.updateMatrix();
-      mesh.setMatrixAt(instance, resource.dummy.matrix);
-      mesh.setColorAt(instance, trailColorFromState(state?.state ?? "nominal", slip, resolveTrailLateralUtilization(a, wheel))); instance++;
-    }
+    instance = writeWheelTrail(resource, telemetry, cursorIdx, wheel, instance, traction, contactModel, contactDrop);
   }
   mesh.count = instance; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
@@ -156,8 +194,7 @@ export function createFullTireTrail(
     for (let wheel = 0; wheel < offsets.length; wheel++) {
       const point = current[wheel]!, mount = offsets[wheel]!;
       if (evo) {
-        const radius = (wheel < 2 ? model.frontTireRadius : model.rearTireRadius) ?? model.tireRadius;
-        wheelContact(point, dummy.rotation, frame, mount, model.wheelCenters?.[wheel], radius, 0, rawY, 0);
+        wheelContact(point, dummy.rotation, frame, mount, model.wheelCenters?.[wheel], wheelRadius(model, wheel), 0, rawY, 0);
         point.y += baseY;
       } else {
         point.set(x + s * mount[0] + c * mount[1], baseY - contactDrop + mount[0] * grade, z + c * mount[0] - s * mount[1]);

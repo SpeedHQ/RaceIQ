@@ -478,6 +478,44 @@ describe("DirectCaptureRecording", () => {
     expect(recorded.map(record => record.frameTimeMs)).toEqual([100, 101]);
     expect(manifest.chunks[0].recordCount).toBe(2);
   });
+  it("ignores a window announced for the frame after the last captured one", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-uncaptured-"));
+    directories.push(directory);
+    const capture = new DirectCaptureRecording("fm-2023", directory, join(directory, "capture-manifest.json"));
+    captures.push(capture);
+    await capture.ready;
+    const frames = fixtureFrames().slice(0, 2);
+    capture.writeRecord(frames[0]!, 100);
+    const window: DetectorOwnershipWindow = {
+      revision: 1, lapNumber: 1, startOffset: META_FRAME_BYTES, startOrdinal: 1,
+      frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true,
+    };
+    capture.processTransitions([ownershipTransition("window-start", window)], null);
+    capture.processTransitions([ownershipTransition("window-finalized", { ...window, revision: 2, status: "final" })], null);
+    capture.writeRecord(frames[1]!, 101);
+    expect(capture.error).toBeNull();
+    await capture.stop();
+    const manifest = JSON.parse(await readFile(join(directory, "capture-manifest.json"), "utf8"));
+    expect(manifest.chunks).toHaveLength(1);
+    expect(manifest.chunks[0]).toMatchObject({ kind: "auxiliary", recordCount: 2 });
+  });
+  it.each([
+    { name: "starts at an unknown offset", kind: "window-start", startOffset: 999, startOrdinal: 0, error: "Ownership start offset 999 is not a captured native frame" },
+    { name: "starts at another ordinal", kind: "window-start", startOffset: META_FRAME_BYTES, startOrdinal: 5, error: "Ownership start ordinal does not match captured native frame" },
+    { name: "ends without a start", kind: "window-finalized", startOffset: META_FRAME_BYTES, startOrdinal: 0, error: `Authoritative ownership lacks recorded start ${META_FRAME_BYTES}` },
+  ] as const)("fails the recording when a window $name", async ({ kind, startOffset, startOrdinal, error }) => {
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-invalid-"));
+    directories.push(directory);
+    const capture = new DirectCaptureRecording("fm-2023", directory, join(directory, "capture-manifest.json"));
+    captures.push(capture);
+    await capture.ready;
+    capture.writeRecord(fixtureFrames()[0]!, 100);
+    capture.processTransitions([ownershipTransition(kind, {
+      revision: 1, lapNumber: 1, startOffset, startOrdinal,
+      frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true,
+    })], null);
+    expect(capture.error?.message).toBe(error);
+  });
   it("keeps rejected preparation candidate frames in the continuing auxiliary source", async () => {
     initServerGameAdapters();
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-candidate-"));

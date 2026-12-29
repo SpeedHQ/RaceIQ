@@ -47,7 +47,8 @@ export function findServerInstallerAsset<T extends { name: string }>(assets: T[]
   return assets.find((a) => /^RaceIQ-Server-Setup-v.*\.exe$/.test(a.name)) ?? assets.find((a) => /^RaceIQ-Setup-v.*\.exe$/.test(a.name));
 }
 
-interface UpdateState extends VersionInfo {
+/** Everything `/api/version` answers except the asset packs, which have their own service. */
+interface UpdateState extends Omit<VersionInfo, "packs"> {
   downloadUrl: string | null;
 }
 

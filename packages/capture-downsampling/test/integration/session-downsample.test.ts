@@ -405,3 +405,43 @@ test("rewrites overlapping lap windows with selected all-frame counts", async ()
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("keeps the FM sampling rhythm when the game clock rolls over", async () => {
+  const root = mkdtempSync(join(tmpdir(), "capture-downsample-rollover-"));
+  try {
+    const ticks = Array.from({ length: 8 }, (_, index) => (0x100000000 - 25 + index * 10) % 0x100000000);
+    const source = { gameId: "fm-2023" as const, records: records(ticks.map(fmFrame)), createTelemetryParser: parser, lapIndexes: [] };
+    const inspection = await inspectDownsampleRecording(source);
+    const outputPath = join(root, "rollover.bin");
+    await rewriteDownsampleRecording(source, inspection, { targetHz: 50, outputPath, gzip: false });
+    const kept = [...iterateSessionCaptureRecords(readFileSync(outputPath))].filter((record) => record.kind === "frame");
+    expect(kept.map(({ frame }) => frame.readUInt32LE(4))).toEqual([ticks[0]!, ticks[2]!, ticks[4]!, ticks[6]!, ticks[7]!]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("removes plain and gzip output when the source no longer matches its inspection", async () => {
+  const root = mkdtempSync(join(tmpdir(), "capture-downsample-changed-"));
+  try {
+    const source = { gameId: "fm-2023" as const, records: records([fmFrame(0), fmFrame(10)]), createTelemetryParser: parser, lapIndexes: [] };
+    const inspection = await inspectDownsampleRecording(source);
+    const telemetry = inspection.streams[0]!.firstTelemetry;
+    const missingLap = {
+      lapId: 9, startOrdinal: 5, endOrdinal: 6, expectedRawByteOffset: 0, expectedRawFrameCount: 1,
+      firstFrameOrdinal: 5, lastFrameOrdinal: 5, firstTelemetry: telemetry, lastTelemetry: telemetry, f1EndpointTelemetry: [],
+    };
+    for (const gzip of [false, true]) {
+      const outputPath = join(root, `changed-${gzip}.bin`);
+      const options = { targetHz: 50 as const, outputPath, gzip };
+      await expect(rewriteDownsampleRecording({ ...source, records: records([fmFrame(0)]) }, inspection, options)).rejects.toThrow("Source changed after inspection");
+      await expect(rewriteDownsampleRecording(source, { ...inspection, streams: [] }, options)).rejects.toThrow("Missing inspected clock: 0:fm");
+      await expect(
+        rewriteDownsampleRecording(source, { ...inspection, laps: [missingLap] }, options),
+      ).rejects.toThrow("Lap 9 boundary not retained");
+      for (const suffix of ["", ".tmp", ".raw.tmp"]) expect(existsSync(`${outputPath}${suffix}`)).toBe(false);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

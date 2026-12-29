@@ -58,6 +58,27 @@ test("F1 starts without a line and skips the generated choice when the game brin
   expect(await cycle(scene, 3)).toEqual(["off", "track", "personal", "off"]);
 });
 
+test("a saved generated line falls back to the track's line where only that one exists", async () => {
+  localStorage.setItem("spectate-racing-line-mode", "generated");
+  expect((await openScene({ track: boundaries("generated") })).lineMode()).toBe("track");
+});
+
+test("an opponent's lap opens with the racing line and offers no personal line", async () => {
+  expect(await cycle(await openScene({ opponent: true }), 3)).toEqual(["track", "generated", "off", "track"]);
+});
+
+test("a personal line saved for an opponent's lap turns the line off", async () => {
+  localStorage.setItem("spectate-opponent-racing-line-mode", "personal");
+  expect((await openScene({ opponent: true })).lineMode()).toBe("off");
+});
+
+test("a lap whose car position is missing says so without naming a side", async () => {
+  const scene = await openScene();
+  scene.renderer.reply({ type: "dataset", changed: { sideAState: "pose-unavailable" } });
+  scene.renderer.reply({ type: "ready", ready: true });
+  expect(screen.getByText("Recorded car position unavailable").closest("[role=alert]")).not.toBeNull();
+});
+
 test("line similarity shows only on a track with a racing line", async () => {
   const scene = await openScene();
   const similarity = () => screen.queryByRole("region", { name: "Line similarity · Racing line" });
@@ -116,6 +137,18 @@ test.each([["ac-evo", "AC EVO"], ["f1-2025", "F1 25"]] as const)("%s keeps its t
   mock.restore();
   await openScene({ gameId });
   expect(toggle().getAttribute("aria-checked")).toBe("false");
+});
+
+test("the wireframe button appears with the scenery and reloads it in the other style", async () => {
+  const scene = await openScene();
+  scene.renderer.drawn();
+  const wireframe = () => screen.queryByRole("switch", { name: "AC EVO wireframe scenery" });
+  expect(wireframe()).toBeNull();
+  await scene.user.click(screen.getByRole("switch", { name: "AC EVO track scene" }));
+  expect(scene.renderer.sceneryRequest()).toMatchObject({ style: "textured" });
+  await scene.user.click(wireframe()!);
+  expect(scene.renderer.sceneryRequest()).toMatchObject({ style: "wireframe" });
+  expect(wireframe()!.getAttribute("aria-checked")).toBe("true");
 });
 
 test("a battery focus saved for another game falls back to Inputs in Forza", async () => {

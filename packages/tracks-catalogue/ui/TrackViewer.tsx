@@ -5,6 +5,7 @@ import { tracksIndexPath } from "@raceiq/client-platform/routes/track-routes";
 import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
 import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { useNavigate } from "@tanstack/react-router";
+import { GamePackNotice } from "./GamePackNotice";
 import { FreeRoamHero } from "./track/FreeRoamHero";
 import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
 import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
@@ -22,21 +23,25 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
   const navigate = useNavigate();
   const gameId = useGameId();
   const { data: tracks = [], isLoading } = useTracks();
-  const freeRoam = tracks.flatMap((track) => (track.category === "free-roam" && track.mapUrl ? [{ track, mapUrl: track.mapUrl }] : []));
+  const freeRoam = tracks.filter((track) => track.category === "free-roam");
+  const heroes = freeRoam.flatMap((track) => (track.mapUrl ? [{ track, mapUrl: track.mapUrl }] : []));
 
   if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
 
   return (
     // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
     <div className="px-5 pt-[18px] pb-[60px] overflow-auto h-full [scrollbar-gutter:stable]">
+      <GamePackNotice gameId={gameId} className="mb-4" />
       <TrackListControlsProvider>
         {freeRoam.length > 0 && (
           <>
-            <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
-              {freeRoam.map(({ track, mapUrl }) => (
-                <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
-              ))}
-            </div>
+            {heroes.length > 0 && (
+              <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
+                {heroes.map(({ track, mapUrl }) => (
+                  <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
+                ))}
+              </div>
+            )}
             <Tabs
               value={tab}
               onValueChange={(value) => {
@@ -71,7 +76,7 @@ function CircuitsRedirect() {
 /** One free-roam activity tab: the routes of that kind on every free-roam map, filtered and sorted by the shared search and sort. */
 export function FreeRoamRouteTab({ kind }: { kind: FreeRoamRouteKind }) {
   const { data: tracks = [] } = useTracks();
-  const freeRoam = tracks.filter((track) => track.category === "free-roam" && track.mapUrl);
+  const freeRoam = tracks.filter((track) => track.category === "free-roam");
   return (
     <>
       <TrackListToolbar />
