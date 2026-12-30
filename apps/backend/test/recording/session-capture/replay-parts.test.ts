@@ -26,7 +26,7 @@ const SETUP_MS = 90_000;
 
 let pool: WorkerPool;
 beforeAll(() => {
-  initGameAdapters(true);
+  initGameAdapters({ gt7: true });
   initServerGameAdapters();
   registerGt7TestGame();
   pool = createBackendWorkerPool({ size: 2 });

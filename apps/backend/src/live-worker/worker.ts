@@ -226,8 +226,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   };
 
   const start = async (): Promise<void> => {
-    initGameAdapters(featureFlags().gt7);
-    initServerGameAdapters();
+    initGameAdapters(featureFlags());
+    initServerGameAdapters(featureFlags());
     applySettings();
     setLiveIssuesEnabled(data.liveIssuesEnabled);
     await initDb();

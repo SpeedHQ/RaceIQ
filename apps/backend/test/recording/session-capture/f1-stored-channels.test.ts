@@ -17,7 +17,7 @@ const WHEEL_CAMBER = F1_HEADER_SIZE + 212;
 let capture: RecordedCapture;
 
 beforeAll(async () => {
-  initGameAdapters(true);
+  initGameAdapters({ gt7: true });
   initServerGameAdapters();
   capture = await prepareCapture("f1-2025-2026-04-22T11-42-43-029Z");
 }, 90_000);

@@ -15,8 +15,8 @@ import { initServerGameAdapters } from "../games/init";
 import { initMotecTargets } from "../games/motec-init";
 import { workerJobs } from "./jobs";
 
-initGameAdapters(featureFlags().gt7);
-initServerGameAdapters();
+initGameAdapters(featureFlags());
+initServerGameAdapters(featureFlags());
 initMotecTargets();
 
 /** The main thread can discover cars and tracks while this worker is alive. */

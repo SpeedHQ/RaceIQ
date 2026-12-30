@@ -11,7 +11,8 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
     typeof flags.gameOverlays === "boolean" &&
     typeof flags.gt7 === "boolean" &&
     typeof flags.liveSpotterEngineer === "boolean" &&
-    typeof flags.racePlanner === "boolean"
+    typeof flags.racePlanner === "boolean" &&
+    typeof flags.raceRoom === "boolean"
   );
 }
 
@@ -30,6 +31,7 @@ export async function loadClientReleaseFeatures(
     gt7: value.gt7,
     liveSpotterEngineer: value.liveSpotterEngineer,
     racePlanner: value.racePlanner,
+    raceRoom: value.raceRoom,
   };
   setFeatureFlags(flags);
   return flags;

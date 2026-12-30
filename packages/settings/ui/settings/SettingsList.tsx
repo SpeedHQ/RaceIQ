@@ -14,6 +14,7 @@ const ROW =
 function useSettingSearch(query: string, isVisible: (section: SectionId) => boolean) {
   const { displaySettings } = useSettings();
   const gt7 = useFeatureFlag("gt7");
+  const raceRoom = useFeatureFlag("raceRoom");
   const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const available = {
@@ -21,6 +22,7 @@ function useSettingSearch(query: string, isVisible: (section: SectionId) => bool
     windows: displaySettings.launchOnLoginSupported ?? !!displaySettings.isCompiled,
     liveEngineer: isVisible("live-engineer"),
     gt7,
+    raceRoom,
   };
   const labels = navLabels();
   return SETTING_INDEX.filter((setting) => {

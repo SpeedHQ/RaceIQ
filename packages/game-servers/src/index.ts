@@ -10,7 +10,11 @@ import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { raceRoomServerAdapter } from "@raceiq/game-raceroom";
 
-export function serverGameAdapters(): ServerGameAdapter[] {
+interface ServerGameSelection {
+  readonly raceRoom?: boolean;
+}
+
+export function serverGameAdapters({ raceRoom = true }: ServerGameSelection = {}): ServerGameAdapter[] {
   return [
     f1ServerAdapter,
     forzaServerAdapter,
@@ -19,12 +23,12 @@ export function serverGameAdapters(): ServerGameAdapter[] {
     iracingServerAdapter,
     lmuServerAdapter,
     ams2ServerAdapter,
-    raceRoomServerAdapter,
+    ...(raceRoom ? [raceRoomServerAdapter] : []),
   ];
 }
 
-export function initServerGameAdapters(): void {
-  for (const adapter of serverGameAdapters()) {
+export function initServerGameAdapters(selection: ServerGameSelection = {}): void {
+  for (const adapter of serverGameAdapters(selection)) {
     registerServerGame(adapter);
     // Server adapters override shared stub name-resolution methods.
     registerGame(adapter);

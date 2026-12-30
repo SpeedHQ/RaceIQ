@@ -8,7 +8,6 @@
 ### Features
 
 - After an update, RaceIQ shows once what changed since your last version.
-- RaceRoom drivers can capture sessions and review saved lap timing and 3D replay in RaceIQ.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
@@ -85,7 +84,7 @@
 - Tire pressure warnings no longer judge other games by Assetto Corsa Competizione's 27.5 psi target.
 - Setup advice moves brake bias forward, not rearward, when only the rear wheels lock.
 - Le Mans Ultimate: corner names and highlights now sit on the right bends on the Le Mans and Daytona track maps.
-- Track guides for Watkins Glen without the Inner Loop no longer describe its chicane, in Assetto Corsa EVO and RaceRoom.
+- Track guides for Watkins Glen without the Inner Loop no longer describe its chicane, in Assetto Corsa EVO.
 - Experiment chats: a reply that records a drill or applies a setup change no longer disappears while it is still being written.
 - F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
 - F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
@@ -176,10 +175,10 @@
 
 ### Internal
 
+- RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
-- RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.
 - Database upgrade tests accept the new lap timing source column.
 - Two integration tests match the current Assetto Corsa Competizione broadcast format and the faster F1 25 replay again.
 - Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
