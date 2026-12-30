@@ -1,4 +1,4 @@
-import { WORK } from "./lib.mjs";
+import { WORK } from "./lib.mjs"; import { alive } from "./alive.mjs";
 import { chromium } from "@playwright/test"; import { spawn } from "node:child_process"; import { once } from "node:events"; import { writeFileSync } from "node:fs"; import { prep } from "./lib.mjs";
 const OUT=WORK + "/clips80/", B="http://127.0.0.1:5917";
 export const ease=(t,a,b)=>{const k=Math.min(1,Math.max(0,(t-a)/(b-a)));return k*k*k*(k*(k*6-15)+10)}; export const lerp=(a,b,k)=>a+(b-a)*k;
@@ -21,5 +21,5 @@ export async function session(name,vp,{collapsed=true,hide="",pointer=true}={}){
   const c=s.cam??[0,0,vp.width];const r=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:95,clip:{x:c[0],y:c[1],width:c[2],height:c[2]*vp.height/vp.width,scale:vp.width/c[2]}});if(!s.ff.stdin.write(Buffer.from(r.data,"base64")))await once(s.ff.stdin,"drain");s.n++;};
  s.hideChat=async()=>{await p.evaluate(()=>{const w=document.documentElement.clientWidth;let e=[...document.querySelectorAll("*")].find(e=>e.children.length===0&&/^race engineer$/i.test(e.textContent.trim())&&e.getBoundingClientRect().x>w*.4);const box=()=>e.parentElement.getBoundingClientRect();while(e.parentElement&&box().width<w*.5)e=e.parentElement;console.log(e.className);e.style.setProperty("display","none","important");const g=e.parentElement;g.dataset.wrap=g.className;if(getComputedStyle(g).display==="grid")g.style.gridTemplateColumns="minmax(0,1fr)"});await p.waitForTimeout(400)};
  s.hideStats=async()=>{await p.evaluate(()=>{let e=[...document.querySelectorAll("*")].find(e=>e.children.length===0&&/^drive time$/i.test(e.textContent.trim()));while(!/best lap/i.test(e.textContent))e=e.parentElement;e.style.setProperty("display","none","important")});await p.waitForTimeout(300)};
- s.run=async(dur,f)=>{const N=Math.round((dur+.5)*30);for(let i=0;i<N;i++){await f(i/30,i);await s.frame()}s.ff.stdin.end();await once(s.ff,"close");writeFileSync(OUT+name+".json",JSON.stringify({dur:+(N/30).toFixed(3),useful:dur,events:s.events},null,1));await b.close();console.log(name,N)};
+ s.run=async(dur,f)=>{const N=Math.round((dur+.5)*30);if(s.life)console.log(name,JSON.stringify(await p.evaluate(alive)));for(let i=0;i<N;i++){await f(i/30,i);if(s.life)await p.evaluate(t=>window.__alive(t),i/30);await s.frame()}s.ff.stdin.end();await once(s.ff,"close");writeFileSync(OUT+name+".json",JSON.stringify({dur:+(N/30).toFixed(3),useful:dur,events:s.events},null,1));await b.close();console.log(name,N)};
  return s;}

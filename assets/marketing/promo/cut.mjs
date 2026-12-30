@@ -15,8 +15,9 @@ const HITS = redline ? { 38.76: 36.167, 63.24: 59.7, 81.6: 77.167, 105.06: 99.2,
 const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
 // The Redline film starts the song earlier than the short cut, so a run of quick app shots fits before the first drop.
 // Each row is a stretch kept from the short cut: [from, to] there and [from, to] in the film. `quick` below fills the rest.
-const B = 0.4807, LATER = 21.54, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
-  [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(64), b(74)], [13.46, 17.305, b(74), b(82)],
+// The beat falls away and comes back at KICK, which is where the "You felt it" drawing starts.
+const B = 0.4807, LATER = 21.54, KICK = 37.2, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
+  [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(68), KICK], [13.46, 17.305, KICK, b(86)],
   kept(36.167, 55.761), kept(59.7, 83.642), kept(95.179, 116.4),
 ] : [];
 export const SONG_FROM = 34.73;
@@ -57,26 +58,25 @@ const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
 const GUIDE = round(55.761 + LATER), SETUP = round(59.7 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
 // App shots of the Redline film: id, clip, start, end, seconds skipped, camera keys in seconds after the cut, caption.
 const quick = redline ? [
-["home", "home30", b(20), b(26), 0.2, [[0, 0.46, 0.36, 1.4], [0.6, 0.47, 0.36, 1.4], [1.4, 0.5, 0.5, 1, "power2.inOut"]], "All your sims. <em>One dashboard.</em>"],
-["deb", "deb31", b(26), b(32), 1, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.45, 1.22, "power2.inOut"]], "Your session, <em>debriefed.</em>"],
-["cch", "coach31", b(32), b(38), 2, [[0, 0.5, 0.42, 1.18]], "Where to brake. <em>When to accelerate.</em>"],
-["edit", "edit30", b(38), b(44), 1.6, [[0, 0.58, 0.45, 1.1]], "Edit your setup. <em>See what it moves.</em>"],
-["expr", "exp31", b(44), b(48), 4, [[0, 0.38, 0.4, 1.5]], "Test every setup change."],
-["cmps", "cmp31", b(48), b(52), 0.2, [[0, 0.4, 0.42, 1.25]], "See where the gap grew."],
-["cmps2", "cmp31", b(52), b(56), 5, [[0, 0.4, 0.42, 1.25]], ""],
-["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
-["ins", "ins30", b(82), b(90), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
-["sus", "sus30", b(90), b(96), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
-["ol", "ol30", b(96), b(104), 0.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
-["slist", "sess31", b(104), b(110), 0.5, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.42, 1.2, "power2.inOut"]], "Every session, saved."],
-["ses", "cons30", b(110), b(115), 0.2, [[0, 0.42, 0.3, 1.5]], "Analyse your whole session."],
-["ses2", "cons30", b(115), GAP, 3, [[0, 0.5, 0.62, 1.2]], "See where your laps differ."],
-["trk", "track30", GUIDE, round(GUIDE + 4 * B), 0.2, [[0, 0.24, 0.46, 1.55]], "Corner-by-corner track guides."],
-["trk2", "track30", round(GUIDE + 4 * B), SETUP, 2.7, [[0, 0.66, 0.58, 1.45]], ""],
-["tlist", "tl31", past(0), past(6), 0.5, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.45, 1.15, "power2.inOut"]], "Every track you drive."],
-["pace", "pace30", past(6), past(12), 0.2, [[0, 0.5, 0.36, 1.5], [0.9, 0.51, 0.36, 1.5], [1.7, 0.5, 0.52, 1.04, "power2.inOut"]], "Track your pace and consistency."],
-["d1", "drv30", past(12), past(18), 0.2, [[0, 0.36, 0.45, 1.35], [1, 0.36, 0.45, 1.35], [1.9, 0.6, 0.5, 1.24, "power2.inOut"]], "Your driving. <em>Scored.</em>"],
-["car", "car30", past(18), past(24), 0.2, [[0, 0.5, 0.5, 1]], "Your history with each car."],
+["home", "home32", b(20), b(26), 0.07, [[0, 0.46, 0.4, 1.3], [0.96, 0.46, 0.4, 1.36], [1.92, 0.55, 0.55, 1.14, "power2.inOut"]], "All your sims. <em>One dashboard.</em>"],
+["deb", "deb32", b(26), b(32), 0.07, [[0, 0.32, 0.42, 1.36], [0.96, 0.34, 0.42, 1.42], [1.92, 0.7, 0.5, 1.42, "power2.inOut"]], "Your session, <em>debriefed.</em>"],
+["cch", "coach32", b(32), b(38), 0.07, [[0, 0.35, 0.34, 1.42], [0.96, 0.35, 0.36, 1.46], [1.92, 0.5, 0.52, 1.24, "power2.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
+["edit", "edit30", b(38), b(44), 1.48, [[0, 0.52, 0.45, 1.1], [0.96, 0.52, 0.45, 1.14], [1.92, 0.62, 0.42, 1.3, "power2.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
+["expr", "exp32", b(44), b(48), 0.07, [[0, 0.45, 0.35, 1.15], [1.44, 0.4, 0.36, 1.6, "power2.inOut"]], "Test every setup change."],
+["cmps", "cmp32", b(48), b(56), 0.07, [[0, 0.32, 0.38, 1.4], [1.3, 0.34, 0.38, 1.48], [1.92, 0.36, 0.5, 1.2, "power2.inOut"], [2.88, 0.36, 0.55, 1.3, "power1.inOut"]], "See where the gap grew."],
+["any", "any31", b(56), b(68), 3.2, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
+["ins", "ins30", b(86), b(93), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
+["sus", "sus30", b(93), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
+["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
+["slist", "sess32", b(104), b(110), 0.07, [[0, 0.34, 0.45, 1.32], [0.96, 0.36, 0.45, 1.38], [1.92, 0.7, 0.45, 1.44, "power2.inOut"]], "Every session, saved."],
+["ses", "cons32", b(110), b(115), 0, [[0, 0.36, 0.28, 1.46], [1.6, 0.56, 0.28, 1.5, "power1.inOut"]], "Analyse your whole session."],
+["ses2", "cons32", b(115), GAP, 2.404, [[0, 0.56, 0.28, 1.54], [0.72, 0.62, 0.66, 1.4, "power2.inOut"]], "See where your laps differ."],
+["trk", "track32", GUIDE, round(GUIDE + 4 * B), 0, [[0, 0.26, 0.44, 1.46], [0.96, 0.28, 0.45, 1.5]], "Corner-by-corner track guides."],
+["trk2", "track32", round(GUIDE + 4 * B), SETUP, 1.923, [[0, 0.28, 0.45, 1.54], [0.72, 0.68, 0.55, 1.42, "power2.inOut"]], ""],
+["tlist", "tl32", past(0), past(6), 0.07, [[0, 0.36, 0.45, 1.34], [0.96, 0.38, 0.45, 1.4], [1.92, 0.72, 0.5, 1.46, "power2.inOut"]], "Every track you drive."],
+["pace", "pace32", past(6), past(12), 0.07, [[0, 0.34, 0.32, 1.5], [0.96, 0.5, 0.36, 1.5, "power1.inOut"], [1.92, 0.58, 0.5, 1.2, "power2.inOut"]], "Track your pace and consistency."],
+["d1", "drv32", past(12), past(18), 0.07, [[0, 0.32, 0.45, 1.44], [0.96, 0.34, 0.45, 1.5], [1.92, 0.72, 0.5, 1.4, "power2.inOut"]], "Your driving. <em>Scored.</em>"],
+["car", "car32", past(18), past(24), 0.07, [[0, 0.4, 0.42, 1.34], [0.96, 0.42, 0.42, 1.4], [1.92, 0.72, 0.5, 1.42, "power2.inOut"]], "Your history with each car."],
 ] : [];
 // Every held view keeps a slow push, so nothing on screen is ever still.
 const quickShots = quick.map(([id, clip, from, to, skip, keys]) => {
@@ -90,9 +90,7 @@ export const SHOTS = [...shots.filter(([id]) => !replaced.has(id)).map(([id, cli
 // How a shot comes in when it is not a hard cut. "grow" opens out of something in the shot before it ([x, y, width, height] on screen),
 // "sweep" follows a playhead across the frame, "push" slides both screens along. Each starts on the beat; the shot before keeps running underneath.
 export const JOINS = redline ? {
-  home: { kind: "push", x: 0, y: 1, time: 0.3 }, deb: { kind: "push", x: 1, y: 0, time: 0.3 }, cch: { kind: "push", x: 0, y: 1, time: 0.3 }, edit: { kind: "push", x: 1, y: 0, time: 0.3 },
-  expr: { kind: "push", x: 0, y: 1, time: 0.3 }, cmps: { kind: "push", x: 1, y: 0, time: 0.3 }, sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.45 }, ol: { kind: "push", x: 1, y: 0, time: 0.3 },
-  slist: { kind: "push", x: 0, y: 1, time: 0.3 }, ses: { kind: "push", x: 1, y: 0, time: 0.3 }, tlist: { kind: "push", x: 0, y: 1, time: 0.3 }, pace: { kind: "push", x: 1, y: 0, time: 0.3 }, d1: { kind: "push", x: 0, y: 1, time: 0.3 }, car: { kind: "push", x: 1, y: 0, time: 0.3 },
+  home: { kind: "push", x: 0, y: 1, time: 0.3 }, sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.45 }, slist: { kind: "push", x: 0, y: 1, time: 0.3 }, tlist: { kind: "push", x: 0, y: 1, time: 0.3 },
 } : {
   sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.55 }, ol: { kind: "push", x: 1, y: 0, time: 0.5 }, ses: { kind: "sweep", time: 0.6 },
   trk: { kind: "grow", from: [181, 52, 499, 315], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 },

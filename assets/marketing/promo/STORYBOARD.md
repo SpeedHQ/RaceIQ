@@ -52,7 +52,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 
 ### Redline cut, 2:17.93
 
-Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.9 seconds; a page with two things to show gets two views. One beat is 0.4807 s.
+Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; a page with two things to show gets two views. Pages are never still: panels rise in one after another, lines draw, headline numbers count up, and the camera travels from one point to the next, landing on a beat. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
 
 | Time | Beats | Picture | Words |
 | --- | --- | --- | --- |
@@ -63,11 +63,12 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:18.27–0:21.15 | 6 | Setup editor | Edit your setup. See what it moves. |
 | 0:21.15–0:23.07 | 4 | Setup experiment | Test every setup change. |
 | 0:23.07–0:26.92 | 4 + 4 | Compare summary, two views | See where the gap grew. |
-| 0:26.92–0:30.77 | 8 | **First drop.** Porsche from behind, then above the track | Replay any lap. From any angle. |
-| 0:30.77–0:39.42 | 18 | The slide with its data, then the "You felt it" drawing | The numbers behind the slide. |
-| 0:39.42–0:43.26 | 8 | Insight list, click, replay | Click a detected insight. See it. |
-| 0:43.26–0:46.15 | 6 | Suspension | Watch the suspension work. |
-| 0:46.15–0:49.99 | 8 | Racing line | See the better line. |
+| 0:26.92–0:32.69 | 12 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
+| 0:32.69–0:37.20 |  | The slide with its data | The numbers behind the slide. |
+| 0:37.20–0:41.34 |  | **Hit.** The "You felt it" drawing starts as the beat comes back | You felt it. / RaceIQ found it. |
+| 0:41.34–0:44.70 | 7 | Insight list, click, replay | Click a detected insight. See it. |
+| 0:44.70–0:47.11 | 5 | Suspension | Watch the suspension work. |
+| 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
 | 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two views | Analyse your whole session. / See where your laps differ. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
