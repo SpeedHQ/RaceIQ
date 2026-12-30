@@ -15,7 +15,7 @@ interface Result { channels: Channel[] }
 let capture: RecordedCapture;
 let ids: number[];
 beforeAll(async () => {
-  initGameAdapters(true);
+  initGameAdapters({ gt7: true });
   initServerGameAdapters();
   capture = await prepareCapture("f1-2025-2026-04-22T11-42-43-029Z");
   ids = capture.laps.map((lap) => lap.lapId);
