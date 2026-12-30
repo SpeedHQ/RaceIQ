@@ -8,6 +8,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { formatCount, formatDriven, formatLaps, lapsLabel, NO_VALUE } from "./dashboard-format";
+import { GAME_MARKS } from "../game-marks";
 import { GAME_BRANDS } from "./game-brands";
 import { ActivityPanel, CleanLapsPanel, ConsistencyPanel, FavouriteCarPanel, FavouriteTrackPanel, Panel, PanelEmpty, PanelTitle, PeriodSwitch, PodiumPanel, SessionTimePanel, TotalsStrip, TrackTimePanel } from "./panels";
 import { isPrepared, LatestActivityPanel } from "./LatestActivityPanel";
@@ -57,11 +58,11 @@ function GameStrip({ response, state, hiddenGames }: { response: DashboardRespon
     "--dash-games-small": Math.min(2, brands.length),
   } as CSSProperties;
   return <nav className="dash-games" aria-label={m.home_col_game()} style={columns}>
-    {brands.map(({ gameId, route, name, logo }) => {
+    {brands.map(({ gameId, route, name }) => {
       const card = response?.cards[gameId];
       const idle = card?.laps === 0;
-      return <Link key={gameId} to={route} data-game-brand={gameId} aria-label={name} title={name} data-idle={idle || undefined} data-no-logo={!logo || undefined}>
-        {logo ? <img src={logo} alt="" /> : <span>{name}</span>}
+      return <Link key={gameId} to={route} data-game-brand={gameId} aria-label={name} title={name} data-idle={idle || undefined}>
+        <img src={GAME_MARKS[gameId]} alt="" />
         <span>
           <b><Skeleton loading={state === "loading" && !card}>{!card ? NO_VALUE : idle ? m.home_dash_no_laps() : formatLaps(card.laps)}</Skeleton></b>
           {card && !idle ? formatDriven(card.drivenSeconds) : "\u00a0"}

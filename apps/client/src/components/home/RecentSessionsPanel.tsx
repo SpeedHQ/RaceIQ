@@ -6,6 +6,7 @@ import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatDay, formatLaps, formatTimeOfDay, inSentence, NO_VALUE, sessionResultLabel } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
+import { GAME_MARKS } from "../game-marks";
 import { gameBrand } from "./game-brands";
 import { Panel, PanelTitle } from "./panels";
 import type { HomeDashboardProps } from "./types";
@@ -50,7 +51,7 @@ function RecentSessionRow({ session, track, car, showGame, disabled, onOpen }: {
       : <span />}
     <span>
       <b title={track}>{track}</b>
-      <span className="recent-summary">{showGame && (brand.logo ? <img data-game-brand={session.gameId} src={brand.logo} alt={brand.name} /> : <span>{brand.name}</span>)}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
+      <span className="recent-summary">{showGame && <img data-game-brand={session.gameId} src={GAME_MARKS[session.gameId]} alt={brand.name} />}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
     </span>
     <time className="recent-when" dateTime={parseUtcTimestamp(session.createdAt).toISOString()}><span>{formatTimeOfDay(session.createdAt)}</span> <span className="dash-muted">{formatDay(session.createdAt)}</span></time>
     <LapStrip laps={session.laps} bestLapSeconds={session.bestLapSeconds} />

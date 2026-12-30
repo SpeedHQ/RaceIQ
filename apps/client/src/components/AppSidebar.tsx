@@ -10,6 +10,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { GAME_MARKS } from "./game-marks";
 import {
   CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";
@@ -100,16 +101,6 @@ const DEV_SPEECH_LINKS = [
   { segment: "event-queue", label: "Event Queue" },
 ] as const;
 
-const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
-  "fm-2023": "/forza-mark.svg",
-  "f1-2025": "/f1-logo.svg",
-  acc: "/acc-mark.svg",
-  "ac-evo": "/acevo-mark.svg",
-  iracing: "/iracing-mark.svg",
-  lmu: "/lmu-logo.svg",
-  ams2: "/ams2-mark.png",
-};
-
 const LINKS = "min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-2.5 [scrollbar-width:none]";
 
 function OverlayNavLinks({ onClose }: { onClose?: () => void }) {
@@ -123,14 +114,12 @@ function OverlayNavLinks({ onClose }: { onClose?: () => void }) {
   );
 }
 
-const GAME_LETTERS: Readonly<Partial<Record<string, string>>> = { raceroom: "R3E" };
-
 function GameLogo({ game }: { game: GameAdapter }) {
-  const logoSrc = GAME_LOGO_SRC[game.id];
+  const logoSrc = GAME_MARKS[game.id];
   if (!logoSrc) {
     return (
       <span aria-hidden="true" className="-mx-2.5 w-10 shrink-0 text-center text-xs font-bold tracking-tight text-app-text">
-        {GAME_LETTERS[game.id] ?? game.shortName}
+        {game.shortName}
       </span>
     );
   }

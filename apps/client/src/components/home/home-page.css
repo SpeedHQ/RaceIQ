@@ -5,8 +5,7 @@
 .dash-games { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--dash-games), minmax(0, 1fr)); gap: 14px; }
 .dash-games a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--app-card); transition: background 0.15s; }
 .dash-games a:hover { background: var(--app-surface-hover); }
-.dash-games a[data-no-logo] { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 0; }
-.dash-games img { display: block; width: 48px; height: 26px; object-fit: contain; object-position: left center; }
+.dash-games img { display: block; width: 40px; height: 28px; object-fit: contain; }
 .dash-games a[data-idle] img { opacity: 0.45; }
 .dash-games a > span { font-size: var(--text-app-label); color: var(--dash-muted); }
 .home-dash .dash-games b { font-weight: var(--font-weight-medium); display: block; font-size: var(--text-app-subtext); color: var(--app-text); }
