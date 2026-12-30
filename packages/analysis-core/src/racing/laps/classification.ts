@@ -96,6 +96,11 @@ function isKunosNonRaceSession(first: TelemetryPacket): boolean {
   return sessionType !== undefined && sessionType !== "unknown" && sessionType !== "race";
 }
 
+/** AC Evo gives no start signal, so the first lap of a race stands for it. */
+function isAcEvoRaceStartLap(first: TelemetryPacket | undefined): boolean {
+  return first?.gameId === "ac-evo" && first.acc?.acEvo?.sessionType === "race" && first.LapNumber === 1;
+}
+
 function nonPaceCategory(gridStart: boolean, reset: boolean, pitReason: PitCycleReason | null, caution: boolean): LapClassification | null {
   if (gridStart) return "grid_start";
   if (reset) return "reset";
@@ -116,14 +121,14 @@ export function classifyLapCategory(
   boundaryPacket?: TelemetryPacket,
   qualityValid = false,
 ): LapClassification | null {
-  let gridStart = false;
+  const first = packets[0];
+  let gridStart = isAcEvoRaceStartLap(first);
   let caution = false;
   let reset = false;
   let freshVehicleFlag = false;
   let freshSafetyCarStatus = false;
   let knownF1State = true;
   let greenAccState = true;
-  const first = packets[0];
   const lapStart = first?.CurrentRaceTime;
   const lapEnd = packets.at(-1)?.CurrentRaceTime;
   for (let index = 0; index < packets.length; index++) {

@@ -6,12 +6,12 @@ import { getRecordingInstallationId } from "./recording-origin";
 import { withDatabaseWrite } from "./write-coordination";
 import { laps, onlineFastestLapInitialization } from "./schema";
 
+/** A combo whose winner was withdrawn stays empty until `refillOnlineWinners` finds its next best stored lap. */
 export function fastestLapUpsert(gameId: string, trackId: string, carId: string, lapId: number, lapTimeMs: number) {
   return sql`INSERT INTO online_fastest_combo_laps(game_id,track_id,car_id,lap_id,lap_time_ms)
     VALUES(${gameId},${trackId},${carId},${lapId},${lapTimeMs})
     ON CONFLICT(game_id,track_id,car_id) DO UPDATE SET lap_id=excluded.lap_id,lap_time_ms=excluded.lap_time_ms
-    WHERE online_fastest_combo_laps.lap_id IS NULL OR online_fastest_combo_laps.lap_time_ms IS NULL
-      OR excluded.lap_time_ms<online_fastest_combo_laps.lap_time_ms`;
+    WHERE excluded.lap_time_ms<online_fastest_combo_laps.lap_time_ms`;
 }
 
 interface InitializationLapRow {

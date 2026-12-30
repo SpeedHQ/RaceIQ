@@ -33,8 +33,7 @@ export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOn
   const { submitContainer, next } = useStepFrame();
   const [draft, setDraft] = useState({ protected: true, passwordLength: 0 });
   const signedInWithDiscord = status.method === "discord";
-  const asksAccount = offersOnline || signedInWithDiscord;
-  const showsBoard = signedInWithDiscord || choice !== "offline";
+  const showsBoard = offersOnline && (signedInWithDiscord || choice !== "offline");
   const accessTitle = status.pending ? m.ob_access_title() : m.access_title();
   const accessHelp = status.upgrade ? m.access_upgrade() : m.access_setup_description();
   const isProtected = status.pending ? draft.protected : status.protected;
@@ -44,7 +43,7 @@ export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOn
     return <PreviewText title={m.ob_preview_open()} detail={m.ob_preview_open_desc()} />;
   }
   return (
-    <StepFrame title={asksAccount ? m.ob_account_title() : accessTitle} help={asksAccount ? m.ob_account_help() : status.pending && accessHelp} previewTitle={showsBoard ? m.online_example_board_title() : m.ob_preview_access()} example={showsBoard} preview={preview()}>
+    <StepFrame title={offersOnline ? m.ob_account_title() : accessTitle} help={offersOnline ? m.ob_account_help() : status.pending && accessHelp} previewTitle={showsBoard ? m.online_example_board_title() : m.ob_preview_access()} example={showsBoard} preview={preview()}>
       {signedInWithDiscord
         ? <p className="rounded-2xl bg-app-card-raised px-4.5 py-4 text-app-subtext text-app-text">{m.online_signed_in_discord()}</p>
         : offersOnline && (

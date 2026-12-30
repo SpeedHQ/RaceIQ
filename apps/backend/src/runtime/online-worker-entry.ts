@@ -4,7 +4,7 @@ import { closeDb } from "@raceiq/db";
 import { initDbWorkerConnection } from "@raceiq/db/init";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { claimLocalAccountOwner,getLocalAccountOwner,getLocalGameBindingSnapshot,upsertLocalGameBinding } from "@raceiq/db/local-account-queries";
-import { getOnlineUploadWinnerPage,readOnlineLapUpload,readLapUploadItems,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter } from "@raceiq/db/online-upload-queries";
+import { getOnlineUploadWinnerPage,readOnlineLapUpload,readLapUploadItems,refillOnlineWinners,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter } from "@raceiq/db/online-upload-queries";
 import { createOnlineRecordingProducer } from "@raceiq/backend-core/session-capture/online-recording-producer";
 import { resolveOnlinePlatform } from "../integrations/online-platform";
 import { buildLocalDriverSummary } from "@raceiq/backend-core/driver-summary/index";
@@ -190,6 +190,7 @@ const uploadDispatcher=createOnlineUploadDispatcher({
 const UPLOAD_WAIT_MS=6*60*60*1000;
 const uploads=startOnlineUploadCoordinator({...service,
   async scan(context){
+    await refillOnlineWinners();
     const recordedBefore=new Date(Date.now()-UPLOAD_WAIT_MS);
     let cursor:number|null=null;
     for(;;){

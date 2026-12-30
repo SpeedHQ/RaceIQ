@@ -90,6 +90,17 @@ test("without online features the first step only asks how this PC is protected"
   expect(screen.getByRole("heading", { name: "What's your name?" })).toBeDefined();
 });
 
+test("without online features a Discord session goes through setup without the sharing step", async () => {
+  setFeatureFlags({ ...flags, leaderboard: false });
+  const { user } = await serveWizard().open(1, { method: "discord" });
+  expect(await screen.findByRole("heading", { name: "Access & security" })).toBeDefined();
+  await user.click(button("Next"));
+  await user.type(screen.getByLabelText("Driver name"), "Ada");
+  expect(button("Next").disabled).toBe(false);
+  await user.click(button("Back"));
+  expect(screen.getByRole("heading", { name: "Access & security" })).toBeDefined();
+});
+
 test("the units preview follows the choice", async () => {
   const { user } = await serveWizard({ settings: { unit: "metric", temperatureUnit: "C" } }).open(5);
   expect(await screen.findByText("km/h")).toBeDefined();

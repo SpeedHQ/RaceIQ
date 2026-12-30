@@ -69,13 +69,16 @@ function classRank(name: string): number {
 }
 
 function Board({ gameId, trackId, trackName, pickers, laps }: { gameId: GameId; trackId: string; trackName: string | undefined; pickers: ReactNode; laps: LeaderboardLap[] }) {
-  const [carClass, setCarClass] = useState(ALL);
-  const [carId, setCarId] = useState(ALL);
+  const [pickedClass, setCarClass] = useState(ALL);
+  const [pickedCar, setCarId] = useState(ALL);
   const connection = useRaceIqOnline().state?.connection;
   const userId = connection?.status === "connected" ? connection.account.userId : undefined;
 
   const cars = useMemo(() => [...new Map(laps.map((lap) => [lap.car.id, lap.car])).values()], [laps]);
   const classes = useMemo(() => [...new Set(cars.map((car) => car.class))].toSorted((a, b) => classRank(a) - classRank(b)), [cars]);
+  // A refresh can take away the last lap of the picked class or car.
+  const carClass = cars.some((car) => car.class === pickedClass) ? pickedClass : ALL;
+  const carId = cars.some((car) => car.id === pickedCar) ? pickedCar : ALL;
   const carOptions = useMemo(() => [
     { value: ALL, label: m.track_detail_all_cars() },
     ...cars.filter((car) => carClass === ALL || car.class === carClass).map((car) => ({ value: car.id, label: car.name })).toSorted((a, b) => a.label.localeCompare(b.label)),

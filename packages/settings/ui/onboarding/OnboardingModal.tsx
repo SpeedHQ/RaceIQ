@@ -107,10 +107,10 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const offersOnline = useFeatureFlag("leaderboard");
   const { status } = useDashboardAuth();
   const [choice, setChoice] = useState<AccessChoice | null>(() => {
-    if (status.method === "discord") return "discord";
-    return offersOnline ? null : "offline";
+    if (!offersOnline) return "offline";
+    return status.method === "discord" ? "discord" : null;
   });
-  const questionsFor = (withPermissions: boolean) => QUESTIONS.filter(({ id }) => (id !== "live-engineer" || liveEngineerEnabled) && (id !== "online-permissions" || withPermissions));
+  const questionsFor = (withPermissions: boolean) => QUESTIONS.filter(({ id }) => (id !== "live-engineer" || liveEngineerEnabled) && (id !== "online-permissions" || (offersOnline && withPermissions)));
   const [stepId, setStepId] = useState<string>(() => {
     if (initialStepId === "welcome" || questionsFor(true).some(({ id }) => id === initialStepId)) return initialStepId!;
     return questionsFor(false)[initialStep - 1]?.id ?? "welcome";

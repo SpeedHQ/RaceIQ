@@ -123,6 +123,27 @@ const eligibleWhere = sql`l.is_valid=1 AND (l.classification IS NULL OR l.classi
   AND s.ownership='mine' AND s.owner_user_id IS NOT NULL AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL
   AND ${supportedGameSql}`;
 
+/** Gives every combo whose winner was deleted or disqualified its next best stored lap, or forgets the combo. */
+export async function refillOnlineWinners(): Promise<void> {
+  const emptyCombos = sql`SELECT game_id AS gameId,track_id AS trackId,car_id AS carId FROM online_fastest_combo_laps WHERE lap_id IS NULL`;
+  if ((await readDb.all(sql`${emptyCombos} LIMIT 1`)).length === 0) return;
+  const installationId = getRecordingInstallationId();
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    for (const { gameId, trackId, carId } of await tx.all<Pick<OnlineUploadWinner, "gameId" | "trackId" | "carId">>(emptyCombos)) {
+      const candidates = await tx.all<UploadRow>(sql`SELECT ${selectWinnerFields},l.driver_attribution_stints AS stintsJson,
+        l.source_clock_domain AS sourceClockDomain,l.source_lap_start_ms AS sourceLapStartMs,l.source_lap_end_ms AS sourceLapEndMs,
+        l.is_valid AS sourceValid,s.recording_installation_id AS installationId
+        FROM laps l JOIN sessions s ON s.id=l.session_id
+        WHERE ${eligibleWhere} AND s.game_id=${gameId} AND s.track_id=${trackId} AND s.car_id=${carId} ORDER BY lapTimeMs,l.id`);
+      const best = candidates.find((row) => eligible(row, installationId));
+      const combo = sql`game_id=${gameId} AND track_id=${trackId} AND car_id=${carId}`;
+      await tx.run(best
+        ? sql`UPDATE online_fastest_combo_laps SET lap_id=${best.lapId},lap_time_ms=${best.lapTimeMs} WHERE ${combo}`
+        : sql`DELETE FROM online_fastest_combo_laps WHERE ${combo}`);
+    }
+  }));
+}
+
 /** Current eligible winners set before `recordedBefore`, ordered by selected lap ID; cursor is independent of initialization. */
 export async function getOnlineUploadWinnerPage(afterLapId: number | null, limit: number, recordedBefore = new Date()): Promise<OnlineUploadWinnerPage> {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Upload winner page limit must be a positive integer");

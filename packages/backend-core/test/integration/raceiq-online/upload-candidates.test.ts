@@ -9,7 +9,7 @@ import { insertLap, updateCapturedLap, updateLapValidity } from "../../../db/lap
 import { laps, onlineFastestComboLaps, onlineFastestLapInitialization, sessions } from "@raceiq/db/schema";
 import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
 import {
-  getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readOnlineLapUpload, retainOnlineLapRequest,
+  getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readOnlineLapUpload, refillOnlineWinners, retainOnlineLapRequest,
   setOnlineLapRetryAfter, settleOnlineLapUpload,
 } from "@raceiq/db/online-upload-queries";
 import { createRaceIqOnlineAdapter } from "@raceiq/online/server/adapter";
@@ -116,6 +116,7 @@ test("out, in and pit laps never become the shared lap, even when classified lat
     expect(await winners()).toEqual([flying.lapId]);
     await db.update(laps).set({ classification: "in_lap" }).where(eq(laps.id, flying.lapId));
     expect(await winners()).toEqual([]);
+    await refillOnlineWinners();
     const next = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 91, classification: "pace" });
     created.push(next.sessionId);
     expect(await winners()).toEqual([next.lapId]);
@@ -284,7 +285,7 @@ test("adapter and SQLite dispatcher settle permanent lap-owner rejection once", 
 });
 
 
-test("null winner lap reference retains old time until slower eligible capture replaces it", async () => {
+test("a withdrawn winner is replaced by the best stored lap, not by the next slower capture", async () => {
   await ensureOwner();
   const trackId = `null-winner-${crypto.randomUUID()}`;
   const carId = `null-winner-car-${crypto.randomUUID()}`;
@@ -295,9 +296,10 @@ test("null winner lap reference retains old time until slower eligible capture r
     await db.update(onlineFastestComboLaps).set({ lapId: null }).where(eq(onlineFastestComboLaps.lapId, old.lapId)).run();
     const slower = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 90 });
     created.push(slower.sessionId);
+    await refillOnlineWinners();
     expect(await db.select({ lapId: onlineFastestComboLaps.lapId, lapTimeMs: onlineFastestComboLaps.lapTimeMs })
       .from(onlineFastestComboLaps).where(eq(onlineFastestComboLaps.carId, carId)).get())
-      .toEqual({ lapId: slower.lapId, lapTimeMs: 90_000 });
+      .toEqual({ lapId: old.lapId, lapTimeMs: 80_000 });
   } finally {
     for (const sessionId of created) await deleteSession(sessionId);
   }
