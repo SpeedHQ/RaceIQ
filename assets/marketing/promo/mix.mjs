@@ -32,7 +32,7 @@ const hold = (a, b, up, down) => t => {
 const rms = (x, from = 0, to = x.length) => { let s = 0; for (let i = from; i < to; i++) s += x[i] ** 2; return Math.sqrt(s / (to - from)); };
 
 const bed = new Float32Array(N * 2);
-const [song, from] = redline ? ["redline.m4a", 56.27] : ["heart-on-red.mp3", 48.795];
+const [song, from] = redline ? ["redline.m4a", 0] : ["heart-on-red.mp3", 48.795];
 bed.set(load(`music/${song}`, 2).subarray(Math.round(from * RATE) * 2).subarray(0, N * 2));
 for (let i = 0; i < N; i++) {
   const t = i / RATE, fade = Math.min(1, t / 0.12) * Math.cos(Math.min(1, Math.max(0, (t - END + 3.2) / 3.1)) * Math.PI / 2) ** 1.2;

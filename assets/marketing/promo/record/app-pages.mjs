@@ -3,7 +3,16 @@ import { session, ease, lerp, path } from "./page-recorder.mjs"; const W={width:
 const at=(fs)=>{const done=new Set();return async(t)=>{for(const [k,f] of fs)if(t>=k-1e-6&&!done.has(k)){done.add(k);await f()}}};
 const C=async l=>{const b=await l.boundingBox();return[b.x+b.width/2,b.y+b.height/2]};
 const card=(p,t)=>({card:t});
+const V={width:1440,height:810};
+const smooth=async(id,url,ready,sec,from,to,most,prep)=>{const s=await session(id,V,{pointer:false}),p=s.p;await fake(p);await s.go(url,ready);await p.waitForTimeout(5000);if(prep)await prep(p);const m=await s.mark();for(let i=0;i<m.length;i++)await s.scroll(0,i);await p.mouse.move(1438,300);console.log(id,JSON.stringify(m));await s.run(sec,async t=>{const k=ease(t,from,to);for(let i=0;i<m.length;i++)await s.scroll(Math.min(m[i][2]-m[i][1],most)*k,i)})};
 export const J={
+async deb31(){await smooth("deb31","/acc/sessions/3/analyse/debrief",txt("Work on next"),6.6,2.2,5,620)},
+async sess31(){await smooth("sess31","/acc/sessions",txt("5 laps of qualifying"),6.6,1.6,5,700)},
+async tl31(){await smooth("tl31","/acc/tracks",txt("Your visits"),6.6,1.6,5,520)},
+async exp31(){await smooth("exp31","/acc/experiments/3",txt("Versions"),8.6,3,6,500,async p=>{await p.getByText("v1.1",{exact:true}).first().click();await p.waitForTimeout(3500)})},
+async cmp31(){await smooth("cmp31",'/ac-evo/compare?track='+encodeURIComponent('["Brands Hatch","GP"]')+"&lapA=16&lapB=17",txt("How the gap built"),8.6,2.4,6.4,900)},
+async coach31(){const s=await session("coach31",V,{}),p=s.p;await s.go("/acc/sessions/3/analyse/coaching",txt("Late on the throttle"));await p.waitForTimeout(6000);const chip=n=>p.locator("button").filter({hasText:new RegExp("^"+n+"$")}).filter({visible:true}).first(),a=chip("T4"),b=chip("T1"),A=await C(a),B=await C(b),go=at([[2.6,()=>a.click()],[5.4,()=>b.click()]]);console.log("coach",A,B);
+ await s.run(8.6,async t=>{await go(t);const[x,y]=path(t,[[0,760,430],[1.5,700,380],[2.5,...A],[3,...A],[4.2,600,420],[5.3,...B],[5.8,...B],[7.2,820,420],[8.6,830,425]]);await s.cursor(x,y,[2.6,5.4].some(k=>Math.abs(t-k)<.07)?1:0);await p.waitForTimeout(25)})},
 async dash80(){const s=await session("dash80",W),p=s.p;await s.go("/acc/sessions/3/analyse/debrief",txt("Work on next"));await p.waitForTimeout(3000);
  await p.locator('a[href="/acc"]').first().click();await p.getByText("Latest activity").waitFor();await p.waitForTimeout(6000);console.log("dash",JSON.stringify(await s.mark()));await s.css();
  const btn=p.getByRole("link",{name:"Analyse session"}).or(p.getByRole("button",{name:"Analyse session"})).first();const [bx,by]=await C(btn);const [px,py]=await C(p.getByText("Personal bests").first());
