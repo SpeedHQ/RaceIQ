@@ -177,6 +177,7 @@
 
 ### Internal
 
+- Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
