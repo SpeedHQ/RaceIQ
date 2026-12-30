@@ -144,7 +144,7 @@ const samePath: Target = (path) => path;
 const HEAVY_FILE = /^[^/]+\/(?:images\/|tracks\/(?:source\/|[^/]+\.svg$))|^ac-evo\/tracks\/eifel\./;
 
 /** Where a file of raceiq-game-packs goes in this repository. */
-export const gameFilePlacement: Target = (path) => {
+const gameFilePlacement: Target = (path) => {
   if (path.startsWith("shared/")) return `packages/shared/data/${path.slice("shared/".length)}`;
   const slash = path.indexOf("/");
   return `packages/game-${path.slice(0, slash)}${HEAVY_FILE.test(path) ? "" : "-metadata"}/assets/${path.slice(slash + 1)}`;
