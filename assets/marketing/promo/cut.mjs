@@ -15,8 +15,8 @@ const HITS = redline ? { 38.76: 36.167, 63.24: 59.7, 81.6: 77.167, 105.06: 99.2,
 const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
 // The Redline film starts the song earlier than the short cut, so a run of quick app shots fits before the first drop.
 // Each row is a stretch kept from the short cut: [from, to] there and [from, to] in the film. `quick` below fills the rest.
-// The beat falls away and comes back at KICK, which is where the "You felt it" drawing starts.
-const B = 0.4807, LATER = 21.54, KICK = 37.2, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
+// KICK is where the music drops at 0:36 and the "You felt it" drawing starts.
+const B = 0.4807, LATER = 21.54, KICK = 36.053, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
   [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(68), KICK], [13.46, 17.305, KICK, b(86)],
   kept(36.167, 55.761), kept(59.7, 83.642), kept(95.179, 116.4),
 ] : [];

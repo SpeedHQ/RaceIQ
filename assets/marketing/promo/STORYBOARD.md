@@ -64,8 +64,8 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:21.15–0:23.07 | 4 | Setup experiment | Test every setup change. |
 | 0:23.07–0:26.92 | 4 + 4 | Compare summary, two views | See where the gap grew. |
 | 0:26.92–0:32.69 | 12 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
-| 0:32.69–0:37.20 |  | The slide with its data | The numbers behind the slide. |
-| 0:37.20–0:41.34 |  | **Hit.** The "You felt it" drawing starts as the beat comes back | You felt it. / RaceIQ found it. |
+| 0:32.69–0:36.05 |  | The slide with its data | The numbers behind the slide. |
+| 0:36.05–0:41.34 |  | **Hit.** The "You felt it" drawing starts as the music drops | You felt it. / RaceIQ found it. |
 | 0:41.34–0:44.70 | 7 | Insight list, click, replay | Click a detected insight. See it. |
 | 0:44.70–0:47.11 | 5 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
