@@ -20,11 +20,12 @@ import { recordEifelVisit } from "../../support/ac-evo-eifel-replay";
 import { recordFmSession } from "../../support/driver-profile/fm-recording";
 
 const MAP = "/api/lmu-assets/tracks/spa_2023.track.svg";
-const MAP_FILE = "data/tracks/spa_2023.track.svg";
+const MAP_FILE = "maps/spa_2023.track.svg";
 const NEW_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>new</title></svg>';
 const OLD_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>old</title></svg>';
-const IMAGE = "/car-images/acc-1.webp";
-const AMS2_IMAGE = "/api/ams2-assets/cars/1784396736";
+const IMAGE = "/game-images/acc/cars/acc-1.webp";
+const IMAGE_FILE = "images/cars/acc-1.webp";
+const AMS2_IMAGE = "/game-images/ams2/cars/1784396736.webp";
 /** Nothing listens here, so the update check fails at once instead of contacting GitHub. */
 const OFFLINE = { HTTPS_PROXY: "http://127.0.0.1:9" };
 
@@ -89,7 +90,7 @@ function seedOlderPack(dataDir: string): void {
 }
 
 test("a server without packs serves every track list and reports missing files as not cacheable", async () => {
-  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [`public${IMAGE}`]: "image" }, ams2: { "data/cars/1784396736.webp": "thumbnail" } });
+  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [IMAGE_FILE]: "image" }, ams2: { "images/cars/1784396736.webp": "thumbnail" } });
   const server = await start(fixture.env);
 
   for (const gameId of KNOWN_GAME_IDS.filter((id) => id !== "gt7")) {
@@ -223,8 +224,8 @@ test("a killed download leaves no pack and restarts on the next start", async ()
 }, 120_000);
 
 test("only a release that changes a game's content downloads its pack, and an open page keeps its images", async () => {
-  const removedImage = "/car-images/acc-2.webp";
-  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [`public${IMAGE}`]: "first", [`public${removedImage}`]: "removed later" } });
+  const removedImage = "/game-images/acc/cars/acc-2.webp";
+  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [IMAGE_FILE]: "first", "images/cars/acc-2.webp": "removed later" } });
   const server = await start(fixture.env);
   await show(server, "lmu", "acc");
   await untilState(server, "lmu", "ready");
@@ -242,7 +243,7 @@ test("only a release that changes a game's content downloads its pack, and an op
   await server.restart();
   await until(() => checksOf("lmu") === 2 && checksOf("acc") === 2, "the new app version has checked both packs");
 
-  fixture.publish("1.1.0", { acc: { [`public${IMAGE}`]: "second" } });
+  fixture.publish("1.1.0", { acc: { [IMAGE_FILE]: "second" } });
   await checkForUpdates(server);
   const image = async (path: string) => (await fetch(`${server.apiURL}${path}`)).text();
   await until(async () => (await image(IMAGE)) === "second", "the changed pack is installed");
@@ -281,7 +282,7 @@ test("a damaged release and a release of another major version leave the install
 }, 120_000);
 
 test("a pack that cannot be written shows its error while other games install", async () => {
-  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [`public${IMAGE}`]: "image" } });
+  const fixture = await release({ lmu: { [MAP_FILE]: NEW_MAP }, acc: { [IMAGE_FILE]: "image" } });
   const dataDir = temporaryFolder();
   mkdirSync(join(dataDir, "asset-packs"));
   writeFileSync(join(dataDir, "asset-packs", "lmu"), "a file where the game folder belongs");
@@ -328,8 +329,8 @@ function pathOffTrack(trackId: string, frames: number): Point[] {
 
 test("a lap driven before its pack arrives keeps no incomplete analysis and is analysed once the pack is there", async () => {
   initServerGameAdapters();
-  const track = "data/tracks/daytona-840.track.svg";
-  const svg = await Bun.file(join(import.meta.dir, "../../../../../packages/game-fm-2023/assets/tracks/daytona-840.track.svg")).text();
+  const track = "maps/daytona-840.track.svg";
+  const svg = await Bun.file(join(import.meta.dir, "../../../../../packages/game-fm-2023/assets/maps/daytona-840.track.svg")).text();
   const fixture = await release({ "fm-2023": { [track]: svg } });
   const server = await start(fixture.env);
   const path = pathOffTrack("840", 60);
@@ -381,7 +382,7 @@ test("a lap driven before its pack arrives keeps no incomplete analysis and is a
 
 test("a free-roam run is matched to its route while the game's pack is missing", async () => {
   initServerGameAdapters();
-  const fixture = await release({ "ac-evo": { "data/tracks/fixture.track.svg": "<svg/>" } });
+  const fixture = await release({ "ac-evo": { "maps/fixture.track.svg": "<svg/>" } });
   const server = await start(fixture.env);
   const latest = await db.select({ id: max(sessions.id) }).from(sessions).get();
   const recordedSessions = () => db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, latest?.id ?? 0))).all();
@@ -407,8 +408,8 @@ test("a free-roam run is matched to its route while the game's pack is missing",
 }, 180_000);
 
 test("an iRacing map follows the installed pack and is not hidden by a worse copy in the user's folder", async () => {
-  const file = "data/track-maps/352.track.svg";
-  const current = await Bun.file(join(import.meta.dir, "../../../../../packages/game-iracing/assets/track-maps/352.track.svg")).text();
+  const file = "maps/352.track.svg";
+  const current = await Bun.file(join(import.meta.dir, "../../../../../packages/game-iracing/assets/maps/352.track.svg")).text();
   const fixture = await release({ iracing: { [file]: current } });
   const finishDownload = fixture.hold("iracing");
   const dataDir = temporaryFolder();
@@ -467,11 +468,11 @@ async function accData(server: IsolatedServer) {
 
 function editedAccCatalog(suffix: string, cornerStart: number): Record<string, string> {
   const files = builtInCatalogFiles("acc");
-  files["catalog/cars.csv"] = files["catalog/cars.csv"]!.replace("Mercedes-AMG GT3 2015", `Mercedes ${suffix}`);
-  files["catalog/tracks.csv"] = files["catalog/tracks.csv"]!.replace("6,Spa-Francorchamps,", `6,Spa ${suffix},`);
-  const geometry = JSON.parse(files["catalog/tracks/spa-segments.json"]!) as { segments: { key: string; startFrac: number }[] };
+  files["data/cars.csv"] = files["data/cars.csv"]!.replace("Mercedes-AMG GT3 2015", `Mercedes ${suffix}`);
+  files["data/tracks.csv"] = files["data/tracks.csv"]!.replace("6,Spa-Francorchamps,", `6,Spa ${suffix},`);
+  const geometry = JSON.parse(files["data/tracks/spa-segments.json"]!) as { segments: { key: string; startFrac: number }[] };
   geometry.segments.find(({ key }) => key === SPA_CORNER)!.startFrac = cornerStart;
-  files["catalog/tracks/spa-segments.json"] = JSON.stringify(geometry);
+  files["data/tracks/spa-segments.json"] = JSON.stringify(geometry);
   return files;
 }
 
@@ -494,7 +495,7 @@ test("a renamed car, a renamed track and a moved corner apply after a restart, a
   expect(renamed.corner).toContain(0.031);
 
   const broken = editedAccCatalog("Broken", 0.032);
-  broken["catalog/tracks/spa-segments.json"] = "{";
+  broken["data/tracks/spa-segments.json"] = "{";
   fixture.publish("1.0.1", { acc: broken });
   await checkForUpdates(server);
   await installed(server, "1.0.1");

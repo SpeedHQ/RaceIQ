@@ -18,7 +18,7 @@ const describe = ({ kind, id, name }: CatalogEntry) => `${kind} ${id} (${name})`
 /** Laps are stored with these IDs, so an ID must stay and keep its meaning. `readBase` reads the version before the change. */
 export function checkPermanentIds(source: string, gameId: GameId, readBase: ((path: string) => string | null) | null): FileProblem[] {
   return CATALOG_LISTS[gameId].flatMap((list) => {
-    const path = `${gameId}/catalog/${list.file}`;
+    const path = `${gameId}/data/${list.file}`;
     let entries: CatalogEntry[];
     try {
       entries = list.parse(readFileSync(join(source, path), "utf8"));

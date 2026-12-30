@@ -22,7 +22,7 @@ function temporaryFolder(): string {
 
 /** `onboardingComplete` alone is what a release before 1.0.0 wrote. */
 async function start(appVersion: string, onboardingComplete: boolean) {
-  const release = await startFixtureRelease(temporaryFolder(), { lmu: { "data/tracks/fixture.track.svg": "<svg/>" } });
+  const release = await startFixtureRelease(temporaryFolder(), { lmu: { "maps/fixture.track.svg": "<svg/>" } });
   cleanups.push(() => release.close());
   const server = await IsolatedServer.startFromSource(temporaryFolder(), {
     env: { ...release.env, HTTPS_PROXY: "http://127.0.0.1:9", RACEIQ_APP_VERSION: appVersion },

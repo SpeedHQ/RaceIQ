@@ -30,7 +30,7 @@ export function iRacingTrackMapPath(dir: string, ordinal: number): string {
 
 /** The outline RaceIQ ships for a track, or null when it has none installed. */
 export function bundledIRacingTrackMapFile(ordinal: number): string | null {
-  return gamePackFile("iracing", `track-maps/${ordinal}.track.svg`);
+  return gamePackFile("iracing", `maps/${ordinal}.track.svg`);
 }
 
 function num(value: number): string {

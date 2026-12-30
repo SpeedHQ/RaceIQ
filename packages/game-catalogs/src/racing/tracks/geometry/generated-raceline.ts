@@ -1,7 +1,5 @@
-import { resolve } from "node:path";
 import { gamePackFile, gameTrackSvgFile } from "@raceiq/shared/platform/runtime/asset-packs";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { loadGeneratedRaceLine } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { AC_EVO_FREE_ROAM_MAPS, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
@@ -38,8 +36,7 @@ export function generatedRacelineKey(gameId: string, trackId: string): string | 
 
 function ams2LayoutSvg(layout: string): string | null {
   if (!ams2TrackSvgByLayout) {
-    const content = readDataFile(resolve(gameAssetsDir("ams2"), "tracks.json"));
-    const tracks: { layout: string; trackSvg: string }[] = content ? JSON.parse(content).tracks : [];
+    const { tracks } = readCatalogJson<{ tracks: { layout: string; trackSvg: string }[] }>("ams2", "geometry.json");
     ams2TrackSvgByLayout = new Map(tracks.map((track) => [track.layout, track.trackSvg]));
   }
   const trackSvg = ams2TrackSvgByLayout.get(layout);

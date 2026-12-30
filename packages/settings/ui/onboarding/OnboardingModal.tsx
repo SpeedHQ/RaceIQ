@@ -49,15 +49,19 @@ function keepsLocked(migration: ReturnType<typeof useRecordingLayoutMigration>["
   return Boolean(destinationDirectory) && status !== "success";
 }
 
-/** Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. */
-function useStorageLock() {
+/**
+ * Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. A returning driver
+ * already uses RaceIQ, so recordings that still must move only show the notice.
+ */
+function useStorageLock(returning: boolean) {
   const storageStatus = useRecordingDirectoryStatus();
   const isMovePending = useIsMutating({ mutationKey: queryKeys.recordingDirectoryMove }) > 0;
   const layoutMigration = useRecordingLayoutMigration();
   const isLayoutPending = useIsMutating({ mutationKey: queryKeys.recordingLayoutMigrationStart }) > 0;
   const isSelectPending = useIsMutating({ mutationKey: queryKeys.recordingDirectorySelect }) > 0;
-  const layoutBusy = isLayoutPending || keepsLocked(layoutMigration.data);
-  return { layoutBusy, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
+  const needsLayout = isLayoutPending || keepsLocked(layoutMigration.data);
+  const layoutBusy = returning ? isLayoutPending || layoutMigration.data?.progress.status === "running" : needsLayout;
+  return { needsLayout, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
 }
 
 /** On the voice pack step, Next is locked during a download, and skips the pack when nothing uses it. */
@@ -85,7 +89,7 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
     titleRef.current?.focus({ preventScroll: true });
   }, [step]);
   const saveSettings = useSaveSettings();
-  const { layoutBusy, storageBusy } = useStorageLock();
+  const { needsLayout, storageBusy } = useStorageLock(returning);
   const question = step > 0 ? questions[step - 1] : undefined;
   const { packageBusy, skipsPackage } = useVoicePackStep(question?.id === "live-engineer");
   const isGamesStep = question?.id === "games";
@@ -107,7 +111,7 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
     if (question?.id === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
     return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{skipsPackage ? m.live_engineer_package_skip() : m.common_next()}</WizardButton>;
   }
-  const notice = layoutBusy && question?.id !== "storage" && <RecordingLayoutMigration compact />;
+  const notice = needsLayout && question?.id !== "storage" && <RecordingLayoutMigration compact />;
   const navigation = (
     <div data-slot="onboarding-footer" className="fixed inset-x-0 bottom-0 z-10 shrink-0 bg-app-bg px-[max(0.875rem,calc(50cqw-340px))] py-2.5 @min-[1000px]/onboarding:static @min-[1000px]/onboarding:bg-transparent @min-[1000px]/onboarding:p-0">
       {question?.id === "finish" && saveSettings.isError && <p role="alert" className="mb-2 text-app-subtext text-status-danger">{m.label_failed_to_save()}</p>}

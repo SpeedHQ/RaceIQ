@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createZip } from "../../../archive/bounded-unzip";
 import { createAssetPackService } from "../../../runtime/asset-packs/service";
 
-const zip = await createZip({ "data/tracks/a.track.svg": "<svg/>" });
+const zip = await createZip({ "maps/a.track.svg": "<svg/>" });
 const manifest = { packageVersion: "1.0.0", sourceCommit: "0".repeat(40) };
 const info = { gameId: "lmu", packageVersion: "1.0.0", contentVersion: "1.0.0", bytes: zip.byteLength, unpackedBytes: 6, entries: 1, sha256: createHash("sha256").update(zip).digest("hex") };
 
@@ -49,7 +49,7 @@ test("a folder that cannot be written reports a disk error, leaves no stage fold
   rmSync(join(root, "lmu"));
   await service.reconcile();
   expect(service.statuses()[0]!.state).toBe("ready");
-  expect(readFileSync(join(root, "lmu", "1.0.0", "data", "tracks", "a.track.svg"), "utf8")).toBe("<svg/>");
+  expect(readFileSync(join(root, "lmu", "1.0.0", "maps", "a.track.svg"), "utf8")).toBe("<svg/>");
   expect(installed()).toBe(1);
 });
 

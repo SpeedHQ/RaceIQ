@@ -13,12 +13,12 @@ Out: RaceIQ loaders/providers ([backend plan](track-geometry-provider-backend-pl
 
 |Game|Exporter|Frame helpers|RaceIQ asset target|
 |---|---|---|---|
-|FM 2023|`src/games/fm-2023/export-raceiq.ts`|—|`packages/game-fm-2023/assets/tracks/`|
-|F1 25|`src/games/f1-2025/export-raceiq.ts`|—|`packages/game-f1-2025/assets/tracks/`|
-|ACC|`src/games/acc/export-raceiq.ts`, `extract-tracks.ts`, `lib/svg.ts`|—|`packages/game-acc/assets/tracks/`|
-|AC EVO|`src/games/ac-evo/export-raceiq.ts`, `extract-assets.ts`|`lib/scene-transform.ts`|`packages/game-ac-evo/assets/tracks/`|
-|LMU|`src/games/lmu/export-raceiq.ts`, `extract-assets.ts`|`source-frame.ts`, `verify-world-geometry.ts`|`packages/game-lmu/assets/tracks/`|
-|AMS2|`src/games/ams2/export-raceiq.ts`, `extract-track.ts`|—|`packages/game-ams2/assets/tracks/`|
+|FM 2023|`src/games/fm-2023/export-raceiq.ts`|—|`packages/game-fm-2023/assets/maps/`|
+|F1 25|`src/games/f1-2025/export-raceiq.ts`|—|`packages/game-f1-2025/assets/maps/`|
+|ACC|`src/games/acc/export-raceiq.ts`, `extract-tracks.ts`, `lib/svg.ts`|—|`packages/game-acc/assets/maps/`|
+|AC EVO|`src/games/ac-evo/export-raceiq.ts`, `extract-assets.ts`|`lib/scene-transform.ts`|`packages/game-ac-evo/assets/maps/`|
+|LMU|`src/games/lmu/export-raceiq.ts`, `extract-assets.ts`|`source-frame.ts`, `verify-world-geometry.ts`|`packages/game-lmu/assets/maps/`|
+|AMS2|`src/games/ams2/export-raceiq.ts`, `extract-track.ts`|—|`packages/game-ams2/assets/maps/`|
 
 iRacing has no exporter here; its official outline is handled in RaceIQ (backend plan B2).
 

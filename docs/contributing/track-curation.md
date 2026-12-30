@@ -6,7 +6,7 @@ Short version: **curated geometry is the source of truth. The detector is a fall
 
 ## The hierarchy
 
-Corner, track and car data is edited in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), not here. The files below `packages/shared/data/tracks` and `packages/game-<id>/assets` are downloaded copies that Git ignores; `shared/tracks/` and `<id>/catalog/` in that repository hold the originals.
+Corner, track and car data is edited in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), not here. The files below `packages/shared/data/tracks` and `packages/game-<id>/assets` are downloaded copies that Git ignores; `shared/tracks/` and `<id>/data/` in that repository hold the originals.
 
 To curate, clone that repository and point the commands on this page at the clone:
 
@@ -21,7 +21,7 @@ Four layers, highest wins. Each one may be partial; lower layers fill the gaps.
 
 | Rank | Layer | File | Authored by |
 |------|-------|------|-------------|
-| 1 | **Curated geometry** | `packages/game-<gameId>-metadata/assets/catalog/tracks/<slug>-segments.json` | human, per game |
+| 1 | **Curated geometry** | `packages/game-<gameId>-metadata/assets/data/tracks/<slug>-segments.json` | human, per game |
 | 2 | **Curated roster** (names, numbers, direction, groups) | `packages/shared/data/tracks/meta/<slug>.json` | human, shared across games |
 | 3 | **Detect hints** (nudges for the fallback detector) | `packages/shared/data/tracks/detect-hints.json` | human |
 | 4 | **Fallback detector** | `detectCornerRegions()` in `packages/shared/racing/tracks/curation/segment-align-detect.ts` | code |
@@ -32,7 +32,7 @@ A circuit's corner names and numbering are a property of the *circuit* — Spa's
 
 Where a corner physically *is* depends on the game's centerline, which differs per title (different digitisation, different granularity, sometimes a racing line rather than a centerline). So geometry is keyed by `gameId` + slug.
 
-ACC geometry comes only from `packages/game-acc/assets/tracks/<slug>.track.svg`, which is downloaded from [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs) ([how to change it](development.md#track-maps-images-and-data)). Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
+ACC geometry comes only from `packages/game-acc/assets/maps/<slug>.track.svg`, which is downloaded from [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs) ([how to change it](development.md#track-maps-images-and-data)). Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
 
 ## The fallback detector
 
@@ -53,7 +53,7 @@ These are **shrink-only**: every entry is asserted to *still* be broken, so fixi
 
 Known centerline-quality classes, already understood — don't re-litigate:
 
-- ACC centerlines derive from aligned left/right edges in `packages/game-acc/assets/tracks/<slug>.track.svg` files. No ACC centerline CSV is stored or consumed; corner detection uses the same SVG-derived geometry as boundary views.
+- ACC centerlines derive from aligned left/right edges in `packages/game-acc/assets/maps/<slug>.track.svg` files. No ACC centerline CSV is stored or consumed; corner detection uses the same SVG-derived geometry as boundary views.
 - ac-evo centerlines that under-detect individual corners.
 - Forza's Nordschleife / Watkins Glen, digitised at a different corner granularity than the shared name list.
 
@@ -80,12 +80,12 @@ the file signed** in raceiq-game-packs:
     "by": "aaronc",
     "note": "official Suzuka circuit map"
   },
-  "f1-2025/catalog/tracks/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
+  "f1-2025/data/tracks/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
 }
 ```
 
 The path is the whole record of *what* was checked — `shared/tracks/meta/` entries are rosters,
-`<gameId>/catalog/tracks/*-segments.json` entries are that game's geometry. `by` is a person,
+`<gameId>/data/tracks/*-segments.json` entries are that game's geometry. `by` is a person,
 never a tool. `note` is what they checked it against.
 
 Entries are **hash-bound**: `hash` is a short sha256 of the file at sign-off, so

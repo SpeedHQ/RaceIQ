@@ -83,7 +83,7 @@ async function downloadMap(track: IRacingCatalogTrack): Promise<IRacingTrackMapF
 }
 
 const outputOption = optionValue("--output");
-const outputDir = outputOption ? resolve(outputOption) : packRepositoryPath({ kind: "asset", gameId: "iracing", path: "track-maps" });
+const outputDir = outputOption ? resolve(outputOption) : packRepositoryPath({ kind: "asset", gameId: "iracing", path: "maps" });
 const sourceCacheDir = optionValue("--source-cache");
 const reuseMaps = process.argv.includes("--reuse-maps");
 const tracks = getAllIRacingTracks();
@@ -108,7 +108,7 @@ async function worker(): Promise<void> {
       const map = cached ?? await downloadMap(track);
       const content = serializeIRacingTrackMap(map);
       if (outputOption) writeFileSync(outputPath, content, "utf8");
-      else savePackRepositoryFile({ kind: "asset", gameId: "iracing", path: `track-maps/${basename(outputPath)}` }, content);
+      else savePackRepositoryFile({ kind: "asset", gameId: "iracing", path: `maps/${basename(outputPath)}` }, content);
       if (cached) {
         reused += 1;
       } else {

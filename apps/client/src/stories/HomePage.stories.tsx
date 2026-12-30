@@ -7,7 +7,7 @@ import { type ComponentType, useState } from "react";
 import { GameHomePage } from "@/components/home/GameHomePage";
 import { HomePage } from "@/components/home/HomePage";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
-import hakoneClubTrackSvg from "@raceiq/game-fm-2023/assets/tracks/hakone-s-1641.track.svg?raw";
+import hakoneClubTrackSvg from "@raceiq/game-fm-2023/assets/maps/hakone-s-1641.track.svg?raw";
 import { GameStoryScope } from "./GameStoryScope";
 
 const GAME_ID = "fm-2023" as const;

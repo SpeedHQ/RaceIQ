@@ -8,6 +8,7 @@ import { fmCarCatalog, getFmCarSpecs } from "@raceiq/game-fm-2023-metadata/racin
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { getAllIRacingCars } from "@raceiq/game-iracing-metadata/racing/cars/iracing";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
+import { gameImagesPath } from "@raceiq/shared/games/game-image-owner";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getLMUCar, lmuCarCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
@@ -17,11 +18,7 @@ import { raceRoomCars } from "@raceiq/game-raceroom-metadata/index";
 import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
-import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
-function ams2CarImagePath(carId: string): string | null {
-  return /^\d{1,10}$/.test(carId) ? gamePackFile("ams2", `cars/${carId}.webp`) : null;
-}
 
 // ─── Car dimensions (loaded at module init) ─────────────────────────────────────
 
@@ -102,7 +99,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
         manufacturer: car.manufacturer,
         path: car.thumbnail ?? "",
         category: car.class,
-        imageUrl: car.thumbnail ? `/api/lmu-assets/cars/${encodeURIComponent(car.id)}` : "",
+        imageUrl: car.thumbnail?.replace("images/", gameImagesPath("lmu")) ?? "",
       }));
       const discovered = (await listDiscoveredCars("lmu")).map(
         ({ carId, name }) => ({
@@ -124,7 +121,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
         .sort((a, b) => a.name.localeCompare(b.name)));
     }
     if (gameIdResult.data === "ams2") {
-      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: `/api/ams2-assets/cars/${car.id}` }]));
+      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: `${gameImagesPath("ams2")}cars/${car.id}.webp` }]));
       for (const { carId, name } of await listDiscoveredCars("ams2")) {
         if (!cars.has(carId)) cars.set(carId, { id: carId, name, path: "", category: "discovered", imageUrl: "" });
       }
@@ -170,23 +167,6 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     }));
     cars.sort((a, b) => a.name.localeCompare(b.name));
     return c.json(cars);
-  })
-
-  .get("/api/ams2-assets/cars/:id", (c) => {
-    const file = ams2CarImagePath(c.req.param("id"));
-    if (!file) return c.json({ error: "AMS2 car image not found" }, 404, { "Cache-Control": "no-store" });
-    return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
-    });
-  })
-
-  .get("/api/lmu-assets/cars/:id", (c) => {
-    const car = getLMUCar(c.req.param("id"));
-    const file = car?.thumbnail ? gamePackFile("lmu", car.thumbnail) : null;
-    if (!file) return c.json({ error: "LMU car asset not found" }, 404, { "Cache-Control": "no-store" });
-    return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
-    });
   })
 
   // GET /api/cars/:carId — single car details

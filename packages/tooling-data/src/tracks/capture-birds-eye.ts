@@ -42,7 +42,7 @@ function viewOf(points: readonly { x: number; z: number }[]): View {
 
 const gameDir = values.out ? resolve(values.out, game) : resolve(ROOT, `packages/game-${game}/assets`);
 if (!existsSync(gameDir)) throw new Error(`${gameDir} does not exist`);
-const outDir = resolve(gameDir, "public/track-birds-eye", game);
+const outDir = resolve(gameDir, "images/tracks");
 const indexFile = resolve(outDir, "index.json");
 const photos: Record<string, Photo> = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : {};
 

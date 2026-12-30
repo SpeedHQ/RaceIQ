@@ -10,7 +10,7 @@ import { cornerNumbers } from "../tracks/facts";
 import { validateTrackGuide } from "../tracks/guide/validate";
 import { cornerKey, parseStraightKey } from "../tracks/keys";
 
-/** Files of one game, as a pack's `catalog/` folder has them. Paths use `/`. */
+/** Files of one game's pack. Paths start at its top folder and use `/`. */
 export interface CatalogFiles {
   /** The text of a file, or null when it is missing or unreadable. */
   read(path: string): string | null;
@@ -19,7 +19,7 @@ export interface CatalogFiles {
 }
 
 interface CatalogProblem {
-  /** Path below the `catalog/` folder. */
+  /** Path in the pack. */
   file: string;
   reason: string;
 }
@@ -53,6 +53,10 @@ const Ams2Tracks = listOf(z.object({
   nativeLengthM: PositiveNumber.nullable(), lengthM: PositiveNumber.nullable(), geometryLayout: z.string().nullable(),
   commonTrackName: Slug.nullable(), gridSize: z.number().nullable(),
 }));
+const Ams2Geometry = z.object({
+  schemaVersion: z.literal(1),
+  tracks: z.array(z.object({ layout: Text, trackSvg: z.string().regex(/^maps\/[a-z0-9-]+\.track\.svg$/), lengthM: PositiveNumber })).min(1),
+});
 const Gt7Cars = z.object({ cars: listOf(z.object({ id: Text, name: Text })) });
 const Gt7Tracks = z.object({ tracks: listOf(z.object({ id: Text, name: Text })) });
 const Gt7Signatures = z.object({
@@ -99,6 +103,7 @@ interface CsvRule {
   numbers?: readonly number[];
 }
 
+/** Paths below `data/`. */
 const CSV_FILES: Partial<Record<GameId, Record<string, CsvRule>>> = {
   "fm-2023": {
     "cars.csv": { hasHeader: false, text: [2], numbers: [1] },
@@ -126,12 +131,13 @@ const CSV_FILES: Partial<Record<GameId, Record<string, CsvRule>>> = {
   },
 };
 
+/** Paths below `data/`. */
 const JSON_FILES: Partial<Record<GameId, Record<string, z.ZodType>>> = {
   lmu: { "cars.json": LmuCars, "tracks.json": LmuTracks },
-  ams2: { "cars.json": Ams2Cars, "tracks.json": Ams2Tracks },
+  ams2: { "cars.json": Ams2Cars, "tracks.json": Ams2Tracks, "geometry.json": Ams2Geometry },
   gt7: { "cars.json": Gt7Cars, "tracks.json": Gt7Tracks, "track-signatures.json": Gt7Signatures },
   raceroom: { "catalog.json": RaceRoomCatalog },
-  iracing: { "racing/tracks/segment-offsets.json": SegmentOffsets },
+  iracing: { "tracks/segment-offsets.json": SegmentOffsets },
 };
 
 const FACTS_FOLDER = "shared/tracks/meta";
@@ -214,17 +220,17 @@ function checkTrackGeometry(check: CatalogCheck, folder: string, cornerKeys: Rea
 export function checkGameCatalog(gameId: GameId, files: CatalogFiles): CatalogProblem[] {
   const check: CatalogCheck = { files, problems: [] };
   for (const [file, rule] of Object.entries(CSV_FILES[gameId] ?? {})) {
-    parseFile(check, file, (text) => {
+    parseFile(check, `data/${file}`, (text) => {
       const reason = csvProblem(text, rule);
       if (reason) throw new Error(reason);
     });
   }
-  for (const [file, schema] of Object.entries(JSON_FILES[gameId] ?? {})) parseFile(check, file, (text) => schema.parse(JSON.parse(text)));
+  for (const [file, schema] of Object.entries(JSON_FILES[gameId] ?? {})) parseFile(check, `data/${file}`, (text) => schema.parse(JSON.parse(text)));
 
   const cornerKeys = checkTrackFacts(check);
   for (const name of files.list(GUIDES_FOLDER)) {
     parseFile(check, `${GUIDES_FOLDER}/${name}`, (text) => validateTrackGuide(JSON.parse(text), name.replace(/\.json$/, "")));
   }
-  for (const folder of ["tracks", ...LENDING_GAMES.map((game) => `borrowed/${game}/tracks`)]) checkTrackGeometry(check, folder, cornerKeys);
+  for (const folder of ["data/tracks", ...LENDING_GAMES.map((game) => `borrowed/${game}/data/tracks`)]) checkTrackGeometry(check, folder, cornerKeys);
   return check.problems;
 }

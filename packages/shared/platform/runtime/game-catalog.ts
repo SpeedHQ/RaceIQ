@@ -41,11 +41,11 @@ function folderFiles(root: string): CatalogFiles {
 
 function usablePack(gameId: GameId): string | null {
   const root = gamePackRoot(gameId);
-  if (!root || !existsSync(join(root, "catalog"))) return null;
-  const [problem, ...others] = checkGameCatalog(gameId, folderFiles(join(root, "catalog")));
+  if (!root || !existsSync(join(root, "data"))) return null;
+  const [problem, ...others] = checkGameCatalog(gameId, folderFiles(root));
   if (!problem) return root;
   const more = others.length > 0 ? ` (and ${others.length} more)` : "";
-  console.error(`[Game data] ${gameId} uses the built-in cars and tracks, because pack ${basename(root)} has unusable data: catalog/${problem.file} ${problem.reason}${more}`);
+  console.error(`[Game data] ${gameId} uses the built-in cars and tracks, because pack ${basename(root)} has unusable data: ${problem.file} ${problem.reason}${more}`);
   return null;
 }
 
@@ -69,7 +69,7 @@ export function chooseGameCatalogs(): void {
 
 function installedCatalogDir(gameId: string): string | null {
   const root = installedCatalogs()[gameId];
-  return root ? join(root, "catalog") : null;
+  return root ? join(root, "data") : null;
 }
 
 /** The folder with the car and track data in use for a game. */
@@ -99,8 +99,8 @@ export function activeCatalogVersion(gameId: string): string | null {
 
 /** The track files `gameId` uses from another game. A pack carries its own copy, so versions never mix. */
 export function borrowedTracksDir(gameId: string, owner: string): string {
-  const dir = installedCatalogDir(gameId);
-  return dir ? join(dir, "borrowed", owner, "tracks") : resolve(gameCatalogDir(owner), "tracks");
+  const root = installedCatalogs()[gameId];
+  return root ? join(root, "borrowed", owner, "data", "tracks") : resolve(gameCatalogDir(owner), "tracks");
 }
 
 /**
@@ -108,9 +108,9 @@ export function borrowedTracksDir(gameId: string, owner: string): string {
  * game uses, so any other track, and a caller without a game, uses the built-in files.
  */
 export function sharedTracksDir(slug: string, gameId?: string): string {
-  const dir = gameId ? installedCatalogDir(gameId) : null;
-  if (dir) {
-    const shared = join(dir, "shared", "tracks");
+  const root = gameId ? installedCatalogs()[gameId] : undefined;
+  if (root) {
+    const shared = join(root, "shared", "tracks");
     if (["meta", "guides"].some((kind) => existsSync(join(shared, kind, `${slug}.json`)))) return shared;
   }
   return resolve(SHARED_DIR, "tracks");

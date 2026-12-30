@@ -1,21 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { CatalogFiles } from "@raceiq/shared/racing/catalog/check";
 import { GEOMETRY_FALLBACKS } from "@raceiq/shared/racing/tracks/storage/geometry-fallbacks";
 import { CATALOG_LISTS, trackMapName, type CatalogEntry } from "./game-catalog-lists";
-
-/** Files and folders of a game folder in raceiq-game-packs that go below `data/` in its zip and never into an installer. */
-export const PACKED_DATA: Partial<Record<GameId, readonly string[]>> = {
-  "fm-2023": ["tracks"],
-  "f1-2025": ["tracks"],
-  acc: ["tracks"],
-  "ac-evo": ["tracks", ...AC_EVO_FREE_ROAM_MAPS.map((map) => map.mapSvg)],
-  iracing: ["iracing-track-maps", "track-maps"],
-  lmu: ["tracks", "images"],
-  ams2: ["tracks", "cars"],
-};
 
 /** The assistant finds these layouts by their LMU name; no track list names them. */
 const GUIDES_BY_NAME: Partial<Record<GameId, readonly string[]>> = {
@@ -37,7 +25,7 @@ export function listFiles(dir: string): string[] {
 /** Every car and track entry of a game; throws when a list cannot be read. */
 export function readCatalogEntries(source: string, gameId: GameId): (CatalogEntry & { file: string })[] {
   return CATALOG_LISTS[gameId].flatMap((list) => {
-    const file = `${gameId}/catalog/${list.file}`;
+    const file = `${gameId}/data/${list.file}`;
     return list.parse(readFileSync(join(source, file), "utf8")).map((entry) => ({ ...entry, file }));
   });
 }
@@ -53,7 +41,7 @@ export function trackSlugs(source: string, gameId: GameId): Set<string> {
 /** The game whose corner positions `gameId` uses for a layout; mirrors `loadTrackGeometry`. */
 function geometrySource(source: string, gameId: GameId, slug: string): string | null {
   return [gameId, ...(GEOMETRY_FALLBACKS[gameId] ?? [])]
-    .find((candidate) => existsSync(join(source, candidate, "catalog/tracks", `${slug}${SEGMENTS_SUFFIX}`))) ?? null;
+    .find((candidate) => existsSync(join(source, candidate, "data/tracks", `${slug}${SEGMENTS_SUFFIX}`))) ?? null;
 }
 
 /** The game's track map of a layout, or null. */
@@ -61,7 +49,7 @@ export function trackMapFile(source: string, gameId: GameId, slug: string): stri
   const names = gameId === "fm-2023"
     ? readCatalogEntries(source, gameId).filter((entry) => entry.slug === slug).map((entry) => trackMapName(gameId, entry))
     : [slug];
-  return names.map((name) => `${gameId}/tracks/${name}.track.svg`).find((path) => existsSync(join(source, path))) ?? null;
+  return names.map((name) => `${gameId}/maps/${name}.track.svg`).find((path) => existsSync(join(source, path))) ?? null;
 }
 
 /**
@@ -69,22 +57,22 @@ export function trackMapFile(source: string, gameId: GameId, slug: string): stri
  * and guides of its layouts, and the corner positions it uses from other games.
  */
 export function packCatalog(source: string, gameId: GameId): Map<string, string> {
-  const files = new Map(listFiles(join(source, gameId, "catalog")).map((path) => [`catalog/${path}`, `${gameId}/catalog/${path}`]));
+  const files = new Map(listFiles(join(source, gameId, "data")).map((path) => [`data/${path}`, `${gameId}/data/${path}`]));
   const slugs = trackSlugs(source, gameId);
-  for (const path of listFiles(join(source, gameId, "catalog/tracks"))) {
+  for (const path of listFiles(join(source, gameId, "data/tracks"))) {
     if (path.endsWith(SEGMENTS_SUFFIX)) slugs.add(path.slice(0, -SEGMENTS_SUFFIX.length));
   }
   for (const slug of slugs) {
     const owner = geometrySource(source, gameId, slug);
-    if (owner && owner !== gameId) files.set(`catalog/borrowed/${owner}/tracks/${slug}${SEGMENTS_SUFFIX}`, `${owner}/catalog/tracks/${slug}${SEGMENTS_SUFFIX}`);
-    const raceline = `acc/catalog/tracks/${slug}${RACELINE_SUFFIX}`;
-    if (gameId === "ac-evo" && !files.has(`catalog/tracks/${slug}${RACELINE_SUFFIX}`) && existsSync(join(source, raceline))) {
-      files.set(`catalog/borrowed/acc/tracks/${slug}${RACELINE_SUFFIX}`, raceline);
+    if (owner && owner !== gameId) files.set(`borrowed/${owner}/data/tracks/${slug}${SEGMENTS_SUFFIX}`, `${owner}/data/tracks/${slug}${SEGMENTS_SUFFIX}`);
+    const raceline = `acc/data/tracks/${slug}${RACELINE_SUFFIX}`;
+    if (gameId === "ac-evo" && !files.has(`data/tracks/${slug}${RACELINE_SUFFIX}`) && existsSync(join(source, raceline))) {
+      files.set(`borrowed/acc/data/tracks/${slug}${RACELINE_SUFFIX}`, raceline);
     }
   }
   for (const path of listFiles(join(source, "shared/tracks"))) {
     const slug = /^(?:meta|guides)\/(?:.*\/)?([^/]+)\.json$/.exec(path)?.[1];
-    if (slug && slugs.has(slug)) files.set(`catalog/shared/tracks/${path}`, `shared/tracks/${path}`);
+    if (slug && slugs.has(slug)) files.set(`shared/tracks/${path}`, `shared/tracks/${path}`);
   }
   return files;
 }
@@ -97,20 +85,20 @@ export function borrowedTrackMaps(source: string, gameId: GameId): Map<string, s
     // AC Evo falls back to ACC per file, not through the corner positions.
     const owner = gameId === "ac-evo" ? (trackMapFile(source, gameId, slug) ? null : "acc") : geometrySource(source, gameId, slug);
     const map = owner && owner !== gameId ? trackMapFile(source, owner as GameId, slug) : null;
-    if (map) files.set(`borrowed/${owner}/tracks/${slug}.track.svg`, map);
+    if (map) files.set(`borrowed/${owner}/maps/${slug}.track.svg`, map);
   }
   return files;
 }
 
-/** The catalogue inside a game's zip, as the app will read it. */
+/** The car and track data inside a game's zip, as the app will read it. */
 export function catalogView(source: string, files: ReadonlyMap<string, string>): CatalogFiles {
   return {
     read: (path) => {
-      const file = files.get(`catalog/${path}`);
+      const file = files.get(path);
       return file && existsSync(join(source, file)) ? readFileSync(join(source, file), "utf8") : null;
     },
     list: (folder) => {
-      const prefix = `catalog/${folder ? `${folder}/` : ""}`;
+      const prefix = `${folder}/`;
       return [...files.keys()].filter((path) => path.startsWith(prefix) && !path.slice(prefix.length).includes("/")).map((path) => path.slice(prefix.length));
     },
   };

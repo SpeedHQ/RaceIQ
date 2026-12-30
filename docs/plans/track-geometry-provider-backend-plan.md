@@ -14,7 +14,7 @@ Out: raw capture rewrite (re-parsed on read), client rendering (UI plan).
 - Per-game provider modules in each `packages/game-<id>/src/` (fm-2023, f1-2025, acc, ac-evo, lmu, ams2, iracing), registered on the server adapter.
 - Consumers: `packages/tracks-catalogue/server/geometry-routes.ts`, `support.ts`, `catalog-routes.ts`, `packages/backend-core/tracks/info.ts`.
 - `packages/game-catalogs/src/racing/tracks/geometry/extracted.ts`, `outlines.ts` — per-game branches move into providers; generic parsers (`native-svg.ts`, `acc-svg.ts`, `ac-evo-svg.ts`) stay as libraries.
-- Assets: `packages/game-*/assets/tracks/*.track.svg` (≈70 FM, 25 F1, 26 ACC, 41 AC EVO, 37 LMU, 200+ AMS2), iRacing official outlines.
+- Assets: `packages/game-*/assets/maps/*.track.svg` (≈70 FM, 25 F1, 26 ACC, 41 AC EVO, 37 LMU, 200+ AMS2), iRacing official outlines.
 - RaceIQ-side sources: iRacing outline sources. Game extractors live in `SpeedHQ/extractions` (fm-2023, f1-2025, acc, ac-evo, lmu, ams2 exporters) and are owned by the [extractions plan](track-geometry-provider-extractions-plan.md).
 - Parsers: `packages/game-f1-2025/src/f1-state.ts:898`; `packages/game-fm-2023/src/parser.ts:131`, `packages/game-fm-2023/src/game-parser.ts:17`.
 - `sceneFlipX`: `packages/game-f1-2025-metadata/src/index.ts:38`.

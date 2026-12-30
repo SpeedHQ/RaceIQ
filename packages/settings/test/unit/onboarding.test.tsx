@@ -151,6 +151,18 @@ test("a returning driver reads why setup is shown, and finds the earlier answers
   expect(calls.filter(({ method }) => method === "PUT").map(({ body }) => body)).toEqual([{ gamesChosen: true, hiddenGames: ["acc"] }]);
 });
 
+test("a returning driver whose recordings did not all move sees the notice and can go on", async () => {
+  const migration = {
+    directory: "C:/RaceIQ/sessions", destinationDirectory: "C:/RaceIQ/sessions", fileCount: 2, sessionCount: 2,
+    progress: { status: "partial", phase: null, done: 2, total: 2, migrated: 1, failed: 1, error: null },
+  };
+  const { open } = serveWizard({ settings: { onboardingComplete: true }, routes: { "GET /api/storage/layout-migration": () => migration } });
+  const { user } = await open(0, { onboardingComplete: true, setupDue: true });
+  expect(await screen.findByRole("alert")).toBeDefined();
+  await user.click(button("Get Started"));
+  expect(button("Back")).toBeDefined();
+});
+
 test("steps after the games follow the downloads and never wait for them", async () => {
   const show = (...packs: GamePackStatus[]) => act(() => telemetryStore.actions.setVersionInfo({ packs } as unknown as VersionInfo));
   const pack = (gameId: GamePackStatus["gameId"], state: GamePackStatus["state"], extra: Partial<GamePackStatus> = {}): GamePackStatus => ({ gameId, state, progress: null, error: null, usingOlderVersion: false, ...extra });

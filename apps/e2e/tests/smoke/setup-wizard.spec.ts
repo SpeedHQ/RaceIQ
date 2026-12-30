@@ -10,7 +10,7 @@ const LMU_MAP_PATH = "/api/lmu-assets/tracks/spa_2023.track.svg";
 const PHONE = { width: 390, height: 844 };
 const allExcept = (...shown: GameId[]) => KNOWN_GAME_IDS.filter((id) => !shown.includes(id));
 
-const lmuRelease = (testInfo: TestInfo) => startFixtureRelease(testInfo.outputPath("release"), { lmu: { "data/tracks/spa_2023.track.svg": MAP } });
+const lmuRelease = (testInfo: TestInfo) => startFixtureRelease(testInfo.outputPath("release"), { lmu: { "maps/spa_2023.track.svg": MAP } });
 
 async function saveSettings(page: Page, server: IsolatedServer, settings: object) {
   expect((await page.request.put(`${server.apiURL}/api/settings`, { data: settings })).ok(), "settings are saved").toBe(true);

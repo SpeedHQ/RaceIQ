@@ -20,7 +20,7 @@ Plans bound by this contract:
 
 ## Artifact: `<slug>.track.svg`
 
-Location: `packages/game-fm-2023/assets/tracks/` and `packages/game-f1-2025/assets/tracks/`, alongside existing ACC/AC Evo/AMS2/LMU assets.
+Location: `packages/game-fm-2023/assets/maps/` and `packages/game-f1-2025/assets/maps/`, alongside existing ACC/AC Evo/AMS2/LMU assets.
 
 Slug: FM uses the existing per-layout file stem (`brands-hatch-860`, `brands-hatch-indy-861`); F1 uses its existing slug (`austin`). Slug set equals today's `*-boundaries.json` set exactly (71 FM, 24 F1).
 

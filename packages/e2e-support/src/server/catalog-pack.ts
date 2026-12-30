@@ -15,7 +15,7 @@ function addFolder(files: Record<string, string>, folder: string, prefix: string
 /** Pack files with the car and track data built into RaceIQ, for tests that change some of it. */
 export function builtInCatalogFiles(gameId: GameId): Record<string, string> {
   const files: Record<string, string> = {};
-  addFolder(files, join(PACKAGES_DIR, `game-${gameId}-metadata/assets/catalog`), "catalog");
-  addFolder(files, join(PACKAGES_DIR, "shared/data/tracks/meta"), "catalog/shared/tracks/meta");
+  addFolder(files, join(PACKAGES_DIR, `game-${gameId}-metadata/assets/data`), "data");
+  addFolder(files, join(PACKAGES_DIR, "shared/data/tracks/meta"), "shared/tracks/meta");
   return files;
 }

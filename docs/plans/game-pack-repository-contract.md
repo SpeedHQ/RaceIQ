@@ -11,15 +11,15 @@ Game images and track files live in, and are downloaded from, `SpeedHQ/raceiq-ga
 
 |In the pack repository|In the app|
 |---|---|
-|One folder per game: track maps, car images, birds-eye pictures, `track-birds-eye/<gameId>/index.json` (the ground each picture covers), car and track lists, corner data, corner names and track guides|Setups, parsers and game rules|
+|One folder per game: track maps, car images, birds-eye pictures, `images/tracks/index.json` (the ground each picture covers), car and track lists, corner data, corner names and track guides|Setups, parsers and game rules|
 
 The 3D car models in `apps/client/public/models` and voice packs are out of scope.
 
 ## Track and car data
 
-- The pack repository is the only place this data is edited: `<gameId>/catalog/` has the car and track lists and `<slug>-segments.json` files; `shared/tracks/` has the corner names and guides that several games use. Each game's zip carries `catalog/` with its own files plus the shared files its tracks use.
-- RaceIQ keeps no tracked copy. `assets:pull` places the files of the pinned `sourceCommit` at `packages/game-<gameId>-metadata/assets/catalog/` and `packages/shared/data/tracks/`, and every build includes them. This built-in copy is used until a pack is installed, and for games without a pack.
-- On start, the server uses an installed pack's `catalog/` when it passes the same schema checks as the built-in copy, otherwise the built-in copy for that whole game. Data from two versions is never mixed within a game.
+- The pack repository is the only place this data is edited: `<gameId>/data/` has the car and track lists and `<slug>-segments.json` files; `shared/tracks/` has the corner names and guides that several games use. Each game folder has the same three folders, `data/`, `maps/` and `images/`, and so has the top of its zip. The zip adds `shared/tracks/` with the shared files its tracks use and `borrowed/<gameId>/` with maps and corner data taken from another game's folder. The browser gets pictures from `/game-images/<gameId>/`, which is that game's `images/`.
+- RaceIQ keeps no tracked copy. `assets:pull` places the files of the pinned `sourceCommit` at `packages/game-<gameId>-metadata/assets/data/` and `packages/shared/data/tracks/`, and every build includes them. This built-in copy is used until a pack is installed, and for games without a pack.
+- On start, the server uses an installed pack's `data/` when it passes the same schema checks as the built-in copy, otherwise the built-in copy for that whole game. Data from two versions is never mixed within a game.
 - A pack installed while RaceIQ runs changes images at once, but track and car data only on the next start, so corners never change during a session.
 - `GET /api/game-data/<gameId>` returns the data the server uses: `{ "gameId", "contentVersion": string | null, "cars", "tracks" }`; `null` means built-in. The web app starts with its built-in copy and replaces it with this answer before it shows pages for that game. A failed request keeps the built-in copy.
 - Every link between data and files is checked in the pack repository: a car, track or corner entry that points to a missing file fails the pull request, and so does a file no entry uses. A known gap, such as a track without a birds-eye picture, is a warning. One pull request can therefore fix a broken link completely.

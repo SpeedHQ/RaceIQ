@@ -84,6 +84,8 @@ interface AssetPackResolver {
   /** Every installed version, newest first. An open page can still need a file that only the version before has. */
   gamePackRoots(gameId: string): string[];
   gamePackRoot(gameId: string): string | null;
+  /** Folders with the game's `maps/` and `images/`, in the order to look: every installed version, or the one beside the app. */
+  gameFileRoots(gameId: string, bundledDir?: string): string[];
   gamePackFile(gameId: string, relative: string, bundledDir?: string): string | null;
   gameTrackSvgFile(gameId: string, slug: string): string | null;
   isGamePackReady(gameId: string): boolean;
@@ -101,14 +103,17 @@ export function createAssetPackResolver(descriptor: () => GamePackDescriptor | n
 
   const gamePackRoot = (gameId: string) => gamePackRoots(gameId)[0] ?? null;
 
-  function existing(path: string): string | null {
-    return disk.exists(path) ? path : null;
+  function gameFileRoots(gameId: string, bundledDir = gameAssetsDir(gameId)): string[] {
+    return descriptor() ? gamePackRoots(gameId) : [resolve(bundledDir)];
+  }
+
+  function firstExisting(roots: readonly string[], relative: string): string | null {
+    return roots.map((root) => join(root, relative)).find((path) => disk.exists(path)) ?? null;
   }
 
   function borrowedFile(gameId: string, relative: string): string | null {
     for (const owner of GAMES_WITH_PACKS) {
-      const ownerRoot = owner === gameId ? null : gamePackRoot(owner);
-      const file = ownerRoot && existing(join(ownerRoot, "borrowed", gameId, relative));
+      const file = owner === gameId ? null : firstExisting(gamePackRoots(owner), join("borrowed", gameId, relative));
       if (file) return file;
     }
     return null;
@@ -122,17 +127,12 @@ export function createAssetPackResolver(descriptor: () => GamePackDescriptor | n
   return {
     gamePackRoots,
     gamePackRoot,
+    gameFileRoots,
     isGamePackReady,
-    gamePackFile(gameId, relative, bundledDir = gameAssetsDir(gameId)) {
-      if (!descriptor()) return existing(resolve(bundledDir, relative));
-      const root = gamePackRoot(gameId);
-      return root && existing(join(root, "data", relative));
-    },
+    gamePackFile: (gameId, relative, bundledDir) => firstExisting(gameFileRoots(gameId, bundledDir), relative),
     gameTrackSvgFile(gameId, slug) {
-      const relative = join("tracks", `${slug}.track.svg`);
-      if (!descriptor()) return existing(resolve(gameAssetsDir(gameId), relative));
-      const root = gamePackRoot(gameId);
-      return (root && existing(join(root, "data", relative))) ?? borrowedFile(gameId, relative);
+      const relative = join("maps", `${slug}.track.svg`);
+      return firstExisting(gameFileRoots(gameId), relative) ?? (descriptor() ? borrowedFile(gameId, relative) : null);
     },
     createPackCache<Key, Value>(gameId: string): PackCache<Key, Value> {
       const values = new Map<Key, Value | null>();
@@ -169,5 +169,5 @@ export function assetPackManifest(): GamePackDescriptor | null {
 }
 
 /** Heavy game files, wherever this build keeps them. Paths are null when the file is not installed. */
-export const { gamePackRoots, gamePackRoot, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
+export const { gamePackRoots, gamePackRoot, gameFileRoots, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
   createAssetPackResolver(assetPackManifest, ASSET_PACKS_DIR);

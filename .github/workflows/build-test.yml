@@ -512,7 +512,7 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
       # Code imports these files; without them the audit reports missing modules.
       - name: Pull imported game files
-        run: bun run assets:pull fm-2023/tracks/hakone-s-1641.track.svg "*/catalog/**"
+        run: bun run assets:pull fm-2023/maps/hakone-s-1641.track.svg "*/data/**"
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit

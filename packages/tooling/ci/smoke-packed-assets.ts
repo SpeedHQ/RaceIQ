@@ -18,6 +18,6 @@ export async function verifyPackedAssets(origin: string, distDir: string): Promi
     const tracks = await fetch(`${origin}/api/tracks?gameId=${gameId}`);
     if (tracks.status !== 200) throw new Error(`Tracks for ${gameId} failed without its asset pack: ${tracks.status}`);
   }
-  const image = await fetch(`${origin}/car-images/acc-1.webp`);
+  const image = await fetch(`${origin}/game-images/acc/cars/acc-1.webp`);
   if (image.status !== 404) throw new Error(`A car image that belongs in an asset pack answered ${image.status}`);
 }

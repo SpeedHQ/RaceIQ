@@ -9,8 +9,8 @@ import { saveCatalogCsv } from "./save-catalog-csv";
 
 const DEFAULT_SOURCE = "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_cars.json";
 const CATALOG_FILE = { kind: "catalog", gameId: "iracing", path: "cars.csv" } as const;
-const IMAGES_FOLDER = "public/iracing-car-images";
-const PUBLIC_IMAGES_PREFIX = "/iracing-car-images";
+const IMAGES_FOLDER = "images/cars";
+const PUBLIC_IMAGES_PREFIX = "/game-images/iracing/cars";
 const IMAGE_DOWNLOAD_CONCURRENCY = 8;
 
 interface IRacingDataApiCar {

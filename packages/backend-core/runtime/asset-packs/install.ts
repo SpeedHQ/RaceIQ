@@ -33,7 +33,7 @@ const archiveName = (pack: GamePackInfo) => gamePackArchiveName(pack.gameId, pac
 
 /** Only relative paths below the pack folders may be written. */
 function isPackEntryPath(name: string): boolean {
-  return /^(data|public|borrowed|catalog)\//.test(name)
+  return /^(data|maps|images|shared|borrowed)\//.test(name)
     && !/[\\:]/.test(name)
     && name.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 }

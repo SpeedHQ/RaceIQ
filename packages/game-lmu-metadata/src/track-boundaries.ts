@@ -111,8 +111,8 @@ function venueStarts(trackId: string): Point[] {
   const assetId = (tracksById.get(trackId) ?? resolveLMUTrack(trackId))?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
   const venueAssetId = assetId?.split("-")[0];
   if (!venueAssetId || venueAssetId === assetId) return [];
-  const mainAsset = `tracks/${venueAssetId}.track.svg`;
-  const siblings = lmuTrackCatalog.filter((track) => track.boundariesSvg.startsWith(`tracks/${venueAssetId}-`) && track.boundariesSvg !== `tracks/${assetId}.track.svg`);
+  const mainAsset = `maps/${venueAssetId}.track.svg`;
+  const siblings = lmuTrackCatalog.filter((track) => track.boundariesSvg.startsWith(`maps/${venueAssetId}-`) && track.boundariesSvg !== `maps/${assetId}.track.svg`);
   return [...lmuTrackCatalog.filter((track) => track.boundariesSvg === mainAsset), ...siblings].flatMap((track) => getLMUTrackBoundaries(track.id)?.centerLine?.[0] ?? []);
 }
 

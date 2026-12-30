@@ -28,7 +28,7 @@ export interface AcEvoFreeRoamMap {
 export const AC_EVO_FREE_ROAM_MAPS: readonly AcEvoFreeRoamMap[] = [
   {
     id: acEvoTrackId("Eifel", "Freeroam"), key: "eifel", name: "Eifel", variant: "Freeroam",
-    mapSvg: "free-roam/eifel.map.svg", timeAttacks: "free-roam/eifel.time-attacks.json", sprintRaces: "free-roam/eifel.sprint-races.json",
+    mapSvg: "maps/eifel.map.svg", timeAttacks: "maps/eifel.time-attacks.json", sprintRaces: "maps/eifel.sprint-races.json",
   },
 ];
 

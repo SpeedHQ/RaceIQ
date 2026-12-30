@@ -7,9 +7,9 @@ const LMU_MAP = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><pa
 
 test("a new driver finishes the setup wizard and reaches the home page while the chosen games download", async ({ page }, testInfo) => {
   const release = await startFixtureRelease(testInfo.outputPath("release"), {
-    lmu: { "data/tracks/spa_2023.track.svg": LMU_MAP },
-    acc: { "data/tracks/spa.track.svg": LMU_MAP },
-    "f1-2025": { "data/tracks/0.track.svg": LMU_MAP },
+    lmu: { "maps/spa_2023.track.svg": LMU_MAP },
+    acc: { "maps/spa.track.svg": LMU_MAP },
+    "f1-2025": { "maps/0.track.svg": LMU_MAP },
   });
   const holds = [release.hold("lmu"), release.hold("acc")];
   const finishDownloads = () => holds.forEach((finish) => finish());

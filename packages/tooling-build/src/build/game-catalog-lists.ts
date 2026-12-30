@@ -1,6 +1,7 @@
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { lmuCommonTrackName } from "@raceiq/game-lmu-metadata/common-track-name";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
+import { gameImagesPath } from "@raceiq/shared/games/game-image-owner";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { z } from "zod";
 
@@ -76,7 +77,7 @@ export const CATALOG_LISTS: Record<GameId, readonly CatalogList[]> = {
     jsonList("tracks.json", Gt7TracksSchema, ({ tracks }) => tracks.map(({ id, name, slug }) => ({ kind: "track", id, name, key: slug }))),
   ],
   iracing: [
-    csvList("cars.csv", (row) => ({ kind: "car", id: row.ordinal!, name: row.name!, key: row.path, files: row.imageUrl ? [`public${row.imageUrl}`] : [] })),
+    csvList("cars.csv", (row) => ({ kind: "car", id: row.ordinal!, name: row.name!, key: row.path, files: row.imageUrl ? [row.imageUrl.replace(gameImagesPath("iracing"), "images/")] : [] })),
     csvList("tracks.csv", (row) => ({ kind: "track", id: row.ordinal!, name: layoutName(row), key: row.path, slug: row.commonTrackName })),
   ],
   lmu: [

@@ -9,7 +9,7 @@ import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { loadTrackGeometryCenterline, trackGeometrySource } from "@raceiq/shared/racing/tracks/storage/meta";
 
-const OUTPUT_FILE = { kind: "catalog", gameId: "iracing", path: "racing/tracks/segment-offsets.json" } as const;
+const OUTPUT_FILE = { kind: "catalog", gameId: "iracing", path: "tracks/segment-offsets.json" } as const;
 packRepositoryPath(OUTPUT_FILE);
 const SAMPLES = 1024;
 /** Shape error above which two outlines are not the same layout. */

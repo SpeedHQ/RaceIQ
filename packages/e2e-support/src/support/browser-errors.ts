@@ -7,7 +7,7 @@ interface BrowserErrorCollector {
 const DEFAULT_IGNORED_PATTERNS = [
   /THREE\.GLTFLoader: Couldn't load texture/,
   /\/api\/replay\/(?:f1|evo)-scene\/car\.glb/,
-  /\/track-birds-eye\/[^/]+\/index\.json/,
+  /\/game-images\/[^/]+\/tracks\/index\.json/,
 ];
 
 export function collectBrowserErrors(page: Page, ignoredPatterns: readonly RegExp[] = DEFAULT_IGNORED_PATTERNS): BrowserErrorCollector {

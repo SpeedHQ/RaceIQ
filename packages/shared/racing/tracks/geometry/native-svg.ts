@@ -1,5 +1,6 @@
-import { readdirSync } from "node:fs";
-import { gamePackFile, gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { gameFileRoots, gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
 import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
@@ -184,12 +185,13 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
 
 /** Forza names its track files `<slug>-<ordinal>`; this finds that name for a layout. */
 export function numberedTrackSlug(gameId: string, slug: string): string | null {
-  const directory = /^[a-z0-9-]+$/.test(slug) ? gamePackFile(gameId, "tracks") : null;
-  if (!directory) return null;
+  if (!/^[a-z0-9-]+$/.test(slug)) return null;
   const name = new RegExp(`^(${slug}-\\d+)\\.track\\.svg$`);
-  for (const file of readdirSync(directory)) {
-    const match = name.exec(file);
-    if (match) return match[1]!;
+  for (const directory of gameFileRoots(gameId).map((root) => join(root, "maps")).filter((path) => existsSync(path))) {
+    for (const file of readdirSync(directory)) {
+      const match = name.exec(file);
+      if (match) return match[1]!;
+    }
   }
   return null;
 }

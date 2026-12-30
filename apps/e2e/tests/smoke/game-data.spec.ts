@@ -10,9 +10,9 @@ const RENAMED = "Renamed Bahrain Circuit";
 
 test("a track renamed in an installed pack shows its new name when starting an experiment", async ({ page }, testInfo) => {
   const files = builtInCatalogFiles("lmu");
-  const catalog = JSON.parse(files["catalog/tracks.json"]!) as { tracks: { id: string; name: string }[] };
+  const catalog = JSON.parse(files["data/tracks.json"]!) as { tracks: { id: string; name: string }[] };
   catalog.tracks.find(({ id }) => id === TRACK_ID)!.name = RENAMED;
-  files["catalog/tracks.json"] = JSON.stringify(catalog);
+  files["data/tracks.json"] = JSON.stringify(catalog);
 
   const release = await startFixtureRelease(testInfo.outputPath("release"), { lmu: files });
   const dataDir = testInfo.outputPath("test-data-game-data");

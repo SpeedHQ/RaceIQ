@@ -17,24 +17,24 @@ function resolverWith(files: string[], packs: GamePackDescriptor | null = descri
 
 describe("asset pack files", () => {
   test("the newest installed version serves files, compared by number", () => {
-    const { resolver, add } = resolverWith(["lmu/notes/data/a.svg"]);
+    const { resolver, add } = resolverWith(["lmu/notes/a.svg"]);
     expect(resolver.isGamePackReady("lmu")).toBe(false);
-    add("lmu/1.9.0/data/a.svg");
+    add("lmu/1.9.0/a.svg");
 
     expect(resolver.isGamePackReady("lmu")).toBe(true);
-    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.9.0/data/a.svg"));
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.9.0/a.svg"));
 
-    add("lmu/1.10.0/data/a.svg");
-    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.10.0/data/a.svg"));
+    add("lmu/1.10.0/a.svg");
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.10.0/a.svg"));
     expect(resolver.gamePackRoots("lmu")).toEqual([join("packs", "lmu/1.10.0"), join("packs", "lmu/1.9.0")]);
   });
 
   test("a pack of a later major version, left by a newer app, is not used", () => {
-    const { resolver, add } = resolverWith(["lmu/2.0.0/data/a.svg"]);
+    const { resolver, add } = resolverWith(["lmu/2.0.0/a.svg"]);
     expect(resolver.isGamePackReady("lmu")).toBe(false);
     expect(resolver.gamePackFile("lmu", "a.svg")).toBeNull();
-    add("lmu/0.9.0/data/a.svg");
-    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/0.9.0/data/a.svg"));
+    add("lmu/0.9.0/a.svg");
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/0.9.0/a.svg"));
   });
 
   test("a game that has no pack is always ready", () => {
@@ -42,18 +42,24 @@ describe("asset pack files", () => {
   });
 
   test("a file the installed pack lacks is missing", () => {
-    expect(resolverWith(["lmu/0.9.0/data/a.svg"]).resolver.gamePackFile("lmu", "new.svg")).toBeNull();
+    expect(resolverWith(["lmu/0.9.0/a.svg"]).resolver.gamePackFile("lmu", "new.svg")).toBeNull();
+  });
+
+  test("a map the newest installed version dropped comes from the older one", () => {
+    const { resolver } = resolverWith(["lmu/0.9.0/maps/old.track.svg", "lmu/0.9.0/maps/both.track.svg", "lmu/0.10.0/maps/both.track.svg"]);
+    expect(resolver.gameTrackSvgFile("lmu", "old")).toBe(join("packs", "lmu/0.9.0/maps/old.track.svg"));
+    expect(resolver.gamePackFile("lmu", "maps/both.track.svg")).toBe(join("packs", "lmu/0.10.0/maps/both.track.svg"));
   });
 
   test("a track that only another game's pack borrowed is found there", () => {
-    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/tracks/spa.track.svg"]);
-    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "lmu/0.10.0/borrowed/acc/tracks/spa.track.svg"));
+    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/maps/spa.track.svg"]);
+    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "lmu/0.10.0/borrowed/acc/maps/spa.track.svg"));
     expect(resolver.gameTrackSvgFile("acc", "monza")).toBeNull();
   });
 
   test("the game's own track file wins over a borrowed copy", () => {
-    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/tracks/spa.track.svg", "acc/0.10.0/data/tracks/spa.track.svg"]);
-    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "acc/0.10.0/data/tracks/spa.track.svg"));
+    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/maps/spa.track.svg", "acc/0.10.0/maps/spa.track.svg"]);
+    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "acc/0.10.0/maps/spa.track.svg"));
   });
 
   test("a bundled build reads the files beside the app", () => {
@@ -68,10 +74,10 @@ describe("asset pack files", () => {
     const cache = resolver.createPackCache<string, string>("lmu");
     const load = () => resolver.gamePackFile("lmu", "a.svg");
     expect(cache.resolve("a", load)).toBeNull();
-    add("lmu/0.9.0/data/a.svg");
-    expect(cache.resolve("a", load)).toBe(join("packs", "lmu/0.9.0/data/a.svg"));
-    add("lmu/0.10.0/data/a.svg");
-    expect(cache.resolve("a", load)).toBe(join("packs", "lmu/0.10.0/data/a.svg"));
+    add("lmu/0.9.0/a.svg");
+    expect(cache.resolve("a", load)).toBe(join("packs", "lmu/0.9.0/a.svg"));
+    add("lmu/0.10.0/a.svg");
+    expect(cache.resolve("a", load)).toBe(join("packs", "lmu/0.10.0/a.svg"));
   });
 });
 
@@ -92,9 +98,11 @@ test.each([
 });
 
 test.each([
-  ["/car-images/acc-1.webp", "acc"],
-  ["/car-images/123.webp", "fm-2023"],
-  ["/iracing-car-images/1.webp", "iracing"],
+  ["/game-images/acc/cars/acc-1.webp", "acc"],
+  ["/game-images/fm-2023/cars/123.webp", "fm-2023"],
+  ["/game-images/iracing/cars/1.webp", "iracing"],
+  ["/game-images/ams2/tracks/index.json", "ams2"],
+  ["/game-images/gt7/cars/1.webp", null],
   ["/assets/index.js", null],
 ])("%s belongs to %s", (path, owner) => {
   expect(gameImageOwner(path) as string | null).toBe(owner);

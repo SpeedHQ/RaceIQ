@@ -77,6 +77,14 @@ function jsonProblem(text: string): string | null {
   }
 }
 
+const UNSAFE_SVG = /<(?:[\w-]+:)?(?:script|foreignObject|iframe)\b|[\s"'/]on[a-z]+\s*=|javascript:|<!ENTITY/i;
+
+/** The app inlines track maps into its page, where code in them would run. */
+function unsafeSvgProblem(svg: string): string | null {
+  const unsafe = UNSAFE_SVG.exec(svg);
+  return unsafe && `contains ${unsafe[0].trim()}, which can run code; a map may only draw`;
+}
+
 function trackEdgeProblem(svg: string): string | null {
   const missing = (["left", "right"] as const).filter((side) => edgePoints(svg, side) < MIN_EDGE_POINTS);
   return missing.length > 0 ? `has no ${missing.join(" and ")} track edge` : null;
@@ -89,7 +97,7 @@ async function checkFile(source: string, path: string): Promise<string | null> {
   const content = readFileSync(join(source, path));
   if (extension === ".json") return jsonProblem(content.toString("utf8"));
   if (extension === ".md" || extension === ".csv") return null;
-  const problem = await checkPicture(content, extension);
+  const problem = (extension === ".svg" ? unsafeSvgProblem(content.toString("utf8")) : null) ?? await checkPicture(content, extension);
   if (problem || !path.endsWith(".track.svg")) return problem;
   return trackEdgeProblem(content.toString("utf8"));
 }
@@ -114,6 +122,8 @@ async function checkGameFiles(source: string, changes: readonly Change[], base: 
   return [
     ...present.filter((path) => !path.startsWith("shared/") && !GameIdSchema.safeParse(path.slice(0, path.indexOf("/"))).success)
       .map((path) => ({ path, problem: `is not in the folder "shared" or of one of the games ${KNOWN_GAME_IDS.join(", ")}` })),
+    ...(base ? KNOWN_GAME_IDS.filter((gameId) => !folders.has(gameId) && isInCommit(source, base, gameId)) : [])
+      .map((gameId) => ({ path: gameId, problem: "was removed; stored laps need the cars and tracks of this game" })),
     ...games.flatMap((gameId) => checkGameLinks(source, gameId, removed)),
     ...checkSharedTracks(source, games),
     ...games.flatMap((gameId) => checkPermanentIds(source, gameId, base ? (path) => showFile(source, base, path) : null)),
@@ -127,8 +137,10 @@ function git(source: string, args: string[]): Buffer {
   return result.stdout;
 }
 
+const isInCommit = (source: string, commit: string, path: string) => git(source, ["ls-tree", "--name-only", commit, "--", path]).length > 0;
+
 function showFile(source: string, commit: string, path: string): string | null {
-  if (git(source, ["ls-tree", "--name-only", commit, "--", path]).length === 0) return null;
+  if (!isInCommit(source, commit, path)) return null;
   return git(source, ["show", `${commit}:${path}`]).toString();
 }
 

@@ -26,7 +26,7 @@ export interface IRacingCatalogTrack {
   timeZone: string;
 }
 
-const segmentOffsets = new Map(Object.entries(readCatalogJson<Record<string, number>>("iracing", "racing/tracks/segment-offsets.json")));
+const segmentOffsets = new Map(Object.entries(readCatalogJson<Record<string, number>>("iracing", "tracks/segment-offsets.json")));
 const tracks = readCatalogText("iracing", "tracks.csv")
   .split(/\r?\n/)
   .slice(1)

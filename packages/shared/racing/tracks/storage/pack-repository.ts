@@ -14,7 +14,7 @@ function packRepositoryDir(): string {
 type PackRepositoryFile =
   | { kind: "facts"; slug: string }
   | { kind: "geometry"; slug: string; gameId: string }
-  /** A file below `<gameId>/catalog/`. */
+  /** A file below `<gameId>/data/`. */
   | { kind: "catalog"; gameId: string; path: string }
   /** A picture or map below `<gameId>/`. */
   | { kind: "asset"; gameId: string; path: string }
@@ -32,7 +32,7 @@ function paths(file: PackRepositoryFile): { inRepository: string; pulled: string
 }
 
 const shared = (path: string) => ({ inRepository: join("shared", "tracks", path), pulled: resolve(SHARED_DIR, "tracks", path) });
-const catalog = (gameId: string, path: string) => ({ inRepository: join(gameId, "catalog", path), pulled: resolve(gameCatalogDir(gameId), path) });
+const catalog = (gameId: string, path: string) => ({ inRepository: join(gameId, "data", path), pulled: resolve(gameCatalogDir(gameId), path) });
 const asset = (gameId: string, path: string) => ({ inRepository: join(gameId, path), pulled: resolve(gameAssetsDir(gameId), path) });
 
 /** Where `savePackRepositoryFile` writes. Throws when no clone is set, so scripts call it before a long download. */

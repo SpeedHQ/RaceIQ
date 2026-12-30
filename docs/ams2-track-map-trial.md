@@ -41,7 +41,7 @@ null.
 The bundle was regenerated from installed physics archives with the private
 extraction tool, retaining native X/Z and original AIW road offsets. Every SVG
 records its source archive and AIW SHA-256 in `track-manifest.json`.
-`packages/game-ams2/assets/tracks.json` maps layouts to SVG paths and native
+`packages/game-ams2-metadata/assets/data/geometry.json` maps layouts to SVG paths and native
 lengths. SVG files are sole boundary geometry source; catalog metadata only
 identifies layouts, SVGs and lengths. The pre-existing Indy geometry was
 checked for exact equality before its metadata was updated.

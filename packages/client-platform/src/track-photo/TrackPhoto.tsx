@@ -14,7 +14,7 @@ function usePhotoIndex(gameId: GameId): PhotoIndex | null | undefined {
   return useQuery({
     queryKey: [...queryKeys.tracks, "birds-eye", gameId],
     queryFn: async (): Promise<PhotoIndex | null> => {
-      const response = await fetch(`/track-birds-eye/${gameId}/index.json`);
+      const response = await fetch(`/game-images/${gameId}/tracks/index.json`);
       // A game without pictures answers with a 404 or the app's own page. The browser counts an unread answer as still loading.
       const index = await response.json().catch(() => null);
       return response.ok ? index : null;
@@ -38,7 +38,7 @@ export function TrackPhoto({ gameId, trackId, view, transition }: {
   return (
     <img
       key={photo.file}
-      src={`/track-birds-eye/${gameId}/${photo.file}`}
+      src={`/game-images/${gameId}/tracks/${photo.file}`}
       alt=""
       aria-hidden
       draggable={false}

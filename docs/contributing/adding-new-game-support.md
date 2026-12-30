@@ -26,7 +26,7 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 
 `commonTrackName` links each game's track identity to a shared circuit identity so **track facts and guides can be shared across games**, rather than duplicated for each game's naming convention. Geometry and layout alignment remain game-specific.
 
-- Add the game's track catalog as `<id>/catalog/tracks.csv` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), the only place where car and track data is edited; RaceIQ downloads it to `packages/game-<id>-metadata/assets/catalog/` ([how to test it](development.md#track-maps-images-and-data)). Follow the schema of an existing catalog. Map each game-specific track ID/name/layout to the shared canonical slug in `commonTrackName`; this is not the display name or setup-folder key.
+- Add the game's track catalog as `<id>/data/tracks.csv` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), the only place where car and track data is edited; RaceIQ downloads it to `packages/game-<id>-metadata/assets/data/` ([how to test it](development.md#track-maps-images-and-data)). Follow the schema of an existing catalog. Map each game-specific track ID/name/layout to the shared canonical slug in `commonTrackName`; this is not the display name or setup-folder key.
 - Reuse an existing common slug for the same circuit, even when the game uses another name. For example, ACC maps `Barcelona` to `catalunya` and `Spa-Francorchamps` to `spa`. Check existing `shared/tracks/meta/<slug>.json` files in raceiq-game-packs before introducing a new common name; coordinate new names with the maintainer.
 - Preserve game-specific IDs and layout/variant distinctions. Different game IDs may share a common circuit name, but must still resolve to the correct layout geometry.
 - Wire the catalog's `commonTrackName` through the adapter's `getSharedTrackName()` resolver. Existing ACC implementation: `packages/game-acc-metadata/src/racing/tracks/catalogs/acc.ts`. Keep unknown mappings explicit rather than substituting another circuit.
@@ -43,7 +43,7 @@ id,name,variant,commonTrackName,setupFolder
 ### Extract track edges for every track type/layout
 
 - Contact the maintainer to obtain access to the private track-extraction repository, tooling, and SVG pattern instructions. Use its prescribed workflow; do not invent a replacement extractor or assume access is available.
-- Extract left and right track edges for **each track type/layout** supported by the new game. Save each output as `<id>/tracks/<slug>.track.svg` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), following the existing ACC files as a reference; RaceIQ downloads it to `packages/game-<id>/assets/tracks/` ([how to test it](development.md#track-maps-images-and-data)). Give distinct layouts distinct slugs.
+- Extract left and right track edges for **each track type/layout** supported by the new game. Save each output as `<id>/maps/<slug>.track.svg` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), following the existing ACC files as a reference; RaceIQ downloads it to `packages/game-<id>/assets/maps/` ([how to test it](development.md#track-maps-images-and-data)). Give distinct layouts distinct slugs.
 - Register the SVG assets with the game's track metadata/geometry lookup. Verify both edges align with the game's coordinates and the correct track/layout; follow [track curation and verification](track-curation.md).
 
 ### Catalog data and generated outputs

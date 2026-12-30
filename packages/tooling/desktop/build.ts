@@ -124,6 +124,8 @@ try {
     ...(linux ? { resources: [] } : {}),
   };
   const configArgs = Object.keys(bundleConfig).length ? ["--config", JSON.stringify({ bundle: bundleConfig })] : [];
+  // Copied game files are read-only, so Tauri cannot overwrite the ones from the last build.
+  rmSync(join(root, "apps/desktop/src-tauri/target/release/backend"), { recursive: true, force: true });
   await run(["bun", "run", "--cwd", "apps/desktop", "native:build", "--bundles", bundles, ...configArgs, ...process.argv.slice(2)]);
   if (linux) await addBackendToAppImage();
 } finally {

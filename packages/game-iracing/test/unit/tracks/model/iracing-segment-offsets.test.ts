@@ -12,7 +12,7 @@ registerServerGame(iracingServerAdapter);
 
 /** Share of corners that contain the turn number iRacing prints on its own map. */
 function labelsInsideCorners(ordinal: number): number {
-  const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "track-maps"), ordinal);
+  const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "maps"), ordinal);
   const { points, labels } = parseIRacingTrackMap(readFileSync(path, "utf8"))!;
   const labelFraction = new Map(labels.map((label) => {
     const distances = points.map((point) => Math.hypot(point.x - label.x, point.z - label.z));

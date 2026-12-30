@@ -143,7 +143,7 @@ const samePath: Target = (path) => path;
 const gameFileTarget: Target = (path) => {
   if (path.startsWith("shared/")) return `packages/shared/data/${path.slice("shared/".length)}`;
   const [gameId, ...rest] = path.split("/");
-  const owner = rest[0] === "catalog" ? `game-${gameId}-metadata` : `game-${gameId}`;
+  const owner = rest[0] === "data" ? `game-${gameId}-metadata` : `game-${gameId}`;
   return `packages/${owner}/assets/${rest.join("/")}`;
 };
 

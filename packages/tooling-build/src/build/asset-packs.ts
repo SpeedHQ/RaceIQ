@@ -12,14 +12,14 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { readZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gameImageOwner } from "@raceiq/shared/games/game-image-owner";
-import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { ASSET_PACK_MANIFEST_FILE, GamePackDescriptorSchema, gamePackArchiveName, GamePackInfoSchema, GAMES_WITH_PACKS, type GamePackInfo } from "@raceiq/shared/platform/runtime/asset-packs";
 import { comparePackageVersions } from "@raceiq/shared/platform/runtime/package-release";
 import { checkGameCatalog } from "@raceiq/shared/racing/catalog/check";
 import { ROOT_DIR } from "../root";
 import { STAMP_FILE } from "./build-stamp";
 import { optimizeClientImages } from "./optimize-client-images";
-import { borrowedTrackMaps, catalogView, listFiles, packCatalog, PACKED_DATA } from "./pack-contents";
+import { borrowedTrackMaps, catalogView, listFiles, packCatalog } from "./pack-contents";
 import { createStableZip } from "./stable-zip";
 
 const DESCRIPTOR_FILE = join(ROOT_DIR, "packages/shared/data/game-packs.json");
@@ -30,11 +30,10 @@ function stagePack(gameId: GameId, sourceDir: string, stage: string): void {
     mkdirSync(dirname(join(stage, to)), { recursive: true });
     cpSync(join(sourceDir, from), join(stage, to), { recursive: true });
   };
-  for (const path of PACKED_DATA[gameId] ?? []) {
-    if (!existsSync(join(sourceDir, gameId, path))) throw new Error(`${gameId} has no ${path} to pack`);
-    copy(`${gameId}/${path}`, `data/${path}`);
+  for (const folder of ["maps", "images"]) {
+    if (!existsSync(join(sourceDir, gameId, folder))) throw new Error(`${gameId} has no ${folder} to pack`);
+    copy(`${gameId}/${folder}`, folder);
   }
-  if (existsSync(join(sourceDir, gameId, "public"))) copy(`${gameId}/public`, "public");
   const catalog = packCatalog(sourceDir, gameId);
   const problems = checkGameCatalog(gameId, catalogView(sourceDir, catalog));
   if (problems.length > 0) throw new Error(`The app would refuse the data of ${gameId}:\n${problems.map(({ file, reason }) => `${file}: ${reason}`).join("\n")}`);
@@ -95,7 +94,7 @@ async function buildPack(gameId: GameId, { source, version, out, previous }: Bui
   const stage = mkdtempSync(join(tmpdir(), `raceiq-pack-${gameId}-`));
   try {
     stagePack(gameId, source, stage);
-    if (existsSync(join(stage, "public"))) await optimizeClientImages({ publicDir: join(stage, "public") });
+    await optimizeClientImages({ publicDir: join(stage, "images"), dataDir: join(stage, "data") });
     const entries = readTree(stage);
     const unchanged = previous ? await findUnchangedPack(gameId, version, previous, entries) : null;
     const zip = unchanged?.zip ?? await createStableZip(entries);
@@ -141,13 +140,7 @@ export function findGameFiles(distDir: string): string[] {
 export function trimPackedAssets(distDir: string): void {
   const descriptor = readFileSync(DESCRIPTOR_FILE, "utf8");
   GamePackDescriptorSchema.parse(JSON.parse(descriptor));
-  for (const gameId of KNOWN_GAME_IDS) {
-    for (const path of PACKED_DATA[gameId] ?? []) rmSync(join(distDir, "data", "games", gameId, path), { recursive: true, force: true });
-  }
-  const publicDir = join(distDir, "public");
-  for (const path of listFiles(publicDir)) if (gameImageOwner(`/${path}`) !== null) rmSync(join(publicDir, path));
-  const left = findGameFiles(distDir);
-  if (left.length > 0) throw new Error(`These files belong in a game pack but would be in the installer:\n${left.join("\n")}`);
+  for (const path of findGameFiles(distDir)) rmSync(join(distDir, path));
   mkdirSync(join(distDir, "data"), { recursive: true });
   writeFileSync(join(distDir, "data", ASSET_PACK_MANIFEST_FILE), descriptor);
   // Otherwise the next `bun run build` would keep the trimmed tree.

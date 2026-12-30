@@ -53,9 +53,10 @@ function copiedDataFiles(root: string): string[] {
   for (const name of readdirSync(join(root, "packages")).filter((entry) => entry.startsWith("game-"))) {
     if (name.endsWith("-metadata")) {
       files.push(...directoryFiles(root, `packages/${name}/src`).filter((file) => dataExtension.test(file)));
+      files.push(...directoryFiles(root, `packages/${name}/assets/data`));
     } else {
-      // Game assets ship wholesale except URL-addressed public/, which the client build owns.
-      files.push(...directoryFiles(root, `packages/${name}/assets`).filter((file) => !file.startsWith(`packages/${name}/assets/public/`)));
+      // The client build owns images/.
+      files.push(...directoryFiles(root, `packages/${name}/assets/maps`));
     }
   }
   return files;

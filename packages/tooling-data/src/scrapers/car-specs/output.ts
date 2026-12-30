@@ -40,8 +40,8 @@ export async function downloadImages(rows: CarSpecRow[]): Promise<void> {
     await Promise.all(rows.slice(i, i + 10).map(async row => {
       if (!row.cdnImageUrl) { row.imageUrl = ""; return; }
       const extension = row.cdnImageUrl.match(/\.(png|jpg|jpeg|webp)/i)?.[1] ?? "png";
-      const image = { kind: "asset", gameId: "fm-2023", path: `public/car-images/${row.ordinal}.${extension}` } as const;
-      row.imageUrl = `/car-images/${row.ordinal}.${extension}`;
+      const image = { kind: "asset", gameId: "fm-2023", path: `images/cars/${row.ordinal}.${extension}` } as const;
+      row.imageUrl = `/game-images/fm-2023/cars/${row.ordinal}.${extension}`;
       if (existsSync(packRepositoryPath(image))) { skipped++; return; }
       try {
         const response = await fetch(row.cdnImageUrl);

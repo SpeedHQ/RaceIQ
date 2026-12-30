@@ -6,7 +6,7 @@
 including abbreviated names, horsepower, weight, capabilities, and search terms.
 RaceIQ never asks users for iRacing credentials and
 does not call the Data API at runtime. The catalogue's car images are committed
-under `packages/game-iracing/assets/public/iracing-car-images`, so installed builds
+under `packages/game-iracing/assets/images/cars`, so installed builds
 do not require iRacing or runtime access to iRacing's static CDN.
 
 Refresh the catalogue and its bundled images from the current public test
@@ -23,7 +23,7 @@ bun run iracing:cars:seed -- --source C:\path\to\get_cars.json
 ```
 
 Use `--skip-images` only when refreshing catalogue metadata while retaining an
-already-complete `packages/game-iracing/assets/public/iracing-car-images` directory.
+already-complete `packages/game-iracing/assets/images/cars` directory.
 
 The default public snapshot comes from the MIT-licensed
 [`jasondilworth56/iracingdataapi`](https://github.com/jasondilworth56/iracingdataapi)
@@ -65,13 +65,13 @@ bun run iracing:tracks:seed -- --tracks-source C:\path\to\get_tracks.json --asse
 ```
 
 The official SVG maps are bundled under
-`packages/game-iracing/assets/iracing-track-maps` and served from RaceIQ's
+`packages/game-iracing/assets/maps/source` and served from RaceIQ's
 same-origin asset route. Layouts without compatible shared centerlines therefore
 do not depend on browser access to iRacing's static CDN. The map URLs in
 `tracks.csv` remain source references; runtime responses use bundled asset paths.
 
 Parsed centerlines, turn labels, pit-road lines, and merge lines are bundled in
-`packages/game-iracing/assets/track-maps` as `<ordinal>.track.svg` files
+`packages/game-iracing/assets/maps` as `<ordinal>.track.svg` files
 (`center-line`, optional `track-limit left`/`right`, `pit-lines` group, and
 `turn-labels` group; version and map URL on the root `data-*` attributes).
 Runtime prefers these versioned files before network fetches and upgrades
@@ -85,7 +85,7 @@ Use `--reuse-maps` to retain complete version-matched output files, or
 `--source-cache <directory>` to reuse complete runtime cache files.
 
 iRacing layouts reuse corner positions curated for another game, whose lap can
-start elsewhere on the circuit. `racing/tracks/segment-offsets.json` holds the
+start elsewhere on the circuit. `tracks/segment-offsets.json` holds the
 start shift per layout. Regenerate it after changing `commonTrackName`, a track
 map, or the source game's segments:
 

@@ -51,7 +51,6 @@ export function convertAMS2Inventory(vehicles: Vehicle[], tracks: Track[], overr
 if (import.meta.main) {
   const sourceDir=process.argv[2];
   if(!sourceDir) throw new Error("Usage: bun packages/tooling-catalog/src/catalog/import-ams2-inventory.ts <snapshot-directory>");
-  const root=resolve(import.meta.dir,"../../../..");
   const catalogDir=gameCatalogDir("ams2");
   const save=(path: string, content: string) => savePackRepositoryFile({kind:"catalog",gameId:"ams2",path},content);
   packRepositoryPath({kind:"catalog",gameId:"ams2",path:"tracks.json"});
@@ -65,7 +64,7 @@ if (import.meta.main) {
   const vehicleList=JSON.parse(readFileSync(resolve(sourceDir,"vehicles.json"),"utf8")).response.list;
   const trackList=JSON.parse(readFileSync(resolve(sourceDir,"tracks.json"),"utf8")).response.list;
   const overrides=JSON.parse(readFileSync(resolve(catalogDir,"catalog-overrides.json"),"utf8"));
-  const geometry: Array<{layout: string; lengthM: number}> = JSON.parse(readFileSync(resolve(root,"packages/game-ams2/assets/tracks.json"),"utf8")).tracks.map((entry: {layout: string; lengthM: number}) => ({layout: entry.layout, lengthM: entry.lengthM}));
+  const geometry: Array<{layout: string; lengthM: number}> = JSON.parse(readFileSync(resolve(catalogDir,"geometry.json"),"utf8")).tracks.map((entry: {layout: string; lengthM: number}) => ({layout: entry.layout, lengthM: entry.lengthM}));
   const result=convertAMS2Inventory(vehicleList,trackList,overrides,geometry);
   // Official release additions without verified server IDs remain separate
   // from the pinned server inventory until a newer snapshot includes them.

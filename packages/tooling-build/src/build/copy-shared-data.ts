@@ -59,18 +59,12 @@ for (const gameId of KNOWN_GAME_IDS) {
     gameDist,
     (name) => /\.(?:csv|json|svg)$/.test(name),
   );
-  const catalog = path.join(ROOT, "packages", `game-${gameId}-metadata`, "assets", "catalog");
-  if (!existsSync(catalog)) throw new Error(`The car and track data of ${gameId} is missing. Run: bun run assets:pull`);
-  cpSync(catalog, path.join(gameDist, "catalog"), { recursive: true });
-  const assets = path.join(ROOT, "packages", `game-${gameId}`, "assets");
-  if (!existsSync(assets)) continue;
-  for (const asset of readdirSync(assets, { withFileTypes: true })) {
-    if (asset.name === "public") continue; // Vite owns URL-addressed client assets.
-    const src = path.join(assets, asset.name);
-    const dest = path.join(gameDist, asset.name);
-    mkdirSync(path.dirname(dest), { recursive: true });
-    cpSync(src, dest, { recursive: true });
-  }
+  const data = path.join(ROOT, "packages", `game-${gameId}-metadata`, "assets", "data");
+  if (!existsSync(data)) throw new Error(`The car and track data of ${gameId} is missing. Run: bun run assets:pull`);
+  cpSync(data, path.join(gameDist, "data"), { recursive: true });
+  // The client build copies images/.
+  const maps = path.join(ROOT, "packages", `game-${gameId}`, "assets", "maps");
+  if (existsSync(maps)) cpSync(maps, path.join(gameDist, "maps"), { recursive: true });
 }
 
 console.log(`Copied ${count} data files → ${DIST}`);

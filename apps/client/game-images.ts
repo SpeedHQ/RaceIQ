@@ -1,12 +1,13 @@
 import { cpSync, createReadStream, statSync } from "node:fs";
 import path from "node:path";
-import { GAME_IMAGE_GAMES, gameImageOwner } from "@raceiq/shared/games/game-image-owner";
+import { GAME_IMAGE_GAMES, gameImageOwner, gameImagesPath } from "@raceiq/shared/games/game-image-owner";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { Plugin, ResolvedConfig } from "vite";
 
 const CONTENT_TYPES: Partial<Record<string, string>> = { ".webp": "image/webp", ".png": "image/png", ".json": "application/json" };
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "../..");
-function publicRoot(gameId: string): string {
-  return path.resolve(REPOSITORY_ROOT, "packages", `game-${gameId}`, "assets", "public");
+function imagesRoot(gameId: GameId): string {
+  return path.resolve(REPOSITORY_ROOT, "packages", `game-${gameId}`, "assets", "images");
 }
 
 export function gameImagesPlugin(): Plugin {
@@ -26,8 +27,8 @@ export function gameImagesPlugin(): Plugin {
         }
         const owner = gameImageOwner(pathname);
         if (!owner) return next();
-        const root = publicRoot(owner);
-        const file = path.resolve(root, pathname.slice(1));
+        const root = imagesRoot(owner);
+        const file = path.resolve(root, pathname.slice(gameImagesPath(owner).length));
         if (!file.startsWith(`${root}${path.sep}`)) {
           response.statusCode = 404;
           response.end("Not found");
@@ -49,8 +50,8 @@ export function gameImagesPlugin(): Plugin {
     writeBundle(outputOptions) {
       const outDir = path.resolve(config.root, outputOptions.dir ?? config.build.outDir);
       for (const gameId of GAME_IMAGE_GAMES) {
-        const source = publicRoot(gameId);
-        if (statSync(source, { throwIfNoEntry: false })?.isDirectory()) cpSync(source, outDir, { recursive: true });
+        const source = imagesRoot(gameId);
+        if (statSync(source, { throwIfNoEntry: false })?.isDirectory()) cpSync(source, path.join(outDir, gameImagesPath(gameId)), { recursive: true });
       }
     },
   };

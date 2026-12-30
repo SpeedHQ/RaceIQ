@@ -67,7 +67,7 @@ function rewriteReferences(content: string, conversions: Conversion[]): string {
     rewritten = rewritten.replace(exactPath, newPath);
   }
 
-  const localImagePath = new RegExp("(?<![A-Za-z0-9+.-])/(?:car-images|iracing-car-images)/[^\\s\"'`?#),;]+?\\.(?:png|jpe?g)(?=($|[?#\"'`),;\\s]))", "gi");
+  const localImagePath = new RegExp("(?<![A-Za-z0-9+.-])/game-images/[^\\s\"'`?#),;]+?\\.(?:png|jpe?g)(?=($|[?#\"'`),;\\s]))", "gi");
   rewritten = rewritten.replace(localImagePath, (value) => value.replace(referenceExtensions, ".webp"));
 
   rewritten = rewritten.replace(/(<link\b[^>]*\bhref=["']\/favicon\.webp["'][^>]*\btype=["'])image\/png/gi, "$1image/webp");

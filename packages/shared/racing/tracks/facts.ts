@@ -4,7 +4,7 @@
  * Two files describe a track layout.
  *
  *   packages/shared/data/tracks/meta/<slug>.json         facts  — what the circuit IS
- *   packages/game-<gameId>-metadata/assets/catalog/tracks/<slug>-segments.json   geometry — where it is, per game
+ *   packages/game-<gameId>-metadata/assets/data/tracks/<slug>-segments.json   geometry — where it is, per game
  *
  * The facts file carries turn numbers, turn names, named straights, groups and
  * layout identity. It is game-agnostic and holds no fractions. Every game that
