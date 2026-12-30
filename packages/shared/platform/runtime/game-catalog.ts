@@ -3,6 +3,7 @@
  * into RaceIQ. The first access decides for every game and the answer never changes while RaceIQ
  * runs, so a pack installed during a session cannot move its corners.
  */
+import { parseCsvLine } from "../../core/csv";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { getEnvironmentData, setEnvironmentData } from "node:worker_threads";
@@ -79,6 +80,11 @@ export function activeCatalogDir(gameId: string): string {
 /** Reads one file of the car and track data in use. Call it once at start and keep the parsed result. */
 export function readCatalogText(gameId: GameId, path: string): string {
   return readFileSync(resolve(activeCatalogDir(gameId), path), "utf8");
+}
+
+/** The rows of a catalog CSV, split into fields. Includes the header row. */
+export function readCatalogRows(gameId: GameId, path: string): string[][] {
+  return readCatalogText(gameId, path).split(/\r?\n/).filter((line) => line.trim()).map(parseCsvLine);
 }
 
 export function readCatalogJson<Data>(gameId: GameId, path: string): Data {

@@ -1,5 +1,4 @@
-import { parseCsvLine } from "@raceiq/shared/core/csv";
-import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
+import { readCatalogRows } from "@raceiq/shared/platform/runtime/game-catalog";
 
 interface F1TrackInfo {
   name: string;
@@ -12,10 +11,7 @@ interface F1TrackInfo {
 }
 
 const tracks = new Map<number, F1TrackInfo>();
-const raw = readCatalogText("f1-2025", "tracks.csv");
-for (const line of raw.split(/\r?\n/)) {
-  if (!line.trim()) continue;
-  const fields = parseCsvLine(line);
+for (const fields of readCatalogRows("f1-2025", "tracks.csv")) {
   const id = Number.parseInt(fields[0], 10);
   if (!Number.isInteger(id) || !fields[1]) continue;
   const lengthKm = Number.parseFloat(fields[5]);

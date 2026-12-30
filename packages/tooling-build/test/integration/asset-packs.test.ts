@@ -135,7 +135,7 @@ test("trimming removes every track map and picture, keeps the car and track data
   for (const gameId of GAMES_WITH_PACKS) {
     const left = Object.keys(await packContent(gameId)).filter((path) => path.startsWith("data/") && existsSync(join(dist, "data", "games", gameId, path.slice("data/".length))));
     expect(left, gameId).toEqual([]);
-    expect(readdirSync(join(dist, "data", "games", gameId, "catalog")), gameId).toEqual(readdirSync(gameCatalogDir(gameId)));
+    expect(readdirSync(join(dist, "data", "games", gameId, "catalog")).sort(), gameId).toEqual(readdirSync(gameCatalogDir(gameId)).sort());
   }
   expect([...filesBelow(dist)].filter((path) => /\.(?:svg|png|jpe?g|webp)$/.test(path))).toEqual([]);
   expect(existsSync(routes)).toBe(true);
