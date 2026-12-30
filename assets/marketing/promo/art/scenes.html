@@ -15,7 +15,7 @@ html,body{margin:0;background:#050607}
 #art-waves svg{display:block;width:1920px;height:1080px}
 #art-waves text{font-family:"Geist",sans-serif;fill:#fff}
 #art-waves path{fill:none}
-#art-flow{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
+#art-flow{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden}
 #art-flow svg{display:block;width:1920px;height:1080px}
 #art-flow text{font-family:"Geist",sans-serif;fill:#fff}
 #art-flow path{fill:none}
@@ -305,7 +305,9 @@ function buildFlow(tl,t0){
   const voice=el("g",{},svg),M=45,bars=[];
   for(let i=0;i<M;i++)bars.push(el("rect",{class:"bar",width:6,rx:3},voice));
   const calm=el("rect",{class:"bar",height:3,y:-1.5,rx:1.5},voice);
-  const cap=el("text",{class:"caption",x:960,y:930},svg,"Alright mate, P1. Well done.");
+  const shade=el("linearGradient",{id:"flow-shade"},svg),stops=[0,.42,.62,1].map(offset=>el("stop",{offset,"stop-color":"#050607"},shade));
+  const top=el("linearGradient",{id:"flow-top",x2:0,y2:1},svg);[[0,.95],[.6,.8],[1,0]].forEach(([offset,o])=>el("stop",{offset,"stop-color":"#050607","stop-opacity":o},top));const roof=el("rect",{width:1920,height:330,fill:"url(#flow-top)",opacity:0},svg);
+  const cap=el("text",{class:"caption",x:1400,y:700},svg,"Alright mate, P1. Well done.");
   const head=el("text",{class:"head",x:110,y:176},svg,"Race Engineer. Live in your ear.");
   const V=ART_DATA.voice,loud=s=>{const f=s*60;if(f<=0||f>=V.length-1)return 0;const i=Math.floor(f);return mix(V[i],V[i+1],f-i)};
   ART.drive(tl,t0,D,t=>{
@@ -327,19 +329,20 @@ function buildFlow(tl,t0){
     });
     set(frame,{"stroke-opacity":.25+.75*b1});
     link.forEach(l=>{const r=p(t,.6,.95);set(l.base,{"stroke-dasharray":"1 1","stroke-dashoffset":1-r});const ph=((t*1.6+l.j*.23)%1.2)-.1;set(l.pulse,{"stroke-dasharray":".16 2","stroke-dashoffset":-ph,opacity:t>.85&&ph>0&&ph<.84?1:0})});
-    const now=loud(t-SAY),end=p(t,3.88,4.06,"power2.inOut"),k=mix(2.9,4.7,push)*(1+.03*now),hx=mix(1322,410,push),hy=mix(cy,570,push);
+    const now=loud(t-SAY),end=p(t,3.3,3.6,"power2.inOut"),away=p(t,3.55,4,"power2.inOut"),open=p(t,1.44,1.9,"power2.out"),k=mix(2.9,3.2,push)*(1+.03*now),hx=mix(1322,1070,push),hy=mix(cy,500,push);
+    svg.firstChild.setAttribute("fill","url(#flow-shade)");[1,1,.35,.22].forEach((v,i)=>set(stops[i],{"stop-opacity":(1-v*open)*(1-away)}));set(roof,{opacity:open*(1-away)});set(hs,{opacity:1-away});set(head,{opacity:1-away});set(voice,{opacity:1-away});
     set(hs,{transform:`translate(${(hx-26*k).toFixed(3)} ${(hy-30*k).toFixed(3)}) scale(${k.toFixed(5)})`});
     parts.forEach(e=>set(e,{"stroke-opacity":mix(.4,1,on)}));set(mic,{fill:on>.5?ART.cyan:"#fff","fill-opacity":mix(.4,1,on)});
     halos.forEach((h,i)=>{const a=1.42+i*.16,x=p(t,a,a+.75,"power2.out");set(h,{r:mix(27,46,x),opacity:t<a?0:.7*(1-x)})});
     const breathe=on*(1-end)*.035;
-    set(voice,{transform:`translate(${mix(1650,1180,push).toFixed(3)} ${mix(cy,570,push).toFixed(3)}) scale(${mix(.55,2.05,push).toFixed(5)})`});
+    set(voice,{transform:`translate(${mix(1650,1500,push).toFixed(3)} ${mix(cy,500,push).toFixed(3)}) scale(${mix(.55,1.12,push).toFixed(5)})`});
     bars.forEach((b,i)=>{
       const c=Math.abs(i-(M-1)/2),shape=.3+.7*Math.pow(Math.cos(c/((M-1)/2)*1.4),1.1),grain=.55+.45*Math.abs(Math.sin(i*2.3+t*9)*.6+Math.sin(i*1.1-t*6)*.4);
       const v=loud(t-SAY-c*.007)*shape*grain+breathe*(1+Math.sin(t*7-c*.5)),h=mix(5+165*v,3,end);
       set(b,{x:(i-(M-1)/2)*12-3,y:-h/2,height:h,rx:Math.min(3,h/2),opacity:mix(.45,1,on)});
     });
     set(calm,{x:-267*end,width:534*end});
-    const ci=p(t,SAY,SAY+.24,"power3.out");set(cap,{opacity:ci*(1-p(t,3.92,4.05)),transform:`translate(0 ${((1-ci)*30).toFixed(3)})`});
+    const ci=p(t,SAY,SAY+.24,"power3.out");set(cap,{opacity:ci*(1-away),transform:`translate(0 ${((1-ci)*30).toFixed(3)})`});
   },svg);
 }
 

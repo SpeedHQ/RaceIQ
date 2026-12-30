@@ -18,7 +18,7 @@ const encode = (skip, clip, filter, seconds, crf, preset, out) => {
 };
 
 if (args.includes("clips")) {
-  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "fh", "fhl", "any31"]);
+  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "fh", "fhl", "fhp", "any31"]);
   // Bright lines and tires bleed a little light into the dark around them.
   const lit = "scale=2560:1440,eq=contrast=1.1:gamma=1.22,format=gbrp,split[base][light];[light]scale=640:360,curves=all='0/0 0.5/0 1/1',gblur=sigma=9,scale=2560:1440,format=gbrp[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/9";
   for (const shot of SHOTS) {
@@ -63,7 +63,7 @@ ${fxCss}
 .layer{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}.cam>video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 #L${SPLIT.panel}{z-index:6;background:#050607;box-shadow:-2px 0 0 #273139}
 .edge{position:absolute;visibility:hidden;box-sizing:border-box}.edge.grow{border:3px solid #22d3ee}.edge.sweep{background:#22d3ee;box-shadow:0 0 24px #22d3ee}.wid{position:absolute;overflow:hidden;border-radius:6px;opacity:0}#wradar{border-radius:50%;box-shadow:0 0 0 2px #273139}.see{height:100%;opacity:.68;filter:brightness(1.4)}.wid:not(#wradar){box-shadow:0 0 0 1px #273139}.full{height:100%}.wid video{width:100%;height:100%;display:block}
-.artwrap{background:#050607;z-index:2}#Aart-gap,#Aart-ask,#Aart-change,#Aart-wing{background:none}#Aart-laps{background:none;z-index:3}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.8) 4%,rgba(5,6,7,.45) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
+.artwrap{background:#050607;z-index:2}#Aart-gap,#Aart-ask,#Aart-change,#Aart-wing,#Aart-flow{background:none}#Aart-laps{background:none;z-index:3}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.8) 4%,rgba(5,6,7,.45) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
 .txt{position:absolute;z-index:12;left:96px;right:96px;overflow:hidden;padding:0 0 18px;font-weight:800;font-size:104px;line-height:1.05;letter-spacing:-5px;white-space:nowrap}.txt.b,.txt.c{bottom:62px}.txt.t{top:70px}.txt.mid{bottom:70px;font-size:190px;letter-spacing:-9px}.txt em{font-style:normal;color:#22d3ee}.txt em.go{color:#34d399}.txt em.stop{color:#f87171}
 
 `;

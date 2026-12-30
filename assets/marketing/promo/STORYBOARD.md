@@ -81,8 +81,8 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 1:32.11–1:38.71 |  | The next change and its drive | More wing. More rear grip. |
 | 1:38.71–1:45.18 |  | **Hit.** Ten overlays | Overlays while you race. |
 | 1:45.18–1:56.72 | 6 each | Tracks, pace, driver, car | Every track you drive. / Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
-| 1:56.72–2:00.74 |  | Race Engineer | Race Engineer. Live in your ear. |
-| 2:00.74–2:13.51 |  | F1 25 lap, then 52 laps merge | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
+| 1:56.72–2:00.74 |  | Race Engineer; as the voice starts, the F1 car is already driving on the left and the engineer plays on the right | Race Engineer. Live in your ear. |
+| 2:00.74–2:13.51 |  | Same shot, no cut: the camera pulls out over the lap, then 52 laps merge | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
 | 2:13.51–2:17.93 |  | **Hit.** Logo | The complete sim racing companion. |
 
 Left out: the iRacing and F1 25 replay pages, whose cars are too small to see, and race plans, because the recorded laps cannot produce a plan the app accepts.

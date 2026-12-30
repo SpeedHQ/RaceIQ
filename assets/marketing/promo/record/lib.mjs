@@ -12,7 +12,7 @@ export async function open(url, vp = { width: 1440, height: 810 }, dsf = 2) {
 export async function prep(p) {
   for (let i = 0; i < 3 && await p.getByRole("dialog").count(); i++) { await p.keyboard.press("Escape"); await p.waitForTimeout(500); }
   const c = p.getByRole("button", { name: "Close", exact: true }); if (await c.count()) await c.first().click({ timeout: 3000 }).catch(() => {});
-  await p.addStyleTag({ content: `.tsqd-parent-container,[class*=TanStackRouterDevtools],[id*=devtools],[data-testid*=devtools],[aria-label*="TanStack Devtools"]{display:none!important}` });
+  await p.addStyleTag({ content: `.tsqd-parent-container,[class*=TanStackRouterDevtools],[id*=devtools],[data-testid*=devtools],[aria-label*="TanStack Devtools"],[data-spectate-inputs]{display:none!important}` });
 }
 export function encoder(out, fps = 30, inFps = 30) { const f = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-framerate", String(inFps), "-c:v", "mjpeg", "-i", "-", "-r", String(fps), "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-g", "15", "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "-movflags", "+faststart", out], { stdio: ["pipe", "inherit", "inherit"] });
   return { add: async (x) => { if (!f.stdin.write(x)) await once(f.stdin, "drain"); }, end: async () => { f.stdin.end(); await once(f, "close"); } }; }
@@ -38,7 +38,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     if (body) { const f = up.clone().set(s, 0, c); f.addScaledVector(up, -f.dot(up)).normalize(); const r = f.clone().cross(up); return [0, 1, 2].map(i => [o.x, o.y, o.z][i] + r.getComponent(i) * v[0] + up.getComponent(i) * v[1] + f.getComponent(i) * v[2]); } return [o.x + s * v[2] - c * v[0], o.y + v[1], o.z + c * v[2] + s * v[0]]; };
   const K = C.keys, h = rt.groups[1].position, middle = { x: (g.x + h.x) / 2, y: (g.y + h.y) / 2, z: (g.z + h.z) / 2, yaw };
   // "to" slides the aim from the car ([x, y, z, share]) to a fixed spot; "+" is a camera offset from the aim along the fixed world axes.
-  const pt = (k, q, m) => k[m] === "to" ? [g.x, g.y + 0.7, g.z].map((v, j) => v + (k[q][j] - v) * k[q][3]) : at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
+  const pt = (k, q, m) => k[m] === "to" ? [g.x, g.y + 0.7, g.z].map((v, j) => v + (k[q][j] - v) * k[q][3] + (k[q][4 + j] ?? 0)) : at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
   const curve = y => {
     if (K.length < 2) return y[0];
     const w = K.slice(1).map((k, i) => k.t - K[i].t), d = w.map((q, i) => (y[i + 1] - y[i]) / q), m = K.map((_, i) => i === 0 ? d[0] : i === K.length - 1 ? d.at(-1) : d[i - 1] * d[i] <= 0 ? 0 : 3 * (w[i - 1] + w[i]) / ((2 * w[i] + w[i - 1]) / d[i - 1] + (w[i] + 2 * w[i - 1]) / d[i]));

@@ -53,7 +53,7 @@ const inside = t => {
   const i = cuts.findIndex(c => c > t);
   return round(Math.min(beat(cuts[i - 1]) + t - cuts[i - 1], beat(cuts[i]) - Math.min(0.15, cuts[i] - t)));
 };
-const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
+const REDLINE_TAKES = { fh: "fhp", setup: "setupl" };
 const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
 const OVERLAYS = round(77.167 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
 // The whole page without the app's sidebar, held still. Neighbouring shots never use the same camera treatment, and only one page has a slow push.
@@ -62,8 +62,8 @@ const PAGE = [[0, 0.517, 0.4, 1.06]];
 const quick = redline ? [
 ["home", "home32", b(20), b(26), 0.07, [[0, 0.42, 0.14, 1.7], [0.72, 0.42, 0.14, 1.7], [1.2, 0.517, 0.4, 1.06, "power3.inOut"]], "All your sims. <em>One dashboard.</em>"],
 ["deb", "deb32", b(26), b(32), 0.07, PAGE, "Your session, <em>debriefed.</em>"],
-["cch", "coach33", b(32), b(38), 0.07, [[0, 0.36, 0.45, 1.4], [1.2, 0.36, 0.45, 1.4], [1.62, 0.7, 0.55, 1.4, "power3.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
-["trk", "track32", b(38), b(44), 0.07, PAGE, "Corner-by-corner track guides."],
+["cch", "coach36", b(32), b(38), 0.07, [[0, 0.36, 0.45, 1.4], [1.2, 0.36, 0.45, 1.4], [1.62, 0.7, 0.55, 1.4, "power3.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
+["trk", "track36", b(38), b(44), 0.07, PAGE, "Corner-by-corner track guides."],
 ["edit", "edit30", b(44), b(50), 1.48, [[0, 0.517, 0.4, 1.06], [2.88, 0.6, 0.4, 1.2, "sine.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
 ["cmps", "cmp32", b(50), b(56), 0.07, PAGE, "See where the gap grew."],
 ["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
@@ -77,7 +77,7 @@ const quick = redline ? [
 ["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
 ["res", "res33", round(RESULT), round(WING), 0.07, [[0, 0.4, 0.4, 1.4]], "See what each change gained."],
 ["set2", "setupl", round(WING), OVERLAYS, 10.002, [[0, 0.5, 0.5, 1]], null],
-["tlist", "tl32", past(0), past(6), 0.07, PAGE, "Every track you drive."],
+["tlist", "tl36", past(0), past(6), 0.07, PAGE, "Every track you drive."],
 ["pace", "pace32", past(6), past(12), 0.07, [[0, 0.3, 0.36, 1.5], [1.92, 0.68, 0.36, 1.5, "power1.inOut"]], "Track your pace and consistency."],
 ["d1", "drv32", past(12), past(18), 0.07, [[0, 0.24, 0.42, 1.8], [0.96, 0.24, 0.42, 1.8], [1.4, 0.517, 0.4, 1.06, "power3.inOut"]], "Your driving. <em>Scored.</em>"],
 ["car", "car32", past(18), past(24), 0.07, PAGE, "Your history with each car."],
@@ -119,8 +119,12 @@ export const ART = [
   ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-ask", 63.24, 67.32, 0, 0], ["art-change", 67.32, 70.38, 0, 0.3], ["art-wing", 73.95, 76.5, 0.2, 0.3], ["art-flow", 100.98, 105.06, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
 ].map(([id, a, b, fadeIn, fadeOut]) => [id, at(beat(a)), id === "art-end" ? END : til(beat(b)), fadeIn, fadeOut]);
 // The finale's field of laps draws over the F1 shot and hands its lines to the logo on the hit. The filmed camera runs on a 9.6 second clock, however long the take.
+// The finale take starts under the Race Engineer drawing, this long before the camera pulls out.
+const FINALE_LEAD = redline ? 2.579 : 0;
 const fin = SHOTS.find(s => s[0] === "fin"), TAKE = redline ? 12.9 : 9.6;
-export const LAPS = { take: TAKE, rate: 9.6 / TAKE, clip: fin[2] - fin[4], from: round(fin[2] - fin[4] + 2.85 * TAKE / 9.6), hit: fin[3], end: round(fin[3] + 0.3) };
+fin[2] = round(fin[2] - FINALE_LEAD);
+fin[6][0][0] = fin[2];
+export const LAPS = { take: TAKE, rate: 9.6 / TAKE, clip: fin[2] + FINALE_LEAD - fin[4], from: round(fin[2] + FINALE_LEAD - fin[4] + 2.85 * TAKE / 9.6), hit: fin[3], end: round(fin[3] + 0.3) };
 // How much faster than drawn an illustration plays.
 // These follow footage or a voice, so they keep real time in both versions.
 export const REAL_TIME = ["art-gap", "art-flow"];

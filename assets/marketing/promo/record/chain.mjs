@@ -18,7 +18,8 @@ const curve = K => v => {
 };
 const heading = (P, i) => { const n = P.length, a = P[(i - 8 + n) % n], b = P[(i + 8) % n], l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
 
-export function chain(places = PLACES) {
+// `lead` seconds ride along before the pull-out starts, with the car held left of centre to leave room for the engineer.
+export function chain(places = PLACES, { lead = 0, take = 9.6 } = {}) {
   const load = n => JSON.parse(readFileSync(`${import.meta.dirname}/laps/${n}.json`, "utf8")), f1 = load("mexico-city"), B0 = box(f1.path), ground = f1.path.reduce((a, q) => a + q[1], 0) / f1.path.length;
   const near = f1.path.reduce((b, q, i) => { const d = Math.hypot(q[0] - f1.car[0], q[2] - f1.car[2]); return d < b[0] ? [d, i] : b; }, [1 / 0, 0])[1], go = heading(f1.path, near);
   // Azimuth of the camera around its target: starts behind the car's left shoulder and turns one way.
@@ -65,7 +66,7 @@ export function chain(places = PLACES) {
   // Seconds of the 9.6 s take; longer takes stretch.
   const far = curve([[0, 9.7], [1, 11.5], [2, 48], [2.6, 260], [3.3, 1450], [3.9, 1800], [5.5, 1960], [9.6, 2080]].map(([a, b]) => [a, Math.log(b)])), el = curve([[0, 11], [0.5, 15], [1.2, 32], [2, 40], [3.2, 43], [4.6, 45], [9.6, 47]]), spin = curve([[0, 0], [1, 0.015], [1.6, 0.08], [2.6, 0.32], [4, 0.64], [6, 0.86], [9.6, 1]]);
   const state = v => { const w = smooth(2.1, 3.6, v), az = mix(az0, az1, spin(v)), e = el(v) * RAD, d = Math.exp(far(v)); return { w, d, az, e, aim: [0, 1].map(j => laps.reduce((a, _, i) => a + (centres[i + 1][j] - centres[i][j]) * smooth(begin(i) - 0.25, begin(i) + STAGES[i] * 0.85, v), centres[0][j])).toSpliced(1, 0, ground), off: [Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d] }; };
-  const r = (v, n = 3) => +v.toFixed(n), cam = Array.from({ length: 97 }, (_, i) => { const v = i / 96 * 9.6, q = state(v); return { t: r(i / 96, 5), scenery: r(1 - smooth(1.9, 3, v)), edges: r(1 - smooth(2.6, 3.4, v)), a: [...q.aim.map(x => r(x, 2)), r(q.w, 4)], p: q.off.map(x => r(x)), fa: "to", fp: "+", fov: FOV }; });
-  const ribbon = Array.from({ length: 193 }, (_, i) => reveal(i / 192 * 9.6).map(x => r(x, 4)));
-  return { runs, ribbon, from: START / 9.6, cam, debug: { pen, laps, f1, view, state, reveal, near } };
+  const r = (v, n = 3) => +v.toFixed(n), total = lead + take, clock = u => Math.max(0, u * total - lead) * 9.6 / take, KEYS = Math.round(96 * total / take), cam = Array.from({ length: KEYS + 1 }, (_, i) => { const v = clock(i / KEYS), q = state(v), aside = lead ? 3.1 * (1 - smooth(lead - 0.55, lead + 0.95, i / KEYS * total)) : 0; return { t: r(i / KEYS, 5), scenery: r(1 - smooth(1.9, 3, v)), edges: r(1 - smooth(2.6, 3.4, v)), a: [...q.aim.map(x => r(x, 2)), r(q.w, 4), r(Math.sin(q.az) * aside), 0, r(-Math.cos(q.az) * aside)], p: q.off.map(x => r(x)), fa: "to", fp: "+", fov: FOV }; });
+  const ribbon = Array.from({ length: 193 }, (_, i) => reveal(clock(i / 192)).map(x => r(x, 4)));
+  return { runs, ribbon, from: (lead + START * take / 9.6) / total, cam, debug: { pen, laps, f1, view, state, reveal, near } };
 }
