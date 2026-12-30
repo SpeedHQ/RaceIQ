@@ -60,6 +60,7 @@
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
+- AI chats: ask about any channel recorded for your car, or how it differs between two laps, such as tire and brake temperature, wheel slip, suspension or DRS, over a corner, a straight or the whole lap.
 - AI chats in F1 25: ask how much battery each lap used on a straight and in which mode, so a speed gap caused by battery use is not blamed on your driving.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
 - Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
