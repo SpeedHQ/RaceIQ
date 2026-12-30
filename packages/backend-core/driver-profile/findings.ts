@@ -175,14 +175,14 @@ function addAffected(evidence: CountEvidence, bucket: Bucket, affected: number, 
   evidence.example = worseExample(evidence.example, example);
 }
 
-function addScan(counts: FindingEvidence["counts"], bucket: Bucket, lap: TimedLap, scan: OverviewLapScan): void {
-  const example = (weight: number): Example => ({ sessionId: lap.sessionId, lapId: lap.id, atMs: lap.atMs, weight });
-  const missing = new Set<DriverFindingId>();
-  for (const id of DETECTOR_FINDINGS) {
-    if (isUnavailable(scan, id)) missing.add(id);
-    else counts.get(id)![bucket].checked++;
-  }
-  const found = new Map<DriverFindingId, { weight: number; lossS: number | null }>();
+interface FoundInsight {
+  weight: number;
+  lossS: number | null;
+}
+
+/** The worst severity and the largest time loss of each finding on one lap. */
+function worstInsights(scan: OverviewLapScan, missing: ReadonlySet<DriverFindingId>): Map<DriverFindingId, FoundInsight> {
+  const found = new Map<DriverFindingId, FoundInsight>();
   for (const insight of scan.insights) {
     const id = FINDING_BY_INSIGHT.get(insight.id);
     if (!id || missing.has(id)) continue;
@@ -191,17 +191,46 @@ function addScan(counts: FindingEvidence["counts"], bucket: Bucket, lap: TimedLa
     if (insight.timeLossS !== undefined) entry.lossS = Math.max(entry.lossS ?? 0, insight.timeLossS);
     found.set(id, entry);
   }
-  for (const [id, { weight, lossS }] of found) {
-    const evidence = counts.get(id)!;
-    addAffected(evidence, bucket, 1, example(weight));
-    if (lossS !== null && bucket !== "previous") evidence.losses.push(lossS);
-  }
+  return found;
+}
+
+function addTrailBraking(trail: CountEvidence, bucket: Bucket, scan: OverviewLapScan, example: Example): void {
   const zones = trailBrakeZones(scan);
   if (!zones) return;
-  const trail = counts.get("score-trail-braking")!;
   trail[bucket].checked += zones.brakeZones;
   const untrailed = zones.brakeZones - zones.trailZones;
-  if (untrailed > 0) addAffected(trail, bucket, untrailed, example(SEVERITY_WEIGHT.info));
+  if (untrailed > 0) addAffected(trail, bucket, untrailed, example);
+}
+
+function addScan(counts: FindingEvidence["counts"], bucket: Bucket, lap: TimedLap, scan: OverviewLapScan): void {
+  const missing = new Set<DriverFindingId>();
+  for (const id of DETECTOR_FINDINGS) {
+    if (isUnavailable(scan, id)) missing.add(id);
+    else counts.get(id)![bucket].checked++;
+  }
+  for (const [id, { weight, lossS }] of worstInsights(scan, missing)) {
+    const evidence = counts.get(id)!;
+    addAffected(evidence, bucket, 1, lapExample(lap, weight));
+    if (lossS !== null && bucket !== "previous") evidence.losses.push(lossS);
+  }
+  addTrailBraking(counts.get("score-trail-braking")!, bucket, scan, lapExample(lap, SEVERITY_WEIGHT.info));
+}
+
+function lapExample(lap: TimedLap, weight: number): Example {
+  return { sessionId: lap.sessionId, lapId: lap.id, atMs: lap.atMs, weight };
+}
+
+function addLap(counts: FindingEvidence["counts"], bucket: Bucket, lap: TimedLap, scan: OverviewLapScan | undefined): void {
+  const cleanLaps = counts.get("score-clean-laps")!;
+  cleanLaps[bucket].checked++;
+  if (!lap.isValid) addAffected(cleanLaps, bucket, 1, lapExample(lap, SEVERITY_WEIGHT.info));
+  if (scan) addScan(counts, bucket, lap, scan);
+}
+
+function addRace(racecraft: CountEvidence, bucket: Bucket, race: WindowLaps["races"][number]): void {
+  racecraft[bucket].checked++;
+  const placesLost = race.finishingPosition - race.gridPosition;
+  if (placesLost > 0) addAffected(racecraft, bucket, 1, { sessionId: race.sessionId, lapId: null, atMs: race.atMs, weight: placesLost });
 }
 
 /** Reads every lap and race of both windows once. `recordedLaps` also holds the laps that are not pace laps. */
@@ -216,23 +245,12 @@ export function collectFindingEvidence(
     id, { previous: count(), early: count(), later: count(), severity: 0, losses: [], example: null },
   ]));
   const positions = stintPositions(recordedLaps);
-  const cleanLaps = counts.get("score-clean-laps")!;
   const racecraft = counts.get("score-racecraft")!;
-  for (const window of [previous, current]) {
-    for (const lap of window.laps) {
-      const bucket = window === previous ? "previous" : positions.get(lap.id)! <= EARLY_STINT_LAPS ? "early" : "later";
-      cleanLaps[bucket].checked++;
-      if (!lap.isValid) addAffected(cleanLaps, bucket, 1, { sessionId: lap.sessionId, lapId: lap.id, atMs: lap.atMs, weight: SEVERITY_WEIGHT.info });
-      const scan = scans.get(lap.id);
-      if (scan) addScan(counts, bucket, lap, scan);
-    }
-    for (const race of window.races) {
-      const bucket = window === previous ? "previous" : "later";
-      racecraft[bucket].checked++;
-      const placesLost = race.finishingPosition - race.gridPosition;
-      if (placesLost > 0) addAffected(racecraft, bucket, 1, { sessionId: race.sessionId, lapId: null, atMs: race.atMs, weight: placesLost });
-    }
-  }
+  const stintBucket = (lap: TimedLap): Bucket => (positions.get(lap.id)! <= EARLY_STINT_LAPS ? "early" : "later");
+  for (const lap of previous.laps) addLap(counts, "previous", lap, scans.get(lap.id));
+  for (const race of previous.races) addRace(racecraft, "previous", race);
+  for (const lap of current.laps) addLap(counts, stintBucket(lap), lap, scans.get(lap.id));
+  for (const race of current.races) addRace(racecraft, "later", race);
   return { counts, current, previous };
 }
 

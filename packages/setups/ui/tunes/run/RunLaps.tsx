@@ -6,7 +6,7 @@ import { changeBetween, changeColor, type CountedLaps, lapNote, signed } from "@
 import type { ExperimentLapMetric } from "../../../contracts";
 import { CARD } from "../../tune/browser/styles";
 
-export interface LapReference {
+interface LapReference {
   label: string;
   averageS: number | null;
 }

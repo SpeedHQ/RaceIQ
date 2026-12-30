@@ -4,7 +4,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelDisplay, type FuelDisplay } from "@raceiq/shared/games/telemetry";
 import type { AnalysisTelemetryModel as AnalysisTelemetry, GameAdapter } from "@raceiq/shared/games/types";
 import { hasTireHealthData, hasTireHealthDataSemantic, resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import type { HistoricalBaseline, LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
+import type { HistoricalBaseline, LiveStrategy, MetricRate, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { PitStopRecord, RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
@@ -27,7 +27,7 @@ import { useSupportsStrategy } from "./strategy-support";
 import { buildRaceLine, isRaceSession, type RaceLine } from "./live-race-line";
 import type { TireReading } from "./StrategyTimelineVisuals";
 
-export interface LiveStrategySource {
+interface LiveStrategySource {
   packet?: TelemetryPacket;
   view?: LiveTelemetryView;
   pit: LivePitData | null;
@@ -65,6 +65,10 @@ export interface LiveFuel {
   display: FuelDisplay;
   capacity: number | undefined;
   hasCapacity: boolean;
+}
+
+export function strategyFuelUnit({ display }: LiveFuel): StrategyFuelUnit {
+  return display.unit === "L" ? "L" : "tankFraction";
 }
 
 function isFresh(status: SemanticStatus | undefined): boolean {
@@ -208,9 +212,14 @@ function dialogPitData(pit: LivePitData | null, received: LiveStrategy | null, r
   return { ...projection, fuelLapsRemaining: null, ...(projection.limitedBy === "fuel" ? { pitInLaps: null } : {}) };
 }
 
+function isOnPitRoad({ iracing, lmu }: TelemetryPacket): boolean {
+  return Boolean(iracing?.onPitRoad || lmu?.inPits);
+}
+
 function livePitStatus(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined) {
   if (view) return view.race.pitStatus ?? "out";
-  return packet?.acc?.pitStatus ?? (packet?.iracing?.onPitRoad || packet?.lmu?.inPits ? "pit_lane" : "out");
+  if (!packet) return "out";
+  return packet.acc?.pitStatus ?? (isOnPitRoad(packet) ? "pit_lane" : "out");
 }
 
 function pitBadgeFor(status: unknown, m: RaceStrategyMessages): { label: string; color: string } | null {
@@ -218,7 +227,7 @@ function pitBadgeFor(status: unknown, m: RaceStrategyMessages): { label: string;
   return status === "pit_lane" ? { label: m.pit_pit_lane(), color: "var(--status-warning)" } : null;
 }
 
-export interface LiveIdentity { lap: number | null; carId: string | null; trackId: string | null; pi: number | null }
+interface LiveIdentity { lap: number | null; carId: string | null; trackId: string | null; pi: number | null }
 
 function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined, lapNumberBase: 0 | 1): LiveIdentity {
   const nativeLap = view?.timing.lapNumber ?? packet?.LapNumber ?? null;
@@ -232,8 +241,12 @@ function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPack
 
 interface LivePlan { plan: RacePlan | null; mismatch: boolean; snapshot: RaceStrategySnapshot | null }
 
+function sessionSnapshot(received: RaceStrategySnapshot | null, sessionId: number | null): RaceStrategySnapshot | null {
+  return received && (sessionId == null || received.sessionId === sessionId) ? received : null;
+}
+
 function selectLivePlan(received: RaceStrategySnapshot | null, supported: boolean, gameId: GameId, identity: LiveIdentity, sessionId: number | null): LivePlan {
-  const snapshot = supported && received && (sessionId == null || received.sessionId === sessionId) ? received : null;
+  const snapshot = supported ? sessionSnapshot(received, sessionId) : null;
   const selected = snapshot?.plan ?? null;
   if (!selected || identity.carId == null || identity.trackId == null) return { plan: null, mismatch: false, snapshot };
   const applicable = isRacePlanApplicable(selected, { gameId, carId: identity.carId, trackId: identity.trackId, pi: identity.pi });
@@ -298,6 +311,31 @@ const NO_WEAR: [null, null, null, null] = [null, null, null, null];
 const NO_STOPS: readonly PitStopRecord[] = [];
 const NO_PLAN: LivePlan = { plan: null, mismatch: false, snapshot: null };
 
+const NO_PLAN_FUEL = { fuelRemaining: null, fuelUnit: "L", fuelCapacity: null } as const;
+
+type LiveReadings = ReturnType<typeof liveReadings>;
+
+function planFuelLevels(plan: RacePlan, { fuel, packetUnit }: LiveReadings) {
+  return { fuelRemaining: planFuelRemaining(plan, plannerFuel(fuel), packetUnit), fuelUnit: plan.fuelUnit, fuelCapacity: planFuelCapacity(plan, fuel) };
+}
+
+function liveLine(gameId: GameId, view: LiveTelemetryView | undefined, readings: LiveReadings, { plan, snapshot }: Pick<LivePlan, "plan" | "snapshot">, planner: RacePlannerState, model: StrategyAdherenceModel | null): RaceLine {
+  return currentLine({
+    lap: readings.identity.lap,
+    lapShare: lapShare(view),
+    race: isRaceSession(view?.session.type),
+    inPit: readings.inPit,
+    refuels: supportsRaceRefueling(gameId),
+    pit: readings.pit,
+    pitFuelUnit: strategyFuelUnit(readings.fuel),
+    plan,
+    planFuel: plan ? planner.fuel.currentFuel : null,
+    execution: snapshot?.execution ?? null,
+    pitStops: snapshot?.pitStops ?? NO_STOPS,
+    window: model?.window ?? null,
+  });
+}
+
 /** Everything the live strategy cards show, derived once from the live view, the pit data and the strategy snapshot. */
 export function useLiveStrategyState(source: LiveStrategySource): LiveStrategyState | null {
   const { strategyRateText } = useStrategyFormat();
@@ -313,9 +351,7 @@ export function useLiveStrategyState(source: LiveStrategySource): LiveStrategySt
     currentLap: readings?.identity.lap ?? null,
     view: source.view,
     strategy,
-    fuelRemaining: plan && readings ? planFuelRemaining(plan, plannerFuel(readings.fuel), readings.packetUnit) : null,
-    fuelUnit: plan?.fuelUnit ?? "L",
-    fuelCapacity: plan && readings ? planFuelCapacity(plan, readings.fuel) : null,
+    ...(plan && readings ? planFuelLevels(plan, readings) : NO_PLAN_FUEL),
     tireWear: readings?.tireWear ?? NO_WEAR,
   });
   if (!gameId || !readings) return null;
@@ -336,20 +372,7 @@ export function useLiveStrategyState(source: LiveStrategySource): LiveStrategySt
     planMismatch: mismatch,
     model,
     planner,
-    line: currentLine({
-      lap: readings.identity.lap,
-      lapShare: lapShare(source.view),
-      race: isRaceSession(source.view?.session.type),
-      inPit: readings.inPit,
-      refuels: supportsRaceRefueling(gameId),
-      pit: readings.pit,
-      pitFuelUnit: readings.fuel.display.unit === "L" ? "L" : "tankFraction",
-      plan,
-      planFuel: plan ? planner.fuel.currentFuel : null,
-      execution: snapshot?.execution ?? null,
-      pitStops: snapshot?.pitStops ?? NO_STOPS,
-      window: model?.window ?? null,
-    }),
+    line: liveLine(gameId, source.view, readings, { plan, snapshot }, planner, model),
     snapshot,
     historyRecent,
     failed,

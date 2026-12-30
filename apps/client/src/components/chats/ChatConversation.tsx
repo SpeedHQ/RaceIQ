@@ -57,25 +57,28 @@ function LapConversation({ row, headerActions, onChanged }: ChatConversationProp
   return <CompareAiPanel {...page} lapA={lapA} lapB={lapB} keyTerms={[row.trackName, ...cars].filter(Boolean)} />;
 }
 
-function ExperimentConversation({ row, experimentId, headerActions, onChanged }: ChatConversationProps & { experimentId: number }) {
-  const setupNote = useSetupNote();
-  const { data, isError, isFetching, isFetchedAfterMount, refetch } = useExperiment(experimentId);
-  useEffect(() => {
-    // The cached version can be from before a change elsewhere.
-    void refetch({ cancelRefetch: false });
-  }, [refetch]);
-
-  let closed = setupNote;
-  if (!closed && isError && !isFetching) {
-    closed = (
+function experimentNote({ data, isError, isFetching, isFetchedAfterMount, refetch }: ReturnType<typeof useExperiment>): ReactNode {
+  if (isError && !isFetching) {
+    return (
       <Note alert>
         <p>{m.chats_experiment_failed()}</p>
         <button type="button" className={PILL} onClick={() => void refetch()}>{m.label_retry()}</button>
       </Note>
     );
-  } else if (!closed && (isError || !isFetchedAfterMount || !data)) {
-    closed = <Note><p>{m.common_loading()}</p></Note>;
   }
+  return isError || !isFetchedAfterMount || !data ? <Note><p>{m.common_loading()}</p></Note> : undefined;
+}
+
+function ExperimentConversation({ row, experimentId, headerActions, onChanged }: ChatConversationProps & { experimentId: number }) {
+  const setupNote = useSetupNote();
+  const experiment = useExperiment(experimentId);
+  const { data, refetch } = experiment;
+  useEffect(() => {
+    // The cached version can be from before a change elsewhere.
+    void refetch({ cancelRefetch: false });
+  }, [refetch]);
+
+  const closed = setupNote ?? experimentNote(experiment);
   return (
     <TuneSetupChat
       closed={closed}

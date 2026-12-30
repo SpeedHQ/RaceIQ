@@ -11,6 +11,16 @@ const VOICES = [
   { voiceId: "joe", displayName: "Joe", source: "pack", gender: "male" },
 ];
 
+const VOICE_PACK_READY = {
+  "GET /api/live-engineer/voice-pack": { state: "ready", installedVersion: "3", requiredVersion: "3", installing: false },
+  "GET /api/live-engineer/voices": { language: "en", selectedVoiceId: "amy", voices: VOICES },
+};
+
+const VOICE_PACK_MISSING = {
+  "GET /api/live-engineer/voice-pack": { state: "download-required", installedVersion: null, requiredVersion: "3", installing: false },
+  "GET /api/live-engineer/voices": { language: "en", selectedVoiceId: null, voices: [] },
+};
+
 interface WizardStoryProps {
   step: number;
   /** Radio switches on and the voice pack installed. */
@@ -34,8 +44,7 @@ function WizardStory({ step, radioReady = false, connected = false }: WizardStor
     <SignedInPage
       createAnswers={() => ({
         "GET /api/settings": { ...DEFAULT_DISPLAY_SETTINGS, radioRaceEngineerEnabled: radioReady, radioSpotterEnabled: radioReady },
-        "GET /api/live-engineer/voice-pack": { state: radioReady ? "ready" : "download-required", installedVersion: radioReady ? "3" : null, requiredVersion: "3", installing: false },
-        "GET /api/live-engineer/voices": { language: "en", selectedVoiceId: radioReady ? "amy" : null, voices: radioReady ? VOICES : [] },
+        ...(radioReady ? VOICE_PACK_READY : VOICE_PACK_MISSING),
       })}
     >
       <OnboardingModal initialStep={step} />

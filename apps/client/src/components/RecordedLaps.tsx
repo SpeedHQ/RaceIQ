@@ -52,6 +52,93 @@ const BARE = {
   button: "!h-auto !rounded-full !border-transparent bg-app-card-raised !px-[0.8em] !py-[0.35em] !text-[0.75em] text-app-text-secondary hover:bg-app-selected hover:text-app-text",
 };
 
+function sectorColor(time: number, bestTime: number): string {
+  if (time <= 0) return "text-app-text-dim";
+  if (bestTime > 0 && time <= bestTime) return "text-(--lap-pace-best)";
+  if (bestTime > 0 && time - bestTime < 0.3) return "text-(--lap-pace-on-target)";
+  if (bestTime > 0 && time - bestTime < 1.0) return "text-(--lap-pace-average)";
+  return "text-app-text-secondary";
+}
+
+function lapTimeColor(delta: number | null): string {
+  if (delta === null || delta >= 1.5) return "text-(--lap-pace-off-target)";
+  if (delta === 0) return "text-(--lap-pace-best)";
+  return delta < 0.5 ? "text-(--lap-pace-on-target)" : "text-app-text";
+}
+
+function deltaText(delta: number | null): string {
+  if (delta === null) return "—";
+  return delta === 0 ? "PB" : `+${delta.toFixed(3)}`;
+}
+
+function LapNumberCell({ lap, className }: { lap: LapMeta; className: string }) {
+  return (
+    <span
+      className={`${className} tabular-nums flex items-center gap-1 ${lap.isValid ? "text-app-text-muted" : "text-status-danger"}`}
+      title={!lap.isValid ? (lap.invalidReason ?? m.analyse_import_invalid_badge()) : undefined}
+    >
+      {!lap.isValid && <span className="text-status-danger leading-none">✕</span>}
+      {lap.lapNumber}
+    </span>
+  );
+}
+
+interface RecordedLapRowProps {
+  lap: LapMeta;
+  bare: boolean;
+  gridTemplateColumns: string;
+  sectorLabels: readonly string[];
+  /** Zero until there is a pace lap. */
+  best: number;
+  bestSectors: readonly number[];
+  onReplay: () => void;
+  onRefreshProcessing: () => void;
+}
+
+function RecordedLapRow({ lap, bare, gridTemplateColumns, sectorLabels, best, bestSectors, onReplay, onRefreshProcessing }: RecordedLapRowProps) {
+  const style = bare ? BARE : BOXED;
+  const eligible = isEligiblePaceLap(lap);
+  const delta = eligible && best > 0 ? lap.lapTime - best : null;
+  const { processing } = lap;
+  const state = processing?.state;
+  const ready = state === "ready";
+  const pending = processing == null || state === "queued" || state === "processing";
+  return (
+    <div className={`grid items-center py-1.5 ${style.row}`} style={{ gridTemplateColumns }} aria-busy={pending}>
+      <LapNumberCell lap={lap} className={`${style.lapWidth} ${style.lap}`} />
+      {sectorLabels.map((label, index) => {
+        const time = lap.sectorTimes?.[index] ?? 0;
+        return (
+          <span key={label} className={`${style.sector} tabular-nums text-right ${eligible ? sectorColor(time, bestSectors[index]) : "text-app-text-secondary"}`}>
+            {time > 0 ? time.toFixed(3) : "—"}
+          </span>
+        );
+      })}
+      <span className={`${style.time} tabular-nums text-right ${lapTimeColor(delta)}`}>{formatLapTime(lap.lapTime)}</span>
+      <span className={`${style.deltaWidth} ${style.delta} tabular-nums text-right`}>{deltaText(delta)}</span>
+      <div className={`flex items-center justify-end ${style.replay}`}>
+        <ReplayLapButton hasSession={lap.sessionId != null} ready={ready} bare={bare} onReplay={onReplay} />
+      </div>
+      {!ready && <div className="col-span-full"><ProcessingStatus processing={processing} loading={processing == null} onRefresh={onRefreshProcessing} /></div>}
+    </div>
+  );
+}
+
+function ReplayLapButton({ hasSession, ready, bare, onReplay }: { hasSession: boolean; ready: boolean; bare: boolean; onReplay: () => void }) {
+  return (
+    <Button
+      disabled={!hasSession || !ready}
+      title={hasSession ? undefined : m.lap_replay_unavailable_session()}
+      onClick={onReplay}
+      variant={bare ? "app-ghost" : "app-primary"}
+      size="app-sm"
+      className={(bare ? BARE : BOXED).button}
+    >
+      {m.sessions_replay_lap()}
+    </Button>
+  );
+}
+
 interface RecordedLapsProps {
   laps: LapMeta[];
   trackId?: string;
@@ -89,14 +176,6 @@ export function RecordedLaps({ laps, trackId, maxLaps = 15, bare = false }: Reco
     return times.length > 0 ? Math.min(...times) : 0;
   });
 
-  const sectorColor = (time: number, bestTime: number) => {
-    if (time <= 0) return "text-app-text-dim";
-    if (bestTime > 0 && time <= bestTime) return "text-(--lap-pace-best)";
-    if (bestTime > 0 && time - bestTime < 0.3) return "text-(--lap-pace-on-target)";
-    if (bestTime > 0 && time - bestTime < 1.0) return "text-(--lap-pace-average)";
-    return "text-app-text-secondary";
-  };
-
   if (bare && sorted.length === 0) return null;
 
   return (
@@ -120,50 +199,19 @@ export function RecordedLaps({ laps, trackId, maxLaps = 15, bare = false }: Reco
             <div className={style.replay}></div>
           </div>
           <div className={style.rows}>
-            {sorted.map((l) => {
-              const eligible = isEligiblePaceLap(l);
-              const delta = eligible && best > 0 ? l.lapTime - best : null;
-              const isBest = delta === 0;
-              const timeColor = isBest ? "text-(--lap-pace-best)" : delta != null && delta < 0.5 ? "text-(--lap-pace-on-target)" : delta != null && delta < 1.5 ? "text-app-text" : "text-(--lap-pace-off-target)";
-              const processing = l.processing;
-              const processingLoading = processing == null;
-              const ready = processing?.state === "ready";
-              const pending = processing == null || processing.state === "queued" || processing.state === "processing";
-              return (
-                <div key={l.id} className={`grid items-center py-1.5 ${style.row}`} style={{ gridTemplateColumns }} aria-busy={pending}>
-                  <span
-                    className={`${style.lapWidth} ${style.lap} tabular-nums flex items-center gap-1 ${l.isValid ? "text-app-text-muted" : "text-status-danger"}`}
-                    title={!l.isValid ? (l.invalidReason ?? m.analyse_import_invalid_badge()) : undefined}
-                  >
-                    {!l.isValid && <span className="text-status-danger leading-none">✕</span>}
-                    {l.lapNumber}
-                  </span>
-                  {sectorLabels.map((label, index) => {
-                    const time = l.sectorTimes?.[index] ?? 0;
-                    return (
-                      <span key={label} className={`${style.sector} tabular-nums text-right ${eligible ? sectorColor(time, bestSectors[index]) : "text-app-text-secondary"}`}>
-                        {time > 0 ? time.toFixed(3) : "—"}
-                      </span>
-                    );
-                  })}
-                  <span className={`${style.time} tabular-nums text-right ${timeColor}`}>{formatLapTime(l.lapTime)}</span>
-                  <span className={`${style.deltaWidth} ${style.delta} tabular-nums text-right`}>{delta == null ? "—" : isBest ? "PB" : `+${delta.toFixed(3)}`}</span>
-                  <div className={`flex items-center justify-end ${style.replay}`}>
-                    <Button
-                      disabled={l.sessionId == null || !ready}
-                      title={l.sessionId == null ? m.lap_replay_unavailable_session() : undefined}
-                      onClick={() => void navigate({ to: `${gameRoute}/sessions/${l.sessionId}/replay/${l.id}` as never })}
-                      variant={bare ? "app-ghost" : "app-primary"}
-                      size="app-sm"
-                      className={style.button}
-                    >
-                      {m.sessions_replay_lap()}
-                    </Button>
-                  </div>
-                  {!ready && <div className="col-span-full"><ProcessingStatus processing={processing} loading={processingLoading} onRefresh={refreshProcessing} /></div>}
-                </div>
-              );
-            })}
+            {sorted.map((lap) => (
+              <RecordedLapRow
+                key={lap.id}
+                lap={lap}
+                bare={bare}
+                gridTemplateColumns={gridTemplateColumns}
+                sectorLabels={sectorLabels}
+                best={best}
+                bestSectors={bestSectors}
+                onReplay={() => void navigate({ to: `${gameRoute}/sessions/${lap.sessionId}/replay/${lap.id}` as never })}
+                onRefreshProcessing={refreshProcessing}
+              />
+            ))}
           </div>
         </>
       )}

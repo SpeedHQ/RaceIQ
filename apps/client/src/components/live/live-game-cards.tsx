@@ -9,7 +9,7 @@ import { LmuPlayerData } from "../lmu/LmuPlayerData";
 import { CarDamageSection } from "../telemetry/CarDamageSection";
 
 /** Cards for values that only one game sends: two columns, and full width under them. */
-export interface GameCards {
+interface GameCards {
   left?: ReactNode;
   right?: ReactNode;
   wide?: ReactNode;

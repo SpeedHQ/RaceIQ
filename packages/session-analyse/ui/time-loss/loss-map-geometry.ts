@@ -57,7 +57,7 @@ function cornerLabels(pts: ScreenPoint[], corners: readonly CornerLoss[], mapWid
 }
 
 /** A box given by its centre. */
-export interface Box extends ScreenPoint { width: number; height: number }
+interface Box extends ScreenPoint { width: number; height: number }
 
 /** The box behind a corner's name, kept inside the map's sides. */
 export function cornerTag(label: string, at: ScreenPoint, mapWidth: number): Box {

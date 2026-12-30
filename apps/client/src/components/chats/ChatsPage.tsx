@@ -62,15 +62,19 @@ function DeleteDialog({ open, onCancel, onConfirm }: { open: boolean; onCancel: 
   );
 }
 
+function selectedChat(rows: ChatRow[] | undefined, addressed: string | undefined, shownId: string | undefined): ChatRow | undefined {
+  if (!rows) return undefined;
+  if (addressed !== undefined) return rows.find((row) => row.threadId === addressed);
+  return rows.find((row) => row.threadId === shownId) ?? rows[0];
+}
+
 /** The chat in the address, or else the newest one, which stays shown when another chat gets a newer message. */
 function useSelectedChat(rows: ChatRow[] | undefined, isFetching: boolean) {
   const navigate = useNavigate();
   const { chat } = useSearch({ strict: false }) as { chat?: unknown };
   const addressed = chat === undefined ? undefined : String(chat);
   const [shownId, setShownId] = useState<string>();
-  const selected = addressed === undefined
-    ? rows?.find((row) => row.threadId === shownId) ?? rows?.[0]
-    : rows?.find((row) => row.threadId === addressed);
+  const selected = selectedChat(rows, addressed, shownId);
   const nextShownId = addressed === undefined ? selected?.threadId : undefined;
   if (rows && nextShownId !== shownId) setShownId(nextShownId);
 
@@ -97,11 +101,84 @@ function useSelectedChat(rows: ChatRow[] | undefined, isFetching: boolean) {
   };
 }
 
+function ChatsPending({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (!failed) return <p role="status" className="text-app-text-muted">{m.common_loading()}</p>;
+  return (
+    <PageMessage alert title={m.chats_load_failed()}>
+      <button type="button" className={PILL} onClick={onRetry}>{m.label_retry()}</button>
+    </PageMessage>
+  );
+}
+
+function NoChats({ gameId }: { gameId: GameId }) {
+  const params = { gameid: getGame(gameId).routePrefix };
+  return (
+    <PageMessage title={m.chats_empty_title()} text={m.chats_empty_desc()}>
+      <Link to="/$gameid/sessions" params={params} className={MAIN_PILL}>{m.chats_choose_lap()}</Link>
+      <Link to="/$gameid/compare" params={params} className={PILL}>{m.chats_compare_laps()}</Link>
+    </PageMessage>
+  );
+}
+
+function ChatsAlerts({ loadFailed, deleteFailed, onRetry }: { loadFailed: boolean; deleteFailed: boolean; onRetry: () => void }) {
+  return (
+    <>
+      {loadFailed && (
+        <p role="alert" className="mb-3 shrink-0 text-status-danger">
+          {m.chats_load_failed()}{" "}
+          <button type="button" className="cursor-pointer underline" onClick={onRetry}>{m.label_retry()}</button>
+        </p>
+      )}
+      {deleteFailed && <p role="alert" className="mb-3 shrink-0 text-status-danger">{m.chats_delete_failed()}</p>}
+    </>
+  );
+}
+
+function SelectedChatPanel({ selected, isAddressed, onChanged, onDelete }: { selected: ChatRow | undefined; isAddressed: boolean; onChanged: () => void; onDelete: (row: ChatRow) => void }) {
+  return (
+    <section aria-label={m.ai_chat_title()} className={`min-h-0 min-w-0 @max-[767px]/workspace:order-2 @min-[768px]/workspace:col-start-2 @min-[768px]/workspace:row-span-2 @min-[768px]/workspace:row-start-1 @min-[1180px]/workspace:row-span-1 @min-[1180px]/workspace:row-start-1 ${isAddressed ? "" : "@max-[767px]/workspace:hidden"}`}>
+      {selected ? (
+        <ChatConversation
+          key={selected.threadId}
+          row={selected}
+          onChanged={onChanged}
+          headerActions={
+            <button type="button" title={m.chats_delete_title()} aria-label={m.chats_delete_title()} onClick={() => onDelete(selected)} className={ROUND_ICON}>
+              <Trash2 aria-hidden="true" className="size-[17px]" />
+            </button>
+          }
+        />
+      ) : <p role="status" className="h-full rounded-app-card bg-app-card p-5 text-app-text-muted">{m.common_loading()}</p>}
+    </section>
+  );
+}
+
+function SelectedChatContext({ gameId, selected, rows, tracks, isAddressed, onOpenOrigin, onRefresh, onSelect }: {
+  gameId: GameId;
+  selected: ChatRow;
+  rows: ChatRow[];
+  tracks: ReturnType<typeof useTracks>["data"];
+  isAddressed: boolean;
+  onOpenOrigin: () => void;
+  onRefresh: () => void;
+  onSelect: (threadId: string) => void;
+}) {
+  const trackId = chatTrackId(selected);
+  const moreOnTrack = trackId ? rows.filter((row) => row !== selected && chatTrackId(row) === trackId).slice(0, MORE_ON_TRACK_LIMIT) : [];
+  return (
+    <div className={`flex min-h-0 min-w-0 flex-col gap-3.5 overflow-y-auto [scrollbar-width:none] @max-[767px]/workspace:order-1 @min-[768px]/workspace:col-start-1 @min-[768px]/workspace:row-start-2 @min-[1180px]/workspace:col-start-3 @min-[1180px]/workspace:row-start-1 ${isAddressed ? "" : "@max-[767px]/workspace:hidden"}`}>
+      <ChatLapCard gameId={gameId} row={selected} track={tracks?.find((track) => track.id === trackId)} onOpen={onOpenOrigin} onRefresh={onRefresh} />
+      <MoreOnTrack rows={moreOnTrack} onSelect={onSelect} />
+    </div>
+  );
+}
+
 function ChatsWorkspace({ gameId }: { gameId: GameId }) {
   const navigate = useNavigate();
   const { rows, isFetching, isError, refresh, deleteChat, forget } = useChats(gameId);
   const { selected, isAddressed, show, moveTo } = useSelectedChat(rows, isFetching);
   const { data: tracks } = useTracks();
+  const loadFailed = isError && !isFetching;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [doomed, setDoomed] = useState<ChatRow | null>(null);
@@ -110,30 +187,19 @@ function ChatsWorkspace({ gameId }: { gameId: GameId }) {
   if (!rows) {
     return (
       <PageFrame>
-        {isError && !isFetching ? (
-          <PageMessage alert title={m.chats_load_failed()}>
-            <button type="button" className={PILL} onClick={refresh}>{m.label_retry()}</button>
-          </PageMessage>
-        ) : <p role="status" className="text-app-text-muted">{m.common_loading()}</p>}
+        <ChatsPending failed={loadFailed} onRetry={refresh} />
       </PageFrame>
     );
   }
   if (rows.length === 0) {
-    const params = { gameid: getGame(gameId).routePrefix };
     return (
       <PageFrame>
-        <PageMessage title={m.chats_empty_title()} text={m.chats_empty_desc()}>
-          <Link to="/$gameid/sessions" params={params} className={MAIN_PILL}>{m.chats_choose_lap()}</Link>
-          <Link to="/$gameid/compare" params={params} className={PILL}>{m.chats_compare_laps()}</Link>
-        </PageMessage>
+        <NoChats gameId={gameId} />
       </PageFrame>
     );
   }
 
   const listed = filterChats(rows, filter, search);
-  const trackId = selected && chatTrackId(selected);
-  const moreOnTrack = trackId ? rows.filter((row) => row !== selected && chatTrackId(row) === trackId).slice(0, MORE_ON_TRACK_LIMIT) : [];
-
   const removeChat = async ({ threadId }: ChatRow) => {
     setDoomed(null);
     setDeleteFailed(false);
@@ -163,13 +229,7 @@ function ChatsWorkspace({ gameId }: { gameId: GameId }) {
 
   return (
     <PageFrame count={listed.length} back={isAddressed ? backToList : undefined}>
-      {isError && !isFetching && (
-        <p role="alert" className="mb-3 shrink-0 text-status-danger">
-          {m.chats_load_failed()}{" "}
-          <button type="button" className="cursor-pointer underline" onClick={refresh}>{m.label_retry()}</button>
-        </p>
-      )}
-      {deleteFailed && <p role="alert" className="mb-3 shrink-0 text-status-danger">{m.chats_delete_failed()}</p>}
+      <ChatsAlerts loadFailed={loadFailed} deleteFailed={deleteFailed} onRetry={refresh} />
       <div className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3.5 @max-[767px]/workspace:gap-2.5 ${isAddressed ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"} @min-[768px]/workspace:grid-cols-[300px_minmax(0,1fr)] @min-[768px]/workspace:grid-rows-[minmax(0,1fr)_auto] @min-[1180px]/workspace:grid-cols-[clamp(300px,19cqw,320px)_minmax(0,1fr)_clamp(280px,21cqw,350px)] @min-[1180px]/workspace:grid-rows-[minmax(0,1fr)]`}>
         <div className={`min-h-0 min-w-0 ${isAddressed ? "@max-[767px]/workspace:hidden" : ""}`}>
           <ChatList
@@ -183,25 +243,9 @@ function ChatsWorkspace({ gameId }: { gameId: GameId }) {
             onDelete={setDoomed}
           />
         </div>
-        <section aria-label={m.ai_chat_title()} className={`min-h-0 min-w-0 @max-[767px]/workspace:order-2 @min-[768px]/workspace:col-start-2 @min-[768px]/workspace:row-span-2 @min-[768px]/workspace:row-start-1 @min-[1180px]/workspace:row-span-1 @min-[1180px]/workspace:row-start-1 ${isAddressed ? "" : "@max-[767px]/workspace:hidden"}`}>
-          {selected ? (
-            <ChatConversation
-              key={selected.threadId}
-              row={selected}
-              onChanged={refresh}
-              headerActions={
-                <button type="button" title={m.chats_delete_title()} aria-label={m.chats_delete_title()} onClick={() => setDoomed(selected)} className={ROUND_ICON}>
-                  <Trash2 aria-hidden="true" className="size-[17px]" />
-                </button>
-              }
-            />
-          ) : <p role="status" className="h-full rounded-app-card bg-app-card p-5 text-app-text-muted">{m.common_loading()}</p>}
-        </section>
+        <SelectedChatPanel selected={selected} isAddressed={isAddressed} onChanged={refresh} onDelete={setDoomed} />
         {selected && (
-          <div className={`flex min-h-0 min-w-0 flex-col gap-3.5 overflow-y-auto [scrollbar-width:none] @max-[767px]/workspace:order-1 @min-[768px]/workspace:col-start-1 @min-[768px]/workspace:row-start-2 @min-[1180px]/workspace:col-start-3 @min-[1180px]/workspace:row-start-1 ${isAddressed ? "" : "@max-[767px]/workspace:hidden"}`}>
-            <ChatLapCard gameId={gameId} row={selected} track={tracks?.find((track) => track.id === trackId)} onOpen={openOrigin} onRefresh={refresh} />
-            <MoreOnTrack rows={moreOnTrack} onSelect={(threadId) => void show(threadId)} />
-          </div>
+          <SelectedChatContext gameId={gameId} selected={selected} rows={rows} tracks={tracks} isAddressed={isAddressed} onOpenOrigin={openOrigin} onRefresh={refresh} onSelect={(threadId) => void show(threadId)} />
         )}
       </div>
       <DeleteDialog open={doomed !== null} onCancel={() => setDoomed(null)} onConfirm={() => { if (doomed) void removeChat(doomed); }} />

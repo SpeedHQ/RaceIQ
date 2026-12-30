@@ -5,7 +5,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { liveMessages } from "./live-messages";
 import type { PitCall, StopService } from "./live-race-line";
-import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
+import { type LiveStrategyState, strategyFuelUnit, useLiveStrategyState } from "./live-strategy-state";
 import { windowText } from "./StrategyAdherence";
 import { fuelValueText } from "./strategy-format";
 
@@ -96,6 +96,14 @@ function visitCall({ fuel, changeTires }: StopService): CallText {
   return { caption: m.pit_call_fuel_to_add(), value: { figure, unit }, line, note: null };
 }
 
+function estimateCall({ laps, limitedBy }: Extract<PitCall, { phase: "estimate" }>, { pit, fuel }: LiveStrategyState): CallText {
+  const toAdd = pit?.fuelToAdd;
+  return {
+    caption: m.pitwindow_in(), value: lapFigure(laps, 1), line: limiterText(limitedBy),
+    note: toAdd ? liveMessages(m).race_finish_fuel_to_add({ value: fuelValueText(toAdd, strategyFuelUnit(fuel), m) }) : null,
+  };
+}
+
 function callText(state: LiveStrategyState): CallText {
   const { call } = state.line;
   const noFigure: CallText = { caption: m.label_fuel(), missing: true, line: missingFuelText(state) ?? m.strategy_gathering(), note: null };
@@ -105,14 +113,7 @@ function callText(state: LiveStrategyState): CallText {
       ? noFigure
       : { caption: m.pit_call_fuel_for(), value: lapFigure(call.laps, 1), line: null, note: null };
     case "pit": return visitCall(call.service);
-    case "estimate": {
-      const toAdd = state.pit?.fuelToAdd;
-      const unit = state.fuel.display.unit === "L" ? "L" : "tankFraction";
-      return {
-        caption: m.pitwindow_in(), value: lapFigure(call.laps, 1), line: limiterText(call.limitedBy),
-        note: toAdd ? liveMessages(m).race_finish_fuel_to_add({ value: fuelValueText(toAdd, unit, m) }) : null,
-      };
-    }
+    case "estimate": return estimateCall(call, state);
     case "last": return lastStintCall(call.laps, state);
     default: return stopCall(call, state);
   }

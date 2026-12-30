@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { type ExperimentRunView, RUN_MAX_TARGET_LAPS, RUN_MIN_CLEAN_LAPS, suggestedTargetLaps } from "@raceiq/shared/racing/experiments/run";
 import { Minus, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Experiment, ExperimentVersion } from "../../../contracts";
 import { m } from "@raceiq/client-platform/messages";
 import { useExperimentRun, type useStartExperimentRun } from "../../queries/experiments";
@@ -11,7 +11,7 @@ import { runErrorText, runProgress, runStateLabel } from "./run-text";
 import { UnassignedLaps } from "./UnassignedLaps";
 import { useRunControls } from "./useRunControls";
 
-export type StartRun = ReturnType<typeof useStartExperimentRun>;
+type StartRun = ReturnType<typeof useStartExperimentRun>;
 
 const errorCode = (error: Error | null) => (error && "code" in error ? error.code : undefined);
 
@@ -21,11 +21,15 @@ function setupText(version: ExperimentVersion | null): string {
   return file ? m.experiment_run_tests_version({ version: version.label, file }) : version.label;
 }
 
+function openRunOf(run: ExperimentRunView | null): ExperimentRunView | null {
+  return run && run.state !== "ended" ? run : null;
+}
+
 /** The latest test is either this experiment's or, while still open, another one blocking it. */
 export function splitLatestRun(latest: ExperimentRunView | null | undefined, experimentId: number): { run: ExperimentRunView | null; otherRun: ExperimentRunView | null } {
   if (!latest) return { run: null, otherRun: null };
   if (latest.experimentId === experimentId) return { run: latest, otherRun: null };
-  return { run: null, otherRun: latest.state !== "ended" ? latest : null };
+  return { run: null, otherRun: openRunOf(latest) };
 }
 
 /** Moves focus to the start button once a base setup appears. */
@@ -77,6 +81,58 @@ function StartProblem({ experiment, start }: { experiment: Experiment; start: St
   );
 }
 
+/** What the bar shows: the open test or a new one, and what is in the way. */
+function startBarParts({ run, otherRun, awaitingBase, startError }: { run: ExperimentRunView | null; otherRun: ExperimentRunView | null; awaitingBase: boolean; startError: Error | null }) {
+  const openRun = openRunOf(run);
+  const showStart = !openRun && !awaitingBase;
+  const blocked = showStart || errorCode(startError) === "run-open" ? otherRun : null;
+  return { openRun, showStart, blocked, unassigned: run !== null && run.unassignedLapIds.length > 0, problem: !blocked && startError !== null };
+}
+
+function startTitle(openRun: ExperimentRunView | null, head: ExperimentVersion | null): string {
+  if (openRun) return runStateLabel(openRun);
+  return head ? m.experiment_ready_to_test({ version: head.label }) : m.experiment_run_start_title();
+}
+
+function StartRow({ openRun, hasLastRun, head, targetLaps, starting, startRef, onTargetChange, onStart, onOpenTest }: {
+  openRun: ExperimentRunView | null;
+  hasLastRun: boolean;
+  head: ExperimentVersion | null;
+  targetLaps: number;
+  starting: boolean;
+  startRef: RefObject<HTMLButtonElement | null>;
+  onTargetChange: (laps: number) => void;
+  onStart: () => void;
+  onOpenTest: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
+      <div className="min-w-0 flex-1 basis-56">
+        <h2 className="text-app-title font-semibold text-app-text">{startTitle(openRun, head)}</h2>
+        <p className={`[overflow-wrap:anywhere] ${QUIET}`}>{openRun ? runProgress(openRun) : setupText(head)}</p>
+      </div>
+      {openRun ? (
+        <button type="button" className={PRIMARY_PILL} onClick={onOpenTest}>{m.experiment_test_open()}</button>
+      ) : (
+        <>
+          <TargetStepper value={targetLaps} onChange={onTargetChange} />
+          {hasLastRun && <button type="button" className={CARD_PILL} onClick={onOpenTest}>{m.experiment_test_last()}</button>}
+          <button ref={startRef} type="button" className={PRIMARY_PILL} disabled={starting} onClick={onStart}>{starting ? m.experiment_run_starting() : m.experiment_run_start()}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function OpenElsewhere({ run, onOpenExperiment }: { run: ExperimentRunView; onOpenExperiment: StartBarProps["onOpenExperiment"] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-app-detail text-status-warning">
+      <p>{m.experiment_run_open_elsewhere({ name: run.experimentName })}</p>
+      <button type="button" className={CARD_PILL} onClick={() => onOpenExperiment(run.gameId, run.experimentId)}>{m.experiment_run_open_link({ name: run.experimentName })}</button>
+    </div>
+  );
+}
+
 interface StartBarProps {
   experiment: Experiment;
   head: ExperimentVersion | null;
@@ -96,39 +152,17 @@ export function StartBar({ experiment, head, bestLapS, awaitingBase, hasBase, st
   const [target, setTarget] = useState<number | null>(null);
   const startRef = useFocusOnFirstBase(hasBase);
   const targetLaps = target ?? suggestedTargetLaps(bestLapS);
-  const openRun = run && run.state !== "ended" ? run : null;
-  const showStart = !openRun && !awaitingBase;
-  const blocked = otherRun && (showStart || errorCode(start.error) === "run-open") ? otherRun : null;
-  const unassigned = run != null && run.unassignedLapIds.length > 0;
-  const problem = !blocked && start.error != null;
+  const { openRun, showStart, blocked, unassigned, problem } = startBarParts({ run, otherRun, awaitingBase, startError: start.error });
   if (!openRun && !showStart && !blocked && !unassigned && !problem) return null;
   return (
     <section aria-label={m.experiment_run_start_title()} className={`${CARD} grid shrink-0 gap-2.5 px-5.5 py-3`}>
       {(openRun || showStart) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
-          <div className="min-w-0 flex-1 basis-56">
-            <h2 className="text-app-title font-semibold text-app-text">{openRun ? runStateLabel(openRun) : head ? m.experiment_ready_to_test({ version: head.label }) : m.experiment_run_start_title()}</h2>
-            <p className={`[overflow-wrap:anywhere] ${QUIET}`}>{openRun ? runProgress(openRun) : setupText(head)}</p>
-          </div>
-          {openRun ? (
-            <button type="button" className={PRIMARY_PILL} onClick={onOpenTest}>{m.experiment_test_open()}</button>
-          ) : (
-            <>
-              <TargetStepper value={targetLaps} onChange={setTarget} />
-              {run && <button type="button" className={CARD_PILL} onClick={onOpenTest}>{m.experiment_test_last()}</button>}
-              <button ref={startRef} type="button" className={PRIMARY_PILL} disabled={start.isPending} onClick={() => start.mutate({ experimentId: experiment.id, targetLaps })}>{start.isPending ? m.experiment_run_starting() : m.experiment_run_start()}</button>
-            </>
-          )}
-        </div>
+        <StartRow openRun={openRun} hasLastRun={run !== null} head={head} targetLaps={targetLaps} starting={start.isPending} startRef={startRef}
+          onTargetChange={setTarget} onStart={() => start.mutate({ experimentId: experiment.id, targetLaps })} onOpenTest={onOpenTest} />
       )}
       {run && <UnassignedLaps run={run} controls={controls} />}
       {controls.error && <p role="alert" className="text-app-detail text-status-danger">{runErrorText(controls.error)}</p>}
-      {blocked && (
-        <div className="flex flex-wrap items-center gap-2 text-app-detail text-status-warning">
-          <p>{m.experiment_run_open_elsewhere({ name: blocked.experimentName })}</p>
-          <button type="button" className={CARD_PILL} onClick={() => onOpenExperiment(blocked.gameId, blocked.experimentId)}>{m.experiment_run_open_link({ name: blocked.experimentName })}</button>
-        </div>
-      )}
+      {blocked && <OpenElsewhere run={blocked} onOpenExperiment={onOpenExperiment} />}
       {problem && <StartProblem experiment={experiment} start={start} />}
     </section>
   );

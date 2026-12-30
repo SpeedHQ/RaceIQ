@@ -40,8 +40,10 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
     const settings = await page.request.get(`${server.apiURL}/api/settings`);
     expect(await settings.json()).toMatchObject({ driverName: "Smoke Driver", onboardingComplete: true });
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: "Updates", exact: true }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    // The sidebar stays open over the page while the pointer is on it.
+    await page.mouse.move(900, 400);
+    await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: "Updates", exact: true }).click();
     const packs = page.getByRole("region", { name: "Track maps and car images" });
     await expect(packs.getByRole("listitem")).toHaveCount(1);
     await expect(packs.getByRole("progressbar", { name: "Download progress for Le Mans Ultimate" })).toBeVisible();

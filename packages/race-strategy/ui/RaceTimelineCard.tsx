@@ -73,7 +73,14 @@ function MarkBelow({ left, tone, title, detail, side }: { left: number; tone: st
   </div>;
 }
 
-function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: readonly StopMark[]; firstRow: 0 | 1 }) {
+function FuelLimitMark({ state, share }: { state: LiveStrategyState; share: (position: number) => number }) {
+  const { finishLap, fuelLimit } = state.line;
+  const fuel = fuelLimitText(state);
+  if (!fuel || !fuelLimit || (finishLap != null && fuelLimit.position >= finishLap + 1)) return null;
+  return <MarkBelow left={share(fuelLimit.position) * 100} tone={fuel.short ? "text-(--severity-critical)" : "text-(--severity-caution)"} title={m.pit_timeline_fuel_limit()} detail={fuel.text} side="end" />;
+}
+
+function useTrackSize() {
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(UNMEASURED);
   useEffect(() => {
@@ -83,6 +90,11 @@ function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: re
     resize.observe(node);
     return () => resize.disconnect();
   }, []);
+  return { root, size };
+}
+
+function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: readonly StopMark[]; firstRow: 0 | 1 }) {
+  const { root, size } = useTrackSize();
   const { line } = state;
   const share = (position: number) => Math.max(0, Math.min(1, (position - 1) / (line.end - 1)));
   const next = marks.find((mark) => mark.kind === "next");
@@ -91,8 +103,6 @@ function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: re
     [...(next ? [next.id] : []), "finish"],
     firstRow,
   );
-  const fuel = fuelLimitText(state);
-  const outlastsRace = line.finishLap != null && line.fuelLimit != null && line.fuelLimit.position >= line.finishLap + 1;
   const now = line.position == null ? null : share(line.position) * 100;
   return <div ref={root} aria-hidden="true" className="ml-[4.5em] mr-[10em] hidden h-full min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(2.5em,42fr)] @min-[768px]/workspace:grid">
     <div className="relative">
@@ -103,7 +113,7 @@ function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: re
       {line.windows.map((shown) => <span key={shown.from} data-testid="race-timeline-window" className="absolute -inset-y-1 rounded-xs bg-status-info/55" style={{ left: `${share(shown.from) * 100}%`, right: `${100 - share(shown.to + 1) * 100}%` }} />)}
     </div>
     <div className="relative">
-      {fuel && line.fuelLimit && !outlastsRace && <MarkBelow left={share(line.fuelLimit.position) * 100} tone={fuel.short ? "text-(--severity-critical)" : "text-(--severity-caution)"} title={m.pit_timeline_fuel_limit()} detail={fuel.text} side="end" />}
+      <FuelLimitMark state={state} share={share} />
       {now != null && line.lap != null && <MarkBelow left={now} tone="text-app-accent" title={m.pit_timeline_now()} detail={m.pit_timeline_lap({ lap: line.lap })} side="start" />}
     </div>
   </div>;

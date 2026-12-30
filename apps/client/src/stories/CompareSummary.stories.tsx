@@ -41,11 +41,21 @@ function trace({ id, lapNumber, lapTime, isValid }: LapMeta, slowdownS: (fractio
   };
 }
 
+/** Seconds lap A has lost by each part of the lap; steady between them. */
+const TIME_LOST: readonly [fraction: number, seconds: number][] = [[0, 0], [0.1, 0], [0.25, 0.3], [0.4, 0.3], [0.55, 0.15], [0.75, 0.15], [0.8, 0.2], [1, 0.2]];
+
+function timeLostAt(fraction: number): number {
+  const next = Math.max(1, TIME_LOST.findIndex(([at]) => at >= fraction));
+  const [fromAt, from] = TIME_LOST[next - 1]!;
+  const [toAt, to] = TIME_LOST[next]!;
+  return from + (to - from) * ((fraction - fromAt) / (toAt - fromAt));
+}
+
 const aligned: AlignedLapSet & { lapIds: number[] } = {
   lapIds: [lapA.id, lapB.id], distanceMeters: new Float32Array(meters), distanceFractions: new Float32Array(meters.map((meter) => meter / LAP_LENGTH_M)), nominalSpanMeters: LAP_LENGTH_M,
   distanceStartMeters: 0, distanceEndMeters: LAP_LENGTH_M, stepMeters: 1, referenceLapId: lapA.id,
   laps: [
-    trace(lapA, (fraction) => (fraction < 0.1 ? 0 : fraction < 0.25 ? fraction * 2 - 0.2 : fraction < 0.4 ? 0.3 : fraction < 0.55 ? 0.7 - fraction : fraction < 0.75 ? 0.15 : fraction < 0.8 ? fraction - 0.6 : 0.2)),
+    trace(lapA, timeLostAt),
     trace(lapB, () => 0),
   ],
 };

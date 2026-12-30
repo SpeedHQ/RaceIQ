@@ -68,6 +68,29 @@ interface TestCardProps {
   onStartAnother: () => void;
 }
 
+function EndedMessage({ run, review, onNextChange, onStartAnother }: Pick<TestCardProps, "run" | "onNextChange" | "onStartAnother"> & { review: ReactNode }) {
+  return (
+    <Message title={verdictText(run)} note={resultNote(run)}>
+      {run.endReason === "identity-changed" && <p className="text-app-detail text-status-warning">{m.experiment_run_identity_ended()}</p>}
+      <Actions>
+        {review}
+        <button type="button" className={CARD_PILL} onClick={onNextChange}>{m.experiment_run_next_change()}</button>
+        <button type="button" className={CARD_PILL} onClick={onStartAnother}>{m.experiment_run_start_another()}</button>
+      </Actions>
+    </Message>
+  );
+}
+
+function InPitsMessage({ run, review, changed }: { run: ExperimentRunView; review: ReactNode; changed: ReactNode }) {
+  const { version } = run;
+  const again = run.outings.length > 0;
+  return (
+    <Message title={m.experiment_test_drive_out({ number: nextRunNumber(run) })} note={version ? (again ? m.experiment_test_same_setup : m.experiment_test_counts)({ version: version.label }) : undefined}>
+      <Actions>{again && review}{changed}</Actions>
+    </Message>
+  );
+}
+
 function RunMessage({ run, controls, onReview, onChangedSetup, onNextChange, onStartAnother }: TestCardProps) {
   const { version } = run;
   const review = onReview && <button type="button" className={CARD_PILL} onClick={onReview}>{m.experiment_run_review()}</button>;
@@ -79,27 +102,9 @@ function RunMessage({ run, controls, onReview, onChangedSetup, onNextChange, onS
       </Message>
     );
   }
-  if (run.state === "ended") {
-    return (
-      <Message title={verdictText(run)} note={resultNote(run)}>
-        {run.endReason === "identity-changed" && <p className="text-app-detail text-status-warning">{m.experiment_run_identity_ended()}</p>}
-        <Actions>
-          {review}
-          <button type="button" className={CARD_PILL} onClick={onNextChange}>{m.experiment_run_next_change()}</button>
-          <button type="button" className={CARD_PILL} onClick={onStartAnother}>{m.experiment_run_start_another()}</button>
-        </Actions>
-      </Message>
-    );
-  }
+  if (run.state === "ended") return <EndedMessage run={run} review={review} onNextChange={onNextChange} onStartAnother={onStartAnother} />;
   const changed = version && <button type="button" className={CARD_PILL} onClick={onChangedSetup}>{m.experiment_test_changed_setup()}</button>;
-  if (run.inPits) {
-    const again = run.outings.length > 0;
-    return (
-      <Message title={m.experiment_test_drive_out({ number: nextRunNumber(run) })} note={version ? (again ? m.experiment_test_same_setup : m.experiment_test_counts)({ version: version.label }) : undefined}>
-        <Actions>{again && review}{changed}</Actions>
-      </Message>
-    );
-  }
+  if (run.inPits) return <InPitsMessage run={run} review={review} changed={changed} />;
   return (
     <>
       <p role="status" className="text-app-subtext text-app-text">{run.lastLap ? lastLapText(run.lastLap, formatLapTime(run.lastLap.lapTimeSec)) : m.review_no_laps_yet()}</p>

@@ -72,7 +72,9 @@ async function waitForSessionView(page: Page, view: SessionView) {
     if (view === "Track") {
       await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
     } else if (view === "Coaching") {
-      await expect(workspace.getByTestId("coaching-advice").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+      const advice = workspace.getByTestId("coaching-advice").first();
+      if (BASELINE_CAPTURE) await expectBranchFeature(advice);
+      await expect(advice).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
     } else if (view === "Consistency") {
       await expect(workspace.getByTestId("time-loss-map")).toBeVisible({ timeout: 30_000 });
     }
@@ -121,8 +123,10 @@ async function waitForTrackOutlines(page: Page, pending: ReadonlySet<Request>) {
 
 async function waitForScreenshotData(page: Page, name: string, pendingOutlines: ReadonlySet<Request>) {
   const workspace = page.locator("[data-responsive-workspace]");
-  if (name === "fm23-setups") {
-    await expect(workspace.getByRole("row", { name: /Road America Circuit/ })).toBeVisible();
+  if (name === "fm23-setups" || name === "f125-setups" || name === "acc-setups") {
+    // Base revisions before the three-column page show a setup table.
+    const rows = workspace.getByRole("region", { name: "Setups", exact: true }).locator("button[aria-pressed]");
+    await expect(rows.nth(1).or(workspace.getByRole("table").getByRole("row").nth(1))).toBeVisible();
   } else if (name === "fm23-driver") {
     // Base revisions before the 90-day overview show "General movement" instead.
     await expect(workspace.getByText("Pace trend", { exact: true }).or(workspace.getByText("General movement", { exact: true }))).toBeVisible();
@@ -150,8 +154,6 @@ async function waitForScreenshotData(page: Page, name: string, pendingOutlines: 
         return image.decode();
       }));
     });
-  } else if (name === "f125-setups" || name === "acc-setups") {
-    await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
   } else if (name.endsWith("-tracks")) {
     // Base revisions before the logbook page show track cards.
     await expect(workspace.getByTestId("logbook-new-venues").or(workspace.getByTestId(/^track-card-/).first())).toBeVisible();
@@ -297,7 +299,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const pendingOutlines = trackPendingOutlines(p);
         await p.goto(path, { waitUntil: "domcontentloaded" });
         const workspace = p.locator("[data-responsive-workspace]");
-        if (page.name === "lmu-experiments" || page.name === "raceroom-landing") await expectBranchFeature(workspace);
+        if (page.name === "lmu-experiments" || page.name === "raceroom-landing" || page.path.startsWith("/settings")) await expectBranchFeature(workspace);
         else await expect(workspace).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
@@ -330,7 +332,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const { path, lapId } = await interactionTarget(request, screenshotCase);
         const partsHeld = Promise.withResolvers<void>();
         if (kind === "replay-half-loaded") await holdLaterReplayParts(p, request, lapId!, partsHeld.promise);
-        await p.goto(path, { waitUntil: path === screenshotCase.path ? "networkidle" : "domcontentloaded" });
+        const settingsPage = path.startsWith("/settings");
+        await p.goto(path, { waitUntil: path === screenshotCase.path && !settingsPage ? "networkidle" : "domcontentloaded" });
+        if (settingsPage) await expectBranchFeature(p.locator("[data-responsive-workspace]"));
         if (lapId !== null) {
           await expect(p.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
         }

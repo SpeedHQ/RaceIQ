@@ -47,7 +47,7 @@ interface CoachingItem {
   detail: string;
 }
 
-export interface SetupItem {
+interface SetupItem {
   component: string;
   symptom: string;
   fix: string;

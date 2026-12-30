@@ -30,9 +30,11 @@ function useComparedVersion(experimentId: number, version: { id: number } | null
 
 /** The run being driven, or the last one with laps while the car stands in the pits. Numbers restart with every test. */
 function useTestedVersion(run: ExperimentRunView | null, experimentId: number, versions: readonly ExperimentVersion[], laps: ExperimentLaps): TestedVersion | null {
-  const comparedNumber = versions.find((version) => version.id === run?.comparedVersion?.id)?.version;
-  const current = useComparedVersion(experimentId, run?.version, run?.version?.label ?? "", laps);
-  const base = useComparedVersion(experimentId, run?.comparedVersion, comparedNumber == null ? (run?.comparedVersion?.label ?? "") : m.experiment_test_version({ number: comparedNumber }), laps);
+  const version = run?.version;
+  const compared = run?.comparedVersion;
+  const comparedNumber = versions.find(({ id }) => id === compared?.id)?.version;
+  const current = useComparedVersion(experimentId, version, version?.label ?? "", laps);
+  const base = useComparedVersion(experimentId, compared, comparedNumber == null ? (compared?.label ?? "") : m.experiment_test_version({ number: comparedNumber }), laps);
   const { metricsById } = laps;
   return useMemo(() => {
     if (!run) return null;

@@ -1,12 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { expect, fn } from "storybook/test";
-import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { acEvoSetupEditorAdapter, LmuSetupEditPage, SetupTuneForm, type SetupStageProps } from "@raceiq/setups/ui";
 import { SetupCarStage } from "@/components/setup/SetupCarStage";
+import { useSettingsQueryClient } from "./settings-query-client";
 import { useStoryApi } from "./story-api";
 
 const LMU_FILE = `VehicleClassSetting="ELMS2025 Ginetta_G61LTP3_Evo LMP3"
@@ -50,22 +49,18 @@ PressureSetting=2//130 kPa
 
 const PlaceholderStage = ({ parts }: SetupStageProps) => <div className="grid h-full place-items-center text-app-text-muted">{parts.join(", ")}</div>;
 
+const ANSWERS: Record<string, () => Response> = {
+  "/api/lmu/setup-content": () => Response.json({ path: "Fuji/quali.svm", fileName: "SECTORFLOW_DRY_LMP3DKR_FUJ_0904_V2_Q.svm", contentBase64: btoa(LMU_FILE), sha256: "story" }),
+  "/api/lmu/setups": () => Response.json({ baseDir: null, tracks: [], files: [], error: null }),
+  "/api/tracks": () => Response.json([]),
+  "/api/replay/evo-scene/car.glb": () => Response.json({ error: "Car not installed" }, { status: 404 }),
+};
+
 function StoryPage({ children }: { children: ReactNode }) {
   useStoryApi(() => ({
-    fetch: (request) => {
-      const { pathname } = new URL(request.url);
-      if (pathname === "/api/lmu/setup-content") return Response.json({ path: "Fuji/quali.svm", fileName: "SECTORFLOW_DRY_LMP3DKR_FUJ_0904_V2_Q.svm", contentBase64: btoa(LMU_FILE), sha256: "story" });
-      if (pathname === "/api/lmu/setups") return Response.json({ baseDir: null, tracks: [], files: [], error: null });
-      if (pathname === "/api/tracks") return Response.json([]);
-      if (pathname === "/api/replay/evo-scene/car.glb") return Response.json({ error: "Car not installed" }, { status: 404 });
-      return Response.json({ error: "Not part of this story" }, { status: 503 });
-    },
+    fetch: (request) => ANSWERS[new URL(request.url).pathname]?.() ?? Response.json({ error: "Not part of this story" }, { status: 503 }),
   }));
-  const [queryClient] = useState(() => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    client.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
-    return client;
-  });
+  const queryClient = useSettingsQueryClient();
   return <QueryClientProvider client={queryClient}><div className="h-screen bg-app-bg text-app-text">{children}</div></QueryClientProvider>;
 }
 

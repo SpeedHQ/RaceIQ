@@ -99,6 +99,14 @@ async function judge(source: string, answer: string): Promise<JudgeVerdict> {
 // Cache the verdict between generateScore/generateReason for the same run.
 const verdictCache = new WeakMap<object, JudgeVerdict>();
 
+function sourceContextOf(groundTruth: { sourceContext?: string } | null | undefined): string {
+  return groundTruth?.sourceContext ?? "";
+}
+
+function answerText(output: unknown): string {
+  return typeof output === "string" ? output : JSON.stringify(output ?? "");
+}
+
 /**
  * LLM-as-judge faithfulness scorer. Score is binary: 1.0 faithful, 0.0 not.
  * Requires `groundTruth.sourceContext` (the input the agent saw).
@@ -108,10 +116,10 @@ export const llmFaithfulnessScorer = createScorer({
   description: "Local LLM judge: is the agent answer grounded in the source context it was given?",
 })
   .generateScore(async ({ run }) => {
-    const source: string = run.groundTruth?.sourceContext ?? "";
+    const source = sourceContextOf(run.groundTruth);
     if (!source.trim()) return 1; // nothing to contradict — don't block
 
-    const answer = typeof run.output === "string" ? run.output : JSON.stringify(run.output ?? "");
+    const answer = answerText(run.output);
     if (!answer.trim()) return 0;
 
     const verdict = await judge(source, answer);
@@ -121,7 +129,7 @@ export const llmFaithfulnessScorer = createScorer({
     return verdict.faithful ? 1 : 0;
   })
   .generateReason(({ run, score }) => {
-    const source: string = run.groundTruth?.sourceContext ?? "";
+    const source = sourceContextOf(run.groundTruth);
     if (!source.trim()) return "no sourceContext supplied — faithfulness not graded (default pass)";
 
     const cached =

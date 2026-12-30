@@ -55,7 +55,7 @@ export function otherCars(view: LiveTelemetryView): LiveCompetitorView[] {
   return view.competitors.filter((car) => car.connected !== false && (car.carIndex == null || car.carIndex !== view.identity.playerCarIndex));
 }
 
-export const carName = ({ position, carNumber, carIndex }: LiveCompetitorView) => (position != null && position > 0 ? `P${position}` : `#${carNumber ?? carIndex ?? ""}`);
+const carName = ({ position, carNumber, carIndex }: LiveCompetitorView) => (position != null && position > 0 ? `P${position}` : `#${carNumber ?? carIndex ?? ""}`);
 
 /** Null when a car on the track has no known position or pace, so "Clear" is never a guess. */
 export function pitExitCall(cars: readonly LiveCompetitorView[], findFraction: (point: Point) => number, exit: number, playerLapS: number | undefined): PitExitCall | null {

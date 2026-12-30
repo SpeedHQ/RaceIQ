@@ -45,14 +45,18 @@ const NO_LAPS: LapMeta[] = [];
 
 const inDrivingOrder = (laps: LapMeta[]) => [...laps].sort((a, b) => a.sessionId - b.sessionId || a.lapNumber - b.lapNumber);
 
+function sharedVersionId(laps: readonly LapMeta[]) {
+  const firstVersionId = laps[0]?.experimentVersionId;
+  return laps.every((lap) => lap.experimentVersionId === firstVersionId) ? firstVersionId : null;
+}
+
 function useReviewedVersion(experimentId: number, versions: ExperimentVersion[] | undefined, lapPool: LapMeta[], versionId: number | undefined, lapIds: number[] | undefined) {
   const laps = useMemo(
     () => inDrivingOrder(lapPool.filter((lap) => (versionId != null ? lap.experimentVersionId === versionId : (lapIds ?? []).includes(lap.id)))),
     [lapPool, lapIds, versionId],
   );
-  const firstVersionId = laps[0]?.experimentVersionId;
-  const sharedVersionId = laps.every((lap) => lap.experimentVersionId === firstVersionId) ? firstVersionId : null;
-  const openVersion = versions?.find((version) => version.id === (versionId ?? sharedVersionId));
+  const openVersionId = versionId ?? sharedVersionId(laps);
+  const openVersion = versions?.find((version) => version.id === openVersionId);
   const parent = versions?.find((version) => version.id === openVersion?.parentVersionId);
   const summary = useExperimentVersionSummary(experimentId, openVersion?.id).data;
   const parentSummary = useExperimentVersionSummary(experimentId, parent?.id).data;

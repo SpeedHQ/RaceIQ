@@ -1,13 +1,12 @@
 import type { StoryObj } from "@storybook/tanstack-react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ComponentType, type ReactElement, type ReactNode, useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { type ComponentType, type ReactElement, type ReactNode } from "react";
 import { expect } from "storybook/test";
 import { encodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
 import type { AlignedLapTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
-import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
-import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import { useSettingsQueryClient } from "./settings-query-client";
 import { useStoryApi } from "./story-api";
 
 const POINTS = 2400;
@@ -64,11 +63,7 @@ function StoryPage({ answers: { corners = CORNERS, telemetry }, children }: { an
       return Response.json({ error: "Not part of this story" }, { status: 503 });
     },
   }));
-  const [queryClient] = useState(() => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    client.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
-    return client;
-  });
+  const queryClient = useSettingsQueryClient();
   return <QueryClientProvider client={queryClient}><GameRouteProvider value="fm-2023">{children}</GameRouteProvider></QueryClientProvider>;
 }
 

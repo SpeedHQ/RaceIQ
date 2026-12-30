@@ -5,7 +5,7 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { m } from "@raceiq/client-platform/messages";
 import { LiveDamageSection } from "./LiveDamageSection";
 import { LiveRacePlanPanel } from "./LiveRacePlanPanel";
-import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
+import { type LiveStrategyState, strategyFuelUnit, useLiveStrategyState } from "./live-strategy-state";
 import { FuelReadings, ReturnToOriginalPlan } from "./PitEstimate";
 import { RaceFinishSummary } from "./RaceFinishSummary";
 import { ExecutionStatus } from "./RaceStatusPanel";
@@ -31,17 +31,25 @@ function hasStatus({ activePlan, pit, snapshot }: LiveStrategyState): boolean {
   return (activePlan != null && snapshot?.execution != null) || pit?.raceLapsRemaining != null || pit?.pitRequired === false;
 }
 
+/** How far the status can be relied on, and why when it cannot. */
+function StatusNotes({ state }: { state: LiveStrategyState }) {
+  const { provisional, reason } = state.planner.status;
+  const reasonLine = reason ? reasonText(reason, m) : null;
+  return <>
+    {provisional && <p className="text-status-warning">{m.race_adherence_provisional()}</p>}
+    {reasonLine ? <p>{reasonLine}</p> : !state.model && !hasStatus(state) && <p>{m.strategy_gathering()}</p>}
+  </>;
+}
+
 function RaceStatusCard({ state }: { state: LiveStrategyState }) {
-  const { activePlan, fuel, model, pit, planner, snapshot } = state;
+  const { activePlan, fuel, model, pit, snapshot } = state;
   const execution = snapshot?.execution ?? null;
-  const reason = planner.status.reason ? reasonText(planner.status.reason, m) : null;
   return <TitledCard title={m.race_status()}>
     <div className="grid min-h-14 content-start gap-2 text-app-subtext text-app-text-secondary">
       {model && <p className={`font-semibold ${adherenceStateClass(model.state)}`}>{adherenceStateText(model.state, m)}</p>}
-      <RaceFinishSummary pit={pit} fuelUnit={fuel.display.unit === "L" ? "L" : "tankFraction"} m={m} />
+      <RaceFinishSummary pit={pit} fuelUnit={strategyFuelUnit(fuel)} m={m} />
       {execution && activePlan && <ExecutionStatus execution={execution} plan={activePlan} limits={snapshot?.limits ?? null} replacementAction={<ReturnToOriginalPlan state={state} />} />}
-      {planner.status.provisional && <p className="text-status-warning">{m.race_adherence_provisional()}</p>}
-      {reason ? <p>{reason}</p> : !model && !hasStatus(state) && <p>{m.strategy_gathering()}</p>}
+      <StatusNotes state={state} />
     </div>
   </TitledCard>;
 }

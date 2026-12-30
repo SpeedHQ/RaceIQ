@@ -1,5 +1,6 @@
 import type { DriverCornerAnalysis, DriverCornerBuildStatus, DriverTurn } from "@raceiq/shared/racing/driver-profile/corners";
 import type { DriverFindingId, DriverProfileOverview, DriverTrait, DriverTraitFinding, DriverTraitId } from "@raceiq/shared/racing/driver-profile/overview";
+import { TRAIT_SAMPLES } from "../../src/stories/fixtures/trait-samples";
 
 type CountFinding = Extract<DriverTraitFinding, { kind: "count" }>;
 
@@ -18,25 +19,16 @@ export function finding(id: DriverFindingId, affected: number, checked: number, 
   };
 }
 
-const UNITS: Record<DriverTraitId, Pick<DriverTrait, "sampleUnit" | "minimum">> = {
-  braking: { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  "trail-braking": { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  throttle: { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  consistency: { sampleUnit: "sessions", minimum: { score: 3, week: 1 } },
-  "tyre-management": { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  racecraft: { sampleUnit: "races", minimum: { score: 5, week: 5 } },
-};
-
 export function trait(id: DriverTraitId, current: number | null, previous: number | null = null, overrides: Partial<DriverTrait> = {}): DriverTrait {
   const unavailableReason = overrides.unavailableReason ?? (current === null ? "not-enough-evidence" : null);
   return {
     id,
-    ...UNITS[id],
+    ...TRAIT_SAMPLES[id],
     current: { score: current, samples: current === null ? 0 : 20 },
     previous: { score: previous, samples: previous === null ? 0 : 20 },
     delta: current === null || previous === null ? null : current - previous,
     unavailableReason,
-    samplesNeeded: unavailableReason === "not-enough-evidence" ? UNITS[id].minimum.score : null,
+    samplesNeeded: unavailableReason === "not-enough-evidence" ? TRAIT_SAMPLES[id].minimum.score : null,
     topDetector: null,
     weeks: traitWeeks(current === null ? {} : { 24: current, 25: current }),
     findings: [],
@@ -44,7 +36,7 @@ export function trait(id: DriverTraitId, current: number | null, previous: numbe
   };
 }
 
-export const SIX_TRAITS = [trait("braking", 80, 84), trait("trail-braking", 75, 70), trait("throttle", 70, 70), trait("consistency", 65, 70), trait("tyre-management", 60, 70), trait("racecraft", 55, 70)];
+const SIX_TRAITS = [trait("braking", 80, 84), trait("trail-braking", 75, 70), trait("throttle", 70, 70), trait("consistency", 65, 70), trait("tyre-management", 60, 70), trait("racecraft", 55, 70)];
 
 /** The six traits with some of them replaced. */
 export const withTraits = (...changed: DriverTrait[]) => SIX_TRAITS.map((item) => changed.find(({ id }) => id === item.id) ?? item);

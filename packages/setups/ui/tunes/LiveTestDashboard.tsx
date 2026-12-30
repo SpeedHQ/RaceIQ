@@ -131,6 +131,27 @@ function useLapTrace(gameId: ExperimentGameId, liveView: LiveTelemetryView | nul
   return trace.gameId === gameId ? trace.views : initialViews;
 }
 
+function useLiveSession(gameId: ExperimentGameId, initialViews: LiveTelemetryView[] | undefined) {
+  const telemetryView = useTelemetryStore((state) => state.telemetryView);
+  const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
+  const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
+  const currentView = liveView ?? initialGameViews.at(-1) ?? null;
+  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const allSectors = useTelemetryStore((state) => state.sectors);
+  const sectors = liveView ? allSectors : null;
+  const gameLaps = useMemo(() => sessionLaps.filter((lap) => lap.gameId === gameId), [gameId, sessionLaps]);
+  return { initialGameViews, liveView, currentView, sectors, gameLaps };
+}
+
+function drivenLap(view: LiveTelemetryView | null): { currentLap: number | null; currentLapS: number | null } {
+  return { currentLap: view?.timing.lapNumber ?? null, currentLapS: view?.timing.currentLapS ?? null };
+}
+
+/** Rounded to the figure on the card, so the card only draws again when that changes. */
+function litresLeft(sample: SemanticTuneSample | undefined): number | null {
+  return sample?.fuelUnit === "litre" && sample.fuel != null ? Math.round(sample.fuel * 10) / 10 : null;
+}
+
 function useTrackMap(trackId: string | null, gameId: ExperimentGameId) {
   const { data: outlineRaw } = useTrackOutline(trackId ?? undefined, gameId);
   const outline = useMemo<Point[] | null>(() => {
@@ -234,6 +255,7 @@ const FiguresCard = memo(function FiguresCard({ current, base, fuel }: { current
 
 const NO_LAPS = countedLaps([], undefined);
 const NO_FIGURES = versionFigures(NO_LAPS, undefined);
+const SESSION_VERSION: ComparedVersion = { label: "", figures: NO_FIGURES };
 
 /**
  * The live test screen, the same for every run. Left: progress, runs and tires. Middle: the lap being driven and the track.
@@ -256,14 +278,7 @@ export function LiveTestDashboard({
   /** The progress card with the test controls. */
   children?: ReactNode;
 }) {
-  const telemetryView = useTelemetryStore((state) => state.telemetryView);
-  const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
-  const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
-  const currentView = liveView ?? initialGameViews.at(-1) ?? null;
-  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
-  const allSectors = useTelemetryStore((state) => state.sectors);
-  const sectors = liveView ? allSectors : null;
-  const gameLaps = useMemo(() => sessionLaps.filter((lap) => lap.gameId === gameId), [gameId, sessionLaps]);
+  const { initialGameViews, liveView, currentView, sectors, gameLaps } = useLiveSession(gameId, initialViews);
   const sessionCounted = useMemo(() => countedLaps(gameLaps, undefined), [gameLaps]);
 
   const viewTrace = useLapTrace(gameId, liveView, initialGameViews);
@@ -271,12 +286,9 @@ export function LiveTestDashboard({
   const frames = useMemo(() => activeViews.map(viewToSemanticFrame), [activeViews]);
   const tuneTrace = useMemo(() => activeViews.map(semanticTuneSampleFromView), [activeViews]);
 
-  const inPits = tested?.run.inPits === true;
-  const latestSample = tuneTrace.at(-1);
-  const fuel = latestSample?.fuelUnit === "litre" && latestSample.fuel != null ? Math.round(latestSample.fuel * 10) / 10 : null;
-  const sessionVersion = useMemo<ComparedVersion>(() => ({ label: "", figures: NO_FIGURES }), []);
-  const current = tested?.current ?? sessionVersion;
-  const reference = useMemo(() => (tested?.base ? { label: tested.base.label, averageS: tested.base.figures.averageS } : null), [tested?.base]);
+  const shown: Omit<TestedVersion, "run"> = tested ?? { runNumber: null, laps: gameLaps, counted: sessionCounted, current: SESSION_VERSION, base: null, metricsById: NO_METRICS };
+  const { current, base } = shown;
+  const reference = useMemo(() => base && { label: base.label, averageS: base.figures.averageS }, [base]);
 
   return (
     <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3.5 @min-[1000px]/workspace:grid-cols-[minmax(270px,5fr)_minmax(0,7fr)_minmax(290px,5fr)] @min-[1000px]/workspace:grid-rows-[minmax(0,1fr)]">
@@ -286,12 +298,12 @@ export function LiveTestDashboard({
         <TiresCard figures={current.figures} telemetry={tuneTrace} live={currentView != null} driving={!tested || tested.run.state === "recording"} />
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
-        <LiveLapInfo sectors={sectors} currentLap={inPits ? null : (currentView?.timing.lapNumber ?? null)} currentLapS={inPits ? null : (currentView?.timing.currentLapS ?? null)} run={tested && tested.run.state !== "ended" ? tested.run.outing : null} />
+        <LiveLapInfo sectors={sectors} {...drivenLap(tested?.run.inPits ? null : currentView)} run={tested && tested.run.state !== "ended" ? tested.run.outing : null} />
         <TrackCard TrackPanel={TrackPanel} gameId={gameId} trackId={trackId ?? gameLaps.at(-1)?.trackId ?? currentView?.identity.trackId ?? null} frames={frames} liveView={liveView} bestLapS={current.figures.bestS ?? currentView?.timing.bestLapS} />
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
-        <FiguresCard current={current} base={tested?.base ?? null} fuel={fuel} />
-        <RunLaps run={tested?.runNumber ?? null} laps={tested?.laps ?? gameLaps} counted={tested?.counted ?? sessionCounted} metricsById={tested?.metricsById ?? NO_METRICS} reference={reference} />
+        <FiguresCard current={current} base={base} fuel={litresLeft(tuneTrace.at(-1))} />
+        <RunLaps run={shown.runNumber} laps={shown.laps} counted={shown.counted} metricsById={shown.metricsById} reference={reference} />
       </div>
     </div>
   );

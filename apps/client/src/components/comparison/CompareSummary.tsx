@@ -156,6 +156,72 @@ function BiggestLoss({ corner, gameId }: { corner: CornerLoss; gameId: GameId })
   );
 }
 
+type LapLossState = ReturnType<typeof useLapLoss>;
+type AlignedSet = NonNullable<LapLossState["set"]>;
+
+function lossRequest(comparison: ComparisonData | undefined) {
+  if (!comparison) return { trackId: undefined, routeId: undefined, lapId: 0, refId: null };
+  const { lapA, lapB } = comparison;
+  return { trackId: lapA.trackId, routeId: lapA.freeRoamRun?.routeId, lapId: lapA.id, refId: lapB.id };
+}
+
+const sampleIndex = (set: AlignedSet, position: number) => Math.max(0, Math.min(set.distanceMeters.length - 1, Math.round(position)));
+
+/** The place on the lap that the map and the charts point at together. */
+function useSummaryCursor(ref: Ref<CompareSummaryHandle> | undefined, set: LapLossState["set"], onDistanceChange: (distance: number | null) => void) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  const moveCursor = useCallback((index: number | null) => {
+    setCursor(index);
+    onDistanceChange(index === null ? null : set?.distanceMeters[index] ?? null);
+  }, [set, onDistanceChange]);
+  const moveFromGapChart = useCallback((distance: number | null) => {
+    if (!set) return;
+    moveCursor(distance === null ? null : sampleIndex(set, (distance - set.distanceStartMeters) / set.stepMeters));
+  }, [set, moveCursor]);
+  useImperativeHandle(ref, () => ({
+    jumpToFrac: (frac) => {
+      if (set) setCursor(sampleIndex(set, frac * (set.distanceMeters.length - 1)));
+    },
+  }), [set]);
+  return { cursor, moveCursor, moveFromGapChart };
+}
+
+function ComparisonDetails({ gameId, comparison, set, loss, replays, segments, cursor, onCursor, onGapChartCursor, onOpenTimeLoss }: {
+  gameId: GameId;
+  comparison: ComparisonData;
+  set: LapLossState["set"];
+  loss: LapLossState["loss"];
+  replays: { a: LapReplayParts; b: LapReplayParts };
+  segments: SegmentTiming[];
+  cursor: number | null;
+  onCursor: (index: number | null) => void;
+  onGapChartCursor: (distance: number | null) => void;
+  onOpenTimeLoss: () => void;
+}) {
+  const byTime = useMemo(() => loss && { ...loss, corners: [...loss.corners].sort((first, second) => first.lossS - second.lossS) }, [loss]);
+  const worst = byTime?.corners.at(-1);
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid min-w-0 content-start gap-[14px]">
+        <GapChart comparison={comparison} onCursorMove={onGapChartCursor} />
+        {set && loss && <Card title={m.compare_summary_speed()}>
+          <LossCharts set={set} lapId={comparison.lapA.id} refId={comparison.lapB.id} loss={loss} corner={null} cursor={cursor} onCursor={onCursor} gameId={gameId} />
+        </Card>}
+        {byTime && worst && <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:auto-cols-fr @5xl/workspace:grid-flow-col @5xl/workspace:grid-cols-none">
+          <Card title={m.compare_summary_corners()}>
+            <CornerList loss={byTime} current={null} onSelect={onOpenTimeLoss} className="font-sans" />
+          </Card>
+          {worst.lossS > LEVEL_S && <BiggestLoss corner={worst} gameId={gameId} />}
+        </div>}
+      </div>
+      <div className="grid min-w-0 content-start gap-[14px]">
+        <CompareLapTotals gameId={gameId} comparison={comparison} replays={replays} />
+        <CompareSegmentTable segments={segments} title={m.compare_summary_segments()} />
+      </div>
+    </div>
+  );
+}
+
 export interface CompareSummaryHandle {
   jumpToFrac: (frac: number) => void;
 }
@@ -181,60 +247,28 @@ export function CompareSummary({ ref, gameId, lapA, lapB, reference, comparison,
   className?: string;
 }) {
   const [mapMode, setMapMode] = useState<MapMode>("time");
-  const [cursor, setCursor] = useState<number | null>(null);
-  const a = comparison?.lapA, b = comparison?.lapB;
-  const { set, failed, retry, edges, loss } = useLapLoss({ gameId, trackId: a?.trackId, routeId: a?.freeRoamRun?.routeId, lapId: a?.id ?? 0, refId: b?.id ?? null });
-  const moveCursor = useCallback((index: number | null) => {
-    setCursor(index);
-    onDistanceChange(index === null ? null : set?.distanceMeters[index] ?? null);
-  }, [set, onDistanceChange]);
-  const moveFromGapChart = useCallback((distance: number | null) => {
-    if (!set) return;
-    moveCursor(distance === null ? null : Math.max(0, Math.min(set.distanceMeters.length - 1, Math.round((distance - set.distanceStartMeters) / set.stepMeters))));
-  }, [set, moveCursor]);
-  useImperativeHandle(ref, () => ({
-    jumpToFrac: (frac) => {
-      if (set) setCursor(Math.max(0, Math.min(set.distanceMeters.length - 1, Math.round(frac * (set.distanceMeters.length - 1)))));
-    },
-  }), [set]);
-  const byTime = useMemo(() => loss && { ...loss, corners: [...loss.corners].sort((first, second) => first.lossS - second.lossS) }, [loss]);
-  const worst = byTime?.corners.at(-1);
-  const gap = a && b ? roundedGap(a.lapTime, b.lapTime) : 0;
+  const { set, failed, retry, edges, loss } = useLapLoss({ gameId, ...lossRequest(comparison) });
+  const { cursor, moveCursor, moveFromGapChart } = useSummaryCursor(ref, set, onDistanceChange);
+  const gap = comparison ? roundedGap(comparison.lapA.lapTime, comparison.lapB.lapTime) : 0;
 
   return (
     <div id="compare-body-summary" role="tabpanel" aria-labelledby="compare-tab-summary" className={className}>
       <div className="grid min-w-0 grid-cols-1 content-center gap-x-[30px] gap-y-6 pb-6 @5xl/workspace:min-h-[max(28.875rem,calc(100cqh-18.125rem))] @5xl/workspace:grid-cols-2">
         <div className="@container/verdict grid min-w-0 grid-cols-1 content-center gap-6">
-          {a && b && <LapVerdict a={a} b={b} loss={loss} />}
+          {comparison && <LapVerdict a={comparison.lapA} b={comparison.lapB} loss={loss} />}
           <div className="grid min-w-0 grid-cols-1 gap-x-7 gap-y-5 @lg/verdict:grid-cols-2">
             <LapPoster {...lapA} side="a" faster={gap < 0} />
             <LapPoster {...lapB} side="b" faster={gap > 0}>{reference && <ReferenceModeToggle {...reference} />}</LapPoster>
           </div>
-          {a && b && <SectorGaps a={a} b={b} />}
+          {comparison && <SectorGaps a={comparison.lapA} b={comparison.lapB} />}
         </div>
         {notice}
         {comparison && !loss && <LossStatus failed={failed} onRetry={retry} />}
-        {a && b && set && loss && <CompareSummaryMap gameId={gameId} trackId={a.trackId} set={set} lapId={a.id} refId={b.id} loss={loss} edges={edges} mode={mapMode} onModeChange={setMapMode} cursor={cursor} onCursor={moveCursor} />}
+        {comparison && set && loss && <CompareSummaryMap gameId={gameId} trackId={comparison.lapA.trackId} set={set} lapId={comparison.lapA.id} refId={comparison.lapB.id} loss={loss} edges={edges} mode={mapMode} onModeChange={setMapMode} cursor={cursor} onCursor={moveCursor} />}
       </div>
       {report && <div className="mb-[14px] has-[[data-slot=compare-ai-report]]:mb-8">{report}</div>}
-      {comparison && a && b && <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <div className="grid min-w-0 content-start gap-[14px]">
-          <GapChart comparison={comparison} onCursorMove={moveFromGapChart} />
-          {set && loss && <Card title={m.compare_summary_speed()}>
-            <LossCharts set={set} lapId={a.id} refId={b.id} loss={loss} corner={null} cursor={cursor} onCursor={moveCursor} gameId={gameId} />
-          </Card>}
-          {byTime && worst && <div className="grid min-w-0 grid-cols-1 gap-[14px] @5xl/workspace:auto-cols-fr @5xl/workspace:grid-flow-col @5xl/workspace:grid-cols-none">
-            <Card title={m.compare_summary_corners()}>
-              <CornerList loss={byTime} current={null} onSelect={onOpenTimeLoss} className="font-sans" />
-            </Card>
-            {worst.lossS > LEVEL_S && <BiggestLoss corner={worst} gameId={gameId} />}
-          </div>}
-        </div>
-        <div className="grid min-w-0 content-start gap-[14px]">
-          <CompareLapTotals gameId={gameId} comparison={comparison} replays={replays} />
-          <CompareSegmentTable segments={segments} title={m.compare_summary_segments()} />
-        </div>
-      </div>}
+      {comparison && <ComparisonDetails gameId={gameId} comparison={comparison} set={set} loss={loss} replays={replays} segments={segments}
+        cursor={cursor} onCursor={moveCursor} onGapChartCursor={moveFromGapChart} onOpenTimeLoss={onOpenTimeLoss} />}
     </div>
   );
 }

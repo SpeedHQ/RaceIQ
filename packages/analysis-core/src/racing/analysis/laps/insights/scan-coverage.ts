@@ -1,6 +1,6 @@
 import { getGame } from '@raceiq/shared/games/registry';
 import type { GameId } from '@raceiq/shared/games/ids';
-import type { AnalysisTelemetryMetric, TelemetryModel } from '@raceiq/shared/games/types';
+import type { AnalysisTelemetryMetric, AnalysisTelemetryModel, TelemetryModel } from '@raceiq/shared/games/types';
 import type { TelemetryPacket } from '@raceiq/shared/telemetry/types';
 import { INSIGHT_DETECTORS, INSIGHT_ORDER, type LapDetectorCoverage, type LapAnalysisContext, type LapInsight } from './types';
 
@@ -156,17 +156,17 @@ type LapChannel =
 
 function declaredChannels(gameId: GameId): Omit<InsightChannels, LapChannel> {
   const model = getGame(gameId).telemetry;
-  const analysis = model.analysis;
+  const analysis: Partial<AnalysisTelemetryModel> = model.analysis ?? {};
   return {
     gameId,
     telemetry: model,
-    primaryTemperature: isContinuousDirect(analysis?.tireTemperature),
-    separateCoreTemperature: isDirectlyBound(analysis?.tireTemperature, "tire.temperature.core") ? undefined : model.tireCarcassTemperature,
+    primaryTemperature: isContinuousDirect(analysis.tireTemperature),
+    separateCoreTemperature: isDirectlyBound(analysis.tireTemperature, "tire.temperature.core") ? undefined : model.tireCarcassTemperature,
     surfaceProfile: model.tireSurfaceProfile?.freshness === "continuous",
-    wheelRotation: isContinuousDirect(analysis?.wheelRotation),
-    tirePressure: isContinuousDirect(analysis?.tirePressure),
-    physicalSlipAngles: isDirectlyBound(analysis?.slipAngle, "tires.tire-slip-angle"),
-    physicalSuspensionStroke: isContinuousDirect(analysis?.suspensionTravel) && isDirectlyBound(analysis?.suspensionTravel, "suspension.norm-suspension-travel"),
+    wheelRotation: isContinuousDirect(analysis.wheelRotation),
+    tirePressure: isContinuousDirect(analysis.tirePressure),
+    physicalSlipAngles: isDirectlyBound(analysis.slipAngle, "tires.tire-slip-angle"),
+    physicalSuspensionStroke: isContinuousDirect(analysis.suspensionTravel) && isDirectlyBound(analysis.suspensionTravel, "suspension.norm-suspension-travel"),
   };
 }
 

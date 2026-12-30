@@ -8,7 +8,7 @@ import { CARD } from "../../tune/browser/styles";
 type Row = ExperimentOutingView & { state: "driven" | "driving" | "next" };
 
 /** Runs that have laps, then the one being driven or waiting for the driver to leave the pits. */
-export function runRows(run: ExperimentRunView): Row[] {
+function runRows(run: ExperimentRunView): Row[] {
   const driving = run.state === "recording" && !run.inPits;
   const rows = run.outings.map((outing): Row => ({ ...outing, state: driving && outing.number === run.outing ? "driving" : "driven" }));
   if (run.state === "ended") return rows;

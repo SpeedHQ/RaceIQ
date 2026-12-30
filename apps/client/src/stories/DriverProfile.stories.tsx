@@ -10,6 +10,7 @@ import type { DriverStoredSummary } from "../components/driver/AiSummaryCard";
 import type { CornerRepeatabilityState } from "../components/driver/corner-repeatability";
 import type { DriverProfileViewProps } from "../components/driver/DriverProfileView";
 import { DriverProfileView } from "../components/driver/DriverProfileView";
+import { TRAIT_SAMPLES } from "./fixtures/trait-samples";
 
 type CountFinding = Extract<DriverTraitFinding, { kind: "count" }>;
 
@@ -32,15 +33,6 @@ function finding(id: DriverFindingId, affected: number, before: number | null, o
     medianTimeLossS: null, stint: null, example: { sessionId: 212, lapId: 4821 }, ...overrides,
   };
 }
-
-const SAMPLES: Record<DriverTraitId, Pick<DriverTrait, "sampleUnit" | "minimum">> = {
-  braking: { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  "trail-braking": { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  throttle: { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  consistency: { sampleUnit: "sessions", minimum: { score: 3, week: 1 } },
-  "tyre-management": { sampleUnit: "laps", minimum: { score: 10, week: 10 } },
-  racecraft: { sampleUnit: "races", minimum: { score: 5, week: 5 } },
-};
 
 const FINDINGS: Record<DriverTraitId, DriverTraitFinding[]> = {
   braking: [
@@ -71,7 +63,7 @@ const emptyWeeks = (samples = 0): DriverTrait["weeks"] => WEEK_STARTS.map((from)
 function trait(id: DriverTraitId, current: number, previous: number | null, overrides: Partial<DriverTrait> = {}): DriverTrait {
   return {
     id,
-    ...SAMPLES[id],
+    ...TRAIT_SAMPLES[id],
     current: { score: current, samples: LAPS },
     previous: { score: previous, samples: previous === null ? 0 : LAPS_BEFORE },
     delta: previous === null ? null : current - previous,
@@ -88,7 +80,7 @@ function unscored(id: DriverTraitId, reason: NonNullable<DriverTrait["unavailabl
   return trait(id, 0, null, {
     current: { score: null, samples: 0 },
     unavailableReason: reason,
-    samplesNeeded: reason === "not-enough-evidence" ? SAMPLES[id].minimum.score : null,
+    samplesNeeded: reason === "not-enough-evidence" ? TRAIT_SAMPLES[id].minimum.score : null,
     weeks: emptyWeeks(),
     findings: [],
     ...overrides,
@@ -139,7 +131,7 @@ const FEW_LAPS = overview({
   career: { laps: 6, drivenSeconds: 560, distanceMeters: 23_500, distanceLaps: 6, circuits: 1, sessions: 1, pendingSessions: 0 },
   coverage: { eligibleLaps: 6, analysedLaps: 6, currentAnalysedLaps: 6 },
   traits: DRIVER_TRAIT_IDS.map((id) => {
-    const needed = SAMPLES[id].sampleUnit === "laps" ? { samplesNeeded: 4 } : {};
+    const needed = TRAIT_SAMPLES[id].sampleUnit === "laps" ? { samplesNeeded: 4 } : {};
     return unscored(id, "not-enough-evidence", id === "braking" ? { ...needed, findings: [finding("driving-coasting", 0, null, { ...SIX_LAPS, medianTimeLossS: 0.12 }), finding("driving-downshift-over-rev", 0, null, { ...SIX_LAPS, affectsScore: false })] } : needed);
   }),
   strength: null,

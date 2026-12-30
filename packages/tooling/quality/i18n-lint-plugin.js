@@ -4,6 +4,16 @@ const TEXT_ATTRIBUTES = new Set(["alt", "aria-description", "aria-label", "aria-
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** The literal texts an expression can show, by its node type. */
+const SHOWN_TEXTS = {
+  Literal: (node) => (typeof node.value === "string" ? [[node, node.value]] : []),
+  TemplateLiteral: (node) => node.quasis.map((quasi) => [quasi, quasi.value.cooked ?? ""]),
+  ConditionalExpression: (node) => [...shownTexts(node.consequent), ...shownTexts(node.alternate)],
+  LogicalExpression: (node) => shownTexts(node.right),
+};
+
+const shownTexts = (node) => SHOWN_TEXTS[node?.type]?.(node) ?? [];
+
 const noHardcodedText = {
   meta: {
     type: "problem",
@@ -19,13 +29,7 @@ const noHardcodedText = {
       if (WORD.test(allowedWords ? translatable.replace(allowedWords, " ") : translatable)) context.report({ node, messageId: "hardcoded", data: { text: words.slice(0, 60) } });
     };
     const checkValue = (node) => {
-      if (!node) return;
-      if (node.type === "Literal" && typeof node.value === "string") check(node, node.value);
-      else if (node.type === "TemplateLiteral") for (const quasi of node.quasis) check(node, quasi.value.cooked ?? "");
-      else if (node.type === "ConditionalExpression") {
-        checkValue(node.consequent);
-        checkValue(node.alternate);
-      } else if (node.type === "LogicalExpression") checkValue(node.right);
+      for (const [literal, text] of shownTexts(node)) check(literal, text);
     };
     return {
       JSXText: (node) => check(node, node.value),

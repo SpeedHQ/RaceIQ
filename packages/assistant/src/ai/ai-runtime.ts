@@ -75,11 +75,40 @@ async function resolveLocalAi(config: AdapterConfig, settings: AppSettings, reas
   return resolvedAiFromAdapter(new OpenAiCompatibleProviderAdapter({ ...config, endpoint, apiKey, reasoningPolicy }));
 }
 
+type AiSource = "background-driver-profile";
+type SubscriptionOptions = NonNullable<ConstructorParameters<typeof ChatGptSubscriptionAdapter>[3]>;
+
+function subscriptionOptions(feature: AiFeature, model: string, settings: AppSettings, onUsage: SubscriptionOptions["onUsage"]): SubscriptionOptions | undefined {
+  const levels = chatGptReasoningLevels(model);
+  if (feature === "raceEngineer") return { onUsage, reasoningEffort: levels[0] };
+  if (feature !== "chat") return undefined;
+  const effort = settings.chatSubscriptionReasoningLevel;
+  return { onUsage, reasoningEffort: effort && levels.includes(effort) ? effort : undefined };
+}
+
+async function resolveSubscriptionAi({ feature, model }: AdapterConfig, settings: AppSettings, source: AiSource | undefined, onUsage: SubscriptionOptions["onUsage"]): Promise<ResolvedAi> {
+  const provider = "chatgpt-subscription";
+  const backgroundAllowed = feature === "driverProfile" && source === "background-driver-profile" && settings.driverProfileBackgroundEnabled;
+  if (!subscriptionHost || !(backgroundAllowed || subscriptionHost.hasDirectLocalAiAccess())) {
+    throw new AiProviderError("ChatGPT is available only in the local RaceIQ app.", {
+      code: "unsupported-operation", provider, modelId: model, statusCode: 403,
+    });
+  }
+  const binding = await subscriptionHost.bindActive();
+  const catalog = await getChatGptCatalog(binding);
+  if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
+    throw new AiProviderError("Choose an available ChatGPT model in Settings.", {
+      code: "unsupported-operation", provider, modelId: model, statusCode: 422,
+    });
+  }
+  return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, subscriptionOptions(feature, model, settings, onUsage)));
+}
+
 export async function resolveAi(
   feature: AiFeature,
   settings: AppSettings = loadSettings(),
-  source?: "background-driver-profile",
-  onSubscriptionUsage?: NonNullable<ConstructorParameters<typeof ChatGptSubscriptionAdapter>[3]>["onUsage"],
+  source?: AiSource,
+  onSubscriptionUsage?: SubscriptionOptions["onUsage"],
   reasoningWire?: LmStudioReasoningWire,
 ): Promise<ResolvedAi> {
   const selected = selectedAiSettings(settings, feature);
@@ -106,30 +135,7 @@ export async function resolveAi(
     });
   }
   const config = { feature, model, thinkingBudget: selected.thinkingBudget };
-  if (provider === "chatgpt-subscription") {
-    const backgroundAllowed = feature === "driverProfile" && source === "background-driver-profile" && settings.driverProfileBackgroundEnabled;
-    if (!subscriptionHost || !(backgroundAllowed || subscriptionHost.hasDirectLocalAiAccess())) {
-      throw new AiProviderError("ChatGPT is available only in the local RaceIQ app.", {
-        code: "unsupported-operation", provider, modelId: model, statusCode: 403,
-      });
-    }
-    const binding = await subscriptionHost.bindActive();
-    const catalog = await getChatGptCatalog(binding);
-    if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
-      throw new AiProviderError("Choose an available ChatGPT model in Settings.", {
-        code: "unsupported-operation", provider, modelId: model, statusCode: 422,
-      });
-    }
-    const effort = settings.chatSubscriptionReasoningLevel;
-    const levels = chatGptReasoningLevels(model);
-    if (feature === "raceEngineer") {
-      return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, { onUsage: onSubscriptionUsage, reasoningEffort: levels[0] }));
-    }
-    return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, feature === "chat" ? {
-      onUsage: onSubscriptionUsage,
-      reasoningEffort: effort && levels.includes(effort) ? effort : undefined,
-    } : undefined));
-  }
+  if (provider === "chatgpt-subscription") return resolveSubscriptionAi(config, settings, source, onSubscriptionUsage);
   if (provider === "openai-compatible") return resolveLocalAi(config, settings, reasoningWire);
   const apiKey = await getAiProviderApiKey(provider);
   const definition = PROVIDER_ADAPTERS[provider];

@@ -41,13 +41,16 @@ function equalSettings(a: SetupSetting | undefined, b: SetupSetting | undefined)
   return x !== null && y !== null && x.suffix === y.suffix && x.amount === y.amount;
 }
 
+function signedAmount(amount: number, decimals: number): string {
+  return `${amount > 0 ? "+" : "\u2212"}${Math.abs(amount).toFixed(decimals)}`;
+}
+
 function difference(settings: readonly (SetupSetting | undefined)[]): string | null {
   const [a, b, ...rest] = settings;
   if (!a || !b || rest.length > 0 || equalSettings(a, b) || a.unit !== b.unit) return null;
   const [x, y] = [readNumber(a.value), readNumber(b.value)];
   if (!x || !y || x.suffix !== y.suffix) return null;
-  const delta = y.amount - x.amount;
-  return `${delta > 0 ? "+" : "\u2212"}${Math.abs(delta).toFixed(Math.max(x.decimals, y.decimals))}`;
+  return signedAmount(y.amount - x.amount, Math.max(x.decimals, y.decimals));
 }
 
 function compareSetting(key: string, settings: readonly (SetupSetting | undefined)[]): ComparedSetting {

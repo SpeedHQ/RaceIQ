@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WebGPURenderer } from "three/webgpu";
 import { roadRibbonGeometry } from "@raceiq/scene-3d/rendering/road-ribbon";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { loadVenue, streamVenue, VenueHttpError, type VenueStream } from "@raceiq/scene-3d/rendering/venue-stream";
 
 type FreeRoamSceneState = "loading" | "ready" | "not-found" | "unavailable" | "error";
@@ -107,11 +108,9 @@ export function FreeRoamRouteScene({ map, kind, routeId, points, leftEdge, right
 
     /** Aim the camera down at the route's path from above and behind its middle, at ground height `groundY`. */
     const frameRoute = (groundY: number) => {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (const { x, z } of points) {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-      }
+      const bounds = pointBounds(points);
+      if (!bounds) return;
+      const { minX, maxX, minZ, maxZ } = bounds;
       const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
       const extent = Math.max(maxX - minX, maxZ - minZ, 200);
       controls.target.set(cx, groundY, cz);

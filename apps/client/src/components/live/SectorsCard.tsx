@@ -9,24 +9,27 @@ const DEFAULT_SECTOR_COUNT = 3;
 
 const splitTime = (seconds: number | undefined): string => formatLapTime(seconds ?? 0);
 
+const undrivenSplit = (index: number) => ({
+  color: SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length], isActive: false, current: 0, last: 0, best: 0, deltaText: "", deltaColor: undefined, timeColor: undefined,
+});
+
 function Sector({ name, index, sectors }: { name: string; index: number; sectors: LiveSectorData | null }) {
-  const split = sectors ? sectorSplit(sectors, index) : null;
-  const color = split?.color ?? SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length];
+  const { color, isActive, current, last, best, deltaText, deltaColor, timeColor } = sectors ? sectorSplit(sectors, index) : undrivenSplit(index);
   return (
     <div
-      data-active={split?.isActive || undefined}
+      data-active={isActive || undefined}
       className="flex min-w-24 flex-1 flex-col justify-center gap-[0.4em] rounded-xl px-3 leading-tight data-active:ring-1 @max-[767px]/workspace:px-1"
       style={{ "--tw-ring-color": color } as CSSProperties}
     >
       <h3 className="flex items-center gap-2 font-semibold whitespace-nowrap">
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         {name}
-        <span className="ml-auto tabular-nums" style={{ color: split?.deltaColor }}>{split?.deltaText}</span>
+        <span className="ml-auto tabular-nums" style={{ color: deltaColor }}>{deltaText}</span>
       </h3>
-      <p className="live-sector-time leading-none font-semibold whitespace-nowrap tabular-nums" style={{ color: split?.timeColor }}>{splitTime(split?.current)}</p>
+      <p className="live-sector-time leading-none font-semibold whitespace-nowrap tabular-nums" style={{ color: timeColor }}>{splitTime(current)}</p>
       <dl className="grid gap-0.5 tabular-nums @max-[767px]/workspace:text-app-label [&>div]:flex [&>div]:justify-between [&>div]:gap-1">
-        <div><dt className="text-app-text-secondary">{m.label_last()}</dt><dd className="font-semibold">{splitTime(split?.last)}</dd></div>
-        <div className="text-(--lap-record)"><dt>{m.label_best()}</dt><dd className="font-semibold">{splitTime(split?.best)}</dd></div>
+        <div><dt className="text-app-text-secondary">{m.label_last()}</dt><dd className="font-semibold">{splitTime(last)}</dd></div>
+        <div className="text-(--lap-record)"><dt>{m.label_best()}</dt><dd className="font-semibold">{splitTime(best)}</dd></div>
       </dl>
     </div>
   );

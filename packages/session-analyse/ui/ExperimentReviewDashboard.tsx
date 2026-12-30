@@ -79,8 +79,7 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
     <div data-session-review="" data-chat-open={chat?.open ? "" : undefined} className="group/review flex min-h-full">
       <div className="@container/workspace flex min-w-0 flex-1 flex-col">
         <ReviewHeader
-          title={test?.label ?? experimentName ?? trackName ?? m.experiment_review()}
-          subtitle={test && experimentName ? m.review_experiment_version({ name: experimentName, version: test.version }) : trackName}
+          {...reviewHeading({ test, experimentName, trackName })}
           tabs={reviewTabs(gameId)}
           activeTab={sectorIndex == null ? view : null}
           onSelectTab={(value) => setView(value as ReviewView)}
@@ -106,6 +105,13 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
       {AiChat && focusLap && chat?.open && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName ?? ""} carName={carName ?? ""} onClose={chat.close} />}
     </div>
   );
+}
+
+function reviewHeading({ test, experimentName, trackName }: Pick<ExperimentReviewDashboardProps, "test" | "experimentName" | "trackName">) {
+  return {
+    title: test?.label ?? experimentName ?? trackName ?? m.experiment_review(),
+    subtitle: test && experimentName ? m.review_experiment_version({ name: experimentName, version: test.version }) : trackName,
+  };
 }
 
 /** The views about one lap. The overview has its own lap list; Consistency and Analyse show all evaluated laps. */

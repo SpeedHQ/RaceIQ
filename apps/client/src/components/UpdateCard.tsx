@@ -22,6 +22,10 @@ function ReloadCountdown() {
   return <p className="text-app-detail tabular-nums text-app-text-secondary">{m.update_refreshing()} {seconds}s</p>;
 }
 
+function isOnPageOrTile(target: Element): boolean {
+  return target === document.body || target.closest(UPDATE_TILE_SELECTOR) !== null;
+}
+
 function OpenUpdateCard({ update }: { update: UpdateView }) {
   const cardRef = useRef<HTMLElement>(null);
   const { stage, version } = update;
@@ -53,7 +57,7 @@ function OpenUpdateCard({ update }: { update: UpdateView }) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || !(event.target instanceof Element)) return;
       const inCard = cardRef.current?.contains(event.target) ?? false;
-      if (!inCard && event.target !== document.body && !event.target.closest(UPDATE_TILE_SELECTOR)) return;
+      if (!inCard && !isOnPageOrTile(event.target)) return;
       if (inCard) focusUpdateTile();
       updateStore.actions.dismiss(version);
     };

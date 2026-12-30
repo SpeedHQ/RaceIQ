@@ -41,6 +41,13 @@ const QUESTIONS = [
   { id: "finish", Component: FinishStep },
 ] as const satisfies readonly { id: string; Component: ComponentType | null }[];
 
+function keepsLocked(migration: ReturnType<typeof useRecordingLayoutMigration>["data"]): boolean {
+  if (!migration) return false;
+  const { fileCount, destinationDirectory, progress: { status } } = migration;
+  if (fileCount > 0 || status === "partial" || status === "error" || status === "running") return true;
+  return Boolean(destinationDirectory) && status !== "success";
+}
+
 /** Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. */
 function useStorageLock() {
   const storageStatus = useRecordingDirectoryStatus();
@@ -48,9 +55,8 @@ function useStorageLock() {
   const layoutMigration = useRecordingLayoutMigration();
   const isLayoutPending = useIsMutating({ mutationKey: queryKeys.recordingLayoutMigrationStart }) > 0;
   const isSelectPending = useIsMutating({ mutationKey: queryKeys.recordingDirectorySelect }) > 0;
-  const layoutNeedsAttention = (layoutMigration.data?.fileCount ?? 0) > 0 || layoutMigration.data?.progress.status === "partial" || layoutMigration.data?.progress.status === "error";
-  const layoutBusy = layoutNeedsAttention || layoutMigration.data?.progress.status === "running" || Boolean(layoutMigration.data?.destinationDirectory && layoutMigration.data.progress.status !== "success") || isLayoutPending;
-  return { layoutBusy, storageBusy: isMovePending || isLayoutPending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
+  const layoutBusy = isLayoutPending || keepsLocked(layoutMigration.data);
+  return { layoutBusy, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
 }
 
 export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeScene }: { onClose?: () => void; onComplete?: () => Promise<void>; initialStep?: number; /** Drawn behind the welcome text; `area` is where its subject must stay. */ welcomeScene?: WelcomeSceneComponent } = {}) {

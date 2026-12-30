@@ -49,12 +49,9 @@ function accFileSettings({ settings }: TuneRow): SetupSettingGroup[] | SettingsR
   };
 }
 
-/** Installing a setup file, and the links of setups that are only a video or a download. */
-function AccSetupActions({ setup }: { setup: AccSetup }) {
-  const install = useMutation({
-    mutationFn: () => client.api.acc.setups.install.$post({ json: { carModel: setup.carModel, trackName: setup.trackName, setupFile: setup.setupFile! } }).then((r) => r.json() as Promise<unknown>),
-  });
-  const isVideo = (u?: string) => !!u && /youtube\.com|youtu\.be|vimeo\.com/.test(u);
+const isVideo = (url: string | undefined) => !!url && /youtube\.com|youtu\.be|vimeo\.com/.test(url);
+
+function useAccSetupLinks(setup: AccSetup): { videoUrl?: string; fileUrl?: string; findingFile: boolean } {
   // Many ACC setups are YouTube guides whose real file link (Google Drive, etc.)
   // lives in the video description — resolve it via yt-meta, same as track detail.
   const ytVideoId = useMemo(() => {
@@ -74,7 +71,44 @@ function AccSetupActions({ setup }: { setup: AccSetup }) {
   // downloadUrl often duplicates the video link for guide-only setups — only
   // treat a non-video URL, a Drive link, or the yt-meta-resolved link as a file.
   const videoUrl = setup.videoUrl || (isVideo(setup.downloadUrl) ? setup.downloadUrl : undefined);
-  const fileUrl = setup.driveUrl || ytMeta?.downloadUrl || (setup.downloadUrl && !isVideo(setup.downloadUrl) ? setup.downloadUrl : undefined);
+  const fileUrl = setup.driveUrl || ytMeta?.downloadUrl || (isVideo(setup.downloadUrl) ? undefined : setup.downloadUrl);
+  return { videoUrl, fileUrl, findingFile: !!ytVideoId && ytLoading };
+}
+
+function installLabel({ isSuccess, isPending }: { isSuccess: boolean; isPending: boolean }): string {
+  if (isSuccess) return m.accsetup_installed();
+  return isPending ? m.accsetup_installing() : m.accsetup_install_to_acc();
+}
+
+function FileLink({ url, finding }: { url: string | undefined; finding: boolean }) {
+  if (url) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={CARD_PILL}
+      >
+        <PlatformIcon platform={detectPlatform(url)} />
+        {PLATFORM_LABEL[detectPlatform(url)]}
+      </a>
+    );
+  }
+  if (!finding) return null;
+  return (
+    <span className={`${CARD_PILL} cursor-wait`} aria-busy="true">
+      <span className="w-3 h-3 rounded-full border-2 border-app-border border-t-app-accent animate-spin" />
+      {m.label_download()}
+    </span>
+  );
+}
+
+/** Installing a setup file, and the links of setups that are only a video or a download. */
+function AccSetupActions({ setup }: { setup: AccSetup }) {
+  const install = useMutation({
+    mutationFn: () => client.api.acc.setups.install.$post({ json: { carModel: setup.carModel, trackName: setup.trackName, setupFile: setup.setupFile! } }).then((r) => r.json() as Promise<unknown>),
+  });
+  const { videoUrl, fileUrl, findingFile } = useAccSetupLinks(setup);
 
   return (
     <>
@@ -85,28 +119,10 @@ function AccSetupActions({ setup }: { setup: AccSetup }) {
           onClick={() => install.mutate()}
           disabled={install.isPending || install.isSuccess}
         >
-          {install.isSuccess ? m.accsetup_installed() : install.isPending ? m.accsetup_installing() : m.accsetup_install_to_acc()}
+          {installLabel(install)}
         </button>
       )}
-      {fileUrl ? (
-        <a
-          href={fileUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={CARD_PILL}
-        >
-          <PlatformIcon platform={detectPlatform(fileUrl)} />
-          {PLATFORM_LABEL[detectPlatform(fileUrl)]}
-        </a>
-      ) : (
-        ytVideoId &&
-        ytLoading && (
-          <span className={`${CARD_PILL} cursor-wait`} aria-busy="true">
-            <span className="w-3 h-3 rounded-full border-2 border-app-border border-t-app-accent animate-spin" />
-            {m.label_download()}
-          </span>
-        )
-      )}
+      <FileLink url={fileUrl} finding={findingFile} />
       {videoUrl && (
         <a
           href={videoUrl}

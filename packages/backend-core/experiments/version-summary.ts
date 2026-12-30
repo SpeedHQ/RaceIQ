@@ -44,6 +44,19 @@ function sent(value: number | undefined): value is number {
   return value !== undefined && Number.isFinite(value) && value > 0;
 }
 
+interface Total {
+  sum: number;
+  count: number;
+}
+
+function addSent(total: Total, value: number | undefined): void {
+  if (!sent(value)) return;
+  total.sum += value;
+  total.count++;
+}
+
+const mean = ({ sum, count }: Total): number | null => (count ? sum / count : null);
+
 function wearOver(packets: readonly TelemetryPacket[], field: "TireWearFL" | "TireWearFR" | "TireWearRL" | "TireWearRR"): number | null {
   const known = (packet: TelemetryPacket) => Number.isFinite(packet[field]) && packet[field] >= 0;
   const first = packets.find(known);
@@ -54,17 +67,19 @@ function wearOver(packets: readonly TelemetryPacket[], field: "TireWearFL" | "Ti
 
 function measureCorner(packets: readonly TelemetryPacket[], corner: Corner, sendsWear: boolean): VersionCornerSummary {
   const { wear, core, pressure, brake } = CHANNELS[corner];
-  let coreSum = 0, coreCount = 0, pressureSum = 0, pressureCount = 0, peakBrake = 0;
+  const coreTemps: Total = { sum: 0, count: 0 };
+  const pressures: Total = { sum: 0, count: 0 };
+  let peakBrake = 0;
   for (const packet of packets) {
-    const coreTemp = packet[core], psi = packet[pressure], brakeTemp = packet[brake];
-    if (sent(coreTemp)) { coreSum += coreTemp; coreCount++; }
-    if (sent(psi)) { pressureSum += psi; pressureCount++; }
+    const brakeTemp = packet[brake];
+    addSent(coreTemps, packet[core]);
+    addSent(pressures, packet[pressure]);
     if (sent(brakeTemp) && brakeTemp > peakBrake) peakBrake = brakeTemp;
   }
   return {
     wearPerLap: sendsWear ? wearOver(packets, wear) : null,
-    coreTempC: coreCount ? coreSum / coreCount : null,
-    pressurePsi: pressureCount ? pressureSum / pressureCount : null,
+    coreTempC: mean(coreTemps),
+    pressurePsi: mean(pressures),
     peakBrakeTempC: peakBrake || null,
   };
 }

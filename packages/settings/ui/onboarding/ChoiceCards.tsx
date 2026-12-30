@@ -1,7 +1,7 @@
 import { ToggleGroup, ToggleGroupItem } from "@raceiq/client-ui/toggle-group";
 import { Check } from "lucide-react";
 
-export function ChoiceMark({ selected }: { selected: boolean }) {
+function ChoiceMark({ selected }: { selected: boolean }) {
   return (
     <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full ${selected ? "bg-app-text text-app-on-filled" : "border-2 border-app-text-dim"}`}>
       {selected && <Check className="size-3.5" strokeWidth={3} />}

@@ -8,8 +8,7 @@ export const experimentSummaryRoutes = new Hono()
   .get("/api/experiments/:id/versions/:versionId/summary",
     zValidator("param", IdVersionParamSchema),
     async (c) => {
-      const found = await findSessionVersion(c.req.valid("param"));
-      if (found.error !== undefined) return c.json({ error: found.error }, 404);
-      return c.json(await summarizeVersion(found.versionId, found.session.gameId));
+      const { error, versionId, session } = await findSessionVersion(c.req.valid("param"));
+      return error === undefined ? c.json(await summarizeVersion(versionId, session.gameId)) : c.json({ error }, 404);
     }
   );

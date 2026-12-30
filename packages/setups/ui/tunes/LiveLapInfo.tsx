@@ -13,17 +13,19 @@ function runningTime(seconds: number): string {
   return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
 }
 
+const UNDRIVEN = { color: "var(--app-border)", isActive: false, current: 0, deltaText: "", deltaColor: undefined, timeColor: undefined };
+
 function Sector({ name, index, sectors }: { name: string; index: number; sectors: LiveSectorData | null }) {
-  const split = sectors && sectorSplit(sectors, index);
+  const { color, isActive, current, deltaText, deltaColor, timeColor } = sectors ? sectorSplit(sectors, index) : UNDRIVEN;
   return (
     <div className="min-w-0 rounded-2xl bg-app-card-raised px-3.5 py-2">
       <dt className="flex items-center gap-2 text-app-detail text-app-text-muted">
-        <span aria-hidden="true" className="h-1 w-5 rounded-full" style={{ background: split?.color ?? "var(--app-border)" }} />
+        <span aria-hidden="true" className="h-1 w-5 rounded-full" style={{ background: color }} />
         {name}
       </dt>
       <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-app-title font-semibold" style={{ color: split?.isActive ? "var(--app-accent)" : split?.timeColor }}>{split && split.current > 0 ? formatLapTime(split.current) : "—"}</span>
-        {split?.deltaText && <span className="text-app-detail" style={{ color: split.deltaColor }}>{split.deltaText}</span>}
+        <span className="text-app-title font-semibold" style={{ color: isActive ? "var(--app-accent)" : timeColor }}>{current > 0 ? formatLapTime(current) : "—"}</span>
+        {deltaText && <span className="text-app-detail" style={{ color: deltaColor }}>{deltaText}</span>}
       </dd>
     </div>
   );

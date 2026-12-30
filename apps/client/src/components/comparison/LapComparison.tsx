@@ -10,7 +10,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { PointerLoadingIndicator } from "@/components/PointerLoadingIndicator";
 import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
-import { ComparisonSelectors } from "./ComparisonSelectors";
+import { ComparisonSelectors, type ReferenceModeToggle } from "./ComparisonSelectors";
 import { SpectateSession, useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { CompareFocusHeader } from "./CompareFocusHeader";
 import type { LapSide } from "./CompareLapPicker";
@@ -177,6 +177,50 @@ export function LapComparison({ initialSearch }: { initialSearch?: CompareSearch
   return <LapComparisonInner initialSearch={initialSearch} />;
 }
 
+type ReferenceChoice = ComponentProps<typeof ReferenceModeToggle>;
+
+function referenceChoice(gameId: GameId | null, selection: CompareSelection): ReferenceChoice | undefined {
+  if (gameId !== "lmu") return undefined;
+  return { referenceMode: selection.referenceMode, onReferenceModeChange: (mode) => changeReferenceMode(selection, mode) };
+}
+
+function PlayerComparisonStatus({ player, processingLap, onLapsRefresh }: { player: ReturnType<typeof usePlayerComparison>; processingLap: CompareSelection["processingLap"]; onLapsRefresh: () => void }) {
+  return (
+    <>
+      <ComparisonLoadStatus loading={player.loading} error={player.error} hasComparison={player.comparison != null} />
+      {processingLap && <LapProcessingNotice lap={processingLap} onRefresh={onLapsRefresh} />}
+    </>
+  );
+}
+
+function SelectionHeader({ slim, selection, choices, opponent, lapA, lapB, reference, tabs, ...ai }: {
+  slim: boolean;
+  selection: CompareSelection;
+  choices: SelectionChoices;
+  opponent: OpponentReference;
+  lapA: LapSide;
+  lapB: LapSide;
+  reference: ReferenceChoice | undefined;
+} & Pick<ComponentProps<typeof CompareFocusHeader>, "tabs" | "aiPanelOpen" | "aiPanelDisabled" | "onAiPanelToggle" | "aiControlsRef">) {
+  if (!slim) {
+    return (
+      <div data-compare-page-header="" className="flex shrink-0 flex-wrap items-end gap-3">
+        <div className="min-w-0 max-w-full">
+          <LapSelectors selection={selection} choices={choices} opponent={opponent} offersOpponents={reference !== undefined} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <CompareFocusHeader
+      {...ai}
+      track={{ trackGroups: choices.trackGroups, selectedTrack: selection.selectedTrack, setSelectedTrack: selection.setSelectedTrack }}
+      laps={tabs.bodyView === "summary" ? undefined : { a: lapA, b: lapB, reference }}
+      tabs={tabs}
+    />
+  );
+}
+
 function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }) {
   const search = pageSearch(initialSearch);
   const navigate = useNavigate();
@@ -226,8 +270,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     onAiOpenChange: toggleAiPanel,
   };
 
-  const offersOpponents = gameId === "lmu";
-  const reference = offersOpponents ? { referenceMode: selection.referenceMode, onReferenceModeChange: (mode: "player" | "opponent") => changeReferenceMode(selection, mode) } : undefined;
+  const reference = referenceChoice(gameId, selection);
   const slimLook = !spectateActive && selection.referenceMode === "player";
   const lapA = lapSide(choices, selection, "a");
   const lapB = lapSide(choices, selection, "b");
@@ -236,21 +279,12 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   return (
     <div data-testid="lap-compare-workspace" className={`flex min-h-full min-w-0 flex-col ${slimLook ? "gap-[14px] p-4 @5xl/workspace:p-7" : "gap-4 p-3 @3xl/workspace:p-4"} @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden`}>
       <ComparisonCursorLoadingIndicator loading={zoom.refining} position={zoom.pointerPosition} />
-      {slimLook
-        ? <CompareFocusHeader
-          track={{ trackGroups: choices.trackGroups, selectedTrack: selection.selectedTrack, setSelectedTrack: selection.setSelectedTrack }}
-          laps={bodyView === "summary" ? undefined : { a: lapA, b: lapB, reference }} tabs={viewTabs}
-          aiPanelOpen={aiPanelOpen} aiPanelDisabled={!comparison} onAiPanelToggle={toggleAiPanel} aiControlsRef={setAiControls} />
-        : <div data-compare-page-header="" className="flex shrink-0 flex-wrap items-end gap-3">
-          <div className="min-w-0 max-w-full">
-            <LapSelectors selection={selection} choices={choices} opponent={opponent} offersOpponents={offersOpponents} />
-          </div>
-        </div>}
+      <SelectionHeader slim={slimLook} selection={selection} choices={choices} opponent={opponent} lapA={lapA} lapB={lapB} reference={reference} tabs={viewTabs}
+        aiPanelOpen={aiPanelOpen} aiPanelDisabled={!comparison} onAiPanelToggle={toggleAiPanel} aiControlsRef={setAiControls} />
       {selection.referenceMode === "opponent"
         ? <OpponentReferenceView selection={selection} opponent={opponent} gameId={gameId} session={session} onLapsRefresh={refreshLaps} />
         : <>
-          <ComparisonLoadStatus loading={player.loading} error={player.error} hasComparison={comparison != null} />
-          {selection.processingLap && <LapProcessingNotice lap={selection.processingLap} onRefresh={refreshLaps} />}
+          <PlayerComparisonStatus player={player} processingLap={selection.processingLap} onLapsRefresh={refreshLaps} />
           {spectateActive && <CompareViewHeader {...viewTabs} spectateControlsRef={setSpectateControls} />}
           <SpectatePanel {...session} selection={selection} comparison={comparison} gameId={gameId} linkedCursor={search.cursor} active={spectateActive}
             replays={replays} onReplaysNeeded={requestReplays} aiOpen={aiPanelOpen} panelHeaderTarget={spectateControls} chatKeyTerms={choices.chatKeyTerms} />

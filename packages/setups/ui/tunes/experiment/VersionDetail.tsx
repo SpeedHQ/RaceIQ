@@ -36,6 +36,10 @@ function parseSnapshot(json: string | null): F1CarSetup | null {
   }
 }
 
+function hasSetup(gameId: ExperimentGameId, { setupSnapshot, setupPath }: ExperimentVersion): boolean {
+  return (gameId === "f1-2025" ? setupSnapshot : setupPath) != null;
+}
+
 function SetupModal({ gameId, version, onClose }: { gameId: ExperimentGameId; version: ExperimentVersion; onClose: () => void }) {
   const snapshot = useMemo(() => parseSnapshot(version.setupSnapshot), [version.setupSnapshot]);
   if (gameId === "f1-2025") return snapshot && <F1SetupModal setup={snapshot} onClose={onClose} />;
@@ -56,7 +60,7 @@ function VersionActions({ gameId, version, isHead, hasChildren, onReview }: { ga
     <>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={CARD_PILL} disabled={isHead || setHead.isPending} onClick={() => setHead.mutate(ids)}>{isHead ? m.experiment_version_active() : m.experiment_version_test_this()}</button>
-        {(gameId === "f1-2025" ? version.setupSnapshot : version.setupPath) != null && <button type="button" className={CARD_PILL} onClick={() => setOpen("setup")}>{m.experiment_version_open_setup()}</button>}
+        {hasSetup(gameId, version) && <button type="button" className={CARD_PILL} onClick={() => setOpen("setup")}>{m.experiment_version_open_setup()}</button>}
         <button type="button" className={CARD_PILL} onClick={onReview}>{m.experiment_run_review()}</button>
         <button type="button" className={CARD_PILL} onClick={() => setOpen("notes")}>{m.sessions_col_notes()}</button>
         <DropdownMenu

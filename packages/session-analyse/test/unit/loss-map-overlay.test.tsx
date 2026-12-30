@@ -40,6 +40,16 @@ test("without an overlay the map shows the time loss", () => {
   expect(texts.map(([text]) => text)).toEqual(["T1", "+0.50", "T2", "+0.50"]);
 });
 
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+const isInside = (box: Box, width: number, height: number) => box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height;
+const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
 test("corner values stay clear of the track, the edges and each other", () => {
   const width = 400, height = 300;
   const track = [{ x: 60, y: 250 }, { x: 60, y: 40 }, { x: 340, y: 40 }, { x: 340, y: 250 }, { x: 60, y: 250 }];
@@ -50,10 +60,12 @@ test("corner values stay clear of the track, the edges and each other", () => {
     const halfWidth = texts[i]!.length * 3.6;
     return { left: spot!.x - halfWidth, right: spot!.x + halfWidth, top: spot!.y - 6, bottom: spot!.y + 6 };
   });
+  const trackSides: Box[] = [
+    ...[60, 340].map((x) => ({ left: x, right: x, top: 40, bottom: 250 })),
+    ...[40, 250].map((y) => ({ left: 60, right: 340, top: y, bottom: y })),
+  ];
   for (const [i, box] of boxes.entries()) {
-    expect(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height).toBe(true);
-    for (const x of [60, 340]) expect(box.left < x && box.right > x && box.bottom > 40 && box.top < 250).toBe(false);
-    for (const y of [40, 250]) expect(box.top < y && box.bottom > y && box.right > 60 && box.left < 340).toBe(false);
-    for (const other of boxes.slice(i + 1)) expect(box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top).toBe(false);
+    expect(isInside(box, width, height)).toBe(true);
+    for (const other of [...trackSides, ...boxes.slice(i + 1)]) expect(overlaps(box, other)).toBe(false);
   }
 });

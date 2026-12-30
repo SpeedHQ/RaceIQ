@@ -53,7 +53,7 @@ export type DriverTraitFinding =
     })
   | (FindingBase & { kind: "spread"; currentS: number; previousS: number | null });
 
-export interface DriverTraitWeek {
+interface DriverTraitWeek {
   from: string;
   score: number | null;
   samples: number;

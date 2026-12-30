@@ -6,7 +6,7 @@ import type { TuneRow } from "./types";
 import { setupCountLabel } from "./row-text";
 import { CARD, LIST_ROW, QUIET } from "./styles";
 
-export interface CarGroup {
+interface CarGroup {
   carId: string;
   name: string;
   imageId: string | null;

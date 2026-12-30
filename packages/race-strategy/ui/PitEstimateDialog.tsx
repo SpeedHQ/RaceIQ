@@ -23,8 +23,6 @@ import {
   type TireReading,
 } from "./StrategyTimelineVisuals";
 
-export type { TireReading } from "./StrategyTimelineVisuals";
-
 type RateText = (rate: MetricRate) => string;
 
 function sourceText(source: MetricRate["source"], m: RaceStrategyMessages): string {

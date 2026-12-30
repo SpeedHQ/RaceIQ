@@ -6,7 +6,7 @@ import { telemetryStore, useTelemetryStore, type TelemetryState } from "@raceiq/
 
 const DISMISSED_KEY = "raceiq-dismissed-update";
 
-export type UpdateStage = "available" | "link" | "managed" | "failed" | "downloading" | "finishing" | "restarting" | "complete";
+type UpdateStage = "available" | "link" | "managed" | "failed" | "downloading" | "finishing" | "restarting" | "complete";
 
 export interface UpdateView {
   stage: UpdateStage;

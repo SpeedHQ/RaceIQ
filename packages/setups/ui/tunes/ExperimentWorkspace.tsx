@@ -42,24 +42,19 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
   const chatRef = useRef<HTMLDivElement>(null);
   const laps = useExperimentLaps(experimentId, tests);
   const { carLabel, trackLabel } = useSessionLabels(gameId, session);
-  const [screen, setScreen] = useState<"versions" | "test" | null>(null);
   const [dialog, setDialog] = useState<DialogName | null>(null);
-  const [selection, setSelection] = useState<{ versionId: number; headVersionId: number | null } | null>(null);
+  const headVersionId = session?.headVersionId ?? null;
+  const { head, selected, select } = useSelectedVersion(tests, headVersionId);
 
   useMissingBaseRepair(session, tests, loadingVersions, addBase);
 
   const { run } = splitLatestRun(latestRun, experimentId);
-  if (screen === null && latestRun !== undefined) setScreen(run && run.state !== "ended" ? "test" : "versions");
+  const [screen, setScreen] = useWorkspaceScreen(latestRun, run);
 
   if (loadingSession || sessionError || !session) return <WorkspaceNotice loading={loadingSession} failed={sessionError} onBack={() => openList(gameId)} />;
 
   const subtitle = [carLabel, trackLabel].filter(Boolean).join(", ");
   const { hasBase, needsBase, showChecklist } = setupBaseState(gameId, session, tests, loadingVersions);
-  const headVersionId = session.headVersionId ?? null;
-  const head = tests.find((test) => test.id === headVersionId) ?? null;
-  // A new active version is what the driver works on next, so it takes over from the picked one.
-  const picked = selection?.headVersionId === headVersionId ? tests.find((test) => test.id === selection.versionId) : undefined;
-  const selected = picked ?? head ?? tests.at(-1) ?? null;
 
   const start = { ...startRun, mutate: (input: Parameters<typeof startRun.mutate>[0]) => startRun.mutate(input, { onSuccess: () => setScreen("test") }) };
   const changedSetup = () => {
@@ -71,12 +66,7 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
     requestAnimationFrame(() => chatRef.current?.querySelector<HTMLElement>("textarea, input")?.focus());
   };
   const chat = <TuneSetupChat keyTerms={[trackLabel, carLabel]} sessionId={session.id} headVersionId={headVersionId} />;
-  const notices = (
-    <>
-      {gameId !== "f1-2025" && <ChangedSetups experimentId={session.id} versions={tests} />}
-      {captureSetup.isError && <p role="alert" className="text-app-detail text-status-danger">{captureSetup.error.message || m.tunes_capture_setup_error()}</p>}
-    </>
-  );
+  const notices = <WorkspaceNotices gameId={gameId} session={session} tests={tests} captureSetup={captureSetup} />;
   const dialogs = <WorkspaceDialogs open={dialog} gameId={gameId} session={session} tests={tests} testedVersionId={run?.version?.id} onClose={() => setDialog(null)} />;
 
   if (screen === "test" && (run || !hasTests(gameId))) {
@@ -116,26 +106,11 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
             <StartBar key={session.id} experiment={session} head={head} bestLapS={laps.bestLapS} awaitingBase={showChecklist} hasBase={hasBase} start={start} onOpenTest={() => setScreen("test")} onOpenExperiment={openExperiment} />
           )}
           <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3.5 @min-[1000px]/workspace:grid-cols-[minmax(250px,2fr)_minmax(0,5fr)] @min-[1000px]/workspace:grid-rows-[minmax(0,1fr)]">
-            <section aria-label={m.experiment_versions()} className={`${CARD} flex min-h-0 flex-col px-4.5 pt-4.5 pb-4.5 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
-              <h2 className="mb-3 text-app-heading font-medium text-app-text">{m.experiment_versions()}</h2>
-              {versionsError && <p role="alert" className="text-app-detail text-status-danger">{m.tunes_load_version_history_error()}</p>}
-              <VersionList tests={tests} headVersionId={headVersionId} selectedId={selected?.id ?? null} laps={laps} onSelect={(versionId) => setSelection({ versionId, headVersionId })} />
-              {head && <p className={`mt-3 ${QUIET}`}>{m.experiment_next_branch({ number: head.version, version: head.label })}</p>}
-              <div className="mt-3.5 flex flex-wrap gap-2">
-                {gameId === "f1-2025" ? (
-                  <button type="button" className={CARD_PILL} disabled={captureSetup.isPending} onClick={() => captureSetup.mutate(session.id)}>{captureSetup.isPending ? m.tunes_capturing_setup() : m.tunes_capture_setup()}</button>
-                ) : (
-                  <button type="button" className={CARD_PILL} onClick={() => setDialog("add-base")}>{m.tunes_add_base_title()}</button>
-                )}
-                <button type="button" className={CARD_PILL} onClick={() => setDialog("import-laps")}>{m.tunes_add_laps_from_history()}</button>
-                <button type="button" className={CARD_PILL} onClick={() => setDialog("history")}>{m.tunes_history()}</button>
-                <button type="button" className={CARD_PILL} onClick={() => setDialog("trash")}>{m.experiment_trash()}</button>
-              </div>
-            </section>
+            <VersionsPanel gameId={gameId} session={session} tests={tests} failed={versionsError} head={head} selectedId={selected?.id ?? null} laps={laps} captureSetup={captureSetup} onSelect={select} onOpenDialog={setDialog} />
             {showChecklist ? (
               <SetupChecklist experiment={session} onAdded={() => {}} onDriveWithoutBase={() => start.mutate({ experimentId: session.id })} />
             ) : selected ? (
-              <VersionDetail gameId={gameId} version={selected} tests={tests} headVersionId={headVersionId} laps={laps} onSelect={(versionId) => setSelection({ versionId, headVersionId })} onReview={(versionId) => openReview(gameId, session.id, { versionId })} />
+              <VersionDetail gameId={gameId} version={selected} tests={tests} headVersionId={headVersionId} laps={laps} onSelect={select} onReview={(versionId) => openReview(gameId, session.id, { versionId })} />
             ) : (
               <section className={`${CARD} px-5.5 py-5 ${QUIET}`}>{loadingVersions ? m.common_loading() : m.experiment_no_versions_yet()}</section>
             )}
@@ -151,6 +126,67 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
 }
 
 const hasTests = (gameId: ExperimentGameId) => gameId !== "lmu";
+
+type WorkspaceScreen = "versions" | "test";
+
+/** Null until the latest test is known; it decides which screen opens first. */
+function useWorkspaceScreen(latestRun: ReturnType<typeof useExperimentRun>["data"], run: ReturnType<typeof splitLatestRun>["run"]) {
+  const state = useState<WorkspaceScreen | null>(null);
+  const [screen, setScreen] = state;
+  if (screen === null && latestRun !== undefined) setScreen(run && run.state !== "ended" ? "test" : "versions");
+  return state;
+}
+
+function useSelectedVersion(tests: ExperimentVersion[], headVersionId: number | null) {
+  const [selection, setSelection] = useState<{ versionId: number; headVersionId: number | null } | null>(null);
+  const head = tests.find((test) => test.id === headVersionId) ?? null;
+  // A new active version is what the driver works on next, so it takes over from the picked one.
+  const picked = selection?.headVersionId === headVersionId ? tests.find((test) => test.id === selection.versionId) : undefined;
+  return { head, selected: picked ?? head ?? tests.at(-1) ?? null, select: (versionId: number) => setSelection({ versionId, headVersionId }) };
+}
+
+type CaptureSetup = ReturnType<typeof useCaptureSetup>;
+
+function WorkspaceNotices({ gameId, session, tests, captureSetup }: { gameId: ExperimentGameId; session: Experiment; tests: ExperimentVersion[]; captureSetup: CaptureSetup }) {
+  return (
+    <>
+      {gameId !== "f1-2025" && <ChangedSetups experimentId={session.id} versions={tests} />}
+      {captureSetup.isError && <p role="alert" className="text-app-detail text-status-danger">{captureSetup.error.message || m.tunes_capture_setup_error()}</p>}
+    </>
+  );
+}
+
+function VersionsPanel({ gameId, session, tests, failed, head, selectedId, laps, captureSetup, onSelect, onOpenDialog }: {
+  gameId: ExperimentGameId;
+  session: Experiment;
+  tests: ExperimentVersion[];
+  failed: boolean;
+  head: ExperimentVersion | null;
+  selectedId: number | null;
+  laps: ReturnType<typeof useExperimentLaps>;
+  captureSetup: CaptureSetup;
+  onSelect: (versionId: number) => void;
+  onOpenDialog: (dialog: DialogName) => void;
+}) {
+  return (
+    <section aria-label={m.experiment_versions()} className={`${CARD} flex min-h-0 flex-col px-4.5 pt-4.5 pb-4.5 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
+      <h2 className="mb-3 text-app-heading font-medium text-app-text">{m.experiment_versions()}</h2>
+      {failed && <p role="alert" className="text-app-detail text-status-danger">{m.tunes_load_version_history_error()}</p>}
+      <VersionList tests={tests} headVersionId={session.headVersionId ?? null} selectedId={selectedId} laps={laps} onSelect={onSelect} />
+      {head && <p className={`mt-3 ${QUIET}`}>{m.experiment_next_branch({ number: head.version, version: head.label })}</p>}
+      <div className="mt-3.5 flex flex-wrap gap-2">
+        {gameId === "f1-2025" ? (
+          <button type="button" className={CARD_PILL} disabled={captureSetup.isPending} onClick={() => captureSetup.mutate(session.id)}>{captureSetup.isPending ? m.tunes_capturing_setup() : m.tunes_capture_setup()}</button>
+        ) : (
+          <button type="button" className={CARD_PILL} onClick={() => onOpenDialog("add-base")}>{m.tunes_add_base_title()}</button>
+        )}
+        <button type="button" className={CARD_PILL} onClick={() => onOpenDialog("import-laps")}>{m.tunes_add_laps_from_history()}</button>
+        <button type="button" className={CARD_PILL} onClick={() => onOpenDialog("history")}>{m.tunes_history()}</button>
+        <button type="button" className={CARD_PILL} onClick={() => onOpenDialog("trash")}>{m.experiment_trash()}</button>
+      </div>
+    </section>
+  );
+}
 
 /** A setup-backed session must always expose its selected file as v1. Older
  *  sessions and interrupted creates can leave the session row ahead of its

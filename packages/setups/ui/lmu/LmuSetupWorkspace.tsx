@@ -5,7 +5,7 @@ import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { type LmuSetupContent, type LmuSetupFile, useLmuSetupFiles } from "../queries/lmu-setups";
+import { type LmuSetupContent, type LmuSetupFile, type LmuSetupListing, useLmuSetupFiles } from "../queries/lmu-setups";
 import { displayedSetting } from "../tune/browser/setting-groups";
 import { SetupBrowser } from "../tune/browser/SetupBrowser";
 import { FILTER_PILL, PAGE_PILL } from "../tune/browser/styles";
@@ -90,18 +90,22 @@ function options(values: readonly string[], label: (value: string) => string) {
   return [{ value: "any", label: m.lmu_setup_ws_all() }, ...[...new Set(values)].map((value) => ({ value, label: label(value) }))];
 }
 
-function ListingStatus({ listing }: { listing: ReturnType<typeof useLmuSetupFiles> }) {
-  const rootExists = Boolean(listing.data?.baseDir);
+function EmptyListingHint({ baseDir, files }: LmuSetupListing) {
+  if (baseDir && files.length > 0) return null;
+  return (
+    <p role="status">
+      {baseDir ? m.lmu_setup_ws_empty_root() : m.lmu_setup_ws_missing_root()} {m.lmu_setup_ws_upload_hint()}
+    </p>
+  );
+}
+
+function ListingStatus({ listing: { data, isLoading, isError, error } }: { listing: ReturnType<typeof useLmuSetupFiles> }) {
   return (
     <>
-      {listing.isLoading && <p role="status">{m.common_loading()}</p>}
-      {listing.data && (!rootExists || listing.data.files.length === 0) && (
-        <p role="status">
-          {rootExists ? m.lmu_setup_ws_empty_root() : m.lmu_setup_ws_missing_root()} {m.lmu_setup_ws_upload_hint()}
-        </p>
-      )}
-      {listing.isError && <p role="alert">{listing.error.message}</p>}
-      {listing.data?.error && rootExists && <p role="alert">{listing.data.error}</p>}
+      {isLoading && <p role="status">{m.common_loading()}</p>}
+      {data && <EmptyListingHint {...data} />}
+      {isError && <p role="alert">{error.message}</p>}
+      {data?.error && data.baseDir && <p role="alert">{data.error}</p>}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 
 const SIZE = 56;
 const INSET = 2;
@@ -8,15 +9,11 @@ const INSET = 2;
 const MIN_POINT_GAP = 0.4;
 
 export function outlineDrawing(points: readonly { x: number; z: number }[]): { path: string; width: number; height: number } | null {
-  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const { x, z } of points) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minZ = Math.min(minZ, z);
-    maxZ = Math.max(maxZ, z);
-  }
+  const bounds = pointBounds(points);
+  if (!bounds) return null;
+  const { minX, maxX, minZ, maxZ } = bounds;
   const range = Math.max(maxX - minX, maxZ - minZ);
-  if (points.length < 2 || !(range > 0)) return null;
+  if (range === 0) return null;
   const scale = (SIZE - 2 * INSET) / range;
   let path = "";
   let [lastX, lastY] = [Infinity, Infinity];

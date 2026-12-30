@@ -11,7 +11,6 @@ export { useAiModelData } from "./settings/useAiModelData";
 export { modelsOrFallback } from "./settings/recommended-model";
 export { LocalReasoningLevel, localReasoningLabels } from "./settings/LocalReasoningLevel";
 export { labels as reasoningLevelLabels } from "./settings/OpenAiReasoningLevel";
-export { ReleaseNotes } from "./ReleaseNotes";
 export { accessErrorMessage, PasswordField } from "./security/AccessSetupForm";
 export { RecordingLayoutMigration } from "./storage/RecordingLayoutMigration";
 export { ReleaseNotesDialog } from "./updates/ReleaseNotesDialog";

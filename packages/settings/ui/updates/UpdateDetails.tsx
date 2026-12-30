@@ -13,13 +13,21 @@ export function updateTitle({ stage }: UpdateView): string {
   return stage === "downloading" || stage === "finishing" || stage === "restarting" ? m.update_title_updating() : m.about_update_available();
 }
 
-function statusText({ stage, desktop, live, version, error }: UpdateView): string {
-  switch (stage) {
+function installText({ stage, live, version, error }: UpdateView): string {
+  if (stage === "failed" && error) return error;
+  return live ? m.updates_after_session({ version }) : m.updates_restart_notice();
+}
+
+function closingText({ stage, desktop }: UpdateView): string {
+  if (stage === "finishing") return desktop ? m.desktop_update_finishing() : m.label_running_installer();
+  return desktop ? m.desktop_update_restarting() : m.updates_reconnecting();
+}
+
+function statusText(update: UpdateView): string {
+  switch (update.stage) {
     case "available":
-    case "failed": {
-      const next = live ? m.updates_after_session({ version }) : m.updates_restart_notice();
-      return stage === "failed" && error ? error : next;
-    }
+    case "failed":
+      return installText(update);
     case "downloading":
       return m.updates_restart_notice();
     case "link":
@@ -27,9 +35,8 @@ function statusText({ stage, desktop, live, version, error }: UpdateView): strin
     case "managed":
       return m.updates_docker_managed();
     case "finishing":
-      return desktop ? m.desktop_update_finishing() : m.label_running_installer();
     case "restarting":
-      return desktop ? m.desktop_update_restarting() : m.updates_reconnecting();
+      return closingText(update);
     case "complete":
       return m.updates_complete();
   }

@@ -26,6 +26,16 @@ function TileIcon({ update }: { update: UpdateView }) {
   return <Icon aria-hidden="true" className="size-4 shrink-0" />;
 }
 
+function DownloadProgress({ percent, compact }: { percent: UpdateView["percent"]; compact: boolean }) {
+  return (
+    <>
+      <span aria-hidden="true" className={cn("absolute bg-app-accent/40", compact ? "inset-y-0 left-0" : "inset-x-0 bottom-0")} style={compact ? { width: `${percent}%` } : { height: `${percent}%` }} />
+      <DotNumber value={String(percent)} className="relative text-app-label" />
+      <span className="relative">%</span>
+    </>
+  );
+}
+
 /** The quiet update sign that stays until the new version is installed. It opens and closes the corner card. */
 export function UpdateTile({ update, open, onToggle, labelClassName, compact = false }: { update: UpdateView; open: boolean; onToggle: () => void; labelClassName?: string; compact?: boolean }) {
   const downloading = update.stage === "downloading";
@@ -52,11 +62,7 @@ export function UpdateTile({ update, open, onToggle, labelClassName, compact = f
         )}
       >
         {downloading ? (
-          <>
-            <span aria-hidden="true" className={cn("absolute bg-app-accent/40", compact ? "inset-y-0 left-0" : "inset-x-0 bottom-0")} style={compact ? { width: `${update.percent}%` } : { height: `${update.percent}%` }} />
-            <DotNumber value={String(update.percent)} className="relative text-app-label" />
-            <span className="relative">%</span>
-          </>
+          <DownloadProgress percent={update.percent} compact={compact} />
         ) : (
           <>
             <span className={cn("contents", !open && !waiting && !failed && "text-app-accent")}><TileIcon update={update} /></span>
