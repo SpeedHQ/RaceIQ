@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { ART, ART_PACE, CAPTIONS, END, HERE, JOINS, LAPS, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { NEUTRAL_GREYS, ART, ART_PACE, CAPTIONS, END, HERE, JOINS, LAPS, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
 import { field } from "./record/circuits.mjs";
 
 mkdirSync(`${PROJECT}/assets`, { recursive: true });
@@ -11,7 +11,7 @@ cpSync(`${HERE}/static/hyperframes.json`, "hyperframes.json");
 
 const args = process.argv.slice(2), only = args.filter(a => a !== "clips" && a !== "rl");
 const encode = (skip, clip, filter, seconds, crf, preset, out) => {
-  const { status, error } = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(skip), "-i", `${HERE}/clips/${clip}.mp4`, "-vf", filter, "-t", seconds.toFixed(3), "-c:v", "libx264", "-crf", String(crf), "-preset", preset, "-g", "15", "-pix_fmt", "yuv420p", "-an", `assets/${out}.mp4`], { stdio: "inherit" });
+  const { status, error } = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(skip), "-i", `${HERE}/clips/${clip}.mp4`, "-vf", `${filter},${NEUTRAL_GREYS}`, "-t", seconds.toFixed(3), "-c:v", "libx264", "-crf", String(crf), "-preset", preset, "-g", "15", "-pix_fmt", "yuv420p", "-an", `assets/${out}.mp4`], { stdio: "inherit" });
   if (error) throw error;
   if (status !== 0) throw new Error(`ffmpeg failed on ${clip}`);
 };

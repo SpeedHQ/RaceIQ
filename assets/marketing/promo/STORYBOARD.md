@@ -46,7 +46,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 | 13 | 1:31.80–1:35.37 | Progress | The whole pace page. The tooltip runs down the falling line lap by lap, then best possible lap, lap spread, sector times and pace by lap of stint, then the lap list. No cursor | Close on the falling line, out and down to the cards, then the page scrolls to the list | Track your pace and consistency. | Pushes up from below |
 | 14 | 1:35.37–1:38.43 | Driver profile | The whole profile: totals, style radar growing to its scores, strength, what to improve next and the list of what to work on | Whole page, then a push to the right-hand column | Your driving. Scored. | Pushes in from the right |
 | 15 | 1:38.43–1:40.98 | Cars | The whole car page: garage row, photo, lap count and specs, then best laps, every visit and all cars by maker. No cursor | Fixed; the page scrolls | Your history with each car. | Hard cut |
-| 16 | 1:40.98–1:45.06 | Race Engineer | The last feature before the finale. Game logos feed data into the RaceIQ grid, which feeds the Race Engineer; the caution call plays with its waveform | Flat drawing, pushing in to the headset | Race Engineer. Live in your ear. | Hard cut, straight onto the F1 car |
+| 16 | 1:40.98–1:45.06 | Race Engineer | The last feature before the finale. Game logos feed data into the RaceIQ grid, which feeds the Race Engineer; the engineer says "Alright mate, P1. Well done." with its waveform | Flat drawing, pushing in to the headset | Race Engineer. Live in your ear. | Hard cut, straight onto the F1 car |
 | 17 | 1:45.06–1:54.24 | Every lap | Starts behind the F1 car beside its pedal walls. The scenery fades and the whole Mexico City lap stands alone, then 51 more circuits, each a different one, draw themselves at staggered times around it. Seven are recorded laps with green and red pedal walls; the other lines are the app's own racing lines. In the last 1.5 s the walls fall and every line flows into the cyan line of the logo | One-way pull-out from the car, then a pan along the field that never stops | Throttle in green. Brakes in red. / Every lap you drive. In one place. | The lines become the logo on the last hit |
 | 18 | 1:54.24–1:59.34 | End | The logo's line is already standing; the name wipes in, then the address and platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
@@ -70,7 +70,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:43.74–0:47.11 | 7 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
-| 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two views | Analyse your whole session. / See where your laps differ. |
+| 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two wide views; in the second the track map flips through all eight tabs, one per half beat | Analyse your whole session. / See where your laps differ. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
 | 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
 | 1:17.30–1:19.22 | 4 | New experiment: goal, car and track, base setup | Start an experiment. |
@@ -97,7 +97,7 @@ Left out: the iRacing and F1 25 replay pages, whose cars are too small to see, a
 ## Real and scripted
 
 - **Real:** app screens, laps, times, speeds and 3D, except the staged data below; damage and segment times as recorded, chart hover, tool calls and their results, the T6 jump, live race footage, speech recognition.
-- **Scripted:** AI reply wording, using true lap numbers. The driver's voice is synthetic. The caution call uses the app's own phrase and voice, with the side changed to right.
+- **Scripted:** AI reply wording, using true lap numbers. The driver's voice is synthetic. The engineer's line is written for the film and spoken by the app's own voice.
 - **Slowed for filming:** wheel rotation, so the eye can follow it.
 - **Experiments:** the AI wording is scripted. The Front Anti-Roll Bar change (11 to 9) is real app output. The Rear Wing change (2 to 3) is scripted, because Brands Hatch needs downforce. The laps are real but were not driven on those setups.
 - **Staged:** Home totals, track visits, car laps and the Brands Hatch pace season are demo data shown by the real pages. The last session (best 1:28.127) is real. Pit window values and the driver names in the standings are demo data; the standings hide a gap the recording did not contain. Driver profile scores include repeated demo laps. The optimal line is drawn thicker than in the app; its brake and throttle markers are app size. The tire gauges use the damage overlay's yellow and rounding so the two agree; in the app they are green at this wear. The pace list hides one unfinished 18-second lap. The driver profile stops above its pace trend and AI summary, which are empty in the demo data.

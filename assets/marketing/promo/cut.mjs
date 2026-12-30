@@ -69,8 +69,8 @@ const quick = redline ? [
 ["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
 ["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
 ["slist", "sess32", b(104), b(110), 0.07, [[0, 0.34, 0.45, 1.32], [0.96, 0.36, 0.45, 1.38], [1.92, 0.7, 0.45, 1.44, "power2.inOut"]], "Every session, saved."],
-["ses", "cons32", b(110), b(115), 0, [[0, 0.36, 0.28, 1.46], [1.6, 0.56, 0.28, 1.5, "power1.inOut"]], "Analyse your whole session."],
-["ses2", "cons32", b(115), GAP, 2.404, [[0, 0.56, 0.28, 1.54], [0.72, 0.62, 0.66, 1.4, "power2.inOut"]], "See where your laps differ."],
+["ses", "cons32", b(110), b(115), 0, [[0, 0.42, 0.42, 1.12], [2.4, 0.5, 0.44, 1.06, "power1.inOut"]], "Analyse your whole session."],
+["ses2", "cons34", b(115), GAP, 0, [[0, 0.44, 0.6, 1.12], [2.4, 0.42, 0.62, 1.2, "power1.inOut"]], "See where your laps differ."],
 ["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.36, 1.5], [0.86, 0.5, 0.38, 1.54], [1.34, 0.5, 0.53, 1.58, "power2.inOut"]], "Start an experiment."],
 ["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, [[0, 0.38, 0.4, 1.38]], "Set your baseline."],
 ["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
@@ -139,4 +139,7 @@ export const SHADES = [
   ? seg.filter(s => s[0] < b - 0.05 && s[1] > a + 0.05).map(s => [at(Math.max(a, s[0])), til(Math.min(b, s[1])), place]) : [[a, b, place]])
   .concat(quick.map(([, , from, to]) => [from, to, "b"])).sort((x, y) => x[0] - y[0]);
 
-export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 102.43]].map(([id, t]) => [id, at(inside(t))]);
+// Video compression rounds the faint tint of the app's dark cards (#131415) towards green; near-greys become exact greys.
+export const NEUTRAL_GREYS = "format=yuv420p,lutyuv=u='if(lt(abs(val-128),3),128,val)':v='if(lt(abs(val-128),3),128,val)'";
+
+export const VOICES = [["driver", 49.627], ["answer", 52.513], ["engineer", 102.43]].map(([id, t]) => [id, at(inside(t))]);

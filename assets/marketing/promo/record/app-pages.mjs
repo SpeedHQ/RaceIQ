@@ -18,6 +18,12 @@ async drv32(){await J.drv30("drv32",[1.2,1.92],3,true)},
 async car32(){await J.car30("car32",[1.2,1.92],3,true)},
 async track32(){await J.track30("track32",[1.3,1.92],true)},
 async cons32(){await J.cons30("cons32",[2.4,3.37,4.33],true)},
+async cons34(){const s=await session("cons34",{width:1440,height:810},{}),p=s.p;await s.go("/acc/sessions/3/analyse/debrief",p=>p.locator("a,button").filter({hasText:/^Consistency$/}).first().waitFor({timeout:90000}));await p.locator("a,button").filter({hasText:/^Consistency$/}).first().click();await p.getByText("Time gap",{exact:true}).first().waitFor();await p.waitForTimeout(5000);
+ const tabs=["Time","Speed","Line","Brake","Throttle","Grip","Balance","Fuel"].map(n=>p.locator("button[aria-pressed]").filter({hasText:new RegExp(`^${n}$`)}).last());
+ for(const l of tabs){await l.click();await p.waitForTimeout(250)}await tabs[0].click();
+ await tabs[0].evaluate(e=>{let g=e;while(g&&!(g.scrollHeight>g.clientHeight+20&&/auto|scroll/.test(getComputedStyle(g).overflowY)))g=g.parentElement;(g??document.scrollingElement).scrollTop+=e.getBoundingClientRect().top-150});await p.waitForTimeout(600);await s.mark();
+ const beat=.4807/2,spots=[];for(const l of tabs)spots.push(await l.boundingBox());const pts=spots.map((b,i)=>[i*beat,b.x+b.width/2,b.y+b.height/2+4]);console.log(JSON.stringify(pts.map(q=>q.map(Math.round))));
+ let shown=0;await s.run(2.6,async t=>{const k=Math.min(7,Math.floor(t/beat+1e-6));if(k!==shown){await tabs[k].click();shown=k;await p.waitForTimeout(60);await s.ev("tab "+k,tabs[k])}})},
 async coach33(){await smooth("coach33","/acc/sessions/3/analyse/coaching",txt("Late on the throttle"),3.6,1.2,1.92,900,undefined,true)},
 async deb32(){await smooth("deb32","/acc/sessions/3/analyse/debrief",txt("Work on next"),3,1.2,1.92,420,undefined,true)},
 async sess32(){await smooth("sess32","/acc/sessions",txt("5 laps of qualifying"),3,1.2,1.92,420,undefined,true)},

@@ -4,7 +4,7 @@ import { END, HERE, PROJECT, SONG_FROM, VOICES, redline } from "./cut.mjs";
 
 const RATE = 48000, N = Math.floor(END * RATE);
 const LOUDNESS = -14, QUIETEST = -15, MAX_LIMITING = 3, MP3_PEAK = -1;
-const VOICE_LEVEL = -13, LINE_DUCK = 2, CAUTION_DUCK = 2, CAUTION_LIFT = 2, MID_DIP = 6;
+const VOICE_LEVEL = -13, LINE_DUCK = 2, ENGINEER_DUCK = 2, ENGINEER_LIFT = 2, MID_DIP = 6;
 
 const gain = db => 10 ** (db / 20), toDb = x => 20 * Math.log10(x + 1e-9);
 const ffmpeg = (args, input) => {
@@ -43,7 +43,7 @@ for (let i = 0; i < bed.length; i++) bed[i] *= bedGain;
 
 const voice = new Float32Array(N), speech = {};
 for (const [id, at] of VOICES) {
-  const x = load(`voices/${id}.wav`, 1), loud = x.filter(v => Math.abs(v) > 0.02), g = gain(VOICE_LEVEL + (id === "caution" ? CAUTION_LIFT : 0)) / rms(loud), from = Math.floor(at * RATE);
+  const x = load(`voices/${id}.wav`, 1), loud = x.filter(v => Math.abs(v) > 0.02), g = gain(VOICE_LEVEL + (id === "engineer" ? ENGINEER_LIFT : 0)) / rms(loud), from = Math.floor(at * RATE);
   let first = -1, last = 0;
   for (let i = 0; i < x.length; i++) { const v = x[i] * g; voice[from + i] += v; if (Math.abs(v) > 0.02) { if (first < 0) first = i; last = i; } }
   speech[id] = [at + first / RATE, at + last / RATE];
@@ -59,10 +59,10 @@ const speechBand = x => {
   }
   return y;
 };
-const line = hold(speech.driver[0], speech.answer[1], 0.7, 1), caution = hold(...speech.caution, 0.7, 1), mid = speechBand(bed);
+const line = hold(speech.driver[0], speech.answer[1], 0.7, 1), engineer = hold(...speech.engineer, 0.7, 1), mid = speechBand(bed);
 const ducked = new Float32Array(N * 2), mix = new Float32Array(N * 2);
 for (let i = 0; i < N; i++) {
-  const t = i / RATE, l = line(t), c = caution(t), dip = 1 - gain(-MID_DIP * (l + c)), duck = gain(-LINE_DUCK * l - CAUTION_DUCK * c);
+  const t = i / RATE, l = line(t), c = engineer(t), dip = 1 - gain(-MID_DIP * (l + c)), duck = gain(-LINE_DUCK * l - ENGINEER_DUCK * c);
   for (let j = 2 * i; j < 2 * i + 2; j++) { ducked[j] = (bed[j] - mid[j] * dip) * duck; mix[j] = ducked[j] + voice[i]; }
 }
 

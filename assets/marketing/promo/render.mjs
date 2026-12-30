@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
-import { HERE, OUT } from "./cut.mjs";
+import { NEUTRAL_GREYS, HERE, OUT } from "./cut.mjs";
 
 const run = (cmd, args, cwd = OUT) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const script = (name, ...args) => run(process.execPath, [`${HERE}/${name}.mjs`, ...args], HERE);
@@ -13,13 +13,13 @@ for (const [name, dir, up] of [["raceiq-promo", OUT, ""], ["raceiq-promo-redline
   hyperframes(dir, "render", "--quality", "delivery", "--output", `${up}${name}.mp4`);
 
   const input = ["-v", "error", "-y", "-i", `${name}.mp4`];
-  run("ffmpeg", [...input, "-c:v", "libx264", "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", `${name}-1080p.mp4`]);
+  run("ffmpeg", [...input, "-vf", NEUTRAL_GREYS, "-c:v", "libx264", "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", `${name}-1080p.mp4`]);
   const seconds = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", `${name}.mp4`], { cwd: OUT }));
-  const small = ["-vf", "scale=1280:720", "-c:v", "libx264", "-b:v", String(Math.floor(2.9e6 * 8 / seconds - 55000)), "-preset", "veryslow", "-passlogfile", "pass"];
+  const small = ["-vf", `scale=1280:720,${NEUTRAL_GREYS}`, "-c:v", "libx264", "-b:v", String(Math.floor(2.9e6 * 8 / seconds - 55000)), "-preset", "veryslow", "-passlogfile", "pass"];
   run("ffmpeg", [...input, ...small, "-pass", "1", "-an", "-f", "null", "-"]);
   run("ffmpeg", [...input, ...small, "-pass", "2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k", "-ac", "1", "-movflags", "+faststart", `${name}-3mb.mp4`]);
   // Discord's free upload limit is 10 MB.
-  const discord = ["-c:v", "libsvtav1", "-preset", "4", "-pix_fmt", "yuv420p10le", "-g", "300", "-b:v", String(Math.floor(9.5e6 * 8 / seconds - 134000)), "-svtav1-params", "tune=0", "-passlogfile", "pass-av1"];
+  const discord = ["-vf", NEUTRAL_GREYS, "-c:v", "libsvtav1", "-preset", "4", "-pix_fmt", "yuv420p10le", "-g", "300", "-b:v", String(Math.floor(9.5e6 * 8 / seconds - 134000)), "-svtav1-params", "tune=0", "-passlogfile", "pass-av1"];
   run("ffmpeg", [...input, ...discord, "-pass", "1", "-an", "-f", "null", "-"]);
   run("ffmpeg", [...input, ...discord, "-pass", "2", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", `${name}-discord.mp4`]);
 
