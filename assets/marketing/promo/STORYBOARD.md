@@ -52,7 +52,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 
 ### Redline cut, 2:17.93
 
-Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; a page with two things to show gets two views. Pages are never still: panels rise in one after another, lines draw, headline numbers count up, and the camera travels from one point to the next, landing on a beat. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
+Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; the whole-session page runs 4.8 seconds in one shot. Pages are never still: panels rise in one after another, lines draw, headline numbers count up, and the camera travels from one point to the next, landing on a beat. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
 
 | Time | Beats | Picture | Words |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:43.74–0:47.11 | 7 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
-| 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two wide views; in the second the track map flips through all eight tabs, one per half beat | Analyse your whole session. / See where your laps differ. |
+| 0:52.88–0:57.71 | 10 | Whole-session analysis, one continuous wide shot: the pointer follows the time gap chart, then flips the track map through all eight tabs, one per half beat | Analyse your whole session. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
 | 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
 | 1:17.30–1:19.22 | 4 | New experiment: goal, car and track, base setup | Start an experiment. |
