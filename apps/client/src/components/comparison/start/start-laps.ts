@@ -20,12 +20,11 @@ export const isOthersLap = (lap: LapMeta) => lap.ownership === "others";
 
 export const ownedBy = (laps: readonly LapMeta[], owner: LapOwner) => laps.filter((lap) => owner === "all" || isOthersLap(lap) === (owner === "others"));
 
-export const filteredLaps = (laps: readonly LapMeta[], { favorites, clean, notes, carId, tuneName }: LapFilters) => laps.filter((lap) =>
-  (!favorites || !!lap.isFavorite)
-  && (!clean || lap.isValid)
-  && (!notes || !!lap.notes)
-  && (carId === null || lap.carId === carId)
-  && (tuneName === null || lap.tuneName === tuneName));
+const hasMarks = (lap: LapMeta, { favorites, clean, notes }: LapFilters) => (!favorites || !!lap.isFavorite) && (!clean || lap.isValid) && (!notes || !!lap.notes);
+
+const hasCarAndTune = (lap: LapMeta, { carId, tuneName }: LapFilters) => (carId === null || lap.carId === carId) && (tuneName === null || lap.tuneName === tuneName);
+
+export const filteredLaps = (laps: readonly LapMeta[], filters: LapFilters) => laps.filter((lap) => hasMarks(lap, filters) && hasCarAndTune(lap, filters));
 
 /** Recordings whose telemetry is missing or still being processed cannot be compared. */
 export const canCompareLap = (lap: LapMeta) => lap.telemetryAvailable !== false && lap.processing.state === "ready";

@@ -112,6 +112,7 @@
 - Race strategy no longer shows too low fuel use after a lap whose end was not received; saved sessions are recalculated when RaceIQ starts.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
 - Compare still draws the track map when the track edges cannot be loaded.
+- Compare: the map in **Focus View** is no longer mirrored left to right, and the small overview map above it is gone.
 - The lap classification notice no longer takes the keyboard away from a replay.
 - The last segment stays highlighted at the end of the lap.
 - Deleting laps on a track page now tells you when it failed, and why.

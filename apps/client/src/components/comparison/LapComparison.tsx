@@ -224,18 +224,61 @@ function SelectionHeader({ slim, picking, selection, choices, opponent, lapA, la
   );
 }
 
+/** The start page, where the driver picks the two laps. */
+function PairStart({ gameId, comparable, choices, selection, picking, reference }: {
+  gameId: GameId;
+  comparable: ReturnType<typeof useComparableLaps>;
+  choices: SelectionChoices;
+  selection: CompareSelection;
+  picking: ReturnType<typeof usePairPicking>;
+  reference: ReferenceChoice | undefined;
+}) {
+  const { laps, refreshLaps, pending, failed } = comparable;
+  return (
+    <CompareStart gameId={gameId} laps={laps} loading={pending || (laps.length > 0 && choices.trackGroups.length === 0)} failed={failed && laps.length === 0} onRetry={refreshLaps}
+      choices={choices} linkedTrack={selection.selectedTrack} pair={{ base: selection.lapA, target: selection.lapB }}
+      onTrackChange={picking.changeTrack} onPairChange={picking.changePair} onCompare={picking.open} onOpponents={reference && (() => changeReferenceMode(selection, "opponent"))} />
+  );
+}
+
+/** Two of the driver's laps in the chosen view, with the replay kept beside the other views. */
+function PlayerReferenceView({ player, session, linkedCursor, onReplaysNeeded, onLapsRefresh, ...views }: {
+  player: ReturnType<typeof usePlayerComparison>;
+  session: SharedSessionProps;
+  linkedCursor: number | undefined;
+  onReplaysNeeded: SessionProps["onReplaysNeeded"];
+  onLapsRefresh: () => void;
+} & Omit<ComponentProps<typeof ComparePairViews>, "comparison">) {
+  const { bodyView, gameId, choices, aiPanelOpen, aiControls } = views;
+  const { selection, replays } = views.focus;
+  const { notice } = views.summary;
+  const { comparison } = player;
+  const spectateActive = bodyView === "spectate";
+  const [spectateControls, setSpectateControls] = useState<HTMLDivElement | null>(null);
+  return (
+    <>
+      <PlayerComparisonStatus player={player} processingLap={selection.processingLap} onLapsRefresh={onLapsRefresh} />
+      {spectateActive && <div ref={setSpectateControls} className="flex min-w-0 shrink-0 justify-end empty:hidden" />}
+      <SpectatePanel {...session} selection={selection} comparison={comparison} gameId={gameId} linkedCursor={linkedCursor} active={spectateActive}
+        replays={replays} onReplaysNeeded={onReplaysNeeded} aiOpen={aiPanelOpen} panelHeaderTarget={spectateControls} chatKeyTerms={choices.chatKeyTerms} aiControlsTarget={spectateActive ? aiControls : null} />
+      {bodyView !== "summary" && notice}
+      <ComparePairViews {...views} comparison={notice ? undefined : comparison} />
+    </>
+  );
+}
+
 function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }) {
   const search = pageSearch(initialSearch);
   const navigate = useNavigate();
   const units = useUnits();
   const gameId = useGameId();
-  const { laps, refreshLaps, pending, failed } = useComparableLaps();
+  const comparable = useComparableLaps();
+  const { laps, refreshLaps } = comparable;
   const bodyView = search.view ?? "summary";
-  const spectateActive = bodyView === "spectate";
 
   const selection = useCompareSelection(search, laps, gameId);
   const picking = usePairPicking(search, selection, gameId);
-  useSpectatePreload(gameId, selection, spectateActive);
+  useSpectatePreload(gameId, selection, bodyView === "spectate");
   const player = usePlayerComparison(selection);
   const { comparison } = player;
   const opponent = useOpponentReference(selection);
@@ -245,7 +288,6 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   useRestoreLinkedSelection(selection);
 
   const spectatePanels = useSpectatePanels();
-  const [spectateControls, setSpectateControls] = useState<HTMLDivElement | null>(null);
   const [aiControls, setAiControls] = useState<HTMLDivElement | null>(null);
   const changeBodyView = useChangeBodyView(navigate, cursor.continueInSpectate);
   const viewTabs = { bodyView, onViewChange: changeBodyView };
@@ -275,11 +317,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const notice = pairNotice(selection, comparison);
 
   if (picking.picking && gameId) {
-    return (
-      <CompareStart gameId={gameId} laps={laps} loading={pending || (laps.length > 0 && choices.trackGroups.length === 0)} failed={failed && laps.length === 0} onRetry={refreshLaps}
-        choices={choices} linkedTrack={selection.selectedTrack} pair={{ base: selection.lapA, target: selection.lapB }}
-        onTrackChange={picking.changeTrack} onPairChange={picking.changePair} onCompare={picking.open} onOpponents={reference && (() => changeReferenceMode(selection, "opponent"))} />
-    );
+    return <PairStart gameId={gameId} comparable={comparable} choices={choices} selection={selection} picking={picking} reference={reference} />;
   }
   return (
     <div data-testid="lap-compare-workspace" className={`flex min-h-full min-w-0 flex-col ${slimLook ? "gap-[14px] p-4 @5xl/workspace:p-7" : "gap-4 p-3 @3xl/workspace:p-4"} @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden`}>
@@ -288,16 +326,10 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         aiPanelOpen={aiPanelOpen} aiPanelDisabled={!comparison} onAiPanelToggle={toggleAiPanel} aiControlsRef={setAiControls} />
       {selection.referenceMode === "opponent"
         ? <OpponentReferenceView selection={selection} opponent={opponent} gameId={gameId} session={session} onLapsRefresh={refreshLaps} />
-        : <>
-          <PlayerComparisonStatus player={player} processingLap={selection.processingLap} onLapsRefresh={refreshLaps} />
-          {spectateActive && <div ref={setSpectateControls} className="flex min-w-0 shrink-0 justify-end empty:hidden" />}
-          <SpectatePanel {...session} selection={selection} comparison={comparison} gameId={gameId} linkedCursor={search.cursor} active={spectateActive}
-            replays={replays} onReplaysNeeded={requestReplays} aiOpen={aiPanelOpen} panelHeaderTarget={spectateControls} chatKeyTerms={choices.chatKeyTerms} aiControlsTarget={spectateActive ? aiControls : null} />
-          {bodyView !== "summary" && notice}
-          <ComparePairViews bodyView={bodyView} gameId={gameId} comparison={notice ? undefined : comparison} choices={choices}
-            summary={{ lapA, lapB, reference, notice, onOpenTimeLoss: () => changeBodyView("time-loss") }}
-            focus={{ selection, track, cursor, zoom, layout, replays, units }} aiPanelOpen={aiPanelOpen} aiControls={aiControls} />
-        </>}
+        : <PlayerReferenceView player={player} session={session} linkedCursor={search.cursor} onReplaysNeeded={requestReplays} onLapsRefresh={refreshLaps}
+          bodyView={bodyView} gameId={gameId} choices={choices}
+          summary={{ lapA, lapB, reference, notice, onOpenTimeLoss: () => changeBodyView("time-loss") }}
+          focus={{ selection, track, cursor, zoom, layout, replays, units }} aiPanelOpen={aiPanelOpen} aiControls={aiControls} />}
     </div>
   );
 }

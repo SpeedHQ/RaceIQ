@@ -45,7 +45,7 @@
 .ses-btn { height: auto; min-width: 0; gap: 0; padding: 6px 14px; border: 0; border-radius: 17px; background: rgb(255 255 255 / .1); color: var(--tx); font-size: 13px; font-weight: 500; line-height: 1.45; white-space: nowrap; }
 .ses-btn:hover:not(:disabled) { background: rgb(255 255 255 / .17); color: var(--tx); }
 .ses-btn:disabled { opacity: .4; cursor: not-allowed; }
-.ses-btn[aria-pressed="true"] { background: rgb(255 255 255 / .1); color: #f0d477; }
+.ses-btn[aria-pressed="true"] { background: rgb(255 255 255 / .1); color: var(--app-accent); }
 .ses-pri, .ses-pri:hover:not(:disabled) { background: var(--ac); color: #001a1f; font-weight: 600; }
 .ses-pri:hover:not(:disabled) { background: var(--app-accent-hover); }
 .ses-danger, .ses-danger:hover:not(:disabled) { color: var(--bad); }
@@ -59,7 +59,7 @@
 .ses-star button { width: auto; height: auto; padding: 4px; border: 0; background: transparent; color: #5e5e5e; }
 .ses-star button:hover { background: transparent; color: #aaa; }
 .ses-star button::before { font-size: 17px; line-height: 1; content: "★"; }
-.ses-star button:has(.fill-current) { color: var(--gold); }
+.ses-star button:has(.fill-current) { color: var(--app-accent); }
 .ses-star svg { display: none; }
 .ses-trk { display: block; }
 .ses-trk polyline { stroke-linecap: round; stroke-linejoin: round; }

@@ -39,7 +39,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Zoomed" })).toBeVisible();
     await userEvent.click(canvas.getByRole("switch", { name: "Fixed View" }));
     await expect(canvas.getByRole("switch", { name: "Follow View" })).toBeChecked();
   },

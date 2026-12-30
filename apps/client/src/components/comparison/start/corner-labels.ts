@@ -1,4 +1,4 @@
-export interface MapPoint { x: number; y: number }
+interface MapPoint { x: number; y: number }
 
 interface CornerValue {
   /** Where on the lap the corner is, from 0 to 1. */

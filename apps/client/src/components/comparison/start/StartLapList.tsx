@@ -28,6 +28,50 @@ function OthersTag() {
   return <span className="ml-2 rounded-full bg-app-card-raised px-2 py-0.5 text-app-label text-app-text-secondary">{m.sessions_tab_others()}</span>;
 }
 
+function rowName(lap: LapMeta, day: string | null, carName: string | null) {
+  return [`${m.compare_lap_label()} ${lap.lapNumber}`, formatLapTime(lap.lapTime), day, carName, !lap.isValid && m.review_invalid_lap(), lap.isFavorite && m.compare_start_favorites()].filter(Boolean).join(", ");
+}
+
+function LapNumber({ lap, day, dimmed }: { lap: LapMeta; day: string | null; dimmed: boolean }) {
+  return (
+    <span aria-hidden="true" className={`pointer-events-none min-w-0 text-app-subtext whitespace-nowrap ${dimmed ? "text-app-text-dim" : ""}`}>
+      {m.compare_lap_label()} {lap.lapNumber}{!lap.isValid && <X className="ml-1 inline size-3" />}
+      {day && <span className="block text-app-label text-app-text-secondary">{day}</span>}
+    </span>
+  );
+}
+
+function LapNote({ note, onClick }: { note: string; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger type="button" aria-label={`${m.note_title()}: ${note}`} onClick={onClick}
+        className={`pointer-events-auto relative -m-1.5 grid size-7 cursor-pointer place-items-center rounded-full text-app-text-secondary hover:text-app-text ${FOCUS}`}>
+        <NotebookPen aria-hidden="true" className="size-[15px]" />
+      </TooltipTrigger>
+      <TooltipContent className="block break-words whitespace-pre-wrap">{note}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function LapTime({ lap, carName, dimmed, onNoteClick }: { lap: LapMeta; carName: string | null; dimmed: boolean; onNoteClick: () => void }) {
+  return (
+    <span className="pointer-events-none min-w-0">
+      <span className="flex items-center gap-x-2">
+        <span aria-hidden="true" className={`flex ${dimmed ? "text-app-text-dim opacity-60" : ""}`}><DotNumber value={formatLapTime(lap.lapTime)} className="text-app-visualization-value" /></span>
+        {lap.isFavorite && <Star aria-hidden="true" className="size-3.5 fill-current" />}
+        {lap.notes && <LapNote note={lap.notes} onClick={onNoteClick} />}
+      </span>
+      {carName !== null && <span aria-hidden="true" className="block truncate text-app-label text-app-text-secondary">{carName}{isOthersLap(lap) && <OthersTag />}</span>}
+    </span>
+  );
+}
+
+function GapToBest({ lap, bestTime }: { lap: LapMeta; bestTime: number | null }) {
+  const isBest = lap.isValid && lap.lapTime === bestTime;
+  const toBest = !lap.isValid || bestTime === null ? EMPTY_VALUE : signedTime(lap.lapTime - bestTime);
+  return <span className={`pointer-events-none text-right text-app-detail tabular-nums ${isBest ? "text-[var(--lap-record)]" : ""}`}>{isBest ? m.label_best() : toBest}</span>;
+}
+
 /** The row's own button lies under its content, so the note can open on its own. */
 const LapRow = memo(function LapRow({ lap, side, bestTime, sectors, carName, showsSession, onPick }: {
   lap: LapMeta;
@@ -39,43 +83,24 @@ const LapRow = memo(function LapRow({ lap, side, bestTime, sectors, carName, sho
   showsSession: boolean;
   onPick: (lap: LapMeta) => void;
 }) {
-  const isBest = lap.isValid && lap.lapTime === bestTime;
-  const toBest = !lap.isValid || bestTime === null ? EMPTY_VALUE : signedTime(lap.lapTime - bestTime);
   const comparable = canCompareLap(lap);
+  const dimmed = !lap.isValid || !comparable;
   const day = showsSession ? lapDay(lap) : null;
-  const name = [`${m.compare_lap_label()} ${lap.lapNumber}`, formatLapTime(lap.lapTime), day, showsSession && carName, !lap.isValid && m.review_invalid_lap(), lap.isFavorite && m.compare_start_favorites()].filter(Boolean).join(", ");
+  const shownCar = showsSession ? carName : null;
   return (
     <li className={`relative min-h-[46px] rounded-[14px] py-1 [contain-intrinsic-size:auto_46px] [content-visibility:auto] ${rowClass(sectors)} ${side ? "bg-app-selected" : ""}`} style={{ "--sectors": sectors } as CSSProperties}>
-      <button type="button" aria-label={name} aria-pressed={side !== null} disabled={!comparable} title={comparable ? undefined : m.compare_start_not_ready()} onClick={() => onPick(lap)}
+      <button type="button" aria-label={rowName(lap, day, shownCar)} aria-pressed={side !== null} disabled={!comparable} title={comparable ? undefined : m.compare_start_not_ready()} onClick={() => onPick(lap)}
         className={`absolute inset-0 cursor-pointer rounded-[14px] outline-offset-[-2px] hover:bg-app-surface-hover/40 focus-visible:outline-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:hover:bg-transparent`} />
       <span aria-hidden="true" className="pointer-events-none">
         {side && <span className={`grid size-[26px] place-items-center rounded-full text-app-detail font-bold text-app-on-filled ${LAP_SIDES[side].badgeClass}`}>{LAP_SIDES[side].badge}</span>}
       </span>
-      <span aria-hidden="true" className={`pointer-events-none min-w-0 text-app-subtext whitespace-nowrap ${lap.isValid && comparable ? "" : "text-app-text-dim"}`}>
-        {m.compare_lap_label()} {lap.lapNumber}{!lap.isValid && <X className="ml-1 inline size-3" />}
-        {day && <span className="block text-app-label text-app-text-secondary">{day}</span>}
-      </span>
-      <span className="pointer-events-none min-w-0">
-        <span className="flex items-center gap-x-2">
-          <span aria-hidden="true" className={`flex ${lap.isValid && comparable ? "" : "text-app-text-dim opacity-60"}`}><DotNumber value={formatLapTime(lap.lapTime)} className="text-app-visualization-value" /></span>
-          {lap.isFavorite && <Star aria-hidden="true" className="size-3.5 fill-current" />}
-          {lap.notes && (
-            <Tooltip>
-              <TooltipTrigger type="button" aria-label={`${m.note_title()}: ${lap.notes}`} onClick={() => { if (comparable) onPick(lap); }}
-                className={`pointer-events-auto relative -m-1.5 grid size-7 cursor-pointer place-items-center rounded-full text-app-text-secondary hover:text-app-text ${FOCUS}`}>
-                <NotebookPen aria-hidden="true" className="size-[15px]" />
-              </TooltipTrigger>
-              <TooltipContent className="block break-words whitespace-pre-wrap">{lap.notes}</TooltipContent>
-            </Tooltip>
-          )}
-        </span>
-        {showsSession && <span aria-hidden="true" className="block truncate text-app-label text-app-text-secondary">{carName}{isOthersLap(lap) && <OthersTag />}</span>}
-      </span>
+      <LapNumber lap={lap} day={day} dimmed={dimmed} />
+      <LapTime lap={lap} carName={shownCar} dimmed={dimmed} onNoteClick={() => { if (comparable) onPick(lap); }} />
       {Array.from({ length: sectors }, (_, index) => {
         const time = lap.sectorTimes?.[index];
         return <span key={index} className="pointer-events-none hidden text-right text-app-detail tabular-nums text-app-text-secondary @min-[540px]/laps:block">{time ? time.toFixed(3) : EMPTY_VALUE}</span>;
       })}
-      <span className={`pointer-events-none text-right text-app-detail tabular-nums ${isBest ? "text-[var(--lap-record)]" : ""}`}>{isBest ? m.label_best() : toBest}</span>
+      <GapToBest lap={lap} bestTime={bestTime} />
     </li>
   );
 });

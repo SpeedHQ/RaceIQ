@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { m } from "@raceiq/client-platform/messages";
 import { useDockWidgets, type DockWidgetsInput } from "./dock-widgets/useDockWidgets";
-import { CLASSIC_PRESET, dockedPanelIds, pageLayout, removeFromDock } from "./panel-dock";
+import { CLASSIC_PRESET, dockedPanelIds, removeFromDock } from "./panel-dock";
 import { COMPARE_LAYOUT, EMPTY_LAYOUT, type SpectateWorkspacePanel, type WorkspacePagePreset } from "./workspace-layout";
-import { workspaceGeometry } from "./workspace-geometry";
 import { dockedPage, type PanelDrop } from "./workspace-moves";
-import { workspacePages } from "./workspace-pages";
 import { useDockActions } from "./useDockActions";
 import { useDockDrag } from "./useDockDrag";
 import { useDockEditing } from "./useDockEditing";
@@ -18,6 +16,7 @@ import { DesktopDock, PhoneDock, type WorkspaceDockProps } from "./WorkspaceDock
 import { PageUndoToast, WorkspaceDrawer } from "./WorkspaceDrawer";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { workspaceLook } from "./workspace-look";
+import { showsEmptyPage, workspaceView } from "./workspace-view";
 
 export type { WorkspacePagePreset } from "./workspace-layout";
 
@@ -52,6 +51,22 @@ function pageKey(panelTabs: readonly SpectateWorkspacePanel[], { scope }: Return
   return { scoped: false, keySlot: null };
 }
 
+/** A fixed workspace keeps its layout apart from the one the driver customized. */
+function layoutSource(storageKey: string, customizable: boolean, dock: DockWidgetsInput | undefined) {
+  return { storageKey: customizable ? storageKey : `${storageKey}-fixed`, defaultLayout: dock?.pair.b ? COMPARE_LAYOUT : EMPTY_LAYOUT };
+}
+
+function HeaderSlot({ target, narrow, children }: { target: HTMLDivElement | null | undefined; narrow: boolean; children: ReactNode }) {
+  return target && !narrow ? createPortal(children, target) : <div className={workspaceLook.headerRow}>{children}</div>;
+}
+
+function WorkspaceScene({ narrow, drawer, children }: { narrow: boolean; drawer: ReactNode; children: ReactNode }) {
+  return <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none max-sm:has-[[data-spectate-overview]]:h-auto" : "flex-1"}`}>
+    {children}
+    {drawer}
+  </main>;
+}
+
 /** Shared scene, resizable right rail, and independently sized panels that can share a column. */
 export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected, customizable = true }: {
   children: ReactNode;
@@ -70,19 +85,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const phoneDock = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState("");
-  const store = useWorkspaceLayout({ storageKey: customizable ? storageKey : `${storageKey}-fixed`, defaultLayout: dock?.pair.b ? COMPARE_LAYOUT : EMPTY_LAYOUT, panels, pagePresets });
+  const store = useWorkspaceLayout({ ...layoutSource(storageKey, customizable, dock), panels, pagePresets });
   const { desktopLayout, persistLayout } = store;
   const { root, narrow, available } = useWorkspaceViewport();
   const [dockHidden, setDockHidden] = useDockHidden(storageKey);
-  const layout = pageLayout(desktopLayout, pagePresets);
-  const pages = workspacePages(desktopLayout, pagePresets, narrow);
-  const pageLocked = !!layout.preset;
-  const editActive = editing && !narrow && !pageLocked;
-  const dockable = panels.filter((panel) => !panel.pinned);
-  // Hiding the dock closes its panels so the scene takes the full width; editing always shows it.
-  const dockShown = narrow || editing || !dockHidden;
-  const dockedIds = new Set(dockShown ? dockedPanelIds(layout, dockable) : []);
-  const geometry = workspaceGeometry({ panels, dockedIds, layout, pinnedWidths: desktopLayout.widths, narrow, available, fitsRail: pages.activePreset?.fitsRail });
+  const { layout, pages, pageLocked, editActive, dockable, dockedIds, geometry } = workspaceView({ panels, pagePresets, desktopLayout, narrow, available, editing, dockHidden });
   useDockedPanelsOpen(panels, dockedIds);
 
   const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
@@ -114,22 +121,21 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   };
   const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, customizable, pages, pagePresets, store, edit, rename, undo, resetLayout });
 
-  const headers = <WorkspaceHeader strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
+  const header = <WorkspaceHeader strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
     rename={rename} pageDrag={pageDrag} goToPage={goToPage} dockHidden={dockHidden} setDockHidden={setDockHidden} menuActions={published || !customizable ? null : dockActions} />;
   const dockProps: WorkspaceDockProps = {
     geometry, activePreset: pages.activePreset, ...pageKey(geometry.panelTabs, dockWidgets),
-    emptyPage: !editing && geometry.panelTabs.length === 0 && (narrow || !dockHidden),
+    emptyPage: showsEmptyPage(geometry, { narrow, editing, dockHidden }),
     onEdit: customizable ? edit.beginEdit : undefined,
     controls: { editActive, dockDrag, onUndock: undockPanel },
   };
   return <div ref={root} className="relative flex min-h-[32rem] w-full flex-1 flex-col overflow-hidden bg-app-bg @5xl/workspace:min-h-0"
     data-spectate-workspace="" data-spectate-view="" data-panel-width={geometry.railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
-    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className={workspaceLook.headerRow}>{headers}</div>}
+    <HeaderSlot target={panelHeaderTarget} narrow={narrow}>{header}</HeaderSlot>
     <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
-      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none max-sm:has-[[data-spectate-overview]]:h-auto" : "flex-1"}`}>
+      <WorkspaceScene narrow={narrow} drawer={editActive && <WorkspaceDrawer panels={panels} dockedIds={dockedIds} edit={edit} onAdd={(id) => dockPanel(id, { target: null })} onCardPointerDown={dockDrag.beginCardDrag} />}>
         {children}
-        {editActive && <WorkspaceDrawer panels={panels} dockedIds={dockedIds} edit={edit} onAdd={(id) => dockPanel(id, { target: null })} onCardPointerDown={dockDrag.beginCardDrag} />}
-      </main>
+      </WorkspaceScene>
       {narrow
         ? <PhoneDock {...dockProps} dockRef={phoneDock} pinned={panels.filter((panel) => panel.pinned && panel.open)} />
         : <DesktopDock {...dockProps} resize={resize} />}
