@@ -5,6 +5,7 @@ import { ArrowLeft, Sparkles } from "lucide-react";
 import { type ComponentType, createContext, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supportsCoaching } from "./CoachingView";
 import { ReviewOverviewSkeleton } from "./OverviewSkeleton";
+import { ReviewFrame } from "./review/ReviewFrame";
 import { SESSION_CHAT_ID, type SessionAiChatProps, SessionChat } from "./SessionChat";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 import { type LapReview, useLapReview } from "./useLapReview";
@@ -96,31 +97,32 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   }
 
   return (
-    <div data-session-review="" data-chat-open={chatOpen ? "" : undefined} className="group/review flex min-h-full">
-      <div className="@container/workspace flex min-w-0 flex-1 flex-col">
+    <ReviewFrame
+      header={
         <SessionReviewHeader
           trackName={trackName} carName={carName} views={views} basePath={basePath} params={params} pathname={pathname} onBack={onBack}
           lapControls={onAnalyse ? { displayedLapCount: displayedLaps.length, focusLap, onSelectLaps: () => openLapDialog(false), onDrillIntoLap } : null}
           chat={AiChat ? { open: chatOpen, buttonRef: chatButtonRef, onToggle: () => (chatOpen ? closeChat() : setChatOpen(true)) } : null}
         />
-        <SelectionAlerts loadFailed={aligned.isError} selectionInvalid={selectionInvalid} />
-        <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath, params }}>
-          <Outlet />
-        </SessionReviewContext>
-        <SessionLapSelectionDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          laps={laps}
-          selectedLapIds={displayedLapIds}
-          primaryLapId={primaryLapId}
-          confirmLabel={openingAnalyse ? m.label_analyse() : undefined}
-          onApply={({ lapIds, primaryLapId: nextPrimary }) =>
-            void navigate({ to: "/$gameid/sessions/$sessionId/analyse/track", params, search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) })
-          }
-        />
-      </div>
-      {AiChat && chatOpen && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName} carName={carName ?? ""} onClose={closeChat} />}
-    </div>
+      }
+      chat={AiChat && chatOpen && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName} carName={carName ?? ""} onClose={closeChat} />}
+    >
+      <SelectionAlerts loadFailed={aligned.isError} selectionInvalid={selectionInvalid} />
+      <SessionReviewContext value={{ sessionId, sessionLabel, review, focusLap, basePath, params }}>
+        <Outlet />
+      </SessionReviewContext>
+      <SessionLapSelectionDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        laps={laps}
+        selectedLapIds={displayedLapIds}
+        primaryLapId={primaryLapId}
+        confirmLabel={openingAnalyse ? m.label_analyse() : undefined}
+        onApply={({ lapIds, primaryLapId: nextPrimary }) =>
+          void navigate({ to: "/$gameid/sessions/$sessionId/analyse/track", params, search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: nextPrimary }) })
+        }
+      />
+    </ReviewFrame>
   );
 }
 
@@ -204,7 +206,7 @@ function SessionReviewHeader({ trackName, carName, lapControls, chat, onBack, ..
   onBack: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-app-bg px-4 pt-2.5 @4xl/workspace:flex-nowrap @4xl/workspace:px-7">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-app-bg px-4 pt-2.5 @4xl/workspace:flex-nowrap @4xl/workspace:px-7">
       <Button variant="app-ghost" size="icon" onClick={onBack} aria-label={m.review_back_to_sessions()} title={m.review_back_to_sessions()} className="size-[38px] !rounded-full bg-app-card text-app-text hover:bg-app-card-raised">
         <ArrowLeft aria-hidden="true" />
       </Button>

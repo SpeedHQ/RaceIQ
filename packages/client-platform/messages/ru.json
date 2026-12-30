@@ -5816,7 +5816,6 @@
   "setup_no_settings": "Для этого сетапа нет доступных значений параметров.",
   "setup_search_name_author": "Поиск по названию или автору…",
   "setup_settings_load_error": "Не удалось загрузить параметры.",
-  "ai_chat_close": "Закрыть ИИ-чат",
   "analyse_findings": "Выводы",
   "analyse_detector_findings": "Выводы детектора",
   "coaching_track_map": "Карта трассы с вашей и рекомендуемой траекторией",

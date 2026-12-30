@@ -5816,7 +5816,6 @@
   "setup_no_settings": "このセットアップの設定値はありません。",
   "setup_search_name_author": "名前または作成者を検索…",
   "setup_settings_load_error": "設定を読み込めませんでした。",
-  "ai_chat_close": "AIチャットを閉じる",
   "analyse_findings": "検出結果",
   "analyse_detector_findings": "検出器の結果",
   "coaching_track_map": "自分のラインと推奨ラインを示すコースマップ",

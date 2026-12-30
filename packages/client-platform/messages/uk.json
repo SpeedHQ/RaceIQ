@@ -5816,7 +5816,6 @@
   "setup_no_settings": "Для цього сетапу немає доступних значень параметрів.",
   "setup_search_name_author": "Пошук за назвою або автором…",
   "setup_settings_load_error": "Не вдалося завантажити параметри.",
-  "ai_chat_close": "Закрити ШІ-чат",
   "analyse_findings": "Висновки",
   "analyse_detector_findings": "Висновки детектора",
   "coaching_track_map": "Карта траси з вашою та рекомендованою траєкторією",

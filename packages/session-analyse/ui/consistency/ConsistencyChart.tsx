@@ -9,11 +9,10 @@ import { chartX, PLOT_L } from "../time-loss/loss-chart-plot";
 import { useBoxSize } from "../time-loss/loss-parts";
 import { CHART_H, drawnPoints, endLabels, gapScale, PLOT_TOP, plotBottom, plotLine, speedScale } from "./chart-plot";
 import type { Against, LapGap } from "./gap-model";
-import { gapText, referenceName } from "./gap-text";
+import { gapColor, gapText, referenceName } from "./gap-text";
 import type { SessionTrace } from "./session-traces";
 
 const AXIS = { x: PLOT_L - 6, textAnchor: "end" as const, fontSize: 12, fill: "var(--app-text-dim)" };
-const GAP_LINE = "color-mix(in srgb, var(--delta-focus) 50%, transparent)";
 
 interface LinesProps { laps: readonly LapGap[]; points: readonly number[]; width: number; height: number }
 
@@ -31,7 +30,7 @@ function GapLines({ laps, points, width, height }: LinesProps) {
       <text {...AXIS} y={scale.y(scale.high) + 4}>{gapText(scale.high)}</text>
       <text {...AXIS} y={scale.y(0) + 4}>0</text>
       <line x1={PLOT_L} x2={width - 6} y1={scale.y(0)} y2={scale.y(0)} stroke="var(--app-accent)" strokeOpacity={0.6} strokeDasharray="4 3" />
-      {lines.map(({ id, d }) => <path key={id} data-testid="gap-line" d={d} fill="none" stroke={GAP_LINE} strokeWidth={1.5} />)}
+      {lines.map(({ id, d }, index) => <path key={id} data-testid="gap-line" d={d} fill="none" stroke={gapColor(laps[index]!.loss.deltaS.at(-1)!)} strokeWidth={2} />)}
       {lines.map(({ id, lapNumber }, index) => labels[index] != null && (
         <text key={id} x={width - 8} y={labels[index]} textAnchor="end" fontSize={12} fill="var(--app-text-dim)" paintOrder="stroke" stroke="var(--app-card)" strokeWidth={4}>{m.analyse_lap_number({ lap: lapNumber })}</text>
       ))}

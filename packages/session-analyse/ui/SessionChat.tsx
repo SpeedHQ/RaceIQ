@@ -1,8 +1,6 @@
 import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 import { usePanelLayout } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
-import { Button } from "@raceiq/client-ui/button";
-import { X } from "lucide-react";
 import { type ComponentType, type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
 export interface SessionAiChatProps {
@@ -90,15 +88,10 @@ export function SessionChat({ AiChat, onClose, ...lap }: SessionAiChatProps & { 
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
   return (
-    <div className="sticky top-0 z-40 h-[100cqh] w-0 shrink-0 @6xl/workspace:w-(--chat-width)" style={{ "--chat-width": `min(${chatWidth.width}px, 100cqw - ${MIN_PAGE_WIDTH}px)` } as CSSProperties}>
+    <div className="sticky top-(--review-header) z-20 h-[calc(100cqh-var(--review-header))] w-0 shrink-0 @6xl/workspace:w-(--chat-width)" style={{ "--chat-width": `min(${chatWidth.width}px, 100cqw - ${MIN_PAGE_WIDTH}px)` } as CSSProperties}>
       <aside ref={panelRef} id={SESSION_CHAT_ID} tabIndex={-1} aria-label={m.ai_chat_title()}
-        className="absolute inset-y-0 right-0 flex w-[min(380px,100cqw)] flex-col bg-app-bg pt-2.5 pb-2 outline-none @6xl/workspace:w-full @6xl/workspace:pr-5 @6xl/workspace:pb-5">
+        className="absolute inset-y-0 right-0 flex w-[min(380px,100cqw)] flex-col bg-app-bg pt-3.5 pb-2 outline-none @6xl/workspace:w-full @6xl/workspace:pr-5 @6xl/workspace:pb-5">
         <ResizeHandle {...chatWidth} />
-        <div className="mb-3.5 flex h-[38px] shrink-0 items-center justify-end gap-1 px-2">
-          <Button variant="app-ghost" size="icon-lg" className="!rounded-full bg-app-card text-app-text hover:bg-app-card-raised pointer-coarse:size-11" aria-label={m.ai_chat_close()} title={m.ai_chat_close()} onClick={onClose}>
-            <X aria-hidden="true" />
-          </Button>
-        </div>
         <AiChat {...lap} />
       </aside>
     </div>

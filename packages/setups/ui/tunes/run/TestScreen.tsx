@@ -1,6 +1,6 @@
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { type ComponentType, type ReactNode, useMemo, useState } from "react";
 import type { Experiment, ExperimentGameId, ExperimentVersion } from "../../../contracts";
 import { m } from "@raceiq/client-platform/messages";
@@ -115,7 +115,6 @@ export function TestScreen({ TrackPanel, gameId, experiment, run, versions, subt
         </LiveTestDashboard>
         {chatOpen && (
           <aside aria-label={m.ai_chat_title()} className="absolute inset-y-0 right-0 z-20 flex max-h-[80cqh] w-full flex-col bg-app-bg @min-[1000px]/workspace:max-h-none @min-[1000px]/workspace:w-[calc((100%-28px)*5/17)] @min-[1000px]/workspace:min-w-[290px]">
-            <button type="button" aria-label={m.ai_chat_close()} title={m.ai_chat_close()} onClick={() => setChatOpen(false)} className={`mb-2 w-[38px] self-end !px-0 ${PAGE_PILL}`}><X aria-hidden="true" className="size-4" /></button>
             {chat}
           </aside>
         )}

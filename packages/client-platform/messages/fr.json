@@ -5816,7 +5816,6 @@
   "setup_no_settings": "Aucune valeur de réglage n’est disponible pour ce setup.",
   "setup_search_name_author": "Rechercher un nom ou un auteur…",
   "setup_settings_load_error": "Les réglages n’ont pas pu être chargés.",
-  "ai_chat_close": "Fermer le chat IA",
   "analyse_findings": "Constats",
   "analyse_detector_findings": "Constats du détecteur",
   "coaching_track_map": "Carte du circuit avec votre trajectoire et la trajectoire conseillée",

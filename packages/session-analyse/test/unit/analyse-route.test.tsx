@@ -129,7 +129,8 @@ test("the AI chat opens about the focus lap and gives the focus back however it 
   expect(document.activeElement).toBe(button);
 
   await user.click(button);
-  await user.click(within(screen.getByRole("complementary", { name: "AI chat" })).getByRole("button", { name: m.ai_chat_close() }));
+  expect(within(screen.getByRole("complementary", { name: "AI chat" })).queryByRole("button", { name: /close/i })).toBeNull();
+  await user.click(button);
   expect(screen.queryByRole("complementary", { name: "AI chat" })).toBeNull();
   expect(document.activeElement).toBe(button);
 });

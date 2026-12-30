@@ -13,6 +13,7 @@ import { groupIssuesBySector } from "./issue-groups";
 import { buildOpenLapContext } from "./open-lap-context";
 import { OverviewView } from "./OverviewView";
 import { type SessionAiChatProps, SessionChat } from "./SessionChat";
+import { ReviewFrame } from "./review/ReviewFrame";
 import { FillRest } from "./time-loss/FillRest";
 import { TrackView } from "./TrackView";
 import { type FocusLapDetail, useFocusLapDetail } from "./useFocusLapDetail";
@@ -76,8 +77,8 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
   useReportOpenLapContext({ review, detail, laps, test, activeVersion, temperatureUnit: units.temperatureUnit, onOpenLapContextChange });
 
   return (
-    <div data-session-review="" data-chat-open={chat?.open ? "" : undefined} className="group/review flex min-h-full">
-      <div className="@container/workspace flex min-w-0 flex-1 flex-col">
+    <ReviewFrame
+      header={
         <ReviewHeader
           {...reviewHeading({ test, experimentName, trackName })}
           tabs={reviewTabs(gameId)}
@@ -88,22 +89,23 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
         >
           {focusLap && PICKS_LAP.test(view) && <ReviewLapPicker focusLap={focusLap} evaluationLaps={review.evaluationLaps} onSelectLap={selectLap} />}
         </ReviewHeader>
-        {focusLap ? (
-          <>
-            {review.aligned.isError && <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">{m.review_load_selected_laps_error()}</p>}
-            {view === "overview"
-              ? <OverviewView review={review} focusLap={focusLap} detail={detail} test={test} summary={summary} baseline={baseline} onSelectLap={selectLap} onOpenSector={(sector) => setView(`s${sector + 1}`)} />
-              : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={previewInChat} />}
-          </>
-        ) : (
-          <section className="mx-4 mt-3.5 rounded-app-card bg-app-card px-5.5 pt-5 pb-6 @4xl/workspace:mx-7">
-            <h2 className="text-app-heading font-medium text-app-text">{m.review_no_laps_yet()}</h2>
-            <p className="mt-1.5 text-app-subtext text-app-text-muted">{m.review_empty_dashboard_hint()}</p>
-          </section>
-        )}
-      </div>
-      {AiChat && focusLap && chat?.open && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName ?? ""} carName={carName ?? ""} onClose={chat.close} />}
-    </div>
+      }
+      chat={AiChat && focusLap && chat?.open && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName ?? ""} carName={carName ?? ""} onClose={chat.close} />}
+    >
+      {focusLap ? (
+        <>
+          {review.aligned.isError && <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">{m.review_load_selected_laps_error()}</p>}
+          {view === "overview"
+            ? <OverviewView review={review} focusLap={focusLap} detail={detail} test={test} summary={summary} baseline={baseline} onSelectLap={selectLap} onOpenSector={(sector) => setView(`s${sector + 1}`)} />
+            : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={previewInChat} />}
+        </>
+      ) : (
+        <section className="mx-4 mt-3.5 rounded-app-card bg-app-card px-5.5 pt-5 pb-6 @4xl/workspace:mx-7">
+          <h2 className="text-app-heading font-medium text-app-text">{m.review_no_laps_yet()}</h2>
+          <p className="mt-1.5 text-app-subtext text-app-text-muted">{m.review_empty_dashboard_hint()}</p>
+        </section>
+      )}
+    </ReviewFrame>
   );
 }
 

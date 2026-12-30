@@ -23,7 +23,7 @@ interface ReviewHeaderProps {
 
 export function ReviewHeader({ title, subtitle, tabs, activeTab, onSelectTab, onBack, chat, children }: ReviewHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-app-bg px-4 pt-2.5 @4xl/workspace:flex-nowrap @4xl/workspace:px-7">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-app-bg px-4 pt-2.5 @4xl/workspace:flex-nowrap @4xl/workspace:px-7">
       {onBack && (
         <Button variant="app-ghost" size="icon" onClick={onBack} aria-label={m.review_back_to_experiment()} title={m.review_back_to_experiment()} className="size-[38px] !rounded-full bg-app-card text-app-text hover:bg-app-card-raised">
           <ArrowLeft aria-hidden="true" />
