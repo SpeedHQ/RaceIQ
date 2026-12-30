@@ -32,7 +32,6 @@
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
-- Overlays look like the rest of RaceIQ, with square edges, so widgets placed against each other read as one panel; your sizes and options stay as they were.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
 - **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.

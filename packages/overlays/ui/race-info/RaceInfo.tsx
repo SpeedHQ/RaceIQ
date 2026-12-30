@@ -29,13 +29,13 @@ export function RaceInfo({
   compactSectors?: boolean;
 }) {
   return (
-    <div className="[&_.border-t]:border-t-0 [&_.rounded]:rounded-none [&_.ring-1]:bg-app-selected [&_.ring-1]:ring-0">
+    <div className="border-b border-app-border">
       <div className={showTrackMap ? "grid grid-cols-1 @7xl/workspace:grid-cols-[1fr_220px]" : ""}>
         {/* Race timing */}
-        <div>
-          <div className="flex h-8 px-3.5 items-center justify-between">
+        <div className={showTrackMap ? "border-r border-app-border" : ""}>
+          <div className="p-2 border-b border-app-border flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h2 className="text-app-detail font-medium text-app-text-secondary">{m.label_race()}</h2>
+              <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.label_race()}</h2>
               {sessionType && sessionType !== "unknown" && <SessionTypeBadge type={sessionType} />}
             </div>
             <div className="flex items-center gap-2 truncate ml-2">
@@ -44,22 +44,22 @@ export function RaceInfo({
               {trackName && <span className="text-xs text-app-text-secondary truncate">{trackName}</span>}
             </div>
           </div>
-          <div className="px-3.5 pb-3">
+          <div className="p-3">
             <div className="flex items-baseline gap-4 mb-2">
               <div>
-                <div className="text-app-label text-app-text-muted">{m.label_position()}</div>
-                <div className="text-3xl font-semibold text-app-text tabular-nums leading-none">P{view.timing.racePosition ?? "--"}</div>
+                <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_position()}</div>
+                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">P{view.timing.racePosition ?? "--"}</div>
               </div>
               <div>
-                <div className="text-app-label text-app-text-muted">{m.race_lap()}</div>
-                <div className="text-3xl font-semibold text-app-text tabular-nums leading-none">
+                <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.race_lap()}</div>
+                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">
                   {view.timing.lapNumber ?? "--"}
                   {totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}
                 </div>
               </div>
               {view.timing.timeLeftS !== undefined && <div data-testid="time-left">
-                <div className="text-app-label text-app-text-muted">{m.overlays_timing_session_time_left()}</div>
-                <div className="text-3xl font-semibold text-app-text tabular-nums leading-none">{formatClock(view.timing.timeLeftS)}</div>
+                <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.overlays_timing_session_time_left()}</div>
+                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatClock(view.timing.timeLeftS)}</div>
               </div>}
             </div>
             <LapTimes view={view} sectors={sectors} />
@@ -72,8 +72,8 @@ export function RaceInfo({
         {/* Track Map sidebar — only in pit crew mode */}
         {showTrackMap && (
           <div style={{ minHeight: 280 }}>
-            <div className="px-3.5 py-2">
-              <div className="text-app-detail font-medium text-app-text-secondary truncate">{trackName || m.raceinfo_track_map_heading()}</div>
+            <div className="p-2 border-b border-app-border">
+              <div className="text-xs font-semibold text-app-text-muted uppercase tracking-wider truncate">{trackName || m.raceinfo_track_map_heading()}</div>
             </div>
             <LiveTrackMap view={view} />
           </div>

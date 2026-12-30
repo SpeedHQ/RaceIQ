@@ -42,16 +42,16 @@ describe("speech model install", () => {
 
 test("an install reports one rising progress through downloading and unpacking", async () => {
   const work = mkdtempSync(join(root, "progress-"));
-  const pack = (name: string, folder: string, files: readonly string[], flag: string) => {
+  const pack = (name: string, folder: string, files: readonly string[]) => {
     mkdirSync(join(work, folder), { recursive: true });
     for (const file of files) writeFileSync(join(work, folder, file), crypto.getRandomValues(new Uint8Array(60_000)));
-    expect(Bun.spawnSync(["tar", flag, join(work, name), "-C", work, folder]).exitCode).toBe(0);
+    expect(Bun.spawnSync(["tar", "-czf", join(work, name), "-C", work, folder]).exitCode).toBe(0);
     const bytes = readFileSync(join(work, name));
     return { bytes, asset: { name, bytes: bytes.length, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } };
   };
-  const runtime = pack("engine.tgz", "package", ["engine.node"], "-czf");
-  const model = pack("model.tar.bz2", "model", SPEECH_MODEL_FILES, "-cjf");
-  const vad = pack("vad.tgz", "vad", ["vad"], "-czf");
+  const runtime = pack("engine.tgz", "package", ["engine.node"]);
+  const model = pack("model.tgz", "model", SPEECH_MODEL_FILES);
+  const vad = pack("vad.tgz", "vad", ["vad"]);
   const directory = join(work, "installed");
   const seen: NonNullable<VoiceChatModelStatus["progress"]>[] = [];
   const models = createSpeechModelService({

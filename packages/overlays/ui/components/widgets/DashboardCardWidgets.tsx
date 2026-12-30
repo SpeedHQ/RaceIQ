@@ -14,10 +14,10 @@ export function PitWindowWidget({ unit }: { unit: OverlayUnit }) {
   const feed = useWidgetFeed(unit);
   return (
     <TimingWidgetFrame status={feed.status}>
-      <div className={`${TIMING_PANEL} flex h-full w-full flex-col overflow-auto *:flex-1 [&_h3]:text-app-detail [&_h3]:font-medium [&_h3]:normal-case [&_h3]:tracking-normal [&_h3]:text-app-text-secondary [&_header]:border-0 [&_header]:px-3.5 [&_p]:rounded-none [&_p]:border-0 [&_.font-black]:font-semibold`}>
+      <div className={`${TIMING_PANEL} flex h-full w-full flex-col overflow-auto *:flex-1`}>
         {feed.view
           ? <LiveRaceStatus view={feed.view} pit={feed.frame?.context.pit ?? null} />
-          : <p role="status" className="p-3.5 text-app-label text-app-text-muted">{m.overlays_pit_waiting_hint()}</p>}
+          : <p role="status" className="p-3 text-app-caption text-app-text-muted">{m.overlays_pit_waiting_hint()}</p>}
       </div>
     </TimingWidgetFrame>
   );

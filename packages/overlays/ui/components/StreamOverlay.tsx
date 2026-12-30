@@ -110,7 +110,7 @@ function fitLayout(viewport: { width: number; height: number }, size: { width: n
 
 function StatusPanel({ status }: { status: OverlayData["status"] }) {
   return (
-    <OverlayPanel className="h-auto w-auto" bodyClassName="flex items-center gap-2 px-3.5 py-2 text-app-detail text-app-text-secondary">
+    <OverlayPanel className="h-auto w-auto" bodyClassName="flex items-center gap-2 px-3 py-2 text-app-detail text-app-text-secondary">
       <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
       <span role="status">{statusText(status)}</span>
     </OverlayPanel>
@@ -118,10 +118,10 @@ function StatusPanel({ status }: { status: OverlayData["status"] }) {
 }
 
 /**
- * The one frame every widget sits in; widgets draw content only. Flush widgets read as one surface, so the only
- * line is on top of a widget stacked under another (`data-join-top` on the `group/overlay` placement box).
+ * The one frame every widget sits in; widgets draw content only. A border a flush neighbour already draws
+ * is dropped, driven by `data-join-*` on the `group/overlay` placement box.
  */
-const OVERLAY_CONTAINER = "absolute inset-0 overflow-hidden bg-app-card text-app-text [--font-mono:var(--font-sans)] group-data-join-top/overlay:border-t group-data-join-top/overlay:border-app-border";
+const OVERLAY_CONTAINER = "absolute inset-0 overflow-hidden border border-app-border bg-app-bg/95 text-app-text backdrop-blur-sm group-data-join-top/overlay:border-t-0 group-data-join-right/overlay:border-r-0 group-data-join-bottom/overlay:border-b-0 group-data-join-left/overlay:border-l-0";
 
 function useElementViewport<T extends HTMLElement>(initial: { width: number; height: number }) {
   const ref = useRef<T>(null);

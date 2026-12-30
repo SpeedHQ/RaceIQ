@@ -69,12 +69,12 @@ function InputHistoryPanel({ title, data, series, scale, meters }: {
 }) {
   const samples = useInputHistory(data, series.map(({ value }) => value));
   return (
-    <OverlayPanel title={title} bodyClassName="flex items-stretch gap-3 px-3.5 pb-3">
+    <OverlayPanel title={title} bodyClassName="flex items-stretch gap-3 p-3">
       <svg className="block h-full min-w-0 flex-1 overflow-visible text-app-text" viewBox="0 0 640 208" preserveAspectRatio="none" role="img" aria-label={title}>
-        {scale.ticks.map(({ value, label, dashed }) => { const y = yFor(value, scale); return <g key={value}><line x1={GRAPH.left} x2={GRAPH.right} y1={y} y2={y} stroke="var(--app-border)" strokeWidth="1" strokeDasharray={dashed ? "4 4" : undefined} /><text x="34" y={y + 4} textAnchor="end" fill="var(--app-text-muted)" fontSize="12">{label}</text></g>; })}
-        <text x={GRAPH.left} y="204" fill="var(--app-text-muted)" fontSize="12">−10s</text>
-        <text x={(GRAPH.left + GRAPH.right) / 2} y="204" textAnchor="middle" fill="var(--app-text-muted)" fontSize="12">−5s</text>
-        <text x={GRAPH.right} y="204" textAnchor="end" fill="var(--app-text-muted)" fontSize="12">0s</text>
+        {scale.ticks.map(({ value, label, dashed }) => { const y = yFor(value, scale); return <g key={value}><line x1={GRAPH.left} x2={GRAPH.right} y1={y} y2={y} stroke="var(--app-border)" strokeWidth="1" strokeDasharray={dashed ? "4 4" : undefined} /><text x="34" y={y + 4} textAnchor="end" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">{label}</text></g>; })}
+        <text x={GRAPH.left} y="204" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">−10s</text>
+        <text x={(GRAPH.left + GRAPH.right) / 2} y="204" textAnchor="middle" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">−5s</text>
+        <text x={GRAPH.right} y="204" textAnchor="end" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">0s</text>
         {series.map(({ label, color }, index) => <path key={label} d={pathFor(samples, index, scale)} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
         {(samples.length === 1 || !data.inputFrame) && series.map(({ label, value: live, color }, index) => { const value = samples.length === 1 ? samples[0]!.values[index] : live; return value === undefined ? null : <circle key={label} cx={GRAPH.right} cy={yFor(value, scale)} r="4" fill={color} />; })}
       </svg>
@@ -98,7 +98,7 @@ export function PedalInputGraph({ data }: { data: OverlayData }) {
         <div className="flex shrink-0 gap-2">
           {series.map(({ label, value, color }) => (
             <div key={label} className="flex w-14 flex-col items-center gap-1.5">
-              <span className={`text-app-detail tabular-nums ${value === undefined ? "font-normal" : "font-semibold"}`}>{value === undefined ? DASH : Math.round(value)}</span>
+              <span className="font-mono text-app-detail font-bold tabular-nums">{value === undefined ? DASH : Math.round(value)}</span>
               <div
                 role="meter"
                 aria-label={label}
@@ -106,7 +106,7 @@ export function PedalInputGraph({ data }: { data: OverlayData }) {
                 aria-valuemax={100}
                 aria-valuenow={value}
                 aria-valuetext={value === undefined ? DASH : undefined}
-                className="relative min-h-0 w-7 flex-1 overflow-hidden bg-app-selected"
+                className="relative min-h-0 w-7 flex-1 overflow-hidden bg-app-progress-track"
               >
                 {value !== undefined && <div className="absolute inset-x-0 bottom-0 transition-[height] duration-75 ease-linear" style={{ height: `${value}%`, backgroundColor: color }} />}
               </div>
@@ -139,7 +139,7 @@ export function SteeringInputGraph({ data }: { data: OverlayData }) {
       scale={scale}
       meters={(
         <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1.5">
-          <span className={`text-app-detail tabular-nums ${value === undefined ? "font-normal" : "font-semibold"}`}>{formatSteer(value)}</span>
+          <span className="font-mono text-app-detail font-bold tabular-nums">{formatSteer(value)}</span>
           <div
             role="meter"
             aria-label={label}
@@ -147,7 +147,7 @@ export function SteeringInputGraph({ data }: { data: OverlayData }) {
             aria-valuemax={100}
             aria-valuenow={value}
             aria-valuetext={formatSteer(value)}
-            className="relative h-3 w-full overflow-hidden bg-app-selected"
+            className="relative h-3 w-full overflow-hidden bg-app-progress-track"
           >
             <div className="absolute inset-y-0 left-1/2 w-px bg-app-border" />
             {value !== undefined && <div className="absolute inset-y-0 transition-[left,width] duration-75 ease-linear" style={{ left: `${50 + Math.min(0, value) / 2}%`, width: `${Math.abs(value) / 2}%`, backgroundColor: color }} />}

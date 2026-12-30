@@ -3,7 +3,6 @@ import { projectDelta, type DeltaProjection } from "../../lib/overlay-widgets/de
 import { formatLapTime, formatSignedSeconds, type WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { m } from "@raceiq/client-platform/messages";
 
 const TONE_TEXT = { ahead: "text-status-success", behind: "text-status-danger", even: "text-app-text", none: "text-app-text-muted" } as const;
@@ -19,15 +18,15 @@ export function DeltaWidget({ unit }: { unit: "metric" | "imperial" }) {
   return (
     <TimingWidgetFrame status={status}>
       {projection?.state === "live" && (
-        <section className={`${TIMING_PANEL} flex w-full items-center gap-3 px-3.5 py-2`} aria-label={m.overlays_timing_delta_title()}>
+        <section className={`${TIMING_PANEL} flex w-full items-center gap-3 px-3 py-2`} aria-label={m.overlays_timing_delta_title()}>
           <div className="w-24 shrink-0">
-            <div className="text-app-label text-app-text-muted">
+            <div className="text-app-caption uppercase tracking-wide text-app-text-muted">
               {projection.reference === "last" ? m.streaming_last_lap() : m.overlays_timing_delta_best_lap()}
             </div>
             <div className="text-sm font-semibold tabular-nums">{formatLapTime(projection.bestLapS)}</div>
           </div>
-          <div className="relative h-6 min-w-0 flex-1 overflow-hidden bg-app-selected">
-            <div className="absolute inset-y-0 left-1/2 w-px bg-app-text-muted" />
+          <div className="relative h-6 min-w-0 flex-1 overflow-hidden bg-app-surface-alt">
+            <div className="absolute inset-y-0 left-1/2 w-px bg-app-border" />
             <div
               className={`absolute inset-y-0 ${TONE_BAR[projection.tone]}`}
               style={projection.barFraction >= 0
@@ -35,7 +34,7 @@ export function DeltaWidget({ unit }: { unit: "metric" | "imperial" }) {
                 : { right: "50%", width: `${-projection.barFraction * 50}%` }}
             />
           </div>
-          <div className={`flex w-28 shrink-0 justify-end text-2xl leading-none ${TONE_TEXT[projection.tone]}`}><DotNumber value={formatSignedSeconds(projection.deltaS)} /></div>
+          <div className={`w-24 shrink-0 text-right text-2xl font-bold tabular-nums ${TONE_TEXT[projection.tone]}`}>{formatSignedSeconds(projection.deltaS)}</div>
         </section>
       )}
     </TimingWidgetFrame>

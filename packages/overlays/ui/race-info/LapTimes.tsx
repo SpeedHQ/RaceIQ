@@ -1,4 +1,3 @@
-import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -40,30 +39,30 @@ export function LapTimes({ view, sectors }: LapTimesProps) {
 
   return (
     <div className="space-y-1">
-      <div className="flex gap-4">
+      <div className="flex gap-3">
         <div className="w-fit">
-          <div className="text-app-label text-app-text-muted">{m.telemetry_current()}</div>
-          <DotNumber value={formatLapOrDash(currentLap)} className="text-3xl text-app-text" />
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_current()}</div>
+          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(currentLap)}</div>
         </div>
         <div className="w-fit">
-          <div className="text-app-label text-app-text-muted">{m.telemetry_est_lap()}</div>
-          <div className="text-3xl font-semibold text-app-text tabular-nums leading-none">{formatLapOrDash(estimatedLap)}</div>
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_est_lap()}</div>
+          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(estimatedLap)}</div>
         </div>
         <div className="w-fit">
-          <div className="text-app-label text-app-text-muted">{m.label_delta()}</div>
-          <div className={`text-3xl font-semibold tabular-nums leading-none ${deltaToBest === undefined ? "text-app-text-dim" : deltaColor}`}>
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_delta()}</div>
+          <div className={`text-3xl font-mono font-bold tabular-nums leading-none ${deltaToBest === undefined ? "text-app-text-dim" : deltaColor}`}>
             {formatDelta(deltaToBest)}
           </div>
         </div>
       </div>
-      <div className="flex gap-4">
+      <div className="flex gap-3">
         <div className="w-fit">
-          <div className="text-app-label text-app-text-muted">{m.telemetry_last()}</div>
-          <div className="text-xl font-semibold text-app-text tabular-nums leading-none">{formatLapOrDash(lastLap)}</div>
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_last()}</div>
+          <div className="text-xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(lastLap)}</div>
         </div>
         <div className="w-fit">
-          <div className="text-app-label text-app-text-muted">{m.label_best()}</div>
-          <div className="text-xl font-semibold text-(--lap-pace-best) tabular-nums leading-none">{formatLapOrDash(bestLap)}</div>
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_best()}</div>
+          <div className="text-xl font-mono font-bold text-(--lap-pace-best) tabular-nums leading-none">{formatLapOrDash(bestLap)}</div>
         </div>
       </div>
     </div>

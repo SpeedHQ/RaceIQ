@@ -97,7 +97,7 @@ function useLiveStream(fixture: LiveFixture | null): void {
 /** Largest preview edge; full-screen widgets such as the recap are scaled down to fit. */
 const PREVIEW_MAX_WIDTH = 640;
 
-function WidgetPreview({ widget, sample = false }: { widget: OverlayWidget; sample?: boolean }) {
+function WidgetPreview({ widget }: { widget: OverlayWidget }) {
   const config: OverlayConfig = { widget, unit: "metric" };
   const data = useOverlayData(config);
   const size = OVERLAY_WIDGET_SIZES[widget];
@@ -106,7 +106,7 @@ function WidgetPreview({ widget, sample = false }: { widget: OverlayWidget; samp
     <figure className="m-0 space-y-1">
       <figcaption className="text-xs font-medium text-app-text-secondary">{overlayWidgetCopy(widget).title}</figcaption>
       <div className="relative" style={{ width: size.width * scale, height: size.height * scale }}>
-        <StreamOverlay config={config} data={data} sample={sample} />
+        <StreamOverlay config={config} data={data} />
       </div>
     </figure>
   );
@@ -131,7 +131,6 @@ function StoryShell({ host, layout = SAMPLE_LAYOUT, selection = SAVED_LAYOUT_ID,
   );
 }
 
-const SAMPLE_WIDGETS = ["experiment", "recap", "electronics", "damage", "standings", "inputs", "trackmap", "fuel"] as const satisfies readonly OverlayWidget[];
 const TIMING_WIDGETS = ["relative", "delta", "segments", "session", "flags"] as const satisfies readonly OverlayWidget[];
 
 const meta: Meta = {
@@ -147,50 +146,6 @@ export const AllWidgetsLive: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
       <WidgetGallery fixture={getF1OverlayFixture()} widgets={OVERLAY_WIDGETS} />
-    </StoryShell>
-  ),
-};
-
-const STACKED_COLUMN = ["relative", "laps", "fuel", "ers"] as const satisfies readonly OverlayWidget[];
-const STACKED_WIDE_COLUMN = ["delta", "driving", "inputs", "sectors"] as const satisfies readonly OverlayWidget[];
-const STACKED_ROW = ["brakepoints", "throttlepoints", "weather"] as const satisfies readonly OverlayWidget[];
-const STACKED_OPACITY = 0.9;
-
-function StackedWidget({ widget, stacked }: { widget: OverlayWidget; stacked: boolean }) {
-  const config: OverlayConfig = { widget, unit: "metric", opacity: STACKED_OPACITY };
-  const data = useOverlayData(config);
-  return (
-    <div className="group/overlay relative shrink-0" style={OVERLAY_WIDGET_SIZES[widget]} data-join-top={stacked || undefined}>
-      <StreamOverlay config={config} data={data} />
-    </div>
-  );
-}
-
-function StackedStory() {
-  useLiveStream(getF1OverlayFixture());
-  return (
-    <div className="min-h-full w-max min-w-full p-10" style={{ background: "linear-gradient(170deg, var(--metric-rain) 0%, var(--app-text) 35%, var(--status-success) 55%, var(--app-text-dim) 100%)" }}>
-      <div className="flex items-start gap-10">
-        <div>{STACKED_COLUMN.map((widget, index) => <StackedWidget key={widget} widget={widget} stacked={index > 0} />)}</div>
-        <div>{STACKED_WIDE_COLUMN.map((widget, index) => <StackedWidget key={widget} widget={widget} stacked={index > 0} />)}</div>
-      </div>
-      <div className="mt-10 flex">{STACKED_ROW.map((widget) => <StackedWidget key={widget} widget={widget} stacked={false} />)}</div>
-    </div>
-  );
-}
-
-/** Race widgets placed flush in columns and in a row over a bright picture: one surface, aligned text, no seams. */
-export const Stacked: Story = {
-  render: () => <StoryShell host={LIVE_HOST}><StackedStory /></StoryShell>,
-};
-
-/** Widgets that need a finished session, a running experiment or car systems the live stream lacks, on sample data. */
-export const SampleWidgets: Story = {
-  render: () => (
-    <StoryShell host={LIVE_HOST}>
-      <div className="flex flex-wrap items-start gap-6 p-6">
-        {SAMPLE_WIDGETS.map((widget) => <WidgetPreview key={widget} widget={widget} sample />)}
-      </div>
     </StoryShell>
   ),
 };
@@ -245,21 +200,6 @@ function CanvasStory({ fixture = getF1OverlayFixture() }: { fixture?: LiveFixtur
 export const DesktopCanvasEditing: Story = {
   render: () => (
     <StoryShell host={EDITING_HOST} layout={CANVAS_LAYOUT}>
-      <CanvasStory />
-    </StoryShell>
-  ),
-};
-
-const MENU_LAYOUT: OverlayLayoutV1 = {
-  version: 1,
-  unit: "metric",
-  placements: [{ id: "menu-1", widget: "menu", enabled: true, monitor: null, x: 40, y: 40, width: 56, height: 56, opacity: 1 }],
-};
-
-/** Desktop overlay canvas in use: the menu button opens the fuel calculator and the other tools. */
-export const DesktopCanvasMenu: Story = {
-  render: () => (
-    <StoryShell host={LIVE_HOST} layout={MENU_LAYOUT}>
       <CanvasStory />
     </StoryShell>
   ),

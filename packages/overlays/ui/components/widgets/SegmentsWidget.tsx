@@ -33,13 +33,13 @@ function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCa
       style={{ left: `${100 - widthPercent}%`, width: `${widthPercent}%`, transform: `translateX(${offset * 100}%)` }}
       data-slot={slot}
     >
-      <div className={`flex h-full flex-col justify-between border-t-2 px-2 py-1 ${active ? "border-app-accent bg-app-selected" : "border-app-card-raised bg-app-card-raised"}`}>
-        <div className={`truncate text-app-label ${active ? "font-medium text-app-text" : "text-app-text-muted"}`}>{cardLabel(card)}</div>
+      <div className={`flex h-full flex-col justify-between border px-2 py-1 ${active ? "border-app-accent bg-app-surface-alt" : "border-app-border/60"}`}>
+        <div className={`truncate text-app-caption uppercase tracking-wide ${active ? "font-semibold text-app-text" : "text-app-text-muted"}`}>{cardLabel(card)}</div>
         <div className={`text-sm font-semibold tabular-nums ${card.state === "upcoming" && !showsLastPass ? "text-app-text-muted" : "text-app-text"}`}>
           {timeS === undefined ? "–" : formatSegmentTime(timeS)}
         </div>
-        <div className={`text-sm font-semibold tabular-nums ${TONE_TEXT[tone]}`}>{deltaS === undefined ? "–" : formatSegmentDelta(deltaS)}</div>
-        <div data-testid="segment-previous-lap" className="truncate text-app-label tabular-nums text-app-text-muted">
+        <div className={`text-sm font-bold tabular-nums ${TONE_TEXT[tone]}`}>{deltaS === undefined ? "–" : formatSegmentDelta(deltaS)}</div>
+        <div data-testid="segment-previous-lap" className="truncate text-app-caption tabular-nums text-app-text-muted">
           {m.streaming_last_lap()} {previousLapS === undefined ? "–" : formatSegmentTime(previousLapS)}
         </div>
       </div>
@@ -64,7 +64,7 @@ function SegmentsCarousel({ cards, activeIndex }: { cards: SegmentCard[]; active
   const slots = segmentWindow(cards.length, next.position, size);
   return (
     <section ref={setSection} className={`${TIMING_PANEL} relative h-full w-full overflow-hidden`} aria-label={m.overlays_segments_title()}>
-      <ul className="absolute inset-x-2.5 inset-y-1.5 m-0 list-none overflow-hidden p-0" data-testid="segments-carousel">
+      <ul className="absolute inset-0 m-0 list-none p-0" data-testid="segments-carousel">
         {slots.map(({ slot, index: cardIndex, offset }) => <SegmentCardView key={slot} card={cards[cardIndex]} slot={slot} offset={offset} widthPercent={widthPercent} />)}
       </ul>
     </section>

@@ -72,7 +72,7 @@ function SideBars({ count, side, label }: { count: number; side: "left" | "right
   return (
     <div role="img" aria-label={label} className={`absolute top-1/4 bottom-1/4 flex gap-1 ${side === "left" ? "left-1 flex-row" : "right-1 flex-row-reverse"}`}>
       {bars.map((bar) => (
-        <span key={bar} className="w-1.5" style={{ background: "var(--severity-critical)" }} />
+        <span key={bar} className="w-1.5 rounded-full" style={{ background: "var(--severity-critical)" }} />
       ))}
     </div>
   );

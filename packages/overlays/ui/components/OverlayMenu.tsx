@@ -20,7 +20,11 @@ function RacePlannerTab() {
   const pit = useTelemetryStore((state) => state.pit);
   if (!view) return <OverlayNotice>{m.overlays_menu_planner_waiting()}</OverlayNotice>;
   return (
-    <PitEstimate view={view} pit={pit} />
+    <div className="border-b border-app-border">
+      <div>
+        <PitEstimate view={view} pit={pit} />
+      </div>
+    </div>
   );
 }
 
@@ -55,11 +59,11 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
           aria-label={m.overlays_menu_title()}
           tabIndex={-1}
           onPointerDown={(event) => event.stopPropagation()}
-          className="fixed flex flex-col overflow-hidden bg-app-card text-app-text outline-none [--font-mono:var(--font-sans)] [&_button]:rounded-none [&_input]:rounded-none [&_[role=tablist]]:rounded-none"
+          className="fixed flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl outline-none"
           style={{ left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr }}
         >
           <Tabs value={tab} onValueChange={setChosenTab} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+            <div className="flex items-center justify-between gap-2 border-b border-app-border px-3 py-2">
               <TabsList variant="pills">
                 <TabsTrigger value="fuel" variant="pills">{m.overlays_menu_tab_fuel()}</TabsTrigger>
                 {racePlanner && <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>}
@@ -67,8 +71,8 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
               </TabsList>
               <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
             </div>
-            <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto"><FuelCalculatorTab unit={unit} /></TabsContent>
-            {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto px-3.5 pb-3"><RacePlannerTab /></TabsContent>}
+            <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto p-3"><FuelCalculatorTab unit={unit} /></TabsContent>
+            {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>}
             {experimentRun && <TabsContent value="experiment" className="min-h-0 flex-1 overflow-auto"><ExperimentPanel run={experimentRun} variant="menu" interactive /></TabsContent>}
           </Tabs>
         </div>

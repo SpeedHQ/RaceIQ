@@ -63,14 +63,14 @@ export function RelativeWidget({ unit }: { unit: "metric" | "imperial" }) {
   );
   const status: WidgetStatus = feed.status !== "live" ? feed.status : !projection || projection.state === "waiting" ? "waiting" : projection.state;
   const hasTrend = projection?.state === "live" && projection.rows.some((row) => row.trend && trendView(row.trend));
-  const columns = hasTrend ? "grid-cols-[1.5rem_minmax(0,1fr)_5rem_5.5rem]" : "grid-cols-[1.5rem_minmax(0,1fr)_5rem]";
+  const columns = hasTrend ? "grid-cols-[2.5rem_minmax(0,1fr)_5rem_5.5rem]" : "grid-cols-[2.5rem_minmax(0,1fr)_5rem]";
   return (
     <TimingWidgetFrame status={status}>
       {projection?.state === "live" && (
         <section className={`${TIMING_PANEL} w-full p-0`}>
-          <header className="flex h-8 items-center px-3.5 text-app-detail font-medium text-app-text-secondary">{m.overlays_timing_relative_title()}</header>
+          <header className="px-3 py-1 text-xs font-semibold">{m.overlays_timing_relative_title()}</header>
           {projection.rows.map((row) => (
-            <div key={row.key} className={`grid h-8 min-w-0 ${columns} items-center gap-2 px-3.5 text-app-detail ${row.isPlayer ? "bg-app-selected text-app-accent" : "text-app-text"}`}>
+            <div key={row.key} className={`grid h-8 min-w-0 ${columns} items-center gap-2 border-t border-app-border/60 px-2 text-xs ${row.isPlayer ? "bg-app-accent/15 text-app-accent" : "text-app-text-secondary"}`}>
               <span className="tabular-nums">{row.position ?? "—"}</span>
               <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{rowLabel(row)}</span><RiskMarker risk={row.risk} /></span>
               <span className="text-right tabular-nums">{relativeGapText(row.isPlayer, row.gapS)}</span>
