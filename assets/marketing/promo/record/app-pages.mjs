@@ -18,8 +18,8 @@ async drv32(){await J.drv30("drv32",[1.2,1.92],3,true)},
 async car32(){await J.car30("car32",[1.2,1.92],3,true)},
 async track32(){await J.track30("track32",[1.3,1.92],true)},
 async cons32(){await J.cons30("cons32",[2.4,3.37,4.33],true)},
-async cons35(){await J.consistency("cons35","/acc/sessions/3")},
-async cons36(){await J.consistency("cons36","/ac-evo/sessions/5")},
+// Filmed from the game packs branch, with F1 25 demo data: that app draws the track seen from above under the map.
+async cons36(){await J.consistency("cons36","/f125/sessions/2")},
 async consistency(id,page){const s=await session(id,{width:1440,height:810},{}),p=s.p;s.life=true;await s.go(page+"/analyse/debrief",p=>p.locator("a,button").filter({hasText:/^Consistency$/}).first().waitFor({timeout:90000}));await p.locator("a,button").filter({hasText:/^Consistency$/}).first().click();await p.getByText("Time gap",{exact:true}).first().waitFor();await p.waitForTimeout(5000);
  const tabs=["Time","Speed","Line","Brake","Throttle","Grip","Balance","Fuel"].map(n=>p.locator("button[aria-pressed]").filter({hasText:new RegExp(`^${n}$`)}).last());
  for(const l of tabs){await l.click();await p.waitForTimeout(250)}await tabs[0].click();await p.waitForTimeout(600);await s.mark();

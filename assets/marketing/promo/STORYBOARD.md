@@ -71,7 +71,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:43.74–0:47.11 | 7 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
-| 0:52.88–0:57.71 | 10 | Whole-session analysis, one continuous wide shot: the pointer follows the time gap chart, then flips the track map through all eight tabs, one per half beat | Analyse your whole session. |
+| 0:52.88–0:57.71 | 10 | Whole-session analysis in F1 25 at Mexico City, one continuous shot: close on the time gap chart as the pointer follows it, one quick slide down, then close on the track map over its bird's-eye picture while eight tabs flip, one per half beat | Analyse your whole session. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
 | 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
 | 1:17.30–1:19.22 | 4 | New experiment: goal, car and track, base setup | Start an experiment. |

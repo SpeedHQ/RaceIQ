@@ -71,7 +71,7 @@ const quick = redline ? [
 ["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
 ["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
 ["slist", "sess32", b(104), b(110), 0.07, [[0, 0.3, 0.6, 1.5], [0.72, 0.3, 0.6, 1.5], [1.14, 0.7, 0.45, 1.5, "power3.inOut"]], "Every session, saved."],
-["ses", "cons35", b(110), GAP, 0, PAGE, "Analyse your whole session."],
+["ses", "cons36", b(110), GAP, 0, [[0, 0.52, 0.27, 1.5], [1.95, 0.52, 0.27, 1.5], [2.37, 0.3, 0.77, 2, "power3.inOut"]], "Analyse your whole session."],
 ["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.48, 1.35]], "Start an experiment."],
 ["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, [[0, 0.4, 0.4, 1.4]], "Set your baseline."],
 ["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
