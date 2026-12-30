@@ -3,6 +3,7 @@ import { meshBounds, treeMeshBounds, type MeshBounds } from "./mesh";
 import { drivingCorridor } from "./driving";
 import { isSharedSceneryMesh, isSharedTreeMesh, type TrackScene } from "./layouts";
 import { compose, identity, matrix, transform, type Matrix } from "./scene-transform";
+import type { WorldRect } from "./satellite";
 import { archiveScenePath, block, fields } from "./scene-wire";
 
 const worldScene = "content/tracks/brands_hatch/brands_hatch.scene";
@@ -13,7 +14,9 @@ const indyDriving = {
   pitLane: "content/tracks/brands_hatch/layouts/layout_indy.pitlane.aisplinedata",
 };
 const indySceneryScene = /^content\/tracks\/brands_hatch\/containers\/(?:big_screens|box_drawers|box_race_3|fire_extinguisher)\.scene$/;
-const cellSize = 64;
+const streamedCellSize = 64;
+// A complete world is drawn whole, never streamed around a car, so larger cells only save draws and requests.
+const completeCellSize = 512;
 const littleEndian = endianness() === "LE";
 
 // mesh_65 is the painted concrete section on the Indy racing line.
@@ -92,7 +95,7 @@ const brandsNamedParts = /^(?:plane012\.mesh|polymsh_detached5\.mesh|semaph_det_
 
 type Selection = { bounds: MeshBounds; road: boolean; roadbed: boolean; structure: boolean };
 
-function selectMesh(read: (path: string) => Buffer, path: string, curated: boolean): Selection | undefined {
+function selectMesh(read: (path: string) => Buffer, path: string, curated: boolean, complete: boolean): Selection | undefined {
   if (isSharedTreeMesh(path)) {
     const bounds = treeMeshBounds(read(path));
     return bounds && { bounds, road: false, roadbed: false, structure: false };
@@ -107,7 +110,7 @@ function selectMesh(read: (path: string) => Buffer, path: string, curated: boole
   const brands = path.startsWith(meshRoot);
   let building = structure.test(name) || (brands && brandsNamedParts.test(name));
   const inspectMaterial = opaqueMesh.test(name);
-  if (!(road || bed || ground || isRoadside || building || shared || inspectMaterial)) return;
+  if (!(complete || road || bed || ground || isRoadside || building || shared || inspectMaterial)) return;
 
   const data = read(path);
   if (inspectMaterial || (!curated && roadName && !road)) {
@@ -124,7 +127,7 @@ function selectMesh(read: (path: string) => Buffer, path: string, curated: boole
       if (brands && brandsGround.test(file)) ground = true;
     }
   }
-  if (road || bed || ground || isRoadside || building || shared) {
+  if (complete || road || bed || ground || isRoadside || building || shared) {
     return { bounds: meshBounds(data), road, roadbed: bed, structure: building };
   }
 }
@@ -173,10 +176,15 @@ function layoutScenes(layout: TrackScene | undefined) {
   };
 }
 
+function overlaps([minX, , minZ, maxX, , maxZ]: MeshBounds, area: WorldRect): boolean {
+  return minX <= area.maxX && maxX >= area.minX && minZ <= area.maxZ && maxZ >= area.minZ;
+}
+
 function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefined, place: (
   path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds,
-) => void, onLayoutScene?: (scene: Buffer, parent: Matrix) => void) {
+) => void, onLayoutScene?: (scene: Buffer, parent: Matrix) => void, area?: WorldRect) {
   const { curated, start, selectedLayout } = layoutScenes(layout);
+  const complete = layout?.complete === true;
   const corridor = drivingCorridor(read, layout ?? indyDriving);
   const selections = new Map<string, Selection | null>();
   const curatedBounds = new Map<string, MeshBounds>();
@@ -191,7 +199,7 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
 
   function isVisibleMesh(kind: number, path: string, component: Buffer): boolean {
     if (!path.endsWith(".mesh") || (layout && !layout.includesMesh(path))) return false;
-    return kind === 105 ? isSharedSceneryMesh(path) : !isCollisionOnly(component);
+    return kind === 105 ? complete || isSharedSceneryMesh(path) : !isCollisionOnly(component);
   }
 
   function placedBounds(path: string, local: MeshBounds, world: Matrix): MeshBounds {
@@ -209,15 +217,22 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
   function meshSelection(path: string): Selection | null {
     let selection = selections.get(path);
     if (selection === undefined) {
-      selection = selectMesh(read, path, curated) ?? null;
+      selection = selectMesh(read, path, curated, complete) ?? null;
       selections.set(path, selection);
     }
     return selection;
   }
 
   function placeSelected(path: string, { bounds: local, road, roadbed, structure: building }: Selection, world: Matrix) {
+    // The game ships some grass instances without a finite transform; they have no place to draw.
+    if (complete && !world.every(Number.isFinite)) return;
     const bounds = placedBounds(path, local, world);
     const nearRacingLine = (road || roadbed) && corridor.near(bounds, 16, 6);
+    if (complete) {
+      // Streaming starts from the road, so it stays in every area.
+      if (nearRacingLine || !area || overlaps(bounds, area)) place(path, world, nearRacingLine, nearRacingLine && road, bounds);
+      return;
+    }
     // Building roofs and grandstands are farther from the line than ordinary detail.
     if (nearRacingLine || corridor.near(bounds, building ? 110 : 64, building ? 42 : 24)) {
       place(path, world, nearRacingLine, nearRacingLine && road, bounds);
@@ -300,7 +315,7 @@ function encodeCell(cell: Cell): Uint8Array<ArrayBuffer> {
 }
 
 /** Collects mesh placements into the base cell and 64 m detail cells the viewer streams. */
-export function createVenueBuilder() {
+export function createVenueBuilder(cellSize = streamedCellSize) {
   const paths: string[] = [];
   const meshes = new Map<string, number>();
   const base: Cell = { bounds: emptyBounds(), batches: new Map() };
@@ -349,8 +364,10 @@ export function indexVenue(
   read: (path: string) => Buffer,
   descriptor?: TrackScene,
   onLayoutScene?: (scene: Buffer, parent: Matrix) => void,
+  /** Part of a complete world to index; without it, all of it. */
+  area?: WorldRect,
 ): IndexedVenue {
-  const builder = createVenueBuilder();
-  walkLayout(read, descriptor, builder.place, onLayoutScene);
+  const builder = createVenueBuilder(descriptor?.complete ? completeCellSize : undefined);
+  walkLayout(read, descriptor, builder.place, onLayoutScene, area);
   return builder.finish(descriptor?.key ?? "Brands Hatch Indy");
 }

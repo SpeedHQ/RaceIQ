@@ -311,8 +311,8 @@ type TileLayout = { codec: "raw" } | { codec: BlockFormat; blockRowBytes: number
 type TiledMip = { width: number; height: number; firstTile: number; tileCount: number };
 
 function tileCodec({ format, tileWidth, tileHeight }: TiledHeader, content: MapContent): TileLayout["codec"] | undefined {
-  // An absent format with 128×128 tiles is also used for uncompressed RGBA masks.
-  if (content === "mask" && format === 0 && tileWidth === 128 && tileHeight === 128) return "raw";
+  // An absent format with 128×128 tiles is also used for uncompressed RGBA.
+  if ((content === "mask" || content === "color") && format === 0 && tileWidth === 128 && tileHeight === 128) return "raw";
   const codec = TILED_FORMATS[format];
   return codec === "bc5" && content !== "normal" ? undefined : codec;
 }
@@ -327,11 +327,11 @@ function tileLayout(header: TiledHeader, content: MapContent): TileLayout | null
   return { codec, blockRowBytes };
 }
 
-/** The largest mip with no side longer than `maxSize`. */
+/** The largest mip with no side longer than `maxSize`, or the smallest one that ships: some 4K textures stop at 1024. */
 function selectMip({ width, height, tileWidth, tileHeight, starts, counts }: TiledHeader, maxSize: number): TiledMip | null {
   if (!width || !height) return null;
   let mip = 0;
-  while (Math.max(width, height) > maxSize) {
+  while (Math.max(width, height) > maxSize && starts[mip + 1] !== undefined) {
     width = Math.max(1, Math.floor(width / 2));
     height = Math.max(1, Math.floor(height / 2));
     mip++;
@@ -396,7 +396,9 @@ function decodeTiles(mips: Buffer, header: TiledHeader, layout: TileLayout, mip:
     const rowBytes = header.tileWidth * 4;
     forEachTile(header, mip, (offset, left, right, top, bottom) => {
       for (let row = top; row < bottom; row++) {
-        copyRawRow(mips, offset + (row - top) * rowBytes, texels, row * width + left, row * width + right);
+        const source = offset + (row - top) * rowBytes;
+        if (mask) copyRawRow(mips, source, texels, row * width + left, row * width + right);
+        else texels.set(mips.subarray(source, source + (right - left) * 4), (row * width + left) * 4);
       }
     });
     return texels;
@@ -439,7 +441,7 @@ function decodeMip(read: Read, path: string, maxSize: number, kind: MaterialMap)
   };
 }
 
-/** Decode one colour texture down to at most `maxSize` pixels on its longest side, or null when it is missing or in an unknown format. */
+/** Decode one colour texture down to `maxSize` pixels on its longest side, or its smallest shipped mip when that is larger, or null when it is missing or in an unknown format. */
 export function decodeColorTexture(read: Read, path: string, maxSize: number): DecodedTexture | null {
   return optionalMip(read, path, maxSize, "color");
 }

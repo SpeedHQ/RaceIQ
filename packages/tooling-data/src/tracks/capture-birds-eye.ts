@@ -10,8 +10,14 @@ const HEIGHT = 2160;
 /** World shown around the track, so the picture still fills maps shaped differently from it. */
 const MARGIN = 1.35;
 const LOAD_TIMEOUT_MS = 240_000;
+/**
+ * Pictures of EVO circuits show everything the game places, not only what a car sees. That is too much for one
+ * page, so the picture is taken in this many rows and columns, each loading only what stands in it.
+ */
+const COMPLETE_PARTS = 4;
 
 interface Photo { file: string; x: number; z: number; width: number; height: number }
+interface Tile { row: number; column: number; image: string }
 interface View { x: number; z: number; width: number; height: number }
 
 const { values } = parseArgs({
@@ -24,6 +30,8 @@ const { values } = parseArgs({
 });
 const game = values.game;
 if (!game) throw new Error("Usage: bun run tracks:birds-eye --game <id> [--track <id or picture name>] [--out <raceiq-game-packs checkout>] [--url <dev client>]");
+const complete = game === "ac-evo";
+const parts = complete ? COMPLETE_PARTS : 1;
 const base = values.url.replace(/\/$/, "");
 
 function slug(trackId: string): string {
@@ -63,16 +71,15 @@ try {
   const ids = tracks.map((track) => String(track.id ?? track.trackId ?? track.ordinal)).filter((id) => !values.track || id === values.track || slug(id) === values.track);
   if (!ids.length) throw new Error(`No ${game} track matches ${values.track}`);
 
-  for (const trackId of ids) {
-    const outline = (await getJson(`/api/track-outline/${encodeURIComponent(trackId)}?gameId=${game}&optional=1`)) as { points: { x: number; z: number }[] } | null;
-    if (!outline?.points.length) {
-      failed.push(`${trackId}: no outline`);
-      continue;
-    }
-    const view = viewOf(outline.points);
-    // A fresh page per track frees the last track's GPU memory.
+  /** One part of the picture as a base64 PNG. */
+  async function photograph(trackId: string, view: View, row: number, column: number): Promise<string> {
+    const width = WIDTH / parts, height = HEIGHT / parts;
+    const minX = view.x - view.width / 2 + (view.width / parts) * column;
+    const minZ = view.z - view.height / 2 + (view.height / parts) * row;
+    const scenery = complete ? `&complete=1&area=${[minX, minZ, minX + view.width / parts, minZ + view.height / parts].join(",")}` : "";
+    // A fresh page per part frees the last one's GPU memory.
     await page.goto(base, { waitUntil: "commit" });
-    await page.setContent(`<canvas style="position:fixed;inset:0;width:${WIDTH}px;height:${HEIGHT}px"></canvas>`);
+    await page.setContent(`<canvas style="position:fixed;inset:0;width:${width}px;height:${height}px"></canvas>`);
     await page.addScriptTag({
       type: "module",
       content: `
@@ -85,21 +92,22 @@ try {
         camera.up.set(0, 0, -1);
         camera.position.set(view.x, 5000, view.z);
         camera.lookAt(view.x, 0, view.z);
-        camera.updateProjectionMatrix();
+        camera.setViewOffset(${parts}, ${parts}, ${column}, ${row}, 1, 1);
         const shot = { state: "loading", since: performance.now() };
-        const track = openInstalledTrack(canvas, venueSource(${JSON.stringify(game)}, ${JSON.stringify(trackId)}), {
+        const source = venueSource(${JSON.stringify(game)}, ${JSON.stringify(trackId)});
+        const track = openInstalledTrack(canvas, { ...source, path: source.path + ${JSON.stringify(scenery)} }, {
           camera, style: "textured", request: (path, init) => fetch(path, init), resize() {},
           onState(state) { shot.state = state; shot.since = performance.now(); },
           frame(stream) { stream.update(view.x, view.z, true, camera); },
         });
         shot.take = () => {
           track.draw();
-          const flat = new OffscreenCanvas(${WIDTH}, ${HEIGHT});
+          const flat = new OffscreenCanvas(${width}, ${height});
           const context = flat.getContext("2d");
           context.filter = "grayscale(1)";
           context.imageSmoothingQuality = "high";
           context.drawImage(canvas, 0, 0, flat.width, flat.height);
-          return flat.convertToBlob({ type: "image/webp", quality: 0.65 }).then((blob) => new Promise((done) => {
+          return flat.convertToBlob({ type: "image/png" }).then((blob) => new Promise((done) => {
             const reader = new FileReader();
             reader.onload = () => done(reader.result.split(",")[1]);
             reader.readAsDataURL(blob);
@@ -107,16 +115,50 @@ try {
         };
         window.shot = shot;`,
     });
-    try {
-      await page.waitForFunction(() => {
-        const { shot } = window as unknown as { shot?: { state: string; since: number } };
-        return shot && shot.state !== "loading" && performance.now() - shot.since > 2500;
-      }, undefined, { timeout: LOAD_TIMEOUT_MS });
-      const image = await page.evaluate(() => {
-        const { shot } = window as unknown as { shot: { state: string; take: () => Promise<string> } };
-        return shot.state === "ready" ? shot.take() : null;
+    await page.waitForFunction(() => {
+      const { shot } = window as unknown as { shot?: { state: string; since: number } };
+      return shot && shot.state !== "loading" && performance.now() - shot.since > 2500;
+    }, undefined, { timeout: LOAD_TIMEOUT_MS });
+    const image = await page.evaluate(() => {
+      const { shot } = window as unknown as { shot: { state: string; take: () => Promise<string> } };
+      return shot.state === "ready" ? shot.take() : null;
+    });
+    if (!image) throw new Error("not found in the installed game");
+    return image;
+  }
+
+  /** The whole picture as a base64 WebP. */
+  async function stitch(tiles: Tile[]): Promise<string> {
+    await page.goto(base, { waitUntil: "commit" });
+    return page.evaluate(async ({ tiles, width, height, parts }) => {
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext("2d")!;
+      for (const { row, column, image } of tiles) {
+        const bytes = Uint8Array.from(atob(image), (char) => char.charCodeAt(0));
+        context.drawImage(await createImageBitmap(new Blob([bytes])), (width / parts) * column, (height / parts) * row);
+      }
+      const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.65 });
+      return new Promise<string>((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done((reader.result as string).split(",")[1]!);
+        reader.readAsDataURL(blob);
       });
-      if (!image) throw new Error("not found in the installed game");
+    }, { tiles, width: WIDTH, height: HEIGHT, parts });
+  }
+
+  for (const trackId of ids) {
+    const outline = (await getJson(`/api/track-outline/${encodeURIComponent(trackId)}?gameId=${game}&optional=1`)) as { points: { x: number; z: number }[] } | null;
+    if (!outline?.points.length) {
+      failed.push(`${trackId}: no outline`);
+      continue;
+    }
+    const view = viewOf(outline.points);
+    try {
+      const tiles: Tile[] = [];
+      for (let row = 0; row < parts; row++) {
+        for (let column = 0; column < parts; column++) tiles.push({ row, column, image: await photograph(trackId, view, row, column) });
+      }
+      const image = await stitch(tiles);
       const file = `${slug(trackId)}.webp`;
       const bytes = Buffer.from(image, "base64");
       replaceGameFile(resolve(outDir, file), bytes);

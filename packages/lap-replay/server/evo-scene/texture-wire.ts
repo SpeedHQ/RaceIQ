@@ -176,9 +176,10 @@ function legacyShader(material: MaterialTextures) {
 export function materialSurface(material: MaterialTextures, prefix?: LayerPrefix): SurfaceProperties {
   const primary = prefix ?? (legacyShader(material) ? "" : "Base_");
   const other = primary === "" ? "Base_" : "";
-  // Empty tint vectors are placeholders, not black multipliers for the color texture.
+  // Empty tint vectors are placeholders, not black multipliers for the color texture. Beside an
+  // empty base tint, the legacy one is a leftover: Imola's grass keeps an unused pure red there.
   const color = rgba(material, `${primary}Basecolor`, true) ??
-    (prefix === undefined ? rgba(material, `${other}Basecolor`, true) : undefined);
+    (prefix === undefined && !(primary && material.params.has("Base_Basecolor")) ? rgba(material, `${other}Basecolor`, true) : undefined);
   const emissive = rgba(material, `${primary}EmissiveColor`) ??
     (prefix === undefined ? rgba(material, `${other}EmissiveColor`) : undefined);
   return {

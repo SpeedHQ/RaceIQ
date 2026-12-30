@@ -97,6 +97,24 @@ test("Indy excludes distant curated surfaces and barriers before assigning resou
   expect(index.placements).toBe(3);
 });
 
+test("a complete world keeps far and unnamed scenery of the requested area, without helper shapes", () => {
+  const ground = mesh("far_ext001"), unnamed = mesh("lmesh573"), caster = mesh("invisible_caster"), collider = mesh("physics/wall_1");
+  const { entries, read } = makeArchive(0, {
+    [primaryWorld]: Buffer.concat([
+      sceneObject(100, road), sceneObject(121, layout("layout_indy")),
+      sceneObject(100, ground, 900), sceneObject(100, unnamed, 1900), sceneObject(100, unnamed, Infinity),
+      sceneObject(100, caster), sceneObject(100, collider),
+    ]),
+    ...Object.fromEntries([ground, unnamed, caster, collider].map(path => [path, boundsMesh("top2.material")])),
+  });
+  const id = JSON.stringify(["Brands Hatch", "Indy"]);
+  const complete = resolveTrackScene(entries, read, id, true);
+  expect(indexVenue(read, complete).paths.sort()).toEqual([ground, unnamed, road, indyRoad].sort());
+  const area = { minX: 800, minZ: -100, maxX: 1000, maxZ: 100 };
+  expect(indexVenue(read, complete, undefined, area).paths.sort()).toEqual([ground, road, indyRoad].sort());
+  expect(indexVenue(read, resolveTrackScene(entries, read, id)).paths.sort()).toEqual([road, indyRoad].sort());
+});
+
 test("serves the authored tree LOD, tagged as a tree, and its matching cutout material", async () => {
   const { entries, read } = makeArchive();
   const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]));

@@ -120,6 +120,27 @@ test.each([
   expect(digest(map?.rgba)).toBe(expected);
 });
 
+test("uses the smallest shipped color mip when every mip is over the size limit", () => {
+  expect(color({ size: [16, 8], tile: [256, 256], format: 1, starts: [0, 1] }, 4)).toMatchObject({ width: 8, height: 4 });
+});
+
+test("reads raw RGBA color tiles without reordering channels", () => {
+  const map = color({ size: [130, 2], tile: [128, 128] });
+  const at = (x: number, y: number) => [...map!.rgba.subarray((y * 130 + x) * 4, (y * 130 + x) * 4 + 4)];
+  expect(at(1, 1)).toEqual([...tiles.subarray(129 * 4, 130 * 4)]);
+  expect(at(129, 0)).toEqual([...tiles.subarray(tileBytes + 4, tileBytes + 8)]);
+});
+
+test("an empty base tint draws the texture untinted, whatever the other shader family's tint says", () => {
+  const param = (name: string, value: Buffer) => field(4, Buffer.concat([field(1, name), field(2, value)]));
+  const one = Buffer.alloc(4);
+  one.writeFloatLE(1);
+  const red = param("Basecolor", field(4, Buffer.concat([Buffer.from([0x0d]), one])));
+  const tint = (...params: Buffer[]) => decodeMaterial(reader({ "content/a.material": Buffer.concat([field(1, "ubermaterial"), ...params]) }), "content/a.material", () => false).surface?.tint;
+  expect(tint(red)).toEqual([1, 0, 0, 1]);
+  expect(tint(red, param("Base_Basecolor", field(4, Buffer.alloc(0))))).toEqual([1, 1, 1, 1]);
+});
+
 test("rejects textures it cannot place", () => {
   const texture: Tiled = { size: [8, 8], tile: [256, 256], format: 1 };
   expect(color(texture)).not.toBeNull();
@@ -128,7 +149,6 @@ test("rejects textures it cannot place", () => {
   expect(color({ ...texture, size: [0, 8] })).toBeNull();
   expect(color({ ...texture, tile: [128, 256] })).toBeNull();
   expect(color({ ...texture, counts: [2] })).toBeNull();
-  expect(color(texture, 4)).toBeNull();
   expect(color({ ...texture, starts: [4] })).toBeNull();
   expect(color(texture, 512, tiles.subarray(0, tileBytes - 1))).toBeNull();
   expect(decodeColorTexture(reader({ [path]: header(texture) }), path, 512)).toBeNull();

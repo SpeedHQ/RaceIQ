@@ -47,6 +47,8 @@ test("routes serve an installed venue's manifest and every asset, and reject oth
     expect((await get("resources/12345678-1234-4123-8123-123456789abc/cell/base")).status).toBe(404);
     expect((await get("resources/invalid/cell/base")).status).toBe(400);
     expect((await get("venue?trackId=")).status).toBe(400);
+    expect((await get("venue?trackId=a&area=0,0,1,1")).status).toBe(400);
+    expect((await get("venue?trackId=a&complete=1&area=0,0,1")).status).toBe(400);
 
     // A changed installation retires the generation, which also closes the archive.
     process.env.AC_EVO_KSPKG = join(dir, "absent.kspkg");

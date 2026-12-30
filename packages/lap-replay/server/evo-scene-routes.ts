@@ -13,6 +13,7 @@ import { createEvoCarModels } from "./evo-scene/car-models";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
+import type { WorldRect } from "./evo-scene/satellite";
 import { indexVenue, type IndexedVenue } from "./evo-scene/world";
 import {
   archiveIdentity, evoArchiveOverride, findEvoSceneArchive, openEvoSceneArchive,
@@ -25,6 +26,8 @@ import { sceneError, sceneHeaders } from "./scene-engine/packet";
 import { createSceneVenues, type SceneInstall, type SceneVenue } from "./scene-engine/venues";
 
 const scenePrefix = "/api/replay/evo-scene";
+/** Landscape textures stretch over kilometres, which only an overhead picture shows at once. */
+const OVERHEAD_COLOR_PX = 2048;
 
 interface EvoInstall extends SceneInstall {
   path: string;
@@ -75,8 +78,9 @@ function evoVenue(
   indexed: IndexedVenue & { ground?: GroundField },
   lines?: EvoVenueLines,
   routes?: Pick<TimeAttackRoute, "gates" | "path">[],
+  colorSize?: number,
 ): SceneVenue {
-  const resources = createEvoSceneResources(indexed, workerDecoder(path));
+  const resources = createEvoSceneResources(indexed, workerDecoder(path, colorSize));
   const { ground } = indexed;
   return {
     resources: ground ? {
@@ -103,18 +107,25 @@ function worldNumber(value: string | undefined): number | undefined {
   return Number.isFinite(number) && Math.abs(number) < 1e6 ? number : undefined;
 }
 
+/** The rectangle of `minX, minZ, maxX, maxZ`, or null when any of them is missing or not a world number. */
+function worldRect(values: (string | undefined)[]): WorldRect | null {
+  const [minX, minZ, maxX, maxZ, ...rest] = values.map(worldNumber);
+  if (minX === undefined || minZ === undefined || maxX === undefined || maxZ === undefined || rest.length) return null;
+  return { minX, minZ, maxX, maxZ };
+}
+
 export const evoSceneRoutes = new Hono()
   // The aerial photo of a free-roam map over a world rectangle, for the 2D road map's ground layer.
   .get(`${scenePrefix}/satellite`, async c => {
     const map = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.key === c.req.query("map"));
-    const [minX, minZ, maxX, maxZ] = ["minX", "minZ", "maxX", "maxZ"].map(name => worldNumber(c.req.query(name)));
-    if (!map || minX === undefined || minZ === undefined || maxX === undefined || maxZ === undefined) {
+    const rect = worldRect(["minX", "minZ", "maxX", "maxZ"].map(name => c.req.query(name)));
+    if (!map || !rect) {
       return sceneError(400, "Expected a free-roam map and world rectangle");
     }
     const install = venues.requireInstall();
     if (install instanceof Response) return install;
     try {
-      const { png } = await decodeSceneOnPool("evo-satellite", { archive: install.path, map: map.key, rect: { minX, minZ, maxX, maxZ } });
+      const { png } = await decodeSceneOnPool("evo-satellite", { archive: install.path, map: map.key, rect });
       return png
         ? new Response(png, { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
         : sceneError(404, "EVO satellite image not found");
@@ -193,12 +204,16 @@ export const evoSceneRoutes = new Hono()
       const routes = getAllAcEvoFreeRoamRoutes(freeRoam).filter(route => ids.has(route.id));
       return routes.length ? serveFreeRoam(freeRoam.key, "all", routes) : sceneError(404, "EVO free-roam route not found");
     }
+    // Overhead pictures ask for everything the layout places instead of the scenery near the racing line, one area at a time.
+    const complete = c.req.query("complete") === "1";
+    const rect = c.req.query("area") === undefined ? undefined : worldRect(c.req.query("area")!.split(","));
+    if (rect === null || (rect && !complete)) return sceneError(400, "Expected a world rectangle of a complete EVO venue");
     return venues.serve(install => ({
-      key: trackId,
+      key: complete ? `complete:${c.req.query("area") ?? ""}:${trackId}` : trackId,
       buildError: "Cannot index EVO track layout",
       build() {
         const { archive } = install;
-        const layout = resolveTrackScene(archive.entries, archive.read, trackId);
+        const layout = resolveTrackScene(archive.entries, archive.read, trackId, complete);
         if (!layout) return sceneError(404, "EVO track layout not found");
         let lines: EvoVenueLines = {};
         let seenLayout = false;
@@ -206,12 +221,12 @@ export const evoSceneRoutes = new Hono()
         const indexed = indexVenue(archive.readIndex ?? archive.read, layout, (data, parent) => {
           lines = seenLayout ? {} : authoredVenueLines(data, parent, layoutName);
           seenLayout = true;
-        });
+        }, rect);
         if (!lines.raceLine) {
           const ideal = generatedIdealLine(archive.read, layout.idealLine);
           if (ideal) lines.raceLine = ideal;
         }
-        return evoVenue(install, indexed, Object.keys(lines).length > 0 ? lines : undefined);
+        return evoVenue(install, indexed, Object.keys(lines).length > 0 ? lines : undefined, undefined, complete ? OVERHEAD_COLOR_PX : undefined);
       },
     }));
   })

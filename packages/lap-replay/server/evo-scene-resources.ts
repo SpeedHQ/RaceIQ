@@ -20,7 +20,7 @@ type MeshMeta = { groups: { start: number; count: number; material?: number; mat
 /** Decodes one mesh or material by archive path. A mesh names its materials by path; the caller assigns their IDs. */
 export type EvoSceneDecoder = (kind: EvoSceneAssetKind, path: string) => PacketContent | Promise<PacketContent>;
 
-function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "exists">, kind: EvoSceneAssetKind, path: string): PacketContent {
+function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "exists">, kind: EvoSceneAssetKind, path: string, colorSize?: number): PacketContent {
   if (kind === "mesh") {
     const tree = isSharedTreeMesh(path) || undefined;
     const mesh = decodeMesh(read(path), tree);
@@ -36,7 +36,7 @@ function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "e
       }),
     }));
   }
-  const { surface, ...state } = decodeMaterial(read, path, exists);
+  const { surface, ...state } = decodeMaterial(read, path, exists, undefined, colorSize === undefined ? undefined : { color: colorSize, mask: 512 });
   return packetContent(append => {
     const pack = (map: NonNullable<typeof surface>["color"]) => {
       if (!map) return;
@@ -68,9 +68,9 @@ function workerArchive(path: string): EvoSceneArchive {
   return open.archive;
 }
 
-export const evoAssetDecoder: SceneDecoder<{ archive: string; kind: EvoSceneAssetKind; path: string }, { meta: unknown; body: ArrayBuffer }> = {
-  async decode({ archive, kind, path }) {
-    const { meta, parts } = decodeEvoSceneAsset(workerArchive(archive), kind, path);
+export const evoAssetDecoder: SceneDecoder<{ archive: string; kind: EvoSceneAssetKind; path: string; colorSize?: number }, { meta: unknown; body: ArrayBuffer }> = {
+  async decode({ archive, kind, path, colorSize }) {
+    const { meta, parts } = decodeEvoSceneAsset(workerArchive(archive), kind, path, colorSize);
     return { meta, body: await new Blob(parts).arrayBuffer() };
   },
   transfer: ({ body }) => [body],

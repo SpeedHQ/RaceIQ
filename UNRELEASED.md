@@ -51,6 +51,7 @@
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
 - Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
 - Replay: laps open 1.3 to 2.5 times faster (F1 25: 0.8 instead of 1.9 seconds in our tests) and can be played while the rest loads, with the loaded stretch shown on the timeline.
+- Assetto Corsa EVO: Laguna Seca's ground shows its real texture in replay instead of flat grey, and Imola's ground has the right colour.
 - Compare: charts load 70 to 93% less lap data, and one failed request no longer interrupts a replay.
 - Le Mans Ultimate: each recorded opponent lap is now prepared as its own file, so Compare and replay read only the lap you pick. Existing recordings are prepared again once in the background.
 - Replay and Compare: the game's own track scene now has a daytime sky with clouds instead of a black background.

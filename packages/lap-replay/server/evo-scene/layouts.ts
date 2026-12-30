@@ -10,9 +10,14 @@ export interface TrackScene {
   idealLine: string;
   pitLane: string | undefined;
   curatedIndy: boolean;
+  /** Everything the layout places is drawn, whatever its name, material or distance from the racing line. */
+  complete: boolean;
   includesMesh(path: string): boolean;
   includesContainer(path: string): boolean;
 }
+
+// Shapes that light, shadow or block the world but are never seen themselves.
+const helperMesh = /\/physics\/|(?:irradiance|invisible|shadow_proxy|collider|collision)[^/]*\.mesh$/;
 
 const trackPath = /^content[\\/]tracks[\\/]([^\\/]+)[\\/]/i;
 const idealLinePath = /^(?:content\/)?layouts\/([^/]+)\.ideal_line\.aisplinedata$/;
@@ -145,6 +150,7 @@ export function resolveTrackScene(
   entries: readonly ArchiveEntry[],
   read: (path: string) => Buffer,
   trackId: string,
+  complete = false,
 ): TrackScene | undefined {
   const identity = parseAcEvoTrackId(trackId);
   if (!identity) return;
@@ -153,12 +159,14 @@ export function resolveTrackScene(
   const venueKey = venueAliases[name] ?? name;
   const filesByVenue = new Map<string, Set<string>>();
   const sharedMeshes = new Set<string>();
+  const commonContainers = new Set<string>();
   for (const entry of entries) {
     if (entry.isDirectory) continue;
     const folder = trackPath.exec(entry.path)?.[1]?.toLowerCase();
     if (folder === "common_assets") {
       const path = archiveScenePath(entry.path);
-      if (isSharedSceneryMesh(path)) sharedMeshes.add(path);
+      if (complete ? path.endsWith(".mesh") : isSharedSceneryMesh(path)) sharedMeshes.add(path);
+      else if (complete && path.endsWith(".scene")) commonContainers.add(path);
       continue;
     }
     if (!folder || nameKey(folder) !== venueKey) continue;
@@ -215,13 +223,15 @@ export function resolveTrackScene(
     key: `${venue}/${layout}`,
     worldScene, layoutScene, idealLine,
     pitLane: files.has(pitLine) ? pitLine : undefined,
-    curatedIndy: venue === "brands_hatch" && layoutScene === preferredScene && layout === "layout_indy",
-    includesMesh: path => files.has(path) || sharedMeshes.has(path),
+    complete,
+    curatedIndy: !complete && venue === "brands_hatch" && layoutScene === preferredScene && layout === "layout_indy",
+    includesMesh: path => (files.has(path) || sharedMeshes.has(path)) && !(complete && helperMesh.test(path)),
     includesContainer(path) {
+      if (commonContainers.has(path)) return true;
       if (!path.startsWith(root) || !files.has(path)) return false;
       if (path === layoutScene) return true;
       const stem = path.slice(path.lastIndexOf("/") + 1, -".scene".length);
-      if (/(?:vegetation|foliage|trees|crowd|spectators|camera|marshal)/.test(stem)) return false;
+      if (!complete && /(?:vegetation|foliage|trees|crowd|spectators|camera|marshal)/.test(stem)) return false;
       if (stem === "layout_endurance" || stem === "layout_nordschleife_cruise") return false;
       const selected = isVariantContainer(venue, layout, stem);
       if (selected !== undefined) return selected;
