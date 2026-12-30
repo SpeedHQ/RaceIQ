@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWhatsNew } from "@raceiq/backend-core/runtime/update/whats-new";
@@ -48,6 +48,16 @@ test("an update from a version without a record shows notes, a new install does 
 test("going back to an older version shows nothing", async () => {
   writeFileSync(file, "3.0.0");
   expect(await launch().releases()).toEqual([]);
+});
+
+test("an unreadable or unwritable record does not stop startup", async () => {
+  mkdirSync(file);
+  const unreadable = launch();
+  expect(await unreadable.releases()).toEqual([]);
+  expect(() => unreadable.dismiss()).not.toThrow();
+  rmSync(file, { recursive: true });
+  file = join(dir, "missing", ".last-version");
+  expect(await launch(false).releases()).toEqual([]);
 });
 
 test("notes that could not load are offered again at the next start", async () => {

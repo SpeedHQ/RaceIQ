@@ -120,6 +120,7 @@
 - Alternate layouts, such as the Homestead and Indianapolis ovals, no longer show corner notes written for the venue's main circuit, and AI chats no longer quote them.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
 - The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
+- The desktop app no longer shows features that are still in development: race strategy planning, F1 25 experiments and on-screen game overlays.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.

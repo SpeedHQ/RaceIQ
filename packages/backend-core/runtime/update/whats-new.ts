@@ -20,14 +20,28 @@ export function createWhatsNew({ file, version, fetchNotes }: WhatsNewOptions) {
   function dismiss(): void {
     pending = null;
     notes = null;
-    writeFileSync(file, version);
+    try {
+      writeFileSync(file, version);
+    } catch (error) {
+      console.warn("[Update] Could not record the last version:", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function readPrevious(): string | null | undefined {
+    if (!existsSync(file)) return null;
+    try {
+      return readFileSync(file, "utf8").trim();
+    } catch (error) {
+      console.warn("[Update] Could not read the last version:", error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
   }
 
   return {
     dismiss,
     start(setupComplete: boolean): void {
-      const previous = existsSync(file) ? readFileSync(file, "utf8").trim() : null;
-      if (previous === version) return;
+      const previous = readPrevious();
+      if (previous === undefined || previous === version) return;
       // Versions before this file existed leave none behind, so only a finished setup tells an update from a new install.
       const updated = previous === null ? setupComplete : isNewer(version, previous);
       if (updated) pending = { previous };
