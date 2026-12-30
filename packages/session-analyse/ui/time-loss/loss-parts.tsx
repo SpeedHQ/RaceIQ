@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { TrackPhoto } from "./TrackPhoto";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import type { CornerLoss, LapLoss, LossLevel } from "@raceiq/analysis-core/racing/laps/corner-loss";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";

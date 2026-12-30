@@ -10,6 +10,7 @@
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
+- The **Tracks** page and each track's own page now show the track from above behind the map, for Assetto Corsa EVO, F1 25, Forza Motorsport and Le Mans Ultimate.
 - Corrections to car names, track names and corners now arrive with a game's downloaded files, without an app update. They apply the next time RaceIQ starts.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.

@@ -5,6 +5,8 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { Point, TrackInfo, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
+import type { WorldRect } from "@raceiq/client-platform/track-photo/placement";
 import { InlineTrackMap } from "../InlineTrackMap";
 
 type Pan = { x: number; z: number };
@@ -13,6 +15,8 @@ interface TrackCanvasPanelProps {
   track: TrackInfo;
   gameId?: GameId | null;
   outline: Point[] | null;
+  /** World rectangle the map shows, for the picture behind it. */
+  photoView: WorldRect | null;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   dragging: MutableRefObject<DragState | null>;
   pan: Pan;
@@ -32,13 +36,14 @@ interface TrackCanvasPanelProps {
 }
 
 export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
-  const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
+  const { track, gameId, outline, photoView, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
   return (
-    <div className="relative h-[260px] min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">
+    <div className="relative h-[260px] overflow-hidden min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">
+      {gameId && photoView && <TrackPhoto gameId={gameId} trackId={track.id} view={photoView} />}
       {outline ? (
         <canvas
           ref={canvasRef}
-          className="w-full h-full cursor-grab active:cursor-grabbing"
+          className="relative w-full h-full cursor-grab active:cursor-grabbing"
           onMouseDown={(e) => {
             dragging.current = { startX: e.clientX, startY: e.clientY, startPanX: pan.x, startPanZ: pan.z };
           }}
@@ -144,7 +149,7 @@ export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
       )}
       {/* Track info overlay — bottom left */}
       <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-        {track.lengthKm > 0 && <span>{formatTrackLengthKm(track.lengthKm, props.gameId)} km</span>}
+        {track.lengthKm > 0 && <span>{formatTrackLengthKm(track.lengthKm, gameId)} km</span>}
         {corners.length > 0 && (
           <>
             <span className="text-app-text-dim/40">·</span>

@@ -8,7 +8,7 @@ import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import type { CoachingModel, CornerAdvice } from "../../coaching/coaching-model";
 import { differsFromTarget, metres, type SpeedUnits, speedText, targetPointText } from "../../coaching/coaching-text";
 import { placeLabels, type Rect, type ScreenPoint } from "../../coaching/label-placement";
-import { TrackPhoto } from "../../time-loss/TrackPhoto";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import type { Pt } from "../track-map-geometry";
 import { MapMarker, type MarkerKind, phaseRuns, pointAtDistance, RacingLineLegend, startFlag, svgPoints, type TrackEdges } from "./racing-line-map";
 

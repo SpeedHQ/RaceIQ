@@ -61,6 +61,8 @@
     "./stores/telemetry": "./src/stores/telemetry.ts",
     "./stores/ui": "./src/stores/ui.ts",
     "./stores/update": "./src/stores/update.ts",
+    "./track-photo/TrackPhoto": "./src/track-photo/TrackPhoto.tsx",
+    "./track-photo/placement": "./src/track-photo/placement.ts",
     "./transport/websocket-url": "./src/transport/websocket-url.ts"
   },
   "scripts": {

@@ -1,7 +1,11 @@
-import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { queryKeys } from "../query/query-keys";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useQuery } from "@tanstack/react-query";
-import { photoTransform, type WorldRect } from "./loss-map-geometry";
+import type { CSSProperties } from "react";
+import { photoTransform, type WorldRect } from "./placement";
+
+/** Inline, because the build does not collect class names from this package. */
+const PLACEMENT: CSSProperties = { position: "absolute", top: 0, left: 0, width: "100%", height: "auto", maxWidth: "none", transformOrigin: "top left", opacity: 0.45, pointerEvents: "none" };
 
 type PhotoIndex = Partial<Record<string, WorldRect & { file: string }>>;
 
@@ -40,8 +44,7 @@ export function TrackPhoto({ gameId, trackId, view, transition }: {
       draggable={false}
       data-testid="track-photo"
       onError={(event) => { event.currentTarget.style.visibility = "hidden"; }}
-      className="absolute top-0 left-0 h-auto w-full max-w-none origin-top-left opacity-45"
-      style={{ aspectRatio: photo.width / photo.height, transform: photoTransform(photo, view), transition: transition && `transform ${transition}` }}
+      style={{ ...PLACEMENT, aspectRatio: photo.width / photo.height, transform: photoTransform(photo, view), transition: transition && `transform ${transition}` }}
     />
   );
 }

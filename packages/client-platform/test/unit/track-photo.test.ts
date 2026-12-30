@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { photoTransform } from "../../ui/time-loss/loss-map-geometry";
+import { photoTransform } from "../../src/track-photo/placement";
 
 /** Where a world point on the picture lands on a map `mapWidth` pixels wide. */
 function place(photo: Parameters<typeof photoTransform>[0], view: Parameters<typeof photoTransform>[1], point: { x: number; z: number }, mapWidth: number) {
