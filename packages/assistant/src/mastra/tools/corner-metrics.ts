@@ -129,7 +129,7 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
     if (cornerId !== undefined) {
       corners = corners.filter((corner) => cornerMatchesId(corner, cornerId));
       if (corners.length === 0) {
-        return emptyResult(lapId, `corner ${cornerId} not found for this track`);
+        return emptyResult(lapId, `corner ${cornerId} not found for this track, or not fully recorded in this lap`);
       }
     }
 

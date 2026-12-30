@@ -77,6 +77,7 @@
 
 ### Fixes
 
+- AI chats: corner speeds, times and braking points now come from the right corner when a recording misses part of the lap, for example its start.
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
 - The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
@@ -177,6 +178,7 @@
 
 ### Internal
 
+- Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
