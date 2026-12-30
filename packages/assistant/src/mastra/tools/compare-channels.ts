@@ -1,4 +1,5 @@
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
@@ -18,32 +19,39 @@ const isDiscreteChannel = (definition: TelemetryVariableDefinition) => definitio
 
 const round = (value: number) => Number(value.toPrecision(4));
 
-function measureChannels(lap: Lap, definitions: readonly TelemetryVariableDefinition[], range: { start: number; end: number } | undefined) {
+interface TrackRange { start: number; end: number }
+
+function isInRange(at: number | null, range: TrackRange | undefined): boolean {
+  if (!range) return true;
+  if (at === null) return false;
+  return range.start <= range.end ? at >= range.start && at <= range.end : at >= range.start || at <= range.end;
+}
+
+function addValue(totals: Total[], element: number, raw: unknown, discreteUnit: boolean): void {
+  const measured = typeof raw === "boolean" ? Number(raw) : raw;
+  if (typeof measured !== "number" || !Number.isFinite(measured)) return;
+  const total = totals[element] ??= { sum: 0, count: 0, min: Infinity, max: -Infinity, packetsByValue: discreteUnit ? new Map() : undefined };
+  total.sum += measured;
+  total.count++;
+  total.min = Math.min(total.min, measured);
+  total.max = Math.max(total.max, measured);
+  if (!Number.isInteger(measured)) total.packetsByValue = undefined;
+  else total.packetsByValue?.set(measured, (total.packetsByValue.get(measured) ?? 0) + 1);
+}
+
+function measureChannels(lap: Lap, definitions: readonly TelemetryVariableDefinition[], range: TrackRange | undefined) {
   const reader = lapChannelReader(lap, definitions.map((definition) => definition.id));
   const discreteUnits = definitions.map(isDiscreteChannel);
   const totals: Total[][] = definitions.map(() => []);
   let packets = 0;
   for (let index = 0; index < lap.telemetry.length; index++) {
     const { frame, fraction: at } = reader.read(index);
-    if (range) {
-      if (at === null) continue;
-      if (range.start <= range.end ? at < range.start || at > range.end : at < range.start && at > range.end) continue;
-    }
+    if (!isInRange(at, range)) continue;
     packets++;
     for (const [channel, slot] of reader.slots.entries()) {
       const value = frame.readValue<unknown>(slot);
-      const elements = Array.isArray(value) ? value : [value];
-      for (const [element, raw] of elements.entries()) {
-        const measured = typeof raw === "boolean" ? Number(raw) : raw;
-        if (typeof measured !== "number" || !Number.isFinite(measured)) continue;
-        const total = totals[channel]![element] ??= { sum: 0, count: 0, min: Infinity, max: -Infinity, packetsByValue: discreteUnits[channel] ? new Map() : undefined };
-        total.sum += measured;
-        total.count++;
-        total.min = Math.min(total.min, measured);
-        total.max = Math.max(total.max, measured);
-        if (!Number.isInteger(measured)) total.packetsByValue = undefined;
-        else total.packetsByValue?.set(measured, (total.packetsByValue.get(measured) ?? 0) + 1);
-      }
+      if (Array.isArray(value)) value.forEach((raw, element) => addValue(totals[channel]!, element, raw, discreteUnits[channel]!));
+      else addValue(totals[channel]!, 0, value, discreteUnits[channel]!);
     }
   }
   return { packets, totals };
@@ -73,6 +81,25 @@ function meanDifference(target: readonly Total[], reference: readonly Total[], d
     return total && other ? round(total.sum / total.count - other.sum / other.count) : null;
   });
   return definition.shape === "scalar" ? values[0] ?? null : values;
+}
+
+function channelLimitations(gameId: GameId, definition: TelemetryVariableDefinition) {
+  const link = definition.games[gameId];
+  const limitations = [...definition.limitations, ...(link.kind === "unavailable" ? [] : link.limitations)];
+  return limitations.length ? limitations : undefined;
+}
+
+function channelResult(gameId: GameId, definition: TelemetryVariableDefinition, target: readonly Total[], reference: readonly Total[] | undefined) {
+  const discrete = isDiscreteChannel(definition) && isDiscrete(target) && isDiscrete(reference ?? []);
+  return {
+    id: definition.id,
+    unit: definition.canonicalUnit,
+    order: definition.shape === "scalar" ? undefined : definition.ordering,
+    target: summary(target, definition, discrete),
+    reference: reference && summary(reference, definition, discrete),
+    meanDifference: reference && !discrete ? meanDifference(target, reference, definition) : undefined,
+    limitations: channelLimitations(gameId, definition),
+  };
 }
 
 async function loadLap(context: object | undefined, id: number | undefined) {
@@ -105,21 +132,7 @@ export const compareChannelsTool = createTool({
       available: true,
       lapId: lap.id,
       referenceLapId: input.referenceLapId,
-      channels: definitions.map((definition, index) => {
-        const link = definition.games[lap.gameId!];
-        const limitations = [...definition.limitations, ...(link.kind === "unavailable" ? [] : link.limitations)];
-        const targetTotals = target.totals[index]!, referenceTotals = reference?.totals[index];
-        const discrete = isDiscreteChannel(definition) && isDiscrete(targetTotals) && isDiscrete(referenceTotals ?? []);
-        return {
-          id: definition.id,
-          unit: definition.canonicalUnit,
-          order: definition.shape === "scalar" ? undefined : definition.ordering,
-          target: summary(targetTotals, definition, discrete),
-          reference: referenceTotals && summary(referenceTotals, definition, discrete),
-          meanDifference: referenceTotals && !discrete ? meanDifference(targetTotals, referenceTotals, definition) : undefined,
-          limitations: limitations.length ? limitations : undefined,
-        };
-      }),
+      channels: definitions.map((definition, index) => channelResult(lap.gameId!, definition, target.totals[index]!, reference?.totals[index])),
     };
   },
 });
