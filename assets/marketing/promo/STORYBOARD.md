@@ -59,10 +59,10 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:00.00–0:09.61 | 20 | Opening line, then the lap rebuilt in 3D | RaceIQ. Sim racing telemetry. / Your lap, reconstructed. |
 | 0:09.61–0:12.50 | 6 | Home | All your sims. One dashboard. |
 | 0:12.50–0:15.38 | 6 | Debrief | Your session, debriefed. |
-| 0:15.38–0:18.27 | 6 | Coaching | Where to brake. When to accelerate. |
-| 0:18.27–0:21.15 | 6 | Setup editor | Edit your setup. See what it moves. |
-| 0:21.15–0:23.07 | 4 | Setup experiment | Test every setup change. |
-| 0:23.07–0:26.92 | 4 + 4 | Compare summary, two views | See where the gap grew. |
+| 0:15.38–0:18.27 | 6 | Coaching: mistakes, corner map and advice, then the traces | Where to brake. When to accelerate. |
+| 0:18.27–0:21.15 | 6 | Track guide, map then corners | Corner-by-corner track guides. |
+| 0:21.15–0:24.03 | 6 | Setup editor | Edit your setup. See what it moves. |
+| 0:24.03–0:26.92 | 6 | Compare summary, two views | See where the gap grew. |
 | 0:26.92–0:30.77 | 8 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
 | 0:30.77–0:35.00 |  | The slide with its data | The numbers behind the slide. |
 | 0:35.00–0:39.42 |  | The "You felt it" drawing, then **hit** at 0:37.1: the six signals land as "RaceIQ found it" | You felt it. / RaceIQ found it. |
@@ -73,8 +73,11 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two views | Analyse your whole session. / See where your laps differ. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
 | 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
-| 1:17.30–1:21.24 | 4 + 4 | Track guide, two views | Corner-by-corner track guides. |
-| 1:21.24–1:38.71 |  | AI setup change and both drives | AI suggests. You apply. / Softer front bar. More front grip. / Change it. Drive it. / More wing. More rear grip. |
+| 1:17.30–1:19.22 | 4 | New experiment: goal, car and track, base setup | Start an experiment. |
+| 1:19.22–1:20.67 | 3 | The experiment with its first version, 1:31.985 on average | Set your baseline. |
+| 1:20.67–1:29.71 |  | AI setup change and the first drive | AI suggests. You apply. / Softer front bar. More front grip. / Change it. Drive it. |
+| 1:29.71–1:32.11 | 5 | Version v1.1: 1:29.266 on average, then what changed, 11 to 9 | See what each change gained. |
+| 1:32.11–1:38.71 |  | The next change and its drive | More wing. More rear grip. |
 | 1:38.71–1:45.18 |  | **Hit.** Ten overlays | Overlays while you race. |
 | 1:45.18–1:56.72 | 6 each | Tracks, pace, driver, car | Every track you drive. / Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
 | 1:56.72–2:00.74 |  | Race Engineer | Race Engineer. Live in your ear. |

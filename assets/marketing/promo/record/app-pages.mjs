@@ -18,10 +18,20 @@ async drv32(){await J.drv30("drv32",[1.2,1.92],3,true)},
 async car32(){await J.car30("car32",[1.2,1.92],3,true)},
 async track32(){await J.track30("track32",[1.3,1.92],true)},
 async cons32(){await J.cons30("cons32",[2.4,3.37,4.33],true)},
-async coach32(){await J.coach31("coach32",[.96,1.92],3,true)},
+async coach33(){await smooth("coach33","/acc/sessions/3/analyse/coaching",txt("Late on the throttle"),3.6,1.2,1.92,900,undefined,true)},
 async deb32(){await smooth("deb32","/acc/sessions/3/analyse/debrief",txt("Work on next"),3,1.2,1.92,420,undefined,true)},
 async sess32(){await smooth("sess32","/acc/sessions",txt("5 laps of qualifying"),3,1.2,1.92,420,undefined,true)},
 async tl32(){await smooth("tl32","/acc/tracks",txt("Your visits"),3,1.2,1.92,420,undefined,true)},
+// The experiment told in order: a goal, a baseline, then what the first change gained. Later versions in the demo data stay out of view.
+async new33(){const s=await session("new33",V,{pointer:false}),p=s.p;s.life=true;await fake(p);await s.go("/acc/experiments",q=>q.getByRole("button",{name:"+ New experiment"}).waitFor({timeout:90000}));await p.waitForTimeout(5000);await p.getByRole("button",{name:"+ New experiment"}).click();await p.waitForTimeout(1500);
+ const go=at([[.48,()=>p.getByRole("button",{name:/McLaren 720S GT3 Evo 2023 · Brands Hatch/}).click()],[.96,()=>p.getByText("Saved in game",{exact:true}).click()]]);await s.run(2.6,async t=>{await go(t);await p.waitForTimeout(25)})},
+async base33(){await J.version33("base33","v1",["v1.1","v1.1.1"],2,[])},
+async res33(){await J.version33("res33","v1.1",["v1.1.1"],3,[[.96,"What changed"]])},
+async version33(id,version,later,sec,tabs){const s=await session(id,V,{pointer:false}),p=s.p;s.life=true;await fake(p);await s.go("/acc/experiments/3",txt("Versions"));await p.waitForTimeout(5000);await p.getByText(version,{exact:true}).first().click();await p.waitForTimeout(3500);
+ const tidy=()=>p.evaluate(([version,later])=>{const hide=e=>e.style.setProperty("visibility","hidden","important"),leaf=re=>[...document.querySelectorAll("body *")].filter(e=>re.test(e.textContent.trim())&&![...e.children].some(c=>re.test(c.textContent.trim())));
+  for(const b of document.querySelectorAll("button"))if(later.some(v=>b.textContent.trim().startsWith(v)&&!b.textContent.trim().startsWith(v+".")))hide(b.closest("li")??b);
+  for(const e of leaf(/^Testing v[\d.]+:/))hide(e);for(const e of leaf(/^Your next change branches/))hide(e);for(const e of leaf(/^Tried from here$/))hide(e.parentElement);for(const e of leaf(/^Ready to test v[\d.]+$/))e.textContent="Ready to test "+version},[version,later]);
+ await tidy();const go=at(tabs.map(([t,name])=>[t,()=>p.getByRole("button",{name,exact:true}).or(p.getByRole("tab",{name,exact:true})).filter({visible:true}).first().click()]));await s.run(sec,async t=>{await go(t);await p.waitForTimeout(25);await tidy()})},
 async exp32(){await smooth("exp32","/acc/experiments/3",txt("Versions"),2.2,8,9,0,async p=>{await p.getByText("v1.1",{exact:true}).first().click();await p.waitForTimeout(3500)},true)},
 async cmp32(){await smooth("cmp32",'/ac-evo/compare?track='+encodeURIComponent('["Brands Hatch","GP"]')+"&lapA=16&lapB=17",txt("How the gap built"),4,1.4,1.92,700,undefined,true)},
 async coach31(id="coach31",clicks=[2.6,5.4],sec=8.6,life=false){const s=await session(id,V,{}),p=s.p;s.life=life;await s.go("/acc/sessions/3/analyse/coaching",txt("Late on the throttle"));await p.waitForTimeout(6000);const chip=n=>p.locator("button").filter({hasText:new RegExp("^"+n+"$")}).filter({visible:true}).first(),a=chip("T4"),b=chip("T1"),A=await C(a),B=await C(b),[q,r]=clicks,go=at([[q,()=>a.click()],[r,()=>b.click()]]);console.log("coach",A,B);

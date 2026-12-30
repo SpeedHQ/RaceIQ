@@ -16,9 +16,9 @@ const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
 // The Redline film starts the song earlier than the short cut, so a run of quick app shots fits before the first drop.
 // Each row is a stretch kept from the short cut: [from, to] there and [from, to] in the film. `quick` below fills the rest.
 // The "You felt it" drawing keeps the song position it has in the short cut, so "RaceIQ found it" lands on the hit at 0:37.
-const B = 0.4807, LATER = 21.54, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
+const B = 0.4807, LATER = 21.54, FLOW = 77.301, ASK = FLOW + 7 * B, RESULT = ASK + 9.04, WING = RESULT + 5 * B, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
   [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(64), 13.46 + LATER], [13.46, 17.305, 13.46 + LATER, b(82)],
-  kept(36.167, 55.761), kept(59.7, 83.642), kept(95.179, 116.4),
+  kept(36.167, 55.761), [59.7, 69.702, ASK, RESULT], [69.702, 77.167, WING, 77.167 + LATER], kept(77.167, 83.642), kept(95.179, 116.4),
 ] : [];
 export const SONG_FROM = 34.73;
 /** Moves a short-cut time into the film: as the start of something, or as its end, which stays as close to the scene's end as it was. */
@@ -55,15 +55,15 @@ const inside = t => {
 };
 const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
 const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
-const GUIDE = round(55.761 + LATER), SETUP = round(59.7 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
+const OVERLAYS = round(77.167 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
 // App shots of the Redline film: id, clip, start, end, seconds skipped, camera keys in seconds after the cut, caption.
 const quick = redline ? [
 ["home", "home32", b(20), b(26), 0.07, [[0, 0.46, 0.4, 1.3], [0.96, 0.46, 0.4, 1.36], [1.92, 0.55, 0.55, 1.14, "power2.inOut"]], "All your sims. <em>One dashboard.</em>"],
 ["deb", "deb32", b(26), b(32), 0.07, [[0, 0.32, 0.42, 1.36], [0.96, 0.34, 0.42, 1.42], [1.92, 0.7, 0.5, 1.42, "power2.inOut"]], "Your session, <em>debriefed.</em>"],
-["cch", "coach32", b(32), b(38), 0.07, [[0, 0.35, 0.34, 1.42], [0.96, 0.35, 0.36, 1.46], [1.92, 0.5, 0.52, 1.24, "power2.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
-["edit", "edit30", b(38), b(44), 1.48, [[0, 0.52, 0.45, 1.1], [0.96, 0.52, 0.45, 1.14], [1.92, 0.62, 0.42, 1.3, "power2.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
-["expr", "exp32", b(44), b(48), 0.07, [[0, 0.45, 0.35, 1.15], [1.44, 0.4, 0.36, 1.6, "power2.inOut"]], "Test every setup change."],
-["cmps", "cmp32", b(48), b(56), 0.07, [[0, 0.32, 0.38, 1.4], [1.3, 0.34, 0.38, 1.48], [1.92, 0.36, 0.5, 1.2, "power2.inOut"], [2.88, 0.36, 0.55, 1.3, "power1.inOut"]], "See where the gap grew."],
+["cch", "coach33", b(32), b(38), 0.07, [[0, 0.35, 0.3, 1.4], [0.5, 0.37, 0.3, 1.42], [0.96, 0.66, 0.55, 1.42, "power2.inOut"], [1.46, 0.68, 0.55, 1.46], [1.92, 0.36, 0.8, 1.5, "power2.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
+["trk", "track32", b(38), b(44), 0.07, [[0, 0.26, 0.44, 1.46], [1.3, 0.28, 0.45, 1.52], [1.92, 0.68, 0.55, 1.42, "power2.inOut"]], "Corner-by-corner track guides."],
+["edit", "edit30", b(44), b(50), 1.48, [[0, 0.52, 0.45, 1.1], [0.96, 0.52, 0.45, 1.14], [1.92, 0.62, 0.42, 1.3, "power2.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
+["cmps", "cmp32", b(50), b(56), 0.07, [[0, 0.32, 0.38, 1.4], [1.3, 0.34, 0.38, 1.48], [1.92, 0.36, 0.5, 1.24, "power2.inOut"]], "See where the gap grew."],
 ["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
 ["ins", "ins30", b(82), b(91), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
 ["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
@@ -71,8 +71,11 @@ const quick = redline ? [
 ["slist", "sess32", b(104), b(110), 0.07, [[0, 0.34, 0.45, 1.32], [0.96, 0.36, 0.45, 1.38], [1.92, 0.7, 0.45, 1.44, "power2.inOut"]], "Every session, saved."],
 ["ses", "cons32", b(110), b(115), 0, [[0, 0.36, 0.28, 1.46], [1.6, 0.56, 0.28, 1.5, "power1.inOut"]], "Analyse your whole session."],
 ["ses2", "cons32", b(115), GAP, 2.404, [[0, 0.56, 0.28, 1.54], [0.72, 0.62, 0.66, 1.4, "power2.inOut"]], "See where your laps differ."],
-["trk", "track32", GUIDE, round(GUIDE + 4 * B), 0, [[0, 0.26, 0.44, 1.46], [0.96, 0.28, 0.45, 1.5]], "Corner-by-corner track guides."],
-["trk2", "track32", round(GUIDE + 4 * B), SETUP, 1.923, [[0, 0.28, 0.45, 1.54], [0.72, 0.68, 0.55, 1.42, "power2.inOut"]], ""],
+["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.36, 1.5], [0.86, 0.5, 0.38, 1.54], [1.34, 0.5, 0.53, 1.58, "power2.inOut"]], "Start an experiment."],
+["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, [[0, 0.38, 0.4, 1.38]], "Set your baseline."],
+["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
+["res", "res33", round(RESULT), round(WING), 0.07, [[0, 0.38, 0.4, 1.38], [0.8, 0.38, 0.4, 1.42], [1.3, 0.42, 0.42, 1.6, "power2.inOut"]], "See what each change gained."],
+["set2", "setupl", round(WING), OVERLAYS, 10.002, [[0, 0.5, 0.5, 1]], null],
 ["tlist", "tl32", past(0), past(6), 0.07, [[0, 0.36, 0.45, 1.34], [0.96, 0.38, 0.45, 1.4], [1.92, 0.72, 0.5, 1.46, "power2.inOut"]], "Every track you drive."],
 ["pace", "pace32", past(6), past(12), 0.07, [[0, 0.34, 0.32, 1.5], [0.96, 0.5, 0.36, 1.5, "power1.inOut"], [1.92, 0.58, 0.5, 1.2, "power2.inOut"]], "Track your pace and consistency."],
 ["d1", "drv32", past(12), past(18), 0.07, [[0, 0.32, 0.45, 1.44], [0.96, 0.34, 0.45, 1.5], [1.92, 0.72, 0.5, 1.4, "power2.inOut"]], "Your driving. <em>Scored.</em>"],
@@ -80,7 +83,7 @@ const quick = redline ? [
 ] : [];
 // Every held view keeps a slow push, so nothing on screen is ever still.
 const quickShots = quick.map(([id, clip, from, to, skip, keys]) => {
-  const [, x, y, scale] = keys.at(-1), drift = clip === "any31" ? 0 : 0.04;
+  const [, x, y, scale] = keys.at(-1), drift = clip === "any31" || clip === "setupl" ? 0 : 0.04;
   return [id, clip, from, to, skip, 1, [...keys.map(([t, ...key]) => [round(from + t), ...key]), [to, x, y, round(scale + drift)]], 0, 540];
 });
 const replaced = new Set(quick.map(([id]) => id));
