@@ -6543,5 +6543,6 @@
   "compare_start_import": "ラップをインポート",
   "compare_start_no_laps": "比較するには、同じコースで2ラップ走行するか、インポートしてください。",
   "compare_start_not_ready": "このラップは比較できません",
-  "compare_start_corner_map": "コーナーごとのタイム差: {corners}"
+  "compare_start_corner_map": "コーナーごとのタイム差: {corners}",
+  "whats_new_title": "RaceIQ {version} の新機能"
 }

@@ -100,6 +100,7 @@
     "./runtime/source-supervisor": "./runtime/source-supervisor.ts",
     "./runtime/stdout": "./runtime/stdout.ts",
     "./runtime/update/check": "./runtime/update/check.ts",
+    "./runtime/update/whats-new": "./runtime/update/whats-new.ts",
     "./runtime/asset-packs/service": "./runtime/asset-packs/service.ts",
     "./runtime/update/desktop-channel": "./runtime/update/desktop-channel.ts",
     "./session-capture/relocate-recordings": "./session-capture/relocate-recordings.ts",

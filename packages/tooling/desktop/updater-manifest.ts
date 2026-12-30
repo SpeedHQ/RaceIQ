@@ -38,8 +38,8 @@ function verifySignature(assetPath: string, signature: string): void {
 const files = walk(artifactsDir);
 const platforms = {
   "darwin-aarch64": `RaceIQ-v${version}-macos-arm64.app.tar.gz`,
-  "windows-x86_64": "raceiq-desktop-windows-x64-setup.exe",
-  "linux-x86_64": "raceiq-desktop-linux-x86_64.AppImage",
+  "windows-x86_64": `RaceIQ-Setup-v${version}.exe`,
+  "linux-x86_64": `RaceIQ-v${version}-linux-x86_64.AppImage`,
 };
 
 const entries: Record<string, { url: string; signature: string }> = {};

@@ -6543,5 +6543,6 @@
   "compare_start_import": "Tuo kierroksia",
   "compare_start_no_laps": "Aja tai tuo kaksi kierrosta samalta radalta, niin voit vertailla niitä.",
   "compare_start_not_ready": "Tätä kierrosta ei voi vertailla",
-  "compare_start_corner_map": "Aikaero mutkittain: {corners}"
+  "compare_start_corner_map": "Aikaero mutkittain: {corners}",
+  "whats_new_title": "Uutta RaceIQ {version} -versiossa"
 }

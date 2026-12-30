@@ -6543,5 +6543,6 @@
   "compare_start_import": "लैप इंपोर्ट करें",
   "compare_start_no_laps": "तुलना करने के लिए एक ही ट्रैक पर दो लैप चलाएँ या इंपोर्ट करें।",
   "compare_start_not_ready": "इस लैप की तुलना नहीं की जा सकती",
-  "compare_start_corner_map": "हर कॉर्नर पर समय का अंतर: {corners}"
+  "compare_start_corner_map": "हर कॉर्नर पर समय का अंतर: {corners}",
+  "whats_new_title": "RaceIQ {version} में नया क्या है"
 }

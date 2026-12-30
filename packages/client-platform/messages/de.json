@@ -6543,5 +6543,6 @@
   "compare_start_import": "Runden importieren",
   "compare_start_no_laps": "Fahre oder importiere zwei Runden auf derselben Strecke, um sie zu vergleichen.",
   "compare_start_not_ready": "Diese Runde kann nicht verglichen werden",
-  "compare_start_corner_map": "Zeitdifferenz pro Kurve: {corners}"
+  "compare_start_corner_map": "Zeitdifferenz pro Kurve: {corners}",
+  "whats_new_title": "Neues in RaceIQ {version}"
 }

@@ -6543,5 +6543,6 @@
   "compare_start_import": "Importer des tours",
   "compare_start_no_laps": "Effectuez ou importez deux tours sur le même circuit pour les comparer.",
   "compare_start_not_ready": "Ce tour ne peut pas être comparé",
-  "compare_start_corner_map": "Écart de temps par virage : {corners}"
+  "compare_start_corner_map": "Écart de temps par virage : {corners}",
+  "whats_new_title": "Nouveautés de RaceIQ {version}"
 }

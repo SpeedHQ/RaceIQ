@@ -22,6 +22,7 @@ import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
 import { UpdateCard } from "../components/UpdateCard";
 import { toggleUpdateCard, UpdateTile } from "../components/UpdateTile";
+import { WhatsNew } from "../components/WhatsNewDialog";
 import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "@raceiq/sessions-page/ui";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
@@ -155,7 +156,8 @@ function AppShell() {
   const onSettingsPage = pathname === "/settings" || pathname.startsWith("/settings/");
   const update = useUpdate();
   const promptsBlocked = onboardingOpen || layoutMigrationPrecedence || sparseMigrationVisible || classificationMigrationVisible;
-  const updateCardOpen = useUpdateCardOpen(update, promptsBlocked || onSettingsPage);
+  const noticesAllowed = !promptsBlocked && !onSettingsPage;
+  const updateCardOpen = useUpdateCardOpen(update, !noticesAllowed);
   const updateTile = update && update.stage !== "managed" ? { view: update, open: updateCardOpen } : null;
   useEffect(() => {
     if (consumeUpdateParam()) updateStore.actions.open(false);
@@ -221,7 +223,7 @@ function AppShell() {
 
         {mobileNavOpen && <MobileNavDrawer sidebarProps={sidebarProps} onClose={closeMobileNav} />}
 
-        {showPackageUpdate && !onSettingsPage && !promptsBlocked && (
+        {showPackageUpdate && noticesAllowed && (
           <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px) + var(--update-card-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
             <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
             {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
@@ -233,6 +235,7 @@ function AppShell() {
         )}
 
         <UpdateCard update={update} open={updateCardOpen} />
+        {noticesAllowed && !updateCardOpen && <WhatsNew />}
         {onboardingOpen && <OnboardingModal welcomeScene={WelcomeScene} onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />

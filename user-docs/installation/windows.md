@@ -5,24 +5,18 @@ Windows gets every RaceIQ feature, including live telemetry from ACC, Assetto Co
 ## Install
 
 1. Download the latest **RaceIQ-Setup** installer from the [releases page](https://github.com/SpeedHQ/RaceIQ/releases/latest).
-2. Run it and follow the wizard. Tick **Create a desktop icon** if you want a shortcut.
-3. Start RaceIQ from the desktop icon or the Start menu. Your browser opens the dashboard once it is ready.
-
-You can reopen the dashboard any time from the RaceIQ tray icon, or by going to <http://127.0.0.1:3117>.
-
-## RaceIQ Desktop (optional)
-
-RaceIQ Desktop is a separate Windows download that opens RaceIQ in its own app window and adds overlays you can draw over your game.
-
-1. Download **raceiq-desktop-windows-x64-setup.exe** from the [releases page](https://github.com/SpeedHQ/RaceIQ/releases/latest).
 2. Run it and follow the wizard.
-3. If the installer finds the standalone RaceIQ above, it asks **Replace the standalone RaceIQ server?** The default is **Yes**.
+3. Start RaceIQ from the desktop icon or the Start menu. It opens in its own window, and you can draw [overlays](../guides/streaming-overlays.md) over your game.
 
-**Replace** (Yes): the standalone server is exited and removed. Your laps and settings stay in `%APPDATA%\RaceIQ`, and RaceIQ Desktop uses them. If the standalone server started at login, RaceIQ Desktop now starts at login instead. If the standalone server is running, exit it from its tray icon first. If it cannot be removed, the installer tells you and leaves it in place.
+## Coming from the browser version
 
-**Keep both** (No): both stay installed and share the same data.
+Earlier versions of RaceIQ for Windows ran as a server and opened in your browser. RaceIQ now comes as a desktop app only.
 
-Only one RaceIQ server can run at a time. If the standalone server is running and you start RaceIQ Desktop, or the other way round, the second one shows "RaceIQ server is already running" and closes. Exit the first one and try again.
+Install the update when RaceIQ offers it. The update removes the old version, installs the desktop app and starts it. Your laps and settings stay in `%APPDATA%\RaceIQ`. If the old version started at login, the desktop app does too.
+
+You can also run the **RaceIQ-Setup** installer yourself. When it asks to replace the standalone RaceIQ server, select **Yes**.
+
+If the old version cannot be removed, the installer tells you and leaves it in place. Exit it from its tray icon, run **RaceIQ-Setup** again and select **Yes**. Only one of the two can run at a time.
 
 ## First run
 

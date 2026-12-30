@@ -6543,5 +6543,6 @@
   "compare_start_import": "导入单圈",
   "compare_start_no_laps": "在同一赛道上跑两圈或导入两圈即可进行比较。",
   "compare_start_not_ready": "无法比较此单圈",
-  "compare_start_corner_map": "每个弯道的时间差:{corners}"
+  "compare_start_corner_map": "每个弯道的时间差:{corners}",
+  "whats_new_title": "RaceIQ {version} 新增功能"
 }

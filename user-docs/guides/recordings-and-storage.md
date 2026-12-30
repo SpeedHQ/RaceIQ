@@ -9,7 +9,8 @@ Recordings are stored in the `sessions` folder inside your RaceIQ data folder:
 | System | Data folder |
 | --- | --- |
 | Windows | `%APPDATA%\RaceIQ` |
-| macOS, Linux | `~/RaceIQ` |
+| macOS | `~/Library/Application Support/com.speedhq.raceiq/RaceIQ`, or `~/RaceIQ` if an earlier version created it |
+| Linux | `~/.local/share/com.speedhq.raceiq/RaceIQ`, or `~/RaceIQ` if an earlier version created it |
 | Docker | the `/data` volume |
 
 To keep recordings somewhere else, such as a bigger drive, open **Settings → Recording** and select **Change folder**.

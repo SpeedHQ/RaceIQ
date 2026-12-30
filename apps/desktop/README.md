@@ -14,7 +14,7 @@ bun run desktop:build
 ```
 
 On Windows, run the same `bun run desktop:build` with Rust and the MSVC build
-tools. It runs `bun run build` (the standalone server build) and then
+tools. It runs `bun run build` (the server build) and then
 `tauri build --bundles nsis`. Output: a per-user NSIS installer under
 `apps/desktop/src-tauri/target/release/bundle/nsis/`, installing
 `raceiq-desktop.exe` with the compiled `raceiq.exe` server under `backend/`.
@@ -41,12 +41,11 @@ for CI. The release workflow publishes the notarized app as
 
 ### Release artifacts
 
-Each release build job ships the standalone server and the desktop app from the
-same server build: Windows publishes the Inno `RaceIQ-Setup-v<version>.exe` and
-`raceiq-desktop-windows-x64-setup.exe`; Linux publishes
-`RaceIQ-v<version>-linux-x86_64.AppImage` and `raceiq-desktop-linux-x86_64.AppImage`;
-macOS publishes the notarized `dist/` as `RaceIQ-Server-v<version>-macos-arm64.tar.gz`
-next to the app.
+The desktop app is the only download on every platform; the server on its own ships
+only as the Docker image. Windows publishes `RaceIQ-Setup-v<version>.exe`, Linux
+`RaceIQ-v<version>-linux-x86_64.AppImage` plus `.zsync`, and macOS
+`RaceIQ-v<version>-macos-arm64.zip`. The Windows and Linux names are the ones the
+server used, so installed servers update to the desktop app.
 
 Set `TAURI_SIGNING_PRIVATE_KEY` (and its password) to also emit the updater
 `.sig` file. `bun packages/tooling/desktop/collect-artifacts.ts <version>` copies
@@ -94,7 +93,8 @@ title centred. The app menu's Navigate submenu offers the same actions as ⌘[, 
 The host's Tauri updater owns update checks: it reads `latest.json` from the
 latest published GitHub release 10 seconds after the backend is ready and every
 four hours, and reports each result to the backend, which shows the update
-card and the sidebar tile. In desktop mode the backend never polls GitHub. The card
+card and the sidebar tile. In desktop mode the backend never polls GitHub; it only
+fetches the release notes once for the dialog shown after an update. The card
 (`UpdateCard`) shows the download and install steps, and the `latest.json` notes
 open in a dialog. Its Install button calls `POST /api/update/apply`, and Settings'
 "Check now" calls `POST /api/update/check`. The backend installs and checks
@@ -177,15 +177,18 @@ loopback access for its own window. If an explicit `SERVER_PORT` is occupied, st
 ## Updates (Windows)
 
 Windows uses the same `latest.json` channel as macOS: its `windows-x86_64` entry
-points at `raceiq-desktop-windows-x64-setup.exe`, the NSIS installer, which Tauri
+points at `RaceIQ-Setup-v<version>.exe`, the NSIS installer, which Tauri
 uses directly as the update artifact. The release workflow signs it with the
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository
 secrets; the public key is committed in `tauri.conf.json`. Install runs the normal
 quit path first (overlays close, the backend drains any recording), then NSIS
 replaces the app and relaunches it. Errors are logged and never fatal.
 
-The standalone `raceiq.exe` server updater only matches `RaceIQ-Setup-v*.exe`, so
-the two channels never see each other's assets.
+Standalone `raceiq.exe` servers from earlier releases look for `RaceIQ-Setup-v*.exe` in
+the latest release and run it with Inno Setup's `/SILENT /NORESTART`. The installer
+hook (`src-tauri/windows/installer-hooks.nsh`) treats `/SILENT` as a server update: it
+installs the desktop app without questions, removes the server and starts the app. Do
+not rename the asset, or those servers stop finding updates.
 
 ## Verification
 

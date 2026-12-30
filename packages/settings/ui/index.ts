@@ -13,5 +13,6 @@ export { LocalReasoningLevel, localReasoningLabels } from "./settings/LocalReaso
 export { labels as reasoningLevelLabels } from "./settings/OpenAiReasoningLevel";
 export { accessErrorMessage, PasswordField } from "./security/AccessSetupForm";
 export { RecordingLayoutMigration } from "./storage/RecordingLayoutMigration";
+export { ReleaseEntries } from "./updates/ReleaseEntries";
 export { ReleaseNotesDialog } from "./updates/ReleaseNotesDialog";
 export { QUIET_PILL, UpdateAction, UpdateStatus, updateTitle } from "./updates/UpdateDetails";

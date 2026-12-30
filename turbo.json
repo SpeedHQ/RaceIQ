@@ -443,7 +443,8 @@
     "build": {
       "cache": false,
       "env": [
-        "RACEIQ_DOCKER_BUILD"
+        "RACEIQ_DOCKER_BUILD",
+        "RACEIQ_RELEASE_BUILD"
       ],
       "passThroughEnv": [
         "RACEIQ_FORCE_BUILD"

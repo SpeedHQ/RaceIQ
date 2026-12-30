@@ -6543,5 +6543,6 @@
   "compare_start_import": "Importuj okrążenia",
   "compare_start_no_laps": "Przejedź lub zaimportuj dwa okrążenia na tym samym torze, aby je porównać.",
   "compare_start_not_ready": "Tego okrążenia nie można porównać",
-  "compare_start_corner_map": "Różnica czasu na zakręt: {corners}"
+  "compare_start_corner_map": "Różnica czasu na zakręt: {corners}",
+  "whats_new_title": "Co nowego w RaceIQ {version}"
 }

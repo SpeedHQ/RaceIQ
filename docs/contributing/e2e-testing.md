@@ -224,7 +224,7 @@ Local selection evidence does not establish that GitHub provisioned fewer jobs.
 
 
 CI reality: non-draft pull requests and release/manual workflows each invoke
-one compiled Playwright job with `raceiq-dist-windows`. Local workflow
+one compiled Playwright job. Local workflow
 inspection confirms project selection and artifact paths, but only an observed
 GitHub run confirms runner behavior. Mobile/tablet projects use real Playwright
 touch/user-agent emulation in Chromium; they are not physical-device tests.

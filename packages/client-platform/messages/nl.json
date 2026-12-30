@@ -6543,5 +6543,6 @@
   "compare_start_import": "Ronden importeren",
   "compare_start_no_laps": "Rijd of importeer twee ronden op hetzelfde circuit om ze te vergelijken.",
   "compare_start_not_ready": "Deze ronde kan niet worden vergeleken",
-  "compare_start_corner_map": "Tijdverschil per bocht: {corners}"
+  "compare_start_corner_map": "Tijdverschil per bocht: {corners}",
+  "whats_new_title": "Nieuw in RaceIQ {version}"
 }

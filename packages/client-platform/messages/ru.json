@@ -6543,5 +6543,6 @@
   "compare_start_import": "Импортировать круги",
   "compare_start_no_laps": "Проедьте или импортируйте два круга на одной трассе, чтобы сравнить их.",
   "compare_start_not_ready": "Этот круг нельзя сравнить",
-  "compare_start_corner_map": "Разница во времени по поворотам: {corners}"
+  "compare_start_corner_map": "Разница во времени по поворотам: {corners}",
+  "whats_new_title": "Что нового в RaceIQ {version}"
 }

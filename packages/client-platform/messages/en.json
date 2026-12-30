@@ -6543,5 +6543,6 @@
   "compare_start_import": "Import laps",
   "compare_start_no_laps": "Drive or import two laps on the same track to compare them.",
   "compare_start_not_ready": "This lap cannot be compared",
-  "compare_start_corner_map": "Time difference per corner: {corners}"
+  "compare_start_corner_map": "Time difference per corner: {corners}",
+  "whats_new_title": "What's new in RaceIQ {version}"
 }

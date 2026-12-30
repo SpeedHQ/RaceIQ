@@ -6543,5 +6543,6 @@
   "compare_start_import": "Importa giri",
   "compare_start_no_laps": "Completa o importa due giri sullo stesso circuito per confrontarli.",
   "compare_start_not_ready": "Questo giro non può essere confrontato",
-  "compare_start_corner_map": "Differenza di tempo per curva: {corners}"
+  "compare_start_corner_map": "Differenza di tempo per curva: {corners}",
+  "whats_new_title": "Novità di RaceIQ {version}"
 }

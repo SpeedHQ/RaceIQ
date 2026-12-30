@@ -6543,5 +6543,6 @@
   "compare_start_import": "랩 가져오기",
   "compare_start_no_laps": "비교하려면 같은 트랙에서 두 랩을 주행하거나 가져오세요.",
   "compare_start_not_ready": "이 랩은 비교할 수 없습니다",
-  "compare_start_corner_map": "코너별 시간 차이: {corners}"
+  "compare_start_corner_map": "코너별 시간 차이: {corners}",
+  "whats_new_title": "RaceIQ {version}의 새로운 기능"
 }

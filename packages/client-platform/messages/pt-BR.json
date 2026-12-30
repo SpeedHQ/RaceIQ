@@ -6543,5 +6543,6 @@
   "compare_start_import": "Importar voltas",
   "compare_start_no_laps": "Complete ou importe duas voltas na mesma pista para compará-las.",
   "compare_start_not_ready": "Esta volta não pode ser comparada",
-  "compare_start_corner_map": "Diferença de tempo por curva: {corners}"
+  "compare_start_corner_map": "Diferença de tempo por curva: {corners}",
+  "whats_new_title": "Novidades do RaceIQ {version}"
 }

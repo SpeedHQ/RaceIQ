@@ -54,7 +54,7 @@
     // Benchmarks are run by path or spawned as child processes and workers by the bench that owns them.
     "apps/backend/test/benchmarks/*.bench.ts",
     "apps/backend/test/benchmarks/{replay-process-bench,process-bench-child,dashboard-contention-child,dashboard-read-model-process,dashboard-read-model-smoke,direct-lap-recording-worker,recorder-handoff-worker,pipeline-stages-memory-smoke}.ts",
-    "packages/tooling/quality/{replay-io-bench,run-bench-ci,test-updater}.ts",
+    "packages/tooling/quality/{replay-io-bench,run-bench-ci}.ts",
     "packages/tooling/quality/replay-load-bench.mjs",
     // Playwright finds these through testDir in apps/client/playwright.config.ts.
     "apps/client/src/stories/*.snapshot.ts",
