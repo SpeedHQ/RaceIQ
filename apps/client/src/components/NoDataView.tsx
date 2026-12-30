@@ -104,12 +104,12 @@ function LMUSetupGuide() {
   return (
     <div className="mt-3 w-[420px] max-w-[calc(100vw-2rem)] rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted">
       <ol className="list-decimal space-y-2 pl-5">
-        <li>Start Le Mans Ultimate on this Windows PC.</li>
-        <li>Turn on Gameplay &gt; Enable Plugins, then enter a driving session.</li>
-        <li>RaceIQ connects to LMU&apos;s built-in shared-memory telemetry automatically.</li>
+        <li>{m.nodata_lmu_start()}</li>
+        <li>{m.nodata_lmu_plugins()}</li>
+        <li>{m.nodata_lmu_auto()}</li>
       </ol>
       <p className="mt-3 text-xs">
-        Saved LMU telemetry databases can also be uploaded from Sessions.
+        {m.nodata_lmu_upload()}
       </p>
     </div>
   );
@@ -150,7 +150,7 @@ export function NoDataView() {
               {game.id === "iracing" && <IRacingSetupGuide />}
               {game.id === "lmu" && <LMUSetupGuide />}
               {game.id === "ams2" && <AMS2SetupGuide />}
-              {game.id === "ac-evo" && <div className="mt-3 rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted"><ol className="list-decimal space-y-2 pl-5"><li>Run Assetto Corsa EVO on this Windows PC.</li><li>Enter an active driving session; telemetry is provided through the game’s local shared-memory interface.</li><li>Keep RaceIQ running on the same PC while driving.</li></ol></div>}
+              {game.id === "ac-evo" && <div className="mt-3 rounded-xl bg-app-card-raised p-4 text-sm text-app-text-muted"><ol className="list-decimal space-y-2 pl-5"><li>{m.nodata_acevo_start()}</li><li>{m.nodata_acevo_drive()}</li><li>{m.nodata_acevo_keep()}</li></ol></div>}
             </div>
           </details>
         ))}

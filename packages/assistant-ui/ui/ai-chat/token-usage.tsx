@@ -153,7 +153,7 @@ export function TokenUsageFooter({
             ‹
           </Button>
           <span>
-            gen {viewingGen}/{maxGen}
+            {m.chat_generation({ current: viewingGen, total: maxGen })}
           </span>
           <Button
             type="button"

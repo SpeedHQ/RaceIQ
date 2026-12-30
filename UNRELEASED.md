@@ -78,6 +78,7 @@
 
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
+- The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
 - Steering wheels show their names again.
 - Forza setups show tire pressures entered in psi as psi instead of bar.
 - iRacing: the 3D replay now shows your car on tracks RaceIQ has no 3D map for, and its track message no longer covers the circuit overview.

@@ -37,7 +37,7 @@ export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameL
           <div className="max-h-64 overflow-auto border border-app-border-input rounded">
             {laps.map((lap) => (
               <div key={lap.lapId} className="flex items-center justify-between px-3 py-1.5 text-sm border-b border-app-border-input last:border-b-0">
-                <span className="text-app-text">Lap {lap.lapNumber}</span>
+                <span className="text-app-text">{m.analyse_lap_number({ lap: lap.lapNumber })}</span>
                 <span className="text-app-text-muted">{formatLapTime(lap.lapTime)}</span>
                 {!lap.isValid && <span className="text-xs text-status-danger">{m.analyse_import_invalid_badge()}</span>}
               </div>

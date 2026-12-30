@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo, useRef } from "react";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
@@ -173,7 +174,7 @@ function BaseRoadLayers({ geometry }: { geometry: Geometry | null }) {
     <>
       {!geometry && (
         <text x={VIEW / 2} y={VIEW / 2} textAnchor="middle" fontSize={10} fill="var(--app-text-dim)">
-          No telemetry
+          {m.review_no_telemetry()}
         </text>
       )}
       {geometry?.leftEdge && <polyline points={geometry.leftEdge} fill="none" stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />}

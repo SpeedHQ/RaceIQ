@@ -63,95 +63,38 @@
         "packages/client-ui/src/**/*.tsx"
       ],
       "rules": {
-        "raceiq-i18n/no-hardcoded-text": "error"
+        "raceiq-i18n/no-hardcoded-text": [
+          "error",
+          {
+            "allow": [
+              "RaceIQ",
+              "MoTeC",
+              "iRacing",
+              "TanStack Store",
+              "F1Laps",
+              "SRS",
+              "NRG",
+              "RPM",
+              "psi",
+              "fps",
+              "mph",
+              "km/h",
+              "RWD",
+              "FWD",
+              "AWD"
+            ]
+          }
+        ]
       }
     },
     {
       "files": [
         "**/dev/**",
-        "**/*.stories.tsx",
-        "apps/client/src/components/RawTelemetryPage.tsx"
-      ],
-      "rules": {
-        "raceiq-i18n/no-hardcoded-text": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/client/src/components/AppSidebar.tsx",
-        "apps/client/src/components/CarWireframe.tsx",
-        "apps/client/src/components/NoDataView.tsx",
-        "apps/client/src/components/RawTelemetry.tsx",
-        "apps/client/src/components/RecordedLaps.tsx",
-        "apps/client/src/components/TelemetryChart.tsx",
+        "**/devtools/**",
+        "**/stories/**",
+        "apps/client/src/components/RawTelemetryPage.tsx",
         "apps/client/src/components/acc/AccOpponentStandings.tsx",
-        "apps/client/src/components/analyse/AnalyseDataPanel.tsx",
-        "apps/client/src/components/analyse/AnalyseDynamicsPanel.tsx",
-        "apps/client/src/components/analyse/DataGuideModal.tsx",
-        "apps/client/src/components/analyse/ImportResultModal.tsx",
-        "apps/client/src/components/dashes/ComboDash.tsx",
-        "apps/client/src/components/dashes/DashCatalogue.tsx",
-        "apps/client/src/components/f1/F1LiveCards.tsx",
-        "apps/client/src/components/live/DemoToggle.tsx",
-        "apps/client/src/components/telemetry/TireGrid.tsx",
-        "apps/client/src/devtools/RaceIqDevtools.tsx",
-        "apps/client/src/devtools/TanStackStoreDevtoolsPanel.tsx",
-        "apps/client/src/routes/__root.tsx",
-        "apps/client/src/routes/ac-evo/setups/edit.$tuneId.tsx",
-        "apps/client/src/routes/acc/setups/edit.$tuneId.tsx",
-        "apps/client/src/routes/fm23/cars_.$carId.tsx",
-        "apps/client/src/routes/fm23/setups/edit.$tuneId.tsx",
-        "apps/client/src/stories/marketing/TrackWall.tsx",
-        "packages/assistant-ui/ui/ai-chat/token-usage.tsx",
-        "packages/assistant-ui/ui/assistant-ui/reasoning.tsx",
-        "packages/client-ui/src/combobox-02.tsx",
-        "packages/client-ui/src/combobox.tsx",
-        "packages/client-ui/src/panel-section-header.tsx",
-        "packages/client-ui/src/steering-wheel.tsx",
-        "packages/lap-replay/ui/tires/WheelCard.tsx",
-        "packages/race-strategy/ui/RaceStrategyPlanner.tsx",
-        "packages/session-analyse/ui/review/SectorMap.tsx",
-        "packages/session-analyse/ui/review/track-focus/BalanceLanes.tsx",
-        "packages/session-analyse/ui/review/track-focus/BrakingPanel.tsx",
-        "packages/session-analyse/ui/review/track-focus/ChartTooltip.tsx",
-        "packages/session-analyse/ui/review/track-focus/ConsistencyLanes.tsx",
-        "packages/session-analyse/ui/review/track-focus/GgScatter.tsx",
-        "packages/session-analyse/ui/review/track-focus/GripPanel.tsx",
-        "packages/session-analyse/ui/review/track-focus/SectorLedger.tsx",
-        "packages/session-analyse/ui/review/track-focus/SegmentLedger.tsx",
-        "packages/session-analyse/ui/review/track-focus/SpeedRangeLegend.tsx",
-        "packages/session-analyse/ui/review/track-focus/SuspensionLanes.tsx",
-        "packages/session-analyse/ui/review/track-focus/ThrottleExitPanel.tsx",
-        "packages/session-analyse/ui/review/track-focus/TiresPanel.tsx",
-        "packages/session-analyse/ui/review/track-focus/TrackFocusMap.tsx",
-        "packages/session-analyse/ui/review/track-focus/TrackFocusView.tsx",
-        "packages/session-analyse/ui/review/track-focus/TrackFocusZoom.tsx",
-        "packages/session-analyse/ui/review/track-focus/TrackZoomHint.tsx",
-        "packages/sessions-page/ui/MotecBadge.tsx",
-        "packages/sessions-page/ui/SessionCaptureSplitStatus.tsx",
-        "packages/sessions-page/ui/import/IbtImportPreviewModal.tsx",
-        "packages/sessions-page/ui/import/IbtTelemetryWarning.tsx",
-        "packages/sessions-page/ui/import/SessionIdentityDialog.tsx",
-        "packages/settings/ui/onboarding/steps/WelcomeStep.tsx",
-        "packages/settings/ui/onboarding/steps/WheelStep.tsx",
-        "packages/settings/ui/security/AccessSection.tsx",
-        "packages/settings/ui/settings/DiagnosticsSection.tsx",
-        "packages/settings/ui/settings/E2EViewer.tsx",
-        "packages/settings/ui/settings/connection/ConnectionSection.tsx",
-        "packages/settings/ui/settings/sound/SoundSection.tsx",
-        "packages/settings/ui/settings/wheel/WheelSection.tsx",
-        "packages/setups/ui/lmu/LmuGuideDrawing.tsx",
-        "packages/setups/ui/tune/form/TuneInfoSection.tsx",
-        "packages/setups/ui/tunes/SetupSections.tsx",
-        "packages/tracks-catalogue/ui/track-list-controls.tsx",
-        "packages/tracks-catalogue/ui/track/acc/AccTrackSetups.tsx",
-        "packages/tracks-catalogue/ui/track/debug/TrackDebugCanvas.tsx",
-        "packages/tracks-catalogue/ui/track/debug/TrackDebugPanel.tsx",
-        "packages/tracks-catalogue/ui/track/detail/LapManagement.tsx",
-        "packages/tracks-catalogue/ui/track/detail/TrackCanvasPanel.tsx",
-        "packages/tracks-catalogue/ui/track/f1/F125SetupRanges.tsx",
-        "packages/tracks-catalogue/ui/track/f1/F125TrackSetups.tsx",
-        "packages/tracks-catalogue/ui/track/f1/ProviderBadge.tsx"
+        "packages/settings/ui/settings/E2EViewer.tsx"
       ],
       "rules": {
         "raceiq-i18n/no-hardcoded-text": "off"

@@ -1,5 +1,6 @@
 "use client";
 
+import { m } from "@raceiq/client-platform/messages";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   Combobox,
@@ -146,7 +147,7 @@ function OptionsInput({ id, ariaLabel, ariaInvalid, ariaDescribedBy, disabled, p
     >
       <button
         type="button"
-        aria-label={open ? "Hide options" : "Show options"}
+        aria-label={open ? m.options_hide() : m.options_show()}
         aria-expanded={open}
         disabled={disabled}
         onClick={() => onOpenChange(!open)}

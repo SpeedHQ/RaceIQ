@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo, useState } from "react";
 import { detectCorners, ZONE_HALF_WIDTH } from "./detect-corners";
 import { BRAKE_ACTIVE_THRESHOLD, THROTTLE_PICKUP_THRESHOLD } from "./input-analysis";
@@ -226,12 +227,12 @@ export function SegmentLedger({ traces, primaryLapId, cornerFracs, corners, curs
   };
 
   if (effective.corners.length === 0 || traces.length === 0) {
-    return <div className="text-app-text-dim text-sm">No segment data available for this track.</div>;
+    return <div className="text-app-text-dim text-sm">{m.trackfocus_no_segments()}</div>;
   }
 
   return (
     <div className="space-y-2">
-      <h2 className="text-app-subtext font-semibold text-app-text">Segment Ledger</h2>
+      <h2 className="text-app-subtext font-semibold text-app-text">{m.trackfocus_segment_ledger()}</h2>
         <Table className="w-full min-w-0 text-app-detail text-app-compact [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-1.5 [&_tbody]:divide-y [&_tbody]:divide-app-border/40">
           <THead>
             <TRow className="border-b border-app-border">
@@ -272,7 +273,7 @@ export function SegmentLedger({ traces, primaryLapId, cornerFracs, corners, curs
                     className="px-2 py-1.5 text-app-text-secondary"
                     title={
                       r.minSpeedBest != null && r.medianSpeedBest != null && r.topSpeedBest != null
-                        ? `min ${r.minSpeedBest.toFixed(0)} · median ${r.medianSpeedBest.toFixed(0)} · max ${r.topSpeedBest.toFixed(0)} km/h`
+                        ? m.trackfocus_segment_speeds({ min: r.minSpeedBest.toFixed(0), median: r.medianSpeedBest.toFixed(0), max: r.topSpeedBest.toFixed(0) })
                         : undefined
                     }
                   >

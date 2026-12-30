@@ -121,7 +121,7 @@ export function DataGuideModal({ onClose }: { onClose: () => void }) {
               label={m.dataguide_surface()}
               desc={
                 <>
-                  <span className="text-app-text">CURB</span> {m.dataguide_surface_curb()} · <span className="text-app-text">WET XX%</span> {m.dataguide_surface_wet()}
+                  <span className="text-app-text">{m.analyse_dynamics_curb()}</span> {m.dataguide_surface_curb()} · <span className="text-app-text">{m.analyse_dynamics_wet()} XX%</span> {m.dataguide_surface_wet()}
                 </>
               }
             />

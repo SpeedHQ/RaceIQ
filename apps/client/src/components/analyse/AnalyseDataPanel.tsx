@@ -58,7 +58,7 @@ function UnavailableFeaturesTooltip({ frame, gameId }: { frame: SemanticAnalysis
             {features.map(({ feature, label, missingSemanticIds }) => (
               <li key={feature}>
                 <span className="font-medium">{label}</span>
-                {missingSemanticIds.length > 0 && <span className="mt-0.5 block break-words font-mono text-app-caption text-app-text-muted">Missing {missingSemanticIds.join(", ")}</span>}
+                {missingSemanticIds.length > 0 && <span className="mt-0.5 block break-words font-mono text-app-caption text-app-text-muted">{m.analyse_missing_channels({ channels: missingSemanticIds.join(", ") })}</span>}
               </li>
             ))}
           </ul>

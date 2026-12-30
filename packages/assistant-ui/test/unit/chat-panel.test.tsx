@@ -111,7 +111,7 @@ test("a sent prompt gets its streamed reply with thinking time, tokens and cost,
   expect(screen.queryByRole("button", { name: m.ai_chat_compact_new_chat() })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Chat actions" }));
   await user.click(await screen.findByRole("menuitem", { name: m.ai_chat_compact_new_chat() }));
-  expect(await screen.findByText("gen 2/2")).toBeDefined();
+  expect(await screen.findByText("Chat 2/2")).toBeDefined();
   expect(screen.queryByText("Streamed reply")).toBeNull();
   expect(screen.queryByText(/^Estimated API cost/)).toBeNull();
 });

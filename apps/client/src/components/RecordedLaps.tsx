@@ -133,7 +133,7 @@ export function RecordedLaps({ laps, trackId, maxLaps = 15, bare = false }: Reco
                 <div key={l.id} className={`grid items-center py-1.5 ${style.row}`} style={{ gridTemplateColumns }} aria-busy={pending}>
                   <span
                     className={`${style.lapWidth} ${style.lap} tabular-nums flex items-center gap-1 ${l.isValid ? "text-app-text-muted" : "text-status-danger"}`}
-                    title={!l.isValid ? (l.invalidReason ?? "invalid") : undefined}
+                    title={!l.isValid ? (l.invalidReason ?? m.analyse_import_invalid_badge()) : undefined}
                   >
                     {!l.isValid && <span className="text-status-danger leading-none">✕</span>}
                     {l.lapNumber}
@@ -151,7 +151,7 @@ export function RecordedLaps({ laps, trackId, maxLaps = 15, bare = false }: Reco
                   <div className={`flex items-center justify-end ${style.replay}`}>
                     <Button
                       disabled={l.sessionId == null || !ready}
-                      title={l.sessionId == null ? "Replay unavailable: session missing" : undefined}
+                      title={l.sessionId == null ? m.lap_replay_unavailable_session() : undefined}
                       onClick={() => void navigate({ to: `${gameRoute}/sessions/${l.sessionId}/replay/${l.id}` as never })}
                       variant={bare ? "app-ghost" : "app-primary"}
                       size="app-sm"

@@ -303,7 +303,7 @@ function GridSection({ competitors, playerPosition }: { competitors: LiveTelemet
                     {entry.pitStatus === 1 ? (
                       <span className="text-status-warning font-bold">IN</span>
                     ) : entry.pitStatus === 2 ? (
-                      <span className="text-status-warning">PIT</span>
+                      <span className="text-status-warning">{m.f1grid_pit_pitting()}</span>
                     ) : (entry.pitStops ?? 0) > 0 ? (
                       entry.pitStops
                     ) : (

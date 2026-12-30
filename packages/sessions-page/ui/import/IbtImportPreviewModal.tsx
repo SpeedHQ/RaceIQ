@@ -41,11 +41,11 @@ export function IbtImportPreviewModal({ token, preview, importing, ownership, on
           </dd>
           <dt className="text-app-text-muted">{m.analyse_recording()}</dt>
           <dd className="text-app-text">
-            {formatDuration(preview.durationSeconds)} · {preview.recordCount.toLocaleString(getLocale())} rows at {preview.tickRate} Hz
+            {formatDuration(preview.durationSeconds)} · {m.ibt_rows({ count: preview.recordCount.toLocaleString(getLocale()), rate: preview.tickRate })}
           </dd>
           <dt className="text-app-text-muted">{m.analyse_driving()}</dt>
           <dd className="text-app-text">
-            {preview.drivingFrames.toLocaleString(getLocale())} on-track rows · max {preview.maxSpeedMph.toFixed(1)} mph
+            {m.ibt_driving_rows({ count: preview.drivingFrames.toLocaleString(getLocale()), speed: preview.maxSpeedMph.toFixed(1) })}
           </dd>
           <dt className="text-app-text-muted">{m.analyse_importable_laps()}</dt>
           <dd className="text-app-text font-medium">{preview.candidateLapCount}</dd>
@@ -67,7 +67,7 @@ export function IbtImportPreviewModal({ token, preview, importing, ownership, on
           </Button>
           {preview.canImport && token && (
             <Button variant="app-primary" size="app-sm" disabled={importing} onClick={onImport}>
-              {importing ? "Importing…" : `Import ${preview.candidateLapCount} ${preview.candidateLapCount === 1 ? "lap" : "laps"}`}
+              {importing ? m.analyse_importing() : preview.candidateLapCount === 1 ? m.ibt_import_lap() : m.ibt_import_laps({ count: preview.candidateLapCount })}
             </Button>
           )}
         </DialogFooter>

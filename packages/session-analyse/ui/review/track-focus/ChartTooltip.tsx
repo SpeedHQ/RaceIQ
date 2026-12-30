@@ -1,3 +1,5 @@
+import { m } from "@raceiq/client-platform/messages";
+
 interface ChartTooltipRow {
   lapNumber: number;
   color: string;
@@ -54,7 +56,7 @@ export function ChartSpread({ values, format = (value: number) => value.toFixed(
   const max = Math.max(...finite);
   const mean = finite.reduce((sum, value) => sum + value, 0) / finite.length;
   const deviation = Math.sqrt(finite.reduce((sum, value) => sum + (value - mean) ** 2, 0) / finite.length);
-  return <div className="text-app-text-dim">spread: {format(min)}–{format(max)} · std dev: ±{format(deviation)}</div>;
+  return <div className="text-app-text-dim">{m.trackfocus_spread_deviation({ min: format(min), max: format(max), deviation: format(deviation) })}</div>;
 }
 
 
@@ -75,5 +77,5 @@ export function ChartTooltip({ rows, displayMode = "per-lap" }: ChartTooltipProp
     stats.splice(primary == null ? 1 : primary >= median ? 1 : 2, 0, ["primary", primary!]);
     return <div className="font-mono tabular-nums space-y-0.5 min-w-[135px]">{stats.map(([label, value]) => <div key={label} className={label === "primary" ? "text-app-accent" : "text-app-text-muted"}>{label}: <span className="text-app-text">{formatValue(kind, value)}</span></div>)}</div>;
   }
-  return <div className="font-mono tabular-nums space-y-1 min-w-[135px]">{min != null && max != null && <div className="text-app-text-dim">spread: {min.toFixed(2)}–{max.toFixed(2)} · std dev: ±{deviation?.toFixed(2)}</div>}{[...rows].sort((a, b) => (rowValue(b)?.[1] ?? Number.NEGATIVE_INFINITY) - (rowValue(a)?.[1] ?? Number.NEGATIVE_INFINITY)).map((r) => <div key={r.lapNumber} className="flex items-center gap-1.5 whitespace-nowrap"><span className={r.isPrimary ? "text-app-accent" : "text-app-text-muted"}>L{r.lapNumber}</span>{r.speedKmh != null && <span>{r.speedKmh.toFixed(0)}km/h</span>}{r.throttlePct != null && <span>{r.throttlePct.toFixed(0)}%T</span>}{r.brakePct != null && <span>{r.brakePct.toFixed(0)}%B</span>}{r.steerPct != null && <span>{r.steerPct.toFixed(0)}%S</span>}{r.deltaS != null && <span>{r.deltaS >= 0 ? "+" : ""}{r.deltaS.toFixed(3)}s</span>}</div>)}</div>;
+  return <div className="font-mono tabular-nums space-y-1 min-w-[135px]">{min != null && max != null && <div className="text-app-text-dim">{m.trackfocus_spread_deviation({ min: min.toFixed(2), max: max.toFixed(2), deviation: deviation?.toFixed(2) ?? "—" })}</div>}{[...rows].sort((a, b) => (rowValue(b)?.[1] ?? Number.NEGATIVE_INFINITY) - (rowValue(a)?.[1] ?? Number.NEGATIVE_INFINITY)).map((r) => <div key={r.lapNumber} className="flex items-center gap-1.5 whitespace-nowrap"><span className={r.isPrimary ? "text-app-accent" : "text-app-text-muted"}>L{r.lapNumber}</span>{r.speedKmh != null && <span>{r.speedKmh.toFixed(0)}km/h</span>}{r.throttlePct != null && <span>{r.throttlePct.toFixed(0)}%T</span>}{r.brakePct != null && <span>{r.brakePct.toFixed(0)}%B</span>}{r.steerPct != null && <span>{r.steerPct.toFixed(0)}%S</span>}{r.deltaS != null && <span>{r.deltaS >= 0 ? "+" : ""}{r.deltaS.toFixed(3)}s</span>}</div>)}</div>;
 }

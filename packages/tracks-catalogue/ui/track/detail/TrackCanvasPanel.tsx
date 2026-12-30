@@ -148,13 +148,13 @@ export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
         {corners.length > 0 && (
           <>
             <span className="text-app-text-dim/40">·</span>
-            <span>{corners.length} corners</span>
+            <span>{m.logbook_corner_count({ count: corners.length })}</span>
           </>
         )}
         {straights.length > 0 && (
           <>
             <span className="text-app-text-dim/40">·</span>
-            <span>{straights.length} straights</span>
+            <span>{m.track_straight_count({ count: straights.length })}</span>
           </>
         )}
         {track.createdAt && (

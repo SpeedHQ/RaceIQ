@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -21,10 +22,10 @@ export function PanelSectionHeader({ title, collapsed, onToggle, children }: Pan
             onClick={onToggle}
             className="flex items-center gap-1 text-app-caption text-app-text-muted hover:text-app-text"
             aria-expanded={!collapsed}
-            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+            aria-label={collapsed ? m.section_expand_named({ title }) : m.section_collapse_named({ title })}
           >
             {collapsed ? <ChevronDown className="size-3" /> : <ChevronUp className="size-3" />}
-            {collapsed ? "Expand" : "Collapse"}
+            {collapsed ? m.section_expand() : m.section_collapse()}
           </button>
         )}
         {children}

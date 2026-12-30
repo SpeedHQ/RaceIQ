@@ -472,7 +472,7 @@ function ModelOffsetEditor({ carId, carModel, setEditMode, modelOffsetX, setMode
               saveStatus === "saved" ? "bg-status-success text-app-on-filled border-status-success" : "bg-status-success/80 hover:bg-status-success text-app-on-filled border-status-success/30"
             }`}
           >
-            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : "Save"}
+            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : m.carwire_save()}
           </Button>
           <Button
             onClick={() => {

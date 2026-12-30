@@ -229,7 +229,7 @@ export function LapManagement(props: LapManagementProps) {
                       <span className="ml-1">PI {lap.pi}</span>
                     </span>
                   )}
-                  <span>Lap {lap.lapNumber}</span>
+                  <span>{m.analyse_lap_number({ lap: lap.lapNumber })}</span>
                   {hasSessionTypes && lap.sessionId != null && sessionTypeLabel(lap)}
                   {lap.tyreCompound && <TyreCompoundIcon compound={lap.tyreCompound} />}
                 </div>

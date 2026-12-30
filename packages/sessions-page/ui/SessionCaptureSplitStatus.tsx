@@ -66,7 +66,7 @@ export function SessionCaptureSplitStatus({ status, sessionId, processing, onRef
   };
   if (!status) {
     if (!live) return processingStatus;
-    const label = live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed";
+    const label = live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed();
     return (
       <>
         {processingStatus}
@@ -108,8 +108,8 @@ export function SessionCaptureSplitStatus({ status, sessionId, processing, onRef
         {phase === "failed" && <p className="text-app-danger">{status.errorCode ? errorMessages[status.errorCode]() : m.sessions_capture_split_error_worker_failed()}</p>}
       </div>}
       {live && <div className="mt-1 text-xs text-app-text/90" data-phase={live.phase}>
-        <span className="sr-only" role={live.phase === "failed" ? "alert" : "status"} aria-live={live.phase === "failed" ? "assertive" : "polite"}>{live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed"}{live.error ? `: ${live.error}` : ""}</span>
-        <span aria-hidden="true">{live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed"}</span>
+        <span className="sr-only" role={live.phase === "failed" ? "alert" : "status"} aria-live={live.phase === "failed" ? "assertive" : "polite"}>{live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed()}{live.error ? `: ${live.error}` : ""}</span>
+        <span aria-hidden="true">{live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed()}</span>
         {live.phase === "failed" && live.error && <p className="text-app-danger">{live.error}</p>}
       </div>}
     </>

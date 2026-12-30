@@ -84,7 +84,7 @@ test("without an AI provider the chat leads to the AI settings", async () => {
 test("the balance row explains the decision it shows", async () => {
   await openAnalyse({ channels: () => ({ "motion.acceleration-x": 9, "motion.angular-velocity-y": 0.1, "tires.tire-slip-angle": [0.12, 0.12, 0.02, 0.02] }) });
   await metrics();
-  const trigger = within(document.getElementById("replay-data-panel")!).getByRole("button", { name: /Balance tooltip/ });
+  const trigger = within(document.getElementById("replay-data-panel")!).getByRole("button", { name: /Balance: show explanation/ });
   const decision = trigger.parentElement!.textContent!.match(/(Understeer|Neutral|Oversteer)\s*\(([+-]?\d\.\d{2})\)/)!;
   expect(decision[1]).toBe("Understeer");
   expect(within(trigger.parentElement!).getByRole("tooltip").textContent).toContain(`Decision — ${decision[1]} (${decision[2]})`);

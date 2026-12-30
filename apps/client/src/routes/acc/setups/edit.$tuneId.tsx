@@ -35,7 +35,7 @@ function EditAccTunePage() {
         <SetupTuneForm
           gameId="acc"
           cars={cars}
-          title={`Edit: ${tune.name}`}
+          title={m.tune_edit_title({ name: tune.name })}
           initialData={{
             name: tune.name,
             author: tune.author,

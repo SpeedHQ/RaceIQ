@@ -93,7 +93,7 @@ function resolvePanelGrip(frame: SemanticAnalysisFrame, gameId: GameId, metric: 
 }
 
 function BalanceRow({ balance }: { balance: Balance | null }) {
-  return <div className="flex justify-between"><Button variant="plain" size="content" type="button" className="group relative flex items-center gap-1 text-app-text-muted outline-none focus-visible:ring-2 focus-visible:ring-app-accent" aria-label={`${m.label_balance()}: Balance tooltip`}>{m.label_balance()} {balance && <><Info className="size-3 cursor-help text-app-text-dim" aria-hidden="true" /><BalanceTooltip balance={balance} /></>}</Button><span className="tabular-nums text-app-text-dim">{balance ? <span style={{ color: balanceColor(balance.state) }}>{BALANCE_NAMES[balance.state]}(<SignedAmount value={balance.balance} />)</span> : "—"}</span></div>;
+  return <div className="flex justify-between"><Button variant="plain" size="content" type="button" className="group relative flex items-center gap-1 text-app-text-muted outline-none focus-visible:ring-2 focus-visible:ring-app-accent" aria-label={m.analyse_balance_explained()}>{m.label_balance()} {balance && <><Info className="size-3 cursor-help text-app-text-dim" aria-hidden="true" /><BalanceTooltip balance={balance} /></>}</Button><span className="tabular-nums text-app-text-dim">{balance ? <span style={{ color: balanceColor(balance.state) }}>{BALANCE_NAMES[balance.state]}(<SignedAmount value={balance.balance} />)</span> : "—"}</span></div>;
 }
 
 function SignedAmount({ value }: { value: number }) {

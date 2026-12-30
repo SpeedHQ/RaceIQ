@@ -95,7 +95,7 @@ export function RawTelemetry({ packet }: Props) {
   return (
     <div className="p-4 overflow-auto h-full">
       <div className="text-xs text-app-text-muted uppercase tracking-wider mb-3">
-        {m.rawtel_title()} ({entries.length} fields)
+        {m.rawtel_title()} ({m.rawtel_field_count({ count: entries.length })})
       </div>
       <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 @3xl/workspace:grid-cols-2 @5xl/workspace:grid-cols-3">
         {entries.map(([key, value]) => {

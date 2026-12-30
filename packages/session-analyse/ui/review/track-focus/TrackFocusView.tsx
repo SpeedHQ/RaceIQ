@@ -356,8 +356,8 @@ export function TrackFocusViewInner({
               type="button"
               variant="app-outline"
               size="icon-sm"
-              aria-label="Track display settings"
-              title="Track display settings"
+              aria-label={m.trackfocus_display_settings()}
+              title={m.trackfocus_display_settings()}
               onClick={() => setZoomSettingsOpen(true)}
               className="absolute top-3.5 right-3.5 z-10 !rounded-full !border-transparent bg-app-card-raised hover:bg-app-selected"
             >
@@ -366,10 +366,10 @@ export function TrackFocusViewInner({
             <Dialog open={zoomSettingsOpen} onOpenChange={setZoomSettingsOpen}>
               <DialogContent size="sm">
                 <DialogHeader>
-                  <DialogTitle className="text-app-heading font-semibold">Track display settings</DialogTitle>
+                  <DialogTitle className="text-app-heading font-semibold">{m.trackfocus_display_settings()}</DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
-                  <p className="text-app-detail text-app-text-muted">Hover zoom</p>
+                  <p className="text-app-detail text-app-text-muted">{m.trackfocus_hover_zoom()}</p>
                   {(["default", "zoomed", "disabled"] as const).map((behavior) => (
                     <Button
                       key={behavior}
@@ -449,7 +449,7 @@ export function TrackFocusViewInner({
               />
             </div>
             {activeTab !== "consistency" && <div className="flex max-w-full items-center gap-2 overflow-x-auto text-app-label text-app-text-muted">
-              <span className="hidden @md/workspace:inline">Tooltip:</span>
+              <span className="hidden @md/workspace:inline">{m.trackfocus_tooltip()}:</span>
               <ToggleGroup03
                 ariaLabel="Tooltip display"
                 variant="pills"
@@ -622,9 +622,9 @@ export function TrackFocusViewInner({
 function InputLegend() {
   return (
     <div className="pointer-events-none absolute top-5 left-2 z-10 flex gap-3 rounded bg-app-bg/85 px-2 py-1 text-app-caption text-app-text-dim">
-      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--ch-brake)" }} />brake</span>
-      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--app-text-dim)" }} />coast</span>
-      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--ch-throttle)" }} />throttle</span>
+      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--ch-brake)" }} />{m.trackfocus_brake()}</span>
+      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--app-text-dim)" }} />{m.trackfocus_coast()}</span>
+      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1 w-2.5 rounded-sm" style={{ background: "var(--ch-throttle)" }} />{m.trackfocus_throttle()}</span>
     </div>
   );
 }
@@ -666,7 +666,7 @@ function TurnMarkers({
   const cursorPosition = cursorFrac == null ? null : visibleRange ? (cursorFrac - visibleRange.start) / Math.max(1e-9, visibleRange.end - visibleRange.start) : cursorFrac;
 
   return (
-    <div ref={ref} className="px-1" aria-label="Track turns">
+    <div ref={ref} className="px-1" aria-label={m.trackfocus_turns()}>
       <div className="relative h-5">
         {markers.map((marker) => (
           <span
@@ -678,7 +678,7 @@ function TurnMarkers({
           </span>
         ))}
       </div>
-      <div className="relative h-5 border-t border-app-border/50" aria-label="Track position">
+      <div className="relative h-5 border-t border-app-border/50" aria-label={m.trackfocus_position()}>
         {cursorPosition != null && cursorFrac != null && (
           <span
             className="absolute top-0 text-app-caption text-app-accent font-mono tabular-nums whitespace-nowrap"
@@ -706,7 +706,7 @@ function IssueMarkers({ issues, onCursorFrac }: { issues: TuneIssue[]; onCursorF
 
   if (annotations.length === 0) return null;
   return (
-    <div className="px-1" aria-label="Issue annotations">
+    <div className="px-1" aria-label={m.trackfocus_issue_marks()}>
       <div className="relative h-5">
         {annotations.map((issue) => {
           const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";

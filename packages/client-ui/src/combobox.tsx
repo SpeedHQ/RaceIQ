@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { cn } from "cn"
 
@@ -61,7 +62,7 @@ function ComboboxInput({
       <InputGroupAddon align="inline-end">
         {showTrigger && (
           <ComboboxTrigger
-            aria-label="Show options"
+            aria-label={m.options_show()}
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}

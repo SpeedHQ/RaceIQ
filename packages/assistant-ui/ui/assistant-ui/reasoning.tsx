@@ -1,5 +1,6 @@
 "use client";
 
+import { m } from "@raceiq/client-platform/messages";
 import { useScrollLock } from "@assistant-ui/react";
 import { ChevronDownIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -96,10 +97,10 @@ function ReasoningTrigger({
       {...props}
     >
       <span data-slot="reasoning-trigger-label" className="aui-reasoning-trigger-label-wrapper relative inline-block tabular-nums">
-        <span>Reasoning{durationText}</span>
+        <span>{m.chat_reasoning()}{durationText}</span>
         {active ? (
           <span aria-hidden data-slot="reasoning-trigger-shimmer" className="aui-reasoning-trigger-shimmer shimmer pointer-events-none absolute inset-0 motion-reduce:hidden">
-            Reasoning{durationText}
+            {m.chat_reasoning()}{durationText}
           </span>
         ) : null}
       </span>

@@ -169,7 +169,7 @@ export function SectorMap({ telemetry, sectorTimes, highlight, showTimes = true,
               transform: hover.x > VIEW / 2 ? "translate(-108%, -50%)" : "translate(8%, -50%)",
             }}
           >
-            <div className="text-app-caption text-app-text-dim mb-0.5 tabular-nums">{Math.round((hover.idx / Math.max(1, total - 1)) * 100)}% lap</div>
+            <div className="text-app-caption text-app-text-dim mb-0.5 tabular-nums">{m.sector_map_position({ percent: Math.round((hover.idx / Math.max(1, total - 1)) * 100) })}</div>
             {rows.map((r) => (
               <div key={r.label} className="flex items-center justify-between gap-3 text-app-compact font-mono tabular-nums">
                 <span className="text-app-text-muted">{r.label}</span>
