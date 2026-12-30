@@ -66,6 +66,13 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
   const selectLap = (lapId: number) => void navigate({ to: ".", replace: true, search: (previous: Record<string, unknown>) => ({ ...previous, lap: lapId }) });
   const chat = useReviewChat(AiChat != null && focusLap != null);
 
+  const previewInChat = onPreviewChange && chat
+    ? (change: PreviewChange) => {
+        chat.show();
+        onPreviewChange(change);
+      }
+    : undefined;
+
   useReportOpenLapContext({ review, detail, laps, test, activeVersion, temperatureUnit: units.temperatureUnit, onOpenLapContextChange });
 
   return (
@@ -87,7 +94,7 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
             {review.aligned.isError && <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">{m.review_load_selected_laps_error()}</p>}
             {view === "overview"
               ? <OverviewView review={review} focusLap={focusLap} detail={detail} test={test} summary={summary} baseline={baseline} onSelectLap={selectLap} onOpenSector={(sector) => setView(`s${sector + 1}`)} />
-              : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={onPreviewChange} />}
+              : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={previewInChat} />}
           </>
         ) : (
           <section className="mx-4 mt-3.5 rounded-app-card bg-app-card px-5.5 pt-5 pb-6 @4xl/workspace:mx-7">
@@ -136,7 +143,7 @@ function useReviewChat(available: boolean) {
     setOpen(false);
     buttonRef.current?.focus();
   }, []);
-  return available ? { open, buttonRef, close, onToggle: () => (open ? close() : setOpen(true)) } : null;
+  return available ? { open, buttonRef, close, show: () => setOpen(true), onToggle: () => (open ? close() : setOpen(true)) } : null;
 }
 
 /** Tells the experiment chat what the user currently sees. */

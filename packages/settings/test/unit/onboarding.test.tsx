@@ -9,8 +9,8 @@ import { renderAccessPage } from "../support/access-page";
 import { savedSettings } from "../support/settings-page";
 
 const PACK = "/api/live-engineer/voice-pack";
-const ENGINEER_STEP = 6;
-const FINISH_STEP = 10;
+const ENGINEER_STEP = 7;
+const FINISH_STEP = 11;
 const flags = featureFlags();
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 const preview = () => within(screen.getByRole("group", { name: "Preview" }));
@@ -71,7 +71,7 @@ test("each step takes focus, says where it is, and Back keeps the answer", async
   await user.click(button("Next"));
   const title = screen.getByRole("heading", { name: "What's your name?" });
   expect(document.activeElement).toBe(title);
-  expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toBe("2 of 10");
+  expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toBe("2 of 11");
   await user.type(screen.getByLabelText("Driver name"), "Ada");
   expect(preview().getByText("Ada")).toBeDefined();
   await user.click(button("Next"));
@@ -80,7 +80,7 @@ test("each step takes focus, says where it is, and Back keeps the answer", async
 });
 
 test("the units preview follows the choice", async () => {
-  const { user } = await serveWizard({ settings: { unit: "metric", temperatureUnit: "C" } }).open(4);
+  const { user } = await serveWizard({ settings: { unit: "metric", temperatureUnit: "C" } }).open(5);
   expect(await screen.findByText("km/h")).toBeDefined();
   expect(preview().getByText("Example")).toBeDefined();
   await user.click(screen.getByRole("button", { name: /^Imperial/ }));

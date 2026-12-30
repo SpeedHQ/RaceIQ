@@ -62,7 +62,7 @@ test("the way back to the list follows the chosen language", async () => {
   overwriteGetLocale(() => "de");
   try {
     await openWorkspace({}, { [`GET ${EXPERIMENT}`]: () => failure(500, "down") });
-    expect(await screen.findByRole("button", { name: "Experimente" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Zurück zu den Experimenten" })).toBeDefined();
   } finally {
     overwriteGetLocale(() => locale);
   }
