@@ -64,6 +64,8 @@
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
 - Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 - Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
+- AI chats: ask about any channel recorded for your car, or how it differs between two laps, such as tire and brake temperature, wheel slip, suspension or DRS, over a corner, a straight or the whole lap.
+- AI chats in F1 25: ask how much battery each lap used on a straight and in which mode, so a speed gap caused by battery use is not blamed on your driving.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
 - Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
 - Session and single-lap Analyse: the map and findings stay in view beside the charts on wide screens, and **AI chat** opens beside every session page.
@@ -80,6 +82,7 @@
 
 ### Fixes
 
+- AI chats: corner speeds, times and braking points now come from the right corner when a recording misses part of the lap, for example its start.
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
 - The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
@@ -180,6 +183,7 @@
 
 ### Internal
 
+- Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
