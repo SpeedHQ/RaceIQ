@@ -13,19 +13,17 @@ export const R = redline ? 0.4807 / 0.51 : 1;
 // setup and finale takes move with them because their footage has no spare length.
 const HITS = redline ? { 38.76: 36.167, 63.24: 59.7, 81.6: 77.167, 105.06: 99.2, 114.24: 111.967 } : {};
 const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
-// The Redline film plays the whole song once, so its scenes run in chapters that differ from the order written below.
-// Each row: where a scene sits in the short cut [from, to] and where it plays in the film [from, to], in seconds of the song.
-const B = 0.4807, DROP = 61.65, CHASE = 92.437, q = n => DROP - n * B, seg = redline ? [
-  [0, 3.846, 0, q(120)], [3.846, 8.653, q(120), q(108)],
-  [83.642, 86.526, q(108), q(99)], [55.761, 59.7, q(73), q(63)], [30.765, 36.167, q(49), q(36)],
-  [8.653, 13.46, DROP + 18 * B, DROP + 28 * B], [13.46, 17.305, DROP + 28 * B, DROP + 36 * B], [17.305, 22.112, DROP + 36 * B, DROP + 46 * B], [22.112, 25.958, DROP + 46 * B, DROP + 54 * B], [25.958, 30.765, DROP + 54 * B, CHASE],
-  [36.167, 46.147, CHASE, 102.417], [46.147, 55.761, 102.417, 112.031], [59.7, 77.167, 115.97, 133.437], [77.167, 83.642, 133.437, 139.912], [95.179, 99.2, 139.912, 143.933],
-  [86.526, 89.891, 143.933, 143.933 + 9 * B], [89.891, 92.775, 143.933 + 9 * B, 143.933 + 17 * B], [92.775, 95.179, 143.933 + 17 * B, 155.47], [99.2, 111.967, 155.47, 168.237], [111.967, 116.4, 168.237, 176.2],
+// The Redline film starts the song earlier than the short cut, so a run of quick app shots fits before the first drop.
+// Each row is a stretch kept from the short cut: [from, to] there and [from, to] in the film. `quick` below fills the rest.
+const B = 0.4807, LATER = 21.54, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
+  [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(64), b(74)], [13.46, 17.305, b(74), b(82)],
+  kept(36.167, 55.761), kept(59.7, 83.642), kept(95.179, 116.4),
 ] : [];
+export const SONG_FROM = 34.73;
 /** Moves a short-cut time into the film: as the start of something, or as its end, which stays as close to the scene's end as it was. */
 const at = t => { const s = seg.find(([a, b]) => t >= a - 0.002 && t < b - 0.002); return round(s ? s[2] + t - s[0] : t); };
 const til = t => { const s = seg.find(([a, b]) => t > a + 0.002 && t <= b + 0.002); return round(!s ? t : s[1] - t < 0.4 ? s[3] - (s[1] - t) : s[2] + t - s[0]); };
-export const END = redline ? Math.round(176.2 * 30) / 30 : Math.round(beat(119.34) * 30) / 30;
+export const END = redline ? Math.round((116.4 + LATER) * 30) / 30 : Math.round(beat(119.34) * 30) / 30;
 
 // id, clip, start, end, skip into clip, speed, camera [time, x, y, scale, ease], fade-in, anchor y
 const shots = [
@@ -56,23 +54,45 @@ const inside = t => {
 };
 const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
 const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
-// Scenes only the full-length film has, in seconds of the song.
-const added = redline ? [
-["slist", "sess31", q(99), q(86), 0.5, 1, still(q(99), q(86)), 0, 540],
-["tlist", "tl31", q(86), q(73), 0.5, 1, still(q(86), q(73)), 0, 540],
-["deb", "deb31", q(63), q(49), 0.1, 1, still(q(63), q(49)), 0, 540],
-["cch", "coach31", q(36), q(18), 0.2, 1, [[q(36), 0.5, 0.5, 1], [q(36) + 1.6, 0.5, 0.5, 1], [q(36) + 2.6, 0.5, 0.42, 1.18, "power2.inOut"], [q(18), 0.5, 0.42, 1.2]], 0, 540],
-["cmps", "cmp31", q(18), DROP, 0.2, 1, [[q(18), 0.4, 0.42, 1.25], [q(18) + 1.8, 0.4, 0.42, 1.25], [q(18) + 3, 0.5, 0.5, 1, "power2.inOut"], [DROP, 0.5, 0.5, 1]], 0, 540],
-["any", "any31", DROP, DROP + 18 * B, 0.1, 1, still(DROP, DROP + 18 * B), 0, 540],
-["edit", "edit30", 112.031, 115.97, 1.6, 1, [[112.031, 0.58, 0.45, 1.1], [115.97, 0.58, 0.45, 1.14]], 0, 540],
-].map(([id, clip, a, b, skip, speed, cam, ...rest]) => [id, clip, round(a), round(b), skip, speed, cam.map(([t, ...key]) => [round(t), ...key]), ...rest]) : [];
-export const SHOTS = [...shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, (redline && REDLINE_TAKES[clip]) || clip, at(beat(a)), til(beat(b)), skip, speed, cam.map(([t, ...key]) => [t === b ? til(beat(b)) : at(inside(t)), ...key]), fade, anchor]), ...added].sort((x, y) => x[2] - y[2]);
+const GUIDE = round(55.761 + LATER), SETUP = round(59.7 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
+// App shots of the Redline film: id, clip, start, end, seconds skipped, camera keys in seconds after the cut, caption.
+const quick = redline ? [
+["home", "home30", b(20), b(26), 0.2, [[0, 0.46, 0.36, 1.4], [0.6, 0.47, 0.36, 1.4], [1.4, 0.5, 0.5, 1, "power2.inOut"]], "All your sims. <em>One dashboard.</em>"],
+["deb", "deb31", b(26), b(32), 1, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.45, 1.22, "power2.inOut"]], "Your session, <em>debriefed.</em>"],
+["cch", "coach31", b(32), b(38), 2, [[0, 0.5, 0.42, 1.18]], "Where to brake. <em>When to accelerate.</em>"],
+["edit", "edit30", b(38), b(44), 1.6, [[0, 0.58, 0.45, 1.1]], "Edit your setup. <em>See what it moves.</em>"],
+["expr", "exp31", b(44), b(48), 4, [[0, 0.38, 0.4, 1.5]], "Test every setup change."],
+["cmps", "cmp31", b(48), b(52), 0.2, [[0, 0.4, 0.42, 1.25]], "See where the gap grew."],
+["cmps2", "cmp31", b(52), b(56), 5, [[0, 0.4, 0.42, 1.25]], ""],
+["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
+["ins", "ins30", b(82), b(90), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
+["sus", "sus30", b(90), b(96), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
+["ol", "ol30", b(96), b(104), 0.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
+["slist", "sess31", b(104), b(110), 0.5, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.42, 1.2, "power2.inOut"]], "Every session, saved."],
+["ses", "cons30", b(110), b(115), 0.2, [[0, 0.42, 0.3, 1.5]], "Analyse your whole session."],
+["ses2", "cons30", b(115), GAP, 3, [[0, 0.5, 0.62, 1.2]], "See where your laps differ."],
+["trk", "track30", GUIDE, round(GUIDE + 4 * B), 0.2, [[0, 0.24, 0.46, 1.55]], "Corner-by-corner track guides."],
+["trk2", "track30", round(GUIDE + 4 * B), SETUP, 2.7, [[0, 0.66, 0.58, 1.45]], ""],
+["tlist", "tl31", past(0), past(6), 0.5, [[0, 0.5, 0.5, 1], [0.95, 0.6, 0.45, 1.15, "power2.inOut"]], "Every track you drive."],
+["pace", "pace30", past(6), past(12), 0.2, [[0, 0.5, 0.36, 1.5], [0.9, 0.51, 0.36, 1.5], [1.7, 0.5, 0.52, 1.04, "power2.inOut"]], "Track your pace and consistency."],
+["d1", "drv30", past(12), past(18), 0.2, [[0, 0.36, 0.45, 1.35], [1, 0.36, 0.45, 1.35], [1.9, 0.6, 0.5, 1.24, "power2.inOut"]], "Your driving. <em>Scored.</em>"],
+["car", "car30", past(18), past(24), 0.2, [[0, 0.5, 0.5, 1]], "Your history with each car."],
+] : [];
+// Every held view keeps a slow push, so nothing on screen is ever still.
+const quickShots = quick.map(([id, clip, from, to, skip, keys]) => {
+  const [, x, y, scale] = keys.at(-1), drift = clip === "any31" ? 0 : 0.04;
+  return [id, clip, from, to, skip, 1, [...keys.map(([t, ...key]) => [round(from + t), ...key]), [to, x, y, round(scale + drift)]], 0, 540];
+});
+const replaced = new Set(quick.map(([id]) => id));
+// A two-view page keeps one caption across both views.
+const quickCaptions = quick.flatMap(([, , from, to, , , text], i) => text ? [[text, round(from + 0.12), round((quick[i + 1]?.[6] === "" ? quick[i + 1][3] : to) - 0.1), "b"]] : []);
+export const SHOTS = [...shots.filter(([id]) => !replaced.has(id)).map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, (redline && REDLINE_TAKES[clip]) || clip, at(beat(a)), til(beat(b)), skip, speed, cam.map(([t, ...key]) => [t === b ? til(beat(b)) : at(inside(t)), ...key]), fade, anchor]), ...quickShots].sort((x, y) => x[2] - y[2]);
 // How a shot comes in when it is not a hard cut. "grow" opens out of something in the shot before it ([x, y, width, height] on screen),
 // "sweep" follows a playhead across the frame, "push" slides both screens along. Each starts on the beat; the shot before keeps running underneath.
 export const JOINS = redline ? {
-  home: { kind: "push", x: 0, y: 1, time: 0.5 }, slist: { kind: "push", x: 1, y: 0, time: 0.5 }, tlist: { kind: "push", x: 0, y: 1, time: 0.5 }, trk: { kind: "push", x: 1, y: 0, time: 0.5 },
-  ses: { kind: "sweep", time: 0.6 }, cch: { kind: "push", x: 1, y: 0, time: 0.5 }, cmps: { kind: "push", x: 0, y: 1, time: 0.5 },
-  sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.55 }, ol: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 },
+  home: { kind: "push", x: 0, y: 1, time: 0.3 }, deb: { kind: "push", x: 1, y: 0, time: 0.3 }, cch: { kind: "push", x: 0, y: 1, time: 0.3 }, edit: { kind: "push", x: 1, y: 0, time: 0.3 },
+  expr: { kind: "push", x: 0, y: 1, time: 0.3 }, cmps: { kind: "push", x: 1, y: 0, time: 0.3 }, sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.45 }, ol: { kind: "push", x: 1, y: 0, time: 0.3 },
+  slist: { kind: "push", x: 0, y: 1, time: 0.3 }, ses: { kind: "push", x: 1, y: 0, time: 0.3 }, tlist: { kind: "push", x: 0, y: 1, time: 0.3 }, pace: { kind: "push", x: 1, y: 0, time: 0.3 }, d1: { kind: "push", x: 0, y: 1, time: 0.3 }, car: { kind: "push", x: 1, y: 0, time: 0.3 },
 } : {
   sus: { kind: "grow", from: [1635, 905, 285, 90], time: 0.55 }, ol: { kind: "push", x: 1, y: 0, time: 0.5 }, ses: { kind: "sweep", time: 0.6 },
   trk: { kind: "grow", from: [181, 52, 499, 315], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 },
@@ -110,15 +130,12 @@ export const CAPTIONS = [
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 51.5, "t"], ["Checks your data. <em>Answers out loud.</em>", 51.9, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
   ["Corner-by-corner track guides.", 59.4, 63.09, "b"], ["AI suggests. <em>You apply.</em>", 64.63, 67.18, "b"], ["Softer front bar. <em>More front grip.</em>", 67.48, 70.23, "b"], ["Change it. <em>Drive it.</em>", 70.68, 73.78, "b"], ["More wing. <em>More rear grip.</em>", 74.08, 81.45, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["All your sims. <em>One dashboard.</em>", 88.91, 91.65, "b"], ["Track your pace and consistency.", 91.98, 95.25, "b"], ["Your driving. <em>Scored.</em>", 95.54, 97.3, "b"], ["Your history with each car.", 98.58, 100.87, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Every lap you drive. <em>In one place.</em>", 108.9, 112.1, "b"],
-].map(([text, a, b, place]) => [text, at(inside(a)), til(inside(b)), place]).concat(redline ? [
-  ["Every session, saved.", q(99) + 0.3, q(86) - 0.15, "b"], ["Every track you drive.", q(86) + 0.3, q(73) - 0.15, "b"], ["Your session, <em>debriefed.</em>", q(63) + 0.2, q(49) - 0.15, "b"],
-  ["Where to brake. <em>When to accelerate.</em>", q(36) + 0.3, q(18) - 0.15, "b"], ["See where the gap grew.", q(18) + 0.3, DROP - 0.15, "b"], ["Replay any lap. <em>From any angle.</em>", DROP + 0.2, DROP + 18 * B - 0.15, "b"],
-  ["Edit your setup. <em>See what it moves.</em>", 112.231, 115.82, "b"],
-].map(([text, a, b, place]) => [text, round(a), round(b), place]) : []).sort((x, y) => x[1] - y[1]);
+].map(([text, a, b, place]) => [text, inside(a), inside(b), place]).filter(([, a]) => !redline || seg.some(s => a >= s[0] - 0.002 && a < s[1] - 0.002))
+  .map(([text, a, b, place]) => [text, at(a), til(b), place]).concat(quickCaptions).sort((x, y) => x[1] - y[1]);
 export const SHADES = [
   [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 51.7, "t"], [51.85, 63.1, "b"], [70.58, 81.48, "b"], [81.9, 85.6, "b"], [88.74, 100.9, "b"], [105.2, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]).flatMap(([a, b, place]) => redline
   ? seg.filter(s => s[0] < b - 0.05 && s[1] > a + 0.05).map(s => [at(Math.max(a, s[0])), til(Math.min(b, s[1])), place]) : [[a, b, place]])
-  .concat(redline ? [[q(99), q(73), "b"], [q(63), q(49), "b"], [q(36), DROP + 18 * B, "b"], [112.031, 115.97, "b"]].map(([a, b, place]) => [round(a), round(b), place]) : []).sort((x, y) => x[0] - y[0]);
+  .concat(quick.map(([, , from, to]) => [from, to, "b"])).sort((x, y) => x[0] - y[0]);
 
 export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 102.43]].map(([id, t]) => [id, at(inside(t))]);

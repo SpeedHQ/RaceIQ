@@ -50,24 +50,37 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 | 17 | 1:45.06–1:54.24 | Every lap | Starts behind the F1 car beside its pedal walls. The scenery fades and the whole Mexico City lap stands alone, then 51 more circuits, each a different one, draw themselves at staggered times around it. Seven are recorded laps with green and red pedal walls; the other lines are the app's own racing lines. In the last 1.5 s the walls fall and every line flows into the cyan line of the logo | One-way pull-out from the car, then a pan along the field that never stops | Throttle in green. Brakes in red. / Every lap you drive. In one place. | The lines become the logo on the last hit |
 | 18 | 1:54.24–1:59.34 | End | The logo's line is already standing; the name wipes in, then the address and platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
-### Full-length Redline cut, 2:56.20
+### Redline cut, 2:17.93
 
-Redline plays once, from its first second to its last, with no restart. Scenes run in chapters, so their order differs from the table above; the pictures and camera moves inside each scene are the same.
+Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.9 seconds; a page with two things to show gets two views. One beat is 0.4807 s.
 
-| Time | Chapter | Picture | Words |
+| Time | Beats | Picture | Words |
 | --- | --- | --- | --- |
-| 0:00.00–0:09.73 | Hook | Opening line, then the lap rebuilt in 3D | RaceIQ. Sim racing telemetry. / Your lap, reconstructed. |
-| 0:09.73–0:31.37 | Your garage | Home, sessions, tracks, track guide | All your sims. One dashboard. / Every session, saved. / Every track you drive. / Corner-by-corner track guides. |
-| 0:31.37–1:01.65 | After the session | Debrief, whole-session analysis, coaching, compare summary | Your session, debriefed. / Analyse your whole session. / See where your laps differ. / Where to brake. When to accelerate. / See where the gap grew. |
-| 1:01.65–1:32.44 | Inside the lap | The first drop. 3D drive round the Porsche, the slide with its data, insights, suspension, racing line | Replay any lap. From any angle. / The numbers behind the slide. / Click a detected insight. See it. / Watch the suspension work. / See the better line. |
-| 1:32.44–1:52.03 | Find the time | Two laps compared, then the spoken AI coach | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. / Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
-| 1:52.03–2:13.44 | Change the car | Setup editor, then the AI setup change and both drives | Edit your setup. See what it moves. / AI suggests. You apply. / Softer front bar. More front grip. / Change it. Drive it. / More wing. More rear grip. |
-| 2:13.44–2:23.93 | Back on track | Ten overlays, then the Race Engineer | Overlays while you race. / Race Engineer. Live in your ear. |
-| 2:23.93–2:35.47 | Your progress | Pace, driver profile, car history | Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
-| 2:35.47–2:48.24 | Every lap | F1 25 lap, then 52 laps merge into the logo | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
-| 2:48.24–2:56.20 | End | Logo, address, platforms | The complete sim racing companion. |
+| 0:00.00–0:09.61 | 20 | Opening line, then the lap rebuilt in 3D | RaceIQ. Sim racing telemetry. / Your lap, reconstructed. |
+| 0:09.61–0:12.50 | 6 | Home | All your sims. One dashboard. |
+| 0:12.50–0:15.38 | 6 | Debrief | Your session, debriefed. |
+| 0:15.38–0:18.27 | 6 | Coaching | Where to brake. When to accelerate. |
+| 0:18.27–0:21.15 | 6 | Setup editor | Edit your setup. See what it moves. |
+| 0:21.15–0:23.07 | 4 | Setup experiment | Test every setup change. |
+| 0:23.07–0:26.92 | 4 + 4 | Compare summary, two views | See where the gap grew. |
+| 0:26.92–0:30.77 | 8 | **First drop.** Porsche from behind, then above the track | Replay any lap. From any angle. |
+| 0:30.77–0:39.42 | 18 | The slide with its data, then the "You felt it" drawing | The numbers behind the slide. |
+| 0:39.42–0:43.26 | 8 | Insight list, click, replay | Click a detected insight. See it. |
+| 0:43.26–0:46.15 | 6 | Suspension | Watch the suspension work. |
+| 0:46.15–0:49.99 | 8 | Racing line | See the better line. |
+| 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
+| 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two views | Analyse your whole session. / See where your laps differ. |
+| 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
+| 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
+| 1:17.30–1:21.24 | 4 + 4 | Track guide, two views | Corner-by-corner track guides. |
+| 1:21.24–1:38.71 |  | AI setup change and both drives | AI suggests. You apply. / Softer front bar. More front grip. / Change it. Drive it. / More wing. More rear grip. |
+| 1:38.71–1:45.18 |  | **Hit.** Ten overlays | Overlays while you race. |
+| 1:45.18–1:56.72 | 6 each | Tracks, pace, driver, car | Every track you drive. / Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
+| 1:56.72–2:00.74 |  | Race Engineer | Race Engineer. Live in your ear. |
+| 2:00.74–2:13.51 |  | F1 25 lap, then 52 laps merge | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
+| 2:13.51–2:17.93 |  | **Hit.** Logo | The complete sim racing companion. |
 
-Left out: the setup experiments page and the separate iRacing and F1 25 replay pages, which do not fit one pass of the song, and race plans, because the recorded laps cannot produce a plan the app accepts.
+Left out: the iRacing and F1 25 replay pages, whose cars are too small to see, and race plans, because the recorded laps cannot produce a plan the app accepts.
 
 ### Decided in review
 
