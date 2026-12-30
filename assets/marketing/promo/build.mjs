@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { ART, ART_PACE, CAPTIONS, END, HERE, JOINS, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { ART, ART_PACE, CAPTIONS, END, HERE, JOINS, LAPS, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { field } from "./record/circuits.mjs";
 
 mkdirSync(`${PROJECT}/assets`, { recursive: true });
 process.chdir(PROJECT);
@@ -51,6 +52,7 @@ const art = artSections.map(([id, body], k) => {
   const [, a, b, , fadeOut] = ART.find(x => x[0] === id);
   return `<div id="A${id}" class="clip layer artwrap" ${span(a, b + fadeOut)} data-track-index="${40 + k % 2}"><section id="${id}">${body}</section></div>`;
 }).join("\n");
+const laps = `<div id="Aart-laps" class="clip layer artwrap" ${span(LAPS.from, LAPS.end)} data-track-index="42"><section id="art-laps" style="background:none"><canvas width="1920" height="1080"></canvas></section></div>`;
 const captions = CAPTIONS.map(([text, a, b, place], k) => `<div id="t${k}" class="clip txt ${place}" ${span(a, b)} data-track-index="${30 + k % 2}"><div id="ti${k}" class="ti">${text}</div></div>`).join("\n");
 const shades = SHADES.map(([a, b, place], k) => `<div id="sh${k}" class="clip shade ${place === "t" ? "top" : ""}" ${span(a, b)} data-track-index="${20 + k % 2}"></div>`).join("\n");
 
@@ -59,7 +61,7 @@ const css = `${artCss}
 .layer{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}.cam>video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 #L${SPLIT.panel}{z-index:6;background:#050607;box-shadow:-2px 0 0 #273139}
 .edge{position:absolute;visibility:hidden;box-sizing:border-box}.edge.grow{border:3px solid #22d3ee}.edge.sweep{background:#22d3ee;box-shadow:0 0 24px #22d3ee}.wid{position:absolute;overflow:hidden;border-radius:6px;opacity:0}#wradar{border-radius:50%;box-shadow:0 0 0 2px #273139}.see{height:100%;opacity:.68;filter:brightness(1.4)}.wid:not(#wradar){box-shadow:0 0 0 1px #273139}.full{height:100%}.wid video{width:100%;height:100%;display:block}
-.artwrap{background:#050607;z-index:2}#Aart-gap,#Aart-ask,#Aart-change,#Aart-wing{background:none}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.8) 4%,rgba(5,6,7,.45) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
+.artwrap{background:#050607;z-index:2}#Aart-gap,#Aart-ask,#Aart-change,#Aart-wing{background:none}#Aart-laps{background:none;z-index:3}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.8) 4%,rgba(5,6,7,.45) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
 .txt{position:absolute;z-index:12;left:96px;right:96px;overflow:hidden;padding:0 0 18px;font-weight:800;font-size:104px;line-height:1.05;letter-spacing:-5px;white-space:nowrap}.txt.b,.txt.c{bottom:62px}.txt.t{top:70px}.txt.mid{bottom:70px;font-size:190px;letter-spacing:-9px}.txt em{font-style:normal;color:#22d3ee}.txt em.go{color:#34d399}.txt em.stop{color:#f87171}
 
 `;
@@ -96,6 +98,7 @@ if(j.kind==="sweep"){tl.fromTo(l,{clipPath:"inset(0px 1920px 0px 0px)"},{clipPat
 else{const [x,y,w,h]=j.from;tl.fromTo(l,{clipPath:"inset("+y+"px "+(1920-x-w)+"px "+(1080-y-h)+"px "+x+"px round 12px)"},{clipPath:"inset(0px 0px 0px 0px round 0px)",...o,immediateRender:false},a).fromTo(e,{left:x,top:y,width:w,height:h,borderRadius:12},{left:0,top:0,width:1920,height:1080,borderRadius:0,...o,immediateRender:false},a)}
 tl.set(e,{autoAlpha:0},a+j.time)});
 const TS=${R},PACE=${JSON.stringify(ART_PACE)},REAL=${JSON.stringify(REAL_TIME)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildAsk,"art-ask"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/(REAL.includes(t)?1:TS));tl.add(q,A.find(a=>a[0]===t)[1])}
+buildLaps(tl,{...${JSON.stringify(LAPS)},field:LAPS_FIELD,line:SIGX.logoLine()});
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;
@@ -109,12 +112,13 @@ ${footage}
 ${Object.entries(JOINS).filter(([, j]) => j.kind !== "push").map(([id, j]) => `<div id="E${id}" class="edge ${j.kind}"></div>`).join("")}
 </div>
 ${art}
+${laps}
 ${shades}
 ${captions}
 <audio id="mix" src="assets/mix.mp3" data-start="0" data-duration="${END}" data-track-index="50" data-volume="1"></audio>
 </div>
 <script>const GAP_DATA=${readFileSync(`${HERE}/clips/gap.json`, "utf8")};${scenes.scripts[0]}${scenes.scripts[1]}</script>
 <script>const SIGX=(()=>{${signals.scripts[0]}
-return{buildSig,buildEnd}})();</script>
+return{buildSig,buildEnd,logoLine}})();const LAPS_FIELD=${JSON.stringify(field(LAPS.take))};${readFileSync(`${HERE}/art/laps.js`, "utf8")}</script>
 <script>${timeline}</script></body></html>`);
 console.log(`built ${PROJECT}`);

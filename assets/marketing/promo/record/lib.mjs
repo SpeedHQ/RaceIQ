@@ -91,6 +91,12 @@ const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap, own) => {
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
   const car = rt.groups[0].position; return { car: [car.x, car.y, car.z], path: path.map(q => [q.baseX, q.baseY, q.baseZ].map(v => +v.toFixed(2))), runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;
 export const camPatch = text => {
+  // Newer scene code splits the frame into methods; the joined-laps walls are only drawn by the older code.
+  const measure = /view\.nativeEvo = this\.venueRoadVisible;/, draw = /if \(this\.dirty && !this\.renderFrame\(/, reachOf = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/;
+  if (measure.test(text) && draw.test(text) && reachOf.test(text)) return stage + camApply + text
+    .replace(measure, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
+    .replace(reachOf, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
+    .replace(draw, m => `if (self.__cam && (first ?? second)) globalThis.__camApply(this, first ?? second);\n    ${m}`);
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
   if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");
   const walls = /const renderedRuns = ([^;]+);/; if (!walls.test(text)) throw new Error("scene code changed: lap wall patch no longer fits");
@@ -118,3 +124,12 @@ export const slowWheels = t => {
   if (!t.includes(spin) || !t.includes(start) || !t.includes("* as THREE")) throw new Error("scene code changed: wheel patch no longer fits");
   return t.replace(spin, "4.2 * Math.tanh(rotationSpeed * playbackSpeed * (self.__spin ?? .085) / 4.2) * elapsed").replace(start, "__treads(resource); " + start) + treads;
 };
+/** Opens a replay with only the given panel in its dock (none for the AI chat), without saving that layout. */
+export async function dock(ctx, panel, width = 420) {
+  const known = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], ids = panel ? [panel] : [];
+  const layout = { widths: panel ? { [panel]: width } : {}, railWidth: null, docked: ids, order: ids, knownPresets: known, pages: [], activePage: 0 };
+  await ctx.addInitScript(() => { for (const k of ["replay-telemetry-open", "replay-data-open", "replay-insights-open"]) localStorage.setItem(k, "true"); });
+  if (!panel) await ctx.addInitScript(() => localStorage.setItem("replay-panel-width-dock-hidden", "true"));
+  await ctx.route(u => u.pathname.startsWith("/api/settings/panel-layouts"), r => r.fulfill({ json: layout }));
+  await ctx.route(u => u.pathname === "/api/settings", async r => { if (r.request().method() !== "GET") return r.fallback(); const q = await r.fetch(), s = await q.json(); await r.fulfill({ response: q, json: { ...s, panelLayouts: { ...s.panelLayouts, "replay-panel-width": layout } } }); });
+}
