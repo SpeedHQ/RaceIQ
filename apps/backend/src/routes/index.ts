@@ -37,7 +37,6 @@ import { devRoutes } from "./dev/index";
 import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
 import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
-import { cloudLapImportRoutes } from "./cloud-lap-import-routes";
 import { logbookRoutes } from "./logbook-routes";
 import { liveEngineerEngineRoutes, liveEngineerRadioRenderRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { voiceChatModelRoutes } from "../runtime/voice-chat";
@@ -113,8 +112,7 @@ const app = new Hono()
   .route("/", f125Routes)
   .route("/", miscRoutes)
   .route("/", cacheRoutes)
-  .route("/", onlineRoutes)
-  .route("/", cloudLapImportRoutes);
+  .route("/", onlineRoutes);
 
 // Fixture import/replay routes stay unavailable in normal production. Compiled
 // Playwright runs opt in explicitly so they exercise the packaged server too.

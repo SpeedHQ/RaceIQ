@@ -7,8 +7,8 @@ import { dashboardAccessWasConfigured, markDashboardAccessConfigured } from "@ra
 import { withDatabaseTransaction, withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { OnlineWorkerPort } from "@raceiq/online/server/worker-protocol";
 
-export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "confirmDashboardConsent" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
-export type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; revision: number; expiresAt: number; complete?: boolean; consentRequired?: true; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
+export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
+export type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; callbackOrigin: string; mayClaimOwner: boolean; revision: number; expiresAt: number; complete?: boolean; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
 const FLOW_SECONDS = 10 * 60;
 const MAX_DISCORD_ATTEMPTS = 256;
 
@@ -194,10 +194,25 @@ export class DashboardAuth {
     const protectedAccess = !!this.envPassword || this.discordMode || row.mode === "enabled";
     return { pending, method, protected: protectedAccess, authenticated: !pending && (!protectedAccess || !!session), csrf: session?.csrf ?? null, upgrade: !!row.upgrade, overrides: this.overrides };
   }
-  async beginDiscordSignIn(input: { callbackUrl: string; flow: string; origin: string; request: Request; language?: string }) {
+  /**
+   * An upgrade can leave Discord protection on without a known owner. Then only this PC, or a browser that is
+   * already signed in, may name the owner; otherwise the first person to reach the page would take it over.
+   */
+  private async mayClaimOwner(request: Request, local: boolean, row: AccessRow, executor: Client | Transaction = this.readDatabase): Promise<boolean> {
+    if (local) return true;
+    const session = await this.session(request, executor, row);
+    return session !== null && request.headers.get("x-raceiq-csrf") === session.csrf;
+  }
+  private assertOwnerClaim(mayClaimOwner: boolean) {
+    if (this.discordMode && !this.ownerId && !mayClaimOwner) throw new AccessError("sign_in_on_pc_first", 403);
+  }
+  /** `local` means the request was proven to come from this PC. */
+  async beginDiscordSignIn(input: { callbackUrl: string; flow: string; origin: string; request: Request; local?: boolean; language?: string }) {
     const row = await this.read();
     await this.refreshDiscordOwner();
     if (this.envPassword) throw new AccessError("environment_override", 409);
+    const mayClaimOwner = await this.mayClaimOwner(input.request, input.local === true, row);
+    this.assertOwnerClaim(mayClaimOwner);
     let sessionHash: string | undefined;
     let csrf: string | undefined;
     if (row.mode === "enabled" && !this.discordMode) {
@@ -213,7 +228,7 @@ export class DashboardAuth {
     for (const [id, item] of this.discordAttempts) if (item.expiresAt <= now) this.discordAttempts.delete(id);
     if (this.discordAttempts.size >= MAX_DISCORD_ATTEMPTS) throw new AccessError("try_later", 429);
     const attemptId = randomBytes(32).toString("hex"), callbackId = randomBytes(32).toString("hex");
-    const attempt: DiscordAttempt = { id: attemptId, callbackId, flow: input.flow, origin: input.origin, revision: row.revision, expiresAt: now + FLOW_SECONDS * 1000, language: input.language, sessionHash, csrf };
+    const attempt: DiscordAttempt = { id: attemptId, callbackId, flow: input.flow, origin: input.origin, callbackOrigin: new URL(input.callbackUrl).origin, mayClaimOwner, revision: row.revision, expiresAt: now + FLOW_SECONDS * 1000, language: input.language, sessionHash, csrf };
     this.discordAttempts.set(attemptId, attempt);
     try {
       const result = await this.online.beginDashboardSignIn({ callbackUrl: `${input.callbackUrl}?flow=${callbackId}` });
@@ -230,7 +245,7 @@ export class DashboardAuth {
     if (!this.online) throw new AccessError("provider_unavailable", 503);
     try {
       const callback = new URL(callbackUrl);
-      if (callback.pathname !== "/api/auth/discord/callback" || callback.origin !== attempt.origin) throw new AccessError("invalid_completion");
+      if (callback.pathname !== "/api/auth/discord/callback" || callback.origin !== attempt.callbackOrigin) throw new AccessError("invalid_completion");
       const verifiedCallbackUrl = callback.toString();
       const result = await this.online.completeDashboardSignIn({ attemptId: attempt.workerAttemptId, callbackUrl: verifiedCallbackUrl });
       await this.refreshDiscordOwner();
@@ -238,8 +253,12 @@ export class DashboardAuth {
         await this.cancelDiscordSignIn(attempt.flow);
         throw new AccessError("wrong_account", 403);
       }
+      try { this.assertOwnerClaim(attempt.mayClaimOwner); }
+      catch (error) {
+        await this.cancelDiscordSignIn(attempt.flow);
+        throw error;
+      }
       attempt.complete = true;
-      attempt.consentRequired = result.consentRequired;
       attempt.userId = result.userId;
       return attempt;
     } catch (error) {
@@ -247,12 +266,11 @@ export class DashboardAuth {
       throw new AccessError("invalid_completion");
     }
   }
-  async finishDiscordSignIn(flow: string, request: Request, afterConsent = false) {
+  async finishDiscordSignIn(flow: string, request: Request, local = false) {
     const attempt = [...this.discordAttempts.values()].find((entry) => entry.flow === flow);
     if (!attempt || attempt.expiresAt <= Date.now()) throw new AccessError("invalid_flow", 401);
     if (attempt.finishing) throw new AccessError("flow_in_progress", 409);
     if (!attempt.complete || !attempt.userId || !attempt.workerAttemptId) return { pending: true as const };
-    if (attempt.consentRequired && !afterConsent) return { pending: true as const, consentRequired: true as const };
     const userId = attempt.userId;
     const workerAttemptId = attempt.workerAttemptId;
     attempt.finishing = true;
@@ -262,11 +280,6 @@ export class DashboardAuth {
     const current = () => this.discordAttempts.get(attempt.id) === attempt && attempt.expiresAt > Date.now();
     let protectedRevision: number;
     try {
-      if (attempt.consentRequired) {
-        if (!this.online) throw new AccessError("provider_unavailable", 503);
-        const confirmed = await this.online.confirmDashboardConsent({ attemptId: workerAttemptId }).catch(() => { throw new AccessError("invalid_completion", 403); });
-        if (confirmed.userId !== userId) throw new AccessError("wrong_account", 403);
-      }
       protectedRevision = await withDatabaseTransaction(this.database, async (tx) => {
         if (!current()) throw new AccessError("invalid_flow", 401);
         const row = await this.read(tx);
@@ -277,6 +290,8 @@ export class DashboardAuth {
           if (!token || digest(token) !== attempt.sessionHash || !session) throw new AccessError("authentication_required", 401);
           if (session.csrf !== attempt.csrf || request.headers.get("x-raceiq-csrf") !== attempt.csrf) throw new AccessError("csrf_mismatch", 403);
         }
+        await this.refreshDiscordOwner(tx);
+        this.assertOwnerClaim(await this.mayClaimOwner(request, local, row, tx));
         await tx.execute("INSERT INTO local_account_owner (id, online_user_id) VALUES (1, NULL) ON CONFLICT(id) DO NOTHING");
         const ownerResult = await tx.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1");
         const owner = (ownerResult.rows[0] as { online_user_id?: string | null } | undefined)?.online_user_id;

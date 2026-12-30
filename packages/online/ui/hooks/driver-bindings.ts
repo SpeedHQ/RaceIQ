@@ -10,7 +10,7 @@ export function useDriverBindings() {
   const state = online.state;
   const enabled = !!state && !online.accountHidden && !online.signOutPending;
   const query = useQuery<DriverBindingsSnapshot>({
-    queryKey: ["driver-bindings", state?.accountEpoch, state?.revision, online.communityGeneration],
+    queryKey: ["driver-bindings", state?.accountEpoch, state?.revision],
     enabled,
     queryFn: async ({ signal }) => {
       if (!online.isCurrentContext()) throw new CancelledError({ silent: true });

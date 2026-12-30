@@ -178,7 +178,6 @@
     "./session-capture/online-source": "./session-capture/online-source.ts",
     "./runtime/online-worker-test-hooks": "./runtime/online-worker-test-hooks.ts",
     "./session-capture/portable-identity": "./session-capture/portable-identity.ts",
-    "./session-capture/cloud-lap-import": "./session-capture/cloud-lap-import.ts",
     "./session-capture/source-mutation-activity": "./session-capture/source-mutation-activity.ts",
     "./db/driver-summary-queries": "./db/driver-summary-queries.ts",
     "./test-support/self-attribution": "./test/support/self-attribution.ts"
@@ -202,7 +201,6 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/worker-pool": "workspace:*",
-    "@speedhq/live-client": "0.2.1",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.2",
     "hono": "5.0.6",

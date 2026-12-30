@@ -1,15 +1,40 @@
-export function onlineAuthPage(completed: boolean, nonce: string): string {
-  const title = completed ? "You're signed in." : "Sign-in couldn't be completed.";
-  const description = completed
-    ? "Return to RaceIQ to review your sharing permissions. Nothing is shared until you confirm your choices."
-    : "RaceIQ couldn't finish connecting your account. The Online service may be unavailable, or this sign-in attempt may have expired.";
+const PAGES = {
+  "sign-in": {
+    done: {
+      tab: "Signed in", title: "You're signed in.",
+      description: "Return to RaceIQ to review your sharing permissions. Nothing is shared until you confirm your choices.",
+      next: "Continue in RaceIQ", guidance: "Your next step is waiting in the app.",
+    },
+    failed: {
+      tab: "Sign-in incomplete", title: "Sign-in couldn't be completed.",
+      description: "RaceIQ couldn't finish connecting your account. The app shows what went wrong.",
+      next: "Start a fresh sign-in in RaceIQ",
+      guidance: "Return to the app and select Sign in again. If the service is unavailable, try again later. Reloading this page won't restart sign-in.",
+    },
+  },
+  channel: {
+    done: {
+      tab: "Channel connected", title: "Your channel is connected.",
+      description: "Connecting it doesn't publish anything.",
+      next: "Go back to RaceIQ", guidance: "Your channel is shown in Settings, under Online.",
+    },
+    failed: {
+      tab: "Channel not connected", title: "Your channel wasn't connected.",
+      description: "RaceIQ shows what went wrong.",
+      next: "Go back to RaceIQ", guidance: "Select Connect again in the app. Reloading this page won't help.",
+    },
+  },
+};
+
+export function onlineAuthPage(purpose: keyof typeof PAGES, completed: boolean, nonce: string): string {
+  const { tab, title, description, next, guidance } = PAGES[purpose][completed ? "done" : "failed"];
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>${completed ? "Signed in" : "Sign-in incomplete"} · RaceIQ</title>
+  <title>${tab} · RaceIQ</title>
   <style>
     :root { color-scheme: dark; --bg: #09090b; --surface: #141417; --border: #303036; --text: #f5f5f5; --secondary: #b6b6bf; --accent: #22d3ee; }
     * { box-sizing: border-box; }
@@ -39,8 +64,8 @@ export function onlineAuthPage(completed: boolean, nonce: string): string {
     <h1 id="result-title">${title}</h1>
     <p>${description}</p>
     <div class="guidance">
-      <strong>${completed ? "Continue in RaceIQ" : "Start a fresh sign-in in RaceIQ"}</strong>
-      <p>${completed ? "Your next step is waiting in the app." : "Return to the app and choose Discord sign-in again. If the service is unavailable, try again later. Reloading this page won't restart sign-in."}</p>
+      <strong>${next}</strong>
+      <p>${guidance}</p>
     </div>
     <button id="close-tab" type="button" hidden>Close this tab</button>
     <p class="hint">You can close this tab and switch back to RaceIQ.</p>

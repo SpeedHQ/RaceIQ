@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { LockKeyhole } from "lucide-react";
-import { SiDiscord } from "react-icons/si";
+import { LockKeyhole, LogIn } from "lucide-react";
 import { client } from "@/lib/rpc";
 import { useRouter } from "@tanstack/react-router";
 import { loadDashboardAuth, useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
-import { consentReturnUrl } from "@raceiq/online/ui";
 import { PasswordField, accessErrorMessage } from "@raceiq/settings/ui";
 
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
@@ -26,18 +24,12 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     setDiscordPending(true);
     setDiscordError("");
     try {
-      const afterConsent = window.location.hash === "#policy-return";
-      const response = await client.api.auth.discord.finish.$post({ json: { afterConsent } });
+      const response = await client.api.auth.discord.finish.$post({ json: {} });
       if (!response.ok) {
         const body = await response.json();
         throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
       }
       const result = await response.json();
-      if (result.status === "consent_required" && !afterConsent) {
-        const returnTo = new URL("/login?discord=complete#policy-return", window.location.origin);
-        window.location.assign(consentReturnUrl(returnTo));
-        return;
-      }
       if (result.status === "pending") throw new Error("request_failed");
       const updated = await loadDashboardAuth();
       if (updated.pending || !updated.onboardingComplete) await router.navigate({ to: "/onboarding", search: { welcome: true, step: "online-permissions", redirect: returnPath } });
@@ -80,7 +72,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
           {status.method === "discord" || discordComplete ? <div className="flex flex-col gap-5">
             {discordError && !discordComplete && <p role="alert" className="text-sm text-status-danger">{discordError}</p>}
             {discordComplete && (discordPending || discordError) && <p role={discordError ? "alert" : "status"}>{discordPending ? m.common_loading() : discordError}</p>}
-            {discordComplete && discordError && <Button variant="app-primary" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}>{m.ob_continue_discord()}</Button>}
+            {discordComplete && discordError && <Button variant="app-primary" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}>{m.online_connect()}</Button>}
             {discordComplete && <Button variant="outline" className="w-full" disabled={discordPending || discordCancelPending} onClick={async () => {
               setDiscordCancelPending(true);
               try {
@@ -97,7 +89,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
                 setDiscordCancelPending(false);
               }
             }}>{m.common_back()}</Button>}
-            {!discordComplete && <Button variant="app-primary" size="app-lg" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}><SiDiscord aria-hidden="true" />{discordPending ? m.common_loading() : m.ob_continue_discord()}</Button>}
+            {!discordComplete && <Button variant="app-primary" size="app-lg" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}><LogIn aria-hidden="true" />{discordPending ? m.common_loading() : m.online_connect()}</Button>}
           </div> : <form className="flex flex-col gap-5" onSubmit={async (event) => {
             event.preventDefault();
             setPending(true);

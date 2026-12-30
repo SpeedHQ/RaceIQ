@@ -11,6 +11,7 @@ const revision=z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER
 const queryContext=z.object({accountEpoch:id,expectedRevision:revision}).strict();
 const bindingInput=z.object({accountEpoch:id,expectedRevision:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),candidateId:id,confirmedByUser:z.literal(true)}).strict();
 const uploads=queryContext.extend({view:z.enum(["queue","history"]),cursor:z.string().min(1).max(2048).optional(),limit:z.coerce.number().int().min(1).max(100).default(50)});
+const removal=z.object({accountEpoch:id,expectedRevision:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),remoteJobId:z.uuid()}).strict();
 const period=z.object({from:z.string(),to:z.string()}).strict();
 
 export function createOnlineDataRoutes(port:OnlineWorkerPort) {
@@ -24,6 +25,10 @@ export function createOnlineDataRoutes(port:OnlineWorkerPort) {
       const input=c.req.valid("query");
       return c.json(await port.getUploads({...input,cursor:input.cursor??null}));
     })
+    .post("/api/online/uploads/remove",zValidator("json",removal),async c=>{
+      const result=await port.removeSharedLap(c.req.valid("json"));
+      return c.json(result,result.ok?200:onlineErrorStatus(result.error.code));
+    })
     .get("/api/driver-summary",zValidator("query",period),async c=>{
       const parsed=GameIdSchema.optional().safeParse(c.req.header("X-Game-Id"));
       const query=c.req.valid("query");
@@ -33,13 +38,5 @@ export function createOnlineDataRoutes(port:OnlineWorkerPort) {
         if(cause instanceof Error&&"code"in cause&&cause.code==="building") return c.json({status:"building" as const},202);
         return c.json({error:{code:"service_unavailable" as const,retryable:true,retryAfter:null}},503);
       }
-    })
-    .get("/api/online/profile",zValidator("query",queryContext),async c=>{
-      const input=c.req.valid("query"),state=await port.getState();
-      if(input.accountEpoch!==state.accountEpoch||input.expectedRevision!==state.revision) return c.json({error:{code:"stale_state" as const,retryable:false,retryAfter:null}},409);
-      const profile=await port.getOnlineProfile();
-      const current=await port.getState();
-      if(current.accountEpoch!==state.accountEpoch||current.revision!==state.revision) return c.json({error:{code:"stale_state" as const,retryable:false,retryAfter:null}},409);
-      return c.json(profile,profile.status==="unavailable"?503:200);
     });
 }

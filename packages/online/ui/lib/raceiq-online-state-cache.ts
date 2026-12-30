@@ -21,7 +21,9 @@ export function readOnlineStateCache(): OnlineState | undefined {
 
 export function writeOnlineStateCache(state: OnlineState): void {
   try {
-    if (isOnlineState(state)) localStorage.setItem(ONLINE_STATE_CACHE_KEY, JSON.stringify(state));
+    // The email is private to the driver, so it never stays behind in the browser.
+    const stored = state.identity ? { ...state, identity: { ...state.identity, email: null } } : state;
+    if (isOnlineState(stored)) localStorage.setItem(ONLINE_STATE_CACHE_KEY, JSON.stringify(stored));
   } catch { /* display cache is optional */ }
 }
 

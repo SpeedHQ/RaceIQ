@@ -1,8 +1,8 @@
-import type { OnlineLocalPort,OnlineCommandResult,OnlineProfileResponse,UploadItem,GameIdentityBinding } from "../contracts/index";
+import type { OnlineLocalPort,OnlineCommandResult,OnlineError,UploadItem,GameIdentityBinding } from "../contracts/index";
 import type { RaceIqOnlineService } from "./service";
 import type { UploadPageBoundary } from "./upload-dispatch";
 import { notifyOnlineSync } from "./sync-events";
-import { recordLocalBindingConfirmation } from "./binding-storage";
+import { getOnlineRecordingError } from "./payload";
 import type { NativeBindingProof,NativeBindingCandidateSnapshot } from "./worker-protocol";
 export interface TrustedNativeBindingsPort {
   listCandidates():Promise<NativeBindingCandidateSnapshot>;
@@ -12,6 +12,8 @@ export interface TrustedNativeBindingsPort {
 }
 export interface OnlineLocalPlatform {
   readLapUploadItems(accountId:string,view:"queue"|"history",boundary:UploadPageBoundary|null,limit:number):Promise<UploadItem[]>;
+  getAcceptedOnlineLap(accountId:string,remoteJobId:string):Promise<{lapId:number}|null>;
+  setOnlineLapServerState(lapId:number,remoteJobId:string,state:{status:"removed";reason:null;rank:null},nextCheckAt:null):Promise<boolean>;
   getLocalAccountOwner(): Promise<string | null>;
   getLocalGameBindingSnapshot(): Promise<{ revision: number; bindings: GameIdentityBinding[] }>;
   upsertLocalGameBinding(binding: GameIdentityBinding, options: { expectedSnapshotRevision: number; isCurrent(): boolean }): Promise<void>;
@@ -40,7 +42,6 @@ export function createOnlineLocalPort(service:RaceIqOnlineService,trustedBinding
       const mutation={accountEpoch:barrier.state.accountEpoch,expectedRevision:barrier.state.revision};
       try{
         await platform.upsertLocalGameBinding(binding,{expectedSnapshotRevision:snapshot.revision,isCurrent:()=>trustedBindings.isCurrent(proof)&&service.isMutationContextCurrent(mutation)});
-        await recordLocalBindingConfirmation(binding);
         await trustedBindings.consumeCandidate(proof);
       }catch(cause){
         if(cause instanceof Error&&"code"in cause&&cause.code==="stale_state")return failure("stale_state");
@@ -72,28 +73,18 @@ export function createOnlineLocalPort(service:RaceIqOnlineService,trustedBinding
       if(current.accountEpoch!==state.accountEpoch||current.revision!==state.revision) throw Object.assign(new Error("stale_state"),{code:"stale_state",status:409});
       return {schemaVersion:2,accountEpoch:state.accountEpoch,items,nextCursor:more&&last?Buffer.from(JSON.stringify({owner,epoch:state.accountEpoch,view:input.view,time:time(last),id:last.id})).toString("base64url"):null,observedAt:new Date().toISOString(),stale:false};
     },
-    async getOnlineProfile():Promise<OnlineProfileResponse> {
-      const state=await service.getState();
-      const base:OnlineProfileResponse={accountEpoch:state.accountEpoch,status:"unavailable",localPending:0,heldAmbiguous:0,lastConfirmedAt:null,onlineRevision:null,summary:null,
-        coverage:{identity:"partial",driverAttribution:"partial",sessionDuration:"unavailable",distance:"unavailable"},legacyStats:null,error:null};
-      if(state.connection.status!=="connected") return {...base,status:"signed_out"};
-      if(state.consent.status!=="accepted") return {...base,status:"consent_required"};
+    async removeSharedLap(input) {
+      const failure=async(error:OnlineError):Promise<OnlineCommandResult>=>({ok:false,error,state:await service.getState()});
+      if(!service.isMutationContextCurrent(input))return failure({code:"stale_state",retryable:false,retryAfter:null});
       const context=await service.getAccountContext();
-      if(!context) return {...base,error:{code:"service_unavailable",retryable:true,retryAfter:null}};
-      try {
-        const remote=await service.readOwnerStats(context);
-        if(!service.isAccountContextCurrent(context)) throw Object.assign(new Error("stale_state"),{code:"stale_state",status:409});
-        if(!remote) return {...base,status:"unavailable"};
-        const legacyStats=remote.legacyStats?{...remote.legacyStats,favoriteCar:remote.legacyStats.favoriteCar??null,favoriteGame:remote.legacyStats.favoriteGame??null}:null;
-        if(remote.status==="legacy_unverified")return {...base,status:"legacy_unverified",coverage:remote.coverage,legacyStats};
-        const summary=remote.summary?{metrics:{...remote.summary.metrics,distanceMeters:remote.summary.metrics.distanceMeters??null},
-          games:remote.summary.games.map(game=>({...game,metrics:{...game.metrics,distanceMeters:game.metrics.distanceMeters??null},
-            favoriteCar:game.favoriteCar??null,favoriteTrack:game.favoriteTrack??null}))}:null;
-        return {...base,status:"ready",onlineRevision:remote.onlineRevision??null,summary,coverage:remote.coverage,legacyStats};
-      } catch(cause) {
-        if(cause instanceof Error&&"code"in cause&&cause.code==="stale_state") throw cause;
-        return {...base,error:{code:"service_unavailable",retryable:true,retryAfter:null}};
-      }
+      if(!context)return failure({code:"not_connected",retryable:false,retryAfter:null});
+      const lap=await platform.getAcceptedOnlineLap(context.accountId,input.remoteJobId);
+      if(!lap)return failure({code:"not_found",retryable:false,retryAfter:null});
+      const refused=await service.removeLap(input.remoteJobId,context).then(()=>null,getOnlineRecordingError);
+      // The server no longer has a lap that the driver beat, which is what was asked for.
+      if(refused&&refused.code!=="not_found")return failure(refused);
+      await platform.setOnlineLapServerState(lap.lapId,input.remoteJobId,{status:"removed",reason:null,rank:null},null);
+      return {ok:true,state:await service.getState()};
     },
   };
 }

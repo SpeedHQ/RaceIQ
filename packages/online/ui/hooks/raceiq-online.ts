@@ -1,13 +1,13 @@
 
 import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { CancelledError, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ChannelPlatform, ConnectChannelResult, ConnectInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "../../contracts/ui-host";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "../lib/raceiq-online-state-cache";
-import { isCurrentOnlineGeneration, isOnlineStateRevisionCurrent, OnlineTransportFailure } from "../lib/raceiq-online";
+import { isCurrentOnlineGeneration, isChannelUrl, isOnlineStateRevisionCurrent, isSignInUrl, OnlineTransportFailure } from "../lib/raceiq-online";
 import { queryKeys } from "./query-keys";
 
-interface Snapshot { state?: OnlineState; isCachedState: boolean; generation: number; signOutPending: boolean; accountHidden: boolean; mutations: number; commandError: OnlineError | null; transportError: OnlineTransportFailure | null; leaderboardGeneration: number; leaderboardAccess: boolean; privacyBarrier: boolean; privateAckRevision?: number; }
+interface Snapshot { state?: OnlineState; isCachedState: boolean; generation: number; signOutPending: boolean; accountHidden: boolean; mutations: number; commandError: OnlineError | null; transportError: OnlineTransportFailure | null; }
 interface OnlineSession { snapshot: Snapshot; listeners: Set<() => void>; signInPollingUntil?: number; }
 const sessions = new WeakMap<QueryClient, WeakMap<RaceIqOnlinePort, OnlineSession>>();
 function getSession(qc: QueryClient, host: OnlineUiHost): OnlineSession {
@@ -16,19 +16,12 @@ function getSession(qc: QueryClient, host: OnlineUiHost): OnlineSession {
   let session = byPort.get(host.port);
   if (!session) {
     const cached = host.cacheOnlineState ? readOnlineStateCache() : undefined;
-    session = { snapshot: { state: cached, isCachedState: !!cached, generation: 0, signOutPending: false, accountHidden: false, mutations: 0, commandError: null, transportError: null, leaderboardGeneration: 0, leaderboardAccess: false, privacyBarrier: false }, listeners: new Set() };
+    session = { snapshot: { state: cached, isCachedState: !!cached, generation: 0, signOutPending: false, accountHidden: false, mutations: 0, commandError: null, transportError: null }, listeners: new Set() };
     byPort.set(host.port, session);
   }
   return session;
 }
 function update(session: OnlineSession, change: Partial<Snapshot>): void { session.snapshot = { ...session.snapshot, ...change }; for (const listener of session.listeners) listener(); }
-const leaderboardAllowed = (state: OnlineState | undefined): boolean => !!state && state.uploadAllowed && state.service === "available" && state.connection.status === "connected" && state.policy.status === "available" && state.consent.status === "accepted" && state.consent.versions.termsVersion === state.policy.versions.termsVersion && state.consent.versions.privacyVersion === state.policy.versions.privacyVersion && state.preferences?.visibility === "public" && state.persistedPreferences?.visibility === "public" && state.preferencePersistence === "confirmed";
-function syncLeaderboardAccess(session: OnlineSession, state = session.snapshot.state): boolean {
-  const allowed = leaderboardAllowed(state) && !session.snapshot.signOutPending && !session.snapshot.accountHidden && !session.snapshot.privacyBarrier;
-  if (allowed === session.snapshot.leaderboardAccess) return allowed;
-  update(session, { leaderboardAccess: allowed, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1 });
-  return allowed;
-}
 const HostContext = createContext<OnlineUiHost | null>(null);
 export function RaceIqOnlineProvider({ host, children }: { host: OnlineUiHost; children: ReactNode }) {
   return createElement(HostContext.Provider, { value: host, children });
@@ -40,6 +33,12 @@ function useOnlineContext() {
 }
 export function useOnlineHost(): OnlineUiHost {
   return useOnlineContext();
+}
+function openBlankTab(): Window | null {
+  let tab: Window | null = null;
+  try { tab = window.open("about:blank", "_blank"); } catch { /* blocked */ }
+  if (tab) tab.opener = null;
+  return tab;
 }
 const transport = (error: unknown) => error instanceof OnlineTransportFailure ? error : new OnlineTransportFailure("backend_unreachable");
 
@@ -77,27 +76,21 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
         if (prior) clearOnlineStateCache();
         writeOnlineStateCache(next);
       }
-      update(session, { generation: current.generation + 1, state: next, isCachedState: false, signOutPending: false, transportError: null, privacyBarrier: false, privateAckRevision: undefined });
+      update(session, { generation: current.generation + 1, state: next, isCachedState: false, signOutPending: false, transportError: null });
       void qc.cancelQueries({ queryKey: ["raceiq-online"] });
       void qc.removeQueries({ queryKey: ["raceiq-online", "state"] });
-      syncLeaderboardAccess(session, next);
       return true;
-    }
-    if (current.privacyBarrier && current.privateAckRevision !== undefined && next.revision > current.privateAckRevision && leaderboardAllowed(next)) {
-      update(session, { privacyBarrier: false, privateAckRevision: undefined });
     }
     if (!prior) {
       if (next.connection.status === "signing_in") session.signInPollingUntil = Date.now() + 120_000;
       if (host.cacheOnlineState) writeOnlineStateCache(next);
       update(session, { generation: current.generation + 1, state: next, isCachedState: false, transportError: null });
-      syncLeaderboardAccess(session, next);
       return true;
     }
     if (next.connection.status === "signing_in" && prior.connection.status !== "signing_in") session.signInPollingUntil = Date.now() + 120_000;
     if (next.connection.status !== "signing_in") session.signInPollingUntil = undefined;
     if (host.cacheOnlineState) writeOnlineStateCache(next);
     update(session, { state: next, generation: current.generation || 1, isCachedState: false, transportError: null });
-    syncLeaderboardAccess(session, next);
     return true;
   };
   const acceptCommandState = (next: OnlineState): void => {
@@ -113,7 +106,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
         return response;
       } catch (error) {
         if (error instanceof CancelledError) throw error;
-        if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1 });
+        if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state });
         throw error;
       }
     },
@@ -122,7 +115,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       if (!isVisible) return false;
       const current = query.state.data;
       if (current?.connection.status === "signing_in") return session.signInPollingUntil && Date.now() < session.signInPollingUntil ? 2_000 : 30_000;
-      return current?.sync.status === "running" || current?.publicationWithdrawal.status === "pending" ? 2_000 : 30_000;
+      return current?.sync.status === "running" || current?.publicationWithdrawal.status === "pending" || current?.identity?.channelConnection.status === "waiting" ? 2_000 : 30_000;
     },
     refetchIntervalInBackground: false,
     retry: (count, error) => count < 1 && error instanceof OnlineTransportFailure && error.retryable,
@@ -142,11 +135,11 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       qc.setQueryData(queryKeys.raceIqOnlineState(response.accountEpoch), response);
       return response;
     } catch (error) {
-      if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1 });
+      if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state });
       return undefined;
     }
   };
-  const mutate = async <R extends OnlineCommandResult | ConnectResult>(action: () => Promise<R>, allowObservedConnect = false): Promise<R | undefined> => {
+  const mutate = async <R extends OnlineCommandResult | ConnectResult | ConnectChannelResult>(action: () => Promise<R>, { allowObservedConnect = false, reportError = true } = {}): Promise<R | undefined> => {
     const generation = session.snapshot.generation;
     update(session, { mutations: session.snapshot.mutations + 1, commandError: null, transportError: null });
     try {
@@ -157,13 +150,13 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       if (!isCurrentOnlineGeneration(generation, session.snapshot.generation) && !observedConnect) return undefined;
       if (response.ok) acceptCommandState(response.state);
       else {
-        update(session, { commandError: response.error });
+        if (reportError) update(session, { commandError: response.error });
         if (response.error.code === "stale_state") { await refresh(); return response; }
         acceptCommandState(response.state);
       }
       return response;
     } catch (error) {
-      if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1 });
+      if (isCurrentOnlineGeneration(generation, session.snapshot.generation)) update(session, { transportError: transport(error), isCachedState: !!session.snapshot.state });
       return undefined;
     } finally { update(session, { mutations: Math.max(0, session.snapshot.mutations - 1) }); }
   };
@@ -172,21 +165,18 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
     if (session.snapshot.accountHidden || session.snapshot.signOutPending || session.snapshot.mutations > 0) return undefined;
     if (session.snapshot.isCachedState || session.snapshot.transportError || !session.snapshot.state) await refresh();
     if (session.snapshot.isCachedState || session.snapshot.transportError || !session.snapshot.state) return undefined;
-    let popup: Window | null = null;
-    try { popup = window.open("about:blank", "_blank"); } catch { /* blocked */ }
-    if (popup) popup.opener = null;
+    const popup = openBlankTab();
     update(session, { mutations: session.snapshot.mutations + 1 });
     try {
       if (!context()) await refresh();
       const ctx = context();
       if (!ctx) { popup?.close(); return undefined; }
       const input: ConnectInput = { ...ctx, browserReturnTo: window.location.href };
-      const result = await mutate(() => port.connect(input), true);
+      const result = await mutate(() => port.connect(input), { allowObservedConnect: true });
       if (!result || !result.ok) { popup?.close(); return result; }
       try {
         const url = new URL(result.authorizationUrl);
-        const authHost = host.authHost;
-        if (url.protocol !== "https:" || url.hostname !== authHost || url.port || url.username || url.password || url.pathname !== "/auth/v1/authorize" || !popup || popup.closed) throw new Error();
+        if (!isSignInUrl(url, host.authOrigin) || !popup || popup.closed) throw new Error();
         popup.location.replace(url.href);
       } catch {
         popup?.close();
@@ -206,10 +196,10 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       return result;
     } finally { update(session, { mutations: Math.max(0, session.snapshot.mutations - 1) }); }
   };
-  const runCommand = async (request: (ctx: OnlineMutationContext) => Promise<OnlineCommandResult>): Promise<OnlineCommandResult | undefined> => {
+  const runCommand = async <R extends OnlineCommandResult | ConnectChannelResult>(request: (ctx: OnlineMutationContext) => Promise<R>, options?: { reportError: boolean }): Promise<R | undefined> => {
     const ctx = context();
     if (!ctx || session.snapshot.isCachedState || session.snapshot.transportError || session.snapshot.state?.service !== "available" || session.snapshot.signOutPending || session.snapshot.accountHidden) return undefined;
-    return mutate(() => request(ctx));
+    return mutate(() => request(ctx), options);
   };
   const cancelSignIn = async (): Promise<OnlineCommandResult | undefined> => {
     const current = session.snapshot.state;
@@ -228,31 +218,38 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
     if (ctx) return runCommand(() => port.acceptConsent({ ...ctx, acceptedPolicyVersions } satisfies ConsentInput));
     return undefined;
   };
-  const setPreferences = async (preferences: OnlinePreferences): Promise<OnlineCommandResult | undefined> => {
-    if (session.snapshot.isCachedState || session.snapshot.transportError || session.snapshot.state?.service !== "available") return undefined;
-    if (preferences.visibility === "private") {
-      update(session, { privacyBarrier: true, privateAckRevision: undefined, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1 });
+  const setPreferences = (preferences: OnlinePreferences) => runCommand((ctx) => port.setPreferences({ ...ctx, preferences }));
+  const setDisplayName = (displayName: string | null) => runCommand((ctx) => port.setDisplayName({ ...ctx, displayName }), { reportError: false });
+  const cancelChannel = () => runCommand((ctx) => port.cancelChannel(ctx), { reportError: false });
+  const disconnectChannel = (platform: ChannelPlatform) => runCommand((ctx) => port.disconnectChannel({ ...ctx, platform }), { reportError: false });
+  const connectChannel = async (platform: ChannelPlatform): Promise<OnlineCommandResult | undefined> => {
+    // Browsers only allow a new tab during the click itself, before the address is known.
+    const tab = openBlankTab();
+    const result = await runCommand((ctx) => port.connectChannel({ ...ctx, platform }), { reportError: false });
+    if (!result?.ok) { tab?.close(); return result; }
+    const url = URL.parse(result.authorizationUrl);
+    if (tab && !tab.closed && url && isChannelUrl(url, platform)) {
+      tab.location.replace(url.href);
+      return result;
     }
-    const result = await runCommand((ctx) => port.setPreferences({ ...ctx, preferences }));
-    if (preferences.visibility === "private" && result?.ok) {
-      update(session, { privacyBarrier: true, privateAckRevision: result.state.revision, leaderboardAccess: false });
-    } else if (preferences.visibility === "public" && result?.ok && leaderboardAllowed(result.state)) {
-      update(session, { privacyBarrier: false, privateAckRevision: undefined });
-      syncLeaderboardAccess(session, result.state);
-    }
-    return result;
+    tab?.close();
+    const cancelled = await cancelChannel();
+    return { ok: false, error: { code: "external_open_failed", retryable: true, retryAfter: null }, state: cancelled?.state ?? result.state };
   };
-  const setDisplayName = async (displayName: string): Promise<OnlineCommandResult | undefined> => {
-    if (session.snapshot.isCachedState || session.snapshot.transportError || session.snapshot.state?.service !== "available") return undefined;
-    return runCommand((ctx) => port.setDisplayName({ ...ctx, displayName } satisfies DisplayNameInput));
+  const exportAccount = async (): Promise<ExportAccountResult | undefined> => {
+    const ctx = context();
+    if (!ctx || !canAuthenticate) return undefined;
+    try { return await port.exportAccount(ctx); } catch { return undefined; }
   };
+  const deleteAccount = () => runCommand((ctx) => port.deleteAccount(ctx), { reportError: false });
+  const removeSharedLap = (remoteJobId: string) => runCommand((ctx) => host.removeSharedLap({ ...ctx, remoteJobId }), { reportError: false });
   const signOut = async (): Promise<void> => {
     const ctx = context();
     if (!ctx) return;
     if (session.snapshot.signOutPending) return;
     const generation = session.snapshot.generation + 1;
     if (host.cacheOnlineState) clearOnlineStateCache();
-    update(session, { generation, signOutPending: true, accountHidden: true, isCachedState: false, commandError: null, transportError: null, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1, privacyBarrier: false, privateAckRevision: undefined });
+    update(session, { generation, signOutPending: true, accountHidden: true, isCachedState: false, commandError: null, transportError: null });
     await qc.cancelQueries({ queryKey: ["raceiq-online"] });
     await qc.removeQueries({ queryKey: ["raceiq-online", "state"] });
     try {
@@ -275,8 +272,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   const transportError = snapshot.transportError ?? (stateQuery.error instanceof OnlineTransportFailure ? stateQuery.error : null);
   const canAuthenticate = !!state && !snapshot.isCachedState && !transportError && !snapshot.signOutPending && !snapshot.accountHidden;
   const canMutate = !!state && canAuthenticate && state.service === "available" && state.connection.status === "connected" && state.policy.status === "available";
-  const communityAllowed = !snapshot.isCachedState && !transportError && leaderboardAllowed(state) && snapshot.leaderboardAccess && !snapshot.privacyBarrier;
-  const isCurrentContext = () => session.snapshot.generation === snapshot.generation && session.snapshot.leaderboardGeneration === snapshot.leaderboardGeneration && session.snapshot.state?.accountEpoch === state?.accountEpoch && session.snapshot.state?.revision === state?.revision && !session.snapshot.accountHidden && !session.snapshot.signOutPending;
-  const isCurrentCommunityContext = () => isCurrentContext() && session.snapshot.leaderboardGeneration === snapshot.leaderboardGeneration && !session.snapshot.isCachedState && !session.snapshot.transportError && !session.snapshot.privacyBarrier && session.snapshot.leaderboardAccess && leaderboardAllowed(session.snapshot.state);
-  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, communityAllowed, communityGeneration: snapshot.leaderboardGeneration, isCurrentContext, isCurrentCommunityContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, signOut };
+  const isCurrentContext = () => session.snapshot.generation === snapshot.generation && session.snapshot.state?.accountEpoch === state?.accountEpoch && session.snapshot.state?.revision === state?.revision && !session.snapshot.accountHidden && !session.snapshot.signOutPending;
+  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, isCurrentContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, connectChannel, cancelChannel, disconnectChannel, exportAccount, deleteAccount, removeSharedLap, signOut };
 }

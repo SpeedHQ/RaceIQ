@@ -117,6 +117,20 @@ describe("pure telemetry batch validation", () => {
     expect(result.laps.map(lap => [lap.sessionKey, lap.lapNumber, lap.lapTime])).toEqual([[2, 7, 34]]);
   });
 
+  test("Kunos frames that open a lap under the previous lap number are not a second lap", async () => {
+    const frame = (lapNumber: number, clock: number, lastLap: number, position: number, index: number) => fixturePacket("ac-evo", {
+      LapNumber: lapNumber, CurrentLap: clock, LastLap: lastLap, TimestampMS: index * 1_000, carId: "car", trackId: "track",
+      acc: { acEvo: { normalizedCarPosition: position } } as never,
+    });
+    const driven = Array.from({ length: 92 }, (_, second) => frame(2, second + 0.05, 95.1, (second + 0.05) / 92.421, second + 2));
+    const packets = [frame(1, 95.12, 94, 0.0001, 0), frame(1, 95.14, 94, 0.0003, 1), ...driven, frame(3, 0.03, 92.421, 0.0003, 94)];
+    const result = await processTelemetryBatch("ac-evo", inputs(packets), { parser: parser(packets) });
+    expect(result.laps.map(lap => [lap.lapTime, lap.complete])).toEqual([[92.421, true]]);
+    expect(result.logicalLapCount).toBe(1);
+    const extra = [...packets, frame(3, 1.03, 92.421, 0.01, 95)];
+    expect((await processTelemetryBatch("ac-evo", inputs(extra), { parser: parser(extra) })).logicalLapCount).toBe(2);
+  });
+
   test("iRacing delayed native finish evidence completes one lap; later native telemetry starts another", async () => {
     const native = {
       sessionTick: 1, sessionNum: 1, sessionType: "Practice", driverCarIdx: 0, trackLengthM: 3_500, lapDistanceM: 0, lapDistancePct: 0,

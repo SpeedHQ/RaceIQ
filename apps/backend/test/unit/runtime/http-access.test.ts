@@ -78,19 +78,19 @@ describe("HTTP access policy", () => {
     expect(await local.authorize(request("/", { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" }))).toBeUndefined();
   });
 
-  test("allows only the fixed Online callback without dashboard credentials", async () => {
+  test.each(["auth", "channels"])("allows only the fixed Online %s callback without dashboard credentials", async (area) => {
     const access = await createHttpAccess({
       NODE_ENV: "production", SERVER_PASSWORD: password, SERVER_PORT: "4317",
       SERVER_ALLOWED_ORIGINS: "https://dashboard.example",
     });
     const headers = { host: "127.0.0.1:4317", "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
-    const callback = "http://127.0.0.1:4317/api/online/auth/callback?code=single-use&state=opaque";
+    const callback = `http://127.0.0.1:4317/api/online/${area}/callback?code=single-use&state=opaque`;
     expect(await access.authorize(new Request(callback, { headers }))).toBeUndefined();
     for (const target of [
       callback.replace("127.0.0.1", "localhost"),
       callback.replace(":4317", ":4318"),
       callback.replace("/callback", "/callback/"),
-      callback.replace("/auth/callback", "/state"),
+      callback.replace(`/${area}/callback`, "/state"),
     ]) {
       const requestHeaders = { ...headers, host: new URL(target).host };
       expect((await access.authorize(new Request(target, { headers: requestHeaders })))?.status).toBe(403);

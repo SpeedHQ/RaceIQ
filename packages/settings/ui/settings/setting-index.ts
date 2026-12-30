@@ -49,8 +49,8 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
 
   { id: "online-account", section: "online", label: m.online_account_title, help: m.online_signed_out_help },
   { id: "online-sharing", section: "online", label: m.online_share_title, help: m.online_share_help, within: "online-account" },
-  { id: "online-setups", section: "online", label: m.online_setup_title, help: m.online_setup_desc, within: "online-account" },
-  { id: "online-name", section: "online", label: m.online_leaderboard_name, within: "online-account" },
+  { id: "online-name", section: "online", label: m.online_name_title, help: m.online_name_help, within: "online-account" },
+  { id: "online-channels", section: "online", label: m.online_channels_title, help: m.online_channels_help, within: "online-account" },
   { id: "online-identity", section: "online", label: m.online_identity_title, help: m.online_identity_description },
 
   { id: "udp-port", section: "connection", label: m.label_udp_port, help: m.settings_connection_desc },

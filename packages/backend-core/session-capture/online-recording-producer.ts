@@ -1,30 +1,21 @@
 import { setImmediate as yieldToWorker } from "node:timers/promises";
-import {
-  UPLOAD_GAME_IDS, uploadPayloadFingerprint,
-  type OnlineRecordingProducerOptions, type PreparedOnlineLapUpload,
-  type UploadGame,
-} from "@raceiq/online/server/payload";
-import { isWholeLapSelf, type GameIdentityBinding } from "@raceiq/shared/driver-attribution";
-import { OnlineAdapterError } from "@raceiq/online/server/adapter";
+import { UPLOAD_GAME_ID, isUploadOpen, uploadPayloadFingerprint, type PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
+import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
 import {
   iterateSessionCaptureRecords, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
-import {
-  createIRacingSourceDecoderState, decodeIRacingSourceFrame, IRacingSourceFrameEncoder,
-  type IRacingSourceFrame,
-} from "@raceiq/capture-formats/iracing/source-frame";
 import { processTelemetryBatch, type TelemetryBatchInput } from "@raceiq/telemetry-core/processor/batch";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   readOnlineLapSource, iterateOnlineLapSourceRecords, OnlineLapSourceError,
-  type OnlineLapSource, type OnlineLapSourceHoldReason, type OnlineLapSourceRecord,
+  type OnlineLapSource, type OnlineLapSourceHoldReason,
 } from "./online-source";
 import {
   OnlineRecordingError, assertNativeOnlineDriver, compressNativeOnlineRecording,
-  createNativeOnlineRecordingCodec, encodeNativeOnlineRecording, type OnlineRecordingErrorCode,
+  encodeNativeOnlineRecording, type OnlineRecordingErrorCode,
 } from "./online-recording-codec";
 
-import { traceOnlineWorkerTestEvent, waitOnlineWorkerTestBarrier } from "../runtime/online-worker-test-hooks";
+import { waitOnlineWorkerTestBarrier } from "../runtime/online-worker-test-hooks";
 const SOURCE_HOLD_CODES: Record<OnlineLapSourceHoldReason, OnlineRecordingErrorCode> = {
   source_unavailable: "recording_not_ready",
   source_context_unavailable: "driver_identity_required",
@@ -43,48 +34,6 @@ class OnlineLapSourceHeldError extends OnlineRecordingError {
   }
 }
 
-/** Losslessly rehydrate the native SDK dictionary; never publish predecessor lap history. */
-async function* hydratedLapSourceRecords(source: OnlineLapSource): AsyncGenerator<OnlineLapSourceRecord> {
-  if (source.gameId !== "iracing") {
-    yield* iterateOnlineLapSourceRecords(source);
-    return;
-  }
-  const decoder = createIRacingSourceDecoderState();
-  const encoder = new IRacingSourceFrameEncoder();
-  let lastContext: Extract<SessionCaptureRecord, { kind: "frame" }> | undefined;
-  let lastHydrated: IRacingSourceFrame | null = null;
-  let published = false, contextRecords = 0, contextBytes = 0;
-  for await (const { record, scope } of iterateOnlineLapSourceRecords(source)) {
-    if (record.kind === "clock-anchor") {
-      yield { record, scope };
-      continue;
-    }
-    if (record.kind !== "frame") throw new OnlineRecordingError("unsupported_recording_format");
-    if (scope === "context") {
-      if (published) throw new OnlineRecordingError("unsupported_recording_format");
-      lastHydrated = decodeIRacingSourceFrame(record.frame, decoder);
-      if (!lastHydrated) throw new OnlineRecordingError("driver_identity_required");
-      lastContext = record;
-      contextBytes += record.frame.length;
-      if (++contextRecords % 256 === 0 || contextBytes >= 1024 * 1024) {
-        contextBytes = 0;
-        await yieldToWorker();
-      }
-      continue;
-    }
-    if (!published) {
-      // Encode before decoding the next delta, which mutates the decoder values.
-      if (lastContext && lastHydrated) {
-        yield { record: { ...lastContext, frame: encoder.encode(lastHydrated) }, scope: "context" };
-      }
-      published = true;
-    }
-    const frame = decodeIRacingSourceFrame(record.frame, decoder);
-    if (!frame) throw new OnlineRecordingError("driver_identity_required");
-    yield { record: { ...record, frame: encoder.encode(frame) }, scope };
-  }
-}
-
 /** Rewrap authoritative native context; no session scanning or lap slicing happens here. */
 async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<SessionCaptureRecord> {
   let contextOpen = false, sawLap = false, sawTrailing = false;
@@ -95,7 +44,7 @@ async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<Sessio
     yield { kind: "clock-anchor", offset: 0, endOffset: 0, ...clockAnchor };
     anchored = true;
   }
-  for await (const { record, scope } of hydratedLapSourceRecords(source)) {
+  for await (const { record, scope } of iterateOnlineLapSourceRecords(source)) {
     // The authoritative source iterator supplies only genuine native records.
     // Opaque local checkpoints and private metadata never enter a public lap.
     if (record.kind === "clock-anchor") {
@@ -153,7 +102,7 @@ async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<Sessio
 }
 
 /** Uses the same native detector integration as service processing, not packet-count guesses. */
-async function assertIntendedLap(bytes: Buffer, source: OnlineLapSource, gameId: UploadGame, lapTimeMs: number) {
+async function assertIntendedLap(bytes: Buffer, source: OnlineLapSource, lapTimeMs: number) {
   const inputs: TelemetryBatchInput[] = [];
   let count = 0;
   for (const record of iterateSessionCaptureRecords(bytes, 12, { strict: true })) {
@@ -169,17 +118,17 @@ async function assertIntendedLap(bytes: Buffer, source: OnlineLapSource, gameId:
     else throw new OnlineRecordingError("unsupported_recording_format");
     if (++count % 256 === 0) await yieldToWorker();
   }
-  const parser = getServerGame(gameId);
-  const result = await processTelemetryBatch(gameId, inputs, {
+  const parser = getServerGame(UPLOAD_GAME_ID);
+  const result = await processTelemetryBatch(UPLOAD_GAME_ID, inputs, {
     parser,
-    ...(parser.lapPolicy ? { policies: { [gameId]: parser.lapPolicy } } : {}),
+    ...(parser.lapPolicy ? { policies: { [UPLOAD_GAME_ID]: parser.lapPolicy } } : {}),
   });
   if (result.logicalLapCount !== 1) throw new OnlineRecordingError("unsupported_recording_format");
   const complete = result.laps.filter(lap => lap.complete && lap.valid);
   if (complete.length !== 1) throw new OnlineRecordingError("unsupported_recording_format");
   const lap = complete[0];
   const session = result.sessions.find(candidate => candidate.sessionKey === lap.sessionKey);
-  if (!session || session.gameId !== gameId || session.carId !== source.carId || session.trackId !== source.trackId ||
+  if (!session || session.gameId !== UPLOAD_GAME_ID || session.carId !== source.carId || session.trackId !== source.trackId ||
       lap.lapNumber !== source.lapNumber || Math.round(lap.lapTime * 1000) !== lapTimeMs ||
       !lap.sectors?.length || lap.sectors.length > 64 ||
       lap.sectors.some(sector => !Number.isFinite(sector) || !Number.isSafeInteger(Math.round(sector * 1000)) ||
@@ -209,85 +158,73 @@ function sameSource(left: OnlineLapSource, right: OnlineLapSource) {
     a.nativeIdentity === b.nativeIdentity && a.confirmation === b.confirmation && a.revision === b.revision;
 }
 
-/** Constructed in the dedicated worker only; historical binding registration is REQUIRED. */
-export function createOnlineRecordingProducer(options: OnlineRecordingProducerOptions):
-  (lapId: number, setupUploads: boolean) => Promise<PreparedOnlineLapUpload> {
-  if (!options || typeof options.resolveDriverBinding !== "function") {
-    throw new OnlineRecordingError("driver_identity_required");
+async function readReadySource(lapId: number): Promise<OnlineLapSource> {
+  const loaded = await readOnlineLapSource(lapId);
+  if (loaded.kind === "held") throw new OnlineLapSourceHeldError(loaded.reason);
+  return loaded.source;
+}
+
+function freezeSource(source: OnlineLapSource): OnlineLapSource {
+  return Object.freeze({ ...source,
+    sourceClock: Object.freeze({ ...source.sourceClock }),
+    capturedBinding: Object.freeze({ ...source.capturedBinding }),
+    window: Object.freeze({ ...source.window }),
+    capture: Object.freeze({ ...source.capture }),
+  });
+}
+
+function assertUploadableSource(source: OnlineLapSource, lapId: number): void {
+  if (!isUploadOpen(source.gameId)) throw new OnlineRecordingError("unsupported_recording_format");
+  if (source.lapId !== lapId || !source.lapGuid || !source.originalActivityId || !source.sourceRevision ||
+      (source.sourceKind !== "native_capture" && source.sourceKind !== "verified_portable")) {
+    throw new OnlineRecordingError("activity_identity_ambiguous");
   }
-  const resolveDriverBinding = options.resolveDriverBinding;
-  return async (lapId, setupUploads) => {
-    try {
-      const loaded = await readOnlineLapSource(lapId);
-      if (loaded.kind === "held") throw new OnlineLapSourceHeldError(loaded.reason);
-      const source = Object.freeze({ ...loaded.source,
-        sourceClock: Object.freeze({ ...loaded.source.sourceClock }),
-        capturedBinding: Object.freeze({ ...loaded.source.capturedBinding }),
-        window: Object.freeze({ ...loaded.source.window }),
-        capture: Object.freeze({ ...loaded.source.capture }),
-      });
-      const gameId = UPLOAD_GAME_IDS.find(game => game === source.gameId);
-      if (!gameId) throw new OnlineRecordingError("unsupported_recording_format");
-      // Recording eligibility remains F1 World only; local analysis and aggregate stats are independent.
-      if (gameId === "f1-2025" && source.carId !== "41") throw new OnlineRecordingError("ineligible_lap");
-      if (source.lapId !== lapId || !source.lapGuid || !source.originalActivityId || !source.sourceRevision ||
-          (source.sourceKind !== "native_capture" && source.sourceKind !== "verified_portable")) {
-        throw new OnlineRecordingError("activity_identity_ambiguous");
-      }
-      if (!source.ownerUserId) throw new OnlineRecordingError("activity_owner_conflict");
-      if (!isWholeLapSelf(source.driverAttributionStints, source.sourceClock.startMs, source.sourceClock.endMs, source.sourceClock.domain)) {
-        throw new OnlineRecordingError("mixed_driver_lap");
-      }
-      const capturedBinding: GameIdentityBinding = source.capturedBinding;
-      if (capturedBinding.gameId !== gameId) throw new OnlineRecordingError("driver_identity_required");
-      const lapTimeMs = source.totalTimeMs !== null && source.totalTimeMs > 0
-        ? source.totalTimeMs : Math.round(source.lapTime * 1000);
-      if (!Number.isSafeInteger(lapTimeMs) || lapTimeMs <= 0) throw new OnlineRecordingError("lap_identity_conflict");
-      const native = await encodeNativeOnlineRecording(onlineLapRecords(source), gameId);
-      await assertNativeOnlineDriver(native, {
-        gameId, carId: source.carId, trackId: source.trackId, capturedBinding,
-        sourceClockDomain: source.sourceClock.domain, sourceLapStartMs: source.sourceClock.startMs,
-        sourceLapEndMs: source.sourceClock.endMs,
-      });
-      await assertIntendedLap(native, source, gameId, lapTimeMs);
-      const codec = createNativeOnlineRecordingCodec(gameId);
-      // carSetup/tuneId are cached UI snapshots, never genuine service attachments.
-      // No verified external attachment format exists in this source contract.
-      if (setupUploads && codec.supportsSetupAttachment(gameId)) throw new OnlineRecordingError("unsupported_recording_format");
-      const recording = await compressNativeOnlineRecording(native);
-      if (!await codec.isServiceCompatible(recording, gameId)) throw new OnlineRecordingError("unsupported_recording_format");
-      if (gameId === "f1-2025" && await codec.hasF1SetupTelemetry(recording)) throw new OnlineRecordingError("f1_sanitization_failed");
-      const registration = await resolveDriverBinding(capturedBinding).catch((cause: unknown) => {
-        if (cause instanceof OnlineAdapterError) throw cause;
-        throw new OnlineRecordingError("driver_identity_required");
-      });
-      const registered = Object.freeze({ id: registration.id, revision: registration.revision });
-      if (!registered.id || !Number.isSafeInteger(registered.revision) || registered.revision <= 0) {
-        throw new OnlineRecordingError("driver_identity_required");
-      }
-      const fingerprint = await uploadPayloadFingerprint(recording, null);
-      await yieldToWorker();
-      const current = await readOnlineLapSource(lapId);
-      if (current.kind === "held") throw new OnlineLapSourceHeldError(current.reason);
-      if (current.source.ownerUserId !== source.ownerUserId) throw new OnlineRecordingError("activity_owner_conflict");
-      if (!sameSource(source, current.source)) throw new OnlineRecordingError("lap_identity_conflict");
-      return {
-        gameId, trackId: source.trackId, carId: source.carId, lapId, lapTimeMs,
-        
-        recording, setup: null, filename: `${gameId}.bin.gz`, fingerprint, codec,
-        lapGuid: source.lapGuid, originalActivityId: source.originalActivityId,
-        sourceRevision: source.sourceRevision, sourceKind: source.sourceKind,
-        ownerUserId: source.ownerUserId, driverBindingId: registered.id, driverBindingRevision: registered.revision,
-        async isSourceCurrent() {
-          await waitOnlineWorkerTestBarrier("before_upload_transport");
-          const latest = await readOnlineLapSource(lapId);
-          return latest.kind === "ready" && sameSource(source, latest.source);
-        },
-      };
-    } catch (cause) {
-      if (cause instanceof OnlineRecordingError || cause instanceof OnlineAdapterError) throw cause;
-      if (cause instanceof OnlineLapSourceError) throw new OnlineLapSourceHeldError(cause.code);
-      throw new OnlineRecordingError("unsupported_recording_format");
-    }
-  };
+  if (!source.ownerUserId) throw new OnlineRecordingError("activity_owner_conflict");
+  if (!isWholeLapSelf(source.driverAttributionStints, source.sourceClock.startMs, source.sourceClock.endMs, source.sourceClock.domain)) {
+    throw new OnlineRecordingError("mixed_driver_lap");
+  }
+  if (source.capturedBinding.gameId !== UPLOAD_GAME_ID) throw new OnlineRecordingError("driver_identity_required");
+}
+
+function readLapTimeMs(source: OnlineLapSource): number {
+  const lapTimeMs = source.totalTimeMs !== null && source.totalTimeMs > 0
+    ? source.totalTimeMs : Math.round(source.lapTime * 1000);
+  if (!Number.isSafeInteger(lapTimeMs) || lapTimeMs <= 0) throw new OnlineRecordingError("lap_identity_conflict");
+  return lapTimeMs;
+}
+
+/** Called in the dedicated worker only. */
+export async function prepareOnlineLapRecording(lapId: number): Promise<PreparedOnlineLapUpload> {
+  try {
+    const source = freezeSource(await readReadySource(lapId));
+    assertUploadableSource(source, lapId);
+    const lapTimeMs = readLapTimeMs(source);
+    const native = await encodeNativeOnlineRecording(onlineLapRecords(source));
+    await assertNativeOnlineDriver(native, {
+      carId: source.carId, trackId: source.trackId, capturedBinding: source.capturedBinding,
+      sourceClockDomain: source.sourceClock.domain, sourceLapStartMs: source.sourceClock.startMs,
+      sourceLapEndMs: source.sourceClock.endMs,
+    });
+    await assertIntendedLap(native, source, lapTimeMs);
+    const recording = await compressNativeOnlineRecording(native);
+    const fingerprint = await uploadPayloadFingerprint(recording);
+    await yieldToWorker();
+    const current = await readReadySource(lapId);
+    if (current.ownerUserId !== source.ownerUserId) throw new OnlineRecordingError("activity_owner_conflict");
+    if (!sameSource(source, current)) throw new OnlineRecordingError("lap_identity_conflict");
+    return {
+      gameId: UPLOAD_GAME_ID, trackId: source.trackId, carId: source.carId, lapId, lapTimeMs, recording, fingerprint,
+      lapGuid: source.lapGuid, originalActivityId: source.originalActivityId,
+      sourceRevision: source.sourceRevision, sourceKind: source.sourceKind, ownerUserId: source.ownerUserId,
+      async isSourceCurrent() {
+        await waitOnlineWorkerTestBarrier("before_upload_transport");
+        const latest = await readOnlineLapSource(lapId);
+        return latest.kind === "ready" && sameSource(source, latest.source);
+      },
+    };
+  } catch (cause) {
+    if (cause instanceof OnlineRecordingError) throw cause;
+    if (cause instanceof OnlineLapSourceError) throw new OnlineLapSourceHeldError(cause.code);
+    throw new OnlineRecordingError("unsupported_recording_format");
+  }
 }

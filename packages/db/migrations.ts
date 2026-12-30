@@ -246,7 +246,47 @@ const acEvoCatalogSeedSql = [
      AND track_name IS NULL`,
 ];
 
-
+/**
+ * Lets another account claim this installation. Only rows the next claim picks up again are released, and a dashboard
+ * whose Discord protection was implied by the owner keeps it. Part of migration 124: never change it after release.
+ */
+export const releaseLocalAccountOwnerSql: string[] = [
+  `INSERT INTO dashboard_auth_method(id,method)
+    SELECT 1,'discord' FROM local_account_owner WHERE id=1 AND online_user_id IS NOT NULL
+    ON CONFLICT(id) DO NOTHING`,
+  `DROP TRIGGER IF EXISTS local_account_owner_immutable`,
+  `DROP TRIGGER IF EXISTS sessions_owner_user_immutable`,
+  `DROP TRIGGER IF EXISTS original_lap_owner_immutable`,
+  `DROP TRIGGER IF EXISTS original_source_owner_immutable`,
+  `UPDATE original_activity_source_laps SET owner_user_id=NULL
+    WHERE owner_user_id=(SELECT online_user_id FROM local_account_owner WHERE id=1) AND (
+      original_activity_id IN (SELECT original_activity_id FROM original_activity_sources
+        WHERE claimable=1 AND owner_user_id=(SELECT online_user_id FROM local_account_owner WHERE id=1))
+      OR original_activity_id IN (SELECT s.original_activity_id FROM sessions s WHERE s.owner_user_id=(SELECT online_user_id FROM local_account_owner WHERE id=1) AND s.native_capture_origin=1
+          AND s.ownership='mine' AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL))`,
+  `UPDATE original_activity_sources SET owner_user_id=NULL
+    WHERE claimable=1 AND owner_user_id=(SELECT online_user_id FROM local_account_owner WHERE id=1)`,
+  `UPDATE sessions SET owner_user_id=NULL
+    WHERE owner_user_id=(SELECT online_user_id FROM local_account_owner WHERE id=1)
+      AND ownership='mine' AND cloud_import_origin IS NULL AND cloud_import_lap_id IS NULL`,
+  `UPDATE local_account_owner SET online_user_id=NULL WHERE id=1 AND online_user_id IS NOT NULL`,
+  `CREATE TRIGGER local_account_owner_immutable
+        BEFORE UPDATE OF online_user_id ON local_account_owner
+        WHEN OLD.online_user_id IS NOT NULL AND NEW.online_user_id IS NOT OLD.online_user_id
+        BEGIN SELECT RAISE(ABORT,'local account owner is immutable'); END`,
+  `CREATE TRIGGER sessions_owner_user_immutable
+        BEFORE UPDATE OF owner_user_id ON sessions
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'session original owner is immutable'); END`,
+  `CREATE TRIGGER original_lap_owner_immutable
+        BEFORE UPDATE OF owner_user_id ON original_activity_source_laps
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'original lap owner is immutable'); END`,
+  `CREATE TRIGGER original_source_owner_immutable
+        BEFORE UPDATE OF owner_user_id ON original_activity_sources
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'original source owner is immutable'); END`,
+];
 
 export const migrations: { version: number; name: string; sql: string[] }[] = [
   {
@@ -3108,6 +3148,21 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
         WHEN NEW.classification IS NOT NULL AND NEW.classification<>'pace' BEGIN
         UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=NEW.id;
       END`,
+    ],
+  },
+  {
+    version: 124,
+    name: "release the previous Online service's account and upload records",
+    sql: [
+      ...releaseLocalAccountOwnerSql,
+      `ALTER TABLE laps ADD COLUMN online_server_status TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_server_reason TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_rank INTEGER`,
+      `UPDATE laps SET online_upload_result=NULL,online_uploaded_at=NULL,online_result_at=NULL,online_account_id=NULL,
+        online_idempotency_key=NULL,online_identity_json=NULL,online_payload_fingerprint=NULL,online_reservation_token=NULL,
+        online_remote_job_id=NULL,online_retry_after=NULL
+        WHERE online_upload_result IS NOT NULL OR online_account_id IS NOT NULL OR online_idempotency_key IS NOT NULL`,
+      `UPDATE laps SET online_upload_blocked_reason=NULL WHERE online_upload_blocked_reason='legacy_request_ambiguous'`,
     ],
   },
 ];

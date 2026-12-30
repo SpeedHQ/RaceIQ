@@ -1,3 +1,4 @@
+import { LogIn } from "lucide-react";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
@@ -8,14 +9,12 @@ import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/sett
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
-import { OnlineStep, useRaceIqOnline } from "@raceiq/online/ui";
+import { ExampleBoard, OnlineStep, onlineErrorMessage, useRaceIqOnline } from "@raceiq/online/ui";
 import type { ComponentType } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { SiDiscord } from "react-icons/si";
 import { startDiscordSignIn } from "../rpc";
 import { accessErrorMessage } from "../security/AccessSetupForm";
-import { PreviewText } from "./PreviewText";
 import { StepFrame } from "./StepFrame";
 import { StepFrameContext } from "./step-frame-context";
 import { AccessStep, type AccessChoice } from "./steps/AccessStep";
@@ -51,7 +50,7 @@ const QUESTIONS = [
 
 export const ONBOARDING_STEP_IDS: readonly string[] = ["welcome", ...QUESTIONS.map(({ id }) => id)];
 
-/** Keeps the address on the shown step, so the policy page and a reload come back to it. */
+/** Keeps the address on the shown step, so signing in and a reload come back to it. */
 function showStepInAddress(id: string) {
   const url = new URL(window.location.href);
   url.pathname = "/onboarding";
@@ -84,12 +83,13 @@ function PermissionsStep({ online, onComplete, onContinueOffline }: { online: Re
   return (
     <StepFrame
       title={account ? m.online_connected_as({ name: account.displayName }) : m.online_onboarding_title()}
-      previewTitle={m.online_onboarding_title()}
-      preview={<PreviewText title={m.online_community_laps_title()} detail={m.online_public_desc()} />}
+      previewTitle={m.online_example_board_title()}
+      example
+      preview={<ExampleBoard />}
     >
       {account ? <OnlineStep onComplete={onComplete} onSkip={onContinueOffline} /> : (
         <div className="space-y-4.5">
-          {online.state ? <p role="alert" className="text-app-subtext text-status-danger">{m.online_transport_error()}</p> : <p role="status" className="text-app-subtext text-app-text-secondary">{m.online_loading()}</p>}
+          {online.state ? <p role="alert" className="text-app-subtext text-status-danger">{connection?.status === "error" ? onlineErrorMessage(connection.error.code, m) : m.online_transport_error()}</p> : <p role="status" className="text-app-subtext text-app-text-secondary">{m.online_loading()}</p>}
           <div className="flex flex-wrap gap-3.5">
             {online.state && <WizardButton onClick={() => void online.refresh()}>{m.online_retry()}</WizardButton>}
             <WizardButton onClick={onContinueOffline}>{m.ob_continue_offline()}</WizardButton>
@@ -148,7 +148,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const isGamesStep = question?.id === "games";
   const gameChoice = useGameChoice(isGamesStep);
   const navigationBusy = storageBusy || packageStatus.busy || gameChoice.saving || profileSaving;
-  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen)) || (isProfileStep && choice === "discord" && !online.canMutate);
+  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen));
   const skipsPackage = isPackageStep && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled;
   const next = () => goTo(questions[step]!.id);
   const back = () => goTo(questions[step - 2]?.id ?? "welcome");
@@ -181,7 +181,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     if (choice === "discord") {
       return (
         <WizardButton look="primary" disabled={signInStarting || navigationBusy} onClick={() => void signInWithDiscord()}>
-          <SiDiscord aria-hidden="true" />{signInStarting ? m.common_loading() : m.ob_continue_discord()}
+          <LogIn aria-hidden="true" />{signInStarting ? m.common_loading() : m.online_connect()}
         </WizardButton>
       );
     }
@@ -199,7 +199,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{nextLabel()}</WizardButton>;
   }
   const notice = layoutBusy && question?.id !== "storage" && <RecordingLayoutMigration compact />;
-  // The permissions step has its own buttons: it saves the choices or opens the policy page.
+  // The permissions step has its own buttons: it saves the sharing choice.
   const navigation = stepId !== "online-permissions" && (
     <div data-slot="onboarding-footer" className="fixed inset-x-0 bottom-0 z-10 shrink-0 bg-app-bg px-[max(0.875rem,calc(50cqw-340px))] py-2.5 @min-[1000px]/onboarding:static @min-[1000px]/onboarding:bg-transparent @min-[1000px]/onboarding:p-0">
       {question?.id === "finish" && saveSettings.isError && <p role="alert" className="mb-2 text-app-subtext text-status-danger">{m.label_failed_to_save()}</p>}
@@ -213,7 +213,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     if (question?.Component) return <question.Component key={question.id} />;
     if (stepId === "account") return <AccessStep offersOnline={offersOnline} choice={choice} onChoose={setChoice} error={signInError} />;
     if (stepId === "online-permissions") return <PermissionsStep online={online} onComplete={() => goTo("profile")} onContinueOffline={continueOffline} />;
-    if (isProfileStep) return <ProfileStep onlineIntent={choice === "discord"} onlineState={online.state} canMutate={online.canMutate} setDisplayName={online.setDisplayName} handleRef={profile} onSavingChange={setProfileSaving} />;
+    if (isProfileStep) return <ProfileStep suggestedName={choice === "discord" && online.state?.connection.status === "connected" ? online.state.connection.account.displayName : undefined} handleRef={profile} onSavingChange={setProfileSaving} />;
     return <GamesStep choice={gameChoice} />;
   }
   return (

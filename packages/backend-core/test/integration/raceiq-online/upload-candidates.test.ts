@@ -9,14 +9,18 @@ import { insertLap, updateCapturedLap, updateLapValidity } from "../../../db/lap
 import { laps, onlineFastestComboLaps, onlineFastestLapInitialization, sessions } from "@raceiq/db/schema";
 import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
 import {
-  getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readOnlineLapUpload, refillOnlineWinners, retainOnlineLapRequest,
-  setOnlineLapRetryAfter, settleOnlineLapUpload,
+  getAcceptedOnlineLap, getOnlineLapsToFollow, getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readLapUploadItems, readOnlineLapUpload,
+  refillOnlineWinners, reofferOnlineLap, retainOnlineLapRequest, setOnlineLapNextCheck, setOnlineLapRetryAfter, setOnlineLapServerState,
+  settleOnlineLapUpload,
 } from "@raceiq/db/online-upload-queries";
-import { createRaceIqOnlineAdapter } from "@raceiq/online/server/adapter";
-import { createOnlineUploadDispatcher, type OnlineUploadDispatchPort, type OnlineUploadStorage } from "@raceiq/online/server/upload-dispatch";
-import type { PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
+import { createOnlineUploadFollower, createOnlineUploadPass } from "@raceiq/online/server/coordinator";
+import { createOnlineLocalPort } from "@raceiq/online/server/local";
+import { sendLap } from "@raceiq/online/server/send-lap";
+import { createOnlineUploadDispatcher } from "@raceiq/online/server/upload-dispatch";
+import { createWorkerApi } from "@raceiq/online/server/worker-api";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 async function ensureOwner(): Promise<string> {
   const existing = await getLocalAccountOwner();
@@ -56,7 +60,7 @@ async function addLap(input: {
   provisional?: boolean;
   classification?: LapClassification;
 }) {
-  const gameId = input.gameId ?? "acc" as GameId;
+  const gameId = input.gameId ?? "ac-evo" as GameId;
   const trackId = input.trackId ?? `track-${crypto.randomUUID()}`;
   const carId = input.carId ?? `car-${crypto.randomUUID()}`;
   const sourceOrigin = input.origin === "native_capture" ? { kind: "native_capture" as const }
@@ -147,13 +151,13 @@ test("only locally recorded whole-lap Self winners are selected; strict faster u
     created.push(foreign.sessionId);
 
     const selected = await db.select({ lapId: onlineFastestComboLaps.lapId, lapTimeMs: onlineFastestComboLaps.lapTimeMs })
-      .from(onlineFastestComboLaps).where(eq(onlineFastestComboLaps.gameId, "acc")).all();
+      .from(onlineFastestComboLaps).where(eq(onlineFastestComboLaps.gameId, "ac-evo")).all();
     const combo = selected.find((row) => row.lapId === fastest.lapId);
     expect(combo).toEqual({ lapId: fastest.lapId, lapTimeMs: 90_000 });
     expect(selected.some((row) => [tie.lapId, slower.lapId, other.lapId, imported.lapId, historical.lapId, foreign.lapId].includes(row.lapId!))).toBe(false);
 
     const page = await getOnlineUploadWinnerPage(null, 250);
-    expect(page.items).toContainEqual({ lapId: fastest.lapId, gameId: "acc", trackId, carId, lapTimeMs: 90_000 });
+    expect(page.items).toContainEqual({ lapId: fastest.lapId, gameId: "ac-evo", trackId, carId, lapTimeMs: 90_000 });
     expect(page.items.some((item) => [tie.lapId, slower.lapId, other.lapId, imported.lapId, historical.lapId, foreign.lapId].includes(item.lapId))).toBe(false);
     expect((await readOnlineLapUpload(fastest.lapId))?.accountId).toBe(accountId);
 
@@ -214,20 +218,18 @@ test("bounded winner initialization resumes from durable cursor and request CAS 
     expect((await readOnlineLapUpload(created.lapId))?.lapId).toBe(created.lapId);
 
     const request = {
-      accountId, idempotencyKey: `key-${crypto.randomUUID()}`, identityJson: JSON.stringify({ lapGuid: (await readOnlineLapUpload(created.lapId))?.lapGuid }),
-      payloadFingerprint: `fingerprint-${crypto.randomUUID()}`, reservationToken: "reservation-1",
+      accountId, idempotencyKey: `key-${crypto.randomUUID()}`, payloadFingerprint: `fingerprint-${crypto.randomUUID()}`,
     };
-    expect(await retainOnlineLapRequest(created.lapId, request)).toBe(true);
-    expect(await retainOnlineLapRequest(created.lapId, request)).toBe(true);
-    expect(await retainOnlineLapRequest(created.lapId, { ...request, identityJson: "{}" })).toBe(false);
+    expect(await retainOnlineLapRequest(created.lapId, request, null)).toBe(true);
+    expect(await retainOnlineLapRequest(created.lapId, { ...request, idempotencyKey: "late" }, null)).toBe(false);
     expect(await setOnlineLapRetryAfter(created.lapId, request.idempotencyKey, "2026-10-23T00:01:00.000Z")).toBe(true);
-    const uploadedAt = "2026-10-23T00:02:00.000Z";
-    expect(await settleOnlineLapUpload(created.lapId, request.idempotencyKey, "success", "remote-job-1", uploadedAt)).toBe(true);
-    expect(await settleOnlineLapUpload(created.lapId, request.idempotencyKey, "success", "remote-job-1", uploadedAt)).toBe(false);
+    const sent = { result: "success" as const, remoteJobId: "remote-job-1", server: { status: "waiting" as const, reason: null, rank: null }, nextCheckAt: null };
+    expect(await settleOnlineLapUpload(created.lapId, accountId, request.idempotencyKey, sent)).toBe(true);
+    expect(await settleOnlineLapUpload(created.lapId, accountId, request.idempotencyKey, sent)).toBe(false);
     const upload = await readOnlineLapUpload(created.lapId);
-    expect(upload).toMatchObject({ result: "success", remoteJobId: "remote-job-1", uploadedAt });
+    expect(upload).toMatchObject({ result: "success", remoteJobId: "remote-job-1", uploadedAt: expect.any(String) });
     expect((await getOnlineUploadWinnerPage(null, 250)).items).not.toContainEqual(expect.objectContaining({ lapId: created.lapId }));
-    expect((await getOnlineLapUploadStatus(accountId)).lastSyncedAt).toBe(uploadedAt);
+    expect((await getOnlineLapUploadStatus(accountId)).lastSyncedAt).toBe(upload!.uploadedAt);
   } finally {
     await deleteSession(created.sessionId);
     if (previous) await db.update(onlineFastestLapInitialization).set({
@@ -235,55 +237,197 @@ test("bounded winner initialization resumes from durable cursor and request CAS 
     }).where(eq(onlineFastestLapInitialization.id, 1)).run();
   }
 });
-test("adapter and SQLite dispatcher settle permanent lap-owner rejection once", async () => {
-  const accountId = await ensureOwner();
-  const created = await addLap({ gameId: "ac-evo", origin: "native_capture", attribution: "Self", time: 89 });
-  let transportCount = 0;
-  const rejectionServer = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => {
-      transportCount++;
-      return Response.json({ error: { code: "LAP_OWNER_CONFLICT", message: "Lap belongs to another account" } }, { status: 409 });
+interface ServerUpload { id: string; status: string; reason: string | null; rank: number | null }
+
+/** The leaderboard server's HTTP side: repeated keys answer with the upload they made before. */
+function leaderboardServer() {
+  const uploads = new Map<string, ServerUpload>();
+  const requests: string[] = [];
+  let failFile = false;
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const { pathname } = new URL(request.url);
+    requests.push(`${request.method} ${pathname}`);
+    if (request.method === "PUT") return new Response(null, { status: failFile ? 503 : 200 });
+    if (pathname === "/v1/uploads") {
+      const { idempotencyKey } = await request.json() as { idempotencyKey: string };
+      const upload = uploads.get(idempotencyKey) ?? { id: crypto.randomUUID(), status: "reserved", reason: null, rank: null };
+      uploads.set(idempotencyKey, upload);
+      return Response.json(upload.status !== "reserved" ? upload
+        : { id: upload.id, status: "reserved", uploadUrl: new URL(`/files/${upload.id}`, request.url).href, headers: {}, expiresAt: "2099-01-01T00:00:00Z" });
+    }
+    const upload = [...uploads.values()].find(({ id }) => pathname.includes(id));
+    if (!upload) return Response.json({ error: "not_found", message: "There is no such lap." }, { status: 404 });
+    if (request.method === "DELETE") {
+      uploads.delete([...uploads].find(([, value]) => value === upload)![0]);
+      return new Response(null, { status: 204 });
+    }
+    if (pathname.endsWith("/complete")) upload.status = "waiting";
+    return Response.json(upload);
+  } });
+  return {
+    uploads, requests, api: createWorkerApi({ baseUrl: server.url.href }),
+    failFiles(value: boolean) { failFile = value; },
+    only() { return [...uploads.values()][0]!; },
+    stop: () => server.stop(true),
+  };
+}
+
+/** Everything a restart rebuilds; what survives is in the database. */
+function uploadRuntime(server: ReturnType<typeof leaderboardServer>, accountId: string, now: () => number = Date.now) {
+  const context = { accountId, accountEpoch: "epoch", revision: 1 };
+  const dispatch = createOnlineUploadDispatcher({
+    getContext: async () => context,
+    isAuthorized: () => true,
+    sendLap: (input) => Effect.runPromise(sendLap(server.api, "token", input)),
+    async prepareRecording(lapId) {
+      const lap = (await readOnlineLapUpload(lapId))!;
+      return { gameId: "ac-evo", trackId: lap.trackId, carId: lap.carId, lapId, lapTimeMs: lap.lapTimeMs, ownerUserId: accountId, lapGuid: lap.lapGuid,
+        originalActivityId: lap.originalActivityId, sourceRevision: "revision", sourceKind: "native_capture", recording: new Uint8Array([1]), fingerprint: "fingerprint", isSourceCurrent: async () => true };
     },
-  });
+  }, { readOnlineLapUpload, retainOnlineLapRequest, settleOnlineLapUpload, setOnlineLapRetryAfter }, now);
+  const follow = createOnlineUploadFollower({
+    getAccountContext: async () => context,
+    isAccountContextCurrent: () => true,
+    getUpload: (id) => Effect.runPromise(server.api.upload("token", id)),
+    getOnlineLapsToFollow, setOnlineLapServerState, setOnlineLapNextCheck, reofferOnlineLap,
+  }, now);
+  return { dispatch, follow };
+}
+const evoTrack = () => JSON.stringify([`Track ${crypto.randomUUID()}`, "GP"]);
+const historyOf = async (accountId: string, lapId: number) => (await readLapUploadItems(accountId, "history", null, 101)).find((item) => item.lapId === lapId);
+
+test("an interrupted upload resumes with its key after a restart and its result is followed after another", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
   try {
-    const row = await readOnlineLapUpload(created.lapId);
-    expect(row).toBeTruthy();
-    if (!row) throw new Error("Eligible upload row missing");
-    const prepared = {
-      lapGuid: row.lapGuid, originalActivityId: row.originalActivityId, sourceRevision: "fixture-source-revision",
-      sourceKind: "native_capture" as const, ownerUserId: accountId, driverBindingId: "fixture-binding",
-      driverBindingRevision: 1, gameId: row.gameId as "ac-evo", trackId: row.trackId, carId: row.carId,
-      lapId: row.lapId, lapTimeMs: row.lapTimeMs, recording: new Uint8Array([1]), setup: null, filename: "lap.bin",
-      fingerprint: "fixture-fingerprint", codec: null, isSourceCurrent: async () => true,
-    } as unknown as PreparedOnlineLapUpload;
-    const adapter = createRaceIqOnlineAdapter({
-      baseUrl: rejectionServer.url.href,
-      credentials: async () => ({ accessToken: "fixture-token", consentAccepted: true }),
-    });
-    const context = { accountId, accountEpoch: "fixture-epoch", revision: 1, setupUploads: false };
-    const port: OnlineUploadDispatchPort = {
-      getContext: async () => context,
-      isAuthorized: () => true,
-      reserveLapUpload: (input) => adapter.reserveLapUpload({ ...input, isAuthorized: () => true }),
-      uploadLap: (input) => adapter.uploadLap({ ...input, isAuthorized: () => true }),
-      prepareRecording: async () => prepared,
-    };
-    const storage: OnlineUploadStorage = {
-      getOnlineUploadWinnerPage, readOnlineLapUpload, retainOnlineLapRequest, settleOnlineLapUpload, setOnlineLapRetryAfter,
-    };
-    const dispatch = createOnlineUploadDispatcher(port, storage);
-    expect(await dispatch(row.lapId)).toMatchObject({ status: "rejected" });
-    expect(await readOnlineLapUpload(row.lapId)).toMatchObject({ result: "lap_owner_conflict" });
-    expect(await dispatch(row.lapId)).toEqual({ status: "skipped", error: null });
-    expect(transportCount).toBe(1);
+    server.failFiles(true);
+    expect((await uploadRuntime(server, accountId).dispatch(lap.lapId)).status).toBe("retry");
+    server.failFiles(false);
+    expect((await uploadRuntime(server, accountId).dispatch(lap.lapId)).status).toBe("success");
+    expect(server.uploads.size).toBe(1);
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ delivery: "accepted", validation: "pending", publication: "not_requested", rank: null });
+
+    const asked = () => server.requests.filter((request) => request.startsWith("GET")).length;
+    await uploadRuntime(server, accountId).follow();
+    expect(asked()).toBe(0);
+    Object.assign(server.only(), { status: "checking" });
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60_000).follow();
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60_000).follow();
+    expect(asked()).toBe(1);
+    Object.assign(server.only(), { status: "accepted", rank: 3 });
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60 * 60_000).follow();
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ validation: "validated", publication: "public", rank: 3 });
+    await uploadRuntime(server, accountId, () => Date.now() + 9 * 60 * 60_000).follow();
+    expect(asked()).toBe(2);
   } finally {
-    rejectionServer.stop(true);
-    await deleteSession(created.sessionId);
+    server.stop();
+    await deleteSession(lap.sessionId);
   }
 });
 
+test("a refused lap shows its reason and counts as rejected", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
+  try {
+    const rejectedBefore = (await getOnlineLapUploadStatus(accountId)).rejected;
+    await uploadRuntime(server, accountId).dispatch(lap.lapId);
+    Object.assign(server.only(), { status: "refused", reason: "lap_invalid" });
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60_000).follow();
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ delivery: "accepted", validation: "rejected", refusalReason: "lap_invalid" });
+    expect((await getOnlineLapUploadStatus(accountId)).rejected).toBe(rejectedBefore + 1);
+  } finally {
+    server.stop();
+    await deleteSession(lap.sessionId);
+  }
+});
+
+test("an upload that expired after sending goes back to the queue and gets a new key", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
+  try {
+    await uploadRuntime(server, accountId).dispatch(lap.lapId);
+    Object.assign(server.only(), { status: "expired" });
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60_000).follow();
+    expect(await readOnlineLapUpload(lap.lapId)).toMatchObject({ result: null, idempotencyKey: null });
+    expect((await uploadRuntime(server, accountId).dispatch(lap.lapId)).status).toBe("success");
+    expect(server.uploads.size).toBe(2);
+  } finally {
+    server.stop();
+    await deleteSession(lap.sessionId);
+  }
+});
+
+test("a lap that is gone from the server is shown as withdrawn and never sent again", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
+  try {
+    await uploadRuntime(server, accountId).dispatch(lap.lapId);
+    server.uploads.clear();
+    await uploadRuntime(server, accountId, () => Date.now() + 2 * 60_000).follow();
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ delivery: "withdrawn", publication: "withdrawn" });
+    const sent = server.requests.length;
+    expect((await uploadRuntime(server, accountId).dispatch(lap.lapId)).status).toBe("skipped");
+    expect(server.requests).toHaveLength(sent);
+    expect(await db.select({ id: laps.id }).from(laps).where(eq(laps.id, lap.lapId)).get()).toEqual({ id: lap.lapId });
+  } finally {
+    server.stop();
+    await deleteSession(lap.sessionId);
+  }
+});
+
+test("a driver takes an accepted lap down once; a lap still being checked cannot be taken down", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
+  const account = { accountId, accountEpoch: "epoch", revision: 1 };
+  const service = {
+    getState: async () => ({}),
+    isMutationContextCurrent: () => true,
+    getAccountContext: async () => account,
+    removeLap: (lapId: string) => Effect.runPromise(server.api.removeLap("token", lapId)),
+  } as unknown as Parameters<typeof createOnlineLocalPort>[0];
+  const local = createOnlineLocalPort(service, {} as Parameters<typeof createOnlineLocalPort>[1], { getAcceptedOnlineLap, setOnlineLapServerState } as Parameters<typeof createOnlineLocalPort>[2]);
+  try {
+    await uploadRuntime(server, accountId).dispatch(lap.lapId);
+    const remoteJobId = server.only().id;
+    const input = { accountEpoch: "epoch", expectedRevision: 1, remoteJobId };
+    expect(await local.removeSharedLap(input)).toMatchObject({ ok: false, error: { code: "not_found" } });
+    await setOnlineLapServerState(lap.lapId, remoteJobId, { status: "accepted", reason: null, rank: 1 }, null);
+    expect(await local.removeSharedLap(input)).toMatchObject({ ok: true });
+    expect(server.uploads.size).toBe(0);
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ delivery: "withdrawn", publication: "withdrawn", rank: null });
+    expect((await uploadRuntime(server, accountId).dispatch(lap.lapId)).status).toBe("skipped");
+  } finally {
+    server.stop();
+    await deleteSession(lap.sessionId);
+  }
+});
+
+test("a pass sends only laps that waited six hours and leaves other games alone", async () => {
+  const accountId = await ensureOwner();
+  const old = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const fresh = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const otherGame = await addLap({ gameId: "acc", origin: "native_capture", attribution: "Self", time: 89 });
+  const attempted: number[] = [];
+  const recorded = (hours: number) => new Date(Date.now() - hours * 60 * 60_000).toISOString().slice(0, 19).replace("T", " ");
+  try {
+    await db.update(laps).set({ createdAt: recorded(7) }).where(inArray(laps.id, [old.lapId, otherGame.lapId]));
+    await db.update(laps).set({ createdAt: recorded(5) }).where(eq(laps.id, fresh.lapId));
+    await createOnlineUploadPass({
+      refillOnlineWinners, getOnlineUploadWinnerPage, isUploadContextCurrent: () => true,
+      dispatch: async (lapId) => { attempted.push(lapId); return { status: "skipped", error: null }; },
+    })({ accountId, accountEpoch: "epoch", revision: 1 });
+    expect(attempted).toContain(old.lapId);
+    expect(attempted).not.toContain(fresh.lapId);
+    expect(attempted).not.toContain(otherGame.lapId);
+  } finally {
+    for (const { sessionId } of [old, fresh, otherGame]) await deleteSession(sessionId);
+  }
+});
 
 test("a withdrawn winner is replaced by the best stored lap, not by the next slower capture", async () => {
   await ensureOwner();

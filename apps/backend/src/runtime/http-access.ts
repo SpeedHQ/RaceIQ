@@ -275,7 +275,7 @@ function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, ne
     const onlineAuthCallback = discordAuthCallback || (request.method === "GET" && url.protocol === "http:"
       && url.hostname === "127.0.0.1" && url.port === String(port)
       && host === `127.0.0.1:${port}` && !url.username && !url.password
-      && url.pathname === "/api/online/auth/callback");
+      && (url.pathname === "/api/online/auth/callback" || url.pathname === "/api/online/channels/callback"));
     if (!onlineAuthCallback && auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });

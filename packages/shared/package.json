@@ -170,8 +170,7 @@
     "./racing/experiments/run": "./racing/experiments/run.ts",
     "./racing/experiments/summary": "./racing/experiments/summary.ts",
     "./dashboard-input": "./dashboard-input.ts",
-    "./driver-attribution": "./driver-attribution.ts",
-    "./integrations/cloud-lap-import": "./integrations/cloud-lap-import.ts"
+    "./driver-attribution": "./driver-attribution.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

@@ -17,7 +17,6 @@ import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game
 import { DB_PATH, client, readClient } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
 import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
-import { recoverCloudLapImports } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -142,7 +141,6 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   await initDb();
   while (!(await initializeOnlineFastestLapWinners(200)).complete) await Bun.sleep(0);
-  await recoverCloudLapImports();
   await interruptActiveStrategyStints();
   await initExperimentRuns();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));

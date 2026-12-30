@@ -51,7 +51,7 @@ export function AccessSection() {
       )}
       <div className="space-y-4">
         {status.method === "discord"
-          ? <p className="text-app-subtext text-app-text">{m.ob_online_choice_online_desc()}</p>
+          ? <p className="text-app-subtext text-app-text">{m.online_signed_in()}</p>
           : <AccessSetupForm protectedAccess={status.protected} overridden={status.overrides.includes("SERVER_PASSWORD")} onComplete={refresh} />}
         {status.protected && (
           <Button

@@ -76,17 +76,6 @@ Release builds do not contain track maps and car images. `packages/tooling-build
 
 `packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses typed clients from `packages/client-platform/src/rpc/client.ts` rather than untyped fetch calls.
 
-## RaceIQ Online lap imports
-
-`@raceiq/online/contracts` is the browser-safe DTO/port export. Feature UI and server implementations live in `packages/online/ui/` and `packages/online/server/`. The client host supplies shared controls, translations, navigation and typed Hono RPC; the backend host supplies shared persistence/capture services, OS keystore, callback ingress and worker lifecycle. HTTP route factories belong to the feature and remain composed into the application's inferred Hono RPC type. The dedicated worker owns the active account service and delivery coordinators; the main process holds only the typed proxy. The app reads authenticated, car-specific leaderboards using exact native catalog selectors. The existing public-sharing consent gate controls in-app leaderboard access; authenticated cloud imports use the current account's bearer token. Browser entry points do not reach server storage or Effect runtime modules.
-
-The Online feature's cloud-lap import controller owns queued activation intents and progress. Windows protocol activation and the leaderboard action share this controller through host bindings. `server/session-capture/cloud-lap-import.ts` remains the shared publication service: it bounds and streams ZIP downloads, rejects redirects, validates manifest v2 and archive/container safety, and deduplicates by configured service origin and cloud lap ID. Publication shares the capture-maintenance lock and uses a durable recovery journal; boot recovers interrupted publication before accepting imports.
-
-The authenticated service manifest is authoritative for the committed lap identity, integer-millisecond timing, validity, timestamps, and original selectors. Structural admission validates retained frame windows and decoder-context boundaries without running lap detection or deriving new timing. The current capture format has no independent processed-lap selector table; container validation does not independently certify the service's logical-lap claim. Manually supplied ZIPs do not enter this trusted path.
-
-Imported sources store author identity, service provenance, and optional opaque setup attachments with `ownership='others'`. They are excluded from own statistics and stale-capture reprocessing. The client polls global import state, resumes authentication-bound intents, and opens the exact registered replay once per activation.
-
-
 ## SQLite dashboard read model
 
 SQLite migration v64 persists capture-derived dashboard evidence and a `capture_ready` gate. The revision-checked publication model is implemented by `packages/backend-core/db/dashboard-summary-queries.ts`; `DASHBOARD_PROCESSOR_VERSION` is 5. Source mutations mark durable per-session work state, while publication replaces derived contributions only when the source revision observed by the candidate is still current.

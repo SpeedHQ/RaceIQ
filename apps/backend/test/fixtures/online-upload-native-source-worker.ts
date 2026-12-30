@@ -18,7 +18,6 @@ import { buildPortableCaptureIdentity, importPortableCapture, loadFullOriginalPo
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
 import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import type { NativeDriverActor } from "@raceiq/shared/driver-attribution";
-import { closeBindingStorage } from "@raceiq/online/server/binding-storage";
 
 const root = resolve(import.meta.dir, "../../../..");
 const requested = resolve(process.env.DATA_DIR!);
@@ -136,6 +135,5 @@ try {
 } finally {
   await pipeline?.finalizeCurrentSession().catch(() => {});
   await recorder?.stop(true).catch(() => {});
-  closeDashboardReadDatabase(); closeBindingStorage();
   await closeDb(); stopMaintenanceTasks();
 }

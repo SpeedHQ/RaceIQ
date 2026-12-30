@@ -4,7 +4,6 @@ import { dirname, isAbsolute } from "node:path";
 
 export interface OnlineTestPlatform {
   baseUrl: string;
-  authConfig: { supabaseUrl: string; publishableKey: string };
 }
 export class OnlineTestPlatformError extends Error {
   readonly reason: "e2e_online_requires_test_environment" | "e2e_online_configuration_required" | "e2e_online_origin_invalid" | "e2e_online_transport_blocked";
@@ -15,12 +14,12 @@ export class OnlineTestPlatformError extends Error {
   }
 }
 
-function loopbackOrigin(value: string | undefined, httpsOnly: boolean): string {
+function loopbackOrigin(value: string | undefined): string {
   if (!value) throw new OnlineTestPlatformError("e2e_online_configuration_required");
   let url: URL;
   try { url = new URL(value); }
   catch { throw new OnlineTestPlatformError("e2e_online_origin_invalid"); }
-  if ((url.protocol !== "https:" && (httpsOnly || url.protocol !== "http:"))
+  if (!["http:", "https:"].includes(url.protocol)
     || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
     || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw new OnlineTestPlatformError("e2e_online_origin_invalid");
@@ -28,7 +27,7 @@ function loopbackOrigin(value: string | undefined, httpsOnly: boolean): string {
   return url.origin;
 }
 
-/** Test mode never falls through to live credentials or hosted auth on missing configuration. */
+/** Test mode never falls through to live credentials on missing configuration. */
 export function readOnlineTestPlatform(env: NodeJS.ProcessEnv = process.env): OnlineTestPlatform | null {
   if (env.RACEIQ_E2E !== "1") return null;
   if (env.NODE_ENV !== "test") throw new OnlineTestPlatformError("e2e_online_requires_test_environment");
@@ -36,13 +35,7 @@ export function readOnlineTestPlatform(env: NodeJS.ProcessEnv = process.env): On
   if (keystorePath !== undefined && (!isAbsolute(keystorePath) || keystorePath.length > 4096 || /[\r\n]/.test(keystorePath))) {
     throw new OnlineTestPlatformError("e2e_online_configuration_required");
   }
-  const baseUrl = loopbackOrigin(env.RACEIQ_E2E_ONLINE_ORIGIN, false);
-  const supabaseUrl = loopbackOrigin(env.RACEIQ_E2E_AUTH_ORIGIN, true);
-  const publishableKey = env.RACEIQ_E2E_AUTH_PUBLISHABLE_KEY;
-  if (!publishableKey?.trim() || publishableKey.length > 1024 || /[\r\n]/.test(publishableKey)) {
-    throw new OnlineTestPlatformError("e2e_online_configuration_required");
-  }
-  return { baseUrl, authConfig: { supabaseUrl, publishableKey } };
+  return { baseUrl: loopbackOrigin(env.RACEIQ_E2E_ONLINE_ORIGIN) };
 }
 
 /** Each isolated application launch uses in-memory credentials unless fixture requests persistence. */
@@ -84,12 +77,12 @@ export function createOnlineTestKeystore(path?: string): OnlineKeystore {
   };
 }
 
-/** Both SDK transports and speculative preconnects are confined to the explicitly configured origins. */
+/** Requests and speculative preconnects are confined to the explicitly configured origin. */
 export function createOnlineTestFetch(platform: OnlineTestPlatform, fetcher: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
-  const origins = new Set([loopbackOrigin(platform.baseUrl, false), loopbackOrigin(platform.authConfig.supabaseUrl, true)]);
+  const origin = loopbackOrigin(platform.baseUrl);
   const assertAllowed = (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (!origins.has(url.origin) || url.username || url.password) throw new OnlineTestPlatformError("e2e_online_transport_blocked");
+    if (url.origin !== origin || url.username || url.password) throw new OnlineTestPlatformError("e2e_online_transport_blocked");
   };
   return Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     assertAllowed(input);

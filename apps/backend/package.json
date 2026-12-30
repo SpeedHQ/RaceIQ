@@ -92,7 +92,6 @@
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/voice-chat": "workspace:*",
     "@raceiq/worker-pool": "workspace:*",
-    "@speedhq/live-client": "0.2.1",
     "ai": "7.1.21",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.2",

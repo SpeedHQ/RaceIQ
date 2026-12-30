@@ -426,6 +426,9 @@ export const laps = sqliteTable(
 		onlineRemoteJobId: text("online_remote_job_id"),
 		onlineRetryAfter: text("online_retry_after"),
 		onlineUploadBlockedReason: text("online_upload_blocked_reason"),
+		onlineServerStatus: text("online_server_status"),
+		onlineServerReason: text("online_server_reason"),
+		onlineRank: integer("online_rank"),
 		// Migration v85. NULL = not derived yet, "" = derived and the source
 		// reported no compound, otherwise the source's own compound string.
 		tyreCompound: text("tyre_compound"),

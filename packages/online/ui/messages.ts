@@ -10,7 +10,7 @@ const errorMessages = {
   auth_failed: "online_error_auth_failed",
   auth_cancelled: "online_error_auth_cancelled",
   consent_required: "online_error_consent_required",
-  sharing_required: "online_community_laps_private",
+  sharing_required: "online_error_sharing_required",
   stale_state: "online_error_stale_state",
   invalid_request: "online_error_invalid_request",
   preferences_failed: "online_error_preferences_failed",
@@ -33,10 +33,39 @@ const errorMessages = {
   recording_not_ready: "online_error_recording_not_ready",
   validation_rejected: "online_error_validation_rejected",
   account_unavailable: "online_error_account_unavailable",
+  not_invited: "online_error_not_invited",
+  uploads_paused: "online_error_uploads_paused",
+  upload_in_progress: "online_error_upload_in_progress",
+  sign_ups_closed: "online_error_sign_ups_closed",
+  not_found: "online_error_not_found",
+  name_taken: "online_error_name_taken",
+  name_not_allowed: "online_error_name_not_allowed",
+  name_changed_recently: "online_error_name_changed_recently",
+  no_channel: "online_error_no_channel",
+  channel_cancelled: "online_error_channel_cancelled",
+  channel_failed: "online_error_channel_failed",
+  channel_expired: "online_error_channel_expired",
   unpublish_failed: "online_error_unpublish_failed",
   external_open_failed: "online_error_external_open_failed",
   internal_error: "online_error_internal_error",
 } as const satisfies Record<OnlineErrorCode, keyof OnlineMessages>;
 export function onlineErrorMessage(code: OnlineErrorCode, m: OnlineMessages): string {
   return m[errorMessages[code]]();
+}
+
+const refusalMessages: Record<string, (m: OnlineMessages) => string> = {
+  file_mismatch: (m) => m.online_refusal_file_mismatch(),
+  unreadable: (m) => m.online_refusal_unreadable(),
+  not_ac_evo: (m) => m.online_refusal_not_ac_evo(),
+  not_one_lap: (m) => m.online_refusal_not_one_lap(),
+  incomplete_lap: (m) => m.online_refusal_incomplete_lap(),
+  invalid_lap: (m) => m.online_refusal_invalid_lap(),
+  not_a_flying_lap: (m) => m.online_refusal_not_a_flying_lap(),
+  unknown_car_or_track: (m) => m.online_refusal_unknown_car_or_track(),
+  duplicate_lap: (m) => m.online_refusal_duplicate_lap(),
+  fingerprint_mismatch: (m) => m.online_refusal_fingerprint_mismatch(),
+};
+/** `reason` comes from the server, which may know reasons this version does not. */
+export function refusalMessage(reason: string, m: OnlineMessages): string {
+  return Object.hasOwn(refusalMessages, reason) ? refusalMessages[reason]!(m) : m.online_refusal_other();
 }

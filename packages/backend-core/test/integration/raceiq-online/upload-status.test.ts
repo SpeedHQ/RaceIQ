@@ -7,7 +7,7 @@ import { deleteSession, insertSession } from "../../../db/session-queries";
 import { insertLap } from "../../../db/lap-mutation-queries";
 import { laps, onlineFastestComboLaps } from "@raceiq/db/schema";
 import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
-import { readLapUploadItems, retainOnlineLapRequest, settleOnlineLapUpload } from "@raceiq/db/online-upload-queries";
+import { readLapUploadItems, releaseLocalAccountOwner, retainOnlineLapRequest, settleOnlineLapUpload } from "@raceiq/db/online-upload-queries";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
 import { eq, sql } from "drizzle-orm";
 
@@ -20,12 +20,12 @@ async function owner(): Promise<string> {
 }
 
 async function lap(time: number, origin: "native_capture" | "portable_import" | "unknown" = "native_capture", ownership: "mine" | "others" = "mine") {
-  const gameId = "acc" as GameId;
+  const gameId = "ac-evo" as GameId;
   const token = crypto.randomUUID();
   const sessionId = await insertSession(`status-car-${token}`, `status-track-${token}`, gameId, undefined, undefined, ownership,
     origin === "native_capture" ? { kind: origin } : origin === "portable_import" ? { kind: origin, originalActivityId: token } : { kind: origin });
   try {
-    const source = `acc-fixture-${token}`;
+    const source = `ac-evo-fixture-${token}`;
     const clockDomain = `status-clock-${token}`;
     const bindingSnapshot = { id: `status-binding-${token}`, gameId, sourceKind: source,
       nativeIdentity: JSON.stringify({ schemaVersion: 1, actorId: "status-driver", bindingScope: "installation" }), confirmation: "user_confirmed" as const, revision: 1 };
@@ -105,18 +105,80 @@ test("upload queue and history return stable, account-scoped native lap rows", a
     expect(after.filter(item => expectedIds.includes(item.id)).map(item => item.id)).toEqual(ordered.slice(1).map(item => item.id));
     expect(await readLapUploadItems(`${accountId}-wrong`, "queue", null, 101)).toEqual([]);
 
-    const request = { accountId, idempotencyKey: `status-${accepted.token}`, identityJson: "{}", payloadFingerprint: `fingerprint-${accepted.token}` };
-    expect(await retainOnlineLapRequest(accepted.lapId, request)).toBe(true);
-    expect(await settleOnlineLapUpload(accepted.lapId, request.idempotencyKey, "success", `job-${accepted.token}`, new Date().toISOString())).toBe(true);
+    const request = { accountId, idempotencyKey: `status-${accepted.token}`, payloadFingerprint: `fingerprint-${accepted.token}` };
+    expect(await retainOnlineLapRequest(accepted.lapId, request, null)).toBe(true);
+    expect(await settleOnlineLapUpload(accepted.lapId, accountId, request.idempotencyKey, { result: "success", remoteJobId: `job-${accepted.token}`, server: { status: "held", reason: null, rank: null }, nextCheckAt: null })).toBe(true);
     const remainingQueue = await readLapUploadItems(accountId, "queue", null, 101);
     expect(remainingQueue.some(item => item.id === `lap:${accepted.lapId}`)).toBe(false);
     const history = await readLapUploadItems(accountId, "history", null, 101);
-    expect(history.find(item => item.id === `lap:${accepted.lapId}`)).toMatchObject({ delivery: "accepted", acceptedAt: expect.any(String), remoteJobId: `job-${accepted.token}`, validation: "unavailable", publication: "unavailable" });
+    expect(history.find(item => item.id === `lap:${accepted.lapId}`)).toMatchObject({ delivery: "accepted", acceptedAt: expect.any(String), remoteJobId: `job-${accepted.token}`, validation: "held", publication: "not_requested", refusalReason: null, rank: null });
     await deleteSession(first.sessionId);
     fixtures.splice(fixtures.indexOf(first), 1);
     expect((await readLapUploadItems(accountId, "queue", null, 101)).some(item => item.id === `lap:${first.lapId}`)).toBe(false);
     expect(getRecordingInstallationId()).toBeTruthy();
   } finally {
     for (const fixture of fixtures) await deleteSession(fixture.sessionId);
+  }
+});
+
+test("releasing a deleted account offers only its own laps to the next account", async () => {
+  const accountId = await owner();
+  const nextAccountId = `next-${crypto.randomUUID()}`;
+  const fixtures: Awaited<ReturnType<typeof lap>>[] = [];
+  const uploadColumns = (lapId: number) => db.all(sql`SELECT online_upload_result,online_uploaded_at,online_result_at,online_account_id,online_idempotency_key,
+    online_identity_json,online_payload_fingerprint,online_reservation_token,online_remote_job_id,online_retry_after,online_server_status,online_server_reason,online_rank
+    FROM laps WHERE id=${lapId}`);
+  try {
+    const own = await lap(94_000); fixtures.push(own);
+    const other = await lap(95_000); fixtures.push(other);
+    await initializeOnlineFastestLapWinners(250);
+    for (const fixture of [own, other]) {
+      const request = { accountId, idempotencyKey: `release-${fixture.token}`, payloadFingerprint: "fingerprint" };
+      expect(await retainOnlineLapRequest(fixture.lapId, request, null)).toBe(true);
+      expect(await settleOnlineLapUpload(fixture.lapId, accountId, request.idempotencyKey, { result: "success", remoteJobId: `job-${fixture.token}`,
+        server: { status: "accepted", reason: "checked", rank: 3 }, nextCheckAt: "2026-01-01T00:00:00.000Z" })).toBe(true);
+    }
+    await db.run(sql`UPDATE laps SET online_identity_json='{}',online_reservation_token='token' WHERE id=${own.lapId}`);
+    await db.run(sql`UPDATE laps SET online_account_id='other-account' WHERE id=${other.lapId}`);
+    const before = { own: await uploadColumns(own.lapId), other: await uploadColumns(other.lapId) };
+
+    await releaseLocalAccountOwner(nextAccountId);
+    expect(await getLocalAccountOwner()).toBe(accountId);
+    expect(await uploadColumns(own.lapId)).toEqual(before.own);
+
+    await releaseLocalAccountOwner(accountId);
+    expect(await getLocalAccountOwner()).toBeNull();
+    expect(Object.values(((await uploadColumns(own.lapId)) as Record<string, unknown>[])[0]!).every((value) => value === null)).toBe(true);
+    expect(await uploadColumns(other.lapId)).toEqual(before.other);
+
+    await claimLocalAccountOwner(nextAccountId);
+    const queued = (await readLapUploadItems(nextAccountId, "queue", null, 101)).map((item) => item.lapId);
+    expect(queued).toContain(own.lapId);
+    expect(queued).not.toContain(other.lapId);
+  } finally {
+    await releaseLocalAccountOwner(nextAccountId);
+    if (await getLocalAccountOwner() === null) await claimLocalAccountOwner(accountId);
+    for (const fixture of fixtures) await deleteSession(fixture.sessionId);
+  }
+});
+
+test("a lap whose game version hides the driver shows its reason, once per track and car", async () => {
+  const accountId = await owner();
+  const token = crypto.randomUUID();
+  const sessionId = await insertSession(`unread-car-${token}`, `unread-track-${token}`, "ac-evo", undefined, undefined, "mine", { kind: "native_capture" });
+  try {
+    const save = (lapNumber: number, time: number, source: string, isValid = true) => insertLap(sessionId, lapNumber, time, isValid, null, 10, null, null, isValid ? null : "track limits",
+      null, undefined, undefined, null, null, { attribution: "Unknown", source: { domain: "ac-evo-capture-utc-ms", startMs: 0, endMs: 10_000 }, stints: [{
+        gameId: "ac-evo", source, sessionId: "ac-evo:capture-observation", clockDomain: "ac-evo-capture-utc-ms", startMs: 0, endMs: 10_000,
+        evidenceValidUntilMs: 10_000, actor: null, attribution: "Unknown", bindingRevision: null }] });
+    await save(1, 90, "ac-evo-native-unavailable");
+    const fastest = await save(2, 88, "ac-evo-native-unavailable");
+    await save(3, 80, "ac-evo-native-unavailable", false);
+    await save(4, 85, "ac-evo-shared-memory");
+    const shown = async (view: "queue" | "history") => (await readLapUploadItems(accountId, view, null, 101)).filter((item) => item.trackId === `unread-track-${token}`);
+    expect(await shown("queue")).toEqual([]);
+    expect((await shown("history")).map((item) => [item.lapId, item.delivery, item.error?.code])).toEqual([[fastest, "rejected", "unsupported_recording_format"]]);
+  } finally {
+    await deleteSession(sessionId);
   }
 });

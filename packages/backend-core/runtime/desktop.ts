@@ -17,7 +17,7 @@ export function preventMacSleep(): void {
   }
 }
 
-export function openDashboard(url: string, route = "/"): void {
+function openDashboard(url: string, route = "/"): void {
   let destination: URL;
   try {
     const parsed = new URL(url);

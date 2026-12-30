@@ -49,19 +49,15 @@ Seeded laps include explicit demo-driver attribution so they appear on the perso
 
 ## Local Online services
 
-Source development disables RaceIQ Online by default. It does not use the hosted production API, hosted authentication defaults, or production credentials from the OS keystore. Offline telemetry, recordings and the local dashboard remain available.
+Source development uses the development leaderboard server set in `.env.development`. It never uses the production server or production credentials from the OS keystore.
 
-To connect source development to a local Online API or the approved development tunnel, with a local or explicitly selected hosted authentication provider, configure all three values together:
+To run against a local server, start `apps/leaderboard` from the `online` repository and set its address:
 
 ```dotenv
-RACEIQ_DEV_ONLINE_ORIGIN=https://raceiq-dev.snazzie.space
-RACEIQ_DEV_AUTH_ORIGIN=https://<your-supabase-project>.supabase.co
-RACEIQ_DEV_AUTH_PUBLISHABLE_KEY=<development authentication publishable key>
+RACEIQ_DEV_ONLINE_ORIGIN=http://127.0.0.1:8787
 ```
 
-`RACEIQ_DEV_ONLINE_ORIGIN` must be an HTTP(S) literal loopback origin or exactly `https://raceiq-dev.snazzie.space`; production API, arbitrary remote origins, and modified tunnel URLs are rejected. `RACEIQ_DEV_AUTH_ORIGIN` must be an HTTPS origin without credentials, path, query or fragment. It may be a local auth service or explicitly configured hosted provider such as the existing Supabase project. No hosted auth origin or key is supplied by default. Partial configuration and redirects outside the configured API/auth origins are rejected. Development credentials use an ephemeral keystore and never reuse the production OS credential entry.
-
-Desktop API requests declare `X-RaceIQ-Client-Environment: development`. The Cloud API rejects these requests by default with `development_client_forbidden`; enable `ALLOW_DEVELOPMENT_CLIENTS=true` only on the local Cloud service. This is an environment policy, not proof that a client binary is unmodified.
+Remove the variable to turn RaceIQ Online off. Offline telemetry, recordings and the local dashboard work without it. Development sign-ins are kept in memory only.
 
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken

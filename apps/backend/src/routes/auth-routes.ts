@@ -5,11 +5,23 @@ import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
-import { getHttpAccess } from "../runtime/http-access";
+import { isSupportedReturnAddress } from "@raceiq/online/server/worker-protocol";
+import { getHttpAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { resolveOnlinePlatform } from "../integrations/online-platform";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 
 const ChoiceSchema = z.object({ password: z.string().max(1024).nullable(), exposureConfirmed: z.boolean(), language: z.enum(LOCALE_CODES as [string, ...string[]]).optional() });
+const DISCORD_CALLBACK_PATH = "/api/auth/discord/callback";
+
+/** A browser on this PC may show the dashboard as `localhost`, but Discord sign-in only returns to 127.0.0.1. */
+function discordReturnAddress(origin: string): string {
+  const { hostname } = new URL(origin);
+  const base = hostname === "localhost" || hostname.endsWith(".localhost") ? `http://127.0.0.1:${getHttpAccess().port}` : origin;
+  const address = new URL(DISCORD_CALLBACK_PATH, base).href;
+  if (!isSupportedReturnAddress(address)) throw new AccessError("discord_local_only", 409);
+  return address;
+}
+
 export const authRoutes = new Hono()
   .onError((error, c) => {
     if (error instanceof AccessError) return c.json({ error: error.code }, error.status as 400 | 401 | 403 | 409 | 429 | 503);
@@ -36,16 +48,16 @@ export const authRoutes = new Hono()
       if (!status.csrf || c.req.header("x-raceiq-csrf") !== status.csrf) throw new AccessError("csrf_mismatch", 403);
     }
     if (resolveOnlinePlatform().kind === "disabled") return c.json({ error: "development_online_unconfigured" }, 503);
+    const callbackUrl = discordReturnAddress(origin);
     const previous = /(?:^|;\s*)raceiq_discord_flow=([a-f0-9-]{36,64})(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1];
     if (previous) await auth.cancelDiscordSignIn(previous);
     const flow = crypto.randomUUID();
-    const base = new URL("/api/auth/discord/callback", origin).toString();
-    const result = await auth.beginDiscordSignIn({ callbackUrl: base, flow, origin, request: c.req.raw, language: body.language });
+    const result = await auth.beginDiscordSignIn({ callbackUrl, flow, origin, request: c.req.raw, local: isTrustedLocalRequest(c.req.raw, true), language: body.language });
     const secure = new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
     c.header("Set-Cookie", `raceiq_discord_flow=${flow}; Path=/api/auth/discord; HttpOnly; SameSite=Strict; Max-Age=600${secure ? "; Secure" : ""}`);
     return c.json({ authorizationUrl: result.authorizationUrl, expiresAt: result.expiresAt });
   })
-  .get("/api/auth/discord/callback", async (c) => {
+  .get(DISCORD_CALLBACK_PATH, async (c) => {
     const callbackId = c.req.query("flow");
     if (!callbackId || !/^[a-f0-9]{64}$/.test(callbackId)) throw new AccessError("invalid_completion");
     const request = c.req.raw;
@@ -63,11 +75,11 @@ export const authRoutes = new Hono()
     const attempt = await getDashboardAuth().completeDiscordSignIn(callbackId, target.toString());
     return c.redirect(new URL("/login?discord=complete", attempt.origin).toString(), 302);
   })
-  .post("/api/auth/discord/finish", zValidator("json", z.object({ afterConsent: z.boolean().optional() })), async (c) => {
+  .post("/api/auth/discord/finish", zValidator("json", z.object({})), async (c) => {
     const flow = /(?:^|;\s*)raceiq_discord_flow=([a-f0-9-]{36,64})(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1];
     if (!flow) throw new AccessError("missing_browser_proof", 401);
-    const result = await getDashboardAuth().finishDiscordSignIn(flow, c.req.raw, c.req.valid("json").afterConsent);
-    if (result.pending) return c.json({ status: result.consentRequired ? "consent_required" as const : "pending" as const }, 202);
+    const result = await getDashboardAuth().finishDiscordSignIn(flow, c.req.raw, isTrustedLocalRequest(c.req.raw, true));
+    if (result.pending) return c.json({ status: "pending" as const }, 202);
     if (result.language) saveSettings({ ...loadSettings({ syncLaunchOnLogin: false }), language: result.language });
     c.header("Set-Cookie", result.cookie);
     c.header("Set-Cookie", `raceiq_discord_flow=; Path=/api/auth/discord; HttpOnly; SameSite=Strict; Max-Age=0`, { append: true });

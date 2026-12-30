@@ -2,7 +2,7 @@ import { Worker } from "node:worker_threads";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
 import { subscribeOnlineSync } from "@raceiq/online/server/sync-events";
-import { OnlineWorkerUnavailable,type HostRequest,type WorkerRequest,type WorkerResponse,type OnlineWorkerPort,type WorkerMethod,type NativeBindingHostControl,type OnlineWorkerData } from "@raceiq/online/server/worker-protocol";
+import { OLD_ONLINE_SESSION_SECRET,ONLINE_SESSION_SECRET,OnlineWorkerUnavailable,type HostRequest,type WorkerRequest,type WorkerResponse,type OnlineWorkerPort,type WorkerMethod,type NativeBindingHostControl,type OnlineWorkerData } from "@raceiq/online/server/worker-protocol";
 import { resolveOnlinePlatform } from "./online-platform";
 import { client } from "@raceiq/db";
 import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
@@ -48,7 +48,6 @@ const port: OnlineWorkerPort = {
   getState: () => request("getState"),
   beginDashboardSignIn: (input) => request("beginDashboardSignIn", input),
   completeDashboardSignIn: (input) => request("completeDashboardSignIn", input),
-  confirmDashboardConsent: (input) => request("confirmDashboardConsent", input),
   consumeDashboardSignIn: (input) => request("consumeDashboardSignIn", input),
   cancelDashboardSignIn: (input) => request("cancelDashboardSignIn", input),
   connect: (input) => request("connect", input),
@@ -56,17 +55,19 @@ const port: OnlineWorkerPort = {
   acceptConsent: (input) => request("acceptConsent", input),
   setPreferences: (input) => request("setPreferences", input),
   setDisplayName: (input) => request("setDisplayName", input),
+  connectChannel: (input) => request("connectChannel", input),
+  cancelChannel: (input) => request("cancelChannel", input),
+  disconnectChannel: (input) => request("disconnectChannel", input),
+  exportAccount: (input) => request("exportAccount", input),
+  deleteAccount: (input) => request("deleteAccount", input),
   signOut: (input) => request("signOut", input),
   handleAuthCallback: (url) => request("handleAuthCallback", url),
-  getCommunityEntitlement: () => request("getCommunityEntitlement"),
-  isCommunityEntitlementCurrent: (entitlement) => request("isCommunityEntitlementCurrent", entitlement),
+  handleChannelCallback: (url) => request("handleChannelCallback", url),
   getDriverBindings: () => request("getDriverBindings"),
   setDriverBinding: (input) => request("setDriverBinding", input),
   getUploads: (input) => request("getUploads", input),
-  getOnlineProfile: () => request("getOnlineProfile"),
+  removeSharedLap: (input) => request("removeSharedLap", input),
   getLocalSummary: (input) => request("getLocalSummary", input),
-  importRequest: (input) => request("importRequest", input),
-  dispatchCloudLapImport: (url) => request("dispatchCloudLapImport", url),
   wake: () => request("wake"),
   stop: stopOnlineWorker,
 };
@@ -110,10 +111,10 @@ export async function startOnlineWorker(nativeBindings:NativeBindingHostControl)
             let value:unknown;
             switch(message.method){
               case "getSecret":
-                if(message.args[0]!=="raceiq-online-refresh")throw new Error("invalid_keystore_key");
+                if(message.args[0]!==ONLINE_SESSION_SECRET)throw new Error("invalid_keystore_key");
                 value=await keystore.getSecret(...message.args);break;
               case "setSecret":
-                if(message.args[0]!=="raceiq-online-refresh")throw new Error("invalid_keystore_key");
+                if(message.args[0]!==ONLINE_SESSION_SECRET&&!(message.args[0]===OLD_ONLINE_SESSION_SECRET&&message.args[1]===""))throw new Error("invalid_keystore_key");
                 value=await keystore.setSecret(...message.args);break;
               case "listDriverBindingCandidates":value=await nativeBindings.listCandidates();break;
               case "isSessionSourceMutationActive":value=isSessionSourceMutationActive(...message.args);break;

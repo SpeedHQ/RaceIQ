@@ -2,9 +2,8 @@ import { getLocale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { ExampleBoard } from "@raceiq/online/ui";
-import { Monitor } from "lucide-react";
+import { LogIn, Monitor } from "lucide-react";
 import { useState } from "react";
-import { SiDiscord } from "react-icons/si";
 import { AccessSetupForm } from "../../security/AccessSetupForm";
 import { ChoiceCards } from "../ChoiceCards";
 import { PreviewText } from "../PreviewText";
@@ -45,14 +44,14 @@ export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOn
   return (
     <StepFrame title={offersOnline ? m.ob_account_title() : accessTitle} help={offersOnline ? m.ob_account_help() : status.pending && accessHelp} previewTitle={showsBoard ? m.online_example_board_title() : m.ob_preview_access()} example={showsBoard} preview={preview()}>
       {signedInWithDiscord
-        ? <p className="rounded-2xl bg-app-card-raised px-4.5 py-4 text-app-subtext text-app-text">{m.online_signed_in_discord()}</p>
+        ? <p className="rounded-2xl bg-app-card-raised px-4.5 py-4 text-app-subtext text-app-text">{m.online_signed_in()}</p>
         : offersOnline && (
           <ChoiceCards
             ariaLabel={m.ob_account_title()}
             value={choice ?? ""}
             onValueChange={(value) => onChoose(value as AccessChoice)}
             options={[
-              { value: "discord", label: m.online_connect(), detail: m.ob_account_discord_help(), icon: <SiDiscord aria-hidden="true" className="size-6 shrink-0 text-app-text-secondary" /> },
+              { value: "discord", label: m.online_connect(), detail: m.ob_account_online_help(), icon: <LogIn aria-hidden="true" className="size-6 shrink-0 text-app-text-secondary" /> },
               { value: "offline", label: m.ob_account_offline_title(), detail: m.ob_account_offline_help(), icon: <Monitor aria-hidden="true" className="size-6 shrink-0 text-app-text-secondary" strokeWidth={1.5} /> },
             ]}
           />

@@ -143,7 +143,7 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
   `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "test", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", RACEIQ_LIVE_WORKER: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_STAGE: pausedStage ?? "",
-    RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:1", RACEIQ_E2E_AUTH_ORIGIN: "https://127.0.0.1:1", RACEIQ_E2E_AUTH_PUBLISHABLE_KEY: "e2e-loopback-only",
+    RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:1",
     RACEIQ_LAUNCHER_OPENS_BROWSER: "1", RACEIQ_DISABLE_TRAY: "1",
   }, stdout: "pipe", stderr: "pipe" });
   let output = "";
@@ -258,7 +258,7 @@ test("Online worker serves account state after the startup SQL lease handshake",
     const response = await backend.api("/api/online/state");
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      service: "offline",
+      service: "available",
       connection: { status: "signed_out" },
       policy: { status: "unavailable" },
       uploadAllowed: false,

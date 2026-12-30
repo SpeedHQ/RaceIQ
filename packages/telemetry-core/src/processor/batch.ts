@@ -4,6 +4,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { classifyPitCycleLap, PIT_CYCLE_REASONS, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { OrdinalDetectorEngine } from "./ordinal-engine";
 import { KunosDetectorEngine, type KunosLapCapture } from "./kunos-engine";
 import { IRacingDetectorEngine } from "./iracing-engine";
@@ -102,6 +103,7 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
     let boundaryTail = false;
     let packetOrder = -1;
     let groupStartOrder = 0;
+    let openingGroupLength = 0;
     let completionOrder = -1;
     let completeLapCount = 0;
     let latestCompleteOrder: number | null = null;
@@ -129,6 +131,8 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
       isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
       emitLap: async (capture: KunosLapCapture) => {
         const { valid, reason, classification } = kunosLapVerdict(gameId, capture);
+        // Frames past the previous line open this lap under the old lap number; they are not a lap of their own.
+        if (openingGroupLength > 0 && result.laps.length === firstResultLap && carriedLapFrames(capture.packets)?.count === openingGroupLength) observedLogicalLaps--;
         push(sessionKey, capture.lapNumber, capture.lapTime, capture.packets, valid, reason, capture.byteOffset, capture.byteOffset === null ? 0 : capture.frameCount, !capture.silent, classification);
       },
     }) : null;
@@ -211,6 +215,7 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         if (changedSession || previousPacket.LapNumber !== packet.LapNumber) {
           const endedAtCompletion = latestCompletionTailStart === groupStartOrder && latestCompleteOrder === packetOrder - 1;
           if (!boundaryTail && !endedAtCompletion) observedLogicalLaps++;
+          if (groupStartOrder === 0 && !changedSession) openingGroupLength = packetOrder;
           groupStartOrder = packetOrder;
           boundaryTail = !changedSession && packet.CurrentLap === 0;
         } else {

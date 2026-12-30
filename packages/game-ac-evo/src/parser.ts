@@ -188,6 +188,13 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
 }
 type AcEvoGuidWords = [number, number, number, number];
 
+/**
+ * Versions whose player, focus and AI-control fields sit at the documented 2026-03-31 offsets.
+ * Checked on recordings: the player ID stays constant and the player slot's coordinates match the
+ * physics contact points beside the AI flag. Other versions keep no driver until a recording proves them.
+ */
+const PROVEN_IDENTITY_VERSIONS = /^(?:0\.6(?:\.\d+)*|0\.8\.0\.1|0\.9\.1|0\.10\.[12])$/;
+
 // Both native pages normally update many times within this interval. A stalled
 // page cannot borrow freshness from the other page or from wrapper timestamps.
 const DRIVER_EVIDENCE_MAX_AGE_MS = 500;
@@ -731,10 +738,9 @@ export function parseAcEvoBuffers(
     carPositionX, carPositionY, carPositionZ, lobbyCarCount, engineMapLevel,
   );
   const sharedMemoryVersion = readCString(staticBuf, STATIC_EVO.sm_version.offset, STATIC_EVO.sm_version.size);
-  // Recorded 0.6.2/SM 1.0 pages match the documented 2026-03-31 ABI.
-  // Unknown versions or different page sizes must not certify these offsets.
-  const supportedLayout = sharedMemoryVersion === "1.0" && /^0\.6(?:\.\d+)*$/.test(baseExt.acEvoVersion ?? "") &&
-    physicsBuf.length === PHYSICS.SIZE && graphicsBuf.length === GRAPHICS_EVO.SIZE &&
+  const supportedLayout = sharedMemoryVersion === "1.0" && PROVEN_IDENTITY_VERSIONS.test(baseExt.acEvoVersion ?? "") &&
+    physicsBuf.length === PHYSICS.SIZE &&
+    (graphicsBuf.length === GRAPHICS_EVO.SIZE || graphicsBuf.length === GRAPHICS_EVO.MAPPED_SIZE) &&
     staticBuf.length === STATIC_EVO.SIZE;
   const focusedCarIdWords = supportedLayout
     ? readGuidWords(graphicsBuf, GRAPHICS_EVO.focused_car_id_a.offset, cache.driverEvidence.focusedCarIdWords)

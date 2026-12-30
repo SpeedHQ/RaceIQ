@@ -1,0 +1,27 @@
+import { Effect } from "effect";
+import { OnlineAdapterError } from "./adapter-error";
+import type { WorkerApi, WorkerUpload, WorkerUploadRequest } from "./worker-api";
+
+export interface SendLapInput extends Omit<WorkerUploadRequest, "bytes" | "sha256"> {
+  recording: Uint8Array<ArrayBuffer>;
+  /** Checked before every step, so a lap that was deleted, beaten or stopped being shared is not sent. */
+  isCurrent(): Promise<boolean>;
+}
+export type SendLapResult =
+  | { status: "sent"; upload: WorkerUpload }
+  | { status: "not_ranked"; timeToBeatMs: number | null };
+
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+
+export const sendLap = (api: WorkerApi, token: string, { recording, isCurrent, ...lap }: SendLapInput) => Effect.gen(function* () {
+  const stillWanted = Effect.tryPromise({ try: isCurrent, catch: () => new OnlineAdapterError("service_unavailable", true) }).pipe(
+    Effect.flatMap((current) => current ? Effect.void : Effect.fail(new OnlineAdapterError("activity_revision_conflict", false))));
+  yield* stillWanted;
+  const answer = yield* api.requestUpload(token, { ...lap, bytes: recording.byteLength, sha256: sha256(recording) });
+  if (answer.status === "not_ranked") return answer satisfies SendLapResult;
+  if (!("uploadUrl" in answer)) return { status: "sent", upload: answer } satisfies SendLapResult;
+  yield* stillWanted;
+  yield* api.sendFile(answer, recording);
+  yield* stillWanted;
+  return { status: "sent", upload: yield* api.completeUpload(token, answer.id) } satisfies SendLapResult;
+});

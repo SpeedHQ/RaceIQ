@@ -18,7 +18,6 @@ const DATABASE_FILES = [
     "raceiq-online-outbox.db",
     "raceiq-online-queue.db",
     "raceiq-online-profile-deliveries.db",
-    "raceiq-online-bindings.db",
   ].flatMap((file) => [file, `${file}-wal`, `${file}-shm`]),
 ];
 

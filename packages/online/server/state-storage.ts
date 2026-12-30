@@ -5,24 +5,26 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { resolveOnlineDataDir } from "./runtime";
 
-const PreferencesSchema = z.object({ visibility: z.enum(["private", "public"]), setupUploads: z.boolean() }).strict();
-const AccountProfileSchema = z.object({ userId: z.string().min(1), displayName: z.string(), avatarUrl: z.string().nullable(), discordUsername: z.string().min(1).nullable().optional() }).strict();
+const PreferencesSchema = z.object({ visibility: z.enum(["private", "public"]) }).strict();
+const AccountProfileSchema = z.object({ userId: z.string().min(1), displayName: z.string(), avatarUrl: z.string().nullable() }).strict();
 const ConsentSchema = z.object({ termsVersion: z.string(), privacyVersion: z.string(), acceptedAt: z.string() }).strict();
 const StateSchema = z.object({
+  version: z.literal(2),
   accountEpoch: z.string().min(1), revision: z.number().int().nonnegative(),
   profile: AccountProfileSchema.nullable().default(null),
-  preferences: PreferencesSchema.nullable(), persistedPreferences: PreferencesSchema.nullable(),
+  preferences: PreferencesSchema.nullable(),
   preferencePersistence: z.enum(["unconfirmed", "confirmed", "pending", "failed"]),
-  consent: ConsentSchema.nullable(), privacyBarrier: z.boolean(), setupBarrier: z.boolean(), explicitlySignedOut: z.boolean().default(false),
+  consent: ConsentSchema.nullable(), privacyBarrier: z.boolean(), explicitlySignedOut: z.boolean().default(false),
+  /** False until the sign-in of the server used before version 2 has been removed from the keystore. */
+  oldSessionCleared: z.boolean(),
 }).strict();
 
 export type PersistedOnlineState = z.infer<typeof StateSchema>;
 
 function initial(): PersistedOnlineState {
-  return { accountEpoch: randomUUID(), revision: 0, profile: null, preferences: null, persistedPreferences: null,
-    preferencePersistence: "unconfirmed", consent: null, privacyBarrier: true, setupBarrier: true, explicitlySignedOut: false };
+  return { version: 2, accountEpoch: randomUUID(), revision: 0, profile: null, preferences: null,
+    preferencePersistence: "unconfirmed", consent: null, privacyBarrier: true, explicitlySignedOut: false, oldSessionCleared: false };
 }
-
 
 export class OnlineStateStorage {
   private readonly path: string;
@@ -49,8 +51,7 @@ export class OnlineStateStorage {
       const parsed = StateSchema.safeParse(JSON.parse(row.payload) as unknown);
       if (!parsed.success) return initial();
       const value = parsed.data;
-      return { ...value, privacyBarrier: value.privacyBarrier || value.preferences?.visibility !== "public",
-        setupBarrier: value.setupBarrier || value.preferences?.setupUploads !== true };
+      return { ...value, privacyBarrier: value.privacyBarrier || value.preferences?.visibility !== "public" };
     } catch { return initial(); }
     finally { db.close(); }
   }

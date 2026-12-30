@@ -201,7 +201,10 @@ export class KunosLapDetector implements ILapDetector {
     const beatsSessionBest = session.bestLapTime === 0 || lapTime < session.bestLapTime;
     if (isValid && isPaceLap(classification) && beatsSessionBest) session.bestLapTime = lapTime;
     const wholeStartObserved = this.attributionLapStartObserved || packets[0]?.CurrentLap === 0;
-    const attribution = captureLapDriverAttribution(packets, capture.trigger, wholeStartObserved && !capture.silent);
+    // `packets` skips the frames already past the line, so a frame there that names its driver closes the lap instead of the trigger.
+    const attribution = capture.nextLapStart?.driverActor
+      ? captureLapDriverAttribution(capture.trigger ? packets.slice(0, -1) : packets, capture.nextLapStart, wholeStartObserved && !capture.silent)
+      : captureLapDriverAttribution(packets, capture.trigger, wholeStartObserved && !capture.silent);
     if (capture.trigger) this.attributionLapStartObserved = true;
     if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
     const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime };

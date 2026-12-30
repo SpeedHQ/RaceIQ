@@ -29,3 +29,13 @@ test("when a refresh removes the last lap of the chosen class, the board shows a
   expect((await screen.findAllByText("Ada")).length).toBeGreaterThan(0);
   expect(screen.queryAllByText("Bea")).toHaveLength(0);
 });
+
+test("the driver's own lap is the one of the signed-in account, not of a driver with the same name", async () => {
+  const signedIn = { port: { getState: async () => ({ revision: 1, accountEpoch: "a", service: "available", policy: { status: "unavailable" }, sync: { status: "idle" }, publicationWithdrawal: { status: "none" }, connection: { status: "connected", account: { userId: "driver-1", displayName: "Ada", avatarUrl: null } } }) } } as unknown as OnlineUiHost;
+  const own = { ...lap("Ada", "GT3", 140_000), lapId: "own", driver: { userId: "driver-1", displayName: "Ada" } };
+  const namesake = { ...lap("Ada", "GT3", 139_000), lapId: "namesake", driver: { userId: "driver-2", displayName: "Ada" } };
+  server = serve({ "/api/online/leaderboard/laps": { laps: [namesake, own] } });
+  await renderPages("ac-evo", "/", { "/": () => <RaceIqOnlineProvider host={signedIn}><Leaderboard gameId="ac-evo" trackId="spa" /></RaceIqOnlineProvider> });
+  await waitFor(() => expect(screen.getAllByRole("listitem", { current: true })).toHaveLength(1));
+  expect(screen.getByRole("listitem", { current: true }).textContent).toContain("2:20.000");
+});

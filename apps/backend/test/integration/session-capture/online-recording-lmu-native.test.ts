@@ -3,18 +3,13 @@ import { createReadStream, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
-import { encodeMetaFrame, encodeFrameLength, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame,
-  encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { registerServerGame } from "@raceiq/game-sdk/games/registry";
-import { lmuServerAdapter } from "@raceiq/game-lmu";
-import { assertNativeOnlineDriver, createNativeOnlineRecordingCodec, encodeNativeOnlineRecording } from "@raceiq/backend-core/session-capture/online-recording-codec";
+import { encodeMetaFrame, encodeFrameLength, encodeSegmentBoundaryFrame,
+  encodeSparseCaptureFormatFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { LMU_TELEMETRY } from "@raceiq/capture-formats/lmu/layout";
 import { iterateOnlineLapSourceRecords, type OnlineLapSource } from "@raceiq/backend-core/session-capture/online-source";
 
-registerServerGame(lmuServerAdapter);
-const codec = createNativeOnlineRecordingCodec("lmu");
 const originals = [
   [1, "packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz"],
   [2, "packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz"],
@@ -133,42 +128,6 @@ async function sourceRecords(predecessor: readonly Buffer[], prefix: readonly Bu
   }
 }
 
-test("LMU prepared context preserves native actor coverage across fractional lap start", async () => {
-  const [before, finalPrevious, owned] = await nativeBoundaryFrames(originals[0]![1]);
-  const nativeOwned = decodeLMUSourceFrame(owned)!;
-  const sourceStartMs = nativeOwned.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime) * 1000;
-  const sourceEndMs = nativeOwned.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime) * 1000;
-  const result = await sourceRecords([framed(before), framed(finalPrevious)], [], owned, sourceStartMs);
-  const packet = lmuServerAdapter.tryParse(owned, null);
-  const actor = packet?.driverActor;
-  if (!packet || !actor || !packet.carId || !packet.trackId) throw new Error("Genuine LMU boundary lacks native actor identity");
-  const binding = {
-    id: "fixture-confirmed-lmu-binding", gameId: "lmu" as const, sourceKind: actor.source,
-    nativeIdentity: JSON.stringify({ schemaVersion: 1, actorId: actor.actorId, bindingScope: actor.bindingScope }),
-    confirmation: "user_confirmed" as const, revision: 1,
-  };
-  async function* uploadRecords(): AsyncGenerator<SessionCaptureRecord> {
-    let contextOpen = false;
-    for (const item of result) {
-      if (item.scope === "context" && !contextOpen) {
-        yield { kind: "segment-context", offset: 0, endOffset: 0 };
-        contextOpen = true;
-      } else if (item.scope === "lap" && contextOpen) {
-        yield { kind: "segment-context-end", offset: 0, endOffset: 0 };
-        contextOpen = false;
-      }
-      yield item.record;
-    }
-    if (contextOpen) yield { kind: "segment-context-end", offset: 0, endOffset: 0 };
-  }
-  const recording = await encodeNativeOnlineRecording(uploadRecords(), "lmu");
-  await assertNativeOnlineDriver(recording, {
-    gameId: "lmu", carId: packet.carId, trackId: packet.trackId,
-    sourceClockDomain: actor.clockDomain, sourceLapStartMs: sourceStartMs, sourceLapEndMs: sourceEndMs,
-    capturedBinding: binding,
-  });
-}, 60_000);
-
 for (const [version, filename] of originals) {
   test(`LMU v${version} source merges only exact bounded member overlap`, async () => {
     const [a, b, c] = await nativeBoundaryFrames(filename);
@@ -218,34 +177,5 @@ for (const [version, filename] of originals) {
       .rejects.toMatchObject({ code: "source_context_unavailable" });
     await expect(sourceRecords([framed(malformed)], [], c!, startMs))
       .rejects.toMatchObject({ code: "source_context_unavailable" });
-  }, 60_000);
-}
-
-for (const [version, filename] of originals) {
-  test(`native LMU v${version} transport preserves real predecessor bytes and rejects malformed schemas`, async () => {
-    const frames = await nativeFrames(filename);
-    expect(frames[0]!.readUInt16LE(8)).toBe(version);
-    async function* records(): AsyncGenerator<SessionCaptureRecord> {
-      yield { kind: "segment-context", offset: 0, endOffset: 0 };
-      for (const frame of frames.slice(0, 2)) yield { kind: "frame", frame, offset: 0, endOffset: 0 };
-      yield { kind: "segment-context-end", offset: 0, endOffset: 0 };
-      yield { kind: "frame", frame: frames[2]!, offset: 0, endOffset: 0 };
-    }
-    const bytes = await encodeNativeOnlineRecording(records(), "lmu");
-    expect(await codec.isServiceCompatible(bytes, "lmu")).toBe(true);
-    const retained = [...iterateSessionCaptureRecords(bytes)].filter(record => record.kind === "frame");
-    expect(retained.map(record => record.frame)).toEqual(frames);
-    const badVersion = Buffer.from(frames[0]!); badVersion.writeUInt16LE(3, 8);
-    const badClock = Buffer.from(frames[0]!); badClock.writeDoubleLE(Number.NaN, 20);
-    for (const frame of [frames[0]!.subarray(0, -1), Buffer.concat([frames[0]!, Buffer.alloc(1)]), badVersion, badClock]) {
-      async function* malformed(): AsyncGenerator<SessionCaptureRecord> {
-        yield { kind: "frame", frame, offset: 0, endOffset: 0 };
-      }
-      await expect(encodeNativeOnlineRecording(malformed(), "lmu")).rejects.toMatchObject({ code: "unsupported_recording_format" });
-    }
-    const excessive = Buffer.concat([encodeMetaFrame(4), encodeSegmentContextFrame(),
-      ...frames.flatMap(frame => [encodeFrameLength(frame.length), frame]), encodeSegmentContextEndFrame(),
-      encodeFrameLength(frames[2]!.length), frames[2]!]);
-    expect(await codec.isServiceCompatible(excessive, "lmu")).toBe(false);
   }, 60_000);
 }

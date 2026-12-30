@@ -33,6 +33,7 @@
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
+- Assetto Corsa EVO: in **Settings → Online**, sign in to share your best laps on the **Leaderboard**, choose your display name, connect your YouTube, Twitch or Kick channel, and download your data or remove a lap or your account at any time.
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
@@ -166,6 +167,7 @@
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
 - Assetto Corsa EVO free-roam laps are now compared with the racing line for the route you drove.
+- Assetto Corsa EVO: laps you drive on game versions 0.8.0.1, 0.9.1, 0.10.1 and 0.10.2 now count as your own and can be shared on the **Leaderboard**. If RaceIQ cannot read the driver on a newer version, **Laps you shared** says so.
 - RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0.
 - RaceIQ also does less work for every live telemetry update: reading all channel values took about half the time in our tests with F1 25, Forza Motorsport, Assetto Corsa Competizione, Assetto Corsa EVO and Automobilista 2.
 - RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.

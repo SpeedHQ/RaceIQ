@@ -83,42 +83,37 @@ describe("HTTP listener access controls", () => {
         NODE_ENV: "production", SERVER_PASSWORD: "abcdefgh", SERVER_PORT: String(server.port),
       });
       const base = `http://127.0.0.1:${server.port}`;
-      const service = createRaceIqOnlineService({ recordingProducer: async () => { throw new Error("Auth-only fixture must not prepare a recording"); }, storage: new OnlineStateStorage(directory),
-      redirectUri: `${base}/api/online/auth/callback`,
-      keystore: { getSecret: async () => secret, setSecret: async (_key, value) => { secret = value; } },
-      auth: {
-        async refreshSession() { throw new Error("No prior session"); },
-        async beginSignIn() {
-          return {
-            authorizationUrl: "https://auth.example/auth/v1/authorize",
-            expiresAt: Date.now() + 60_000, cancel() {},
-            async complete(url) {
-              if (new URL(url).searchParams.get("code") !== "single-use") throw new Error("Invalid authorization code");
-              return { accessToken: "access", refreshToken: "refresh", userId: "driver", discordAccountName: "Driver", expiresAt: Date.now() / 1000 + 3600 };
-            },
-          };
-        },
-      },
-      adapter: {
-        async getPolicy() { return { available: true, termsVersion: "1", privacyVersion: "1", termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" }; },
-        async getMe() { return { userId: "driver", displayName: "Driver", avatarUrl: null }; },
-        async getConsent() { return { accepted: false, currentAcceptance: null, policy: { available: true, termsVersion: "1", privacyVersion: "1", termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } }; },
-        async getPreferences() { return { visibility: "private", setupUploads: false }; },
-      }, });
+      const workerAnswers: Record<string, unknown> = {
+        "POST /v1/auth/token": { token: "session.signature" },
+        "GET /v1/me": { userId: "driver", displayName: "Driver", avatarUrl: null, invited: true, consent: { termsVersion: "1", privacyVersion: "1", acceptedAt: "2026-01-01T00:00:00.000Z" }, sharing: false },
+        "GET /v1/policy": { termsVersion: "1", privacyVersion: "1", termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" },
+      };
+      const service = createRaceIqOnlineService({
+        storage: new OnlineStateStorage(directory),
+        redirectUri: `${base}/api/online/auth/callback`,
+        baseUrl: "https://online.example",
+        keystore: { getSecret: async () => secret, setSecret: async (_key, value) => { secret = value; } },
+        fetch: Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init);
+          return Response.json(workerAnswers[`${request.method} ${new URL(request.url).pathname}`]);
+        }, { preconnect: fetch.preconnect }),
+      });
       routes = createOnlineRoutes(service);
       const state = await service.getState();
-      expect((await service.connect({ expectedRevision: state.revision, accountEpoch: state.accountEpoch })).ok).toBe(true);
+      const started = await service.connect({ expectedRevision: state.revision, accountEpoch: state.accountEpoch });
+      if (!started.ok || !started.authorizationUrl) throw new Error("Sign-in did not start");
+      const signInState = new URL(started.authorizationUrl).searchParams.get("state");
       const headers = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
       expect((await fetch(`${base}/api/online/state`, { headers })).status).toBe(403);
       expect((await fetch(`${base}/api/online/auth/callback`, { method: "POST", headers })).status).toBe(403);
-      expect((await fetch(`${base}/api/online/auth/callback?code=single-use`, { headers: { ...headers, origin: "https://attacker.example" } })).status).toBe(403);
+      expect((await fetch(`${base}/api/online/auth/callback?code=single-use&state=${signInState}`, { headers: { ...headers, origin: "https://attacker.example" } })).status).toBe(403);
       expect((await service.getState()).connection.status).toBe("signing_in");
-      const response = await fetch(`${base}/api/online/auth/callback?code=single-use`, { headers });
+      const response = await fetch(`${base}/api/online/auth/callback?code=single-use&state=${signInState}`, { headers });
       expect(response.status).toBe(200);
       expect((await service.getState()).connection).toMatchObject({ status: "connected", account: { userId: "driver" } });
-      expect(secret).toBe("refresh");
+      expect(secret).toContain("session.signature");
       expect((await service.getState()).uploadAllowed).toBe(false);
-      expect((await fetch(`${base}/api/online/auth/callback?code=single-use`, { headers })).status).toBe(400);
+      expect((await fetch(`${base}/api/online/auth/callback?code=single-use&state=${signInState}`, { headers })).status).toBe(400);
     } finally {
       server.stop(true);
       if (previousPort === undefined) delete process.env.SERVER_PORT;

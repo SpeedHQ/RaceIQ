@@ -1,22 +1,30 @@
-import type { RaceIqOnlinePort,OnlineLocalPort,CommunityEntitlement,DriverSummaryResponse,OnlineError,OnlineKeystore,GameIdentityCandidate } from "../contracts/index";
+import type { RaceIqOnlinePort,OnlineLocalPort,DriverSummaryResponse,OnlineError,OnlineKeystore,GameIdentityCandidate } from "../contracts/index";
 import type { DashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
-import type { CloudLapImportState } from "@raceiq/shared/integrations/cloud-lap-import";
+
+export const ONLINE_SESSION_SECRET = "raceiq-online-session";
+/** Sign-in of the server used before the leaderboard Worker. Only ever emptied, never read or sent. */
+export const OLD_ONLINE_SESSION_SECRET = "raceiq-online-refresh";
+export const SIGN_IN_RESULT_PARAMETERS = ["code", "state", "error"];
+
+/** The leaderboard server only sends the browser back to a page on this PC. */
+export function isSupportedReturnAddress(address: string): boolean {
+  const url = URL.parse(address);
+  return url !== null && url.protocol === "http:" && url.hostname === "127.0.0.1" && url.port !== ""
+    && !url.username && !url.password && !url.hash && !SIGN_IN_RESULT_PARAMETERS.some((key) => url.searchParams.has(key));
+}
 
 export interface DashboardSignInInput { callbackUrl: string }
 export interface DashboardSignInAttempt { attemptId: string; authorizationUrl: string; expiresAt: number }
-export interface DashboardSignInCompletion { userId: string; consentRequired?: true }
+export interface DashboardSignInCompletion { userId: string }
 export interface OnlineWorkerPort extends RaceIqOnlinePort, OnlineLocalPort {
   beginDashboardSignIn(input: DashboardSignInInput): Promise<DashboardSignInAttempt>;
+  /** Also releases this PC when the server confirms that its owner, another account, is deleted. */
   completeDashboardSignIn(input: { attemptId: string; callbackUrl: string }): Promise<DashboardSignInCompletion>;
-  confirmDashboardConsent(input: { attemptId: string }): Promise<{ userId: string }>;
   consumeDashboardSignIn(input: { attemptId: string }): Promise<DashboardSignInCompletion>;
   cancelDashboardSignIn(input: { attemptId: string }): Promise<void>;
-  handleAuthCallback(url: string): Promise<false | true | { status: "consent_required"; browserReturnTo: string }>;
-  getCommunityEntitlement(): Promise<CommunityEntitlement>;
-  isCommunityEntitlementCurrent(entitlement: Extract<CommunityEntitlement, { allowed: true }>): Promise<boolean>;
+  handleAuthCallback(url: string): Promise<boolean>;
+  handleChannelCallback(url: string): Promise<boolean>;
   getLocalSummary(input: DashboardRequest): Promise<DriverSummaryResponse>;
-  importRequest(input: { path: string; method: "GET" | "POST"; body: string | null; query: string | null; gameId: string | null }): Promise<{ status: 200 | 202 | 400 | 401 | 403 | 409; body: CloudLapImportState }>;
-  dispatchCloudLapImport(url: string): Promise<CloudLapImportState>;
   wake(): Promise<void>;
   stop(): Promise<void>;
 }

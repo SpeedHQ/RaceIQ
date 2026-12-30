@@ -27,6 +27,8 @@ export function accessErrorMessage(error: unknown, fallback: () => string = m.ac
     environment_override: m.access_override,
     confirm_exposure: m.access_confirm_warning,
     invalid_network: m.access_invalid_network,
+    discord_local_only: m.access_sign_in_local_only,
+    sign_in_on_pc_first: m.access_sign_in_on_pc_first,
     provider_unavailable: m.access_unavailable,
     service_unavailable: m.access_unavailable,
     worker_unavailable: m.access_unavailable,

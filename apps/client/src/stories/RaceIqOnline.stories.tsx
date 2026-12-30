@@ -1,20 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
-import type { OnlineErrorCode, OnlineState } from "@raceiq/online/contracts";
-import type { CloudLapImportState } from "@raceiq/shared/integrations/cloud-lap-import";
+import type { OnlineErrorCode, OnlineIdentity, OnlineState, UploadItem } from "@raceiq/online/contracts";
 import { OnlineHostProvider as RaceIqOnlineProvider } from "../features/online-host"
-import { OnlineSection, OnlineStep, CloudLapImportActivation, CloudLapImportRequestFailure, startCloudLapImport, useOnlineHost, useRaceIqOnline } from "@raceiq/online/ui"
+import { OnlineSection, OnlineStep } from "@raceiq/online/ui"
 import { Settings } from "@raceiq/settings/ui";
 import { setLocale, locales, type Locale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";
-import { connectedConsentRequiredUnavailableFixture, connectedServiceUnavailableFixture, consentRequiredFixture, createOnlineFixtureHost, preferencesFailedFixture, preferencesWithoutProfileFixture, privateFixture, publicFixture, signedOutFixture, unavailableFixture } from "./raceiq-online-fixtures";
+import { connectedConsentRequiredUnavailableFixture, connectedServiceUnavailableFixture, consentRequiredFixture, createOnlineFixtureHost, preferencesFailedFixture, privateFixture, publicFixture, sharedLapFixture, signedOutFixture, unavailableFixture } from "./raceiq-online-fixtures";
 
 function SettingsRoute() {
   const { section } = useParams({ strict: false }) as { section?: string };
@@ -29,8 +28,8 @@ function SettingsShell() {
   return <RouterProvider router={router as never} />;
 }
 
-type PreviewProps = { state: OnlineState; onboarding?: boolean; settingsShell?: boolean; transportFailure?: boolean; pending?: boolean; stateDelayMs?: number; commandError?: OnlineErrorCode; locale?: Locale };
-export function OnlinePreview({ state, onboarding = false, settingsShell = false, transportFailure = false, pending = false, stateDelayMs, commandError, locale = "en" }: PreviewProps) {
+type PreviewProps = { state: OnlineState; onboarding?: boolean; settingsShell?: boolean; transportFailure?: boolean; pending?: boolean; stateDelayMs?: number; commandError?: OnlineErrorCode; laps?: UploadItem[]; locale?: Locale };
+export function OnlinePreview({ state, onboarding = false, settingsShell = false, transportFailure = false, pending = false, stateDelayMs, commandError, laps, locale = "en" }: PreviewProps) {
   setLocale(locale, { reload: false });
   useEffect(() => {
     const previous = document.documentElement.lang;
@@ -43,7 +42,7 @@ export function OnlinePreview({ state, onboarding = false, settingsShell = false
     return client;
   });
   const [calls, setCalls] = useState<{ method: string; input?: unknown }[]>([]);
-  const [host] = useState(() => createOnlineFixtureHost(state, { transportFailure, pending, stateDelayMs, commandFailure: commandError ? { code: commandError, retryable: true, retryAfter: null } : undefined, onCall: (method, input) => setCalls((previous) => [...previous, { method, input }]) }));
+  const [host] = useState(() => createOnlineFixtureHost(state, { laps, transportFailure, pending, stateDelayMs, commandFailure: commandError ? { code: commandError, retryable: true, retryAfter: null } : undefined, onCall: (method, input) => setCalls((previous) => [...previous, { method, input }]) }));
   const [skipped, setSkipped] = useState(false);
   return <QueryClientProvider client={queryClient}><RaceIqOnlineProvider host={host}>
     <main data-online-calls={JSON.stringify(calls)} className="min-h-screen bg-app-bg p-4 text-app-text sm:p-6">
@@ -55,6 +54,7 @@ export function OnlinePreview({ state, onboarding = false, settingsShell = false
 const meta = { title: "Settings/RaceIQ Online", component: OnlinePreview, parameters: { layout: "fullscreen" }, argTypes: { locale: { control: "select", options: locales } } } satisfies Meta<typeof OnlinePreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+const callsIn = (canvasElement: HTMLElement) => JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!) as { method: string; input?: { preferences?: unknown } }[];
 let fixtureFetchCalls = 0;
 let restoreFixtureFetch: (() => void) | undefined;
 export const IsolatedFixtureNoBackendRequests: Story = {
@@ -75,194 +75,29 @@ export const IsolatedFixtureNoBackendRequests: Story = {
     restoreFixtureFetch?.();
   },
 };
-const previewImport = {
-  lapId: "preview-lap-1", lapGuid: "019b0000-0000-7000-8000-000000000001",
-  selection: { gameId: "f1-2025", trackId: "preview-track", carId: "preview-car" },
-};
-function ImportSelectionProbe() {
-  const host = useOnlineHost();
-  const online = useRaceIqOnline();
-  const mounted = useRef(false);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const { state } = online;
-  return <button disabled={!state || !online.communityAllowed} onClick={() => {
-    if (state) void startCloudLapImport(host, { ...previewImport.selection, lapId: previewImport.lapId, lapGuid: previewImport.lapGuid, accountEpoch: state.accountEpoch, expectedRevision: state.revision }, () => mounted.current);
-  }}>Import preview lap</button>;
-}
-function CloudImportRacePreview() {
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
-  const [selectionMounted, setSelectionMounted] = useState(true);
-  const [navigations, setNavigations] = useState(0);
-  const [ackIds, setAckIds] = useState<number[]>([]);
-  const [releaseAck, setReleaseAck] = useState<(() => void) | null>(null);
-  const activationIdRef = useRef(71);
-  const [host] = useState(() => {
-    const base = createOnlineFixtureHost(publicFixture);
-    let started = false;
-    return {
-      ...base,
-      cacheOnlineState: false,
-      async getCloudLapImport() {
-        return started
-          ? { status: "complete", lapId: previewImport.lapId, lapGuid: previewImport.lapGuid, activationId: activationIdRef.current, access: { accountEpoch: publicFixture.accountEpoch, expectedRevision: publicFixture.revision }, selection: previewImport.selection, localLap: { id: 91, gameId: previewImport.selection.gameId, sessionId: 92 }, error: null } satisfies CloudLapImportState
-          : { status: "idle", lapId: null, lapGuid: null, activationId: null, access: null, selection: null, localLap: null, error: null } satisfies CloudLapImportState;
-      },
-      async startCloudLapImport() { started = true; return { ok: true, json: async () => ({ activationId: activationIdRef.current }) } as Response; },
-      async acknowledgeCloudLapImport(input) {
-        setAckIds((ids) => [...ids, input.activationId]);
-        await new Promise<void>((resolve) => setReleaseAck(() => resolve));
-        return { ok: true, json: async () => ({}) } as Response;
-      },
-      useNavigateToReplay() { return useCallback(async () => { setNavigations((n) => n + 1); }, []); },
-    };
-  });
-  return <QueryClientProvider client={queryClient}><RaceIqOnlineProvider host={host}>
-    <button onClick={() => setSelectionMounted(false)}>Unmount import selection</button>
-    <button onClick={() => { activationIdRef.current = 72; queryClient.invalidateQueries({ queryKey: ["cloud-lap-import"] }); }}>Trigger native same-lap activation</button>
-    <button onClick={() => releaseAck?.()}>Release acknowledgement</button>
-    <output data-testid="replay-navigation-count">{navigations}</output>
-    <output data-testid="cloud-import-ack-count">{ackIds.length}</output>
-    <output data-testid="cloud-import-ack-ids">{ackIds.join(",")}</output>
-    {selectionMounted && <ImportSelectionProbe />}
-    <CloudLapImportActivation />
-  </RaceIqOnlineProvider></QueryClientProvider>;
-}
-export const StaleImportCompletionDoesNotNavigate: Story = {
-  render: () => <CloudImportRacePreview />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const importLap = await canvas.findByRole("button", { name: "Import preview lap" });
-    await waitFor(async () => { await expect(importLap).toBeEnabled(); });
-    await userEvent.click(importLap);
-    await userEvent.click(canvas.getByRole("button", { name: "Unmount import selection" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-count")).toHaveTextContent("1"); });
-    await userEvent.click(canvas.getByRole("button", { name: "Release acknowledgement" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-count")).toHaveTextContent("1"); });
-    await expect(canvas.getByTestId("replay-navigation-count")).toHaveTextContent("0");
-    await userEvent.click(canvas.getByRole("button", { name: "Trigger native same-lap activation" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-count")).toHaveTextContent("2"); });
-    await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-ids")).toHaveTextContent("71,72"); });
-    await userEvent.click(canvas.getByRole("button", { name: "Release acknowledgement" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("replay-navigation-count")).toHaveTextContent("1"); });
-  },
-};
-function ImportEligibilityProbe({ onRefresh }: { onRefresh: () => Promise<void> }) {
-  const online = useRaceIqOnline();
-  return <>
-    <output data-testid="import-eligibility">{online.state ? online.communityAllowed ? "allowed" : "blocked" : "pending"}</output>
-    <button onClick={() => void onRefresh()}>Refresh eligibility</button>
-  </>;
-}
-function IneligibleImportPreview() {
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
-  const [reads, setReads] = useState(0);
-  const [controller] = useState(() => {
-    let state: OnlineState = { ...publicFixture, uploadAllowed: false };
-    const base = createOnlineFixtureHost(state);
-    return {
-      host: {
-        ...base,
-        port: { ...base.port, getState: async () => structuredClone(state) },
-        async getCloudLapImport() {
-          setReads((count) => count + 1);
-          if (!state.uploadAllowed) throw new CloudLapImportRequestFailure(base.m, "sharing_required");
-          return { status: "idle", lapId: null, lapGuid: null, activationId: null, access: null, selection: null, localLap: null, error: null } satisfies CloudLapImportState;
-        },
-      },
-      allow() { state = { ...publicFixture, revision: state.revision + 1 }; },
-      makePrivate() { state = { ...privateFixture, revision: state.revision + 1 }; },
-    };
-  });
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ["raceiq-online", "state"] }); };
-  return <QueryClientProvider client={queryClient}><RaceIqOnlineProvider host={controller.host}>
-    <ImportEligibilityProbe onRefresh={refresh} />
-    <button onClick={() => { controller.allow(); void refresh(); }}>Allow imports</button>
-    <button onClick={() => { controller.makePrivate(); void refresh(); }}>Make sharing private</button>
-    <output data-testid="cloud-import-read-count">{reads}</output>
-    <CloudLapImportActivation />
-  </RaceIqOnlineProvider></QueryClientProvider>;
-}
-export const IneligibleImportDoesNotNotify: Story = {
-  render: () => <IneligibleImportPreview />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(async () => { await expect(canvas.getByTestId("import-eligibility")).toHaveTextContent("blocked"); });
-    for (let index = 0; index < 3; index++) await userEvent.click(canvas.getByRole("button", { name: "Refresh eligibility" }));
-    await expect(canvas.getByTestId("cloud-import-read-count")).toHaveTextContent("0");
-    await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Allow imports" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("import-eligibility")).toHaveTextContent("allowed"); });
-    await waitFor(async () => { await expect(Number(canvas.getByTestId("cloud-import-read-count").textContent)).toBeGreaterThan(0); });
-    await userEvent.click(canvas.getByRole("button", { name: "Make sharing private" }));
-    await waitFor(async () => { await expect(canvas.getByTestId("import-eligibility")).toHaveTextContent("blocked"); });
-    const priorReads = canvas.getByTestId("cloud-import-read-count").textContent;
-    for (let index = 0; index < 3; index++) await userEvent.click(canvas.getByRole("button", { name: "Refresh eligibility" }));
-    await expect(canvas.getByTestId("cloud-import-read-count")).toHaveTextContent(priorReads!);
-    await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
-    canvasElement.setAttribute("data-scenario", "passed");
-  },
-};
 export const AcceptedOnboardingPermissions: Story = {
   args: { state: publicFixture, onboarding: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const next = await canvas.findByRole("button", { name: m.common_next() });
-    await expect(canvas.queryByRole("checkbox", { name: m.online_confirm_policy() })).not.toBeInTheDocument();
-    await expect(next).toBeEnabled();
-    await userEvent.click(canvas.getByRole("switch", { name: m.online_setup_title() }));
-    await userEvent.click(next);
-    await waitFor(async () => {
-      await expect(JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!).some((call: { method: string }) => call.method === "setPreferences")).toBe(true);
-    });
-    await expect(JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!).some((call: { method: string }) => call.method === "acceptConsent")).toBe(false);
+    await expect(await canvas.findByRole("button", { name: m.common_next() })).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: m.online_connect_accept() })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("switch", { name: m.online_share_title() }));
+    await waitFor(async () => { await expect(callsIn(canvasElement).at(-1)).toMatchObject({ method: "setPreferences", input: { preferences: { visibility: "private" } } }); });
   },
 };
-export const FirstConsentOnboarding: Story = {
+export const ChangedTermsOnboarding: Story = {
   args: { state: consentRequiredFixture, onboarding: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: m.online_connect_accept() })).toBeEnabled();
-    await expect(canvas.getByText(m.online_confirm_policy())).toBeVisible();
+    await expect(await canvas.findByRole("switch", { name: m.online_share_title() })).toBeDisabled();
     await expect(canvas.getByRole("link", { name: m.online_terms() })).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: m.online_connect_accept() }));
+    await expect(await canvas.findByRole("button", { name: m.common_next() })).toBeEnabled();
   },
 };
+export const NotInvitedOnboarding: Story = { args: { state: { ...publicFixture, invited: false }, onboarding: true } };
+export const SignedOut: Story = { args: { state: signedOutFixture } };
 export const Public: Story = { args: { state: publicFixture } };
-export const SaveSettings: Story = {
-  args: { state: publicFixture },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const save = await canvas.findByRole("button", { name: m.common_save() });
-    const setup = canvas.getByRole("switch", { name: m.online_setup_title() });
-    await expect(save).toBeDisabled();
-    await userEvent.click(setup);
-    await expect(save).toBeEnabled();
-    await expect(canvas.getByText(m.online_draft_only())).toBeVisible();
-    await expect(JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!).some((call: { method: string }) => call.method === "setPreferences")).toBe(false);
-    await userEvent.click(save);
-    await waitFor(async () => { await expect(canvas.queryByText(m.online_draft_only())).not.toBeInTheDocument(); });
-    await waitFor(async () => { await expect(save).toBeDisabled(); });
-    await expect(setup).toBeChecked();
-  },
-};
-export const SaveLeaderboardName: Story = {
-  args: { state: publicFixture },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const name = await canvas.findByRole("textbox", { name: m.online_leaderboard_name() });
-    const save = canvas.getByRole("button", { name: m.common_save() });
-    await userEvent.clear(name);
-    await userEvent.type(name, "New Leaderboard Driver");
-    await expect(save).toBeEnabled();
-    const calls = () => JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!) as { method: string; input?: { displayName?: string } }[];
-    await expect(calls().some((call) => call.method === "setDisplayName")).toBe(false);
-    await userEvent.click(save);
-    await waitFor(async () => { await expect(save).toBeDisabled(); });
-    await expect(name).toHaveValue("New Leaderboard Driver");
-    await expect(calls().filter((call) => call.method === "setDisplayName").map((call) => call.input?.displayName)).toEqual(["New Leaderboard Driver"]);
-    await expect(calls().some((call) => call.method === "setPreferences")).toBe(false);
-  },
-};
 export const Private: Story = { args: { state: privateFixture } };
 export const PreferencesFailed: Story = { args: { state: preferencesFailedFixture } };
 export const CloudUnavailableWithAccount: Story = {
@@ -271,7 +106,6 @@ export const CloudUnavailableWithAccount: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Preview Driver")).toBeVisible();
     await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeDisabled();
   },
 };
 export const ConsentRequiredDuringOutage: Story = {
@@ -280,7 +114,6 @@ export const ConsentRequiredDuringOutage: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Preview Driver")).toBeVisible();
     await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: m.online_connect_accept() })).toBeDisabled();
   },
 };
@@ -291,30 +124,34 @@ export const SignedOutDuringOutage: Story = {
     await expect(await canvas.findByRole("button", { name: m.online_connect() })).toBeEnabled();
   },
 };
-export const LegacyPreferencesWithoutProfile: Story = {
-  args: { state: preferencesWithoutProfileFixture },
+export const JustSignedIn: Story = {
+  args: { state: privateFixture },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: m.online_connect() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).not.toBeChecked();
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeChecked();
+    const share = await canvas.findByRole("switch", { name: m.online_share_title() });
+    await expect(share).not.toBeChecked();
+    await expect(canvas.queryByRole("button", { name: m.online_connect_accept() })).not.toBeInTheDocument();
+    await userEvent.click(share);
+    await waitFor(async () => { await expect(share).toBeChecked(); });
   },
 };
-export const ConsentRequired: Story = { args: { state: consentRequiredFixture } };
-export const ConsentWithUnconfirmedPreferences: Story = {
-  args: { state: { ...consentRequiredFixture, preferencePersistence: "unconfirmed" } },
+export const ConsentRequired: Story = {
+  args: { state: consentRequiredFixture },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: m.online_connect_accept() })).toBeEnabled();
-    await expect(canvas.getByText(m.online_preferences_unconfirmed())).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
-    await expect(canvas.queryByRole("button", { name: m.online_retry_preferences() })).not.toBeInTheDocument();
+    await expect(await canvas.findByText(m.online_reconsent_title())).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: m.online_connect_accept() }));
+    await waitFor(async () => { await expect(canvas.queryByText(m.online_reconsent_title())).not.toBeInTheDocument(); });
+    await expect(callsIn(canvasElement).some(({ method }) => method === "setPreferences")).toBe(false);
   },
 };
 export const ConsentWithoutPreferences: Story = {
-  ...ConsentWithUnconfirmedPreferences,
   args: { state: { ...consentRequiredFixture, preferences: null, persistedPreferences: null, preferencePersistence: "unconfirmed", uploadAllowed: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: m.online_connect_accept() })).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: m.online_retry_preferences() })).not.toBeInTheDocument();
+  },
 };
 export const AcceptedWithoutPreferences: Story = {
   args: { state: { ...publicFixture, preferences: null, persistedPreferences: null, preferencePersistence: "unconfirmed", uploadAllowed: false } },
@@ -325,7 +162,6 @@ export const AcceptedWithoutPreferences: Story = {
       await expect(canvas.queryByText(m.online_preferences_unconfirmed())).not.toBeInTheDocument();
     });
     await expect(canvas.getByRole("switch", { name: m.online_share_title() })).not.toBeChecked();
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).not.toBeChecked();
   },
 };
 export const PolicyUnavailable: Story = { args: { state: unavailableFixture } };
@@ -341,14 +177,154 @@ export const UnknownBackendUnreachable: Story = {
 export const Loading: Story = { args: { state: signedOutFixture, pending: true } };
 export const SigningIn: Story = { args: { state: { ...signedOutFixture, connection: { status: "signing_in", flowId: "preview-flow-id" } } } };
 export const AuthFailed: Story = { args: { state: { ...signedOutFixture, connection: { status: "error", error: { code: "auth_failed", retryable: true, retryAfter: null } } } } };
+export const SignInCancelled: Story = { args: { state: { ...signedOutFixture, connection: { status: "error", error: { code: "auth_cancelled", retryable: true, retryAfter: null } } } } };
+export const SignUpsClosed: Story = {
+  args: { state: { ...signedOutFixture, connection: { status: "error", error: { code: "sign_ups_closed", retryable: true, retryAfter: null } } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_error_sign_ups_closed());
+    await expect(canvas.getByRole("button", { name: m.online_connect() })).toBeEnabled();
+  },
+};
+export const NotInvited: Story = {
+  args: { state: { ...publicFixture, invited: false, sync: { ...publicFixture.sync, lastError: { code: "not_invited", retryable: true, retryAfter: null } } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(m.online_not_invited())).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeEnabled();
+    await expect(canvas.queryByText(m.online_error_not_invited())).not.toBeInTheDocument();
+  },
+};
+export const UploadsPaused: Story = {
+  args: { state: { ...publicFixture, sync: { ...publicFixture.sync, lastError: { code: "uploads_paused", retryable: true, retryAfter: null } } } },
+  play: async ({ canvasElement }) => { await expect(await within(canvasElement).findByText(m.online_error_uploads_paused())).toBeVisible(); },
+};
 export const SignOutFailed: Story = { args: { state: publicFixture, commandError: "service_unavailable" } };
 export const ValidationRejected: Story = { args: { state: { ...publicFixture, sync: { ...publicFixture.sync, rejected: 1, lastError: { code: "validation_rejected", retryable: false, retryAfter: null } } } } };
-export const SanitizationFailed: Story = { args: { state: { ...publicFixture, sync: { ...publicFixture.sync, rejected: 1, lastError: { code: "f1_sanitization_failed", retryable: false, retryAfter: null } } } } };
 export const WithdrawalPending: Story = { args: { state: { ...privateFixture, publicationWithdrawal: { status: "pending", error: null } } } };
 export const WithdrawalFailed: Story = { args: { state: { ...privateFixture, publicationWithdrawal: { status: "failed", error: { code: "unpublish_failed", retryable: true, retryAfter: null } } } } };
 export const Offline: Story = { args: { state: { ...privateFixture, service: "offline", sync: { ...privateFixture.sync, blockedBy: "offline" } } } };
 export const PreferencesPending: Story = { args: { state: { ...preferencesFailedFixture, preferencePersistence: "pending" } } };
-export const SetupOptIn: Story = { args: { state: { ...publicFixture, preferences: { visibility: "public", setupUploads: true }, persistedPreferences: { visibility: "public", setupUploads: true } } } };
 export const SettingsNavigation: Story = { args: { state: unavailableFixture, settingsShell: true } };
 export const LateStateResponse: Story = { args: { state: publicFixture, stateDelayMs: 700 } };
 export const ConnectionPersistenceFailed: Story = { args: { state: { ...publicFixture, connection: { status: "error", error: { code: "preferences_failed", retryable: true, retryAfter: null } }, preferences: null, persistedPreferences: null, preferencePersistence: "failed", uploadAllowed: false, sync: { ...publicFixture.sync, status: "blocked", blockedBy: "preferences_unconfirmed" } } } };
+const refusedLaps = ["file_mismatch", "unreadable", "not_ac_evo", "not_one_lap", "incomplete_lap", "invalid_lap", "not_a_flying_lap", "unknown_car_or_track", "duplicate_lap", "fingerprint_mismatch", "not_known_yet"];
+export const SharedLapStates: Story = {
+  args: {
+    state: publicFixture,
+    laps: [
+      { ...sharedLapFixture, id: "lap:1", validation: "pending" },
+      { ...sharedLapFixture, id: "lap:2", validation: "held" },
+      { ...sharedLapFixture, id: "lap:3" },
+      { ...sharedLapFixture, id: "lap:4", publication: "public", rank: 1 },
+      { ...sharedLapFixture, id: "lap:5", delivery: "rejected", validation: "not_ranked", refusalReason: "not_ranked" },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const text of [m.online_lap_waiting_check(), m.online_lap_reviewing(), m.online_lap_accepted(), m.online_lap_on_board(), m.online_lap_not_ranked()]) await expect(await canvas.findByText(text)).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: m.online_remove_lap() })).toHaveLength(2);
+  },
+};
+export const RefusedLaps: Story = {
+  args: { state: publicFixture, laps: refusedLaps.map((refusalReason) => ({ ...sharedLapFixture, id: `lap:${refusalReason}`, delivery: "rejected", validation: "rejected", refusalReason })) },
+};
+async function clickAndConfirm(canvas: ReturnType<typeof within>, name: string) {
+  await userEvent.click(await canvas.findByRole("button", { name }));
+  await userEvent.click(canvas.getByRole("button", { name }));
+}
+export const RemoveLap: Story = {
+  args: { state: publicFixture, laps: [sharedLapFixture] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: m.online_remove_lap() }));
+    await expect(canvas.getByRole("group", { name: m.online_remove_lap_question() })).toHaveFocus();
+    await expect(callsIn(canvasElement).some(({ method }) => method === "removeSharedLap")).toBe(false);
+    await userEvent.click(canvas.getByRole("button", { name: m.online_remove_lap() }));
+    await expect(await canvas.findByText(m.online_laps_empty())).toBeVisible();
+  },
+};
+export const RemoveLapFailed: Story = {
+  args: { state: publicFixture, laps: [sharedLapFixture], commandError: "service_unavailable" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await clickAndConfirm(canvas, m.online_remove_lap());
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_remove_lap_failed({ reason: m.online_error_service_unavailable() }));
+  },
+};
+export const DeleteAccount: Story = {
+  args: { state: publicFixture },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: m.online_delete_account() }));
+    await expect(canvas.getByText(m.online_delete_account_help())).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: m.online_keep_account() }));
+    await expect(canvas.getByRole("button", { name: m.online_delete_account() })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: m.online_delete_account() }));
+  },
+};
+export const AccountDeleted: Story = {
+  args: { state: publicFixture },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await clickAndConfirm(canvas, m.online_delete_account());
+    await expect(await canvas.findByText(m.online_delete_account_done())).toBeVisible();
+    await expect(canvas.getByRole("button", { name: m.online_connect() })).toBeEnabled();
+  },
+};
+export const DeleteAccountFailed: Story = {
+  args: { state: publicFixture, commandError: "service_unavailable" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await clickAndConfirm(canvas, m.online_delete_account());
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_delete_account_failed({ reason: m.online_error_service_unavailable() }));
+  },
+};
+const withIdentity = (change: Partial<OnlineIdentity>): OnlineState => ({ ...publicFixture, identity: { ...publicFixture.identity!, ...change } });
+const twitchChannel = { id: "1", name: "Preview on Twitch", url: "https://www.twitch.tv/preview" };
+const channelProblem = (code: OnlineErrorCode, platform: "youtube" | "twitch" = "twitch"): Story => ({
+  args: { state: withIdentity({ channelConnection: { status: "error", platform, error: { code, retryable: true, retryAfter: null } } }) },
+});
+export const EditName: Story = {
+  args: { state: withIdentity({ nameChosen: true }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: m.online_name_edit() }));
+    await expect(canvas.getByRole("textbox", { name: m.online_name_title() })).toHaveFocus();
+    await expect(canvas.getByRole("button", { name: m.online_name_use_discord() })).toBeVisible();
+  },
+};
+export const NameTaken: Story = {
+  args: { state: publicFixture, commandError: "name_taken" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: m.online_name_edit() }));
+    const name = canvas.getByRole("textbox", { name: m.online_name_title() });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Other Driver");
+    await userEvent.click(canvas.getByRole("button", { name: m.common_save() }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_error_name_taken());
+    await expect(name).toHaveValue("Other Driver");
+  },
+};
+export const NameLocked: Story = { args: { state: withIdentity({ nameChosen: true, nextNameChangeAt: "2099-03-05T12:00:00Z" }) } };
+export const PickAName: Story = { args: { state: withIdentity({ signedInWithDiscord: false }) } };
+export const ChannelWaiting: Story = { args: { state: withIdentity({ channelConnection: { status: "waiting", platform: "twitch" } }) } };
+export const ChannelConnected: Story = { args: { state: withIdentity({ channels: { youtube: null, twitch: twitchChannel, kick: null } }) } };
+export const ChannelCancelled = channelProblem("channel_cancelled");
+export const ChannelFailed = channelProblem("channel_failed");
+export const ChannelExpired = channelProblem("channel_expired");
+export const ChannelOffline = channelProblem("offline");
+export const ChannelMissing = channelProblem("no_channel", "youtube");
+export const NoChannelsOffered: Story = { args: { state: withIdentity({ connectable: [] }) } };
+export const AccountBlocked: Story = {
+  args: { state: { ...signedOutFixture, accountBlocked: true, connection: { status: "error", error: { code: "account_unavailable", retryable: false, retryAfter: null } } } },
+};
+export const DownloadFailed: Story = {
+  args: { state: publicFixture, commandError: "offline" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: m.online_download_data() }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_download_data_failed({ reason: m.online_error_offline() }));
+  },
+};

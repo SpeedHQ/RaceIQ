@@ -1,11 +1,10 @@
 import { parentPort,workerData } from "node:worker_threads";
-import { createCloudLapImporter,CloudLapImportError,validateCloudLapImportUrl } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { closeDb } from "@raceiq/db";
 import { initDbWorkerConnection } from "@raceiq/db/init";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { claimLocalAccountOwner,getLocalAccountOwner,getLocalGameBindingSnapshot,upsertLocalGameBinding } from "@raceiq/db/local-account-queries";
-import { getOnlineUploadWinnerPage,readOnlineLapUpload,readLapUploadItems,refillOnlineWinners,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter } from "@raceiq/db/online-upload-queries";
-import { createOnlineRecordingProducer } from "@raceiq/backend-core/session-capture/online-recording-producer";
+import { getAcceptedOnlineLap,getOnlineLapUploadStatus,getOnlineLapsToFollow,getOnlineUploadWinnerPage,readOnlineLapUpload,readLapUploadItems,refillOnlineWinners,releaseLocalAccountOwner,reofferOnlineLap,retainOnlineLapRequest,setOnlineLapNextCheck,setOnlineLapRetryAfter,setOnlineLapServerState,settleOnlineLapUpload } from "@raceiq/db/online-upload-queries";
+import { prepareOnlineLapRecording } from "@raceiq/backend-core/session-capture/online-recording-producer";
 import { resolveOnlinePlatform } from "../integrations/online-platform";
 import { buildLocalDriverSummary } from "@raceiq/backend-core/driver-summary/index";
 import { validateNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
@@ -18,19 +17,12 @@ import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/i
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import { configureOnlineRuntime } from "@raceiq/online/server/runtime";
 import { createRaceIqOnlineService,type RaceIqOnlineService } from "@raceiq/online/server/service";
-import { ensureBindingStorage,closeBindingStorage,getRegisteredOnlineBinding,hasLocalBindingConfirmation,retainRegisteredOnlineBinding } from "@raceiq/online/server/binding-storage";
-import { getOnlineLapUploadStatus } from "@raceiq/db/online-upload-queries";
 import { createOnlineUploadDispatcher } from "@raceiq/online/server/upload-dispatch";
-import { startOnlineUploadCoordinator } from "@raceiq/online/server/coordinator";
-import type { OnlineUploadContext } from "@raceiq/online/server/upload-dispatch";
+import { createOnlineUploadFollower,createOnlineUploadPass,startOnlineUploadCoordinator } from "@raceiq/online/server/coordinator";
 import { notifyOnlineSync } from "@raceiq/online/server/sync-events";
 import type { OnlineKeystore,OnlineError } from "@raceiq/online/contracts";
-import { convertLegacyOnlineLapRequests } from "@raceiq/db/online-upload-legacy-conversion";
-import type { CloudLapImportState } from "@raceiq/shared/integrations/cloud-lap-import";
 import { initServerGameAdapters } from "../games/init";
 import { createOnlineLocalPort } from "@raceiq/online/server/local";
-import { createCloudLapImportController } from "@raceiq/online/server/cloud-lap-import-controller";
-import { createNativeBoardIdentifierResolver } from "@raceiq/online/server/identifiers";
 import type { WorkerRequest,WorkerResponse,HostResponse,HostRequest,OnlineHostPort,HostMethod,NativeBindingsChanged } from "@raceiq/online/server/worker-protocol";
 import { configureDatabaseWriteWorkerTransport, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 
@@ -69,65 +61,29 @@ const keystore:OnlineKeystore={
 };
 const start = async (): Promise<void> => {
 const platform=resolveOnlinePlatform();
-const platformConfig=platform.kind==="local"?platform:null;
-const baseUrl=platformConfig?.baseUrl??(platform.kind==="production"?"https://raceiq.snazzie.space":"http://127.0.0.1:1");
-const untaggedFetch:typeof globalThis.fetch=platform.kind==="local"?platform.fetch:platform.kind==="production"?globalThis.fetch:Object.assign(async()=>{throw new Error("online_disabled");},{preconnect(){throw new Error("online_disabled");}});
-const onlineFetch=Object.assign((input:RequestInfo|URL,init?:RequestInit)=>{
-  const headers=new Headers(input instanceof Request?input.headers:undefined);
-  new Headers(init?.headers).forEach((value,key)=>headers.set(key,value));
-  headers.set("X-RaceIQ-Client-Environment",platform.kind==="production"?"production":"development");
-  return untaggedFetch(input,{...init,headers});
-},{preconnect:untaggedFetch.preconnect});
 configureOnlineRuntime({resolveDataDir});
 await initDbWorkerConnection();
-try{await convertLegacyOnlineLapRequests();}
-catch(cause){
-  const details:string[]=[];
-  let current:unknown=cause;
-  for(let depth=0;depth<3&&current;depth++){
-    if(typeof current!=="object")break;
-    const value=current as {name?:unknown;code?:unknown;message?:unknown;cause?:unknown};
-    details.push(`${String(value.name??"Error")}${value.code===undefined?"":` code=${String(value.code)}`}: ${String(value.message??current)}`);
-    current=value.cause;
-  }
-  console.error(`[DEBUG-online-startup] converter ${details.join(" | ").slice(0,2000)}`);
-  throw cause;
-}
-await ensureBindingStorage();
 initGameAdapters(featureFlags());
 initServerGameAdapters(featureFlags());
-async function refreshDiscoveredMetadata(){
-  await hydrateDiscoveredAcEvoCars();
-  await hydrateDiscoveredAcEvoTracks();
-  const [iracingCars,iracingTracks,lmuCars,lmuTracks]=await Promise.all([listDiscoveredCars("iracing"),listDiscoveredTracks("iracing"),listDiscoveredCars("lmu"),listDiscoveredTracks("lmu")]);
-  injectDiscoveredIRacingIdentity(iracingCars,iracingTracks);
-  injectDiscoveredLMUIdentity(lmuCars,lmuTracks);
-}
-await refreshDiscoveredMetadata();
-const recordingProducer=createOnlineRecordingProducer({async resolveDriverBinding(captured){
-  const uploadContext=await service.getUploadContext();
-  const context=await service.getAccountContext();
-  if(!context||!uploadContext||await getLocalAccountOwner()!==context.accountId||!service.isUploadContextCurrent(uploadContext))throw Object.assign(new Error("not_connected"),{code:"not_connected"});
-  if(!validateNativeDriverBinding(captured)||!await hasLocalBindingConfirmation(captured))throw Object.assign(new Error("driver_identity_required"),{code:"driver_identity_required"});
-  const existing=await getRegisteredOnlineBinding(context.accountId,captured);
-  if(existing)return existing;
-  if(!service.isAccountContextCurrent(context))throw Object.assign(new Error("stale_state"),{code:"stale_state"});
-  const remote=await service.registerGameBinding(captured,true,context,()=>service.isUploadContextCurrent(uploadContext));
-  await retainRegisteredOnlineBinding(context.accountId,captured,remote);
-  return remote;
-}});
+await hydrateDiscoveredAcEvoCars();
+await hydrateDiscoveredAcEvoTracks();
+const [iracingCars,iracingTracks,lmuCars,lmuTracks]=await Promise.all([listDiscoveredCars("iracing"),listDiscoveredTracks("iracing"),listDiscoveredCars("lmu"),listDiscoveredTracks("lmu")]);
+injectDiscoveredIRacingIdentity(iracingCars,iracingTracks);
+injectDiscoveredLMUIdentity(lmuCars,lmuTracks);
 let activeUploadAccount:string|null=null;
 let activeUploadLapId:number|null=null;
 let lastUploadError:OnlineError|null=null;
 let lastUploadErrorAccount:string|null=null;
-const service:RaceIqOnlineService=createRaceIqOnlineService({keystore,recordingProducer,
+const service:RaceIqOnlineService=createRaceIqOnlineService({keystore,
   async getUploadStatus(accountId){
     return {...await getOnlineLapUploadStatus(accountId),inFlight:activeUploadAccount===accountId&&activeUploadLapId!==null?1:0,
       lastError:lastUploadErrorAccount===accountId?lastUploadError:null};
   },
-  baseUrl,fetch:onlineFetch,
-  ...(platformConfig?{authConfig:platformConfig.authConfig}:{}),
+  ...(platform.kind==="disabled"?{onlineDisabled:true}:{baseUrl:platform.baseUrl}),
+  ...(platform.kind==="local"?{fetch:platform.fetch}:{}),
   async onAccountConnected(userId,isCurrent){await claimLocalAccountOwner(userId,{isCurrent});},
+  getAccountOwner:getLocalAccountOwner,
+  onAccountDeleted:releaseLocalAccountOwner,
 });
 let nativeSourceRevision=Atomics.load(nativeRevisions,0);
 function acceptNativeRevision(revision:number){
@@ -144,85 +100,50 @@ const local=createOnlineLocalPort(service,{
   consumeCandidate:proof=>hostRequest("consumeDriverBindingCandidate",proof.candidateId,proof.sourceRevision),
 },{
   readLapUploadItems,
+  getAcceptedOnlineLap,
+  setOnlineLapServerState,
   getLocalAccountOwner,
   getLocalGameBindingSnapshot,
   upsertLocalGameBinding,
   validateNativeDriverBinding,
 });
-let importContext:OnlineUploadContext|null=null;
-const importFetch=onlineFetch;
-const imports=createCloudLapImportController({
-  getAccessToken:()=>service.getImportAccessToken(),
-  async getCommunityEntitlement(){
-    const entitlement=await service.getCommunityEntitlement();
-    importContext=entitlement.allowed?await service.getUploadContext():null;
-    return entitlement;
-  },
-  isCommunityEntitlementCurrent:entitlement=>service.isCommunityEntitlementCurrent(entitlement),
-  isCommunityEntitlementCurrentSync:entitlement=>importContext!==null&&importContext.accountEpoch===entitlement.accountEpoch
-    &&importContext.revision===entitlement.onlineRevision&&service.isUploadContextCurrent(importContext),
-  identifiers:createNativeBoardIdentifierResolver(),
-  validateUrl:validateCloudLapImportUrl,
-  createError(code,retryable){
-    switch(code){
-      case "auth_required":case "lap_identity_conflict":case "invalid_manifest":case "import_busy":case "invalid_url":
-        return new CloudLapImportError(code,retryable);
-      default: return new CloudLapImportError("download_failed",true);
-    }
-  },
-  readFailure(cause){return cause instanceof CloudLapImportError?{code:cause.code,retryable:cause.retryable}:null;},
-  createImporter(fetch){
-    return createCloudLapImporter({...(platformConfig?{origin:platformConfig.baseUrl}:{}),fetch:Object.assign((input:RequestInfo|URL,init?:RequestInit)=>fetch(input,init),{preconnect:importFetch.preconnect})});
-  },
-  fetch:importFetch,
-});
 let stopping=false;
-const uploadDispatcher=createOnlineUploadDispatcher({
-  getContext:()=>service.getUploadContext(),
-  isAuthorized:context=>service.isUploadContextCurrent(context),
-  reserveLapUpload:(input,context,mayStart)=>service.reserveLapUpload(input,context,mayStart),
-  uploadLap:(input,context,mayStart)=>service.uploadLap(input,context,mayStart),
-  prepareRecording:(lapId,setupUploads)=>recordingProducer(lapId,setupUploads),
-},{
-  getOnlineUploadWinnerPage,readOnlineLapUpload,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter,
-});
-// A faster lap on the same car and track replaces a waiting one, so a driver who keeps improving sends once per wait.
-const UPLOAD_WAIT_MS=6*60*60*1000;
-const uploads=startOnlineUploadCoordinator({...service,
-  async scan(context){
-    await refillOnlineWinners();
-    const recordedBefore=new Date(Date.now()-UPLOAD_WAIT_MS);
-    let cursor:number|null=null;
-    for(;;){
-      const page=await getOnlineUploadWinnerPage(cursor,100,recordedBefore);
-      for(const winner of page.items){
-        if(stopping||!service.isUploadContextCurrent(context))return;
-        activeUploadAccount=context.accountId;
-        activeUploadLapId=winner.lapId;
-        try {
-          const attempt=await uploadDispatcher(winner.lapId,()=>!stopping&&service.isUploadContextCurrent(context));
-          if(attempt.error){lastUploadError=attempt.error;lastUploadErrorAccount=context.accountId;}
-          else if(attempt.status==="success"){lastUploadError=null;lastUploadErrorAccount=context.accountId;}
-        } finally {
-          activeUploadAccount=null;
-          activeUploadLapId=null;
-        }
-      }
-      if(page.nextCursor===null)return;
-      cursor=page.nextCursor;
-    }
-  },
+const isUploadContextCurrent:RaceIqOnlineService["isUploadContextCurrent"]=context=>!stopping&&service.isUploadContextCurrent(context);
+const uploads=startOnlineUploadCoordinator({
+  getUploadContext:()=>service.getUploadContext(),
+  isUploadContextCurrent,
+  scan:createOnlineUploadPass({
+    refillOnlineWinners,getOnlineUploadWinnerPage,isUploadContextCurrent,
+    dispatch:createOnlineUploadDispatcher({
+      getContext:()=>service.getUploadContext(),
+      isAuthorized:isUploadContextCurrent,
+      prepareRecording:prepareOnlineLapRecording,
+      sendLap:(input,context,mayStart)=>service.sendLap(input,context,mayStart),
+    },{readOnlineLapUpload,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter}),
+    onAttempt(context,lapId,result){
+      activeUploadAccount=result?null:context.accountId;
+      activeUploadLapId=result?null:lapId;
+      if(!result||result.status==="skipped"||result.status==="paused")return;
+      lastUploadError=result.error;
+      lastUploadErrorAccount=context.accountId;
+    },
+  }),
+  follow:createOnlineUploadFollower({
+    getAccountContext:()=>service.getAccountContext(),
+    isAccountContextCurrent:context=>!stopping&&service.isAccountContextCurrent(context),
+    getUpload:(uploadId,context)=>service.getUpload(uploadId,context),
+    getOnlineLapsToFollow,setOnlineLapServerState,setOnlineLapNextCheck,reofferOnlineLap,
+  }),
 });
 let stopPromise:Promise<void>|null=null;
 const inFlight = new Set<Promise<void>>();
 function stop():Promise<void>{
   stopPromise??=(async()=>{
     stopping=true;service.stopAdmission();notifyOnlineSync();
-    const coordinators = await Promise.allSettled([uploads.stop(),imports.stop(),...inFlight]);
-    const storage = await Promise.allSettled([closeBindingStorage()]);
+    const coordinators = await Promise.allSettled([uploads.stop(),...inFlight]);
     try { closeDb(); }
     finally { disconnectLeaseTransport(); }
-    const failures = [...coordinators,...storage].filter(result => result.status === "rejected");
+    const failures = coordinators.filter(result => result.status === "rejected");
     if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Online worker shutdown failed");
   })();
   return stopPromise;
@@ -235,30 +156,25 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "connect":return service.connect(...request.args);
     case "beginDashboardSignIn":return service.beginDashboardSignIn(...request.args);
     case "completeDashboardSignIn":return service.completeDashboardSignIn(...request.args);
-    case "confirmDashboardConsent":return service.confirmDashboardConsent(...request.args);
     case "consumeDashboardSignIn":return service.consumeDashboardSignIn(...request.args);
     case "cancelDashboardSignIn":return service.cancelDashboardSignIn(...request.args);
     case "cancelSignIn":return service.cancelSignIn(...request.args);
     case "acceptConsent":return service.acceptConsent(...request.args);
     case "setPreferences":return service.setPreferences(...request.args);
     case "setDisplayName":return service.setDisplayName(...request.args);
+    case "connectChannel":return service.connectChannel(...request.args);
+    case "cancelChannel":return service.cancelChannel(...request.args);
+    case "disconnectChannel":return service.disconnectChannel(...request.args);
+    case "exportAccount":return service.exportAccount(...request.args);
+    case "deleteAccount":return service.deleteAccount(...request.args);
     case "signOut":return service.signOut(...request.args);
     case "handleAuthCallback":return service.handleAuthCallback(...request.args);
-    case "getCommunityEntitlement":return service.getCommunityEntitlement(...request.args);
-    case "isCommunityEntitlementCurrent":return service.isCommunityEntitlementCurrent(...request.args);
+    case "handleChannelCallback":return service.handleChannelCallback(...request.args);
     case "getDriverBindings":return local.getDriverBindings(...request.args);
     case "setDriverBinding":return local.setDriverBinding(...request.args);
     case "getUploads":return local.getUploads(...request.args);
-    case "getOnlineProfile":return local.getOnlineProfile(...request.args);
+    case "removeSharedLap":return local.removeSharedLap(...request.args);
     case "getLocalSummary":return buildLocalDriverSummary(...request.args);
-    case "dispatchCloudLapImport":return imports.dispatchCloudLapImport(...request.args);
-    case "importRequest":{
-      const [input]=request.args;
-      if(!["/api/online/lap-import","/api/online/lap-import/retry","/api/online/lap-import/ack"].includes(input.path)||(input.body?.length??0)>8192||(input.query?.length??0)>2048)throw new Error("invalid_request");
-      if(input.method==="POST"&&input.path==="/api/online/lap-import")await refreshDiscoveredMetadata();
-      const response=await imports.routes.request(`http://localhost${input.path}${input.query?`?${input.query}`:""}`,{method:input.method,headers:{"Content-Type":"application/json",...(input.gameId?{"X-Game-Id":input.gameId}:{})},body:input.body});
-      return {status:response.status,body:await response.json() as CloudLapImportState};
-    }
     case "wake":notifyOnlineSync();return;
     case "stop":return stop();
     default:{const exhaustive:never=request;throw new Error(String(exhaustive));}

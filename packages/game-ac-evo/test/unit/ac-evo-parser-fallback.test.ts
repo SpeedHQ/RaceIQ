@@ -293,8 +293,20 @@ describe("AC Evo active-controller evidence", () => {
     const missingTime = parseAcEvoBuffers(buffers.physics, buffers.graphics, buffers.staticData, cache);
     expect(missingTime?.driverActor).toBeNull();
   });
+  test("proven versions name the local driver on both the recorded and the live page size", () => {
+    for (const version of ["0.6.2", "0.8.0.1", "0.9.1", "0.10.1", "0.10.2"]) {
+      for (const size of [GRAPHICS_EVO.SIZE, GRAPHICS_EVO.MAPPED_SIZE]) {
+        const buffers = { ...emptyBuffers(), graphics: Buffer.alloc(size) };
+        writeCString(buffers.staticData, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size, version);
+        const cache = createAcEvoParserCache();
+        observeNativeControl(cache, buffers, { physicsId: 1, graphicsId: 1 });
+        expect(observeNativeControl(cache, buffers, { physicsId: 2, graphicsId: 2 })?.driverActor?.actorId)
+          .toBe("ac-evo-control:local-player");
+      }
+    }
+  });
   test("unsupported layouts do not decode control fields using v0.6 offsets", () => {
-    for (const version of ["", "0.5", "0.60", "0.6garbage", "1.0"]) {
+    for (const version of ["", "0.5", "0.60", "0.6garbage", "0.8.1", "0.9.2", "0.10.3", "0.10.10", "0.11.0", "1.0"]) {
       const buffers = emptyBuffers();
       const cache = createAcEvoParserCache();
       observeNativeControl(cache, buffers, { physicsId: 1, graphicsId: 1 });
