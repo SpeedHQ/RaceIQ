@@ -50,24 +50,24 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 | 17 | 1:45.06–1:54.24 | Every lap | Starts behind the F1 car beside its pedal walls. The scenery fades and the whole Mexico City lap stands alone, then 51 more circuits, each a different one, draw themselves at staggered times around it. Seven are recorded laps with green and red pedal walls; the other lines are the app's own racing lines. In the last 1.5 s the walls fall and every line flows into the cyan line of the logo | One-way pull-out from the car, then a pan along the field that never stops | Throttle in green. Brakes in red. / Every lap you drive. In one place. | The lines become the logo on the last hit |
 | 18 | 1:54.24–1:59.34 | End | The logo's line is already standing; the name wipes in, then the address and platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
-### Extended Redline cut, 3:05.57
+### Full-length Redline cut, 2:56.20
 
-Redline times. Everything before 1:39.20 matches the short cut. The song plays to its end, then once more from its start at 1:59.54, so the logo lands on the replay's big drop at 3:01.19. "Heart on Red" stays at 1:59.34 without these scenes.
+Redline plays once, from its first second to its last, with no restart. Scenes run in chapters, so their order differs from the table above; the pictures and camera moves inside each scene are the same.
 
-| # | Time | Capability | Picture | Camera | Words | Into the next shot |
-| --- | --- | --- | --- | --- | --- | --- |
-| 17a | 1:39.20–1:44.97 | Setup editor | The setup editor lowers the front anti-roll bar and raises the rear wing; the part being changed lights up on the car | Slow push in | Edit your setup. See what it moves. | Hard cut |
-| 17b | 1:44.97–1:51.97 | Debrief | Where time went, best lap, then what to work on next | Still; the page scrolls | Your session, debriefed. | Pushes in from the right |
-| 17c | 1:51.97–2:00.62 | 3D replay | The Porsche from the front corner, along its side, behind it, then up above the track | One move round the car | Replay any lap. From any angle. | Hard cut on the hit |
-| 17d | 2:00.62–2:06.39 | Sessions | The list of saved sessions | Still; the page scrolls | Every session, saved. | Hard cut |
-| 17e | 2:06.39–2:12.16 | Tracks | Every track driven, visits and similar tracks | Still; the page scrolls | Every track you drive. | Pushes up |
-| 17f | 2:12.16–2:20.81 | Coaching | Clicks T4, then T1; the map shows the braking and throttle points for each | Whole page, then a small push | Where to brake. When to accelerate. | Hard cut |
-| 17g | 2:20.81–2:29.46 | Compare summary | The time gap, sector gaps, then how the gap built along the lap | Close on the gap, pulls out | See where the gap grew. | Pushes in from the right |
-| 17h | 2:29.46–2:38.11 | Experiments | A tested setup version with its average lap and its change against the version before | Close on the result, pulls out | Test a change. Keep what works. | Pushes up |
-| 17i | 2:38.11–2:43.40 | iRacing replay | Daytona lap in 3D with map and telemetry | Still | iRacing. Same tools. | Pushes in from the right |
-| 17j | 2:43.40–2:48.42 | F1 25 replay | Mexico City lap in 3D with map and telemetry | Still | F1 25. Same tools. | Hard cut |
+| Time | Chapter | Picture | Words |
+| --- | --- | --- | --- |
+| 0:00.00–0:09.73 | Hook | Opening line, then the lap rebuilt in 3D | RaceIQ. Sim racing telemetry. / Your lap, reconstructed. |
+| 0:09.73–0:31.37 | Your garage | Home, sessions, tracks, track guide | All your sims. One dashboard. / Every session, saved. / Every track you drive. / Corner-by-corner track guides. |
+| 0:31.37–1:01.65 | After the session | Debrief, whole-session analysis, coaching, compare summary | Your session, debriefed. / Analyse your whole session. / See where your laps differ. / Where to brake. When to accelerate. / See where the gap grew. |
+| 1:01.65–1:32.44 | Inside the lap | The first drop. 3D drive round the Porsche, the slide with its data, insights, suspension, racing line | Replay any lap. From any angle. / The numbers behind the slide. / Click a detected insight. See it. / Watch the suspension work. / See the better line. |
+| 1:32.44–1:52.03 | Find the time | Two laps compared, then the spoken AI coach | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. / Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
+| 1:52.03–2:13.44 | Change the car | Setup editor, then the AI setup change and both drives | Edit your setup. See what it moves. / AI suggests. You apply. / Softer front bar. More front grip. / Change it. Drive it. / More wing. More rear grip. |
+| 2:13.44–2:23.93 | Back on track | Ten overlays, then the Race Engineer | Overlays while you race. / Race Engineer. Live in your ear. |
+| 2:23.93–2:35.47 | Your progress | Pace, driver profile, car history | Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
+| 2:35.47–2:48.24 | Every lap | F1 25 lap, then 52 laps merge into the logo | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
+| 2:48.24–2:56.20 | End | Logo, address, platforms | The complete sim racing companion. |
 
-Every lap then runs 2:48.42–3:01.19 and End 3:01.19–3:05.57. Race plans are left out: the recorded laps cannot produce a plan the app accepts.
+Left out: the setup experiments page and the separate iRacing and F1 25 replay pages, which do not fit one pass of the song, and race plans, because the recorded laps cannot produce a plan the app accepts.
 
 ### Decided in review
 
