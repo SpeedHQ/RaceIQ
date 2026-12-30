@@ -39,7 +39,7 @@ const canonical = (value: unknown): string => { const seen = new Set<object>(); 
 export async function buildModelEvalDatasetDefinition(fixture: ParsedModelEvalFixture, repeats = 3): Promise<ModelEvalDatasetDefinition> {
   if (!Number.isInteger(repeats) || repeats < 1) throw new Error("repeats must be positive");
   const { config, compareLaps: [lapA, lapB], trackId, carId } = fixture; const segments = await resolveLapSegments(trackId, config.gameId); if (!segments.length) throw new Error(`Model eval fixture ${config.id} has no curated segments`);
-  const corners = lapCornersFromSegments(segments, lapA.packets); if (corners.length < 3) throw new Error(`Model eval fixture ${config.id} must resolve at least three corners`); const promptSegments = segments as PromptSegment[];
+  const corners = lapCornersFromSegments(segments, config.gameId, lapA.packets); if (corners.length < 3) throw new Error(`Model eval fixture ${config.id} must resolve at least three corners`); const promptSegments = segments as PromptSegment[];
   const trackCorners = segments.filter((s) => s.type === "corner").map((s) => s.name); const comparison = compareLaps(lapA.packets, lapB.packets, corners);
   const lapId = (lap: CapturedLapWithPackets): number => {
     const id = lap.id;
