@@ -140,7 +140,27 @@ export function distancesAlong(points: readonly Pt[], line: ScenePath): number[]
   });
 }
 
-function targetPath(line: GeneratedLine, heightAt: (point: Pt) => number): TargetPath {
+type HeightAt = (point: Pt) => number;
+
+/** The height beside `points`, read between the two nearest ones so a slope has no steps. */
+function heightBeside(points: readonly PathPoint[]): HeightAt {
+  const nearest = nearestFinder(points);
+  return ({ x, z }) => {
+    const index = nearest(x, z);
+    const at = points[index]!;
+    let height = at.y, best = Infinity;
+    for (const next of [points[index - 1], points[index + 1]]) {
+      if (!next) continue;
+      const runX = next.x - at.x, runZ = next.z - at.z;
+      const share = Math.min(1, Math.max(0, ((x - at.x) * runX + (z - at.z) * runZ) / (runX * runX + runZ * runZ || 1)));
+      const away = Math.hypot(at.x + runX * share - x, at.z + runZ * share - z);
+      if (away < best) { best = away; height = at.y + (next.y - at.y) * share; }
+    }
+    return height;
+  };
+}
+
+function targetPath(line: GeneratedLine, heightAt: HeightAt): TargetPath {
   const points = line.points.map(([x, z]) => ({ x, y: heightAt({ x, z }), z }));
   const path = { points, distance: [...line.distance], length: line.length, speedMps: [...line.speed], phase: [...line.phase] };
   if (points.length > 1 && line.distance.at(-1)! < line.length) {
@@ -152,15 +172,15 @@ function targetPath(line: GeneratedLine, heightAt: (point: Pt) => number): Targe
   return path;
 }
 
-function roadEdges({ left, right }: { left: Pt[]; right: Pt[] }, heightAt: (point: Pt) => number): RoadEdges | null {
+/** Left and right points with the same index are not exactly opposite each other, so on a slope each side needs its own heights. */
+function roadEdges({ left, right }: { left: Pt[]; right: Pt[] }, leftHeightAt: HeightAt, rightHeightAt: HeightAt): RoadEdges | null {
   const count = Math.min(left.length, right.length);
   if (count < 2) return null;
   const edges: RoadEdges = { left: [], right: [], closed: Math.hypot(left[0]!.x - left[count - 1]!.x, left[0]!.z - left[count - 1]!.z) < CLOSED_ROAD_GAP_M };
   for (let i = 0; i < count; i++) {
     const a = left[i]!, b = right[i]!;
-    const y = heightAt({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-    edges.left.push({ x: a.x, y, z: a.z });
-    edges.right.push({ x: b.x, y, z: b.z });
+    edges.left.push({ x: a.x, y: leftHeightAt(a), z: a.z });
+    edges.right.push({ x: b.x, y: rightHeightAt(b), z: b.z });
   }
   if (edges.closed) {
     edges.left.push(edges.left[0]!);
@@ -183,11 +203,7 @@ export function buildCoachTrack({ gameId, line, trace, boundaries }: {
   const heights = trace && fillHeights(kept.map((i) => trace.positionY[i]!));
   const drop = heightAboveRoad(gameId);
   const drivenPoints = kept.map((i, at) => ({ x: trace!.positionX[i]!, y: heights ? heights[at]! - drop : 0, z: trace!.positionZ[i]! }));
-  const heightFinder = () => {
-    if (!heights) return () => 0;
-    const nearest = nearestFinder(drivenPoints);
-    return ({ x, z }: Pt) => drivenPoints[nearest(x, z)]!.y;
-  };
+  const heightFinder = (): HeightAt => (heights ? heightBeside(drivenPoints) : () => 0);
   const target = targetPath(line, heightFinder());
   const values = (channel: Float32Array) => kept.map((i) => channel[i]!);
   return {
@@ -195,7 +211,7 @@ export function buildCoachTrack({ gameId, line, trace, boundaries }: {
     driven: trace && kept.length > 1
       ? { points: drivenPoints, distance: distancesAlong(drivenPoints, target), length: line.length, speedMps: values(trace.speedMps), throttle: values(trace.throttle), brake: values(trace.brake) }
       : null,
-    edges: boundaries && roadEdges(boundaries, heightFinder()),
+    edges: boundaries && roadEdges(boundaries, heightFinder(), heightFinder()),
     hasHeight: heights != null,
   };
 }

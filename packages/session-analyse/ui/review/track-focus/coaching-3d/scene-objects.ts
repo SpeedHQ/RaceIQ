@@ -3,6 +3,7 @@ import { roadRibbonGeometry } from "@raceiq/scene-3d/rendering/road-ribbon";
 import { threeColor } from "@raceiq/scene-3d/wireframe-utils";
 import type { RacingLinePhase } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { type CoachTrack, nearestFinder, type PathPoint, type RoadEdges, samplePath, type ScenePath } from "./coach-path";
+import type { Pt } from "../../track-map-geometry";
 
 export const BRAKE_COLOR = "var(--status-danger)";
 const APEX_COLOR = "var(--status-warning)";
@@ -33,12 +34,49 @@ function band(a: readonly PathPoint[], b: readonly PathPoint[], lift: number, ma
   return new THREE.Mesh(roadRibbonGeometry(positions), material);
 }
 
-/** `edge` moved `metres` across the road towards `other`; negative moves it away from the road. */
-function movedEdge(edge: readonly PathPoint[], other: readonly PathPoint[], metres: number): PathPoint[] {
+const VERGE_WIDTH_M = 13;
+const EDGE_LINE_WIDTH_M = 0.45;
+/** Edge points closer than this belong to the same bit of edge; their jitter says nothing about free space. */
+const SAME_EDGE_M = 2;
+
+/**
+ * Unit directions pointing away from the road along `edge`. Points with the same index can sit far from opposite each
+ * other in a hairpin, so the outer side is decided once for the whole edge.
+ */
+function outwardDirections(edge: readonly PathPoint[], other: readonly PathPoint[]): Pt[] {
+  const last = edge.length - 1;
+  const closed = edge[0] === edge[last];
+  const neighbour = (at: number) => edge[closed ? (at + last) % last : Math.min(last, Math.max(0, at))]!;
+  let towardsRoad = 0;
+  const directions = edge.map((point, i) => {
+    const before = neighbour(i - 1), after = neighbour(i + 1), across = other[i]!;
+    const run = Math.hypot(after.x - before.x, after.z - before.z) || 1;
+    const x = (before.z - after.z) / run, z = (after.x - before.x) / run;
+    towardsRoad += x * (across.x - point.x) + z * (across.z - point.z);
+    return { x, z };
+  });
+  return towardsRoad > 0 ? directions.map(({ x, z }) => ({ x: -x, z: -z })) : directions;
+}
+
+const movedPoint = ({ x, y, z }: PathPoint, direction: Pt, metres: number): PathPoint => ({ x: x + direction.x * metres, y, z: z + direction.z * metres });
+
+/**
+ * The outer side of the ground beside `edge`: up to 13 m out, less where the road bends back or another part of
+ * the lap runs close by. Each point stays nearer to its own spot on the edge than to any other, so the ground never folds onto a road.
+ */
+export function vergeEdge(edge: readonly PathPoint[], other: readonly PathPoint[], outward = outwardDirections(edge, other)): PathPoint[] {
   return edge.map((point, i) => {
-    const to = other[i]!;
-    const share = metres / (Math.hypot(to.x - point.x, to.z - point.z) || 1);
-    return { x: point.x + (to.x - point.x) * share, y: point.y, z: point.z + (to.z - point.z) * share };
+    const out = outward[i]!;
+    let reach = VERGE_WIDTH_M;
+    for (const side of [edge, other]) {
+      for (const { x, z } of side) {
+        const dx = x - point.x, dz = z - point.z;
+        const ahead = dx * out.x + dz * out.z;
+        const squared = dx * dx + dz * dz;
+        if (ahead > 0 && squared > SAME_EDGE_M ** 2) reach = Math.min(reach, squared / (2 * ahead));
+      }
+    }
+    return movedPoint(point, out, reach);
   });
 }
 
@@ -47,7 +85,9 @@ export function createRoad({ left, right }: RoadEdges): THREE.Group {
   const lit = (color: number) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   road.add(band(left, right, 0, lit(ROAD_COLOR)));
   for (const [edge, other] of [[left, right], [right, left]] as const) {
-    road.add(band(edge, movedEdge(edge, other, 0.45), 0.04, ghost(ROAD_EDGE_COLOR, 1)), band(movedEdge(edge, other, -13), edge, -0.06, lit(VERGE_COLOR)));
+    const outward = outwardDirections(edge, other);
+    const lineInside = edge.map((point, i) => movedPoint(point, outward[i]!, -EDGE_LINE_WIDTH_M));
+    road.add(band(edge, lineInside, 0.04, ghost(ROAD_EDGE_COLOR, 1)), band(vergeEdge(edge, other, outward), edge, -0.06, lit(VERGE_COLOR)));
   }
   return road;
 }

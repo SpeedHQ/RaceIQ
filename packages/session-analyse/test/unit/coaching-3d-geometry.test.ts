@@ -6,6 +6,7 @@ import type { CornerAdvice } from "../../ui/coaching/coaching-model";
 import { applyView, fitCamera } from "../../ui/review/track-focus/coaching-3d/camera-fit";
 import { buildCoachTrack, distancesAlong, nearestFinder, samplePath } from "../../ui/review/track-focus/coaching-3d/coach-path";
 import { buildTimeline, cornerStretch, distanceAtTime } from "../../ui/review/track-focus/coaching-3d/corner-timeline";
+import { vergeEdge } from "../../ui/review/track-focus/coaching-3d/scene-objects";
 import { placeSceneLabels } from "../../ui/review/track-focus/coaching-3d/label-placement";
 
 const RADIUS = 100;
@@ -55,10 +56,30 @@ test("the road takes its height from the lap, bridges gaps in it, and lies below
   expect(buildCoachTrack({ gameId: "ac-evo", line, trace, boundaries }).target.points[0]!.y).toBeLessThan(50);
 });
 
+test("on a slope the road is level from side to side even when its edges are not paired straight across", () => {
+  const climb = (angle: number) => 20 * Math.cos(angle);
+  const skewed = { left: boundaries.left, right: angles(120, 0.15, 2 * Math.PI + 0.15).map((angle) => onCircle(106, angle)) };
+  const { edges, target } = buildCoachTrack({ gameId: "fm-2023", line, trace: lap((index) => climb((index / 600) * 2 * Math.PI)), boundaries: skewed });
+  for (const { x, y, z } of [...edges!.left, ...edges!.right, ...target.points]) expect(Math.abs(y - climb(Math.atan2(z, x)))).toBeLessThan(0.05);
+});
+
 test("a lap without heights gives a flat road", () => {
   const flat = buildCoachTrack({ gameId: "acc", line, trace: lap(() => Number.NaN), boundaries });
   expect(flat.hasHeight).toBe(false);
   for (const { y } of [...flat.target.points, ...flat.edges!.right, ...flat.driven!.points]) expect(y).toBe(0);
+});
+
+test("the ground beside a hairpin stays off the road", () => {
+  const hairpin = (radius: number) => [
+    ...Array.from({ length: 20 }, (_, i) => ({ x: radius, y: 0, z: -60 + i * 3 })),
+    ...angles(30, 0, Math.PI).map((angle) => ({ ...onCircle(radius, angle), y: 0 })),
+    ...Array.from({ length: 20 }, (_, i) => ({ x: -radius, y: 0, z: -i * 3 })),
+  ];
+  const inner = hairpin(6), outer = hairpin(16);
+  for (const { x, z } of vergeEdge(inner, outer)) expect(z > 0 ? Math.hypot(x, z) : Math.abs(x)).toBeLessThan(6);
+  const paired = (shift: number) => inner.map((_, i) => inner[Math.min(inner.length - 1, i + shift)]!);
+  const outside = vergeEdge(outer, paired(12));
+  outside.forEach(({ x, z }, i) => expect(Math.hypot(x - outer[i]!.x, z - outer[i]!.z)).toBeCloseTo(13, 5));
 });
 
 test("distances before the start and past the finish are the same places on the lap", () => {
