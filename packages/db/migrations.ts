@@ -3098,6 +3098,18 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    version: 123,
+    name: "keep only flying laps as Online winners",
+    sql: [
+      `UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL
+        WHERE lap_id IN (SELECT id FROM laps WHERE classification IS NOT NULL AND classification<>'pace')`,
+      `CREATE TRIGGER online_fastest_combo_classification_invalidate AFTER UPDATE OF classification ON laps
+        WHEN NEW.classification IS NOT NULL AND NEW.classification<>'pace' BEGIN
+        UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=NEW.id;
+      END`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

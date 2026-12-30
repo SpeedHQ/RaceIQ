@@ -13,7 +13,7 @@ import { removeRacingLineSvg } from "../racing-line/svg";
 import { revokeUnreferencedLmuOpponentIndexes } from "./session-queries";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
-import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { DriverAttributionStint, LapDriverAttribution } from "@raceiq/shared/driver-attribution";
 import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
@@ -148,7 +148,7 @@ async function doInsertLap(
       lapGuid, originalActivityId: session.originalActivityId, ownerUserId: session.ownerUserId, sourceRevision: session.originalSourceRevision,
     }).run();
     const lapTimeMs = Math.round(lapTime * 1000);
-    if (invalidReason !== "incomplete" && isValid && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
+    if (invalidReason !== "incomplete" && isValid && isPaceLap(classification) && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
         session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
         session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
         driverAttribution?.attribution === "Self" &&
@@ -217,7 +217,7 @@ export async function updateCapturedLap(
         sql`${laps.rawByteOffset} IS ${rawByteOffset}`, eq(laps.isValid, false))).returning({ id: laps.id }).get();
       if (!updated) throw new Error("Provisional lap source window changed");
       const lapTimeMs = Math.round(lapTime * 1000);
-      if (previous.onlineEvaluatedAt === null && isValid && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
+      if (previous.onlineEvaluatedAt === null && isValid && isPaceLap(classification) && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
           session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
           session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
           driverAttribution?.attribution === "Self" &&

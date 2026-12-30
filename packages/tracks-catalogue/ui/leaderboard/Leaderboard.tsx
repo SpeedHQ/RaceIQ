@@ -157,7 +157,10 @@ function LapRow({ gameId, lap, fastestMs, isOwn }: { gameId: GameId; lap: Ranked
           {lap.driver.displayName}
           {isOwn && <span className="ml-2 text-app-detail font-normal text-app-accent">{m.lap_pace_you()}</span>}
         </b>
-        <span className="block truncate text-app-detail text-app-text-secondary">{lap.car.name}</span>
+        <span className="flex gap-2.5 text-app-detail text-app-text-secondary">
+          <span className="truncate">{lap.car.name}</span>
+          {lap.gameVersion && <span className="shrink-0 tabular-nums">v{lap.gameVersion}</span>}
+        </span>
       </span>
       <span className="flex shrink-0 flex-col items-end tabular-nums @3xl/workspace:flex-row-reverse @3xl/workspace:items-center @3xl/workspace:gap-3">
         <span className="text-right text-app-body font-semibold text-app-text @3xl/workspace:w-20">{formatLapTime(lap.lapTimeMs / 1000)}</span>

@@ -116,7 +116,7 @@ function uploadErrorCode(value: string): OnlineErrorCode {
 const selectWinnerFields = sql`l.id AS lapId,s.game_id AS gameId,s.track_id AS trackId,s.car_id AS carId,
   CAST(ROUND(CASE WHEN l.total_time_ms>0 THEN l.total_time_ms ELSE l.lap_time*1000 END) AS INTEGER) AS lapTimeMs`;
 const eligibleJoins = sql`FROM online_fastest_combo_laps w JOIN laps l ON l.id=w.lap_id JOIN sessions s ON s.id=l.session_id`;
-const eligibleWhere = sql`l.is_valid=1 AND l.lap_time>0 AND l.driver_attribution='Self' AND l.lap_guid IS NOT NULL AND l.driver_attribution_stints IS NOT NULL
+const eligibleWhere = sql`l.is_valid=1 AND (l.classification IS NULL OR l.classification='pace') AND l.lap_time>0 AND l.driver_attribution='Self' AND l.lap_guid IS NOT NULL AND l.driver_attribution_stints IS NOT NULL
   AND l.source_clock_domain IS NOT NULL AND l.source_lap_start_ms IS NOT NULL AND l.source_lap_end_ms IS NOT NULL
   AND l.online_upload_blocked_reason IS NULL
   AND s.recording_origin='native_capture' AND s.recording_installation_id=${getRecordingInstallationId()}

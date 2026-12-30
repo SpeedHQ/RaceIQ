@@ -31,6 +31,7 @@ const BoardFile = z.object({
     driver: z.object({ userId: z.string(), displayName: z.string() }),
     lapTimeMs: z.number().int().positive(),
     acceptedAt: z.string(),
+    gameVersion: z.string().nullable(),
   })),
 });
 

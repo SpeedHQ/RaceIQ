@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
+import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { db } from "./index";
 import { getRecordingInstallationId } from "./recording-origin";
 import { withDatabaseWrite } from "./write-coordination";
@@ -20,6 +21,7 @@ interface InitializationLapRow {
   carId: string;
   lapTimeMs: number;
   isValid: number;
+  classification: LapClassification | null;
   invalidReason: string | null;
   attribution: string | null;
   stintsJson: string | null;
@@ -39,7 +41,7 @@ export async function initializeOnlineFastestLapWinners(batchSize = 200): Promis
     if (state.complete) return { processed: 0, complete: true };
     const rows = await tx.all<InitializationLapRow>(sql`SELECT l.id,s.game_id AS gameId,s.track_id AS trackId,s.car_id AS carId,
       CAST(ROUND(CASE WHEN l.total_time_ms>0 THEN l.total_time_ms ELSE l.lap_time*1000 END) AS INTEGER) AS lapTimeMs,
-      l.is_valid AS isValid,l.invalid_reason AS invalidReason,l.driver_attribution AS attribution,
+      l.is_valid AS isValid,l.classification,l.invalid_reason AS invalidReason,l.driver_attribution AS attribution,
       l.driver_attribution_stints AS stintsJson,l.source_clock_domain AS clockDomain,
       l.source_lap_start_ms AS lapStartMs,l.source_lap_end_ms AS lapEndMs,
       s.recording_origin AS recordingOrigin,s.recording_installation_id AS recordingInstallationId
@@ -55,7 +57,7 @@ export async function initializeOnlineFastestLapWinners(batchSize = 200): Promis
       const provisional = row.invalidReason === "incomplete";
       const marker = await tx.update(laps).set({ onlineEvaluatedAt: new Date().toISOString() })
         .where(and(eq(laps.id, row.id), isNull(laps.onlineEvaluatedAt), sql`${laps.invalidReason} IS NOT 'incomplete'`)).run();
-      if (Number(marker.rowsAffected) !== 1 || provisional || row.isValid !== 1 ||
+      if (Number(marker.rowsAffected) !== 1 || provisional || row.isValid !== 1 || !isPaceLap(row.classification) ||
           row.recordingOrigin !== "native_capture" || !installationId || row.recordingInstallationId !== installationId ||
           row.attribution !== "Self" || !Number.isSafeInteger(row.lapTimeMs) || row.lapTimeMs <= 0 ||
           !row.gameId || !row.trackId || row.trackId === "-1" || !row.carId || row.carId === "-1" ||

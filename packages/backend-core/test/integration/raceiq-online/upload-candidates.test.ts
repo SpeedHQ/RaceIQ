@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import { db, readDb } from "@raceiq/db";
 import { claimLocalAccountOwner, getLocalAccountOwner } from "@raceiq/db/local-account-queries";
@@ -53,6 +54,7 @@ async function addLap(input: {
   ownership?: "mine" | "others";
   attribution?: "Self" | "Other";
   provisional?: boolean;
+  classification?: LapClassification;
 }) {
   const gameId = input.gameId ?? "acc" as GameId;
   const trackId = input.trackId ?? `track-${crypto.randomUUID()}`;
@@ -65,7 +67,7 @@ async function addLap(input: {
     const attribution = input.attribution ? selfAttribution(sessionId, gameId, input.attribution) : undefined;
     const lapId = await insertLap(sessionId, 1, input.provisional ? 0 : input.time, !input.provisional,
       null, 10, null, null, input.provisional ? "incomplete" : null,
-      input.provisional ? null : [input.time / 3, input.time / 3, input.time / 3], undefined, undefined, null, null, attribution);
+      input.provisional ? null : [input.time / 3, input.time / 3, input.time / 3], input.classification, undefined, null, null, attribution);
     return { sessionId, lapId, gameId, trackId, carId, attribution };
   } catch (error) {
     await deleteSession(sessionId);
@@ -95,6 +97,30 @@ test("native origin is installation-bound; imported and historical origin claims
     await deleteSession(native);
     await deleteSession(imported);
     await deleteSession(unknown);
+  }
+});
+
+test("out, in and pit laps never become the shared lap, even when classified later", async () => {
+  await ensureOwner();
+  const trackId = `flying-${crypto.randomUUID()}`;
+  const carId = `flying-car-${crypto.randomUUID()}`;
+  const created: number[] = [];
+  const winners = async () => (await getOnlineUploadWinnerPage(null, 250)).items.filter((item) => item.trackId === trackId).map(({ lapId }) => lapId);
+  try {
+    for (const classification of ["out_lap", "in_lap", "pit_lap"] as const) {
+      created.push((await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 60, classification })).sessionId);
+    }
+    expect(await winners()).toEqual([]);
+    const flying = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 90, classification: "pace" });
+    created.push(flying.sessionId);
+    expect(await winners()).toEqual([flying.lapId]);
+    await db.update(laps).set({ classification: "in_lap" }).where(eq(laps.id, flying.lapId));
+    expect(await winners()).toEqual([]);
+    const next = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 91, classification: "pace" });
+    created.push(next.sessionId);
+    expect(await winners()).toEqual([next.lapId]);
+  } finally {
+    for (const sessionId of created) await deleteSession(sessionId);
   }
 });
 
@@ -270,7 +296,7 @@ test("null winner lap reference retains old time until slower eligible capture r
     const slower = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 90 });
     created.push(slower.sessionId);
     expect(await db.select({ lapId: onlineFastestComboLaps.lapId, lapTimeMs: onlineFastestComboLaps.lapTimeMs })
-      .from(onlineFastestComboLaps).where(eq(onlineFastestComboLaps.gameId, slower.gameId)).get())
+      .from(onlineFastestComboLaps).where(eq(onlineFastestComboLaps.carId, carId)).get())
       .toEqual({ lapId: slower.lapId, lapTimeMs: 90_000 });
   } finally {
     for (const sessionId of created) await deleteSession(sessionId);

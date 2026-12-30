@@ -55,6 +55,7 @@
     "@speedhq/live-client": "0.2.1",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.172.1",
+    "compare-versions": "6.1.1",
     "effect": "4.2.2",
     "hono": "5.0.6",
     "libsql": "^0.5.29",
