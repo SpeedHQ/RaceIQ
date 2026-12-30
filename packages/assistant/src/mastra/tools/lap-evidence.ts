@@ -15,13 +15,13 @@ import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resol
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import { channelIds, listChannelsTool, selectChannels } from "./lap-channels";
 import { resolveScopedLap } from "./lap-scope";
 
 const lapId = z.number().int().positive().optional();
 const fraction = z.number().min(0).max(1);
 const packet = z.number().int().nonnegative();
 const range = z.object({ start: fraction, end: fraction });
-const channels = ["motion.speed", "inputs.brake", "inputs.accel", "inputs.steer", "inputs.gear"] as const;
 const contains = (value: number, start: number, end: number) => start <= end ? value >= start && value <= end : value >= start || value <= end;
 type Lap = NonNullable<Awaited<ReturnType<typeof getLapById>>>;
 
@@ -50,7 +50,7 @@ function packetChannelReader(gameId: NonNullable<Lap["gameId"]>, carried: Carrie
 }
 
 const metreRange = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
-const windowInput = z.object({ lapId, referenceLapId: lapId, range: range.optional(), metres: metreRange.optional(), packet: packet.optional(), channels: z.array(z.enum(channels)).max(channels.length).default([]), fromPacket: packet.default(0) });
+const windowInput = z.object({ lapId, referenceLapId: lapId, range: range.optional(), metres: metreRange.optional(), packet: packet.optional(), channels: channelIds.default([]), fromPacket: packet.default(0) });
 
 type WindowInput = z.infer<typeof windowInput>;
 
@@ -105,7 +105,8 @@ async function startsAtLine({ lap, packets, runs, carried }: LapView): Promise<b
 }
 
 function readWindow({ lap, packets, runs, firstDistance: origin, carried, packetCount, complete }: LapView, input: WindowInput) {
-  const read = packetChannelReader(lap.gameId!, carried, input.channels);
+  const selected = selectChannels(lap.gameId!, input.channels);
+  const read = packetChannelReader(lap.gameId!, carried, selected.map((channel) => channel.id));
   const from = input.packet ?? input.fromPacket;
   const samples = [];
   let located = !complete && from === 0 && packetCount > 0;
@@ -127,7 +128,7 @@ function readWindow({ lap, packets, runs, firstDistance: origin, carried, packet
         if (distance < input.metres.start || distance > input.metres.end) continue;
       } else located = true;
       if (samples.length === 32) return { available: true, lapId: lap.id, channels: input.channels, samples, nextPacket: i };
-      samples.push({ packet: i, fraction: row.fraction, lapM: Number.isFinite(distance) ? distance : null, inputs: driverInputs(p), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) });
+      samples.push({ packet: i, fraction: row.fraction, lapM: Number.isFinite(distance) ? distance : null, inputs: driverInputs(p), values: read.slots.map((slot, i) => (selected[i]!.valueType === "number" && selected[i]!.shape === "scalar" ? row.frame.readNumber(slot) : row.frame.readValue<unknown>(slot)) ?? null) });
       if (input.packet !== undefined) break;
     }
   }
@@ -136,7 +137,7 @@ function readWindow({ lap, packets, runs, firstDistance: origin, carried, packet
 
 const windowTool = createTool({
   id: "get-lap-window",
-  description: "Read exact packet, track fraction range (start>end wraps), or metres from first recorded packet. Every sample includes simultaneous native signed steering with unit, throttle and brake percentages; null means unavailable. Optional channels are canonical, not native. For two laps use referenceLapId and the same track fraction window; compare by fraction, never by packet index. Each lap paginates independently: continue with its lapId and nextPacket as fromPacket.",
+  description: "Read exact packet, track fraction range (start>end wraps), or metres from first recorded packet. Every sample includes simultaneous native signed steering with unit, throttle and brake percentages; null means unavailable. Optional channels take any ids from list_channels, up to 12; motion.speed, inputs.brake, inputs.accel and inputs.gear work in every game. For two laps use referenceLapId and the same track fraction window; compare by fraction, never by packet index. Each lap paginates independently: continue with its lapId and nextPacket as fromPacket.",
   inputSchema: windowInput,
   execute: async (input, ctx) => {
     if ([input.packet, input.range, input.metres].filter(s => s !== undefined).length !== 1) throw new Error("Specify exactly one packet, fraction range or metre range.");
@@ -270,4 +271,4 @@ const lineTool = createTool({
   },
 });
 
-export const lapEvidenceTools = { get_racing_line_delta: lineTool, get_lap_window: windowTool };
+export const lapEvidenceTools = { get_racing_line_delta: lineTool, get_lap_window: windowTool, list_channels: listChannelsTool };

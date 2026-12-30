@@ -1,4 +1,5 @@
 import type { ToolSet } from "@mastra/core/tools";
+import { compareChannelsTool } from "./compare-channels";
 import { getCornerCoachingTool, selectCornerActionTool } from "./corner-coaching";
 import { f1BatteryUseTool } from "./f1-battery-use";
 import { compareF1SetupToCatalogTool } from "./f1-setup-compare";
@@ -21,8 +22,8 @@ export type DriverCoachToolInput = NamedTools<SessionToolKey | "recordDrillTool"
 
 export type ExtraTools = Record<string, ToolSet[string]>;
 
-function withF1SetupCatalog<T extends object>(baseTools: T, extraTools: ExtraTools) {
-  const tools = { ...extraTools, ...baseTools } as T;
+function withLapComparison<T extends object>(baseTools: T, extraTools: ExtraTools) {
+  const tools = { ...extraTools, compare_channels: compareChannelsTool, ...baseTools } as T;
   const f1Tools = { ...tools, get_battery_use: f1BatteryUseTool, compare_f1_setup_to_catalog: compareF1SetupToCatalogTool };
   return ({ requestContext }: { requestContext?: { get(key: string): unknown } }): T =>
     lapScopeGameId(requestContext) === "f1-2025" ? f1Tools : tools;
@@ -30,7 +31,7 @@ function withF1SetupCatalog<T extends object>(baseTools: T, extraTools: ExtraToo
 
 export const agentToolRegistry = {
   lapChat(resolveLapCorners: ResolveLapCorners, extraTools: ExtraTools = {}) {
-    return withF1SetupCatalog({
+    return withLapComparison({
       ...lapEvidenceTools,
       get_corner_coaching: getCornerCoachingTool,
       select_corner_action: selectCornerActionTool,
@@ -43,7 +44,7 @@ export const agentToolRegistry = {
     }, extraTools);
   },
   compareChat(resolveLapCorners: ResolveLapCorners, extraTools: ExtraTools = {}) {
-    return withF1SetupCatalog({
+    return withLapComparison({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
       list_track_guides: listTrackGuidesTool,
@@ -52,7 +53,7 @@ export const agentToolRegistry = {
     }, extraTools);
   },
   compareEngineer(resolveLapCorners: ResolveLapCorners, setupEngineerTools: CompareEngineerToolInput, extraTools: ExtraTools = {}) {
-    return withF1SetupCatalog({
+    return withLapComparison({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
       list_track_guides: listTrackGuidesTool,
