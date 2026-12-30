@@ -46,6 +46,39 @@ function showRow(row: HTMLElement) {
   else if (bottom > view.bottom) scroller.scrollTop += bottom - view.bottom;
 }
 
+/** Fits the canvas to its container at the screen's pixel density. */
+function sizedCanvas(canvas: HTMLCanvasElement, container: HTMLElement) {
+  const { width, height } = container.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  const ctx = getSemanticCanvasContext(canvas);
+  if (!ctx) return null;
+  ctx.scale(dpr, dpr);
+  return { ctx, width, height };
+}
+
+/** The segment under the cursor, or -1 when there is none. */
+function segmentIndexAt(segments: readonly SegmentTiming[], distances: AlignedTrace["distance"], hovered: number | null): number {
+  if (hovered == null || distances.length < 2) return -1;
+  const total = distances.at(-1)! - distances[0];
+  if (!(total > 0)) return -1;
+  const frac = hovered / total;
+  return segments.findIndex((segment) => frac >= segment.startFrac && frac < segment.endFrac);
+}
+
+function highlightRow(rows: HTMLCollection, previous: number, active: number) {
+  if (active === previous) return;
+  if (previous >= 0 && previous < rows.length) (rows[previous] as HTMLElement).classList.remove("bg-app-card-raised");
+  if (active >= 0 && active < rows.length) {
+    const row = rows[active] as HTMLElement;
+    row.classList.add("bg-app-card-raised");
+    showRow(row);
+  }
+}
+
 /** The track around the cursor, and the times per segment. */
 export function CompareTrackMap({
   outline,
@@ -315,48 +348,20 @@ export function CompareTrackMap({
   const drawMap = useCallback(() => {
     const hd = hoveredDistanceRef.current;
 
-    const zc = zoomCanvasRef.current;
-    const zcont = zoomContainerRef.current;
-    if (zc && zcont && hasDrawableMap) {
-      const rect = zcont.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      zc.width = rect.width * dpr;
-      zc.height = rect.height * dpr;
-      zc.style.width = `${rect.width}px`;
-      zc.style.height = `${rect.height}px`;
-      const ctx = getSemanticCanvasContext(zc);
-      if (ctx) {
-        ctx.scale(dpr, dpr);
-        const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, alignedOutline, gameId === "iracing") : null;
-        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, zoom, followCarRef.current, alignedBoundaries, gameId === "iracing", gameId === "iracing");
-
-        if (hd != null) {
-          const index = findTraceIndexAtDistance(mapTraces.distance, hd);
-          drawInputsHUD(ctx, rect.width, rect.height, mapTraces, index);
-        }
-      }
+    const canvas = zoomCanvasRef.current;
+    const container = zoomContainerRef.current;
+    const sized = canvas && container && hasDrawableMap ? sizedCanvas(canvas, container) : null;
+    if (sized) {
+      const { ctx, width, height } = sized;
+      const isIRacing = gameId === "iracing";
+      const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, alignedOutline, isIRacing) : null;
+      drawTrackCanvas(ctx, width, height, alignedOutline, mapTraces, hd, zoom, followCarRef.current, alignedBoundaries, isIRacing, isIRacing);
+      if (hd != null) drawInputsHUD(ctx, width, height, mapTraces, findTraceIndexAtDistance(mapTraces.distance, hd));
     }
-    // Highlight active segment row
     if (segmentTableRef.current && segments.length > 0) {
-      let activeIdx = -1;
-      if (hd != null && traces.distance.length >= 2) {
-        const totalDist = traces.distance.at(-1)! - traces.distance[0];
-        if (totalDist > 0) {
-          const frac = hd / totalDist;
-          activeIdx = segments.findIndex((s) => frac >= s.startFrac && frac < s.endFrac);
-        }
-      }
-      if (activeIdx !== prevActiveSegRef.current) {
-        const rows = segmentTableRef.current.children;
-        if (prevActiveSegRef.current >= 0 && prevActiveSegRef.current < rows.length) {
-          (rows[prevActiveSegRef.current] as HTMLElement).classList.remove("bg-app-card-raised");
-        }
-        if (activeIdx >= 0 && activeIdx < rows.length) {
-          (rows[activeIdx] as HTMLElement).classList.add("bg-app-card-raised");
-          showRow(rows[activeIdx] as HTMLElement);
-        }
-        prevActiveSegRef.current = activeIdx;
-      }
+      const active = segmentIndexAt(segments, traces.distance, hd);
+      highlightRow(segmentTableRef.current.children, prevActiveSegRef.current, active);
+      prevActiveSegRef.current = active;
     }
   }, [alignedOutline, mapTraces, hoveredDistanceRef, segments, alignedBoundaries, trackRange, gameId, hasDrawableMap]);
   const redrawFrameRef = useRef<number | null>(null);
