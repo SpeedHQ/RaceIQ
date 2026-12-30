@@ -52,7 +52,7 @@ async function measure(gameId: GameId, lapId: number) {
   const whole = await withNewWorkers(async () => ({ cold: await readWhole(), warm: await readWhole() }));
   const parts = await withNewWorkers(async () => {
     // A job for a lap that does not exist only has to start a worker.
-    const start = await timed(() => runWorkerJob(replaySummaryToken, { lapId: -1, meta: { processing: {} } as LapMeta, unit: "metric", suspensionStops: null }));
+    const start = await timed(() => runWorkerJob(replaySummaryToken, { lapId: -1, meta: { processing: {} } as LapMeta, unit: "metric", suspensionStops: null, suspensionIdle: null }));
     const list = await timed(async () => JSON.parse(new TextDecoder().decode(await fetchBytes(gameId, `${lapId}/replay-parts`))) as ReplayPartsResponse);
     const { revision, parts: ranges } = list.result;
     const read = (index: number) => fetchBytes(gameId, `${lapId}/replay-parts/${index}?revision=${revision}`);

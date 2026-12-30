@@ -1,0 +1,32 @@
+{
+  "override": true,
+  "sectors": {
+    "s1End": 0.3528569845293823,
+    "s2End": 0.5565271923536212,
+    "source": "LMU catalog"
+  },
+  "segments": [
+    { "key": "s20", "startFrac": 0, "endFrac": 0.1562 },
+    { "key": "t1", "startFrac": 0.1562, "endFrac": 0.1956 },
+    { "key": "s1", "startFrac": 0.1956, "endFrac": 0.2103 },
+    { "key": "t2", "startFrac": 0.2103, "endFrac": 0.2737 },
+    { "key": "s2", "startFrac": 0.2737, "endFrac": 0.2932 },
+    { "key": "t3", "startFrac": 0.2932, "endFrac": 0.3304 },
+    { "key": "t4", "startFrac": 0.3304, "endFrac": 0.3545 },
+    { "key": "t5", "startFrac": 0.3545, "endFrac": 0.381 },
+    { "key": "t6", "startFrac": 0.381, "endFrac": 0.4096 },
+    { "key": "s6", "startFrac": 0.4096, "endFrac": 0.5223 },
+    { "key": "t12", "startFrac": 0.5223, "endFrac": 0.5557 },
+    { "key": "s12", "startFrac": 0.5557, "endFrac": 0.5784 },
+    { "key": "t13", "startFrac": 0.5784, "endFrac": 0.6178 },
+    { "key": "t14", "startFrac": 0.6178, "endFrac": 0.6381 },
+    { "key": "t15", "startFrac": 0.6381, "endFrac": 0.6943 },
+    { "key": "s15", "startFrac": 0.6943, "endFrac": 0.7117 },
+    { "key": "t16-17-18", "startFrac": 0.7117, "endFrac": 0.8366 },
+    { "key": "s16", "startFrac": 0.8366, "endFrac": 0.8594 },
+    { "key": "t19", "startFrac": 0.8594, "endFrac": 0.9051 },
+    { "key": "s19", "startFrac": 0.9051, "endFrac": 0.9386 },
+    { "key": "t20", "startFrac": 0.9386, "endFrac": 0.979 },
+    { "key": "s20", "startFrac": 0.979, "endFrac": 1 }
+  ]
+}

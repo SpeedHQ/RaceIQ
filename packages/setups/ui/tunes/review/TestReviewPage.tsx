@@ -1,13 +1,16 @@
 import { getGame } from "@raceiq/shared/games/registry"
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { createContext, useContext, useMemo, useState } from "react";
+import { type ComponentProps, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
-import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
+import { ExperimentReviewDashboard, type PreviewChange } from "@raceiq/session-analyse/ui";
+import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
 import type { Experiment, ExperimentGameId, ExperimentVersion } from "../../../contracts";
 import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
+import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { Button } from "@raceiq/client-ui/button";
 import { useExperiment, useExperimentArmComparison, useExperimentVersionSummary, useExperimentVersions, useLineSpread } from "../../queries/experiments";
@@ -19,6 +22,8 @@ interface ReviewChat {
   openVersion: ExperimentVersion | undefined;
   /** Set when the experiment works on another version than the open one. */
   activeVersion: ExperimentVersion | undefined;
+  composerText: ComponentProps<typeof TuneSetupChat>["composerText"];
+  clearComposerText: () => void;
 }
 
 const ReviewChatContext = createContext<ReviewChat | null>(null);
@@ -27,11 +32,11 @@ const ReviewChatContext = createContext<ReviewChat | null>(null);
 function ReviewAiChat() {
   const chat = useContext(ReviewChatContext);
   if (!chat) return null;
-  const { session, lapContext, openVersion, activeVersion } = chat;
+  const { session, lapContext, openVersion, activeVersion, composerText, clearComposerText } = chat;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {openVersion && activeVersion && <p className="mb-2 shrink-0 rounded-2xl bg-app-card px-3.5 py-2.5 text-app-detail text-app-text-secondary">{m.review_chat_other_version({ open: openVersion.label, active: activeVersion.label })}</p>}
-      <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={session.id} headVersionId={session.headVersionId} extendedContext={lapContext} />
+      <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={session.id} headVersionId={session.headVersionId} extendedContext={lapContext} composerText={composerText} onComposerTextUsed={clearComposerText} />
     </div>
   );
 }
@@ -73,6 +78,9 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const versions = useExperimentVersions(experimentId).data;
   const [lapContext, setLapContext] = useState<string | null>(null);
+  const { displaySettings } = useSettings();
+  const [composerText, setComposerText] = useState<{ id: string; text: string } | null>(null);
+  const clearComposerText = useCallback(() => setComposerText(null), []);
 
   const lapPool = useMemo(() => mergeExperimentLaps(allLaps, liveLaps, experimentId), [allLaps, liveLaps, experimentId]);
   const { laps, openVersion, summary, baseline } = useReviewedVersion(experimentId, versions, lapPool, versionId, lapIds);
@@ -121,8 +129,11 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     );
   }
 
+  const canPreview = (session.focus ?? DEFAULT_EXPERIMENT_FOCUS) === "car" && isAiChatConfigured(displaySettings);
+  const requestPreview = (change: PreviewChange) => setComposerText({ id: crypto.randomUUID(), text: m.causes_preview_message(change) });
+
   return (
-    <ReviewChatContext value={{ session, lapContext, openVersion, activeVersion }}>
+    <ReviewChatContext value={{ session, lapContext, openVersion, activeVersion, composerText, clearComposerText }}>
       <ExperimentReviewDashboard
         gameId={gameId}
         experimentName={session.name}
@@ -137,6 +148,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
         lineSpread={lineSpread.data}
         AiChat={ReviewAiChat}
         onOpenLapContextChange={setLapContext}
+        onPreviewChange={canPreview ? requestPreview : undefined}
       />
     </ReviewChatContext>
   );

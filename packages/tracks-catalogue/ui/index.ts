@@ -1,4 +1,5 @@
 export { FreeRoamRouteTab, TrackViewer } from "./TrackViewer";
+export { GamePackNotice } from "./GamePackNotice";
 export { TrackCardVisual, TRACK_CARD_SHELL_CLASS } from "./track/TrackCard";
 export { TrackDetailRoute } from "./track/TrackDetailRoute";
 export { TrackInfoPanel } from "./track/TrackInfoPanel";

@@ -17,6 +17,7 @@ export const lapMetaSelection = {
   tuneId: laps.tuneId,
   tuneName: tunes.name,
   gameId: sessions.gameId,
+  timingSource: laps.timingSource,
   sectorTimes: laps.sectorTimes,
   isFavorite: laps.isFavorite,
   rawByteOffset: laps.rawByteOffset,

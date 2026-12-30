@@ -36,7 +36,7 @@ const lacksWheelSamples = (channels: InsightChannels) => channels.wheelRotation 
 /** A later rule replaces the reason of an earlier one for the same detector. */
 const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
   {
-    orders: [INSIGHT_ORDER.overload], reason: "Continuous direct suspension-travel channel unavailable",
+    orders: [INSIGHT_ORDER.overload, INSIGHT_ORDER.imbalance], reason: "Continuous direct suspension-travel channel unavailable",
     applies: (channels) => !channels.physicalSuspensionStroke,
   },
   {
@@ -81,7 +81,7 @@ const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
     applies: (channels) => channels.gameId === "f1-2025" && !channels.f1Sampled,
   },
   {
-    orders: [INSIGHT_ORDER.lockups, INSIGHT_ORDER.wheelspin, INSIGHT_ORDER.brakeTractionLoss, INSIGHT_ORDER.throttleTractionLoss, INSIGHT_ORDER.steeringSawing],
+    orders: [INSIGHT_ORDER.lockups, INSIGHT_ORDER.wheelspin, INSIGHT_ORDER.brakeTractionLoss, INSIGHT_ORDER.throttleTractionLoss, INSIGHT_ORDER.throttleMicroLifts],
     reason: "Wheel-rotation samples unavailable in this lap",
     applies: lacksWheelSamples,
   },
@@ -94,11 +94,7 @@ const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
     applies: (channels) => lacksWheelSamples(channels) && !channels.nativeTractionControl,
   },
   {
-    orders: [INSIGHT_ORDER.lateBrakingOvershoot, INSIGHT_ORDER.understeerScrub], reason: "Direct physical tire slip-angle telemetry unavailable",
-    applies: (channels) => !channels.physicalSlipAngles,
-  },
-  {
-    orders: [INSIGHT_ORDER.steeringSawing], reason: "Wheel-rotation evidence for rear slip unavailable",
+    orders: [INSIGHT_ORDER.throttleMicroLifts], reason: "Wheel-rotation evidence for rear slip unavailable",
     applies: (channels) => !channels.wheelRotation,
   },
   {

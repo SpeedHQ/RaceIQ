@@ -68,7 +68,7 @@ In AC EVO you can also follow the run without leaving the game:
 - **On screen**: add the **Experiment** widget to your overlay. See [Overlays](streaming-overlays.md).
 - **By voice**: the Race Engineer tells you when to load a setup, when the run starts and when you have enough laps.
 
-Already have useful laps with this car and track? Use **Add laps from history** to import them into a version or into the session baseline. Those laps were driven on whatever setup you had at the time, so check they match the version before relying on them.
+Already have useful laps with this car and track? Use **Add laps from history** to import them into a version or into the session baseline. Search by lap time, tune or date, or show only valid or invalid laps; laps you selected stay selected while they are hidden. Those laps were driven on whatever setup you had at the time, so check they match the version before relying on them.
 
 ## Compare versions
 

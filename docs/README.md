@@ -29,6 +29,7 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Setup Engineer](architecture/setup-engineer.md) — tuning experiment and agent boundaries.
 - [Telemetry recording](architecture/telemetry-recording.md) — raw capture, replay, and reprocessing formats.
 - [Lap telemetry cache](architecture/lap-cache.md) — in-memory cache policy and invalidation.
+- [Driver corner analytics](architecture/driver-corner-analytics.md) — Parquet store, build and query rules for turn repeatability.
 - [Lap detection](architecture/lap-detection.md) — per-game detector behavior and lifecycle.
 - [Spectate View behaviour](architecture/spectate-view.md) — alignment, estimates, focus modes, installed scenery, and rendering rules.
 

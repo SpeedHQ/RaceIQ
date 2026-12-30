@@ -9,14 +9,14 @@ import {
   iterateSessionCaptureRecordsAsync,
   PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
-import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { detectStoredEncoding, readStoredFile, storedFileHasDecodedLength, type StoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
-import { CaptureMemberWriter, isContextMarker } from "./capture-member-writer";
+import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "./capture-member-writer";
 import { isNextLapWindow } from "./prepare";
 import { SplitFailure } from "./split-failure";
 import { matchesNativeRecord } from "./streaming";
-const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
+const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7", "raceroom"]);
 
 interface SplitOptions {
   readonly sourcePath: string;
@@ -35,9 +35,9 @@ const parseError = (e: unknown) => {
     { cause: e },
   );
 };
-const source = async function* (path: string, compressed: boolean, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
-  const input = createReadStream(path);
-  const stream = compressed ? input.pipe(createGunzip()) : input;
+const source = async function* (path: string, encoding: StoredEncoding, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
+  const input = encoding === "zstd" ? Readable.from(readStoredFile(path)) : createReadStream(path);
+  const stream = encoding === "gzip" ? input.pipe(createGunzip()) : input;
   const abort = () => stream.destroy(signal.reason instanceof Error ? signal.reason : new Error("Split interrupted"));
   signal.addEventListener("abort", abort, { once: true });
   try {
@@ -49,18 +49,18 @@ const source = async function* (path: string, compressed: boolean, signal: Abort
   } finally {
     signal.removeEventListener("abort", abort);
     input.destroy();
-    if (compressed) stream.destroy();
+    if (stream !== input) stream.destroy();
   }
 };
 
-const isGzipFile = async (path: string, code: "FORMAT" | "VERIFY", tooShort: string): Promise<boolean> => {
+const readSourceEncoding = async (path: string, code: "FORMAT" | "VERIFY", tooShort: string): Promise<StoredEncoding> => {
   const probe = await open(path, "r");
-  const magic = Buffer.alloc(2);
+  const magic = Buffer.alloc(16);
   try {
-    const { bytesRead } = await probe.read(magic, 0, 2, 0);
+    const { bytesRead } = await probe.read(magic, 0, magic.length, 0);
     if (bytesRead < 2) throw new SplitFailure(code, tooShort);
   } finally { await probe.close(); }
-  return magic[0] === 0x1f && magic[1] === 0x8b;
+  return detectStoredEncoding(magic);
 };
 
 const validateParserCheckpoint = (gameId: GameId, { lapId, parserCheckpoint }: LapWindow): void => {
@@ -106,6 +106,7 @@ class LapWindowCursor {
   /** End the current lap one frame early when the next lap starts on its last frame, and return the shortened lap. */
   endAtSharedFrame(record: SessionCaptureRecord): LapWindow | null {
     if (!this.remaining) return null;
+    if (isSourceNote(record)) return null;
     if (record.kind !== "frame") throw new SplitFailure("FORMAT", "lap window crosses a parser or segment boundary");
     const next = this.windows[this.index + 1];
     if (!next || record.offset < next.startByteOffset) return null;
@@ -129,6 +130,7 @@ class LapWindowCursor {
   }
 
   ownerOf(record: SessionCaptureRecord): LapWindow | null {
+    if (this.remaining && isSourceNote(record)) return this.windows[this.index]!;
     if (record.kind !== "frame" || this.index >= this.windows.length) return null;
     const window = this.windows[this.index]!;
     if (this.remaining) return window;
@@ -139,9 +141,9 @@ class LapWindowCursor {
     return window;
   }
 
-  countOwnedFrame(lap: LapWindow, endOffset: number): void {
-    if (--this.remaining > 0) return;
-    this.endOffset = endOffset;
+  countOwned(lap: LapWindow, record: SessionCaptureRecord): void {
+    if (record.kind !== "frame" || --this.remaining > 0) return;
+    this.endOffset = record.endOffset;
     this.trailingLap = lap;
     this.index++;
   }
@@ -154,7 +156,7 @@ class LapWindowCursor {
 const endsTrailingContext = (record: SessionCaptureRecord): boolean =>
   record.kind === "frame" || record.kind === "segment-boundary" || record.kind === "parser-bootstrap" || isContextMarker(record);
 
-/** Copy the completion frame into the finished lap when it has one, then release the markers held back for it. */
+/** Copy the completion frame into the finished lap when it has one, then release the records held back for it. */
 const settleTrailingLap = async (
   trailingLap: LapWindow, record: SessionCaptureRecord, cursor: LapWindowCursor, writer: CaptureMemberWriter,
 ): Promise<void> => {
@@ -164,30 +166,30 @@ const settleTrailingLap = async (
     writer.updateLap(trailingLap.lapId, { trailingContextFrameCount: 1 });
   } else if (startsWindow || !endsTrailingContext(record)) return;
   cursor.trailingLap = null;
-  await writer.writeDeferredMarkers();
+  await writer.writeHeldBackRecords();
 };
 
-const splitRecords = async (options: SplitOptions, compressed: boolean, writer: CaptureMemberWriter, signal: AbortSignal): Promise<void> => {
+const splitRecords = async (options: SplitOptions, encoding: StoredEncoding, writer: CaptureMemberWriter, signal: AbortSignal): Promise<void> => {
   const cursor = new LapWindowCursor(options.lapWindows);
-  for await (const record of iterateSessionCaptureRecordsAsync(source(options.sourcePath, compressed, signal), { strict: true })) {
+  for await (const record of iterateSessionCaptureRecordsAsync(source(options.sourcePath, encoding, signal), { strict: true })) {
     if (signal.aborted) throw signal.reason;
     const shortened = cursor.endAtSharedFrame(record);
     if (shortened) writer.updateLap(shortened.lapId, { ownedFrameCount: shortened.frameCount - 1 });
-    if (isContextMarker(record) && cursor.awaitsTrailingFrame()) {
-      writer.deferMarker(record);
+    if (isHeldBack(record) && cursor.awaitsTrailingFrame()) {
+      writer.holdBack(record);
       continue;
     }
     const lap = cursor.ownerOf(record);
     if (cursor.trailingLap) await settleTrailingLap(cursor.trailingLap, record, cursor, writer);
     await writer.openMember(lap, record);
     await writer.writeRecord(lap, record);
-    if (lap) cursor.countOwnedFrame(lap, record.endOffset);
+    if (lap) cursor.countOwned(lap, record);
     options.onProgress?.({
       phase: "write", records: writer.recordCount, frames: writer.frameCount, bytes: writer.outputBytes,
       completedLapArtifacts: writer.completedLaps, totalLapArtifacts: options.lapWindows.length,
     });
   }
-  await writer.writeDeferredMarkers();
+  await writer.writeHeldBackRecords();
   await writer.closeMember();
   cursor.assertComplete();
 };
@@ -222,12 +224,12 @@ const publishManifest = async (
 export const splitCapture = (options: SplitOptions): Effect.Effect<PublishedManifest, SplitFailure> => Effect.tryPromise({
   try: async (signal) => {
     const fileInfo = await stat(options.sourcePath);
-    const compressed = await isGzipFile(options.sourcePath, "FORMAT", "capture is too short");
+    const encoding = await readSourceEncoding(options.sourcePath, "FORMAT", "capture is too short");
     await mkdir(options.outputDirectory, { recursive: true });
     validateLapWindows(options.gameId, options.lapWindows);
     const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, signal);
     try {
-      await splitRecords(options, compressed, writer, signal);
+      await splitRecords(options, encoding, writer, signal);
       return await publishManifest(options, fileInfo.size, writer, signal);
     } catch (error) {
       await writer.abandon();
@@ -312,8 +314,12 @@ const hasLapFields = (chunk: PublishedChunk): boolean =>
   chunk.lapId !== undefined || chunk.lapNumber !== undefined ||
   chunk.ownedFrameByteOffset !== undefined || chunk.ownedFrameCount !== undefined;
 
-const hasValidAuxiliaryContext = (chunk: PublishedChunk, nativePrefixOffset: number | undefined, maxTrailingFrames: number): boolean => {
-  if (nativePrefixOffset === undefined) return chunk.parserBootstrapHash === undefined && chunk.trailingContextFrameCount === undefined;
+const hasValidAuxiliaryContext = (manifest: PublishedManifest, chunk: PublishedChunk, nativePrefixOffset: number | undefined, maxTrailingFrames: number): boolean => {
+  if (nativePrefixOffset === undefined) {
+    // A RaceRoom auxiliary part keeps a copy of the frame that opens the next lap.
+    const keepsBoundaryFrame = manifest.version === 3 && manifest.gameId === "raceroom" && chunk.trailingContextFrameCount === 1;
+    return chunk.parserBootstrapHash === undefined && (chunk.trailingContextFrameCount === undefined || keepsBoundaryFrame);
+  }
   return (chunk.parserBootstrapHash === undefined || isSha256(chunk.parserBootstrapHash)) &&
     (chunk.trailingContextFrameCount ?? 0) <= maxTrailingFrames;
 };
@@ -325,7 +331,7 @@ const verifyMemberOwner = ({ manifest, seenLapIds }: Verification, chunk: Publis
       throw new SplitFailure("VERIFY", `invalid or duplicate lap chunk: ${path}`);
     }
     seenLapIds.add(chunk.lapId!);
-  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(chunk, nativePrefixOffset, maxTrailingFrames)) {
+  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
     throw new SplitFailure("VERIFY", `auxiliary chunk has lap metadata: ${path}`);
   }
 };
@@ -437,7 +443,7 @@ const verifyTrailingContext = async (source: SourceRecordReader, member: Verifie
   const deferredSourceRecords: SessionCaptureRecord[] = [];
   for (let index = 0; index < (chunk.trailingContextFrameCount ?? 0); index++) {
     let original = await source.read();
-    while (original && isContextMarker(original)) {
+    while (original && isHeldBack(original)) {
       deferredSourceRecords.push(original);
       original = await source.read();
     }
@@ -497,9 +503,9 @@ const verifySource = async (
 ): Promise<void> => {
   const sourceInfo = await stat(sourcePath);
   if (sourceInfo.size !== manifest.sourceByteLength) throw new SplitFailure("VERIFY", "source byte length mismatch");
-  const compressed = await isGzipFile(sourcePath, "VERIFY", "source is too short");
+  const encoding = await readSourceEncoding(sourcePath, "VERIFY", "source is too short");
   const consumed = { bytes: 0 };
-  const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, compressed, signal, consumed), { strict: true })[Symbol.asyncIterator]();
+  const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, encoding, signal, consumed), { strict: true })[Symbol.asyncIterator]();
   try {
     const state: Verification = {
       manifest,

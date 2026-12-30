@@ -11,6 +11,7 @@ Deterministic telemetry symptom extraction and setup-output validation used by b
 - Chat persistence/state: `chat-agent.ts`.
 - Track knowledge bridge: `track-guides.ts`, tire-temperature knowledge bridge: `tire-temp-guide.ts`.
 - Deterministic symptom layer: `tune-symptoms.ts`, `tune-tire-symptoms.ts`, `tune-damper-symptoms.ts`, `tune-weight-transfer.ts`, and `tune-issues.ts`.
+- Cause trees over those symptoms: `tune-cause-catalog.ts` holds the causes and what each change makes worse, `tune-cause-evidence.ts` measures the lap, and `tune-causes.ts` scores and ranks. They explain emitted symptoms and never detect new ones; the intent lookup is passed in, because `assistant` depends on this package.
 - Setup-output validation: `schemas.ts` and `output-schema.ts`.
 - Track conditions: `track-conditions.ts`.
 ## Provider registration

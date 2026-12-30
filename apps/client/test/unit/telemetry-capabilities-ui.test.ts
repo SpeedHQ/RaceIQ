@@ -27,6 +27,7 @@ import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { LapTimes } from "@raceiq/overlays/lap-times";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { TireDiagram } from "@raceiq/lap-replay/ui";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import { LiveTrackConditions } from "@raceiq/setups/ui";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeF1Packet, fakeF1SemanticFixture, fakePit } from "@raceiq/overlays/sample-telemetry";
@@ -408,6 +409,22 @@ describe("telemetry capability UI", () => {
     const wheelAngles = Array.from(markup.matchAll(/<svg\b[^>]*aria-label="(FL|FR|RL|RR) [^"]*"[^>]*>\s*<g(?: transform="rotate\((-?[\d.]+), [^"]+\)")?>/g))
       .map(([, wheel, angle]) => [wheel, Number(angle ?? 0)]);
     expect(wheelAngles).toEqual([["FL", degrees], ["FR", degrees], ["RL", 0], ["RR", 0]]);
+  });
+
+  test("AC EVO suspension bars recolor around the parked height without moving", () => {
+    const travelM = [-0.0344, -0.0388, -0.0195, 0.03];
+    const norm = travelM.map((travel) => 0.5 + travel / 0.1);
+    const bars = (suspensionIdle: SuspensionIdle | null) => {
+      const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TireDiagram, {
+        frame: semanticFrame({ "suspension.suspension-travel-m": travelM, "suspension.norm-suspension-travel": norm }), gameId: "ac-evo", suspensionIdle,
+      })));
+      return Array.from(markup.matchAll(/style="background-color:([^;"]+);((?:top|bottom):50%;height:[^;"]+)"/g), ([, color, geometry]) => ({ color, geometry }));
+    };
+    const uncalibrated = bars(null);
+    const calibrated = bars({ travelM: [-0.0344, -0.0388, -0.0195, -0.0157], norm: [0.156, 0.112, 0.305, 0.343] });
+    expect(uncalibrated.map(({ color }) => color)).toEqual(["var(--operating-cold)", "var(--operating-cold)", "var(--operating-cold)", "var(--severity-nominal)"]);
+    expect(calibrated.map(({ color }) => color)).toEqual(["var(--severity-nominal)", "var(--severity-nominal)", "var(--severity-nominal)", "var(--severity-critical)"]);
+    expect(calibrated.map(({ geometry }) => geometry)).toEqual(uncalibrated.map(({ geometry }) => geometry));
   });
 
   test("keeps semantic tire diagram independent from raw surface fields", () => {

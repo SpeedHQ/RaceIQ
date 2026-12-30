@@ -7,6 +7,7 @@ import { fetchVersion } from "../rpc";
 import { ReleaseNotes } from "../ReleaseNotes";
 import { ReleaseNotesDialog } from "../updates/ReleaseNotesDialog";
 import { UpdateAction, UpdateStatus, updateTitle } from "../updates/UpdateDetails";
+import { GamePackList } from "./GamePackList";
 import { Button } from "@raceiq/client-ui/button";
 import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { ProcessingMaintenance } from "@raceiq/sessions-page/ui";
@@ -72,6 +73,8 @@ export function UpdatesSection() {
         )}
         {versionInfo?.checked && !update && <p className="text-app-detail text-app-text-secondary">{m.updates_up_to_date()}</p>}
       </div>
+
+      <GamePackList />
 
       <LiveEngineerVoiceUpdateCard checkRequest={voicePackCheckRequest} />
 

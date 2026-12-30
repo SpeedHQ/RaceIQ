@@ -11,6 +11,8 @@ export type { AnalysisData, AnalysisHighlight, Segment } from "./ai/analysis-typ
 export { ChatPanel } from "./ai-chat/ChatPanel";
 export { Thread } from "./assistant-ui/thread";
 export { VoiceContext, type VoiceControls } from "./ai-chat/voice/voice-context";
+export { ThreadMessage } from "./assistant-ui/thread-message";
+export { ToolWidget } from "./assistant-ui/tool-widgets/tool-widget";
 export { CornerActionText } from "./ai/CornerActionText";
 export { LapAnalysisText } from "./ai-chat/LapAnalysisText";
 export { CornerActionMarkdown } from "./ai-chat/CornerActionMarkdown";

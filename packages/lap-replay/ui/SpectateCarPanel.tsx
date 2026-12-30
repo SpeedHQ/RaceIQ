@@ -11,7 +11,7 @@ function CarLayoutSide({ pair, lap, carId, source, reading }: { pair: ReplaySess
   const { sampleTime, envelope } = cursorSample(lap, reading);
   const { slipAngles: estimatedSlipAngles } = useEstimatedSlipAngles(pair, lap, carId, sampleTime);
   const frame: SemanticAnalysisFrame | null = useMemo(() => envelope ? envelopeFrame(envelope, source) : null, [envelope, source]);
-  return frame ? <TireDiagram frame={frame} gameId={pair.gameId} readable estimatedSlipAngles={estimatedSlipAngles} /> : <p className="p-2 text-app-detail text-app-text-muted">{m.compare_telemetry_unavailable()}</p>;
+  return frame ? <TireDiagram frame={frame} gameId={pair.gameId} readable estimatedSlipAngles={estimatedSlipAngles} suspensionIdle={lap && "suspensionIdle" in lap.replay ? lap.replay.suspensionIdle : null} /> : <p className="p-2 text-app-detail text-app-text-muted">{m.compare_telemetry_unavailable()}</p>;
 }
 
 export function SpectateCarPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);

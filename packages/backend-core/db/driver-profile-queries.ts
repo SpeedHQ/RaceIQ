@@ -25,6 +25,26 @@ export function getDriverOverviewLaps(gameId: GameId, from: string, to: string) 
     .all();
 }
 
+/** Every driver-owned lap of the game, or of one of its sessions, in recording order. */
+export function getDriverCornerLaps(gameId: GameId, sessionId?: number) {
+  return readDb
+    .select({
+      id: laps.id,
+      sessionId: laps.sessionId,
+      carId: sessions.carId,
+      trackId: sessions.trackId,
+      lapTime: laps.lapTime,
+      isValid: laps.isValid,
+      classification: laps.classification,
+      createdAt: laps.createdAt,
+    })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .where(and(driverOwned(gameId), sessionId === undefined ? undefined : eq(laps.sessionId, sessionId)))
+    .orderBy(laps.id)
+    .all();
+}
+
 /** All-time best valid pace lap per car and track. */
 export async function getDriverPaceBests(gameId: GameId) {
   const rows = await readDb

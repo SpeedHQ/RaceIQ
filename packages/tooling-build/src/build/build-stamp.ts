@@ -6,7 +6,7 @@ import { join, relative, resolve } from "node:path";
 // equals the key of the current inputs exactly and every output is still in place.
 
 const STAMP_VERSION = "raceiq-build-stamp-v1";
-const STAMP_FILE = ".build-stamp";
+export const STAMP_FILE = ".build-stamp";
 
 /** Entry points of `bun compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
@@ -22,6 +22,7 @@ const COMPILE_ENTRIES = [
   "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "apps/backend/src/driver-profile/corners/duckdb-worker.ts",
   "packages/voice-chat/server/recognition-worker.ts",
 ];
 

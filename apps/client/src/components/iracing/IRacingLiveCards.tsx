@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { m } from "@raceiq/client-platform/messages";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -6,21 +5,8 @@ import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
 import { LiveCard } from "../live/LiveCard";
-
-function Metric({ label, value, unit }: { label: string; value: string | undefined; unit?: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="truncate text-app-subtext text-app-text-secondary">{label}</dt>
-      <dd className="text-app-title font-semibold whitespace-nowrap tabular-nums">
-        {value ?? "—"}{value !== undefined && unit && <span className="ml-1 text-app-label font-normal text-app-text-secondary">{unit}</span>}
-      </dd>
-    </div>
-  );
-}
-
-function Metrics({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[768px]/workspace:grid-cols-4">{children}</dl>;
-}
+import { LastPitTiresPanel } from "./LastPitTiresPanel";
+import { Metric, Metrics } from "./Metric";
 
 export function IRacingLiveCards({ view }: { view: LiveTelemetryView }) {
   const units = useUnits("iracing");
@@ -54,5 +40,6 @@ export function IRacingLiveCards({ view }: { view: LiveTelemetryView }) {
     {suspensionTravelM && <LiveCard title={m.iracing_live_suspension()}>
       <Metrics>{(["fl", "fr", "rl", "rr"] as const).map((wheel) => <Metric key={wheel} label={wheel.toUpperCase()} value={(suspensionTravelM[wheel] * 1000).toFixed(1)} unit="mm" />)}</Metrics>
     </LiveCard>}
+    {view.lastPitTires && <LastPitTiresPanel tires={view.lastPitTires} />}
   </>;
 }

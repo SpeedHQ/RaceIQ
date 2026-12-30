@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { SECTOR_COLORS, sectorLabel } from "@/components/sector-status";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
 import { m } from "@raceiq/client-platform/messages";
 import { CarArt } from "./CarArt";
 import { formatBestLap, formatCount, formatDayTime, formatDistance, formatDriven, formatSector, inSentence, lapsLabel, NO_VALUE, runFacts, sessionResultLabel } from "./dashboard-format";
@@ -36,7 +37,7 @@ export function LatestActivityPanel(props: LatestActivityProps) {
 }
 
 function LatestCard({ response, state, latest, imperial, onRefreshProcessing, span }: LatestActivityProps & { span: 8 | 12 }) {
-  const [failedUrl, setFailedUrl] = useState<string>();
+  const image = useCarImageSource(latest?.session.gameId, latest?.carImageUrl);
   if (!latest) return <NoLatestCard response={response} state={state} span={span} />;
   const { session, processing, processingLoading } = latest;
   const result = sessionResultLabel(session.sessionType, session.finishingPosition);
@@ -45,14 +46,13 @@ function LatestCard({ response, state, latest, imperial, onRefreshProcessing, sp
     ...(result === NO_VALUE ? [] : [inSentence(result)]),
     formatDayTime(session.createdAt),
   ].join(", ");
-  const imageUrl = latest.carImageUrl === failedUrl ? undefined : latest.carImageUrl;
   return <Panel span={span} className="latest-card">
     <PanelTitle>{m.home_dash_latest()}</PanelTitle>
     <div className="latest-card-main">
       <div className="latest-card-session">
         <h3>{latest.trackName}</h3>
         <p className="dash-secondary">{summary}</p>
-        {imageUrl && <CarArt key={imageUrl} className="latest-car" gameId={session.gameId} src={imageUrl} onError={() => setFailedUrl(imageUrl)} />}
+        {image.src && <CarArt key={image.key} className="latest-car" gameId={session.gameId} src={image.src} onError={image.onError} />}
       </div>
       <SectorTrack latest={latest} />
     </div>

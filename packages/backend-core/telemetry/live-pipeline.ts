@@ -15,6 +15,7 @@ import type { ILapDetector, LapCompleteEvent, LapDetectorCallbacks, SessionState
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import { SuspensionIdleTracker, type SuspensionIdlePacket } from "@raceiq/shared/telemetry/suspension-idle";
 import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
@@ -198,6 +199,7 @@ export class LiveTelemetryPipeline {
   private readonly _experimentRuns: boolean;
   /** `performance.now()` of the last live packet, 0 once the game counts as lost. */
   private _lastRunPacketAt = 0;
+  private _suspensionIdle: { sessionId: number; tracker: SuspensionIdleTracker } | null = null;
   /** `performance.now()` when packets could last continue after they had been held up. */
   private _heldUpUntil = -Infinity;
   private _finalizedResultSessions = new Set<number>();
@@ -641,6 +643,17 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _writePrecedingRecords(records: readonly Pick<ParserSourceInput, "frame" | "timestampMs">[]): void {
+    if (records.length === 0) return;
+    const directCapture = this.recorder instanceof DirectSessionRecorderAdapter ? this.recorder.capture : null;
+    this.recorder.writeRawCaptureBytes(encodeSegmentContextFrame());
+    for (const { frame, timestampMs } of records) {
+      const stored = directCapture?.withoutUnstoredChannels(frame) ?? frame;
+      this.recorder.writeRawCaptureBytes(Buffer.concat([encodeFrameLength(stored.length, timestampMs), stored]));
+    }
+    this.recorder.writeRawCaptureBytes(encodeSegmentContextEndFrame());
+  }
+
   private _writeProcessingTrigger(updateLapStart = true): void {
     const frame = this._processingNativeFrame;
     if (!frame || !this.recorder.active) return;
@@ -656,13 +669,7 @@ export class LiveTelemetryPipeline {
       if (plan.anchorPayload.byteLength > 0) {
         const gameId = this._recordingSession!.gameId;
         this.recorder.writeRawCaptureBytes(encodeParserBootstrapFrame(gameId, plan.anchorPayload));
-        if (plan.precedingRecords.length > 0) {
-          this.recorder.writeRawCaptureBytes(encodeSegmentContextFrame());
-          for (const preceding of plan.precedingRecords) {
-            this.recorder.writeRawCaptureBytes(Buffer.concat([encodeFrameLength(preceding.frame.length, preceding.timestampMs), preceding.frame]));
-          }
-          this.recorder.writeRawCaptureBytes(encodeSegmentContextEndFrame());
-        }
+        this._writePrecedingRecords(plan.precedingRecords);
       }
     }
     const reference: CapturedParserSource = captured ?? { parserSequence: -1, epoch: this.recorder.epoch, locator: null };
@@ -1325,6 +1332,7 @@ export class LiveTelemetryPipeline {
     this.strategyInput = packet;
     this.strategy?.beginFrame(packet);
     await detector.feed(packet, rawByteOffset, rawOrdinal);
+    if (adapter.suspensionThresholds.calibrateFromIdle) await this._observeSuspensionIdle(detector.session?.sessionId, packet);
     const observing = this._observeExperimentRun(detector, packet);
     if (observing) await observing;
     this._failOverflowedSource();
@@ -1448,6 +1456,42 @@ export class LiveTelemetryPipeline {
     });
   }
 
+  private async _observeSuspensionIdle(sessionId: number | undefined, packet: SuspensionIdlePacket): Promise<void> {
+    if (sessionId === undefined) return;
+    if (this._suspensionIdle?.sessionId !== sessionId) this._suspensionIdle = { sessionId, tracker: new SuspensionIdleTracker() };
+    const idle = this._suspensionIdle.tracker.observe(packet);
+    if (!idle) return;
+    try {
+      await this.db.saveSuspensionIdle?.(sessionId, idle);
+    } catch (error) {
+      logger.error({ err: error, sessionId }, "Saving the parked suspension height failed");
+    }
+  }
+
+  /** Returns the packet's byte offset in the recording, or undefined when it is not recorded. */
+  private _recordLapIndexSource(packet: LapIndexPacket, source: PacketSourceReference | undefined, detector: ILapDetector, frameTimeMs: number | undefined): number | undefined {
+    if (!source || !this.recorder.active) return undefined;
+    if (!Buffer.isBuffer(source)) {
+      if (!("frame" in source)) return source.rawOffset;
+      this._writeProcessingTrigger(false);
+      return this._processingSource?.rawOffset;
+    }
+    const captured = this._parserSourceFrames.get(source);
+    if (captured?.epoch === this.recorder.epoch && captured.rawOffset !== undefined) return captured.rawOffset;
+    if (detector.shouldCheckpointBeforeWrite(packet as TelemetryPacket)) this.recorder.requestFullCheckpoint?.();
+    const rawByteOffset = this.recorder.getCurrentByteOffset();
+    this.recorder.writeRecord(source, frameTimeMs);
+    return rawByteOffset;
+  }
+
+  private _lapIndexOrdinal(source: PacketSourceReference | undefined): number | undefined {
+    const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
+    if (this._processingNativeFrame) return this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal ?? currentOrdinal;
+    // Source-less import completion context is stored outside the owned window.
+    // Its boundary is one native record beyond the last owned record, not that record's ordinal.
+    return source === undefined && currentOrdinal !== undefined ? currentOrdinal + 1 : undefined;
+  }
+
   /**
    * Metadata-only canonical import path. Records and feeds lap detection,
    * while avoiding live-only trackers, projection, publication, and issues.
@@ -1456,35 +1500,17 @@ export class LiveTelemetryPipeline {
     const detector = this._getOrCreateDetector(packet.gameId);
     this._beginProcessing(source, frameTimeMs);
     try {
-      let rawByteOffset: number | undefined;
       const epochBefore = this.recorder.epoch;
-      if (source && this.recorder.active) {
-        if (Buffer.isBuffer(source)) {
-          const captured = this._parserSourceFrames.get(source);
-          if (captured?.epoch === epochBefore && captured.rawOffset !== undefined) rawByteOffset = captured.rawOffset;
-          else {
-            if (detector.shouldCheckpointBeforeWrite(packet as TelemetryPacket)) this.recorder.requestFullCheckpoint?.();
-            rawByteOffset = this.recorder.getCurrentByteOffset();
-            this.recorder.writeRecord(source, frameTimeMs);
-          }
-        } else if ("frame" in source) {
-          this._writeProcessingTrigger(false);
-          rawByteOffset = this._processingSource?.rawOffset;
-        } else rawByteOffset = source.rawOffset;
-      }
+      const rawByteOffset = this._recordLapIndexSource(packet, source, detector, frameTimeMs);
       const adapter = getServerGame(packet.gameId);
       const telemetryPacket = packet as unknown as TelemetryPacket;
       normalizeTelemetryPacket(telemetryPacket, adapter.suspensionTravelRangeMm);
-      const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
-      // Source-less import completion context is stored outside the owned window.
-      // Its boundary is one native record beyond the last owned record, not that record's ordinal.
-      const rawOrdinal = this._processingNativeFrame
-        ? this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal ?? currentOrdinal
-        : source === undefined && currentOrdinal !== undefined ? currentOrdinal + 1 : undefined;
+      const rawOrdinal = this._lapIndexOrdinal(source);
       if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
         detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), rawOrdinal);
       }
       await detector.feed(telemetryPacket, rawByteOffset, rawOrdinal);
+      if (adapter.suspensionThresholds.calibrateFromIdle) await this._observeSuspensionIdle(detector.session?.sessionId, packet);
       this._recordSourceInNewEpoch(source, epochBefore, detector);
       this._drainOwnership();
       this._observeDashboardPacket(detector.session?.sessionId, telemetryPacket, frameTimeMs);

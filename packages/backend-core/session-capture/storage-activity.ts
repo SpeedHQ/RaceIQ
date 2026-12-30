@@ -152,6 +152,7 @@ export async function beginRecordingStorageImportAfterIndexBuild(): Promise<() =
   return beginRecordingStorageImport();
 }
 
-export function getRecordingStorageActivity(): { imports: number; relocating: boolean } {
-  return { imports, relocating };
+/** `sweeping` tells that the current operation is a cleanup sweep or index build, which ends soon by itself. */
+export function getRecordingStorageActivity(): { imports: number; relocating: boolean; sweeping: boolean } {
+  return { imports, relocating, sweeping: reservedOperation?.kind === "opponent-index" };
 }

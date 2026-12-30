@@ -10,7 +10,7 @@ import type { Point } from "../geometry/types";
 import { readDataFile } from "./files";
 import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
 import { loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
-import { loadNativeSvgBoundary } from "../geometry/native-svg";
+import { loadNativeSvgBoundary, numberedTrackSlug } from "../geometry/native-svg";
 
 /** Game-agnostic track facts (turn names, numbers, groups). */
 const trackFactsDir = resolve(SHARED_DIR, "tracks", "meta");
@@ -92,7 +92,9 @@ export function loadTrackGeometryCenterline(slug: string, gameId: string): Point
   if (!source) return null;
   if (source === "acc") return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
   if (source === "ac-evo") return loadAcEvoCenterLineByName(slug);
-  const points = loadNativeSvgBoundary(source, slug)?.centerLine;
+  // A pack that borrows a Forza track stores it under the plain slug.
+  const numbered = source === "fm-2023" && !loadNativeSvgBoundary(source, slug) ? numberedTrackSlug(source, slug) : null;
+  const points = loadNativeSvgBoundary(source, numbered ?? slug)?.centerLine;
   return points && points.length >= 20 ? points : null;
 }
 
@@ -119,6 +121,11 @@ let segmentsRevision = 0;
 /** Changes whenever this process saves track facts or geometry; lets owners of other threads notice their copies are stale. */
 export function trackSegmentsRevision(): number {
   return segmentsRevision;
+}
+
+/** Marks results derived from track files as stale after those files change on disk. */
+export function invalidateTrackSegments(): void {
+  segmentsRevision++;
 }
 
 /** Persist a layout's facts and keep the in-process cache coherent. */

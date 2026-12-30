@@ -1,0 +1,39 @@
+{
+  "id": "homestead",
+  "locale": "de",
+  "character": "Rundkurs im Infield und in der Überhöhung des Homestead-Miami Speedway, der enge, technische Infield-Kurven mit schnellen, lang gezogenen Kurven mischt. Für dieses Layout gibt es keine weithin dokumentierten Kurvennamen, daher sind die Kurven einfach durchnummeriert.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "schnelle, lang gezogene Kurve nach der Start-Ziel-Geraden",
+      "technique": "Fahr entschlossen mit sanfter Lenkung hinein, nimm Geschwindigkeit ins Infield mit",
+      "trap": "Zu stark verlangsamen und früh in der Runde Schwung verschenken"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "enge, technische Infield-Kurve",
+      "technique": "Brems geduldig, Präzision bei niedriger Geschwindigkeit",
+      "trap": "Zu viel Geschwindigkeit hineinnehmen, bis die Strecke nicht mehr reicht"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6",
+      "numbers": [6],
+      "type": "enge Infield-Kurve",
+      "technique": "Brems kräftig, später Scheitelpunkt, ein sauberer Ausgang hat Vorrang",
+      "trap": "Ein früher Scheitelpunkt beeinträchtigt den Ausgang und den folgenden Abschnitt"
+    },
+    {
+      "key": "turn-10",
+      "name": "Turn 10",
+      "numbers": [10],
+      "type": "schnelle, lang gezogene Kurve zurück in Richtung Überhöhung des Ovals",
+      "technique": "Fahr entschlossen durch die Kurve, nutz die Überhöhung, um Geschwindigkeit mitzunehmen",
+      "trap": "Zögern beim Einfädeln zurück in die Überhöhung kostet deutlich Zeit"
+    }
+  ]
+}

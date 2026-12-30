@@ -134,9 +134,200 @@ test("a failed reasoning save is named, and reopening shows the saved levels", a
   }
 });
 
-test("the reasoning level belongs to OpenAI only", async () => {
+test("a refused save is not repeated until the driver changes something", async () => {
+  const saved = savedSettings({ ...openAi, aiReasoningLevel: "high" });
+  const calls = answerRequests({ ...saved.routes, "PUT /api/settings": () => new Response("down", { status: 503, statusText: "Service Unavailable" }) });
+  const { user } = renderAi(saved.settings, openAiModels);
+  const attempts = () => calls.filter(({ method }) => method === "PUT").map(({ body }) => body.aiReasoningLevel);
+  const choose = async (level: string) => {
+    await user.click(picker("ai-analysis-reasoning"));
+    await user.click(screen.getByRole("option", { name: level }));
+  };
+  await choose("Low");
+  expect(await screen.findByText("Service Unavailable")).toBeDefined();
+  await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 50)); });
+  expect(attempts()).toEqual(["low"]);
+  await choose("Max");
+  await waitFor(() => expect(attempts()).toEqual(["low", "max"]));
+});
+
+test("a choice made during a save is saved after it, not beside it", async () => {
+  const saved = savedSettings({ ...openAi, aiReasoningLevel: "high" });
+  let open = 0;
+  let mostOpen = 0;
+  const release: (() => void)[] = [];
+  answerRequests({ ...saved.routes, "PUT /api/settings": async ({ body }: { body: Record<string, unknown> }) => {
+    mostOpen = Math.max(mostOpen, ++open);
+    await new Promise<void>((resolve) => { release.push(resolve); });
+    open--;
+    Object.assign(saved.settings, body);
+    return { ok: true };
+  } });
+  const { user } = renderAi(saved.settings, openAiModels);
+  for (const level of ["Low", "Max"]) {
+    await user.click(picker("ai-analysis-reasoning"));
+    await user.click(screen.getByRole("option", { name: level }));
+    await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 20)); });
+  }
+  release.shift()!();
+  await waitFor(() => expect(release).toHaveLength(1));
+  release.shift()!();
+  await waitFor(() => expect(saved.settings.aiReasoningLevel).toBe("max"));
+  expect(mostOpen).toBe(1);
+});
+
+test("the reasoning level belongs to OpenAI only on a gateway that lists no thinking options", async () => {
   answerRequests({});
-  await act(async () => { renderAi({ ...openAi, aiProvider: "openai-compatible", chatReasoningLevel: "max" }, { ...openAiModels, "openai-compatible": [] }); });
+  const gateway = { ...openAiModels, "openai-compatible": [{ id: "gateway-model", name: "gateway-model" }], _localEndpoint: LOCAL_ENDPOINT };
+  await act(async () => { renderAi({ ...openAi, aiProvider: "openai-compatible", aiModel: "gateway-model", localEndpoint: LOCAL_ENDPOINT, chatReasoningLevel: "max" }, gateway); });
+  expect(picker("ai-analysis-model")).not.toBeNull();
   expect(picker("ai-analysis-reasoning")).toBeNull();
   expect(picker("ai-chat-reasoning").value).toBe("Max");
+});
+
+const LOCAL_ENDPOINT = "http://localhost:1234/v1";
+const localModels = (reasoning: object | null = { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }) => ({
+  ...NO_MODELS,
+  "openai-compatible": [{ id: "qwen", name: "qwen", reasoning }, { id: "gemma", name: "gemma", reasoning: null }],
+  _localEndpoint: LOCAL_ENDPOINT,
+});
+const local = { aiProvider: "openai-compatible", aiModel: "qwen", chatProvider: "openai-compatible", chatModel: "qwen", localEndpoint: LOCAL_ENDPOINT };
+const chosen = (option: string) => ({ endpoint: LOCAL_ENDPOINT, model: "qwen", option });
+const applied = ({ body }: { body: { model: string; option: string } }) => ({ ...chosen(body.option), model: body.model, result: "applied", message: null });
+const REASONING_PICKERS = ["ai-analysis-reasoning", "ai-chat-reasoning"];
+const optionLabels = () => screen.getAllByRole("option").map((option) => option.textContent);
+
+test("LM Studio thinking options are listed for analysis and chat, and only the model default without them", async () => {
+  answerRequests({});
+  for (const [reasoning, labels] of [[undefined, ["Model default (On)", "On", "Off"]], [null, ["Model default"]]] as const) {
+    const { user, unmount } = renderAi(local, localModels(reasoning));
+    for (const id of REASONING_PICKERS) {
+      expect(picker(id).value).toBe(labels[0]);
+      await user.click(picker(id));
+      expect(optionLabels()).toEqual([...labels]);
+      await user.keyboard("{Escape}");
+    }
+    unmount();
+  }
+});
+
+test("a thinking option is checked first and then saved for its own section", async () => {
+  const saved = savedSettings(local);
+  const calls = answerRequests({ ...saved.routes, "POST /api/ai-reasoning-check": applied });
+  const { user } = renderAi(saved.settings, localModels());
+  await user.click(picker("ai-analysis-reasoning"));
+  await user.click(screen.getByRole("option", { name: "On" }));
+  await waitFor(() => expect(saved.settings.aiLocalReasoning).toEqual(chosen("on")));
+  expect(picker("ai-analysis-reasoning").value).toBe("On");
+  expect(picker("ai-chat-reasoning").value).toBe("Model default (On)");
+  const [checked, ...rest] = calls.filter(({ method }) => method !== "GET");
+  expect(checked).toMatchObject({ path: "/api/ai-reasoning-check", body: { model: "qwen", option: "on" } });
+  for (const { body } of rest) expect(body).not.toHaveProperty("chatLocalReasoning");
+});
+
+test("a thinking option that is not applied is explained and not saved", async () => {
+  const saved = savedSettings(local);
+  let reply: () => object = () => ({ ...chosen("off"), result: "rejected", message: "This model always thinks." });
+  const calls = answerRequests({ ...saved.routes, "POST /api/ai-reasoning-check": () => reply() });
+  const { user } = renderAi(saved.settings, localModels());
+  const chooseOff = async () => {
+    await user.click(picker("ai-chat-reasoning"));
+    await user.click(screen.getByRole("option", { name: "Off" }));
+  };
+  await chooseOff();
+  await screen.findByText("The server rejected Off, so the setting was not changed. This model always thinks.");
+  reply = () => ({ ...chosen("off"), result: "ignored", message: null });
+  await chooseOff();
+  await screen.findByText("The server accepted Off but did not apply it, so the setting was not changed.");
+  reply = () => Response.json({ code: "server_unreachable", error: "down" }, { status: 503 });
+  await chooseOff();
+  await screen.findByText("Could not check Off. Make sure the server is running, then try again.");
+  expect(screen.getByRole("alert").textContent).toContain("Could not check Off");
+  expect(picker("ai-chat-reasoning").value).toBe("Model default (On)");
+  expect(calls.filter(({ method }) => method === "PUT")).toEqual([]);
+});
+
+test("another model refreshes the options and drops the saved choice", async () => {
+  const saved = savedSettings({ ...local, aiLocalReasoning: chosen("on") });
+  const calls = answerRequests({ ...saved.routes, "GET /api/ai-models": () => localModels() });
+  const { user } = renderAi(saved.settings, localModels());
+  expect(picker("ai-analysis-reasoning").value).toBe("On");
+  await user.click(picker("ai-analysis-model"));
+  await user.click(screen.getByRole("option", { name: /gemma/ }));
+  await waitFor(() => expect(saved.settings).toMatchObject({ aiModel: "gemma", aiLocalReasoning: null }));
+  expect(calls.some(({ path, search }) => path === "/api/ai-models" && search.get("refresh") === "1")).toBe(true);
+  for (const { body } of calls.filter(({ method }) => method === "PUT")) expect(body.aiLocalReasoning ?? null).toBeNull();
+  await waitFor(() => expect(picker("ai-analysis-reasoning").disabled).toBe(false));
+  expect(picker("ai-analysis-reasoning").value).toBe("Model default");
+});
+
+test("a model picked before a checked option is saved wins over that option", async () => {
+  const saves: (() => void)[] = [];
+  globalThis.setTimeout = Object.assign((handler: () => void, delay?: number, ...args: unknown[]) => {
+    if (delay !== 500) return realSetTimeout(handler, delay, ...args);
+    saves.push(handler);
+    return realSetTimeout(() => {}, 0);
+  }, realSetTimeout);
+  const saved = savedSettings(local);
+  const calls = answerRequests({ ...saved.routes, "GET /api/ai-models": () => localModels(), "POST /api/ai-reasoning-check": applied });
+  const { user } = renderAi(saved.settings, localModels());
+  await user.click(picker("ai-analysis-reasoning"));
+  await user.click(screen.getByRole("option", { name: "On" }));
+  await waitFor(() => expect(picker("ai-analysis-reasoning").value).toBe("On"));
+  await user.click(picker("ai-analysis-model"));
+  await user.click(screen.getByRole("option", { name: /gemma/ }));
+  await act(async () => saves.at(-1)!());
+  await waitFor(() => expect(saved.settings.aiModel).toBe("gemma"));
+  for (const { body } of calls.filter(({ method }) => method === "PUT")) expect(body.aiLocalReasoning ?? null).toBeNull();
+});
+
+test("another endpoint hides the old options and ignores a check that ends late", async () => {
+  const saved = savedSettings(local);
+  const check = Promise.withResolvers<object>();
+  const list = Promise.withResolvers<object>();
+  const calls = answerRequests({ ...saved.routes, "GET /api/ai-models": () => list.promise, "POST /api/ai-reasoning-check": () => check.promise });
+  const { user } = renderAi(saved.settings, localModels());
+  await user.click(screen.getAllByRole("button", { name: "Edit" })[4]!);
+  await user.click(picker("ai-analysis-reasoning"));
+  await user.click(screen.getByRole("option", { name: "On" }));
+  await screen.findByText(/^Checking that the server applies this setting/);
+  const endpoint = document.getElementById("ai-provider-endpoint") as HTMLInputElement;
+  await user.clear(endpoint);
+  await user.type(endpoint, "http://localhost:4321/v1");
+  await user.tab();
+  await waitFor(() => expect(saved.settings.localEndpoint).toBe("http://localhost:4321/v1"));
+  await act(async () => check.resolve({ ...chosen("on"), result: "applied", message: null }));
+  for (const id of REASONING_PICKERS) {
+    expect(picker(id).value).toBe("Model default");
+    expect(picker(id).disabled).toBe(true);
+  }
+  expect(calls.filter(({ method, body }) => method === "PUT" && (body.aiLocalReasoning || body.chatLocalReasoning))).toEqual([]);
+  await act(async () => list.resolve({ ...localModels(), _localEndpoint: "http://localhost:4321/v1" }));
+  await waitFor(() => expect(picker("ai-analysis-reasoning").value).toBe("Model default (On)"));
+});
+
+test("a trailing slash on the same endpoint keeps the thinking choice", async () => {
+  const saved = savedSettings({ ...local, aiLocalReasoning: chosen("on") });
+  answerRequests({ ...saved.routes, "GET /api/ai-models": () => localModels() });
+  const { user } = renderAi(saved.settings, localModels());
+  await user.click(screen.getAllByRole("button", { name: "Edit" })[4]!);
+  await user.type(document.getElementById("ai-provider-endpoint")!, "/");
+  await user.tab();
+  await waitFor(() => expect(saved.settings.localEndpoint).toBe(`${LOCAL_ENDPOINT}/`));
+  await waitFor(() => expect(picker("ai-analysis-reasoning").disabled).toBe(false));
+  expect(picker("ai-analysis-reasoning").value).toBe("On");
+  expect(saved.settings.aiLocalReasoning).toEqual(chosen("on"));
+});
+
+test("options without a confirmed effect cannot be chosen, and the reason is shown", async () => {
+  const calls = answerRequests({});
+  const { user } = renderAi(local, localModels({ allowedOptions: ["on", "off"], default: "on", selectable: [] }));
+  expect(screen.getAllByText("Not available yet: RaceIQ has not confirmed that LM Studio applies this setting.")).toHaveLength(2);
+  await user.click(picker("ai-chat-reasoning"));
+  for (const name of ["On", "Off"]) {
+    const option = screen.getByRole("option", { name });
+    expect(option.getAttribute("aria-disabled")).toBe("true");
+    await user.click(option);
+  }
+  expect(calls.filter(({ method }) => method !== "GET")).toEqual([]);
 });

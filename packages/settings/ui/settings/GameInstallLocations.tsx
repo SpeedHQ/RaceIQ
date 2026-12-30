@@ -7,28 +7,17 @@ import { useSelectRecordingDirectory } from "../storage/recording-storage";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
-
-type InstallStatus = { directory: string | null; source: "automatic" | "manual" | null; detected: boolean };
+import { gameInstallEndpoint, gameInstallQuery, type InstallStatus } from "../game-install";
 
 function useGameInstall(gameId: GameId) {
   const queryClient = useQueryClient();
-  const queryKey = ["game-install", gameId] as const;
-  const endpoint = `/api/replay/game-installs/${gameId}`;
+  const query = gameInstallQuery(gameId);
   const [draft, setDraft] = useState<string | null>(null);
-  const install = useQuery({
-    queryKey,
-    queryFn: async (): Promise<InstallStatus | null> => {
-      const response = await authenticatedFetch(endpoint);
-      if (response.status === 403) return null;
-      if (!response.ok) throw new Error("game-install-status");
-      return response.json();
-    },
-    retry: false,
-  });
+  const install = useQuery(query);
   const picker = useSelectRecordingDirectory();
   const save = useMutation({
     mutationFn: async (selected: string | null): Promise<InstallStatus> => {
-      const response = await authenticatedFetch(endpoint, {
+      const response = await authenticatedFetch(gameInstallEndpoint(gameId), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ directory: selected }),
@@ -37,8 +26,8 @@ function useGameInstall(gameId: GameId) {
       return response.json();
     },
     onSuccess: async (status) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, status);
+      await queryClient.cancelQueries(query);
+      queryClient.setQueryData(query.queryKey, status);
       setDraft(null);
     },
   });

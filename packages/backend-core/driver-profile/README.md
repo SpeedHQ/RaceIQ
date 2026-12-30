@@ -26,6 +26,10 @@ Database access, telemetry decoding, AI providers, settings, and HTTP routing st
 
 `GET /api/drivers/profile/overview` follows `docs/plans/driver-profile-overview-contract.md`; `docs/plans/driver-page-contract.md` adds the weeks, findings and missing samples of each trait. It reads career rollups, lap metadata, race results and current-version cached findings; it never decodes telemetry or calls a model. A lap without cached findings is unanalysed, and a detector that could not run is never counted as clean. It is separate from the fingerprint, so persisted AI runs are unaffected.
 
+## Corner repeatability
+
+Turn spreads over many laps come from a separate rebuildable store. See [Driver corner analytics](../../../docs/architecture/driver-corner-analytics.md).
+
 ## Testing
 
 The overview builder and route are covered in `packages/backend-core/test/unit/driver-profile/overview.test.ts` and `overview-route.test.ts`. Pure aggregation and trend contracts are covered in `apps/backend/test/unit/driver-profile/fingerprint.test.ts` and `apps/backend/test/unit/driver-profile/trend-provenance.test.ts`; prompt shape and evidence restrictions are covered in `apps/backend/test/unit/driver-profile/prompt.test.ts`. Runner changes should additionally cover pool-key deduplication, background batching, stale-result rejection, provider failure, and persistence payloads.

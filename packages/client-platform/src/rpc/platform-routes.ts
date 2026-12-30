@@ -99,6 +99,7 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/:id/chat/messages/:messageId": { $delete: Endpoint<{ param: { id: string; messageId: string } }> };
   "/api/laps/:id/experiment-excluded": { $post: Endpoint<Id & { json: { excluded: boolean } }> };
   "/api/laps/:id/favorite": { $patch: Endpoint<Id & { json: { favorite: boolean } }> };
+  "/api/laps/:id/causes": { $get: Endpoint<Id> };
   "/api/laps/:id/issues": { $get: Endpoint<Id> };
   "/api/laps/:id/notes": { $patch: Endpoint<Id & { json: { notes: string | null } }> };
   "/api/laps/:id/opponent-comparison": { $post: Endpoint<Id & { json: OpponentComparisonRequest }> };

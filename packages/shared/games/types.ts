@@ -194,6 +194,8 @@ export interface GameAdapter {
   suspensionThresholds: {
     values: number[];
     millimeterMode?: "absolute" | "centered";
+    /** The game has no fixed zero for travel, so colors are placed around each corner's own parked height. */
+    calibrateFromIdle?: boolean;
   };
 
   /**

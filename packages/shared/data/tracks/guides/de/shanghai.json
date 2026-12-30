@@ -1,0 +1,39 @@
+{
+  "id": "shanghai",
+  "locale": "de",
+  "character": "Einzigartige, wie eine 'Schnecke' geformte Kurvenfolge zu Beginn und eine sehr lange Gegengerade. Weite, lang gezogene Kurven fordern die Balance des Autos in der Kurvenmitte und seine aerodynamische Effizienz.",
+  "corners": [
+    {
+      "key": "turn-1-2",
+      "name": "Turn 1-2",
+      "numbers": [1, 2],
+      "type": "lange Rechtskurve mit doppeltem Scheitelpunkt und enger werdendem Radius (die erste 'Schnecke')",
+      "technique": "Kurve mit stetig enger werdendem Radius — bleib geduldig, zieh die Linie immer enger, triff den Scheitelpunkt nicht zu früh",
+      "trap": "Ein früher Scheitelpunkt im ersten Teil lässt dem Auto keinen Platz mehr, während die Kurve immer enger wird"
+    },
+    {
+      "key": "turn-5-6",
+      "name": "Turn 5-6",
+      "numbers": [5, 6],
+      "type": "Vollgas-Knick in eine enge Rechts-Haarnadel",
+      "technique": "Bleib in Kurve 5 voll auf dem Gas, brems hart in gerader Linie, später Scheitelpunkt in Kurve 6",
+      "trap": "Zu spät bremsen und den Scheitelpunkt von Kurve 6 verpassen"
+    },
+    {
+      "key": "turn-11-13",
+      "name": "Turn 11-13",
+      "numbers": [11, 12, 13],
+      "type": "Spirale mit weiter werdendem Radius (die zweite 'Schnecke'), die auf eine 1,2 km lange Gerade führt",
+      "technique": "Geh progressiv ans Gas, während sich der Radius in der Kurvenfolge öffnet, gib der Traktion am Ausgang von T13 Vorrang — sie führt auf die längste Gerade der Runde",
+      "trap": "Zu frühes Gasgeben mitten in der Spirale kostet den Ausgang auf die lange Gerade nach T13"
+    },
+    {
+      "key": "turn-14",
+      "name": "Turn 14",
+      "numbers": [14],
+      "type": "Rechts-Haarnadel mit harter Bremszone am Ende der Gegengerade",
+      "technique": "Brems hart aus Höchstgeschwindigkeit, später Scheitelpunkt, sauberer Ausgang Richtung letzter Linkskurve",
+      "trap": "Blockierende Vorderräder aus der höchsten Geschwindigkeit der Runde"
+    }
+  ]
+}

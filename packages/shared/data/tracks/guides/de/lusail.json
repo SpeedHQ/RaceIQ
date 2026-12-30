@@ -1,0 +1,39 @@
+{
+  "id": "lusail",
+  "locale": "de",
+  "character": "Lange, flüssige MotoGP- und F1-Strecke mit einer Mischung aus schnellen, lang gezogenen Kurven und engeren technischen Kurven, bei Nacht in der Wüste befahren. Der raue Belag und anhaltend schnelle Kurven machen Reifenmanagement besonders wichtig.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "harte Bremskurve nach der Hauptgeraden",
+      "technique": "Brems hart, später Scheitelpunkt zur Vorbereitung der folgenden Kurvenfolge",
+      "trap": "Zu stark bremsen und Schwung für den technischen Abschnitt verlieren"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6",
+      "numbers": [6],
+      "type": "langsame Links-Haarnadel",
+      "technique": "Brems hart, später Scheitelpunkt, geduldig ans Gas am Ausgang",
+      "trap": "Frühes Gas drückt das Auto nach außen und verzögert den Weg zu Kurve 7"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12-14",
+      "numbers": [12, 13, 14],
+      "type": "drei verbundene schnelle Rechtskurven",
+      "technique": "Lupf kurz oder brems leicht, dann halte eine saubere Linie durch alle drei",
+      "trap": "In Kurve 12 weit hinausgetragen zu werden ruiniert die Kurven 13 und 14"
+    },
+    {
+      "key": "turn-16",
+      "name": "Turn 16",
+      "numbers": [16],
+      "type": "letzte Kurve vor der Boxengeraden",
+      "technique": "Ein sauberer Ausgang ist entscheidend — er bestimmt den Sprint zur Linie",
+      "trap": "Ein verpatzter Ausgang kostet auf der gesamten Geraden Zeit"
+    }
+  ]
+}

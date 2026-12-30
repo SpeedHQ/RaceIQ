@@ -2,8 +2,10 @@ import * as m from "@raceiq/client-platform/messages";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { DriverProfileRun } from "../../hooks/driver-profile";
-import type { ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import type { CornerRepeatabilityState } from "./corner-repeatability";
+import { CornerRepeatabilityCard } from "./CornerRepeatabilityCard";
+import { DetailsPanel } from "./DetailsPanel";
 import { formatDate, formatNumber } from "./format";
 import { runStatusLabel } from "./run-status";
 import { SectionError } from "./SectionError";
@@ -15,6 +17,7 @@ export interface DriverDetailsState {
   fingerprint: DriverFingerprint | null;
   failed: boolean;
   onRetry: () => void;
+  corners: CornerRepeatabilityState;
   runHistory: DriverProfileRun[];
 }
 
@@ -22,21 +25,9 @@ function formatConfidence(value: string): string {
   return value === "very-low" ? m.driver_very_low_confidence() : m.driver_confidence({ level: value });
 }
 
-function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="min-w-0 rounded-[14px] bg-app-card-raised p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-app-subtext font-semibold text-app-text">{title}</h3>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function RunHistory({ runs }: { runs: DriverProfileRun[] }) {
   return (
-    <Panel title={m.driver_run_history()} aside={<span className="text-app-detail text-app-text-muted">{runs.length === 1 ? m.driver_run_count_one() : m.driver_run_count_other({ count: formatNumber(runs.length) })}</span>}>
+    <DetailsPanel title={m.driver_run_history()} aside={<span className="text-app-detail text-app-text-muted">{runs.length === 1 ? m.driver_run_count_one() : m.driver_run_count_other({ count: formatNumber(runs.length) })}</span>}>
       {runs.length === 0 ? (
         <p className="mt-3 text-app-detail text-app-text-muted">{m.driver_no_ai_runs()}</p>
       ) : (
@@ -49,18 +40,18 @@ function RunHistory({ runs }: { runs: DriverProfileRun[] }) {
           ))}
         </ul>
       )}
-    </Panel>
+    </DetailsPanel>
   );
 }
 
 function Measurements({ fingerprint }: { fingerprint: DriverFingerprint }) {
   return (
     <>
-      <Panel title={m.driver_driving_style()} aside={<span className="text-app-detail text-app-text-muted">{`${m.driver_latest_30_laps()} · ${formatConfidence(fingerprint.confidence)}`}</span>}>
+      <DetailsPanel title={m.driver_driving_style()} aside={<span className="text-app-detail text-app-text-muted">{`${m.driver_latest_30_laps()} · ${formatConfidence(fingerprint.confidence)}`}</span>}>
         <p className="mt-1 text-app-detail text-app-text-muted">{m.driver_telemetry_measurement_note()}</p>
         {fingerprint.style ? <StyleGauges style={fingerprint.style} /> : <p className="mt-4 text-app-detail text-app-text-muted">{m.driver_more_laps_for_style()}</p>}
-      </Panel>
-      <Panel title={m.driver_data_caveats()}>
+      </DetailsPanel>
+      <DetailsPanel title={m.driver_data_caveats()}>
         {fingerprint.notes.length === 0 ? (
           <p className="mt-3 text-app-detail text-app-text-muted">{m.driver_no_data_caveats()}</p>
         ) : (
@@ -70,7 +61,7 @@ function Measurements({ fingerprint }: { fingerprint: DriverFingerprint }) {
             ))}
           </ul>
         )}
-      </Panel>
+      </DetailsPanel>
     </>
   );
 }
@@ -79,7 +70,7 @@ function PeriodNote({ windows, coverage }: Pick<DriverProfileOverview, "windows"
   return <DialogDescription className="text-app-detail text-app-text-muted">{m.driver_comparison_caption({ from: formatDate(windows.current.from), analysed: formatNumber(coverage.analysedLaps), eligible: formatNumber(coverage.eligibleLaps) })}</DialogDescription>;
 }
 
-export function DriverDetails({ open, onOpenChange, overview, fingerprint, failed, onRetry, runHistory }: DriverDetailsState & { overview: DriverProfileOverview | null }) {
+export function DriverDetails({ open, onOpenChange, overview, fingerprint, failed, onRetry, corners, runHistory }: DriverDetailsState & { overview: DriverProfileOverview | null }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" overlayClassName="bg-app-bg/60" className="rounded-app-card border-0 bg-app-card p-[22px]">
@@ -94,6 +85,7 @@ export function DriverDetails({ open, onOpenChange, overview, fingerprint, faile
         ) : (
           <p role="status" className="text-app-text-muted">{m.driver_loading_measured_profile()}</p>
         )}
+        <CornerRepeatabilityCard corners={corners} />
         <RunHistory runs={runHistory} />
       </DialogContent>
     </Dialog>

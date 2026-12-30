@@ -31,11 +31,13 @@ import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { changeWarnings } from "@raceiq/assistant/ai/cause-report";
 import { formatSymptoms } from "@raceiq/assistant/ai/tune-chat-prompt";
 import { buildAppliedChangesMarkdown } from "@raceiq/backend-core/setups/applied-change-markdown";
 import {
   computeSessionSymptoms,
   computeSessionTrackConditions,
+  representativeLapCauseReport,
 } from "../../experiments/representative-lap";
 import { formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-context";
@@ -79,7 +81,10 @@ const AppliedChangeShape = z.object({
   from: z.number(),
   to: z.number(),
   direction: DirectionEnum,
+  min: z.number().nullable(),
+  max: z.number().nullable(),
 });
+const ChangeScale = z.enum(["native", "clicks"]).describe("Unit of from/to: the game's own value, or Le Mans Ultimate click positions.");
 
 const CornerSnapShape = z.object({
   tempC: z.number(),
@@ -106,6 +111,16 @@ function tireSnapshot(pkts: TelemetryPacket[]): Record<"FL" | "FR" | "RL" | "RR"
     RL: { tempC: avg((p) => p.TireTempRL), wear: last.TireWearRL, pressure: avg((p) => p.TirePressureRearLeft), brakeTempC: avg((p) => p.BrakeTempRearLeft) },
     RR: { tempC: avg((p) => p.TireTempRR), wear: last.TireWearRR, pressure: avg((p) => p.TirePressureRearRight), brakeTempC: avg((p) => p.BrakeTempRearRight) },
   };
+}
+
+/** An applied change with the range the rules engine clamped it to. */
+function withKnobRange<Change extends { component: string }>(change: Change, knobs: ReturnType<typeof describeKnobs>) {
+  const knob = knobs.find((candidate) => candidate.component === change.component);
+  return { ...change, min: knob?.min ?? null, max: knob?.max ?? null };
+}
+
+function changeScale(gameId: string): z.infer<typeof ChangeScale> {
+  return gameId === "lmu" ? "clicks" : "native";
 }
 
 /** Remove only the file this invocation wrote; the source and user files stay. */
@@ -165,7 +180,8 @@ function buildSetupEngineerTools() {
     id: "get-symptoms",
     description:
       "Get the deterministic symptom report (balance per corner phase, lockups, bottoming) computed from " +
-      "the session's fastest valid lap. Call this before diagnosing handling problems or proposing setup " +
+      "the session's fastest valid lap, with the competing causes that fit each symptom, the evidence still " +
+      "missing, and what each change makes worse. Call this before diagnosing handling problems or proposing setup " +
       "changes, so recommendations target measured symptoms rather than guesses. Returns 'available: false' " +
       "when no lap has been driven yet — in that case, discuss the setup from the driver's description of " +
       "how the car feels.",
@@ -178,7 +194,8 @@ function buildSetupEngineerTools() {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
       const symptoms = await computeSessionSymptoms(sessionId, { lapIds: branch.lapIds });
       if (!symptoms) return { available: false, summary: "No analysable lap yet for this session." };
-      return { available: true, summary: formatSymptoms(symptoms) };
+      const causes = await representativeLapCauseReport(sessionId, { lapIds: branch.lapIds, signal: execCtx?.abortSignal });
+      return { available: true, summary: [formatSymptoms(symptoms), ...(causes ? [causes] : [])].join("\n\n") };
     },
   });
 
@@ -297,7 +314,7 @@ function buildSetupEngineerTools() {
       "Read-only. Run the deterministic rules engine for ONE candidate change against the active setup and " +
       "return the real resulting value (already clamped to the knob's range) WITHOUT saving anything. Use " +
       "this to state the actual effect of a suggestion before the driver confirms it, or to check whether a " +
-      "knob is already at its limit (noop: true).",
+      "knob is already at its limit (noop: true). `warnings` says what the change makes worse.",
     inputSchema: z.object({
       component: z.string(),
       direction: DirectionEnum,
@@ -308,25 +325,37 @@ function buildSetupEngineerTools() {
       error: z.string().optional(),
       noop: z.boolean().optional(),
       reason: z.string().optional(),
+      component: z.string().optional(),
       from: z.number().optional(),
       to: z.number().optional(),
+      min: z.number().nullable().optional().describe("Lowest value this knob allows; null when the game exposes no range."),
+      max: z.number().nullable().optional().describe("Highest value this knob allows; null when the game exposes no range."),
+      scale: ChangeScale.optional(),
+      warnings: z.array(z.string()),
     }),
     execute: async (inputData, execCtx) => {
       const { branch } = readSetupEngineerContext(execCtx?.requestContext);
       const ctx = branch.setupContext;
-      if (!ctx.ok) return { ok: false, error: ctx.error };
-      const { setup, applied, skipped } = applyIntents(ctx.gameId, ctx.setup, [{
+      const warnings = changeWarnings(inputData.component, inputData.direction);
+      if (!ctx.ok) return { ok: false, error: ctx.error, warnings };
+      const { applied, skipped } = applyIntents(ctx.gameId, ctx.setup, [{
         component: inputData.component,
         direction: inputData.direction as TuneDirection,
         magnitude: inputData.magnitude as TuneMagnitude,
         reason: "preview",
       }]);
-      void setup;
-      if (applied.length > 0) {
-        const c = applied[0]!;
-        return { ok: true, noop: false, from: c.from, to: c.to };
+      const change = applied[0];
+      if (change) {
+        const { component, from, to } = change;
+        return {
+          ok: true,
+          noop: false,
+          ...withKnobRange({ component, from, to }, describeKnobs(ctx.gameId, ctx.setup)),
+          scale: changeScale(ctx.gameId),
+          warnings,
+        };
       }
-      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect" };
+      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect", warnings };
     },
   });
 
@@ -355,7 +384,10 @@ function buildSetupEngineerTools() {
       ok: z.boolean(),
       error: z.string().optional(),
       version: z.number().optional(),
+      label: z.string().optional(),
       fileName: z.string().optional(),
+      fileWritten: z.boolean().optional().describe("true only when this call created a setup file; false means the driver enters the values in the game."),
+      scale: ChangeScale.optional(),
       applied: z.array(AppliedChangeShape).default([]),
       skipped: z.array(z.object({ component: z.string(), reason: z.string() })).default([]),
     }),
@@ -501,11 +533,15 @@ function buildSetupEngineerTools() {
         console.error("[SetupEngineer] Failed to post applied-tweaks message:", err?.message);
       }
 
+      const knobs = describeKnobs(ctx.gameId, baseSetup);
       return {
         ok: true,
         version: nextVer,
+        label,
         fileName: written.fileName,
-        applied: applied.map((a) => ({ component: a.component, from: a.from, to: a.to, direction: a.direction })),
+        fileWritten: written.artifactPath !== null,
+        scale: changeScale(ctx.gameId),
+        applied: applied.map(({ component, from, to, direction }) => withKnobRange({ component, from, to, direction }, knobs)),
         skipped,
       };
     },
@@ -816,7 +852,7 @@ function buildSetupEngineerTools() {
       timeDeltaSec: z.number().optional().describe("Final cumulative delta: positive = lap A slower overall."),
       corners: z.array(z.object({
         label: z.string(),
-        deltaSeconds: z.number(),
+        deltaSeconds: z.number().describe("Lap A minus lap B in seconds; negative means lap A was faster."),
         timeA: z.number(),
         timeB: z.number(),
       })).optional(),

@@ -1,7 +1,8 @@
 import { m } from "@raceiq/client-platform/messages";
 import { SettingGroup } from "@raceiq/client-ui/setting-row";
 import { AiModelRow, AiProviderNotices, AiProviderRow, AiThinkingRow } from "./AiPickers";
-import type { AiAnalysisState } from "./ai-state";
+import { type AiAnalysisState, refreshAfterModelChange } from "./ai-state";
+import { LocalReasoningField } from "./LocalReasoningLevel";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 import { defaultModelForProvider } from "./recommended-model";
 
@@ -49,11 +50,13 @@ export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
           onChange={(value) => {
             setModel(value);
             setThinkingBudget(null);
+            refreshAfterModelChange(provider, refreshModels);
           }}
           models={models}
           explicit={provider === "chatgpt-subscription"}
         />
       )}
+      <LocalReasoningField id="ai-analysis-reasoning" state={state.localReasoning} />
       {provider === "openai" && <OpenAiReasoningLevel id="ai-analysis-reasoning" value={state.reasoningLevel} onChange={state.setReasoningLevel} />}
       {provider === "gemini" && canShowModelPicker && modelSupportsThinking && (
         <AiThinkingRow feature="ai-analysis" supported value={effectiveThinkingBudget} onChange={setThinkingBudget} />

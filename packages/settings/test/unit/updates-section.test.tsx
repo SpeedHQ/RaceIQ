@@ -2,14 +2,21 @@ import { act, answerRequests, screen, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import type { GamePackStatus } from "@raceiq/shared/platform/runtime/version-info";
 import { UpdatesSection } from "../../ui/settings/UpdatesSection";
 import { renderSettings } from "../support/settings-page";
 
 const RELEASES = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
 const upToDate = {
   current: "1.0.0", latest: null as string | null, updateAvailable: false, updatesDisabled: false, externalUpdateUrl: null as string | null, downloadUrl: null,
-  newReleases: [], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null, checked: true, lastChecked: "2026-01-01T00:00:00.000Z",
+  newReleases: [], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null, checked: true, lastChecked: "2026-01-01T00:00:00.000Z", packs: [] as GamePackStatus[],
 };
+
+initGameAdapters();
+
+const pack = (gameId: GamePackStatus["gameId"], state: GamePackStatus["state"], extra: Partial<GamePackStatus> = {}): GamePackStatus =>
+  ({ gameId, state, progress: null, error: null, usingOlderVersion: false, ...extra });
 
 afterEach(() => {
   act(() => {
@@ -44,6 +51,35 @@ test("a managed server without a release link explains who updates it", async ()
   await check({ ...upToDate, latest: "99.0.0", updateAvailable: true, updatesDisabled: true });
   expect(screen.getByText(m.updates_docker_managed())).toBeDefined();
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("a build that ships its assets lists no downloads", async () => {
+  await check(upToDate);
+  expect(screen.queryByRole("heading", { name: "Track maps and car images" })).toBeNull();
+});
+
+test("each game's download shows its state, and a failed one says why and what still works", async () => {
+  await check({ ...upToDate, packs: [
+    pack("lmu", "downloading", { progress: { receivedBytes: 42, totalBytes: 100 }, usingOlderVersion: true }),
+    pack("acc", "queued"),
+    pack("iracing", "ready"),
+    pack("ams2", "failed", { error: "network" }),
+  ] });
+  const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+  expect(screen.getByRole("progressbar", { name: "Download progress for Le Mans Ultimate" }).getAttribute("aria-valuenow")).toBe("42");
+  expect(rows[0]).toContain("Downloading 42%");
+  expect(rows[0]).toContain("The previous version is still in use.");
+  expect(rows[1]).toContain("Waiting");
+  expect(rows[2]).toContain("Ready");
+  expect(rows[3]).toContain("Check your internet connection, then select Check for Updates.");
+
+  act(() => telemetryStore.actions.setGamePacks([pack("iracing", "ready")]));
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("a download of unknown size starts at 0%", async () => {
+  await check({ ...upToDate, packs: [pack("lmu", "downloading", { progress: { receivedBytes: 5, totalBytes: 0 } })] });
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
 });
 
 test("a server that installs updates offers the button", async () => {

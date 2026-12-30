@@ -274,7 +274,7 @@ export class SceneOverlays {
     const inboard = z > 0 ? z - 0.35 : z + 0.35;
     const travel = Number(suspension[index]);
     const drop = -(travel - 0.5) * stroke;
-    updateSuspensionSpringResource(spring, this.camera, [x, 0.23 + drop, inboard], [x, 0, inboard], travel, config.suspThresholds, viewportHeight);
+    updateSuspensionSpringResource(spring, this.camera, [x, 0.23 + drop, inboard], [x, 0, inboard], travel, config.suspThresholds[index]!, viewportHeight);
     spring.spring.group.visible = spring.rod.group.visible = true;
   }
 

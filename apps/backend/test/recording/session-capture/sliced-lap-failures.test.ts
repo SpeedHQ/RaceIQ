@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { readLapRange } from "@raceiq/backend-core/db/lap-range-queries";
@@ -10,17 +10,24 @@ import * as sliceIndexQueries from "@raceiq/backend-core/db/lap-slice-index-quer
 import { cacheDelete, getCacheStats, setCacheMaxBytes, sliceCacheGet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { lapSlicingWorkerJob } from "@raceiq/backend-core/session-capture/lap-slice-builder";
+import { encodeLapSliceIndex } from "@raceiq/backend-core/session-capture/lap-slice-index";
+import { clearFailedSlicingForTest } from "@raceiq/backend-core/session-capture/lap-slicer";
 import { repairDirectCaptureManifests } from "@raceiq/backend-core/session-capture/direct-capture-repair";
 import { getSessionOpponentRemovalStatus, startSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { runSessionDownsampleNow } from "@raceiq/backend-core/session-capture/session-downsample";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
 import * as durableDirectory from "@raceiq/capture-formats/session/durable-directory";
+import { decodeStoredBytes, readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { locateGzipMembers } from "@raceiq/capture-formats/session/sliced-gzip";
+import { locateZstdPieces } from "@raceiq/capture-formats/session/zstd-pieces";
+import { STREAMED_PIECE_BYTES } from "@raceiq/capture-formats/session/zstd-writer";
+import { encodeSlicedGzip } from "@raceiq/capture-formats/test-support/sliced-gzip";
 import { db } from "@raceiq/db";
 import { laps as lapRows, lapSliceIndexes } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { installWorkerPool } from "@raceiq/worker-pool/client";
+import { installWorkerPool, runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import type { WorkerPool } from "@raceiq/worker-pool/pool";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
@@ -140,7 +147,9 @@ describe("positions that do not only move forward", () => {
     expect(subject.before.telemetry.length).toBeGreaterThan(30_000);
     const { index } = await requireSlices(subject.lap.lapId);
     expect(index.slices.length).toBeGreaterThanOrEqual(20);
-    expect(index.slices.length).toBeLessThanOrEqual(21);
+    const { telemetry } = subject.before;
+    const drivenMetres = telemetry.at(-1)!.DistanceTraveled - telemetry[0]!.DistanceTraveled;
+    expect(index.slices.length).toBeLessThanOrEqual(Math.max(20, Math.ceil(drivenMetres / 250)) + 1);
   });
 });
 
@@ -176,7 +185,7 @@ describe("an index that no longer describes its lap", () => {
     await expectWholeLapReads(subject);
     revisitBundles(capture);
     await runUserCompressionNow();
-    expect(gunzipSync(readFileSync(path)).equals(original)).toBe(true);
+    expect(decodeStoredBytes(readFileSync(path)).equals(original)).toBe(true);
     await expectLapParity(lapId, before);
   });
 
@@ -199,7 +208,7 @@ describe("an index that no longer describes its lap", () => {
     expectSamePackets((await loadWholeLap(lapId)).telemetry, before.telemetry, 0, "repaired lap");
     revisitBundles(capture);
     await runUserCompressionNow();
-    expect(gunzipSync(readFileSync(path)).equals(original)).toBe(true);
+    expect(decodeStoredBytes(readFileSync(path)).equals(original)).toBe(true);
     await expectLapParity(lapId, before);
   });
 
@@ -257,12 +266,12 @@ describe("damage and interruptions", () => {
 
   test("E15 stopping before the swap leaves the original and a temporary file the next pass removes", async () => {
     const { capture, lap: { lapId, path }, original, before } = await recordForza();
-    const leftover = `${path}.${crypto.randomUUID()}.gz.tmp`;
-    writeFileSync(leftover, gzipSync(original).subarray(0, 1_000));
+    const leftovers = ["gz", "zst"].map((encoding) => `${path}.${crypto.randomUUID()}.${encoding}.tmp`);
+    for (const leftover of leftovers) writeFileSync(leftover, gzipSync(original).subarray(0, 1_000));
     expectSamePackets((await loadWholeLap(lapId)).telemetry, before.telemetry, 0, "unsliced lap");
     revisitBundles(capture);
     await runUserCompressionNow();
-    expect(existsSync(leftover)).toBe(false);
+    expect(leftovers.filter((leftover) => existsSync(leftover))).toEqual([]);
     await expectLapParity(lapId, before);
   });
 
@@ -282,8 +291,8 @@ describe("damage and interruptions", () => {
       stop.mockRestore();
     }
     expect(stops).toBeGreaterThan(0);
-    expect(locateGzipMembers(readFileSync(path))!.length).toBeGreaterThan(1);
-    expect(gunzipSync(readFileSync(path)).equals(original)).toBe(true);
+    expect(locateZstdPieces(readFileSync(path)).length).toBeGreaterThan(1);
+    expect(decodeStoredBytes(readFileSync(path)).equals(original)).toBe(true);
     await expectWholeLapReads(subject);
     const stored = storedState(path);
     revisitBundles(capture);
@@ -308,7 +317,7 @@ describe("damage and interruptions", () => {
 
     recording = true;
     await runUserCompressionNow();
-    expect(readFileSync(path).equals(original) || gunzipSync(readFileSync(path)).equals(original)).toBe(true);
+    expect(decodeStoredBytes(readFileSync(path)).equals(original)).toBe(true);
     expect(await sliceIndexQueries.getLapSliceIndex(lapId)).toBeUndefined();
     recording = false;
     revisitBundles(capture);
@@ -369,19 +378,66 @@ describe("damage and interruptions", () => {
     await expectLapParity(lapId, before);
   });
 
-  test("AC8 a lap compressed as one gzip stream opens, is sliced and opens again", async () => {
-    const subject = await recordForza();
-    const { capture, lap: { lapId, path }, original, before } = subject;
-    writeFileSync(path, gzipSync(original));
-    await expectWholeLapReads(subject);
+  /** Converts a lap that an older version compressed, and checks its bytes and packets. */
+  async function convertAndCheck({ capture, lap: { lapId, path }, original, before }: Subject): Promise<void> {
     revisitBundles(capture);
     await runUserCompressionNow();
     const stored = readFileSync(path);
-    expect(locateGzipMembers(stored)!.length).toBeGreaterThan(1);
-    expect(gunzipSync(stored).equals(original)).toBe(true);
-    expectSamePackets((await loadWholeLap(lapId)).telemetry, before.telemetry, 0, "sliced lap");
+    expect(locateZstdPieces(stored).length).toBeGreaterThan(1);
+    expect(decodeStoredBytes(stored).equals(original)).toBe(true);
+    expectSamePackets((await loadWholeLap(lapId)).telemetry, before.telemetry, 0, "converted lap");
     await expectLapParity(lapId, before);
+  }
+
+  test("AC8 a lap compressed as one gzip stream opens, is sliced and opens again", async () => {
+    const subject = await recordForza();
+    writeFileSync(subject.lap.path, gzipSync(subject.original));
+    await expectWholeLapReads(subject);
+    await convertAndCheck(subject);
   });
+
+  test("E6 a lap that an older version sliced as gzip is read by slice before and after it is converted", async () => {
+    const subject = await sliceForza();
+    await storeAsSlicedGzip(subject.lap.lapId, subject.lap.path, subject.original);
+    await expectLapParity(subject.lap.lapId, subject.before);
+    await convertAndCheck(subject);
+  });
+
+  test.each([[FORZA, FORZA_LAP], ["acc-2026-04-23T16-42-16-158Z", 0]] as const)("a lap whose slicing job broke stays readable and is sliced after a restart (%s)", async (recorded, position) => {
+    const capture = await prepare(recorded);
+    const { lap: { lapId, path }, original, before } = await subjectOf(capture, capture.laps[position]!);
+    runWorkerJobsInline([{ ...lapSlicingWorkerJob, run: () => { throw new Error("worker broke"); } }]);
+    try {
+      await runUserCompressionNow();
+    } finally {
+      runWorkerJobsInline(null);
+    }
+    const whole = readFileSync(path);
+    expect(locateZstdPieces(whole)).toHaveLength(Math.ceil(original.length / STREAMED_PIECE_BYTES));
+    expect(decodeStoredBytes(whole).equals(original)).toBe(true);
+    expect(await sliceIndexQueries.getLapSliceIndex(lapId)).toBeUndefined();
+    expectSamePackets((await loadWholeLap(lapId)).telemetry, before.telemetry, 0, "lap stored whole");
+
+    clearFailedSlicingForTest();
+    revisitBundles(capture);
+    await runUserCompressionNow();
+    const sliced = readFileSync(path);
+    const { index } = await expectLapParity(lapId, before);
+    expect(index.slices.length).toBeGreaterThan(1);
+    expect(locateZstdPieces(sliced)).toHaveLength(index.slices.length);
+    expect(decodeStoredBytes(sliced).equals(original)).toBe(true);
+
+    const stored = storedState(path);
+    const saveIndex = spyOn(sliceIndexQueries, "saveLapSliceIndex");
+    try {
+      revisitBundles(capture);
+      await runUserCompressionNow();
+      expect(saveIndex).not.toHaveBeenCalled();
+    } finally {
+      saveIndex.mockRestore();
+    }
+    expect(storedState(path)).toEqual(stored);
+  }, 60_000);
 });
 
 describe("slices kept in memory", () => {
@@ -412,6 +468,19 @@ describe("slices kept in memory", () => {
   });
 });
 
+/** Puts a lap in the state an older version left it in: gzip members with an index that points at them. */
+async function storeAsSlicedGzip(lapId: number, path: string, original: Buffer): Promise<void> {
+  const { index } = await requireSlices(lapId);
+  const stored = encodeSlicedGzip(original, index.slices.slice(1).map(({ decodedOffset }) => decodedOffset));
+  writeFileSync(path, stored);
+  const members = locateGzipMembers(stored)!;
+  const slices = index.slices.map((slice, member) => ({ ...slice, ...members[member]! }));
+  await db.update(lapSliceIndexes).set({ fileIdentity: identityOf(path), payload: encodeLapSliceIndex({ ...index, slices }) })
+    .where(eq(lapSliceIndexes.lapId, lapId)).run();
+  cacheDelete(lapId);
+  expect(await readStoredEncoding(path)).toBe("gzip");
+}
+
 /** Overwrites part of one stored slice without changing the length of the file. */
 async function damageSlice(lapId: number, path: string, slice: number) {
   const { index } = await requireSlices(lapId);
@@ -420,6 +489,10 @@ async function damageSlice(lapId: number, path: string, slice: number) {
   stored.fill(0, offset + Math.floor(length / 2), offset + Math.floor(length / 2) + 32);
   writeFileSync(path, stored);
   cacheDelete(lapId);
+  return { index, identity: identityOf(path) };
+}
+
+function identityOf(path: string): string {
   const { dev, ino, size, mtimeMs } = lstatSync(path);
-  return { index, identity: `${dev}:${ino}:${size}:${mtimeMs}` };
+  return `${dev}:${ino}:${size}:${mtimeMs}`;
 }

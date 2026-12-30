@@ -3,6 +3,7 @@ import type { GameId } from "../../games/ids";
 import type { FlagCalloutMode } from "../../racing/flag-sector-scope";
 import type { RadioGameCallouts } from "../../racing/radio-callouts";
 import type { AiProvider } from "../../integrations/ai/providers";
+import type { LocalReasoningSelection } from "../../integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "../../integrations/ai/openai-reasoning";
 import type { RecordingFrequencyHz } from "./recording-frequency";
 import type { VoiceChatMode } from "../voice-chat/protocol";
@@ -46,11 +47,15 @@ export interface DisplaySettings {
   aiModel: string;
   aiThinkingBudget: number | null;
   aiReasoningLevel: OpenAiReasoningLevel;
+  /** LM Studio thinking choice for lap and Compare analysis; null is the model default. */
+  aiLocalReasoning: LocalReasoningSelection | null;
   chatProvider: AiProvider | "";
   chatModel: string;
   chatThinkingBudget: number | null;
   chatReasoningLevel: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
+  /** LM Studio thinking choice for AI chats; null is the model default. */
+  chatLocalReasoning: LocalReasoningSelection | null;
   /** Voice mode of the in-app AI chats: the last one the user chose. Not for Race Engineer radio. */
   aiChatVoiceMode: VoiceChatMode;
   autoTuneProvider: AiProvider | "";
@@ -89,6 +94,8 @@ export interface DisplaySettings {
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
+  opponentRemovalEnabled: boolean;
+  opponentRemovalAgeDays: 7 | 30 | 90 | 180 | 365;
   sessionDownsampleEnabled: boolean;
   sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
   sessionDownsampleFrequencyHz: RecordingFrequencyHz;

@@ -1,21 +1,15 @@
 import { useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 
-import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import type { ExperimentVersion, ImportableLap } from "../../contracts";
+import type { ExperimentVersion } from "../../contracts";
 import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { useImportLaps, useImportableLaps } from "../queries/experiments";
+import { filterLapRows, importableLapRow, type ImportableLapRow, type ValidityFilter } from "./importable-lap-rows";
 import { toggled } from "./toggled";
 import { CARD_PILL, PRIMARY_PILL } from "../tune/browser/styles";
-
-function fmtLapTime(ms: number | null | undefined): string {
-  if (ms == null || ms <= 0) return "—";
-  const totalSec = ms / 1000;
-  const m = Math.floor(totalSec / 60);
-  const s = (totalSec % 60).toFixed(3).padStart(6, "0");
-  return `${m}:${s}`;
-}
 
 const UNKNOWN_SETUP_KEY = "__unknown__";
 
@@ -42,56 +36,58 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [targetTestId, setTargetTestId] = useState<string>("");
   const [groupBySetup, setGroupBySetup] = useState<boolean>(true);
+  const [search, setSearch] = useState("");
+  const [validity, setValidity] = useState<ValidityFilter>("all");
   const [error, setError] = useState<string | null>(null);
 
-  const laps = useMemo(() => importable ?? [], [importable]);
+  const rows = useMemo(() => (importable ?? []).map(importableLapRow), [importable]);
+  const visibleRows = useMemo(() => filterLapRows(rows, search, validity), [rows, search, validity]);
+  const selectedIds = useMemo(() => rows.filter(({ lap }) => selected.has(lap.id)).map(({ lap }) => lap.id), [rows, selected]);
 
   const groups = useMemo(() => {
     if (!isF1) return null;
-    const map = new Map<string, { key: string; summary: string; laps: ImportableLap[] }>();
-    for (const lap of laps) {
+    const map = new Map<string, { key: string; summary: string; rows: ImportableLapRow[] }>();
+    for (const row of visibleRows) {
+      const { lap } = row;
       const key = lap.setupFingerprint ?? UNKNOWN_SETUP_KEY;
       const summary = lap.setupFingerprint ? (lap.setupSummary ?? m.tunes_unknown_setup()) : m.tunes_unknown_setup();
       const existing = map.get(key);
-      if (existing) existing.laps.push(lap);
-      else map.set(key, { key, summary, laps: [lap] });
+      if (existing) existing.rows.push(row);
+      else map.set(key, { key, summary, rows: [row] });
     }
     return Array.from(map.values());
-  }, [isF1, laps]);
+  }, [isF1, visibleRows]);
 
   const toggle = (id: number) => {
     setSelected((prev) => toggled(prev, id));
   };
 
-  const toggleAll = () => {
-    setSelected((prev) => (prev.size === laps.length ? new Set() : new Set(laps.map((l) => l.id))));
-  };
+  const allSelected = (rows: ImportableLapRow[]) => rows.length > 0 && rows.every(({ lap }) => selected.has(lap.id));
 
-  const toggleGroup = (groupLaps: ImportableLap[]) => {
-    const ids = groupLaps.map((l) => l.id);
-    const allSelected = ids.every((id) => selected.has(id));
+  const toggleRows = (rows: ImportableLapRow[]) => {
+    const deselect = allSelected(rows);
     setSelected((prev) => {
       const next = new Set(prev);
-      if (allSelected) {
-        ids.forEach((id) => {
-          next.delete(id);
-        });
-      } else {
-        ids.forEach((id) => {
-          next.add(id);
-        });
+      for (const { lap } of rows) {
+        if (deselect) next.delete(lap.id);
+        else next.add(lap.id);
       }
       return next;
     });
   };
 
+  const clearFilters = () => {
+    setSearch("");
+    setValidity("all");
+  };
+
   const submit = async () => {
-    if (selected.size === 0) return;
+    if (selectedIds.length === 0) return;
     setError(null);
     try {
       await importLaps.mutateAsync({
         sessionId,
-        lapIds: Array.from(selected),
+        lapIds: selectedIds,
         experimentVersionId: isF1 ? null : targetTestId ? Number(targetTestId) : null,
       });
       onClose();
@@ -100,15 +96,15 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
     }
   };
 
-  const showSetupWarning = (gameId === "acc" || gameId === "ac-evo" || gameId === "lmu") && selected.size > 0;
+  const showSetupWarning = (gameId === "acc" || gameId === "ac-evo" || gameId === "lmu") && selectedIds.length > 0;
 
-  const renderLapRow = (lap: ImportableLap) => (
+  const renderLapRow = ({ lap, time, recordedAt }: ImportableLapRow) => (
     <label key={lap.id} className="flex items-center gap-2 px-3 py-1.5 text-app-detail cursor-pointer hover:bg-app-selected">
       <input type="checkbox" checked={selected.has(lap.id)} onChange={() => toggle(lap.id)} />
-      <span className="text-app-text tabular-nums">{fmtLapTime(lap.lapTime)}</span>
+      <span className="text-app-text tabular-nums">{time}</span>
       <span className="text-app-text-muted">{lap.isValid ? m.tunes_valid() : m.tunes_invalid()}</span>
       {lap.tuneName && <span className="text-app-text-muted truncate">{lap.tuneName}</span>}
-      <span className="ml-auto text-app-text-muted">{parseUtcTimestamp(lap.createdAt).toLocaleString()}</span>
+      <span className="ml-auto text-app-text-muted">{recordedAt}</span>
     </label>
   );
 
@@ -144,17 +140,34 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
           </div>
         )}
 
-        <div className="flex items-center justify-between text-app-detail text-app-text-muted">
-          <span>{m.tunes_importable_laps({ count: laps.length })}</span>
+        {rows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <AppInput type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={m.tunes_search_laps()} aria-label={m.tunes_search_laps()} className="min-w-0 flex-1 basis-48" />
+            <ToggleGroup03
+              ariaLabel={m.tunes_lap_validity()}
+              options={[
+                { value: "all", label: m.browser_all() },
+                { value: "valid", label: m.tunes_valid() },
+                { value: "invalid", label: m.tunes_invalid() },
+              ]}
+              value={validity}
+              onValueChange={(value) => setValidity(value as ValidityFilter)}
+            />
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-app-detail text-app-text-muted">
+          <span>{m.tunes_importable_laps({ count: rows.length })}</span>
           <div className="flex items-center gap-3 normal-case">
+            {rows.length > 0 && <span>{m.tunes_laps_selected({ count: selectedIds.length })}</span>}
             {isF1 && (
               <button type="button" className={CARD_PILL} onClick={() => setGroupBySetup((v) => !v)}>
                 {groupBySetup ? m.tunes_ungroup() : m.tunes_group_by_setup()}
               </button>
             )}
-            {laps.length > 0 && (
-              <button type="button" className={CARD_PILL} onClick={toggleAll}>
-                {selected.size === laps.length ? m.tunes_deselect_all() : m.tunes_select_all()}
+            {rows.length > 0 && (
+              <button type="button" className={CARD_PILL} onClick={() => toggleRows(visibleRows)} disabled={visibleRows.length === 0}>
+                {allSelected(visibleRows) ? m.tunes_deselect_visible() : m.tunes_select_visible()}
               </button>
             )}
           </div>
@@ -167,24 +180,31 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
               {m.tunes_load_importable_laps_error()}
             </div>
           )}
-          {!isLoading && !importableError && laps.length === 0 && <div className="text-app-detail text-app-text-muted p-3">{m.tunes_no_importable_laps()}</div>}
+          {!isLoading && !importableError && rows.length === 0 && <div className="text-app-detail text-app-text-muted p-3">{m.tunes_no_importable_laps()}</div>}
+          {!importableError && rows.length > 0 && visibleRows.length === 0 && (
+            <div className="flex flex-wrap items-center gap-3 p-3 text-app-detail text-app-text-muted">
+              <span role="status">{m.tunes_no_matching_laps()}</span>
+              <button type="button" className={CARD_PILL} onClick={clearFilters}>
+                {m.sessions_clear_filters()}
+              </button>
+            </div>
+          )}
           {!isLoading && !importableError && isF1 && groupBySetup && groups
             ? groups.map((g) => {
-                const groupSelected = g.laps.every((l) => selected.has(l.id));
                 return (
                   <div key={g.key}>
                     <label className="flex items-center gap-2 px-3 py-1.5 text-app-detail cursor-pointer hover:bg-app-selected font-medium">
-                      <input type="checkbox" checked={groupSelected} onChange={() => toggleGroup(g.laps)} />
+                      <input type="checkbox" checked={allSelected(g.rows)} onChange={() => toggleRows(g.rows)} />
                       <span className="text-app-text truncate">{g.summary}</span>
                       <span className="ml-auto text-app-text-muted">
-                        {m.tunes_laps_count({ count: g.laps.length })}
+                        {m.tunes_laps_count({ count: g.rows.length })}
                       </span>
                     </label>
-                    <div className="divide-y divide-app-border">{g.laps.map((lap) => renderLapRow(lap))}</div>
+                    <div className="divide-y divide-app-border">{g.rows.map(renderLapRow)}</div>
                   </div>
                 );
               })
-            : laps.map((lap) => renderLapRow(lap))}
+            : visibleRows.map(renderLapRow)}
         </div>
 
         {error && <div className="text-app-detail text-status-danger">{error}</div>}
@@ -193,8 +213,8 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
           <button type="button" className={CARD_PILL} onClick={onClose}>
             {m.review_cancel()}
           </button>
-          <button type="button" className={PRIMARY_PILL} onClick={submit} disabled={importLaps.isPending || selected.size === 0} title={selected.size === 0 ? m.tunes_select_at_least_one_lap() : undefined}>
-            {importLaps.isPending ? m.tunes_importing_laps() : m.tunes_import_laps_button({ count: selected.size })}
+          <button type="button" className={PRIMARY_PILL} onClick={submit} disabled={importLaps.isPending || selectedIds.length === 0} title={selectedIds.length === 0 ? m.tunes_select_at_least_one_lap() : undefined}>
+            {importLaps.isPending ? m.tunes_importing_laps() : m.tunes_import_laps_button({ count: selectedIds.length })}
           </button>
         </DialogFooter>
       </DialogContent>

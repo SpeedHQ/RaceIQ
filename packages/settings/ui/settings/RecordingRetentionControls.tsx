@@ -10,8 +10,8 @@ import { useEffect, useState } from "react";
 import { isRecordingRetentionPolicyValid, RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 
 const AGE_OPTIONS = [30, 90, 180, 365] as const;
-type AgeDays = (typeof AGE_OPTIONS)[number];
-type RetentionDraft = Pick<DisplaySettings, "recordLmuOpponents" | "sessionDownsampleEnabled" | "sessionDownsampleAgeDays" | "sessionDownsampleFrequencyHz" | "sessionCleanupEnabled" | "sessionCleanupAgeDays">;
+const OPPONENT_AGE_OPTIONS = [7, ...AGE_OPTIONS] as const;
+type RetentionDraft = Pick<DisplaySettings, "recordLmuOpponents" | "sessionDownsampleEnabled" | "sessionDownsampleAgeDays" | "sessionDownsampleFrequencyHz" | "sessionCleanupEnabled" | "sessionCleanupAgeDays" | "opponentRemovalEnabled" | "opponentRemovalAgeDays">;
 
 function fromSettings(settings: RetentionDraft): RetentionDraft {
   return {
@@ -21,6 +21,8 @@ function fromSettings(settings: RetentionDraft): RetentionDraft {
     sessionDownsampleFrequencyHz: settings.sessionDownsampleFrequencyHz,
     sessionCleanupEnabled: settings.sessionCleanupEnabled,
     sessionCleanupAgeDays: settings.sessionCleanupAgeDays,
+    opponentRemovalEnabled: settings.opponentRemovalEnabled,
+    opponentRemovalAgeDays: settings.opponentRemovalAgeDays,
   };
 }
 
@@ -31,7 +33,44 @@ function sameDraft(a: RetentionDraft, b: RetentionDraft) {
     a.sessionDownsampleAgeDays === b.sessionDownsampleAgeDays &&
     a.sessionDownsampleFrequencyHz === b.sessionDownsampleFrequencyHz &&
     a.sessionCleanupEnabled === b.sessionCleanupEnabled &&
-    a.sessionCleanupAgeDays === b.sessionCleanupAgeDays
+    a.sessionCleanupAgeDays === b.sessionCleanupAgeDays &&
+    a.opponentRemovalEnabled === b.opponentRemovalEnabled &&
+    a.opponentRemovalAgeDays === b.opponentRemovalAgeDays
+  );
+}
+
+interface AgeRowProps<Days extends number> {
+  id: string;
+  label: string;
+  options: readonly Days[];
+  value: Days;
+  disabled: boolean;
+  invalid?: boolean;
+  isUnavailable?: (days: Days) => boolean;
+  onChange: (days: Days) => void;
+}
+
+function AgeRow<Days extends number>({ id, label, options, value, disabled, invalid = false, isUnavailable, onChange }: AgeRowProps<Days>) {
+  return (
+    <SettingRow id={id} htmlFor={id} label={label}>
+      <NativeSelect
+        id={id}
+        aria-invalid={invalid}
+        className="w-40"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => {
+          const days = options.find((option) => option === Number(event.target.value));
+          if (days !== undefined) onChange(days);
+        }}
+      >
+        {options.map((days) => (
+          <option key={days} value={days} disabled={isUnavailable?.(days)}>
+            {m.sessions_cleanup_age_option({ days })}
+          </option>
+        ))}
+      </NativeSelect>
+    </SettingRow>
   );
 }
 
@@ -105,22 +144,16 @@ export function RecordingRetentionControls({ disabled = false }: { disabled?: bo
           onCheckedChange={(checked) => update({ sessionDownsampleEnabled: checked })}
         />
       </SettingRow>
-      <SettingRow id="retention-downsample-age" htmlFor="retention-downsample-age" label={m.storage_downsample_after()}>
-        <NativeSelect
-          id="retention-downsample-age"
-          aria-invalid={policyInvalid}
-          className="w-40"
-          value={draft.sessionDownsampleAgeDays}
-          disabled={locked}
-          onChange={(event) => update({ sessionDownsampleAgeDays: Number(event.target.value) as AgeDays })}
-        >
-          {AGE_OPTIONS.map((days) => (
-            <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days >= draft.sessionCleanupAgeDays}>
-              {m.sessions_cleanup_age_option({ days })}
-            </option>
-          ))}
-        </NativeSelect>
-      </SettingRow>
+      <AgeRow
+        id="retention-downsample-age"
+        label={m.storage_downsample_after()}
+        options={AGE_OPTIONS}
+        value={draft.sessionDownsampleAgeDays}
+        disabled={locked}
+        invalid={policyInvalid}
+        isUnavailable={(days) => draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days >= draft.sessionCleanupAgeDays}
+        onChange={(days) => update({ sessionDownsampleAgeDays: days })}
+      />
       <SettingRow id="retention-downsample-frequency" htmlFor="retention-downsample-frequency" label={m.storage_downsample_frequency()}>
         <NativeSelect
           id="retention-downsample-frequency"
@@ -135,22 +168,32 @@ export function RecordingRetentionControls({ disabled = false }: { disabled?: bo
       <SettingRow id="retention-cleanup" label={m.storage_auto_cleanup_label()} help={m.storage_auto_cleanup_desc()}>
         <Switch aria-label={m.storage_auto_cleanup_label()} checked={draft.sessionCleanupEnabled} disabled={locked} onCheckedChange={(checked) => update({ sessionCleanupEnabled: checked })} />
       </SettingRow>
-      <SettingRow id="retention-delete-age" htmlFor="retention-delete-age" label={m.storage_delete_after()}>
-        <NativeSelect
-          id="retention-delete-age"
-          aria-invalid={policyInvalid}
-          className="w-40"
-          value={draft.sessionCleanupAgeDays}
+      <AgeRow
+        id="retention-delete-age"
+        label={m.storage_delete_after()}
+        options={AGE_OPTIONS}
+        value={draft.sessionCleanupAgeDays}
+        disabled={locked}
+        invalid={policyInvalid}
+        isUnavailable={(days) => draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days <= draft.sessionDownsampleAgeDays}
+        onChange={(days) => update({ sessionCleanupAgeDays: days })}
+      />
+      <SettingRow id="retention-opponents" label={m.storage_auto_opponent_removal_label()} help={m.storage_auto_opponent_removal_desc()}>
+        <Switch
+          aria-label={m.storage_auto_opponent_removal_label()}
+          checked={draft.opponentRemovalEnabled}
           disabled={locked}
-          onChange={(event) => update({ sessionCleanupAgeDays: Number(event.target.value) as AgeDays })}
-        >
-          {AGE_OPTIONS.map((days) => (
-            <option key={days} value={days} disabled={draft.sessionDownsampleEnabled && draft.sessionCleanupEnabled && days <= draft.sessionDownsampleAgeDays}>
-              {m.sessions_cleanup_age_option({ days })}
-            </option>
-          ))}
-        </NativeSelect>
+          onCheckedChange={(checked) => update({ opponentRemovalEnabled: checked })}
+        />
       </SettingRow>
+      <AgeRow
+        id="retention-opponent-age"
+        label={m.storage_remove_opponents_after()}
+        options={OPPONENT_AGE_OPTIONS}
+        value={draft.opponentRemovalAgeDays}
+        disabled={locked}
+        onChange={(days) => update({ opponentRemovalAgeDays: days })}
+      />
       {policyInvalid && (
         <Alert variant="destructive">
           <AlertDescription>{m.storage_retention_policy_error()}</AlertDescription>

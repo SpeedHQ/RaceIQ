@@ -13,7 +13,7 @@ import { isLapComplete, lapFrameCount, recordedLapClock } from "./spectate-frame
 import { SpectateSceneWorker } from "./SpectateSceneWorker";
 import type { PersonalLineScene } from "./spectate-scene-worker-protocol";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
-import { SceneNotice, SceneryStatus, TrackProvenance } from "./SpectateSceneNotices";
+import { SceneNotes, SceneNotice, SceneryStatus } from "./SpectateSceneNotices";
 import { CAR_MODEL_MODES, SpectateSceneToolbar, TIRE_TRAIL_MODES } from "./SpectateSceneToolbar";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
@@ -368,7 +368,10 @@ export function SpectateScene({ pair, controller, outline, trackProjection, trac
     >
       {scenery && <SceneryStatus game={scenery.game} state={evoSceneState} />}
       <div ref={host} className="absolute inset-0" />
-      {pair.gameId === "iracing" && <TrackProvenance projection={trackProjection} measured={hasMeasuredGPS} />}
+      <SceneNotes
+        besideOverview={overviewVisible} gameId={pair.gameId} projection={trackProjection} measured={hasMeasuredGPS}
+        error={error} ready={ready} carStates={carStates} onRetry={retry}
+      />
       <ZoomIndicator ref={zoomIndicator} />
       {lineSpread && <SpectateLineScore raceLine={lineSpread} pair={pair} controller={controller} />}
       {overviewVisible && <OverviewPanel onClose={() => setOverviewVisible(false)}>{overview}</OverviewPanel>}
@@ -382,7 +385,7 @@ export function SpectateScene({ pair, controller, outline, trackProjection, trac
         racingLine={{ mode: lineMode, modes: lineModes, label: lineLabel, onTrack: !!trackRacingLine?.available, onChange: setLineMode }}
         positionLock={compare ? { locked: positionLock, available: canLock, setPreferred: setPositionLockPreferred } : null}
       />
-      <SceneNotice error={error} ready={ready} carStates={carStates} onRetry={retry} />
+      <SceneNotice error={error} ready={ready} onRetry={retry} />
     </div>
   );
 }

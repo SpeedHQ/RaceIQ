@@ -63,7 +63,7 @@ console.log(`[bench] f1 loaded  — ${f1Packets.length} packets (${f1Buffers.len
 
 // --- Load and extract ACC data ---
 const ACC_DUMP = "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
-const accFrames = readKunosFrames(ACC_DUMP, N_FRAMES);
+const accFrames = readKunosFrames("acc", ACC_DUMP, N_FRAMES);
 if (accFrames.length === 0) throw new Error("No ACC frames found in dump");
 const accCm = readWString(accFrames[0].staticData, STATIC.carModel.offset, STATIC.carModel.size);
 const accTn = readWString(accFrames[0].staticData, STATIC.track.offset, STATIC.track.size);
@@ -76,7 +76,7 @@ console.log(`[bench] acc loaded — ${accPackets.length} packets, car: ${accCm ?
 
 // --- Load and extract AC Evo data (same recorder format as ACC) ---
 const ACEVO_DUMP = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
-const acEvoFrames = readKunosFrames(ACEVO_DUMP, N_FRAMES);
+const acEvoFrames = readKunosFrames("ac-evo", ACEVO_DUMP, N_FRAMES);
 if (acEvoFrames.length === 0) throw new Error("No AC Evo frames found in dump");
 const acEvoCache = createAcEvoParserCache();
 const acEvoPackets = acEvoFrames.map((f) => parseAcEvoBuffers(f.physics, f.graphics, f.staticData, acEvoCache)).filter((p): p is NonNullable<typeof p> => p !== null);

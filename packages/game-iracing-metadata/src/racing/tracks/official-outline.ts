@@ -1,15 +1,15 @@
-import { resolve } from "node:path";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { createPackCache } from "@raceiq/shared/platform/runtime/asset-packs";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
 import { getIRacingTrack } from "./catalogs/iracing";
-import { iRacingTrackMapPath, parseIRacingTrackMap } from "./track-map-file";
+import { bundledIRacingTrackMapFile, parseIRacingTrackMap } from "./track-map-file";
 
-const outlineCache = new Map<number, Point[] | null>();
+const outlineCache = createPackCache<number, Point[]>("iracing");
 
 function loadOutline(ordinal: number): Point[] | null {
   const lengthKm = getIRacingTrack(ordinal)?.lengthKm;
-  const content = readDataFile(iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), ordinal));
+  const file = bundledIRacingTrackMapFile(ordinal);
+  const content = file && readDataFile(file);
   if (!lengthKm || lengthKm <= 0 || !content) return null;
   const points = parseIRacingTrackMap(content)?.points;
   if (!points || points.length < 20) return null;
@@ -26,6 +26,5 @@ function loadOutline(ordinal: number): Point[] | null {
 
 /** Centreline of an iRacing layout's bundled official map, closed unless the route is point-to-point, scaled to its catalogue length in metres. */
 export function getIRacingOfficialOutline(ordinal: number): Point[] | null {
-  if (!outlineCache.has(ordinal)) outlineCache.set(ordinal, loadOutline(ordinal));
-  return outlineCache.get(ordinal) ?? null;
+  return outlineCache.resolve(ordinal, () => loadOutline(ordinal));
 }

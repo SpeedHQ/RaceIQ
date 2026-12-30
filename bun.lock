@@ -23,6 +23,7 @@
     "apps/backend": {
       "name": "@raceiq/backend",
       "dependencies": {
+        "@duckdb/node-api": "2.0.1-r.2",
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "@hono/zod-validator": "0.9.3",
@@ -59,6 +60,8 @@
         "@raceiq/game-kunos": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/game-raceroom": "workspace:*",
+        "@raceiq/game-raceroom-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/game-servers": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
@@ -89,6 +92,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@raceiq/e2e-support": "workspace:*",
         "@raceiq/telemetry-processor": "workspace:*",
         "@raceiq/test-support": "workspace:*",
       },
@@ -363,6 +367,7 @@
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/game-raceroom-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "hono": "5.0.6",
         "zod": "^4.6.7",
@@ -609,6 +614,7 @@
         "@raceiq/game-gt7-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/game-raceroom-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
       "devDependencies": {
@@ -779,6 +785,26 @@
         "react-dom": "^19.3.1",
       },
     },
+    "packages/game-raceroom": {
+      "name": "@raceiq/game-raceroom",
+      "dependencies": {
+        "@raceiq/analysis-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/game-raceroom-metadata": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@raceiq/test-fixtures": "workspace:*",
+      },
+    },
+    "packages/game-raceroom-metadata": {
+      "name": "@raceiq/game-raceroom-metadata",
+      "dependencies": {
+        "@raceiq/shared": "workspace:*",
+      },
+    },
     "packages/game-sdk": {
       "name": "@raceiq/game-sdk",
       "dependencies": {
@@ -801,6 +827,7 @@
         "@raceiq/game-fm-2023": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
+        "@raceiq/game-raceroom": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
@@ -1204,6 +1231,7 @@
         "@raceiq/game-gt7": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
+        "@raceiq/game-raceroom": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
       },
@@ -1273,6 +1301,10 @@
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "@gltf-transform/functions": "4.5.1",
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -1281,7 +1313,11 @@
         "sharp": "^0.35.6",
       },
       "devDependencies": {
+        "@raceiq/db": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/game-servers": "workspace:*",
         "@raceiq/test-support": "workspace:*",
+        "@raceiq/tracks-catalogue": "workspace:*",
       },
     },
     "packages/tooling-catalog": {
@@ -1290,6 +1326,7 @@
         "@raceiq/game-ams2": "workspace:*",
         "@raceiq/game-ams2-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/game-raceroom": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
@@ -1393,6 +1430,7 @@
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/game-raceroom-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
@@ -2174,6 +2212,10 @@
     "@raceiq/game-lmu-metadata": ["@raceiq/game-lmu-metadata@workspace:packages/game-lmu-metadata"],
 
     "@raceiq/game-lmu-tests": ["@raceiq/game-lmu-tests@workspace:packages/game-lmu/test"],
+
+    "@raceiq/game-raceroom": ["@raceiq/game-raceroom@workspace:packages/game-raceroom"],
+
+    "@raceiq/game-raceroom-metadata": ["@raceiq/game-raceroom-metadata@workspace:packages/game-raceroom-metadata"],
 
     "@raceiq/game-sdk": ["@raceiq/game-sdk@workspace:packages/game-sdk"],
 

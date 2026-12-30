@@ -155,6 +155,12 @@ describe("corner control observations", () => {
     expect(detectEarlyThrottle(packets)).toBeNull();
   });
 
+  test("a brief opposite steer before the corner does not hide delayed pickup", () => {
+    const flick = recording(60, 1, (t) => ({ Steer: t >= 0.3 && t < 0.4 ? -35 : 0, Speed: 26 }));
+    const packets = [...flick, ...exit(60)].map((packet, index) => ({ ...packet, TimestampMS: index * 1000 / 60 }));
+    expect(detectDelayedThrottlePickup(packets, packets.map(() => grip))?.frameIndices).toHaveLength(1);
+  });
+
   test("timestamp gaps and brake transitions invalidate delayed pickup", () => {
     const packets = exit(60);
     expect(detectDelayedThrottlePickup(packets.map((p) => ({

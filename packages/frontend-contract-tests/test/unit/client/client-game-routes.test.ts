@@ -80,6 +80,11 @@ describe("game route helpers", () => {
     expect(validateSessionsSearch({ tab: "other" })).toEqual({ tab: undefined });
   });
 
+  test("keeps the sessions filters beside the tab and drops invalid ones", () => {
+    expect(validateSessionsSearch({ tab: "others", q: " spa ", favorites: true })).toEqual({ tab: "others", q: "spa", favorites: true });
+    expect(validateSessionsSearch({ tab: "other", q: "", favorites: 1 })).toEqual({});
+  });
+
   test("validates experiment search values", () => {
     expect(validateTuneSearch({ session: "live", lap: "4", view: "s2" })).toEqual({ session: "live", lap: 4, view: "s2" });
     expect(validateTuneSearch({ session: "bad", lap: "", view: "s0" })).toEqual({ session: undefined, lap: undefined, view: undefined });
@@ -148,5 +153,6 @@ describe("live route dashboard dispatch", () => {
     expect(liveDashboardForGame("acc")).toBe("acc");
     expect(liveDashboardForGame("ac-evo")).toBe("acc");
     expect(liveDashboardForGame("lmu")).toBe("lmu");
+    expect(liveDashboardForGame("raceroom")).toBe("forza");
   });
 });

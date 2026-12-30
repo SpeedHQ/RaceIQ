@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { ReplayPart, ReplayPartsSource, SemanticReplayFrame, SpectateLap, SpectatePose, SpectateSample, SpectateStretch } from "@raceiq/lap-replay-contracts";
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { alignToComparison, measuresProgress, placeIRacingFrames, type ComparisonAlignment, type PlacedPose } from "./spectate-replay";
+import { alignToComparison, measuresProgress, placeIRacingFrames, placeSoloIRacingFrames, type ComparisonAlignment, type PlacedPose } from "./spectate-replay";
 import { FRAME_IN_PART, finiteNumber, readableValue, type FrameValues } from "./spectate-values";
 
 /** Reads one part's columns as if every frame held its own record of values. */
@@ -122,7 +122,7 @@ function samplesOf(part: ReplayPart, runOffset: number, poses: PartPoses[number]
 type PartPoses = readonly (readonly (PlacedPose | null)[] | undefined)[];
 
 /** Poses per part of each lap, with all laps in one geographic frame. */
-function placeParts(sources: readonly ReplayPartsSource[], projection: TrackProjection | null): PartPoses[] {
+function placeParts(sources: readonly ReplayPartsSource[], projection: TrackProjection | null, solo = false): PartPoses[] {
   const laps = sources.map(({ parts }) => {
     const frames: FrameValues[] = [];
     const starts = parts.map((loaded, index) => {
@@ -137,7 +137,8 @@ function placeParts(sources: readonly ReplayPartsSource[], projection: TrackProj
     });
     return { frames, starts };
   });
-  const poses = placeIRacingFrames(laps.map(({ frames }) => frames), projection);
+  const lapFrames = laps.map(({ frames }) => frames);
+  const poses = solo ? [placeSoloIRacingFrames(lapFrames[0]!, projection)] : placeIRacingFrames(lapFrames, projection);
   return sources.map(({ parts }, lap) => parts.map((loaded, index) => {
     const start = laps[lap]!.starts[index]!;
     return loaded ? poses[lap]!.slice(start, start + loaded.data.frameCount) : undefined;
@@ -195,7 +196,7 @@ interface PartsLapOptions {
  */
 export function replayPartsLap(source: ReplayPartsSource, options: PartsLapOptions & { side?: "a" | "b" }): SpectateLap {
   const { gameId, projection } = options;
-  return partsLap(source, options, gameId === "iracing" && projection !== undefined ? placeParts([source], projection)[0]! : null);
+  return partsLap(source, options, gameId === "iracing" && projection !== undefined ? placeParts([source], projection, options.side === undefined)[0]! : null);
 }
 
 /** Both laps of a comparison, once every part of both has arrived. */

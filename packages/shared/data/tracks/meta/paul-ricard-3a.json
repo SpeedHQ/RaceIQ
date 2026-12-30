@@ -1,0 +1,51 @@
+{
+  "slug": "paul-ricard-3a",
+  "track": "paul-ricard",
+  "layout": "3a",
+  "layoutName": "3A",
+  "name": "Circuit Paul Ricard",
+  "source": "Numbered 3A map, 7 turns (https://circuitatlas.app/circuits/circuit-paul-ricard/short-2009; count also at https://app.myracingcareer.com/en/track/prr/); Pinède name from https://www.racingcircuits.info/assets/images/maps/Europe/France/Paul%20Ricard/Paul-Ricard-3A-19.png; directions and positions measured from the Le Mans Ultimate centerline",
+  "corners": [
+    {
+      "number": 1,
+      "name": "Pinède",
+      "direction": "right"
+    },
+    {
+      "number": 2,
+      "name": "Signes",
+      "direction": "right"
+    },
+    {
+      "number": 3,
+      "name": "Beausset",
+      "direction": "right"
+    },
+    {
+      "number": 4,
+      "name": "Bendor",
+      "direction": "left"
+    },
+    {
+      "number": 5,
+      "name": "Garlaban",
+      "direction": "right"
+    },
+    {
+      "number": 6,
+      "name": "Virage du Lac",
+      "direction": "left"
+    },
+    {
+      "number": 7,
+      "name": "Virage du Pont",
+      "direction": "right"
+    }
+  ],
+  "straights": [
+    {
+      "after": 1,
+      "name": "Mistral Straight"
+    }
+  ]
+}

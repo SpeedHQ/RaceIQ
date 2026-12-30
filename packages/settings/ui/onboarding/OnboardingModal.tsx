@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { StepFrameContext } from "./step-frame-context";
 import { AccessStep } from "./steps/AccessStep";
 import { FinishStep } from "./steps/FinishStep";
+import { GamesStep } from "./steps/GamesStep";
 import { ProfileStep } from "./steps/ProfileStep";
 import { RaceEngineerStep } from "./steps/RaceEngineerStep";
 import { RecordingStep } from "./steps/RecordingStep";
@@ -22,12 +23,14 @@ import { StorageStep } from "./steps/StorageStep";
 import { UnitsStep } from "./steps/UnitsStep";
 import { WelcomeStep, type WelcomeSceneComponent } from "./steps/WelcomeStep";
 import { WheelStep } from "./steps/WheelStep";
+import { useGameChoice } from "./useGameChoice";
 import { WizardButton } from "./WizardButton";
 
 /** The steps after the welcome screen, which is step 0. */
 const QUESTIONS = [
   { id: "access", Component: AccessStep },
   { id: "profile", Component: ProfileStep },
+  { id: "games", Component: null },
   { id: "wheel", Component: WheelStep },
   { id: "units", Component: UnitsStep },
   { id: "sound", Component: SoundStep },
@@ -36,7 +39,7 @@ const QUESTIONS = [
   { id: "recording", Component: RecordingStep },
   { id: "storage", Component: StorageStep },
   { id: "finish", Component: FinishStep },
-] as const satisfies readonly { id: string; Component: ComponentType }[];
+] as const satisfies readonly { id: string; Component: ComponentType | null }[];
 
 /** Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. */
 function useStorageLock() {
@@ -72,9 +75,16 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
   const isPackageStep = question?.id === "live-engineer";
   const packageStatus = useLiveEngineerVoicePackOnboarding(isPackageStep);
   const installedPack = useLiveEngineerVoicePackStatus(isPackageStep).data?.installedVersion;
-  const navigationBusy = storageBusy || packageStatus.busy;
+  const isGamesStep = question?.id === "games";
+  const gameChoice = useGameChoice(isGamesStep);
+  const navigationBusy = storageBusy || packageStatus.busy || gameChoice.saving;
+  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen));
   const skipsPackage = isPackageStep && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled;
   const next = () => setStep((current) => current + 1);
+  async function saveAndContinue() {
+    if (isGamesStep && !(await gameChoice.save())) return;
+    next();
+  }
   function finish() {
     if (onClose) onClose();
     else saveSettings.mutate({ onboardingComplete: true }, { onSuccess: () => { void onComplete?.(); } });
@@ -82,7 +92,7 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
   function continueButton() {
     if (question?.id === "access" && status.pending) return <span ref={setSubmitContainer} />;
     if (question?.id === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
-    return <WizardButton look="primary" disabled={navigationBusy} onClick={next}>{skipsPackage ? m.live_engineer_package_skip() : m.common_next()}</WizardButton>;
+    return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{skipsPackage ? m.live_engineer_package_skip() : m.common_next()}</WizardButton>;
   }
   const notice = layoutBusy && question?.id !== "storage" && <RecordingLayoutMigration compact />;
   const navigation = (
@@ -98,7 +108,7 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
     <div className="@container/onboarding fixed inset-0 z-50 bg-app-bg text-app-body text-app-text">
       {question ? (
         <StepFrameContext value={{ step, total: questions.length, titleRef, navigation, notice, submitContainer, next }}>
-          <question.Component key={question.id} />
+          {question.Component ? <question.Component key={question.id} /> : <GamesStep choice={gameChoice} />}
         </StepFrameContext>
       ) : (
         <WelcomeStep

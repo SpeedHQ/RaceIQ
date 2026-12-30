@@ -1,10 +1,11 @@
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
-import { lapWrappedSegmentGroup, segmentDisplayNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
+import { countTurns, lapWrappedSegmentGroup, segmentDisplayNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { fetchTrackGuide } from "../rpc";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -67,9 +68,10 @@ export function TrackInfoPanel({
 }) {
   // The expert guide the AI analyst is given for this track, if we have one.
   const trackKey = track.id;
+  const locale = getLocale();
   const { data: guide } = useQuery<ResolvedTrackGuide | null>({
-    queryKey: ["track-guide", trackKey, gameId ?? null],
-    queryFn: () => fetchTrackGuide(trackKey, gameId ?? undefined),
+    queryKey: ["track-guide", trackKey, gameId ?? null, locale],
+    queryFn: () => fetchTrackGuide(trackKey, gameId ?? undefined, locale),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
@@ -89,7 +91,7 @@ export function TrackInfoPanel({
 
   const corners = segments.filter((segment) => segment.type === "corner");
   const straights = segments.filter((segment) => segment.type === "straight");
-  const turnCount = corners.reduce((max, segment) => Math.max(max, ...turnNumbers(segment), 0), 0);
+  const turnCount = countTurns(corners);
   const displayedTurnCount = turnCount || track.cornersPerLap || 0;
   const displayedCornerSections = corners.length - (lapWrap && segments[lapWrap.firstIndex]?.type === "corner" ? 1 : 0);
   const displayedStraights = straights.length - (lapWrap && segments[lapWrap.firstIndex]?.type === "straight" ? 1 : 0);
@@ -178,7 +180,7 @@ export function TrackInfoPanel({
       {guide && (
         <div>
           <div className="mb-3.5 text-app-heading font-medium text-app-text">{m.trackinfo_guide()}</div>
-          <div className="max-w-[62ch] text-app-heading text-app-text-secondary">{guide.character}</div>
+          <div lang={guide.locale} className="max-w-[62ch] text-app-heading text-app-text-secondary">{guide.character}</div>
           {guide.corners.length > 0 && (
             <div className="mt-[18px] grid grid-cols-1 gap-3.5 @3xl/workspace:grid-cols-2">
               {guide.corners.map((c) => {
@@ -197,17 +199,17 @@ export function TrackInfoPanel({
                     className="flex flex-col rounded-app-card bg-app-card px-[22px] pt-5 pb-6 hover:bg-app-card-raised focus-visible:outline focus-visible:outline-app-accent focus-visible:-outline-offset-2"
                   >
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-app-body font-medium text-app-text">{c.label}</span>
+                      <span lang="en" className="text-app-body font-medium text-app-text">{c.label}</span>
                       {c.priority && (
                         <span className="text-app-label text-status-warning">
                           {m.trackinfo_priority()}
                         </span>
                       )}
-                      <span className="text-app-label text-app-text-dim">{c.type}</span>
+                      <span lang={guide.locale} className="text-app-label text-app-text-dim">{c.type}</span>
                     </div>
-                    <div className="text-app-subtext text-app-text-secondary mt-1">{c.technique}</div>
+                    <div lang={guide.locale} className="text-app-subtext text-app-text-secondary mt-1">{c.technique}</div>
                     <div className="mt-auto pt-2 text-app-label text-app-text-dim">
-                      <span className="text-status-warning/80">{m.trackinfo_trap()}</span> {c.trap}
+                      <span className="text-status-warning/80">{m.trackinfo_trap()}</span> <span lang={guide.locale}>{c.trap}</span>
                     </div>
                   </div>
                 );

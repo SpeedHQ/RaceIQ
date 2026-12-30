@@ -104,7 +104,15 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const pageDrag = usePageDrag({ strip, pagePresets, store });
   useWorkspaceKeys({ narrow, pagePresets, store, goToPage, rename, pageDrag, dockDrag, edit });
   const undo = usePageUndo({ pages, pagePresets, store, closeRename: rename.close });
-  const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo });
+  const resetLayout = () => {
+    resize.cancelResize();
+    dockDrag.cancelTabDrag();
+    pageDrag.cancel();
+    rename.close();
+    store.resetLayout();
+    setStatus(m.spectate_dock_reset_done());
+  };
+  const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo, resetLayout });
 
   const headers = <WorkspaceHeader look={look} strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
     rename={rename} pageDrag={pageDrag} goToPage={goToPage} dockHidden={dockHidden} setDockHidden={setDockHidden} menuActions={published ? null : dockActions} />;

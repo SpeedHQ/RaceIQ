@@ -1,11 +1,24 @@
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { groupIssuesBySector } from "./issue-groups";
+import type { PreviewChange } from "./causes/CauseTree";
+import { IssueCauses, UnmeasurableSymptoms } from "./causes/IssueCauses";
 import type { FocusLapDetail } from "./useFocusLapDetail";
 import { IssuePill } from "./review/ReviewIssues";
 import { m } from "@raceiq/client-platform/messages";
 
-export function IssuesView({ detail: { issues, sectorCount, sectorTimes, telemetry } }: { detail: FocusLapDetail }) {
+interface IssuesViewProps {
+  detail: Pick<FocusLapDetail, "gameId" | "lapId" | "issues" | "sectorCount" | "sectorTimes" | "telemetry">;
+  onPreviewChange?: (change: PreviewChange) => void;
+}
+
+export function IssuesView({ detail: { gameId, lapId, issues, sectorCount, sectorTimes, telemetry }, onPreviewChange }: IssuesViewProps) {
   const issueGroups = groupIssuesBySector(issues, sectorTimes, telemetry.length);
+  const pills = (group: readonly TuneIssue[]) => lapId != null && group.map((issue) => (
+    <IssueCauses key={`${issue.kind}-${issue.corner ?? ""}-${issue.detail}`} issue={issue} lapId={lapId} gameId={gameId} onPreviewChange={onPreviewChange}>
+      <IssuePill issue={issue} />
+    </IssueCauses>
+  ));
   return (
     <section className="m-4 rounded-app-card bg-app-card px-4 pt-4.5 pb-5 @4xl/workspace:px-5.5">
       <h2 className="mb-2 text-app-subtext font-semibold text-app-text">{m.review_detected_from_telemetry()}</h2>
@@ -19,7 +32,7 @@ export function IssuesView({ detail: { issues, sectorCount, sectorTimes, telemet
             <div className="pb-3">
               <div className="mb-1 text-app-label text-app-text-muted">{m.review_whole_lap()}</div>
               <div className="flex flex-col gap-1">
-                {issueGroups.wholeLap.map((it) => <IssuePill key={`${it.kind}-${it.corner ?? ""}-${it.detail}`} issue={it} />)}
+                {pills(issueGroups.wholeLap)}
               </div>
             </div>
           )}
@@ -32,7 +45,7 @@ export function IssuesView({ detail: { issues, sectorCount, sectorTimes, telemet
                 </div>
                 {issueGroups.bySector[i].length === 0 ? <div className="text-app-label text-app-text-muted">{m.review_no_issues()}</div> : (
                   <div className="flex flex-col gap-1.5">
-                    {issueGroups.bySector[i].map((it) => <IssuePill key={`${it.kind}-${it.corner ?? ""}-${it.detail}`} issue={it} />)}
+                    {pills(issueGroups.bySector[i])}
                   </div>
                 )}
               </div>
@@ -40,6 +53,7 @@ export function IssuesView({ detail: { issues, sectorCount, sectorTimes, telemet
           </div>
         </>
       )}
+      {issues && lapId != null && <UnmeasurableSymptoms lapId={lapId} issueCount={issues.length} className="px-4 pb-3" />}
     </section>
   );
 }

@@ -320,7 +320,7 @@ function segmentColors(segments: TrackSegments): string[] {
   return segments.map(({ type }) => type === "corner" ? TRACK_CORNER_COLOR_VARS[cornerIdx++ % TRACK_CORNER_COLOR_VARS.length] : TRACK_STRAIGHT_COLOR_VARS[straightIdx++ % TRACK_STRAIGHT_COLOR_VARS.length]);
 }
 
-const segmentStart = (segment: TrackSegments[number], pointCount: number) => Math.round(segment.startFrac * pointCount);
+const segmentStart = (segment: TrackSegments[number], pointCount: number) => Math.min(Math.round(segment.startFrac * pointCount), pointCount - 1);
 const segmentEnd = (segment: TrackSegments[number], pointCount: number) => Math.min(Math.round(segment.endFrac * pointCount), pointCount - 1);
 
 function drawSegmentBands(ctx: CanvasRenderingContext2D, outline: Point[], toCanvas: ToCanvas, large: boolean, segments: TrackSegments, colors: string[], highlights: readonly number[]): void {

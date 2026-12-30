@@ -2,7 +2,8 @@ import { m } from "@raceiq/client-platform/messages";
 import { SettingGroup } from "@raceiq/client-ui/setting-row";
 import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { AiModelRow, AiProviderNotices, AiProviderRow, AiThinkingRow } from "./AiPickers";
-import type { AiChatState } from "./ai-state";
+import { type AiChatState, refreshAfterModelChange } from "./ai-state";
+import { LocalReasoningField } from "./LocalReasoningLevel";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 import { defaultModelForProvider } from "./recommended-model";
 
@@ -50,11 +51,13 @@ export function AiChatSection({ state }: { state: AiChatState }) {
           onChange={(value) => {
             setChatModel(value);
             setChatThinkingBudget(null);
+            refreshAfterModelChange(chatProvider, refreshModels);
           }}
           models={chatModels}
           explicit={chatProvider === "chatgpt-subscription"}
         />
       )}
+      <LocalReasoningField id="ai-chat-reasoning" state={state.localReasoning} />
       {chatProvider === "openai" && <OpenAiReasoningLevel id="ai-chat-reasoning" value={state.chatReasoningLevel} onChange={state.setChatReasoningLevel} />}
       {chatProvider === "chatgpt-subscription" && chatModel && (
         <OpenAiReasoningLevel

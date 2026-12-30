@@ -23,8 +23,6 @@ export interface LapRangeResult {
   readonly facts: LapRangeFacts;
   /** False when the lap has no positions on the requested axis; `packets` is then the whole lap. */
   readonly axisAvailable: boolean;
-  /** LMU only: the packets carry no opponents. Load the whole lap when they are needed. */
-  readonly opponentsOmitted: boolean;
   readonly source: "slices" | "whole-lap";
 }
 
@@ -46,10 +44,10 @@ function describeRuns(runs: readonly LapPacketRun[]): Pick<LapRangeResult, "pack
   };
 }
 
-function selectFromWholeLap(gameId: LapSliceSource["index"]["gameId"], packets: TelemetryPacket[], range: LapRange, opponentsOmitted: boolean): SelectedRange {
+function selectFromWholeLap(gameId: LapSliceSource["index"]["gameId"], packets: TelemetryPacket[], range: LapRange): SelectedRange {
   const facts = describeLapPackets(gameId, packets);
   const runs = selectLapRange(gameId, facts, range, [{ firstPacketIndex: 0, packets }]);
-  return { ...describeRuns(runs), facts, axisAvailable: facts.axes[range.axis], opponentsOmitted, source: "whole-lap" };
+  return { ...describeRuns(runs), facts, axisAvailable: facts.axes[range.axis], source: "whole-lap" };
 }
 
 async function resolvePublishedLap(row: LapMetadataRow): Promise<PublishedLap | null> {
@@ -105,9 +103,9 @@ async function loadSlices(source: LapSliceSource, slices: readonly number[]): Pr
 /** All packets of consecutive slices, from this thread's cached copy of the lap when it has one. */
 export async function readLapSlicePackets(source: LapSliceSource, firstSlice: number, lastSlice: number): Promise<TelemetryPacket[]> {
   const cached = publishedLapCacheGet(source.lapId, source.publicationIdentity);
-  if (cached && !cached.hasCompanion) {
+  if (cached) {
     const last = source.index.slices[lastSlice]!;
-    return cached.packets.slice(source.index.slices[firstSlice]!.firstPacketIndex, last.firstPacketIndex + last.packetCount);
+    return cached.slice(source.index.slices[firstSlice]!.firstPacketIndex, last.firstPacketIndex + last.packetCount);
   }
   const runs = await loadSlices(source, Array.from({ length: lastSlice - firstSlice + 1 }, (_, offset) => firstSlice + offset));
   return runs.flatMap(({ packets }) => packets);
@@ -125,16 +123,15 @@ export async function readLapSliceStart(source: LapSliceSource, slice: number, p
 async function readFromSlicesOrCache(row: LapMetadataRow, range: LapRange): Promise<SelectedRange | null> {
   const lap = await resolvePublishedLap(row);
   if (!lap) return null;
-  const isLmu = row.gameId === "lmu";
   const cached = publishedLapCacheGet(row.id, lap.publicationIdentity);
-  if (cached) return selectFromWholeLap(decodeGameId(row.gameId), cached.packets, range, isLmu && !cached.hasCompanion);
+  if (cached) return selectFromWholeLap(decodeGameId(row.gameId), cached, range);
   const source = await openLapSlices(row, lap);
   if (!source) return null;
   const { gameId, facts, slices } = source.index;
   if (!facts.axes[range.axis]) return null;
   const needed = slices.flatMap(({ intervals, packetCount }, slice) => packetCount > 0 && intervalsMatch(intervals[range.axis], range) ? [slice] : []);
   const runs = selectLapRange(gameId, facts, range, await loadSlices(source, needed));
-  return { ...describeRuns(runs), facts, axisAvailable: true, opponentsOmitted: isLmu, source: "slices" };
+  return { ...describeRuns(runs), facts, axisAvailable: true, source: "slices" };
 }
 
 /**
@@ -159,5 +156,5 @@ export async function readLapRange(lapId: number, range: LapRange, knownProcessi
   const whole = await getLapById(lapId, knownProcessing);
   if (!whole) return null;
   const { telemetry, ...lap } = whole;
-  return { lap, ...selectFromWholeLap(whole.gameId, telemetry, range, false) };
+  return { lap, ...selectFromWholeLap(whole.gameId, telemetry, range) };
 }

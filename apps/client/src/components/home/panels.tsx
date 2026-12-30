@@ -1,9 +1,10 @@
 import type { DashboardConsistency, DashboardFavourite, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
@@ -197,15 +198,14 @@ export function FavouriteTrackPanel({ response, span, imperial, trackName, turnA
 export function FavouriteCarPanel({ response, span, imperial, carName }: PanelData & Pick<HomeDashboardProps, "imperial" | "carName"> & { span: Span }) {
   const favourite = response?.favouriteCar ?? null;
   const car = useDashboardCar(favourite?.gameId, favourite?.identity, favourite != null);
-  const image = car?.imageUrl || car?.specs?.imageUrl;
-  const [failedUrl, setFailedUrl] = useState<string>();
+  const image = useCarImageSource(favourite?.gameId, car?.imageUrl || car?.specs?.imageUrl);
   return <Panel span={span} className="dash-favourite">
     <div>
       <PanelTitle>{m.home_insights_favourite_car_title()}</PanelTitle>
       <h3>{favourite ? carName(favourite.gameId, favourite.identity) : NO_VALUE}</h3>
       {favourite && <Facts items={favouriteFacts(favourite, imperial)} />}
     </div>
-    {favourite && image && image !== failedUrl && <CarArt key={image} gameId={favourite.gameId} src={image} onError={() => setFailedUrl(image)} />}
+    {favourite && image.src && <CarArt key={image.key} gameId={favourite.gameId} src={image.src} onError={image.onError} />}
     {response && !favourite && <PanelEmpty />}
   </Panel>;
 }

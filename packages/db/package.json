@@ -33,7 +33,8 @@
     "./test-preload": "./test-preload.ts",
     "./test-support/native-database-test": "./test-support/native-database-test.ts",
     "./test-support/migrations": "./test-support/migrations.ts",
-    "./experiment-run-queries": "./experiment-run-queries.ts"
+    "./experiment-run-queries": "./experiment-run-queries.ts",
+    "./migration-history": "./migration-history.ts"
   },
   "dependencies": {
     "@raceiq/game-sdk": "workspace:*",

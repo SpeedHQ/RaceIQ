@@ -1,14 +1,16 @@
 "use client";
 
-import { ActionBarMorePrimitive, ActionBarPrimitive, AuiIf, BranchPickerPrimitive, ErrorPrimitive, groupPartByType, MessagePrimitive, useAuiState } from "@assistant-ui/react";
+import { ActionBarMorePrimitive, ActionBarPrimitive, AuiIf, BranchPickerPrimitive, ErrorPrimitive, groupPartByType, MessagePrimitive, type ToolCallMessagePartComponent, type ToolCallMessagePartProps, useAuiState } from "@assistant-ui/react";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, Loader2Icon, MoreHorizontalIcon, PencilIcon, RefreshCwIcon, SquareIcon, Volume2Icon } from "lucide-react";
-import { type FC, useContext, useMemo } from "react";
+import { type FC, type ReactNode, useContext, useMemo } from "react";
 import { SentenceSplitter } from "../ai-chat/voice/sentences";
 import { useVoiceControls } from "../ai-chat/voice/voice-context";
 import { UserMessageAttachments } from "./attachment";
 import { MarkdownText } from "./markdown-text";
 import { ToolFallback } from "./tool-fallback";
 import { ToolCalls } from "./tool-group";
+import { resolveToolWidget } from "./tool-widgets/resolve-tool-widget";
+import { ToolWidget } from "./tool-widgets/tool-widget";
 import { TooltipIconButton } from "./tooltip-icon-button";
 
 import { cn } from "@raceiq/frontend-pure/class-names";
@@ -49,8 +51,27 @@ const MessageError: FC = () => {
 // Saved chats still hold calls to this hidden tool; it must never show up as a tool step.
 const RETIRED_CORNER_TOOL = "corner_actions";
 
+const groupByType = groupPartByType<`group-${string}`>({ reasoning: [], "tool-call": ["group-chainOfThought", "group-tool"], "standalone-tool-call": [] });
+
+/** A tool call with a card leaves the collapsed tool group, so the driver sees the card in the reply. */
+const groupMessagePart: typeof groupByType = (part, context) => (part.type === "tool-call" && resolveToolWidget(part) ? [] : groupByType(part, context));
+
+type ToolCallPartProps = {
+  part: ToolCallMessagePartProps & { toolUI?: ReactNode };
+  /** A chat with its own tool rows, such as race planning; it shows no cards. */
+  CustomFallback: ToolCallMessagePartComponent | undefined;
+};
+
+const ToolCallPart: FC<ToolCallPartProps> = ({ part, CustomFallback }) => {
+  if (part.toolName === RETIRED_CORNER_TOOL) return null;
+  const widget = CustomFallback ? null : resolveToolWidget(part);
+  if (widget) return <ToolWidget widget={widget} />;
+  const Fallback = CustomFallback ?? ToolFallback;
+  return part.toolUI ?? <Fallback {...part} />;
+};
+
 const AssistantMessage: FC = () => {
-  const { Text: TextComponent, ToolFallback: ToolFallbackComponent = ToolFallback, ToolGroup, ReasoningGroup } = useContext(ThreadComponentsContext);
+  const { Text: TextComponent, ToolFallback: CustomToolFallback, ToolGroup, ReasoningGroup } = useContext(ThreadComponentsContext);
   const message = useAuiState((state) => state.message);
   const ACTION_BAR_PT = "pt-1.5";
   const ACTION_BAR_HEIGHT = `min-h-9.5 ${ACTION_BAR_PT}`;
@@ -62,7 +83,7 @@ const AssistantMessage: FC = () => {
     >
       <div data-slot="aui_assistant-message-content" className="min-w-0 text-app-subtext leading-relaxed text-app-text-secondary wrap-anywhere">
         <ReasoningTimeLabel />
-        <MessagePrimitive.GroupedParts groupBy={groupPartByType({ reasoning: [], "tool-call": ["group-chainOfThought", "group-tool"], "standalone-tool-call": [] })}>
+        <MessagePrimitive.GroupedParts groupBy={CustomToolFallback ? groupByType : groupMessagePart}>
           {({ part, children }) => {
             switch (part.type) {
               case "group-chainOfThought":
@@ -87,8 +108,7 @@ const AssistantMessage: FC = () => {
                   </ReasoningPart>
                 );
               case "tool-call":
-                if (part.toolName === RETIRED_CORNER_TOOL) return null;
-                return part.toolUI ?? <ToolFallbackComponent {...part} />;
+                return <ToolCallPart part={part} CustomFallback={CustomToolFallback} />;
               case "data":
                 return part.dataRendererUI;
               case "indicator":

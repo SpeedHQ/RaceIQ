@@ -235,7 +235,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database = new Database(join(dataDir, "app.db"));
       const rows = database.prepare("SELECT game_id, lap_detector_version FROM sessions ORDER BY id").all();
       expect(rows).toEqual([
-        { game_id: "ac-evo", lap_detector_version: history === "v75" || history === "frequency-v76" ? null : "stored-evo-detector" },
+        { game_id: "ac-evo", lap_detector_version: history === "conflicting-v81" ? "stored-evo-detector" : null },
         { game_id: "iracing", lap_detector_version: "stored-iracing-detector" },
       ]);
       const ledger = database.prepare("SELECT version, name FROM schema_migrations WHERE version >= 76 ORDER BY version").all();

@@ -4,7 +4,7 @@ import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } 
 import { gzip, gzipSync, gunzip, gunzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
-import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type AccBroadcastCaptureBatch } from "../acc/broadcast-capture";
+import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type RecordedAccBroadcastBatch } from "../acc/broadcast-capture";
 
 function isLmuSourceFrame(frame: Buffer): boolean {
   return isLmuSparseSourceFrame(frame);
@@ -24,8 +24,8 @@ export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
 /** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
 export const PARSER_ANCHOR_INTERVAL = 64;
-type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7";
-const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7"] as const;
+type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7" | "raceroom";
+const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7", "raceroom"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;
 export const SPARSE_CAPTURE_FORMAT_VERSION = 1;
 export const SESSION_SEGMENT_BOUNDARY = Symbol("session-segment-boundary");
@@ -44,7 +44,7 @@ export type SessionCaptureRecord =
   | { kind: "segment-boundary"; offset: number; endOffset: number }
   | { kind: "segment-context"; offset: number; endOffset: number }
   | { kind: "segment-context-end"; offset: number; endOffset: number }
-  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: AccBroadcastCaptureBatch }
+  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: RecordedAccBroadcastBatch }
   | { kind: "acc-broadcast-malformed"; offset: number; endOffset: number; bytes: Buffer; reason: string }
   | { kind: "metadata"; offset: number; endOffset: number; bytes: Buffer }
   | (ParserBootstrapRecord & { endOffset: number });
@@ -268,7 +268,7 @@ function isAccBroadcastPayload(payload: Buffer): boolean {
   return payload.length !== MARKER_PAYLOAD_BYTES && payload.length >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC;
 }
 
-function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, bytes: Buffer): SessionCaptureRecord {
+export function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, bytes: Buffer): Extract<SessionCaptureRecord, { kind: "acc-broadcast" | "acc-broadcast-malformed" }> {
   try {
     return { kind: "acc-broadcast", offset, endOffset, bytes, batch: decodeAccBroadcastCaptureRecord(payload) };
   } catch (error) {
@@ -276,7 +276,7 @@ function accBroadcastRecord(payload: Buffer, offset: number, endOffset: number, 
   }
 }
 
-function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
+export function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
   const magic = payload.readUInt32LE(0);
   const version = payload.readUInt32LE(4);
   if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) return "segment-boundary";

@@ -14,6 +14,7 @@ import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { cornerPromptLabel, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { cornerPhaseRanges } from "./corner-phases";
 import { CONTROL_LOSS_YAW_ERR, isCornering } from "./laps/driving-style";
 import { EventRun, eventDurations, groupEvents } from "./laps/insights/types";
 import { suspensionCompressionBias, type SteerBalance, type WheelState } from "./laps/physics/vehicle";
@@ -75,8 +76,6 @@ export const LIVE_DYNAMICS_SEMANTIC_IDS = [
 
 const G = 9.81;
 const RAD_TO_DEG = 180 / Math.PI;
-const BRAKE_RELEASED = 255 * 0.05;
-const THROTTLE_APPLIED = 255 * 0.2;
 const SPUN_ROTATION_RAD = Math.PI / 2;
 const MAX_CORNERS = 3;
 const MAX_OPTIONS = 3;
@@ -409,25 +408,6 @@ function cornerPasses(corner: Corner, runs: readonly LapRun[], usable: (run: Lap
   return passes;
 }
 
-function phaseRanges(samples: readonly Sample[]): Record<EngineerCornerPhase, [number, number]> {
-  let entryEnd = 0;
-  let coasted = false;
-  for (let i = 0; i < samples.length; i++) {
-    const { Brake, Accel } = samples[i].packet;
-    if (Brake >= BRAKE_RELEASED) {
-      entryEnd = samples.findIndex((sample, index) => index > i && sample.packet.Brake < BRAKE_RELEASED);
-      if (entryEnd < 0) entryEnd = samples.length;
-      break;
-    }
-    // Coasting then throttle means the corner was taken without braking; later braking belongs to the next one.
-    if (Accel <= THROTTLE_APPLIED) coasted = true;
-    else if (coasted) break;
-  }
-  let middleEnd = entryEnd;
-  while (middleEnd < samples.length && samples[middleEnd].packet.Accel <= THROTTLE_APPLIED) middleEnd++;
-  return { entry: [0, entryEnd], middle: [entryEnd, middleEnd], exit: [middleEnd, samples.length] };
-}
-
 interface MetricTotal {
   min: number;
   max: number;
@@ -551,7 +531,7 @@ function summariseCorner(corner: Corner, passes: readonly Pass[], readers: reado
   const totals = { entry: new PhaseTotals(), middle: new PhaseTotals(), exit: new PhaseTotals() };
   for (const { lap, usable, samples } of passes) {
     if (!usable || samples.length === 0) continue;
-    const ranges = phaseRanges(samples);
+    const ranges = cornerPhaseRanges(samples.map(({ packet }) => packet));
     for (const phase of PHASES) totals[phase].addSamples(lap, samples.slice(...ranges[phase]), readers);
     for (const state of ["lockup", "spin"] as const) {
       for (const start of wheelEpisodes(samples, state)) {

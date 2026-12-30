@@ -22,6 +22,12 @@ import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
 import { VoiceProvider } from "./voice/voice-context";
 
+/** Text to put in the message box, never sent by itself. A new `id` fills the box again. */
+export interface ComposerText {
+  id: string;
+  text: string;
+}
+
 function PendingRegeneration({ messageId, onSubmitted }: { messageId?: string; onSubmitted: () => void }) {
   const aui = useAui();
   const started = useRef(false);
@@ -32,6 +38,22 @@ function PendingRegeneration({ messageId, onSubmitted }: { messageId?: string; o
     onSubmitted();
   }, [aui, messageId, onSubmitted]);
   return null;
+}
+
+function PendingComposerText({ pending, onUsed }: { pending?: ComposerText | null; onUsed?: () => void }) {
+  const aui = useAui();
+  const marker = useRef<HTMLSpanElement>(null);
+  const usedId = useRef<string>(undefined);
+  useEffect(() => {
+    if (!pending || usedId.current === pending.id) return;
+    usedId.current = pending.id;
+    const composer = aui.composer();
+    const { text } = composer.getState();
+    composer.setText(text ? `${text}\n${pending.text}` : pending.text);
+    marker.current?.parentElement?.querySelector<HTMLTextAreaElement>(".aui-composer-input")?.focus();
+    onUsed?.();
+  }, [aui, pending, onUsed]);
+  return <span ref={marker} hidden />;
 }
 
 function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, compacting }: {
@@ -70,11 +92,21 @@ function ChatActionStatus({ exportError, compacting, compactError }: { exportErr
   );
 }
 
+function RunningObserver({ onChange }: { onChange: (running: boolean) => void }) {
+  const isRunning = useAuiState((state) => state.thread.isRunning);
+  useEffect(() => {
+    onChange(isRunning);
+    return () => onChange(false);
+  }, [isRunning, onChange]);
+  return null;
+}
+
 export function ChatPanelThread({
   kind,
   api,
   initialMessages,
   onFinish,
+  onRunningChange,
   components,
   className,
   extraBody,
@@ -102,11 +134,14 @@ export function ChatPanelThread({
   headerActions,
   onChanged,
   onHeadChecked,
+  composerText,
+  onComposerTextUsed,
 }: {
   kind: ThreadProps["kind"];
   api: string;
   initialMessages: UIMessage[];
   onFinish?: () => void;
+  onRunningChange?: (running: boolean) => void;
   components?: ThreadProps["components"];
   className?: string;
   /** A function is read at send time, for bodies that track live editor state. */
@@ -136,6 +171,8 @@ export function ChatPanelThread({
   headerActions?: React.ReactNode;
   onChanged?: () => void;
   onHeadChecked?: (stale: boolean) => void;
+  composerText?: ComposerText | null;
+  onComposerTextUsed?: () => void;
 }) {
   const isClosed = closed !== undefined;
   const [requestError, setRequestError] = useState<unknown>(null);
@@ -282,6 +319,7 @@ export function ChatPanelThread({
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <PendingRegeneration messageId={regenerateMessageId} onSubmitted={onSubmitted} />
+        <PendingComposerText pending={readOnly || inputDisabled ? null : composerText} onUsed={onComposerTextUsed} />
         <Thread kind={kind} components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} closed={closed} onRegenerate={readOnly || isClosed ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
           await onRemoveFailedTurn(messageId);
           await runtime.thread.deleteMessage(messageId);
@@ -301,6 +339,7 @@ export function ChatPanelThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      {onRunningChange && <RunningObserver onChange={onRunningChange} />}
       <TooltipProvider>
         <VoiceProvider
           runtime={runtime}

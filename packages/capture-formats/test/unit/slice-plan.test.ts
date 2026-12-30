@@ -10,6 +10,17 @@ test("starts a slice after each new twentieth of the lap", () => {
   expect(cuts.slice(0, 3)).toEqual([6, 11, 16]);
 });
 
+test("cuts a long lap about every 250 metres, and a short or unmeasured one into twentieths", () => {
+  const positions = Array.from({ length: 50_001 }, (_, frame) => frame / 50_000);
+  const slices = (metres: number | null) => planSliceCuts(positions, anyFrame, 1, metres).length + 1;
+  expect([null, 900, 5_000, 20_800, 1_000_000].map(slices)).toEqual([20, 20, 20, 83, 120]);
+});
+
+test("a car that never settles on a long lap cannot create unlimited slices", () => {
+  const positions = Array.from({ length: 2000 }, (_, frame) => [0, 0.2, 0.9][frame % 3]!);
+  expect(planSliceCuts(positions, anyFrame, 1, 1_000_000).length).toBeLessThanOrEqual(240);
+});
+
 test("waits for a frame that can start a slice, without cutting twice for ground passed meanwhile", () => {
   const positions = [0, 0.06, 0.12, 0.13, 0.14, 0.16, 0.17];
   expect(planSliceCuts(positions, (frame) => frame === 4 || frame === 5 || frame === 6)).toEqual([4, 6]);

@@ -311,6 +311,16 @@ Timing and retained-heap sampling are independent:
 
 The replay process suite performs adapter initialization and packet/envelope preflight before timing. Benchmark aliases must remain stable because comparator keys and CI reports consume them.
 
+## Pull request comparison
+
+`packages/tooling/quality/run-bench-ci.ts` runs eight replay rounds, then four pipeline-stage rounds, alternating the base and the pull request. Each report lists its results under `metrics`, with a name, a unit and samples. `bench-compare.ts` builds `comparison.md`, which becomes the pull request comment, from those lists, so a metric added to a benchmark's `metrics` appears without a workflow change.
+
+- `NEW`: the base ran and does not have this metric.
+- `NO BASE`: the base failed to collect the metric, so there is nothing to compare with.
+- `MISSING`: the pull request did not collect the metric. A warning above the table gives the reason and names any suite that is missing completely.
+
+A pipeline round that fails or runs longer than 4.5 minutes does not stop the run; its metrics are reported as missing.
+
 ## Commands
 
 `bun run bench:lap-range [--runs N] [--smoke] [--json file]` times one corner and one replay window across 100 F1 laps, and a zoomed comparison, with and without lap slices.

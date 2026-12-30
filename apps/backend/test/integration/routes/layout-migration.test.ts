@@ -12,6 +12,7 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { miscRoutes } from "../../../src/routes/system/index";
 import { startRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { recordingAfterPowerCut } from "../../support/power-cut";
 import { settledRecordingDirectoryMove } from "../../support/recording-directory-move";
 import { drainLayoutMigration, isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -82,6 +83,8 @@ describe("recording layout migration", () => {
     expect(rows[0]?.rawFile).toBe(minePath);
     const otherRows = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, other)).all();
     expect(otherRows[0]?.rawFile).toBe(otherPath);
+    expect(await recordingAfterPowerCut(mine)).toBe(minePath);
+    expect(await recordingAfterPowerCut(other)).toBe(otherPath);
     const completed = await miscRoutes.request("/api/storage/layout-migration");
     expect(await completed.json()).toMatchObject({ fileCount: 0 });
     expect(await isLayoutMigrationReadyForStartup()).toBe(true);

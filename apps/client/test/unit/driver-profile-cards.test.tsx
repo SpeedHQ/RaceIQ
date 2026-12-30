@@ -14,7 +14,7 @@ function viewProps(overrides: Partial<DriverProfileViewProps> = {}): DriverProfi
     formatDistance: (meters) => `${meters} m`,
     backfill: { running: false, processed: 0, failed: false, onStart: noop },
     ai: { plan: null, grounded: false, planDate: null, runError: null, loadFailed: false, onRetry: noop, refreshing: false, canRefresh: true, onRefresh: noop },
-    details: { open: false, onOpenChange: noop, fingerprint: null, failed: false, onRetry: noop, runHistory: [] },
+    details: { open: false, onOpenChange: noop, fingerprint: null, failed: false, onRetry: noop, corners: { status: null, analysis: null, unavailable: false, recording: false, starting: false, loadFailed: false, onStart: noop, onRetry: noop }, runHistory: [] },
     ...overrides,
   };
 }

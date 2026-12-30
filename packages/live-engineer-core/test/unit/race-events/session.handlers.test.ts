@@ -16,6 +16,7 @@ import { fm2023Session } from "../../../src/race-events/games/fm-2023/session";
 import { gt7Session } from "../../../src/race-events/games/gt7/session";
 import { iracingSession } from "../../../src/race-events/games/iracing/session";
 import { lmuSession } from "../../../src/race-events/games/lmu/session";
+import { raceroomSession } from "../../../src/race-events/games/raceroom/session";
 
 type Values = Record<string, unknown>;
 type Out = RaceEventResultV1;
@@ -65,6 +66,7 @@ type SessionCells = { [G in GameId]: AreaCallouts<G, "session"> };
 const SESSION_CELLS: SessionCells = {
   "fm-2023": fm2023Session, "f1-2025": f12025Session, acc: accSession, "ac-evo": acEvoSession,
   iracing: iracingSession, lmu: lmuSession, ams2: ams2Session, gt7: gt7Session,
+  raceroom: raceroomSession,
 };
 
 const triggerPosition: Trigger = () => ["position-changed"];
@@ -171,7 +173,7 @@ const MIXED_FIELD = { "identity.player-car-class-id": "gt3", "race.competitor.ca
 const RUNNING_RACE = { "session.session-type": "race", "timing.lap-number": 2 };
 const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...RUNNING_RACE, ...field, "race.race-position": position, "race.player-class-position": position });
 
-const OWN_POSITION: GameId[] = ["fm-2023", "ams2", "ac-evo", "iracing"];
+const OWN_POSITION: GameId[] = ["fm-2023", "ams2", "ac-evo", "iracing", "raceroom"];
 const positionDraft = (game: GameId, payload: Record<string, number>): RaceEventDraftV1 =>
   game === "iracing"
     ? draft("position-changed", { ...payload, scope: "class" }, ["race.player-class-position"])
@@ -603,7 +605,7 @@ describe("SessionEndMessages multi-step", () => {
 });
 
 
-const PIT_ROAD_GAMES: GameId[] = ["iracing", "lmu", "ams2"];
+const PIT_ROAD_GAMES: GameId[] = ["iracing", "lmu", "ams2", "raceroom"];
 const lapTimeEvidence = (game: GameId): string[] =>
   game === "fm-2023" ? ["timing.lap-number", "timing.last-lap"]
     : PIT_ROAD_GAMES.includes(game) ? ["timing.lap-number", "timing.last-lap", "race.on-pit-road"]

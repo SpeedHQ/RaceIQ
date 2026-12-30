@@ -248,7 +248,7 @@ test("metadata before a frame sets its prefix offset until a segment marker clea
   expect(records.map(({ kind }) => kind)).toEqual([
     "acc-broadcast", "acc-broadcast-malformed", "frame", "metadata", "frame", "metadata", "segment-context", "frame",
   ]);
-  expect(records[0]).toEqual({ kind: "acc-broadcast", offset: 12, endOffset: 40, bytes: accRecord, batch: { frameReceivedAtMs: 5, events: [] } });
+  expect(records[0]).toEqual({ kind: "acc-broadcast", offset: 12, endOffset: 40, bytes: accRecord, batch: { frameReceivedAtMs: 5, events: [], detectsRestarts: false } });
   expect(records[1]).toMatchObject({ offset: 40, endOffset: 60, bytes: malformed, reason: "invalid ACCB magic" });
   expect(records[3]).toMatchObject({ offset: 73, endOffset: 95, bytes: note });
   expect(records.filter((record) => record.kind === "frame").map(({ prefixOffset }) => prefixOffset)).toEqual([12, 73, undefined]);

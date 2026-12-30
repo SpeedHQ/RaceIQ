@@ -47,13 +47,13 @@ export function KpiStrip({ recap }: { recap: SessionRecap }) {
             <div data-testid="debrief-best-lap" className="my-2 text-[2rem] leading-none text-app-text @4xl/workspace:text-[2.875rem]"><DotNumber value={recap.bestLapSec == null ? "—" : formatLapTime(recap.bestLapSec)} /></div>
             {personalBest && <div className={`text-app-detail ${recap.personalBest?.isNew ? "text-status-success" : "text-app-text-muted"}`}>{personalBest}</div>}
           </div>
-          {carImage && (
+          {carImage.src && (
             <img
-              key={carImage.url}
-              src={carImage.url}
+              key={carImage.key}
+              src={carImage.src}
               alt=""
               aria-hidden="true"
-              onError={(event) => { event.currentTarget.style.display = "none"; }}
+              onError={carImage.onError}
               className={`pointer-events-none absolute top-0 right-0 h-24 w-7/10 @4xl/workspace:h-32.5 @4xl/workspace:w-31/50 ${carImage.studio ? STUDIO_CAR_IMAGE_CLASS : "object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)]"}`}
             />
           )}

@@ -32,8 +32,8 @@ export function SessionsPage({ SetupImport, StintTable }: { SetupImport: SetupIm
   const { selectedLaps, setSelectedLaps, selectedSessions, setSelectedSessions, toggleRunSelection, toggleSessionSelection, toggleLapSelection, clearSelection, confirmDelete, setConfirmDelete, isDeleting, deleteError, deleteSelected, completedCleanup } = useSessionSelection(allLaps, lapsBySession);
   const [importOpen, setImportOpen] = useState(false);
   const [cleanupRequest, setCleanupRequest] = useState<SessionCleanupRequest | null>(null);
-  const { view, openSessionId, tab, toolbarActivity, setTab, setActivity, setView, list, setOpenSessionId, slice, setPage } = useSessionBrowser({ gameId, isLoading, sessions, allLaps, lapsBySession, names, setExpandedSessions });
-  const { sortKey, sortDir, toggleSort, search, setSearch, favoriteOnly, showEmpty, setShowEmpty, records, empty } = list;
+  const { view, openSessionId, tab, toolbarActivity, favoriteOnly, searchText, setTab, setActivity, setView, setFavoriteOnly, setSearch, list, setOpenSessionId, slice, setPage } = useSessionBrowser({ gameId, isLoading, sessions, allLaps, lapsBySession, names, setExpandedSessions });
+  const { sortKey, sortDir, toggleSort, showEmpty, setShowEmpty, records, empty } = list;
   const { itemCount, totalPages, visiblePage, pageItems, pageEvents, filteredCount } = slice;
 
   const { viewRef, headRef, isSplit, headHeight } = useSplitLayout();
@@ -62,8 +62,8 @@ export function SessionsPage({ SetupImport, StintTable }: { SetupImport: SetupIm
           favoriteOnly={favoriteOnly}
           activity={toolbarActivity}
           setActivity={setActivity}
-          setFavoriteOnly={list.chooseFavoriteOnly}
-          search={search}
+          setFavoriteOnly={setFavoriteOnly}
+          search={searchText}
           setSearch={setSearch}
           selectedSessions={selectedSessions}
           selectedLaps={selectedLaps}

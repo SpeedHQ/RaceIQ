@@ -1,0 +1,28 @@
+{
+  "id": "suzuka-east",
+  "locale": "de",
+  "character": "Erste Hälfte von Suzuka: die doppelte Rechtskurve zu Beginn, die S Curves und Dunlop, dann eine enge Rechtskurve zurück auf die Boxengerade.",
+  "corners": [
+    {
+      "key": "first-second-curve",
+      "name": "First and Second Curve",
+      "type": "schnelle Rechtskurve mit doppeltem Scheitelpunkt",
+      "technique": "Bau im ersten Teil der Kurve Tempo ab und zieh dann enger zum zweiten Scheitelpunkt",
+      "trap": "Wer zu viel Tempo über den ersten Teil hinaus mitnimmt, verpasst den zweiten Scheitelpunkt"
+    },
+    {
+      "key": "s-curves",
+      "name": "S Curves",
+      "type": "flüssige Richtungswechsel bergauf",
+      "technique": "Halte den Rhythmus und opfere am Anfang etwas Tempo für die letzte Kurve",
+      "trap": "Mit den Rädern über die äußeren Kerbs ins Kiesbett geraten"
+    },
+    {
+      "key": "dunlop-curve",
+      "name": "Dunlop Curve",
+      "type": "schnelle Bergauf-Linkskurve",
+      "technique": "Wechsle unter Gas von rechts nach links und lupfe nur, wenn das Auto nach außen driftet",
+      "trap": "Äußerer Kerb und Kiesbett am Ausgang"
+    }
+  ]
+}

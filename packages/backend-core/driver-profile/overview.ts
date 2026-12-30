@@ -75,7 +75,7 @@ interface Measurement extends DriverTraitWindow {
 }
 
 /** SQLite `datetime('now')` values carry no zone but are UTC. */
-function instantMs(value: string): number {
+export function instantMs(value: string): number {
   return Date.parse(/(?:z|[+-]\d\d:?\d\d)$/i.test(value) ? value : `${value.replace(" ", "T")}Z`);
 }
 

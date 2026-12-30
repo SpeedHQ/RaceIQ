@@ -1,4 +1,5 @@
 export { ExperimentWorkspace } from "./tunes/ExperimentWorkspace";
+export { ImportLapsModal } from "./tunes/ImportLapsModal";
 export { ExperimentList } from "./tunes/experiment/ExperimentList";
 export { TuneSetupChat } from "./tunes/TuneSetupChat";
 export { useExperiment } from "./queries/experiments";

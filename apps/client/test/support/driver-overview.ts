@@ -1,3 +1,4 @@
+import type { DriverCornerAnalysis, DriverCornerBuildStatus, DriverTurn } from "@raceiq/shared/racing/driver-profile/corners";
 import type { DriverFindingId, DriverProfileOverview, DriverTrait, DriverTraitFinding, DriverTraitId } from "@raceiq/shared/racing/driver-profile/overview";
 
 type CountFinding = Extract<DriverTraitFinding, { kind: "count" }>;
@@ -69,6 +70,40 @@ export function driverOverview(overrides: Partial<DriverProfileOverview> = {}): 
     next: "tyre-management",
     faults: [],
     pace: { ...NO_PACE, current: { paceLaps: 20, medianPacePct: 1.4, cleanRate: 0.9 } },
+    ...overrides,
+  };
+}
+
+export const cornerStatus = (overrides: Partial<DriverCornerBuildStatus> = {}): DriverCornerBuildStatus => ({
+  state: "idle", eligibleSessions: 12, builtSessions: 12, run: { done: 0, total: 0, failed: 0 }, ...overrides,
+});
+
+export function driverTurn(overrides: Partial<DriverTurn> = {}): DriverTurn {
+  return {
+    carId: "7", carName: "Example car", trackId: "3", trackName: "Example track", cornerIndex: 3, cornerLabel: "T4", passes: 18, sessions: 4,
+    timeSpreadS: { current: 0.41, previous: 0.52 },
+    minSpeedMps: { current: 20, previous: 19 },
+    minSpeedSpreadMps: { current: 2, previous: 3 },
+    brakeReleaseSpreadM: { current: 11.5, previous: null },
+    throttlePickupSpreadM: { current: 16.2, previous: 14 },
+    minSpeedTrendMpsPer30d: 0.3,
+    ...overrides,
+  };
+}
+
+export function cornerAnalysis(turns: DriverTurn[] = [driverTurn()], overrides: Partial<DriverCornerAnalysis> = {}): DriverCornerAnalysis {
+  return {
+    version: 1,
+    gameId: "f1-2025",
+    windows: driverOverview().windows,
+    coverage: { eligibleLaps: 42, measuredLaps: 40 },
+    summary: {
+      turnsMeasured: turns.length,
+      timeSpreadS: { current: 0.14, previous: 0.19 },
+      throttleRampS: { current: 0.62, previous: 0.55 },
+      steeringSpreadPerS: { current: 0.08, previous: null },
+    },
+    turns,
     ...overrides,
   };
 }

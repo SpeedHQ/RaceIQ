@@ -51,9 +51,10 @@ export function insertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<number> {
   const trip = liveTripOf(sessionId);
-  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors), undefined, "lap.insert")
+  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource), undefined, "lap.insert")
     .then(async ({ lapId, publishRun }) => {
       await publishRun?.().catch(reportRunFailure);
       return lapId;
@@ -87,6 +88,7 @@ async function doInsertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
   const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
   const result = await db
@@ -101,6 +103,7 @@ async function doInsertLap(
       profileId,
       sectorTimes: sectors,
       nativeSectorTimes: nativeSectors,
+      timingSource,
       classification,
       tuneId,
       invalidReason,

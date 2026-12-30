@@ -67,7 +67,7 @@ const CAPTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21
 /** Forza frames carry no wall clock; the seed adds one with a gap every 100 frames. */
 const FM_START_MS = 1_745_000_000_000;
 const IRACING_CAPTURE = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
-const GAME_CAPTURES: Record<Exclude<GameId, "gt7">, { capture: string; label: string; frames?: number }> = {
+const GAME_CAPTURES: Record<Exclude<GameId, "gt7" | "raceroom">, { capture: string; label: string; frames?: number }> = {
   "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
   "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25", frames: 57_000 },
   acc: { capture: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
@@ -332,7 +332,7 @@ describe("lap export → import round-trip (real capture)", () => {
     const original = await queryLapTelemetryBySemanticId(cooldown.id, ["motion.speed"]);
     expect(original?.envelopes.length).toBeGreaterThan(100);
     const { bytes, manifest } = await buildLapsZip([cooldown.id]);
-    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false, sectorTimes: null }]);
+    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false, sectorTimes: null, timingSource: null }]);
     const imported = await importLapsZip(bytes);
     createdSessions.push(...imported.laps.map(lap => lap.sessionId));
     expect(imported.errors).toEqual([]);
@@ -343,7 +343,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {
-    if (gameId === "gt7") continue; // Only a packet fixture is available for GT7.
+    if (gameId === "gt7" || gameId === "raceroom") continue; // GT7 has only a packet fixture; RaceRoom has none.
     const { capture, label, frames } = GAME_CAPTURES[gameId];
     test(`${label} selected lap preserves source telemetry through export and import`, async () => {
       const { sid, rows } = await seedSession({

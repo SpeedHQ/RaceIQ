@@ -48,6 +48,18 @@ test("the iRacing page waits while another game sends", async () => {
   expect(heading(m.iracing_live_waiting_title())).not.toBeNull();
 });
 
+test("labels iRacing tire readings with their last-pit age and keeps the tires that have a value", async () => {
+  receive({ ...iracingView, lastPitTires: {
+    carcassMiddleC: { wheels: { fl: 42, fr: null, rl: 43, rr: 44 }, unchangedForMs: 120_000 },
+    wear: { wheels: { fl: 0.1, fr: 0.2, rl: 0.3, rr: 0.4 }, unchangedForMs: 3_725_000 },
+  } });
+  await openLive("iracing");
+  const temperatures = await screen.findByRole("group", { name: m.iracing_live_last_pit_carcass() });
+  for (const shown of [m.iracing_live_last_pit_reading({ age: "2:00" }), "FL42", "FR—", "RL43", "RR44"]) expect(temperatures.textContent).toContain(shown);
+  const wear = screen.getByRole("group", { name: m.iracing_live_last_pit_wear() });
+  for (const shown of [m.iracing_live_last_pit_reading({ age: "1:02:05" }), "FL10%", "FR20%", "RL30%", "RR40%"]) expect(wear.textContent).toContain(shown);
+});
+
 test.each([
   ["f1-2025", fakeF1SemanticFixture.view, () => [m.f1live_section_weather(), m.f1live_section_electronics(), m.f1live_section_damage(), m.f1live_section_standings()]],
   ["acc", fakeAccSemanticFixture.view, () => [m.f1live_section_damage()]],

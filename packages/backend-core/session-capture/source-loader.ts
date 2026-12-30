@@ -1,6 +1,6 @@
 import type { ImportedPacketWindow } from "@raceiq/game-sdk/games/types";
 import type { Stats } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { kMaxLength } from "node:buffer";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
@@ -14,7 +14,8 @@ import { Schema } from "effect";
 import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "../motec/ldx";
 import { resolveMotecTarget } from "../motec/targets";
-import { countSourceFrameScanned } from "./test-instrumentation";
+import { holdRecordingOpen } from "./open-recordings";
+import { countSourceFrameScanned, recordLmuOpponentIndexMetrics } from "./test-instrumentation";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
@@ -28,7 +29,8 @@ import {
   SPARSE_CAPTURE_FORMAT_MAGIC,
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
-import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
+import { isCompactCaptureFile, iterateCompactCaptureChunks, readCompactCaptureBytes } from "@raceiq/capture-formats/session/compact-reader";
+import { decodeStoredBytes, openStoredStream, storedFileHasDecodedLength, streamFromIterable } from "@raceiq/capture-formats/session/stored-file";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { isKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
 import { isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
@@ -150,26 +152,12 @@ function key(source: SessionCaptureSource): string {
   const live = source.artifact?.liveSnapshot;
   return `${source.rawFile}\0${source.source ?? ""}\0${source.gameId}\0${source.carId}\0${source.trackId}\0${source.captureFormatVersion ?? ""}\0${source.artifact?.archivePath ?? ""}\0${source.artifact?.entryName ?? ""}\0${live ? `${live.captureEpoch}:${live.generation}:${live.member.id}:${live.member.memberOffset}:${live.member.compressedByteLength}:${live.member.byteLength}` : `${member?.memberOffset}:${member?.compressedByteLength}:${member?.byteLength}`}`;
 }
-async function streamForSource(source: SessionCaptureSource, file: SessionCaptureFile): Promise<{ stream: ReadableStream<Uint8Array>; gzip: boolean }> {
-  if (!source.artifact) {
-    const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-    return { stream: file.stream(), gzip: magic[0] === 0x1f && magic[1] === 0x8b };
-  }
+async function streamForSource(source: SessionCaptureSource, file: SessionCaptureFile): Promise<ReadableStream<Uint8Array>> {
+  if (!source.artifact) return openStoredStream(file);
   const archive = source.artifact.liveSnapshot
     ? await openLiveCaptureMember(source.artifact.archivePath, source.artifact.liveSnapshot)
     : await openCaptureArchive(source.artifact.archivePath, source.artifact.manifest);
-  const iterable = archive.readEntry(source.artifact.entryName);
-  const iterator = iterable[Symbol.asyncIterator]();
-  return {
-    gzip: false,
-    stream: new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const item = await iterator.next();
-        if (item.done) controller.close(); else controller.enqueue(item.value);
-      },
-      async cancel() { await iterator.return?.(); },
-    }),
-  };
+  return streamFromIterable(archive.readEntry(source.artifact.entryName));
 }
 const sparseEligibilityCache = new Map<string, { signature: string; sparse: boolean }>();
 export async function isSparseCaptureFile(rawFile: string, info?: Stats): Promise<boolean> {
@@ -177,23 +165,13 @@ export async function isSparseCaptureFile(rawFile: string, info?: Stats): Promis
   const signature = `${metadata.dev}:${metadata.ino}:${metadata.size}:${metadata.mtimeMs}`;
   const cached = sparseEligibilityCache.get(rawFile);
   if (cached?.signature === signature) return cached.sparse;
-  const sparse = await hasSparseCaptureFormat(captureFileFactory(rawFile));
+  const file = captureFileFactory(rawFile);
+  const sparse = await isCompactCaptureFile(file) || await hasSparseCaptureFormat(await openStoredStream(file));
   if (sparseEligibilityCache.size >= 512) sparseEligibilityCache.clear();
   sparseEligibilityCache.set(rawFile, { signature, sparse });
   return sparse;
 }
-async function hasSparseCaptureFormat(
-  file: SessionCaptureFile,
-  streamOverride?: ReadableStream<Uint8Array>,
-  compressedOverride?: boolean,
-  admission?: () => Promise<boolean>,
-): Promise<boolean> {
-  const prefix = streamOverride ? new Uint8Array() : new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  let stream = streamOverride ?? file.stream();
-  if (compressedOverride ?? (prefix[0] === 0x1f && prefix[1] === 0x8b)) {
-    const decompressor = new DecompressionStream("gzip");
-    stream = stream.pipeThrough(decompressor as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
-  }
+async function hasSparseCaptureFormat(stream: ReadableStream<Uint8Array>, admission?: () => Promise<boolean>): Promise<boolean> {
   const reader = stream.getReader();
   let pending = Buffer.alloc(0);
   try {
@@ -290,7 +268,12 @@ class CompanionJoiner {
     this.skipFrames = chunk.sourceEnd;
   }
 
-  async join(primary: Buffer): Promise<Buffer> {
+  /** The record's restored frame, or null when it is not a frame. */
+  async joinRecord(record: SessionCaptureRecord): Promise<Buffer | null> {
+    return record.kind === "frame" ? this.join(record.frame) : null;
+  }
+
+  private async join(primary: Buffer): Promise<Buffer> {
     if (!this.source || this.failed || !isLMUPartitionPrimary(primary)) return primary;
     this.keyVersion = 0;
     this.primaryKey = null;
@@ -312,6 +295,7 @@ class CompanionJoiner {
   }
 
   private openIterator(source: SessionCaptureSource): AsyncIterator<SessionCaptureRecord> {
+    if (!this.iterator) recordLmuOpponentIndexMetrics({ companionOpens: 1 });
     return this.iterator ??= iterateSessionCaptureRecordsFromSource(
       source,
       // Companion records are the other half of a primary frame already counted, not extra source frames.
@@ -402,16 +386,52 @@ function atSourceOffset(record: SessionCaptureRecord, frame: Buffer | null, offs
   return { ...record, offset, endOffset, frame: frame! };
 }
 
+interface ManifestIterationOptions {
+  admission?: () => Promise<boolean>;
+  onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
+  countScannedFrames?: boolean;
+}
+
+/** Reads one chunk file: its records at their source offsets, then the frames it declares after them for `onCompletionTail`. */
+async function* iterateChunkRecords(
+  chunkSource: SessionCaptureSource,
+  chunk: Chunk,
+  companion: CompanionJoiner,
+  { admission, onCompletionTail, countScannedFrames }: ManifestIterationOptions,
+): AsyncGenerator<SessionCaptureRecord> {
+  let emitted = 0;
+  let tailFrames = onCompletionTail ? chunk.trailingContextFrameCount ?? 0 : 0;
+  let virtualOffset = chunk.sourceByteStart;
+  for await (const record of iterateSessionCaptureRecordsFromSource(chunkSource, { strict: true, admission, countScannedFrames })) {
+    if (!isChunkSourceRecord(chunk, record.offset, emitted)) continue;
+    if (emitted < chunk.recordCount) {
+      const frame = await companion.joinRecord(record);
+      const endOffset = virtualOffset + sourceWireLength(record);
+      yield atSourceOffset(record, frame, virtualOffset, endOffset);
+      virtualOffset = endOffset;
+      emitted++;
+      continue;
+    }
+    if (tailFrames <= 0) break;
+    if (record.kind !== "frame") continue;
+    onCompletionTail?.(record);
+    tailFrames--;
+  }
+  assertChunkComplete(chunk, emitted, virtualOffset);
+}
+
 async function* iterateStandaloneManifest(
   source: SessionCaptureSource,
-  options: { admission?: () => Promise<boolean>; fromOffset?: number } = {},
+  options: ManifestIterationOptions & { fromOffset?: number } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   const manifest = await readStandaloneManifest(source, options.admission);
   const directory = await realpath(dirname(source.rawFile));
   const companion = new CompanionJoiner(await resolveCompanionSource(source, manifest, directory, options.admission), options.admission);
   const fromOffset = options.fromOffset ?? -1;
+  const finalLapId = options.onCompletionTail && manifest.chunks.findLast((chunk) => chunk.kind === "lap")?.id;
   let ordinal = 0;
   let sourceByteOffset = 12;
+  const releases = [source.rawFile, ...manifest.chunks.map((chunk) => resolve(dirname(source.rawFile), chunk.path))].map(holdRecordingOpen);
   try {
     for (const chunk of manifest.chunks) {
       await checkSessionCaptureAdmission(options.admission);
@@ -423,20 +443,11 @@ async function* iterateStandaloneManifest(
         companion.seekPast(chunk);
         continue;
       }
-      let emitted = 0;
-      let virtualOffset = chunk.sourceByteStart;
-      for await (const record of iterateSessionCaptureRecordsFromSource({ ...source, rawFile, artifact: undefined }, { strict: true, admission: options.admission })) {
-        if (!isChunkSourceRecord(chunk, record.offset, emitted)) continue;
-        if (emitted >= chunk.recordCount) break;
-        const frame = record.kind === "frame" ? await companion.join(record.frame) : null;
-        const endOffset = virtualOffset + sourceWireLength(record);
-        yield atSourceOffset(record, frame, virtualOffset, endOffset);
-        virtualOffset = endOffset;
-        emitted++;
-      }
-      assertChunkComplete(chunk, emitted, virtualOffset);
+      const onCompletionTail = chunk.id === finalLapId ? options.onCompletionTail : undefined;
+      yield* iterateChunkRecords({ ...source, rawFile, artifact: undefined }, chunk, companion, { ...options, onCompletionTail });
     }
   } finally {
+    for (const release of releases) release();
     await companion.close();
   }
   if (ordinal !== manifest.sourceRecordCount || sourceByteOffset !== manifest.sourceByteLength) throw new Error("Session source manifest totals do not match chunk coordinates");
@@ -449,15 +460,32 @@ async function openCaptureStream(
   const file = captureFileFactory(source.rawFile);
   if (!options.allowLegacyFullFrames && source.captureFormatVersion !== 1) {
     // Persisted converted captures can contain only full checkpoints; match buffered replay eligibility.
-    const first = await streamForSource(source, file);
-    if (!await hasSparseCaptureFormat(file, first.stream, first.gzip, options.admission)) {
+    if (!await hasSparseCaptureFormat(await streamForSource(source, file), options.admission)) {
       throw new Error("Legacy full-frame captures are not supported; provide a sparse RaceIQ capture.");
     }
   }
-  const { stream, gzip } = await streamForSource(source, file);
-  if (!gzip) return stream;
-  const decompressor = new DecompressionStream("gzip");
-  return stream.pipeThrough(decompressor as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  return streamForSource(source, file);
+}
+
+async function* iterateCompactRecords(
+  rawFile: string,
+  file: ReturnType<typeof captureFileFactory>,
+  options: { strict?: boolean; admission?: () => Promise<boolean>; fromOffset?: number; skipFrames?: number; countScannedFrames?: boolean },
+): AsyncGenerator<SessionCaptureRecord> {
+  const { fromOffset, skipFrames } = options;
+  const beforeChunk = () => checkSessionCaptureAdmission(options.admission);
+  const release = holdRecordingOpen(rawFile);
+  try {
+    for await (const records of iterateCompactCaptureChunks(file, { fromOffset, skipFrames, beforeChunk })) {
+      for (const record of records) {
+        if (record.kind === "frame" && options.countScannedFrames !== false) countSourceFrameScanned();
+        yield record;
+        if (options.strict && record.kind === "metadata") throw new Error(`Unknown capture metadata at ${record.offset}`);
+      }
+    }
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -470,22 +498,30 @@ export async function* iterateSessionCaptureRecordsFromSource(
     strict?: boolean;
     allowLegacyFullFrames?: boolean;
     admission?: () => Promise<boolean>;
-    /** Standalone manifests only: chunks ending at or before this source offset are skipped unread. */
+    /** Manifests and compact captures only: chunks ending at or before this source offset are skipped unread. */
     fromOffset?: number;
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
     countScannedFrames?: boolean;
+    /** Manifests only: gets the frames the final lap file declares after its lap; they are not session records. */
+    onCompletionTail?: (record: Extract<SessionCaptureRecord, { kind: "frame" }>) => void;
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
   if (source.rawFile.endsWith("manifest.json")) {
-    yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset });
+    yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset, onCompletionTail: options.onCompletionTail, countScannedFrames: options.countScannedFrames });
     return;
   }
   if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Original IBT sources are packet-index captures, not BIN frames");
 
+  const file = captureFileFactory(source.rawFile);
+  if (!source.artifact && await isCompactCaptureFile(file)) {
+    yield* iterateCompactRecords(source.rawFile, file, options);
+    return;
+  }
   const reader = (await openCaptureStream(source, options)).getReader();
   const parser = new CaptureRecordParser(options);
+  const release = holdRecordingOpen(source.rawFile);
   try {
     while (true) {
       const next = await reader.read();
@@ -496,6 +532,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     }
     parser.finish();
   } finally {
+    release();
     try {
       await reader.cancel();
     } finally {
@@ -561,8 +598,11 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
     bytes = await archive.readEntryBuffer(source.artifact.entryName, chunk.byteLength);
   } else {
     const file = captureFileFactory(source.rawFile);
-    const storedBytes = Buffer.from(await file.arrayBuffer());
-    bytes = storedBytes[0] === 0x1f && storedBytes[1] === 0x8b ? gunzipSync(storedBytes) : storedBytes;
+    if (await isCompactCaptureFile(file)) {
+      bytes = await readCompactCaptureBytes(file);
+    } else {
+      bytes = decodeStoredBytes(Buffer.from(await file.arrayBuffer()), kMaxLength);
+    }
   }
   let loaded: LoadedSessionSource;
   if (source.rawFile.endsWith(".motec.zip")) {

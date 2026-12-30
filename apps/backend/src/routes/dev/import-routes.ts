@@ -1,13 +1,16 @@
+import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
+import { hasRaceRoomDumpMagic, readRaceRoomDumpFrames } from "@raceiq/capture-formats/raceroom/dump";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { kMaxLength } from "node:buffer";
 import { Hono } from "hono";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import { getGame } from "@raceiq/shared/games/registry";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/parser";
-import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
+import { readKunosFrames, type KunosDumpGameId } from "@raceiq/capture-formats/kunos/dump";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { identityFromLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
@@ -38,16 +41,16 @@ interface DumpError {
   details?: string;
 }
 
-function readKunosDump(path: string, gameName: string): ReturnType<typeof readKunosFrames> | DumpError {
+function readKunosDump(gameId: KunosDumpGameId, path: string, gameName: string): ReturnType<typeof readKunosFrames> | DumpError {
   try {
-    return readKunosFrames(path);
+    return readKunosFrames(gameId, path);
   } catch (e) {
     return { error: `Failed to read ${gameName} frames`, details: String(e) };
   }
 }
 
 async function replayAccDump(path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
-  const frames = readKunosDump(path, "ACC");
+  const frames = readKunosDump("acc", path, "ACC");
   if ("error" in frames) return frames;
   const replay: DumpReplay = { packetCount: 0, carModel: null, trackName: null };
   for (const { frame, packet, carOrdinal, trackOrdinal, carModel, trackName } of parseAccFrames(frames)) {
@@ -69,7 +72,7 @@ async function replayAccDump(path: string, pipeline: LiveTelemetryPipeline): Pro
 }
 
 async function replayAcEvoDump(path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
-  const frames = readKunosDump(path, "AC Evo");
+  const frames = readKunosDump("ac-evo", path, "AC Evo");
   if ("error" in frames) return frames;
   const replay: DumpReplay = { packetCount: 0, carModel: null, trackName: null };
   const cache = createAcEvoParserCache();
@@ -138,6 +141,35 @@ async function replayAms2Dump(path: string, pipeline: LiveTelemetryPipeline): Pr
   return replay;
 }
 
+async function* raceRoomDumpRecords(path: string): AsyncGenerator<{ frame: Buffer; frameTimeMs?: number }> {
+  const bytes = readFileSync(path);
+  if (!hasRaceRoomDumpMagic(bytes)) {
+    yield* iterateSessionFrameRecords(bytes, undefined, { strict: true });
+    return;
+  }
+  for await (const frame of readRaceRoomDumpFrames(path)) yield { frame, frameTimeMs: frame.readDoubleLE(8) };
+}
+
+async function replayRaceRoomDump(path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
+  const serverAdapter = tryGetServerGame("raceroom");
+  if (!serverAdapter) return { error: "RaceRoom adapter is not registered" };
+  const replay: DumpReplay = { packetCount: 0, carModel: null, trackName: null };
+  const parserState = serverAdapter.createParserState?.() ?? null;
+  for await (const { frame, frameTimeMs } of raceRoomDumpRecords(path)) {
+    if (serverAdapter.isSessionEndFrame?.(frame)) {
+      await pipeline.finalizeCurrentSession();
+      continue;
+    }
+    const packet = serverAdapter.tryParse(frame, parserState);
+    if (!packet) continue;
+    replay.carModel ??= serverAdapter.getCarName(packet.carId);
+    replay.trackName ??= packet.raceroom?.trackName || serverAdapter.getTrackName(packet.trackId);
+    await pipeline.processPacket(packet, frame, frameTimeMs);
+    replay.packetCount++;
+  }
+  return replay;
+}
+
 /** Dumps without their own container: each frame is a length prefix and the source bytes. */
 async function replayLengthPrefixedDump(gameId: GameId, path: string, pipeline: LiveTelemetryPipeline): Promise<DumpReplay | DumpError> {
   const serverAdapter = tryGetServerGame(gameId);
@@ -167,6 +199,7 @@ function replayDump(gameId: GameId, path: string, pipeline: LiveTelemetryPipelin
     case "ac-evo": return replayAcEvoDump(path, pipeline);
     case "lmu": return replayLmuDump(path, pipeline);
     case "ams2": return replayAms2Dump(path, pipeline);
+    case "raceroom": return replayRaceRoomDump(path, pipeline);
     default: return replayLengthPrefixedDump(gameId, path, pipeline);
   }
 }
@@ -213,11 +246,7 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
       `raceiq-dump-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`
     );
     const arrayBuf = await file.arrayBuffer();
-    let bytes = Buffer.from(arrayBuf);
-    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-      bytes = Buffer.from(gunzipSync(bytes));
-    }
-    writeFileSync(tmpPath, bytes);
+    writeFileSync(tmpPath, decodeStoredBytes(Buffer.from(arrayBuf), kMaxLength));
 
     const db = new ImportCaptureAdapter({ ownership: ownership.data });
     const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
@@ -237,8 +266,6 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
     await new Promise<void>((r) => setTimeout(r, 100));
     const elapsedMs = Date.now() - start;
 
-    removeTempFile(tmpPath);
-
     const routePrefix = getGame(gameId).routePrefix;
 
     return c.json({
@@ -254,7 +281,8 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
     });
   } catch (e) {
     console.error("[dev] import-dump failed:", e);
-    if (tmpPath) removeTempFile(tmpPath);
     return c.json({ error: "Import failed", details: String(e) }, 500);
+  } finally {
+    if (tmpPath) removeTempFile(tmpPath);
   }
 });

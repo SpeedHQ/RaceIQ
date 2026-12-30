@@ -2627,6 +2627,47 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 105,
+    name: "session suspension idle",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN suspension_idle TEXT`,
+      // A flying lap holds no parked frames, so the height has to come from replaying the whole recording.
+      `UPDATE sessions SET lap_detector_version = NULL WHERE game_id = 'ac-evo'`,
+    ],
+  },
+  {
+    version: 106,
+    name: "lap timing provenance",
+    sql: ["ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))"],
+  },
+  {
+    version: 107,
+    name: "requeue RaceRoom summaries for native track metadata",
+    sql: [
+      `INSERT INTO dashboard_summary_state(session_id,source_revision,published_revision,processor_version,metadata_dirty,capture_dirty,capture_ready,deleted)
+        SELECT s.id,1,0,0,0,1,1,0 FROM sessions s
+        WHERE s.game_id='raceroom' AND s.ownership='mine' AND s.raw_file IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM dashboard_summary_state st WHERE st.session_id=s.id AND st.deleted=1)
+        ON CONFLICT(session_id) DO UPDATE SET
+          source_revision=dashboard_summary_state.source_revision+1,
+          capture_dirty=1,capture_ready=1,updated_at=datetime('now')`,
+    ],
+  },
+  {
+    version: 108,
+    name: "recording passes",
+    sql: [
+      `CREATE TABLE recording_passes (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        source_signature TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('compact','kept','failed','missing')),
+        message TEXT,
+        finished_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 109,
     name: "experiment outings",
     sql: [
       `ALTER TABLE laps ADD COLUMN experiment_outing INTEGER`,

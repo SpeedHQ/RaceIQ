@@ -40,6 +40,15 @@ Run AI on your own PC with LM Studio, Ollama or Unsloth Studio, or use a hosted 
 4. If your provider needs a key, paste it into **OpenAI-compatible API Key**.
 5. Select **Load models**, pick a model, and save.
 
+## 3. Thinking in LM Studio
+
+Some models, such as Qwen, can think before they answer. If LM Studio reports this for your model, **Reasoning level** appears below the model in **Settings → AI** for analysis and for chat.
+
+- **Model default** lets the model do what LM Studio sets for it. Answers can take longer when the model thinks by default.
+- **On** and **Off** are listed but not available yet, because RaceIQ has not confirmed that LM Studio applies them.
+
+The options depend on the model. Select **Refresh** after you change models in LM Studio.
+
 ## Where your data goes
 
 With a local provider (`localhost`), your laps never leave your PC. With a hosted provider, RaceIQ sends requests straight to that service, and its privacy policy applies.

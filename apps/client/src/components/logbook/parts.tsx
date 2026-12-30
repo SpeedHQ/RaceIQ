@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { piClass } from "@raceiq/frontend-pure/pi-class";
 import { STUDIO_CAR_IMAGE_CLASS } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { m } from "@raceiq/client-platform/messages";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { formatDriven } from "@/components/home/dashboard-format";
@@ -104,10 +106,10 @@ export function DetailCard({ title, facts, picture, children }: { title: string;
 }
 
 /** A car photo, or nothing when the game has none or it fails to load. */
-export function CarPhoto({ car: { imageUrl: src, studioImage }, className }: { car: LogbookCar; className: string }) {
-  const [failedSrc, setFailedSrc] = useState<string>();
-  if (!src || src === failedSrc) return null;
-  return <img src={src} alt="" decoding="async" loading="lazy" onError={() => setFailedSrc(src)} className={`block ${studioImage ? STUDIO_CAR_IMAGE_CLASS : "object-contain"} ${className}`} />;
+export function CarPhoto({ car: { imageUrl, studioImage }, className }: { car: LogbookCar; className: string }) {
+  const { key, src, onError } = useCarImageSource(useGameId(), imageUrl);
+  if (!src) return null;
+  return <img key={key} src={src} alt="" decoding="async" loading="lazy" onError={onError} className={`block ${studioImage ? STUDIO_CAR_IMAGE_CLASS : "object-contain"} ${className}`} />;
 }
 
 export function PiTag({ pi }: { pi: number }) {

@@ -25,6 +25,7 @@ const GAME_IDS = [
   "lmu",
   "ams2",
   "gt7",
+  "raceroom",
 ] as const;
 type GameId = (typeof GAME_IDS)[number];
 
@@ -311,6 +312,7 @@ const PARSER_FILES: Record<GameId, string> = {
   lmu: "packages/game-lmu/src/normalizer.ts",
   ams2: "packages/game-ams2/src/normalizer.ts",
   gt7: "packages/game-gt7/src/parser.ts",
+  raceroom: "packages/game-raceroom/src/normalizer.ts",
 };
 export {
   IRACING_SESSION_INFO_SOURCE_FILES,

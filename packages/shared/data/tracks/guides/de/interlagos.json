@@ -1,0 +1,47 @@
+{
+  "id": "interlagos",
+  "locale": "de",
+  "character": "Kurs gegen den Uhrzeigersinn mit dramatischen Höhenunterschieden auf einer kurzen Runde. Die wellige Strecke und das unberechenbare Wetter machen ihn zum Fahrerliebling. Flüssig zu fahren, bestraft aber jedes Zögern.",
+  "corners": [
+    {
+      "key": "senna-s",
+      "name": "Senna S",
+      "numbers": [1, 2],
+      "type": "steile Links-Rechts-Kombination bergab (T1-T2)",
+      "technique": "Brems in der Bergab-Anfahrt, zieh den Richtungswechsel entschlossen durch, ohne zu viel Tempo abzubauen",
+      "trap": "Bergab zu spät bremsen und im zweiten Teil weit hinausgetragen werden"
+    },
+    {
+      "key": "descida-do-lago",
+      "name": "Descida do Lago",
+      "numbers": [4],
+      "type": "schnelle, lang gezogene Linkskurve bergab",
+      "technique": "Nimm bergab mit weicher Lenkung Tempo mit, vertrau dem Grip",
+      "trap": "Unnötiges Lupfen bergab kostet den Schwung"
+    },
+    {
+      "key": "ferradura",
+      "name": "Ferradura",
+      "numbers": [6, 7],
+      "type": "lange, sich zuziehende Rechtskurve",
+      "technique": "Fahr eine geduldige, progressive Linie, während die Kurve zuzieht, triff den Scheitelpunkt nicht zu früh",
+      "trap": "Bei frühem Scheitelpunkt geht dir der Platz aus, weil die Kurve immer weiter zuzieht"
+    },
+    {
+      "key": "juncao",
+      "name": "Junção",
+      "numbers": [12],
+      "type": "mittelschnelle Linkskurve, mit der der Anstieg zur Ziellinie beginnt",
+      "technique": "Brems kräftig, später Scheitelpunkt, priorisier einen starken Ausgang auf die folgende Gerade",
+      "trap": "Ein schlechter Ausgang kostet hier viel Zeit auf dem Weg zurück zu Start/Ziel"
+    },
+    {
+      "key": "subida-dos-boxes",
+      "name": "Subida dos Boxes",
+      "numbers": [13, 14],
+      "type": "lang gezogene Vollgas-Linkskurve bergauf auf die Boxengerade",
+      "technique": "Bleib ab dem Ausgang von Junção auf Vollgas und nutz die volle Breite mit so wenig Lenkeinschlag wie möglich",
+      "trap": "Lupfen oder mehr Lenkeinschlag kostet hier Tempo bis Kurve 1"
+    }
+  ]
+}

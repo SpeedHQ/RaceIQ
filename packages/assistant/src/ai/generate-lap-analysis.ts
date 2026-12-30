@@ -92,12 +92,18 @@ async function readLinkedTune(lap: LapWithTelemetry, tuneId: number, readTune: t
   const tune = await readTune(tuneId);
   if (!tune || tune.gameId !== lap.gameId || tune.carId !== lap.carId) return undefined;
   if (tune.trackId != null && tune.trackId !== lap.trackId) return undefined;
+  let settings: unknown;
+  try {
+    settings = JSON.parse(tune.settings);
+  } catch {
+    settings = undefined;
+  }
   return {
     id: tune.id,
     gameId: tune.gameId,
     carId: tune.carId,
     trackId: tune.trackId,
-    settings: JSON.parse(tune.settings),
+    settings,
   };
 }
 
@@ -146,6 +152,7 @@ async function trackPromptSectors(
   if (!s1End || !s2End || !lap.gameId || lap.trackId == null) return undefined;
   const times = await (deps.computeLapSectors ?? computeLapSectors)(
     lap.trackId,
+    lap.gameId,
     lap.telemetry,
     lap.lapTime,
     { sectors, policy: tryGetServerGame(lap.gameId)?.lapPolicy },

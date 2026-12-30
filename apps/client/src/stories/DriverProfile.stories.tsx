@@ -1,12 +1,20 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
 import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import type { DriverCornerAnalysis, DriverCornerBuildStatus, DriverTurn } from "@raceiq/shared/racing/driver-profile/corners";
 import { DRIVER_TRAIT_IDS, type DriverFindingId, type DriverProfileOverview, type DriverTrait, type DriverTraitFinding, type DriverTraitId } from "@raceiq/shared/racing/driver-profile/overview";
 import type { DriverStoredSummary } from "../components/driver/AiSummaryCard";
+import type { CornerRepeatabilityState } from "../components/driver/corner-repeatability";
 import type { DriverProfileViewProps } from "../components/driver/DriverProfileView";
 import { DriverProfileView } from "../components/driver/DriverProfileView";
 
 type CountFinding = Extract<DriverTraitFinding, { kind: "count" }>;
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
 
 const noop = () => undefined;
 const DAY_MS = 86_400_000;
@@ -153,6 +161,43 @@ const SUMMARY: DriverStoredSummary = {
 };
 const NO_SUMMARY = { plan: null, planDate: null };
 
+const TURNS: DriverTurn[] = [
+  {
+    carId: "1", carName: "Ferrari SF-25", trackId: "5", trackName: "Monaco", cornerIndex: 5, cornerLabel: "Grand Hotel Hairpin", passes: 18, sessions: 4,
+    timeSpreadS: { current: 0.41, previous: 0.52 }, minSpeedMps: { current: 13.1, previous: 12.6 }, minSpeedSpreadMps: { current: 1.4, previous: 1.9 },
+    brakeReleaseSpreadM: { current: 6.5, previous: 8.1 }, throttlePickupSpreadM: { current: 9.2, previous: 9.9 }, minSpeedTrendMpsPer30d: 0.3,
+  },
+  {
+    carId: "4", carName: "McLaren MCL39", trackId: "10", trackName: "Autodromo Internazionale del Mugello", cornerIndex: 7, cornerLabel: "Arrabbiata 1", passes: 11, sessions: 2,
+    timeSpreadS: { current: 0.18, previous: null }, minSpeedMps: { current: 68.2, previous: null }, minSpeedSpreadMps: { current: 2.2, previous: null },
+    brakeReleaseSpreadM: { current: null, previous: null }, throttlePickupSpreadM: { current: 14.8, previous: null }, minSpeedTrendMpsPer30d: null,
+  },
+];
+
+function cornerAnalysis(turns: DriverTurn[], measuredLaps = 40): DriverCornerAnalysis {
+  const measured = turns.length > 0;
+  return {
+    version: 1,
+    gameId: "f1-2025",
+    windows: { current: { from: daysAgo(90), to: daysAgo(0) }, previous: { from: daysAgo(180), to: daysAgo(90) } },
+    coverage: { eligibleLaps: 42, measuredLaps },
+    summary: {
+      turnsMeasured: turns.length,
+      timeSpreadS: measured ? { current: 0.14, previous: 0.19 } : { current: null, previous: null },
+      throttleRampS: measured ? { current: 0.62, previous: 0.55 } : { current: null, previous: null },
+      steeringSpreadPerS: measured ? { current: 0.08, previous: null } : { current: null, previous: null },
+    },
+    turns,
+  };
+}
+
+function corners(status: Partial<DriverCornerBuildStatus>, analysis = cornerAnalysis(TURNS)): CornerRepeatabilityState {
+  return {
+    status: { state: "idle", eligibleSessions: 12, builtSessions: 12, run: { done: 0, total: 0, failed: 0 }, ...status },
+    analysis, unavailable: false, recording: false, starting: false, loadFailed: false, onStart: noop, onRetry: noop,
+  };
+}
+
 function args(data: DriverProfileOverview | null, ai: Partial<DriverProfileViewProps["ai"]> = {}, chosen: DriverTraitId = data?.next ?? "braking"): DriverProfileViewProps {
   return {
     gameName: "F1 25",
@@ -166,7 +211,7 @@ function args(data: DriverProfileOverview | null, ai: Partial<DriverProfileViewP
     formatDistance: (meters) => `${Math.round(meters / 1000).toLocaleString("en")} km`,
     backfill: { running: false, processed: 0, failed: false, onStart: noop },
     ai: { plan: SUMMARY, grounded: true, planDate: daysAgo(1), state: "succeeded", runError: null, loadFailed: false, onRetry: noop, refreshing: false, canRefresh: true, onRefresh: fn(), ...ai },
-    details: { open: false, onOpenChange: noop, fingerprint: null, failed: false, onRetry: noop, runHistory: [] },
+    details: { open: false, onOpenChange: noop, fingerprint: null, failed: false, onRetry: noop, corners: corners({}), runHistory: [] },
   };
 }
 
@@ -184,12 +229,17 @@ function InteractiveView(props: DriverProfileViewProps) {
   );
 }
 
+function cornerArgs(state: CornerRepeatabilityState): DriverProfileViewProps {
+  const base = args(overview());
+  return { ...base, details: { ...base.details, open: true, corners: state } };
+}
+
 const meta = {
   title: "Driver/Profile",
   component: DriverProfileView,
   parameters: { layout: "fullscreen" },
   render: (props) => <InteractiveView {...props} />,
-  decorators: [(Story) => <div className="h-screen overflow-y-auto bg-app-bg [container:workspace_/_size]"><Story /></div>],
+  decorators: [(Story) => <div className="h-screen overflow-y-auto bg-app-bg [container:workspace_/_size]"><QueryClientProvider client={queryClient}><Story /></QueryClientProvider></div>],
 } satisfies Meta<typeof DriverProfileView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -218,4 +268,12 @@ export const NoAiProvider: Story = { args: args(overview(), { ...NO_SUMMARY, sta
 export const OutOfDateSummary: Story = { args: args(overview(), { grounded: false }) };
 export const Loading: Story = { args: args(null) };
 export const LoadFailed: Story = { args: { ...args(null), overviewFailed: true } };
-export const DetailsOpen: Story = { args: { ...args(overview()), details: { open: true, onOpenChange: noop, fingerprint: null, failed: true, onRetry: noop, runHistory: [] } } };
+export const DetailsOpen: Story = { args: { ...args(overview()), details: { open: true, onOpenChange: noop, fingerprint: null, failed: true, onRetry: noop, corners: corners({}), runHistory: [] } } };
+export const CornersReady: Story = { args: cornerArgs(corners({})) };
+export const CornersNotBuilt: Story = { args: cornerArgs(corners({ builtSessions: 0 }, cornerAnalysis([], 0))) };
+export const CornersBuilding: Story = { args: cornerArgs(corners({ state: "building", builtSessions: 8, run: { done: 3, total: 7, failed: 0 } })) };
+export const CornersPaused: Story = { args: cornerArgs(corners({ state: "paused", builtSessions: 5, run: { done: 5, total: 12, failed: 0 } })) };
+export const CornersFailed: Story = { args: cornerArgs(corners({ state: "failed", builtSessions: 10, run: { done: 12, total: 12, failed: 2 } })) };
+export const CornersUnavailable: Story = { args: cornerArgs(corners({ state: "unavailable", builtSessions: 0 }, cornerAnalysis([], 0))) };
+export const CornersTooFewLaps: Story = { args: cornerArgs(corners({}, cornerAnalysis([]))) };
+export const CornersNoTrackData: Story = { args: cornerArgs(corners({}, cornerAnalysis([], 0))) };

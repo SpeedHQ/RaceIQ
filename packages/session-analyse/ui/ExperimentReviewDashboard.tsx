@@ -7,6 +7,7 @@ import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState }
 import type { ReviewBaseline, ReviewExperiment, ReviewVersion } from "../contracts/ui";
 import { CoachingView, supportsCoaching } from "./CoachingView";
 import { ConsistencyView } from "./consistency/ConsistencyView";
+import type { PreviewChange } from "./causes/CauseTree";
 import { IssuesView } from "./IssuesView";
 import { groupIssuesBySector } from "./issue-groups";
 import { buildOpenLapContext } from "./open-lap-context";
@@ -45,12 +46,14 @@ interface ExperimentReviewDashboardProps {
   /** The experiment's own chat. Without one the header has no chat button. */
   AiChat?: ComponentType<SessionAiChatProps>;
   onOpenLapContextChange?: (text: string | null) => void;
+  /** Hands a setup change to the Setup Engineer chat. Without it, cause trees are read-only. */
+  onPreviewChange?: (change: PreviewChange) => void;
 }
 
 type ReviewView = "overview" | "issues" | "track" | "time-loss" | "coaching" | `s${number}`;
 
 /** Post-test review of one experiment version, with the view held in the `view` search param. */
-export function ExperimentReviewDashboard({ gameId, experimentName, trackName, carName, laps, onBack, test, summary, baseline, activeVersion, lineSpread, AiChat, onOpenLapContextChange }: ExperimentReviewDashboardProps) {
+export function ExperimentReviewDashboard({ gameId, experimentName, trackName, carName, laps, onBack, test, summary, baseline, activeVersion, lineSpread, AiChat, onOpenLapContextChange, onPreviewChange }: ExperimentReviewDashboardProps) {
   const navigate = useNavigate();
   const units = useUnits(gameId);
   const versionReview = useLapReview({ gameId, laps, mode: "experiment" });
@@ -84,7 +87,7 @@ export function ExperimentReviewDashboard({ gameId, experimentName, trackName, c
             {review.aligned.isError && <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">{m.review_load_selected_laps_error()}</p>}
             {view === "overview"
               ? <OverviewView review={review} focusLap={focusLap} detail={detail} test={test} summary={summary} baseline={baseline} onSelectLap={selectLap} onOpenSector={(sector) => setView(`s${sector + 1}`)} />
-              : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} />}
+              : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={onPreviewChange} />}
           </>
         ) : (
           <section className="mx-4 mt-3.5 rounded-app-card bg-app-card px-5.5 pt-5 pb-6 @4xl/workspace:mx-7">
@@ -184,7 +187,7 @@ function ReviewLapPicker({ focusLap, evaluationLaps, onSelectLap }: { focusLap: 
   );
 }
 
-function ReviewDetailView({ view, sectorIndex, versionReview, review, detail, focusLap, lineSpread, onSelectView }: {
+function ReviewDetailView({ view, sectorIndex, versionReview, review, detail, focusLap, lineSpread, onSelectView, onPreviewChange }: {
   view: ReviewView;
   sectorIndex: number | null;
   /** The evaluated laps, for the views that compare all of them. */
@@ -194,13 +197,14 @@ function ReviewDetailView({ view, sectorIndex, versionReview, review, detail, fo
   focusLap: LapMeta;
   lineSpread: LineSpreadTrace | null | undefined;
   onSelectView: (view: ReviewView) => void;
+  onPreviewChange: ExperimentReviewDashboardProps["onPreviewChange"];
 }) {
   const { gameId } = review;
   const { telemetry, sectorTimes, sectorCount, issues } = detail;
   if (view === "coaching") return <FillRest><CoachingView review={review} focusLap={focusLap} /></FillRest>;
   if (view === "time-loss") return <ConsistencyView review={versionReview} focusLap={versionReview.focusLap ?? focusLap} coaching={supportsCoaching(gameId) ? { to: ".", search: reviewViewSearch("coaching", focusLap.id) } : null} />;
   if (view === "track") return <TrackView review={versionReview} lineSpread={lineSpread} />;
-  if (view === "issues") return <IssuesView detail={detail} />;
+  if (view === "issues") return <IssuesView detail={detail} onPreviewChange={onPreviewChange} />;
   if (sectorIndex == null) return null;
   return (
     <div className="grid gap-3.5 px-4 pt-3.5 pb-5 @4xl/workspace:px-7">

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { normalizeSuspensionTravel, normalizeTravelToStops, frontRearHeave, isTravelQuad, leftRightHeave, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave } from "../../src/suspension";
+import { normalizeSuspensionTravel, normalizeTravelToStops, frontRearHeave, isTravelQuad, leftRightHeave, meanHeave, sceneSuspensionHeaveProfile, suspensionCornerThresholds, suspensionHeave } from "../../src/suspension";
+import { suspColor } from "../../src/colors";
 import { getGame } from "@raceiq/shared/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
@@ -67,4 +68,34 @@ test("setup bumpstops scale travel from each wheel's lap extension to contact", 
   expect(normalizeTravelToStops([.03, 0, .001, .001], profile, stops)?.slice(0, 2)).toEqual([1, 0]);
   expect(normalizeTravelToStops([.01, .01, .01, .01], profile, [.001, .02, .02, .02])).toBeNull();
   expect(normalizeTravelToStops([.01, NaN, .01, .01], profile, stops)).toBeNull();
+});
+
+const STATIC_THRESHOLDS = [25, 65, 85];
+const [BLUE, GREEN, YELLOW, RED] = ["var(--operating-cold)", "var(--severity-nominal)", "var(--severity-caution)", "var(--severity-critical)"];
+
+// Parked heights measured in three AC Evo recordings, plus corners at the ends of the scale.
+test.each([
+  [[0.37, 0.40, 0.53, 0.52]],
+  [[0.16, 0.11, 0.31, 0.34]],
+  [[0.46, 0.40, 0.51, 0.52]],
+  [[0, 0.02, 0.98, 1]],
+] as [[number, number, number, number]][])("a car parked at %j is green on every corner and turns red under full compression", (idle) => {
+  const thresholds = suspensionCornerThresholds(STATIC_THRESHOLDS, idle);
+  idle.forEach((rest, corner) => {
+    expect(suspColor(rest, thresholds[corner]!)).toBe(GREEN!);
+    if (rest < 0.9) expect(suspColor(1, thresholds[corner]!)).toBe(RED!);
+    if (rest > 0.1) expect(suspColor(0, thresholds[corner]!)).toBe(BLUE!);
+    expect([...thresholds[corner]!].sort((a, b) => a - b)).toEqual([...thresholds[corner]!]);
+  });
+});
+
+test("suspension colors follow travel away from the corner's own parked height", () => {
+  const [frontLeft] = suspensionCornerThresholds(STATIC_THRESHOLDS, [0.37, 0.4, 0.53, 0.52]);
+  expect([0.1, 0.37, 0.6, 0.8].map((travel) => suspColor(travel, frontLeft))).toEqual([BLUE!, GREEN!, YELLOW!, RED!]);
+});
+
+test("suspension colors keep the static thresholds without a parked height or with one at mid-scale", () => {
+  for (const idle of [null, undefined, [0.5, 0.5, 0.5, 0.5] as [number, number, number, number]]) {
+    expect(suspensionCornerThresholds(STATIC_THRESHOLDS, idle)).toEqual([STATIC_THRESHOLDS, STATIC_THRESHOLDS, STATIC_THRESHOLDS, STATIC_THRESHOLDS]);
+  }
 });

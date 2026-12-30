@@ -2,42 +2,21 @@ import { expect, test } from "bun:test";
 import { db } from "@raceiq/db";
 import { laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
 import { and, eq, gt } from "drizzle-orm";
-import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { deleteSession, getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
 import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
-import { drainSessionRecorderWrites } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
-import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
-import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
-import { installScaledReplayClock } from "@raceiq/test-support/recordings/scaled-replay-clock";
 import type { TimeAttackRouteResponse, TimeAttackRoutesResponse } from "@raceiq/tracks-catalogue/contracts";
 import { initServerGameAdapters } from "../../../src/games/init";
 import app from "../../../src/routes/index";
-
-/**
- * Real AC EVO 0.10.1 Eifel Free Roam capture (`ac-evo-eifel-restart-2026-12-12` fixture, restored to the git-ignored
- * `artifacts/.raw`). The replay keeps every 3rd frame: an attempt the driver ends with Restart Activity while paused,
- * then the restarted run, finished with three car resets.
- */
-const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-eifel-restart-2026-12-12/fixture.json";
-const FRAME_STRIDE = 3;
+import { recordEifelVisit } from "../../support/ac-evo-eifel-replay";
 const EIFEL = JSON.stringify(["Eifel", "Freeroam"]);
-registerDriverProfileLapNotifier(() => {});
 
 test("AC Evo free-roam Time Attack runs are recorded as laps with their route and splits", async () => {
   initServerGameAdapters();
   const baseline = Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   let finishedLapId = -1;
-  const rawDump = await materializeRawFixture(FIXTURE);
-  const memoryReader = new ReplayedKunosMemoryReader(
-    readKunosFrames(rawDump).filter((_, index) => index % FRAME_STRIDE === 0),
-  );
-  const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
   const liveRoutes: (string | null)[] = [];
   const publishTelemetry = wsManager.publishTelemetry;
   wsManager.publishTelemetry = function (projection) {
@@ -47,16 +26,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     publishTelemetry.call(this, projection);
   };
   try {
-    const restoreClock = installScaledReplayClock();
-    try {
-      source.start();
-      await memoryReader.exhausted;
-      await source.stop();
-    } finally {
-      restoreClock();
-    }
-    await drainSessionRecorderWrites();
-    await backendGameHostPorts.ingest.finalizeActiveSession("ac-evo");
+    await recordEifelVisit();
 
     // Restart Activity keeps the run phase, so the live header names the route once, across both attempts.
     expect(liveRoutes).toEqual([null, "Eifel · Verborgene Strecke", null]);
@@ -143,7 +113,6 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     expect((await app.request("/api/ac-evo/free-roam/eifel/routes/sprint-race/ta_verborgene_strecke")).status).toBe(404);
   } finally {
     wsManager.publishTelemetry = publishTelemetry;
-    await source.stop();
     for (const session of await db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, baseline))).all()) {
       await deleteSession(session.id);
     }
