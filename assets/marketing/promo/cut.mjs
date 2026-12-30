@@ -36,7 +36,7 @@ const shots = [
 ["ol", "ol30", 27.54, 32.64, 0.2, 1, [[27.54, 0.5, 0.5, 1.04], [32.64, 0.5, 0.5, 1.1]], 0, 540],
 ["ses", "cons30", 32.64, 38.76, 0.2, 1, [[32.64, 0.4, 0.3, 1.5], [33.9, 0.42, 0.3, 1.5], [35.3, 0.5, 0.62, 1.2, "power2.inOut"], [38.76, 0.5, 0.62, 1.24]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
-["voice", "voice30", 48.96, 59.16, 0, 1, [[48.96, 0.8, 0.78, 2.3], [51.25, 0.8, 0.78, 2.35], [51.95, 0.8, 0.595, 1.28, "power2.inOut"], [54.5, 0.8, 0.595, 1.31], [55.4, 0.8, 0.595, 1.15, "power2.inOut"], [59.16, 0.8, 0.595, 1.17]], 0, 540],
+["voice", "voice30", 48.96, 59.16, 0, 1, [[48.96, 0.8, 0.78, 2.3], [51.45, 0.8, 0.78, 2.3], [51.95, 0.8, 0.595, 1.15, "power3.inOut"], [59.16, 0.8, 0.595, 1.15]], 0, 540],
 ["trk", "track30", 59.16, 63.24, 0.2, 1, [[59.16, 0.24, 0.45, 1.55], [60.2, 0.24, 0.47, 1.55], [61.6, 0.66, 0.58, 1.45, "power2.inOut"], [63.24, 0.66, 0.6, 1.48]], 0, 540],
 ["set", "setup", 63.24, 81.6, 0, 1, [[63.24, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
@@ -56,34 +56,35 @@ const inside = t => {
 const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
 const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
 const OVERLAYS = round(77.167 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
+// The whole page without the app's sidebar. The camera never drifts or zooms on a page: scrolling, the pointer and drawing charts are the movement.
+const PAGE = [[0, 0.517, 0.4, 1.06]];
 // App shots of the Redline film: id, clip, start, end, seconds skipped, camera keys in seconds after the cut, caption.
 const quick = redline ? [
-["home", "home32", b(20), b(26), 0.07, [[0, 0.46, 0.4, 1.3], [0.96, 0.46, 0.4, 1.36], [1.92, 0.55, 0.55, 1.14, "power2.inOut"]], "All your sims. <em>One dashboard.</em>"],
-["deb", "deb32", b(26), b(32), 0.07, [[0, 0.32, 0.42, 1.36], [0.96, 0.34, 0.42, 1.42], [1.92, 0.7, 0.5, 1.42, "power2.inOut"]], "Your session, <em>debriefed.</em>"],
-["cch", "coach33", b(32), b(38), 0.07, [[0, 0.35, 0.3, 1.4], [0.5, 0.37, 0.3, 1.42], [0.96, 0.66, 0.55, 1.42, "power2.inOut"], [1.46, 0.68, 0.55, 1.46], [1.92, 0.36, 0.8, 1.5, "power2.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
-["trk", "track32", b(38), b(44), 0.07, [[0, 0.26, 0.44, 1.46], [1.3, 0.28, 0.45, 1.52], [1.92, 0.68, 0.55, 1.42, "power2.inOut"]], "Corner-by-corner track guides."],
-["edit", "edit30", b(44), b(50), 1.48, [[0, 0.52, 0.45, 1.1], [0.96, 0.52, 0.45, 1.14], [1.92, 0.62, 0.42, 1.3, "power2.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
-["cmps", "cmp32", b(50), b(56), 0.07, [[0, 0.32, 0.38, 1.4], [1.3, 0.34, 0.38, 1.48], [1.92, 0.36, 0.5, 1.24, "power2.inOut"]], "See where the gap grew."],
+["home", "home32", b(20), b(26), 0.07, PAGE, "All your sims. <em>One dashboard.</em>"],
+["deb", "deb32", b(26), b(32), 0.07, PAGE, "Your session, <em>debriefed.</em>"],
+["cch", "coach33", b(32), b(38), 0.07, PAGE, "Where to brake. <em>When to accelerate.</em>"],
+["trk", "track32", b(38), b(44), 0.07, PAGE, "Corner-by-corner track guides."],
+["edit", "edit30", b(44), b(50), 1.48, PAGE, "Edit your setup. <em>See what it moves.</em>"],
+["cmps", "cmp32", b(50), b(56), 0.07, PAGE, "See where the gap grew."],
 ["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
-["ins", "ins30", b(82), b(91), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
+["ins", "ins30", b(82), b(91), 0.9, [[0, 0.83, 0.62, 1.7], [0.96, 0.83, 0.62, 1.7], [1.44, 0.42, 0.55, 1.2, "power3.inOut"]], "Click a detected insight. <em>See it.</em>"],
 ["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
 ["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
-["slist", "sess32", b(104), b(110), 0.07, [[0, 0.34, 0.45, 1.32], [0.96, 0.36, 0.45, 1.38], [1.92, 0.7, 0.45, 1.44, "power2.inOut"]], "Every session, saved."],
-["ses", "cons35", b(110), GAP, 0, [[0, 0.45, 0.4, 1.06], [1.9, 0.45, 0.45, 1.09, "power1.inOut"], [4.83, 0.42, 0.62, 1.2, "power1.inOut"]], "Analyse your whole session."],
-["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.36, 1.5], [0.86, 0.5, 0.38, 1.54], [1.34, 0.5, 0.53, 1.58, "power2.inOut"]], "Start an experiment."],
-["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, [[0, 0.38, 0.4, 1.38]], "Set your baseline."],
+["slist", "sess32", b(104), b(110), 0.07, PAGE, "Every session, saved."],
+["ses", "cons35", b(110), GAP, 0, PAGE, "Analyse your whole session."],
+["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.48, 1.35]], "Start an experiment."],
+["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, PAGE, "Set your baseline."],
 ["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
-["res", "res33", round(RESULT), round(WING), 0.07, [[0, 0.38, 0.4, 1.38], [0.8, 0.38, 0.4, 1.42], [1.3, 0.42, 0.42, 1.6, "power2.inOut"]], "See what each change gained."],
+["res", "res33", round(RESULT), round(WING), 0.07, PAGE, "See what each change gained."],
 ["set2", "setupl", round(WING), OVERLAYS, 10.002, [[0, 0.5, 0.5, 1]], null],
-["tlist", "tl32", past(0), past(6), 0.07, [[0, 0.36, 0.45, 1.34], [0.96, 0.38, 0.45, 1.4], [1.92, 0.72, 0.5, 1.46, "power2.inOut"]], "Every track you drive."],
-["pace", "pace32", past(6), past(12), 0.07, [[0, 0.34, 0.32, 1.5], [0.96, 0.5, 0.36, 1.5, "power1.inOut"], [1.92, 0.58, 0.5, 1.2, "power2.inOut"]], "Track your pace and consistency."],
-["d1", "drv32", past(12), past(18), 0.07, [[0, 0.32, 0.45, 1.44], [0.96, 0.34, 0.45, 1.5], [1.92, 0.72, 0.5, 1.4, "power2.inOut"]], "Your driving. <em>Scored.</em>"],
-["car", "car32", past(18), past(24), 0.07, [[0, 0.4, 0.42, 1.34], [0.96, 0.42, 0.42, 1.4], [1.92, 0.72, 0.5, 1.42, "power2.inOut"]], "Your history with each car."],
+["tlist", "tl32", past(0), past(6), 0.07, PAGE, "Every track you drive."],
+["pace", "pace32", past(6), past(12), 0.07, PAGE, "Track your pace and consistency."],
+["d1", "drv32", past(12), past(18), 0.07, PAGE, "Your driving. <em>Scored.</em>"],
+["car", "car32", past(18), past(24), 0.07, PAGE, "Your history with each car."],
 ] : [];
-// Every held view keeps a slow push, so nothing on screen is ever still.
 const quickShots = quick.map(([id, clip, from, to, skip, keys]) => {
-  const [, x, y, scale] = keys.at(-1), drift = clip === "any31" || clip === "setupl" ? 0 : 0.04;
-  return [id, clip, from, to, skip, 1, [...keys.map(([t, ...key]) => [round(from + t), ...key]), [to, x, y, round(scale + drift)]], 0, 540];
+  const held = keys.at(-1).slice(1, 4);
+  return [id, clip, from, to, skip, 1, [...keys.map(([t, ...key]) => [round(from + t), ...key]), [to, ...held]], 0, 540];
 });
 const replaced = new Set(quick.map(([id]) => id));
 // A two-view page keeps one caption across both views.
@@ -105,7 +106,7 @@ export const shotEnd = shot => {
 
 // The app's data panel beside the slide: the car keeps its size while the panel slides in, then grows.
 // "left" and "width" locate the panel in the filmed app page; stops are [time, panel width on screen, first page row shown].
-export const SPLIT = { car: "spn", panel: "data", left: 1300, width: 576, slide: [at(inside(9.7)), at(inside(10.4))], grow: [at(inside(10.4)), til(inside(14.28))], from: [620, 235], to: [960, 400] };
+export const SPLIT = { car: "spn", panel: "data", left: 1300, width: 576, slide: [at(inside(9.7)), at(inside(10.4))], grow: [at(inside(11.3)), at(inside(11.8))], from: [620, 235], to: [960, 400] };
 
 export const OVERLAYS_AT = at(beat(81.6)), OVERLAYS_END = til(beat(88.74));
 // id, seconds after OVERLAYS_AT, x, y, width

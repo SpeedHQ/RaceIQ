@@ -311,7 +311,7 @@ function buildFlow(tl,t0){
   ART.drive(tl,t0,D,t=>{
     const push=p(t,1.12,1.78,"power3.inOut"),b1=hit(t,.68,.6),on=p(t,1.28,1.46,"power2.out"),gone=1-p(t,1.14,1.56,"power2.inOut");
     ART.rise(head,t,-.12,.3);
-    set(all,{transform:`translate(${(-420*push-8*t).toFixed(3)} 0)`,opacity:gone});
+    set(all,{transform:`translate(${(-420*push).toFixed(3)} 0)`,opacity:gone});
     logos.forEach((l,i)=>set(l,{opacity:mix(.55,1,p(t,-.1+i*.05,.15+i*.05))}));
     const reach=p(t,-.25,.5,"power2.out");
     lines.forEach(l=>{
@@ -359,7 +359,7 @@ function buildTrend(tl,t0){
     const run=full?(m-1+(t-.8)*m*.42)%m:cnt-1,h=Math.floor(run),tail=[];for(let k=46;k>=0;k--){const i=h-k;if(i>=0||full)tail.push(pts[(i+m)%m])}
     set(comet,{d:tail.length>1?ART.line(tail):"M0 0","stroke-width":9,opacity:.9});
     const e=pts[h],pulse=.5+.5*Math.cos(t*Math.PI*2/B);set(tip,{cx:e[0],cy:e[1],r:13});set(halo,{cx:e[0],cy:e[1],r:32+14*pulse,opacity:.18+.12*pulse});
-    const s=mix(.94,1.06,t/D);set(world,{transform:`translate(${960-960*s} ${500-500*s}) scale(${s})`});
+    const s=1;set(world,{transform:`translate(${960-960*s} ${500-500*s}) scale(${s})`});
   },svg);
 }
 
@@ -445,7 +445,7 @@ function buildLaps(tl,t0){
     set(trace,{"stroke-width":9+5*flash,opacity:lit});set(g1,{opacity:lit*(.22+.2*flash)});set(g2,{opacity:lit*(.16+.16*flash)});
     const run=((t-B*3.2)*m*.42+m)%m,h=Math.floor(run),tail=[];for(let q=46;q>=0;q--)tail.push(base[(h-q+m)%m]);
     const e=base[h],pulse=.5+.5*Math.cos(t*Math.PI*2/B);set(comet,{d:ART.line(tail),"stroke-width":9,opacity:.9*lit});set(tip,{cx:e[0],cy:e[1],r:13,opacity:lit});set(halo,{cx:e[0],cy:e[1],r:32+14*pulse,opacity:lit*(.18+.12*pulse)});
-    const s=mix(.96,1.05,t/D);set(world,{transform:`translate(${960-960*s} ${cy-cy*s}) scale(${s})`});
+    const s=1;set(world,{transform:`translate(${960-960*s} ${cy-cy*s}) scale(${s})`});
   },svg);
 }
 
@@ -489,7 +489,7 @@ function buildLoop(tl,t0){
   const tone=v=>{const a=v<1?[5,6,7]:[34,211,238],b=v<1?[34,211,238]:[242,253,255],x=v<1?v:Math.min(1,v-1);return`rgb(${a.map((c,i)=>Math.round(mix(c,b[i],x))).join()})`};
   const marks=stops.map(()=>el("circle",{class:"stop"},svg)),labels=stops.map(([name],i)=>el("text",{"text-anchor":["end","middle","start"][i]},svg,name));
   ART.drive(tl,t0,D+.36,t=>{
-    const u=t/B,H=height(u),tilt=mix(.45,.36,t/D),yaw=mix(-.07,.07,t/D),ct=Math.cos(tilt),st=Math.sin(tilt),cy=mix(445,322,H/TOP)-10*t,zoom=mix(1,1.04,t/D);
+    const u=t/B,H=height(u),tilt=mix(.45,.36,t/D),yaw=mix(-.07,.07,t/D),ct=Math.cos(tilt),st=Math.sin(tilt),cy=mix(445,322,H/TOP),zoom=1;
     const view=(x,y,z)=>{const k=F/(F-z*ct-y*st)*zoom;return[942+x*k,cy+(z*st-y*ct)*k,k]};
     const orbit=(s,h,strand)=>{
       const w=(s*360+165)*Math.PI/180+yaw,rough=Math.pow(1-h/TOP,1.2);
@@ -568,7 +568,7 @@ function buildEnd(tl,t0){
     const pass=t<3?[1.5,2.4]:[3.1,5.9],[a,b]=g(t,...pass),vis=t>pass[0]?Math.sin(Math.PI*ART.clamp((t-pass[0])/(pass[1]-pass[0]))):0;
     const zero=()=>0;
     set(glint,{d:ribbon(a,b,zero,(s,k)=>7*k),opacity:.8*vis});set(glintW,{d:ribbon(a,b,zero,(s,k)=>30*k),opacity:.16*vis});
-    const s=1+.018*p(t,1.2,D);set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
+    const s=1;set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
   },svg);
 }
 </script>

@@ -15,7 +15,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 3. One thing to look at per shot. One caption at a time, at most 8 words, never over a moving panel.
 4. Nothing shorter than 4 s, except the opener's words and the history screens near the end, which run 2.5 to 4 s each, and the steps inside the unbroken setup shot.
 5. Neighbouring shots differ in picture type (3D, app screen, drawing) or clearly in framing. A grey car beside a panel appears once, in scene 4.
-6. Cuts land on the beat and carry something across. App pages cut hard, each with its own move. No whips, blur, fades through black or zooming to the music.
+6. Cuts land on the beat and carry something across. App pages cut hard and the camera stays locked: the page scrolls, the pointer moves and charts draw. No slow zooms or drifts anywhere; the rare reframe takes half a second. No whips, blur, fades through black or zooming to the music.
 7. App text is shown at 2x or larger. Song and voices only. No made-up dashboards, no counts of sims or languages.
 
 ## Song
@@ -52,7 +52,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 
 ### Redline cut, 2:17.93
 
-Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; the whole-session page runs 4.8 seconds in one shot. Pages are never still: panels rise in one after another, lines draw, headline numbers count up, and the camera travels from one point to the next, landing on a beat. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
+Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; the whole-session page runs 4.8 seconds in one shot. Pages are never still: panels rise in one after another, lines draw, headline numbers count up and pages scroll, while the camera stays locked on the whole page. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
 
 | Time | Beats | Picture | Words |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:15.38–0:18.27 | 6 | Coaching: mistakes, corner map and advice, then the traces | Where to brake. When to accelerate. |
 | 0:18.27–0:21.15 | 6 | Track guide, map then corners | Corner-by-corner track guides. |
 | 0:21.15–0:24.03 | 6 | Setup editor | Edit your setup. See what it moves. |
-| 0:24.03–0:26.92 | 6 | Compare summary, two views | See where the gap grew. |
+| 0:24.03–0:26.92 | 6 | Compare summary | See where the gap grew. |
 | 0:26.92–0:30.77 | 8 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
 | 0:30.77–0:35.00 |  | The slide with its data | The numbers behind the slide. |
 | 0:35.00–0:39.42 |  | The "You felt it" drawing, then **hit** at 0:37.1: the six signals land as "RaceIQ found it" | You felt it. / RaceIQ found it. |

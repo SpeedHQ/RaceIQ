@@ -79,7 +79,7 @@ for(const [id,a,cam,f,ay,end] of S){
   if(f)tl.fromTo(l,{autoAlpha:0},{autoAlpha:1,duration:f,ease:"sine.inOut",immediateRender:false},a);
   tl.set(l,{autoAlpha:0},end);
 }
-{const P=${JSON.stringify(SPLIT)},car="#C"+P.car,box="#L"+P.panel,page="#C"+P.panel,at=([w,row])=>{const s=w/P.width;return{x:-P.left*s,y:-row*s,scale:s}},[a,b]=P.slide,[c,d]=P.grow,grow={duration:d-c,ease:"sine.inOut"};
+{const P=${JSON.stringify(SPLIT)},car="#C"+P.car,box="#L"+P.panel,page="#C"+P.panel,at=([w,row])=>{const s=w/P.width;return{x:-P.left*s,y:-row*s,scale:s}},[a,b]=P.slide,[c,d]=P.grow,grow={duration:d-c,ease:"power3.inOut"};
 tl.set(box,{x:1920},0).set(page,at(P.from),${SHOTS.find(s => s[0] === SPLIT.panel)[2]});
 tl.to(box,{x:1920-P.from[0],duration:b-a,ease:"power3.inOut"},a).to(car,{x:-P.from[0]/2,duration:b-a,ease:"power3.inOut"},a);
 tl.to(box,{x:1920-P.to[0],...grow},c).to(car,{x:-P.to[0]/2,...grow},c).to(page,{...at(P.to),...grow},c);}
