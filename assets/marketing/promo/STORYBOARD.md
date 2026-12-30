@@ -34,7 +34,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 | 5 | 0:27.54–0:32.64 | Optimal line | Target line on the road with braking and throttle markers | From 7 m behind and 2.5 m up, sinking to 4 m and 1 m | See the better line. | A replay playhead sweeps the page in |
 | 6 | 0:32.64–0:38.76 | Session analysis | The session's laps laid over each other along the track: brake, throttle, speed, time against the main lap, how far the driving lines spread, then the sector table. Cursor reads across them while the track map on the left follows the same spot, then shows the whole circuit | Left edge locked so map and charts are both in frame, 1.34x easing out to 1.18x | Analyse your whole session. / See where your laps differ. | Hard cut on the drop, cars at full speed |
 | 7 | 0:38.76–0:48.96 | Lap compare | DROP. Two real laps, orange and blue, through one corner. Speed and throttle tags first (5 s), then the tape along the centre line (5 s) | 10 m away and 5 m up, one move back to 28 m and 16 m. Last 2 s nearly still | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. | Music empties, a voice asks about the gap |
-| 8 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. The camera rises as the question lands in the chat; the empty new-chat screen never shows. The chat lists the tools it runs, then the whole answer appears at once as it is spoken. Cursor clicks the corner link T6 | Close on the chat for question and answer. The click pulls out to the replay, which jumps to that corner from above with the optimal line and its brake and throttle points on, then the camera swings round the car to open the corner up | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. | The replay's circuit overview opens into the track guide |
+| 8 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. The camera rises as the question lands in the chat; the empty new-chat screen never shows. The chat lists the tools it runs, then the whole answer appears at once as it is spoken. Cursor clicks the corner link T6 | Close on the chat for the question, then the whole chat panel stays in view for the answer and the click. The replay beside it jumps to that corner from above with the optimal line and its brake and throttle points on, then the camera swings round the car to open the corner up | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. | The replay's circuit overview opens into the track guide |
 | 9 | 0:59.16–1:03.24 | Track guide | Track map fills the frame, right after the coach sends the driver to one corner | Follows the circuit from the first corners down to the last | Corner-by-corner track guides. | Hard cut |
 | 10a | 1:03.24–1:07.32 | Setup: suggestion | One unbroken shot in the replay scene with everything but the car hidden. The car stands still and draws itself from the nose back; the driver's question and the AI's answer type on, the driver replies "Yes, apply it" and clicks send, and that click lights the bar | Nose close-up easing back to front three-quarter | AI suggests. You apply. | Unbroken |
 | 10b | 1:07.32–1:10.38 | Setup: first change | 11, 10, 9. Bar glows inside the car, front tires light the ground | Push in to the front axle | Softer front bar. More front grip. | Unbroken |
@@ -63,11 +63,11 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:18.27–0:21.15 | 6 | Setup editor | Edit your setup. See what it moves. |
 | 0:21.15–0:23.07 | 4 | Setup experiment | Test every setup change. |
 | 0:23.07–0:26.92 | 4 + 4 | Compare summary, two views | See where the gap grew. |
-| 0:26.92–0:32.69 | 12 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
-| 0:32.69–0:36.05 |  | The slide with its data | The numbers behind the slide. |
-| 0:36.05–0:41.34 |  | **Hit.** The "You felt it" drawing starts as the music drops | You felt it. / RaceIQ found it. |
-| 0:41.34–0:44.70 | 7 | Insight list, click, replay | Click a detected insight. See it. |
-| 0:44.70–0:47.11 | 5 | Suspension | Watch the suspension work. |
+| 0:26.92–0:30.77 | 8 | **First drop.** Porsche from the side, then above the track | Replay any lap. From any angle. |
+| 0:30.77–0:35.00 |  | The slide with its data | The numbers behind the slide. |
+| 0:35.00–0:39.42 |  | The "You felt it" drawing, then **hit** at 0:37.1: the six signals land as "RaceIQ found it" | You felt it. / RaceIQ found it. |
+| 0:39.42–0:43.74 | 9 | Insight list, click, replay | Click a detected insight. See it. |
+| 0:43.74–0:47.11 | 7 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
 | 0:52.88–0:57.71 | 5 + 5 | Whole-session analysis, two views | Analyse your whole session. / See where your laps differ. |

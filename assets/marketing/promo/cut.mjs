@@ -15,9 +15,9 @@ const HITS = redline ? { 38.76: 36.167, 63.24: 59.7, 81.6: 77.167, 105.06: 99.2,
 const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
 // The Redline film starts the song earlier than the short cut, so a run of quick app shots fits before the first drop.
 // Each row is a stretch kept from the short cut: [from, to] there and [from, to] in the film. `quick` below fills the rest.
-// KICK is where the music drops at 0:36 and the "You felt it" drawing starts.
-const B = 0.4807, LATER = 21.54, KICK = 36.053, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
-  [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(68), KICK], [13.46, 17.305, KICK, b(86)],
+// The "You felt it" drawing keeps the song position it has in the short cut, so "RaceIQ found it" lands on the hit at 0:37.
+const B = 0.4807, LATER = 21.54, b = n => round(n * B), kept = (from, to) => [from, to, from + LATER, to + LATER], seg = redline ? [
+  [0, 3.846, 0, b(8)], [3.846, 8.653, b(8), b(20)], [8.653, 13.46, b(64), 13.46 + LATER], [13.46, 17.305, 13.46 + LATER, b(82)],
   kept(36.167, 55.761), kept(59.7, 83.642), kept(95.179, 116.4),
 ] : [];
 export const SONG_FROM = 34.73;
@@ -36,7 +36,7 @@ const shots = [
 ["ol", "ol30", 27.54, 32.64, 0.2, 1, [[27.54, 0.5, 0.5, 1.04], [32.64, 0.5, 0.5, 1.1]], 0, 540],
 ["ses", "cons30", 32.64, 38.76, 0.2, 1, [[32.64, 0.4, 0.3, 1.5], [33.9, 0.42, 0.3, 1.5], [35.3, 0.5, 0.62, 1.2, "power2.inOut"], [38.76, 0.5, 0.62, 1.24]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
-["voice", "voice30", 48.96, 59.16, 0, 1, [[48.96, 0.8, 0.78, 2.3], [51.25, 0.8, 0.78, 2.35], [51.95, 0.8, 0.58, 2.3, "power2.inOut"], [54.5, 0.8, 0.58, 2.35], [55.4, 0.36, 0.55, 1.42, "power2.inOut"], [59.16, 0.36, 0.55, 1.46]], 0, 540],
+["voice", "voice30", 48.96, 59.16, 0, 1, [[48.96, 0.8, 0.78, 2.3], [51.25, 0.8, 0.78, 2.35], [51.95, 0.8, 0.595, 1.28, "power2.inOut"], [54.5, 0.8, 0.595, 1.31], [55.4, 0.8, 0.595, 1.15, "power2.inOut"], [59.16, 0.8, 0.595, 1.17]], 0, 540],
 ["trk", "track30", 59.16, 63.24, 0.2, 1, [[59.16, 0.24, 0.45, 1.55], [60.2, 0.24, 0.47, 1.55], [61.6, 0.66, 0.58, 1.45, "power2.inOut"], [63.24, 0.66, 0.6, 1.48]], 0, 540],
 ["set", "setup", 63.24, 81.6, 0, 1, [[63.24, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
@@ -64,9 +64,9 @@ const quick = redline ? [
 ["edit", "edit30", b(38), b(44), 1.48, [[0, 0.52, 0.45, 1.1], [0.96, 0.52, 0.45, 1.14], [1.92, 0.62, 0.42, 1.3, "power2.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
 ["expr", "exp32", b(44), b(48), 0.07, [[0, 0.45, 0.35, 1.15], [1.44, 0.4, 0.36, 1.6, "power2.inOut"]], "Test every setup change."],
 ["cmps", "cmp32", b(48), b(56), 0.07, [[0, 0.32, 0.38, 1.4], [1.3, 0.34, 0.38, 1.48], [1.92, 0.36, 0.5, 1.2, "power2.inOut"], [2.88, 0.36, 0.55, 1.3, "power1.inOut"]], "See where the gap grew."],
-["any", "any31", b(56), b(68), 3.2, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
-["ins", "ins30", b(86), b(93), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
-["sus", "sus30", b(93), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
+["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
+["ins", "ins30", b(82), b(91), 0.9, [[0, 0.83, 0.62, 2], [0.94, 0.83, 0.62, 2.05], [1.84, 0.42, 0.55, 1.3, "power2.inOut"]], "Click a detected insight. <em>See it.</em>"],
+["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
 ["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
 ["slist", "sess32", b(104), b(110), 0.07, [[0, 0.34, 0.45, 1.32], [0.96, 0.36, 0.45, 1.38], [1.92, 0.7, 0.45, 1.44, "power2.inOut"]], "Every session, saved."],
 ["ses", "cons32", b(110), b(115), 0, [[0, 0.36, 0.28, 1.46], [1.6, 0.56, 0.28, 1.5, "power1.inOut"]], "Analyse your whole session."],
@@ -125,7 +125,7 @@ export const ART_PACE = { "art-sig": 1.125, "art-ask": 1.25, "art-change": 1, "a
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a detected insight. <em>See it.</em>", 18.5, 23.3, "b"],
   ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 35.55, "b"], ["See where your laps differ.", 35.75, 38.61, "b"],
-  ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 51.5, "t"], ["Checks your data. <em>Answers out loud.</em>", 51.9, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
+  ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 51.5, "t"], ["Checks your data.<br><em>Answers out loud.</em>", 51.9, 54.6, "b"], ["Click a corner.<br><em>See it on track.</em>", 55, 59, "b"],
   ["Corner-by-corner track guides.", 59.4, 63.09, "b"], ["AI suggests. <em>You apply.</em>", 64.63, 67.18, "b"], ["Softer front bar. <em>More front grip.</em>", 67.48, 70.23, "b"], ["Change it. <em>Drive it.</em>", 70.68, 73.78, "b"], ["More wing. <em>More rear grip.</em>", 74.08, 81.45, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["All your sims. <em>One dashboard.</em>", 88.91, 91.65, "b"], ["Track your pace and consistency.", 91.98, 95.25, "b"], ["Your driving. <em>Scored.</em>", 95.54, 97.3, "b"], ["Your history with each car.", 98.58, 100.87, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Every lap you drive. <em>In one place.</em>", 108.9, 112.1, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]).filter(([, a]) => !redline || seg.some(s => a >= s[0] - 0.002 && a < s[1] - 0.002))
