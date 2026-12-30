@@ -67,7 +67,7 @@ export function FinishStep() {
   const { displaySettings } = useSettings();
   const receiving = useReceivingTelemetry();
   const [pickedGame, setPickedGame] = useState("");
-  const games = gameAdapters(featureFlags().gt7).filter(({ id }) => GAME_GUIDES[id]);
+  const games = gameAdapters(featureFlags()).filter(({ id }) => GAME_GUIDES[id]);
   const picked = receiving ? undefined : games.find(({ id }) => id === pickedGame);
   const steps = picked && GAME_GUIDES[picked.id]?.steps(displaySettings.udpPort ?? 5301);
   return (

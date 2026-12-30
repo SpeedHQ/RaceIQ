@@ -6,6 +6,7 @@ export interface ReleaseFeatureFlags {
   readonly gt7: boolean;
   readonly liveSpotterEngineer: boolean;
   readonly racePlanner: boolean;
+  readonly raceRoom: boolean;
 }
 
 export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
@@ -16,6 +17,7 @@ export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
     gt7: false,
     liveSpotterEngineer: true,
     racePlanner: !release,
+    raceRoom: !release,
   };
 }
 

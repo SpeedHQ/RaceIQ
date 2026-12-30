@@ -1,6 +1,5 @@
 .game-brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .game-brand img { height: 30px; max-width: 128px; object-fit: contain; }
-.game-brand h1:not(.sr-only) { font-size: var(--text-app-title); }
 .game-error { margin-top: 14px; color: var(--status-danger); font-size: var(--text-app-detail); }
 
 .game-grid .dash-table { margin-top: 10px; }
