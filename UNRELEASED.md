@@ -75,6 +75,7 @@
 
 ### Fixes
 
+- AI chats: corner speeds, times and braking points now come from the right corner when a recording misses part of the lap, for example its start.
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
 - The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
