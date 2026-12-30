@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { fetchEvoSceneAvailable } from "../rpc";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "./InlineTrackMap";
 import { FREE_ROAM_MARKER_STYLE, FREE_ROAM_MARKER_TYPES, foldText, markerDescription, markerKey, type FreeRoamMarker, type FreeRoamMarkerType } from "./free-roam/markers";
@@ -18,8 +22,7 @@ function MarkerIcon({ type, size }: { type: FreeRoamMarkerType; size: number }) 
 
 /** Detail view of a free-roam world: an explorable road map with the game's points of interest. Only Time Attack runs and sprints are recorded, and they are listed on their own tabs, so there are no laps here. */
 export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl: string }; onBack: () => void }) {
-  const { AppInput, Button, m, getLocale, operations } = useTracksCatalogueHost();
-  const { data: sceneAvailable = false } = useQuery({ queryKey: ["evo-scene-available"], queryFn: operations.evoSceneAvailable, retry: false });
+  const { data: sceneAvailable = false } = useQuery({ queryKey: ["evo-scene-available"], queryFn: fetchEvoSceneAvailable, retry: false });
   const [markers, setMarkers] = useState<FreeRoamMarker[]>([]);
   const [hidden, setHidden] = useState<ReadonlySet<FreeRoamMarkerType>>(new Set());
   const [search, setSearch] = useState("");
@@ -126,7 +129,7 @@ export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl:
                   className={`flex items-center gap-1 rounded-full border border-app-border px-1.5 py-0.5 text-app-caption ${hidden.has(type) ? "text-app-text-dim opacity-50" : "text-app-text-secondary"}`}
                 >
                   <MarkerIcon type={type} size={14} />
-                  {m[FREE_ROAM_MARKER_STYLE[type].label]()} {entries.length}
+                  {FREE_ROAM_MARKER_STYLE[type].label()} {entries.length}
                 </button>
               ))}
             </div>
@@ -134,7 +137,7 @@ export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl:
           <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
             {groups.filter(({ type }) => !hidden.has(type)).map(({ type, markers: entries }) => (
               <section key={type} className="mb-2">
-                <h3 className="sticky top-0 bg-app-surface px-2 py-1 text-app-caption uppercase tracking-wide text-app-text-dim">{m[FREE_ROAM_MARKER_STYLE[type].label]()}</h3>
+                <h3 className="sticky top-0 bg-app-surface px-2 py-1 text-app-caption uppercase tracking-wide text-app-text-dim">{FREE_ROAM_MARKER_STYLE[type].label()}</h3>
                 <ul>
                   {entries.map((marker) => {
                     const key = markerKey(marker);

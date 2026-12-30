@@ -48,6 +48,9 @@ export const recordDrillOutputSchema = z.object({
   error: z.string().optional(),
   version: z.number().optional(),
   label: z.string().optional(),
+  title: z.string().optional(),
+  instruction: z.string().optional(),
+  corners: z.array(z.string()).optional(),
 });
 
 export type RecordDrillInput = z.infer<typeof recordDrillInputSchema>;
@@ -129,7 +132,7 @@ const recordDrillTool = createTool({
     wsManager.broadcastNotification({ type: "experiment-updated", sessionId });
     mutations.expectedHeadVersionId = versionId;
     mutations.createdLabels.add(label);
-    return { ok: true, version: nextVer, label };
+    return { ok: true, version: nextVer, label, title: change.title, instruction: change.instruction, corners: change.corners };
   },
 });
 
@@ -141,7 +144,6 @@ function buildDriverCoachTools() {
   const {
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     setLapExcludedTool,
     updateNotesTool,
@@ -156,7 +158,6 @@ function buildDriverCoachTools() {
   return {
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     setLapExcludedTool,
     updateNotesTool,

@@ -2,14 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
-  featureProjects, independentProjects, knownProjects, nativeGpuSpecs, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
+  featureProjects, independentProjects, knownProjects, seededAreaProjects, selectableProjects, serverSetFor,
 } from "./e2e-project-inventory";
-import { planRunners, type FeatureSelection, type SpecTimings } from "./e2e-runner-plan";
 
 const root = resolve(import.meta.dir, "../../..");
 const independent = independentProjects.map(({ project, serverSet }) => [project, serverSet] as const);
 const known: readonly string[] = knownProjects;
-const specTimingsPath = "packages/tooling/ci/e2e-spec-timings.json";
 const utilities = {
   shards: "ci:check-shards",
   locales: "ci:check-locales",
@@ -20,23 +18,21 @@ const utilities = {
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
   build: browserTask("verify:build:impact"),
-  smoke: browserTask("browser:smoke:impact"),
+  smoke: browserTask("browser:smoke"),
   desktop: browserTask("verify:desktop:impact"),
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
-// These features import what they use, so the package graph selects their specs. The rest list their inputs in `e2e:impact`.
-const graphSelectedFeatures: readonly string[] = ["session-analyse"];
+// The package graph selects every project: feature specs through their package, app specs through `client` and `@raceiq/backend`.
 const projectTasks = new Map<string, string>([
-  ...featureProjects.map((name) => [name, `@raceiq/${name}#${graphSelectedFeatures.includes(name) ? "test:e2e" : "e2e:impact"}`] as const),
+  ["race-strategy", "@raceiq/race-strategy#test:e2e"],
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#test:e2e`] as const),
   ...[
-    ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
-    ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
-    [webgpuProject, "browser:webgpu:impact"] as const,
+    ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}`] as const),
+    ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}`] as const),
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";
-const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:integration", "test:recording", "lint", "typecheck"];
@@ -70,32 +66,12 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
-// Only features whose specs live in their own package can be split: Playwright file filters do not reach setup or teardown projects.
-const splittable: readonly string[] = [...featureProjects, "race-strategy"];
-function featureSpecs(feature: string): string[] | undefined {
-  const cwd = join(root, "packages", feature, "test/e2e");
-  if (!splittable.includes(feature) || !existsSync(cwd)) return undefined;
-  const pattern = feature === "game-lmu" ? "browser/**/*.spec.ts" : "**/*.{spec,test}.{ts,tsx}";
-  return [...new Bun.Glob(pattern).scanSync({ cwd })].map((file) => file.replaceAll("\\", "/")).filter((file) => !nativeGpuSpecs.includes(file));
-}
-function browserRunners(includes: (project: string) => boolean) {
-  const features: FeatureSelection[] = [...independent, ...seededProjects.map((project) => [project, "seeded"] as const)]
-    .filter(([project]) => includes(project))
-    .map(([feature, serverSet]) => ({ feature, serverSet, specs: featureSpecs(feature) }));
-  const timings = JSON.parse(readFileSync(join(root, specTimingsPath), "utf8")) as SpecTimings;
-  const { runners, warnings } = planRunners(features, timings);
-  for (const warning of warnings) console.error(`::warning::${warning}`);
-  return runners.map((runner) => ({ ...runner, seed: runner.units.some(({ serverSet }) => serverSet === "seeded" || serverSet === "tunes") }));
-}
-// Browser runners run for every scope. Previews, the replay benchmark and the seeded upgrade check run only for pull
+// Browser journeys run for every scope. Previews, the replay benchmark and the seeded upgrade check run only for pull
 // request and full scopes.
-// The macOS WebGPU row runs only for full scope: pull requests test on Linux, and macOS desktop covers Tauri changes.
 function scopedJobs(selected: Set<string>, scope: Scope) {
   const pr = scope !== "non-pr";
-  const includes = (project: string) => selected.has(projectTasks.get(project)!);
   return {
-    browserMatrix: browserRunners(includes),
-    nativeWebgpu: scope === "all" && includes(webgpuProject),
+    browserProjects: selectableProjects.filter((project) => selected.has(projectTasks.get(project)!)),
     responsive: pr && selected.has(jobs.responsive),
     storybook: pr && selected.has(jobs.storybook),
     benchmark: pr && selected.has(benchmarkTask),
@@ -105,10 +81,11 @@ function scopedJobs(selected: Set<string>, scope: Scope) {
   };
 }
 function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
-  const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
-  const seedDatabase = nativeWebgpu || browserMatrix.some((runner) => runner.seed);
-  // CI builds dist once in the build job; smoke and browser runners download it, so any selected one needs that job.
-  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserMatrix.length > 0 || nativeWebgpu;
+  const { browserProjects, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
+  const serverSet = serverSetFor(browserProjects);
+  const seedDatabase = browserProjects.length > 0 && serverSet !== "isolated";
+  // CI builds dist once in the build job; the smoke and browser jobs download it, so any selected one needs that job.
+  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserProjects.length > 0;
   const expected = {
     build,
     "macos-desktop": desktop,
@@ -122,12 +99,12 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     fallow: scope === "pr",
     // Whatever changes the app or its tests also has to keep the app starting.
     smoke: build,
-    "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
+    "playwright-e2e": browserProjects.length > 0,
     "visual-regression": responsive || storybook,
   };
-  const browser = { matrix: browserMatrix, seedDatabase, nativeWebgpu };
+  const browser = { projects: browserProjects.map((project) => `--project=${project}`).join(" "), serverSet, seedDatabase };
   return {
-    mode, reason, head, base, build, desktop, browserMatrix, seedDatabase, nativeWebgpu, benchmark,
+    mode, reason, head, base, build, desktop, browserProjects, seedDatabase, benchmark,
     responsive, storybook, checks, expected, browser,
     artifacts: {
       seed: seedDatabase ? "playwright-seeded-database" : "",
@@ -248,8 +225,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
       throw new Error(`unknown Turbo task: ${item?.fullName}`);
     }
     seen.add(item.fullName);
-    if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
-    else if (mapped.has(item.fullName)) selected.add(item.fullName);
+    if (mapped.has(item.fullName)) selected.add(item.fullName);
     else if (item.name !== "test:e2e" && taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }
@@ -302,11 +278,16 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
     return paths.some(path => glob.match(path));
   })) return true;
-  const packagingScripts = (ref: string, path: string) => {
-    const scripts: Record<string, string> = JSON.parse(command(["git", "show", `${ref}:${path}`])).scripts ?? {};
-    return JSON.stringify(Object.entries(scripts).filter(([name]) => !/^(?:test|typecheck)(?::|$)/.test(name)));
+  const changed = (path: string, desktopPart: (source: string) => string) => {
+    if (!paths.includes(path)) return false;
+    const [before, after] = [base, head].map((ref) => desktopPart(command(["git", "show", `${ref}:${path}`])));
+    return before !== after;
   };
-  return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
+  return changed("bun.lock", (source) => source.split("\n").filter((line) => line.includes('"@tauri-apps/')).join("\n")) ||
+    changed(".github/workflows/build-test.yml", (source) => {
+      const { jobs: workflowJobs } = Bun.YAML.parse(source) as { jobs: Record<string, unknown> };
+      return JSON.stringify([workflowJobs["macos-desktop"], workflowJobs["windows-desktop"]]);
+    });
 }
 
 // Without a usable base there is nothing to compare, so a full run keeps the desktop jobs.
@@ -418,6 +399,7 @@ function verificationContractFiles(refs: string[]) {
 }
 
 function select(base: string | undefined, head: string | undefined, checkout: string, scope: Scope) {
+  let desktop = scope !== "pr";
   try {
     if (command(["git", "rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Error("shallow repository");
     if (!base || !head) throw new Error("affected mode requires both refs");
@@ -432,7 +414,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     const mergeBase = mergeBases[0];
     const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase, headCommit]).split("\0");
     const diffPaths = diff.filter((_, i) => i % 2 === 1);
-    const desktop = desktopPackagingChanged(diffPaths, mergeBase, headCommit);
+    desktop = desktopPackagingChanged(diffPaths, mergeBase, headCommit);
     const current: string[] = [];
     const previous: string[] = [];
     let inContract: ((path: string) => boolean) | undefined;
@@ -453,7 +435,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`Affected verification: ${reason}; selecting full inventory`);
-    return plan("full", reason, mapped, scope, checkout, "", scope !== "pr");
+    return plan("full", reason, mapped, scope, checkout, "", desktop);
   }
 }
 

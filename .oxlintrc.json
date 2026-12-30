@@ -1,10 +1,22 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript"],
+  "plugins": [
+    "typescript"
+  ],
   "jsPlugins": [
     "@shadcn/lint",
-    { "name": "raceiq", "specifier": "./packages/tooling/quality/sqlite-lint-plugin.js" },
-    { "name": "raceiq-overlays", "specifier": "./packages/tooling/quality/overlay-lint-plugin.js" }
+    {
+      "name": "raceiq",
+      "specifier": "./packages/tooling/quality/sqlite-lint-plugin.js"
+    },
+    {
+      "name": "raceiq-overlays",
+      "specifier": "./packages/tooling/quality/overlay-lint-plugin.js"
+    },
+    {
+      "name": "raceiq-i18n",
+      "specifier": "./packages/tooling/quality/i18n-lint-plugin.js"
+    }
   ],
   "categories": {
     "correctness": "error",
@@ -42,6 +54,50 @@
       ],
       "rules": {
         "raceiq-overlays/no-card-radius": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/client/src/**/*.tsx",
+        "packages/*/ui/**/*.tsx",
+        "packages/client-ui/src/**/*.tsx"
+      ],
+      "rules": {
+        "raceiq-i18n/no-hardcoded-text": [
+          "error",
+          {
+            "allow": [
+              "RaceIQ",
+              "MoTeC",
+              "iRacing",
+              "TanStack Store",
+              "F1Laps",
+              "SRS",
+              "NRG",
+              "RPM",
+              "psi",
+              "fps",
+              "mph",
+              "km/h",
+              "RWD",
+              "FWD",
+              "AWD"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/dev/**",
+        "**/devtools/**",
+        "**/stories/**",
+        "apps/client/src/components/RawTelemetryPage.tsx",
+        "apps/client/src/components/acc/AccOpponentStandings.tsx",
+        "packages/settings/ui/settings/E2EViewer.tsx"
+      ],
+      "rules": {
+        "raceiq-i18n/no-hardcoded-text": "off"
       }
     }
   ],

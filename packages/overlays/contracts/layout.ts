@@ -123,8 +123,8 @@ export const OVERLAY_MAX_OPACITY = 1;
 
 export type OverlayUnit = "metric" | "imperial";
 
-export const MENU_WINDOW_MIN_WIDTH = 480;
-export const MENU_WINDOW_MIN_HEIGHT = 320;
+const MENU_WINDOW_MIN_WIDTH = 480;
+const MENU_WINDOW_MIN_HEIGHT = 320;
 export const DEFAULT_MENU_WINDOW_SIZE = { width: 960, height: 640 } as const;
 
 export interface OverlayMenuWindow {
@@ -181,7 +181,7 @@ export const EMPTY_OVERLAY_LAYOUT: OverlayLayoutV1 = Object.freeze({
   placements: Object.freeze([]) as unknown as OverlayPlacement[],
 }) as OverlayLayoutV1;
 
-export type OverlayHostState = "unsupported" | "stopped" | "starting" | "running" | "failed";
+type OverlayHostState = "unsupported" | "stopped" | "starting" | "running" | "failed";
 export type OverlayHostReason = "platform" | "feature-disabled" | "no-desktop-host" | "window-error";
 
 /** A monitor the desktop host reported in its last `overlay-applied`, in physical pixels. */
@@ -202,6 +202,10 @@ export interface OverlayHostStatus {
   hideHotkey: string;
   /** False only while the desktop host reports it could not register `hideHotkey`. */
   hideHotkeyRegistered: boolean;
+  /** Global talk key a listening session currently wants; null when none does. */
+  talkKey: string | null;
+  /** False only while `talkKey` could not be registered; null without a desktop host. */
+  talkKeyRegistered: boolean | null;
 }
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);

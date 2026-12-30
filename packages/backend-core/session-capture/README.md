@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip storage, capture identity, import replay, session reprocessing, and orphan-file maintenance.
+Owns RaceIQ raw-session persistence: length-prefixed frame recording, compressed storage (zstd for bundles, gzip for single files), capture identity, import replay, session reprocessing, and orphan-file maintenance.
 
 ## Structure
 
@@ -11,16 +11,19 @@ Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip stora
 - `reprocess.ts` streams canonical `.bin`/`.bin.gz` frames (including sparse records) through the current lap detector, resets it at segment boundaries, and preserves lap-owned metadata where possible. MoTeC `.motec.zip` archives and retained iRacing `.ibt` recordings decode into packet-index sources without creating derived BIN files.
 - `reconcile.ts` replays pending sparse RaceIQ captures and original-format imports in bounded, ascending pages after HTTP startup. Database migration v67 marks pre-upgrade sessions pending, but legacy full-frame captures are excluded from playback and reprocessing.
 - `classification-migration.ts` owns durable historical inventory, processing versions, revision-bound status/list/retry operations, and recording outcomes. `classification-migration-worker.ts` streams each recording through the shared parser/detector and updates matched lap metadata without replacing rows.
-- `identity.ts` hashes decompressed capture content so raw and gzip storage represent the same input.
+- `identity.ts` hashes decompressed capture content so plain, gzip and zstd storage represent the same input.
 - `compressor.ts`, `cleanup.ts`, and `session-downsample.ts` coordinate post-capture maintenance. The Effect-owned scheduler orders compression, optional downsampling, deletion, and file cleanup; see the [scheduled recording maintenance guide](../../../docs/contributing/scheduled-recording-maintenance.md).
+- `split-manager.ts` drains queued split jobs through `split-runner.ts` and `split-windows.ts`; `split-migration.ts` owns startup split consent and status.
+- `live-recovery.ts` reconciles interrupted live captures. `live-recovery-replay.ts` replays their durable tail with a worker factory supplied by the host, and `live-source-reader.ts` reads bounded batches from the canonical source. Game codecs and the worker entry stay in `apps/backend/src/session-capture`.
 
 ## Boundaries and invariants
 
 - Capture bytes are an optional 12-byte metadata frame (`0xffffffff`, payload length `4`, frame count), followed by ordered `[uint32 LE length][payload]` records. Recovery readers can stop at truncated tails; reprocessing uses strict framing and rejects malformed or truncated captures before changing saved laps.
 - Live detector ingress has an 8 MiB admission budget, including callers waiting behind snapshot/finalization barriers. Exhaustion drains the admitted prefix, reports `recording-failed`, closes its affected source without complete-original proof, and starts later input with a fresh detector. Input discarded during that bounded recovery cannot certify an uninterrupted recording. An already-running close is invalidated before it can certify stranded input; committed earlier laps keep their identity and timing.
-- Gzip changes storage encoding only. Identity hashes, parsing, and reprocessing operate on decompressed bytes.
+- Compression changes storage encoding only. Identity hashes, parsing, and reprocessing operate on decompressed bytes.
 - Original-format imports retain their source representation. IBT source files remain byte-identical `.ibt` recordings; lap offsets address decoded packet indices, not BIN byte offsets. Capture splitting and downsampling must not rewrite original-format import sources.
-- Compression streams through a temporary gzip file and publishes it only after successful completion. The database path changes before the raw source is removed; failures preserve the source.
+- Compression of a single-file recording streams through a temporary gzip file and publishes it only after successful completion. The database path changes before the raw source is removed; failures preserve the source.
+- Background compression starts 30 minutes after a recording finishes. Live bundle `.bin` files are swapped for verified zstd bytes under the same name, without manifest or database changes. Manifest `byteLength`, `sha256`, and offsets describe decoded bytes; detect the encoding from the leading bytes through `@raceiq/capture-formats/session/stored-file`, never from the file name. Files that older versions stored as gzip are converted too. A file that zstd does not shrink, or that does not decode to its manifest length, stays as it is. LMU opponent index dependencies are rebound after the swap. Older app versions cannot read compressed bundle laps.
 - Compression, capture cleanup, downsampling, reprocessing, and session/lap favourite updates share the maintenance lock. A cleanup/downsample plan rechecks references and favorites before changing a file; orphan cleanup acquires the same lock per file.
 - Automatic deletion and downsampling are off by default. When enabled together, deletion age must be strictly greater than downsample age. Downsampling protects favorite-shared files, excludes unsupported formats and unreliable timebases, and records an established target cap to avoid repeating equal/lower-rate work.
 - Historical reconciliation recomputes source-detected car/track identity, lap numbering, boundaries, times, validity, and sectors. It includes AC Evo Tourist timed attempts; it does not keep obsolete closed-circuit detections or infer missing layouts.
@@ -60,7 +63,7 @@ The boundary's native bytes and timestamp finish the previous artifact as non-ow
 
 Native input waiting behind a detector decision uses a bounded FIFO so later frames cannot pass an unresolved boundary while database callbacks are pending. Parser-null tails flush when ingress is idle and before finalization. Writer bytes and retiring file lifecycles are bounded; unavailable standby or exhausted capacity fails recording explicitly rather than routing bytes to the wrong file.
 
-Closed files and temporary manifest contents are synced before the manifest is atomically published; supported directory syncing finishes before lap references are published and readiness is announced. `syncDirectoryTree` opens and closes ancestor directories on every platform so real path/access failures still propagate. POSIX additionally syncs those directories. Windows has no portable Node directory-fsync operation: file contents are flushed, but namespace persistence remains OS-managed rather than claiming a POSIX directory-entry power-loss guarantee.
+Closed files and temporary manifest contents are synced before the manifest is atomically published; supported directory syncing finishes before lap references are published and readiness is announced. Synced directories are those that gained an entry: the capture directory, plus each parent in which the recorder created a directory. Directories above the first one that already existed are never synced, since they can sit on another, slower disk. Startup does the same for a newly created data directory. Every platform opens these directories so real path/access failures still propagate; POSIX additionally syncs them. Windows has no portable Node directory-fsync operation: file contents are flushed, but namespace persistence remains OS-managed rather than claiming a POSIX directory-entry power-loss guarantee.
 
 Sessions use layout 1 and reference the manifest as their source. Direct manifests declare `sourceCoordinates: "native-wire-v1"`: offsets describe full native frame wire lengths, not compressed/sparse file positions. Each chunk's `sourceRecordByteOffset` skips its synthetic initialization prefix; `recordCount` excludes its duplicated trailing boundary. This lets full-session readers reconstruct original source order and timestamps exactly once without a monolith.
 
@@ -70,9 +73,15 @@ Storage maintenance remains excluded while active or retiring captures drain. Or
 
 `manifest-persistence.ts` retains an atomically written, file-synced `<manifest>.recovery` snapshot before replacing the primary manifest. Direct capture and opponent-removal updates share this publication path. Worker dump writers also skip unsupported directory fsync on Windows, while retaining file flushes.
 
-`direct-capture-repair.ts` runs before destructive idle maintenance. It prefers a schema-valid primary, otherwise validates the recovery snapshot against complete chunk framing, source coordinates, parser bootstrap hashes, available companion integrity, and existing lap ownership. It restores missing session/lap publication fields without changing lap IDs, timing, notes, favorites, or capture bytes. Source references and raw lap bindings are rechecked under database write admission; deleted or repointed sessions are never recreated. Repeat passes skip already published manifests.
+`direct-capture-repair.ts` runs before destructive idle maintenance. It prefers a schema-valid primary, otherwise validates the recovery snapshot against complete chunk framing, source coordinates, parser bootstrap hashes, available companion integrity, and existing lap ownership. It restores missing session/lap publication fields without changing lap IDs, timing, notes, favorites, or capture bytes. Source references and raw lap bindings are rechecked under database write admission; deleted or repointed sessions are never recreated. Repeat passes skip already published manifests. Unchanged verified or permanently failed captures are skipped until their files, manifest, or lap rows change.
 
 Repair does not infer ownership from orphan files, reconstruct unsnapshotted tails, merge sessions, or recover bytes never written. Missing/unsafe/truncated files, incomplete companion evidence, and ownership conflicts remain failures with their files preserved. Referenced recovery snapshots are protected; controlled orphan snapshots become eligible for cleanup once no session references their manifest.
+
+### Reading a lap before it is published
+
+`DirectSessionRecorderAdapter.lapSnapshots()` describes the lap being recorded and the last lap that ended. It only reads state: no flush, wait or lock. `writtenBytes` counts bytes the writer has confirmed, not queued ones. The ended lap stays available until its recording is published. The snapshots are empty before the first lap and after the session ends.
+
+`live-lap-reader.ts` opens the file read-only, reads exactly those bytes and decodes them with the parser state stored at the start of the file. It ignores a partly written last frame, frames before the lap's first own frame, and frames that belong or may belong to the next lap. It returns `unavailable` when the file is missing, or when the game needs a starting parser state and the file has none.
 
 ## Lossless per-lap capture splitting
 
@@ -86,11 +95,11 @@ Compression protects split-job and published sources. Migration fences unpublish
 
 ## Testing
 
-`apps/backend/test/integration/session-capture/raw-binary-storage.test.ts` covers metadata bytes, offsets, reprocessing, and truncated captures. `apps/backend/test/integration/session-capture/session-recorder.test.ts` covers record round trips and truncated final records. `apps/backend/test/integration/session-capture/session-compressor.test.ts` covers gzip output and age gating. `apps/backend/test/integration/race-results/raw-capture-identity.test.ts` covers storage-independent hashes. `apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts` covers capture slicing and import replay. Changes to framing or file maintenance should preserve these byte-level and lifecycle contracts.
+`apps/backend/test/integration/session-capture/raw-binary-storage.test.ts` covers metadata bytes, offsets, reprocessing, and truncated captures. `apps/backend/test/integration/session-capture/session-recorder.test.ts` covers record round trips and truncated final records. `packages/backend-core/test/integration/session-capture/session-compressor.test.ts` covers gzip output and age gating. `apps/backend/test/integration/race-results/raw-capture-identity.test.ts` covers storage-independent hashes. `apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts` covers capture slicing and import replay. Changes to framing or file maintenance should preserve these byte-level and lifecycle contracts.
 
 `apps/backend/test/recording/classification-migration.test.ts` exercises pinned-release upgrade, unchanged identity/metadata/bytes, completed-pass skipping, crash barriers, unavailable/corrupt/ambiguous input, retry, concurrent processing, and live UDP priority through production boot. The matching Playwright migration scenario uses its own upgraded server and real HTTP/WebSocket integration; it does not replace responses with mocks. See [ADR 0011](../../../docs/adr/0011-valid-non-pace-laps.md) for source-evidence limits and completion requirements.
 
-Direct recording regressions live in `apps/backend/test/integration/session-capture/preopened-file-writer.test.ts`, `direct-recorder.test.ts`, and `direct-recording-ingress.test.ts`. They cover partial writes, close/drain races, standby/retirement limits, shared frames, provisional promotion, delayed lap binding, source conservation, and export/import without a monolith. `source-loader-stream.test.ts` covers native-wire manifest reconstruction and invalid paths/coordinates.
+Direct recording regressions live in `packages/capture-formats/test/integration/session-capture/preopened-file-writer.test.ts`, `direct-recorder.test.ts`, and `direct-recording-ingress.test.ts`. They cover partial writes, close/drain races, standby/retirement limits, shared frames, provisional promotion, delayed lap binding, source conservation, and export/import without a monolith. `source-loader-stream.test.ts` covers native-wire manifest reconstruction and invalid paths/coordinates.
 
 ## Online overload and retry verification
 

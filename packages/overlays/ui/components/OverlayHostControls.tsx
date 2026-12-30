@@ -1,26 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   DEFAULT_OVERLAY_HIDE_HOTKEY,
-  formatOverlayHotkey,
   isOverlayHideHotkey,
   OVERLAY_EDIT_HOTKEY,
-  type OverlayHotkeyModifier,
 } from "@raceiq/runtime-config/overlay-hide-hotkey";
+import { hotkeyFromEvent } from "@raceiq/runtime-config/overlay-hotkey-event";
 import type { OverlayHost } from "../hooks/useOverlayHost";
-import { Button, Switch, m } from "../host";
-
-const KEY_CODE_PATTERN = /^(?:Key([A-Z])|Digit([0-9])|(F(?:[1-9]|1[0-9]|2[0-4])))$/;
-
-function hotkeyFromEvent(event: React.KeyboardEvent): string | null {
-  const match = KEY_CODE_PATTERN.exec(event.code);
-  if (!match) return null;
-  const modifiers = new Set<OverlayHotkeyModifier>();
-  if (event.ctrlKey) modifiers.add("Ctrl");
-  if (event.altKey) modifiers.add("Alt");
-  if (event.shiftKey) modifiers.add("Shift");
-  if (event.metaKey) modifiers.add("Super");
-  return formatOverlayHotkey(modifiers, match[1] ?? match[2] ?? match[3]);
-}
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
 
 function HideHotkeyRow({ host }: { host: OverlayHost }) {
   const status = host.status;

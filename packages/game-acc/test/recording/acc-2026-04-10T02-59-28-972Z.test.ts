@@ -1,6 +1,5 @@
 import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertSectorTimesMatchLapTime, assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
@@ -12,8 +11,6 @@ const recording = join(RECORDINGS_DIR, recordingFile);
 
 describe(recordingFile, () => {
   test("5 laps: valid outlap + 3 valid pace laps + incomplete tail", async () => {
-    if (!existsSync(recording)) return;
-
     const { laps, wsNotifications } = await parseDumpOnce(accRecordingSupport, recording);
     const lapSaved = wsNotifications.filter((n): n is LapSavedNotification => n.type === "lap-saved");
 

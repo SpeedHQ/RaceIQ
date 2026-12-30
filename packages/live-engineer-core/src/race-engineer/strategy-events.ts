@@ -11,7 +11,7 @@ export interface StrategyEventInput {
   payload: Readonly<Record<string, string | number | boolean | null>>;
 }
 
-export interface StrategyTriggerAnchor {
+interface StrategyTriggerAnchor {
   sessionId: string;
   timelineEpoch: number;
   sourceSequence: number;

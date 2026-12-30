@@ -37,11 +37,7 @@ dirs.push(dataDir);
 process.env.DATA_DIR = dataDir;
 let consentCalls = 0;
 let preferenceCalls = 0;
-let leaderboardCalls = 0;
 let preferenceFailure = false;
-let leaderboardFailure = false;
-let leaderboardGate: Promise<void> | null = null;
-let releaseLeaderboard: (() => void) | undefined;
 let displayName = 'Driver';
 let profileFailure = false;
 let consentRequiredProfile = false;
@@ -114,12 +110,6 @@ function setup(dir=mkdtempSync(join(tmpdir(),'raceiq-auth-smoke-')),onAccountCon
       serverPreferences[profileUserId] = { ...input };
       return {};
     },
-    async getLeaderboard() {
-      leaderboardCalls++;
-      if (leaderboardGate) await leaderboardGate;
-      if (leaderboardFailure) throw new Error('leaderboard offline');
-      return { status: 'ready', rows: [{ rank: 1, lapId: 'shared-lap', lapGuid: '019a08b0-0000-7000-8000-000000000001', driver: { userId: 'user-1', displayName: 'Driver', avatarUrl: null }, lapTimeMs: 90_000, importAvailable: true }], fetchedAt: new Date().toISOString(), stale: false };
-    },
     async setDisplayName(name) {
       if (profileGate) await profileGate;
       if (profileFailure) throw new Error('provider details must not escape');
@@ -133,11 +123,7 @@ const session = { accessToken: 'access', refreshToken: 'refresh', userId: 'user-
 try {
   const service = setup();
   const before = await service.getState();
-  const boardKey = { gameId: 'f1-2025', trackId: 'track-a', carId: 'car-a' };
-  const privateBoard = await service.getLeaderboard(boardKey);
-  assert.deepEqual(privateBoard.rows, []);
-  assert.equal(privateBoard.error?.code, 'not_connected');
-  assert.equal(leaderboardCalls, 0, 'private/unconnected state must not read adapter');
+  assert.equal((await service.getCommunityEntitlement()).allowed, false, 'signed-out state must not grant community access');
   const signIn = await service.connect(ctx(before)); assert.equal(signIn.ok, true);
   const callback = service.handleAuthCallback('http://127.0.0.1:3117/api/online/auth/callback?code=valid');
   holdSecret = true; resolveSession!(session);
@@ -154,53 +140,19 @@ try {
   assert.equal(consentCalls, 0); assert.equal(preferenceCalls, 0);
   const consent = await service.acceptConsent({ ...ctx(connected), acceptedPolicyVersions: versions });
   assert.equal(consent.ok, true); assert.equal(consent.state.uploadAllowed, false);
-  const unconfirmedBoard = await service.getLeaderboard(boardKey);
-  assert.deepEqual(unconfirmedBoard.rows, []);
-  assert.equal(unconfirmedBoard.error?.code, 'sharing_required');
-  assert.equal(leaderboardCalls, 0, 'unconfirmed preferences must deny before adapter read');
+  assert.equal((await service.getCommunityEntitlement()).allowed, false, 'unconfirmed preferences must not grant community access');
   const prefs = await service.setPreferences({ ...ctx(consent.state), preferences: { visibility: 'public', setupUploads: false } });
   assert.equal(prefs.ok, true); assert.equal(prefs.state.uploadAllowed, true);
-  const publicBoard = await service.getLeaderboard(boardKey);
-  assert.equal(publicBoard.status, 'ready');
-  assert.equal(publicBoard.rows[0]?.lapId, 'shared-lap');
-  assert.equal(leaderboardCalls, 1, 'confirmed public preferences allow board independently of setup upload consent');
+  const publicEntitlement = await service.getCommunityEntitlement();
+  assert.ok(publicEntitlement.allowed, 'confirmed public preferences grant community access independently of setup upload consent');
   preferenceFailure = true;
   const privatePrefs = await service.setPreferences({ ...ctx(prefs.state), preferences: { visibility: 'private', setupUploads: false } });
   preferenceFailure = false;
   assert.equal(privatePrefs.ok, false, 'failed private preference persistence remains fail-closed');
-  const deniedCached = await service.getLeaderboard(boardKey);
-  assert.deepEqual(deniedCached.rows, []);
-  assert.equal(deniedCached.error?.code, 'sharing_required');
-  assert.equal(leaderboardCalls, 1, 'private state must not use cache or adapter');
+  assert.equal((await service.getCommunityEntitlement()).allowed, false, 'private state must revoke community access');
   const restored = await service.setPreferences({ ...ctx(privatePrefs.state), preferences: { visibility: 'public', setupUploads: false } });
   assert.equal(restored.ok, true);
-  leaderboardFailure = true;
-  const purgedBoard = await service.getLeaderboard(boardKey);
-  assert.deepEqual(purgedBoard.rows, [], 're-enable cannot recover cache from a revoked generation');
-  leaderboardFailure = false;
-  const freshBoard = await service.getLeaderboard(boardKey);
-  freshBoard.rows[0]!.driver.displayName = 'caller mutation';
-  leaderboardFailure = true;
-  const staleBoard = await service.getLeaderboard(boardKey);
-  assert.equal(staleBoard.rows[0]?.lapId, 'shared-lap', 'stale fallback remains available while still entitled');
-  assert.equal(staleBoard.rows[0]?.driver.displayName, 'Driver', 'cached public identity is isolated from caller mutation');
-  assert.equal(staleBoard.fetchedAt, freshBoard.fetchedAt, 'stale fallback preserves original fetch time');
-  const otherCar = await service.getLeaderboard({ ...boardKey, carId: 'car-b' });
-  assert.deepEqual(otherCar.rows, [], 'cache is isolated by car');
-  assert.equal(staleBoard.stale, true);
-  leaderboardFailure = false;
-  const gate = Promise.withResolvers<void>();
-  leaderboardGate = gate.promise;
-  const lateBoard = service.getLeaderboard(boardKey);
-  await Bun.sleep(1);
-  const privateAgain = await service.setPreferences({ ...ctx(await service.getState()), preferences: { visibility: 'private', setupUploads: false } });
-  assert.equal(privateAgain.ok, true);
-  const publicAgain = await service.setPreferences({ ...ctx(privateAgain.state), preferences: { visibility: 'public', setupUploads: false } });
-  assert.equal(publicAgain.ok, true);
-  leaderboardGate = null;
-  gate.resolve();
-  const revokedInFlight = await lateBoard;
-  assert.deepEqual(revokedInFlight.rows, [], 'in-flight result from revoked generation must not survive re-enable');
+  assert.equal(await service.isCommunityEntitlementCurrent(publicEntitlement), false, 're-enabling sharing must not revive a revoked entitlement');
   assert.equal(prefs.state.sync.status, 'idle', 'confirmed public preferences must produce a valid unblocked Online response');
   assert.equal(prefs.state.sync.blockedBy, null);
   const ready = await service.getState();
@@ -248,10 +200,6 @@ try {
   assert.equal(firstTimeState.uploadAllowed, false);
   assert.equal(secret, 'refresh', 'OAuth refresh credential stays in the local keystore and never enters Cloud URL state');
   assert.equal(await firstTime.getImportAccessToken(), null, 'protected import access stays unavailable until consent is confirmed');
-  const leaderboardCallsBeforeConsent = leaderboardCalls;
-  const blockedBoard = await firstTime.getLeaderboard({ gameId: 'acc', trackId: 'test-track', carId: 'test-car' });
-  assert.equal(blockedBoard.status, 'unavailable');
-  assert.equal(leaderboardCalls, leaderboardCallsBeforeConsent, 'first-time consent gate must block protected API reads');
   consentRequiredProfile = false;
   serverConsents['user-1'] = { ...versions, acceptedAt: new Date().toISOString() };
   const afterCloudReturn = await firstTime.getState();
@@ -312,15 +260,8 @@ try {
   const reloginRestart = await setup(cancelledConsentDir).getState();
   assert.equal(reloginRestart.connection.status, 'connected', 'consent-pending relogin survives backend restart');
   assert.equal(reloginRestart.consent.status, 'accepted');
-  const signoutGate = Promise.withResolvers<void>();
-  leaderboardGate = signoutGate.promise;
-  const lateSignoutBoard = service.getLeaderboard(boardKey);
-  await Bun.sleep(1);
   await service.signOut(ctx(await service.getState()));
-  leaderboardGate = null;
-  signoutGate.resolve();
-  assert.deepEqual((await lateSignoutBoard).rows, [], 'sign-out invalidates outstanding board response');
-  assert.equal((await service.getLeaderboard(boardKey)).error?.code, 'not_connected');
+  assert.equal((await service.getCommunityEntitlement()).allowed, false, 'sign-out revokes community access');
   const durableDir = mkdtempSync(join(tmpdir(), 'raceiq-auth-restart-')); dirs.push(durableDir);
   const durableStorage = new OnlineStateStorage(durableDir);
   const durable = setup(durableDir);
@@ -340,9 +281,7 @@ try {
   assert.equal(outageState.connection.status === 'connected' && outageState.connection.account.userId, 'user-1');
   assert.deepEqual(outageState.preferences, { visibility: 'public', setupUploads: true });
   assert.equal(outageState.uploadAllowed, false);
-  const callsBeforeDenied = leaderboardCalls;
-  assert.equal((await outageRestart.getLeaderboard(boardKey)).rows.length, 0);
-  assert.equal(leaderboardCalls, callsBeforeDenied, 'unavailable credential must not reach remote leaderboard');
+  assert.equal((await outageRestart.getCommunityEntitlement()).allowed, false, 'unavailable credential must not grant community access');
   policyFailure = false;
   const credentialBlocked = await setup(durableDir).getState();
   assert.equal(credentialBlocked.connection.status, 'connected');
@@ -366,9 +305,7 @@ try {
   assert.deepEqual(credentiallessRestart.preferences, { visibility: 'public', setupUploads: true });
   assert.equal(credentiallessRestart.uploadAllowed, false);
   assert.equal(credentiallessRestart.sync.blockedBy, 'account_unavailable');
-  const credentiallessCalls = leaderboardCalls;
-  assert.deepEqual((await credentiallessService.getLeaderboard(boardKey)).rows, []);
-  assert.equal(leaderboardCalls, credentiallessCalls, 'saved identity alone must not authorize remote reads');
+  assert.equal((await credentiallessService.getCommunityEntitlement()).allowed, false, 'saved identity alone must not grant community access');
   secret = savedSecret;
   const credentialRecovered = await credentiallessService.getState();
   assert.equal(credentialRecovered.connection.status, 'connected');
@@ -386,7 +323,7 @@ try {
   const mismatched = await setup(durableDir).getState();
   assert.equal(mismatched.uploadAllowed, false);
   assert.equal(mismatched.connection.status === 'connected' && mismatched.connection.account.userId, 'user-1');
-  assert.equal((await setup(durableDir).getLeaderboard(boardKey)).rows.length, 0);
+  assert.equal((await setup(durableDir).getCommunityEntitlement()).allowed, false);
   refreshedUserId = 'user-1';
 
   const signedOut = setup(durableDir);
@@ -650,6 +587,6 @@ try {
   console.log('PASS: immutable owner on restored credentials and cancellation before ownership commit');
   console.log('PASS: server consent restore, policy-version invalidation, account isolation, failed writes, and sign-out race');
   console.log('PASS: restart credential isolation, outage retention, legacy profile hydration, mismatched refresh rejection, explicit sign-out restart');
-  console.log('PASS: auth callback/persistence race, consent/preferences gate, leaderboard privacy/cache generations, profile save/failure/stale/sign-out race, cancelled callback');
+  console.log('PASS: auth callback/persistence race, consent/preferences gate, community access revocation, profile save/failure/stale/sign-out race, cancelled callback');
 } finally { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); }
 process.exit(0);

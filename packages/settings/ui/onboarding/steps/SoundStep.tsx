@@ -1,20 +1,31 @@
-import { Button, Label, Switch } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { SOUND_PRESETS, getSoundEnabled, getSoundType, getSoundVolume, setSoundEnabled, setSoundType, setSoundVolume } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
+import { playBlip, preloadSound } from "@raceiq/client-platform/media/sound";
+import { Button } from "@raceiq/client-ui/button";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { Switch } from "@raceiq/client-ui/switch";
 import { useState } from "react";
+import { PillToggle } from "../../settings/PillToggle";
+import { PreviewText } from "../PreviewText";
+import { SectorTimes } from "../SectorTimes";
+import { StepFrame } from "../StepFrame";
 
 export function SoundStep() {
-  const { getSoundEnabled, getSoundType, getSoundVolume, m, setSoundEnabled, SOUND_PRESETS, setSoundType, preloadSound, playBlip, setSoundVolume } = useSettingsHost();
   const [enabled, setEnabled] = useState(() => getSoundEnabled());
   const [type, setType] = useState(() => getSoundType());
   const [volume, setVolume] = useState(() => getSoundVolume());
-  return (
+  const percent = Math.round(volume * 100);
+  const preview = (
     <div>
-      <h2 className="text-sm font-semibold text-app-text mb-1">{m.label_sound()}</h2>
-      <p className="text-sm text-app-text-muted mb-4">{m.ob_sound_desc()}</p>
-      <div className="flex items-center gap-3 mb-4">
-        <Label htmlFor="onboarding-sound-enabled" className="text-app-text-secondary">
-          {m.ob_sound_sector_blip()}
-        </Label>
+      {enabled
+        ? <PreviewText title={SOUND_PRESETS.find(({ id }) => id === type)?.label ?? type} detail={m.ob_preview_sound_on({ volume: percent })} />
+        : <PreviewText title={m.ob_preview_silent()} detail={m.ob_preview_sound_off()} />}
+      <SectorTimes />
+    </div>
+  );
+  return (
+    <StepFrame title={m.ob_sound_title()} help={m.ob_sound_desc()} previewTitle={m.ob_preview_sound()} example preview={preview}>
+      <SettingRow id="onboarding-sound" htmlFor="onboarding-sound-enabled" label={m.ob_sound_sector_blip()}>
         <Switch
           id="onboarding-sound-enabled"
           checked={enabled}
@@ -24,53 +35,41 @@ export function SoundStep() {
             setSoundEnabled(checked);
           }}
         />
-        <span className="text-sm text-app-text-muted">{enabled ? m.common_on() : m.common_off()}</span>
-      </div>
+      </SettingRow>
       {enabled && (
         <>
-          <div className="mb-4">
-            <Label className="text-app-text-secondary text-xs mb-2 block">{m.ob_sound_preset()}</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {SOUND_PRESETS.map((p) => (
-                <Button
-                  key={p.id}
-                  size="sm"
-                  variant={type === p.id ? "default" : "outline"}
-                  onClick={() => {
-                    setType(p.id);
-                    setSoundType(p.id);
-                    if (p.id !== "url") preloadSound(`/sounds/${p.id}.mp3`);
-                    playBlip(1);
-                  }}
-                  className="text-xs"
-                >
-                  {p.label}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="mb-4">
-            <Label className="text-app-text-secondary text-xs mb-2 block">
-              {m.label_volume()} — {Math.round(volume * 100)}%
-            </Label>
+          <SettingRow id="onboarding-sound-preset" label={m.ob_sound_preset()}>
+            <PillToggle
+              ariaLabel={m.ob_sound_preset()}
+              value={type}
+              options={SOUND_PRESETS.map(({ id, label }) => ({ value: id, label }))}
+              onValueChange={(id) => {
+                setType(id);
+                setSoundType(id);
+                if (id !== "url") preloadSound(`/sounds/${id}.mp3`);
+                playBlip(1);
+              }}
+            />
+          </SettingRow>
+          <SettingRow id="onboarding-sound-volume-row" htmlFor="onboarding-sound-volume" label={m.label_volume()}>
             <input
+              id="onboarding-sound-volume"
               type="range"
               min="0"
               max="100"
-              value={Math.round(volume * 100)}
+              value={percent}
               onChange={(e) => {
-                const v = Number.parseInt(e.target.value, 10) / 100;
-                setVolume(v);
-                setSoundVolume(v);
+                const next = Number.parseInt(e.target.value, 10) / 100;
+                setVolume(next);
+                setSoundVolume(next);
               }}
-              className="w-64 accent-app-accent"
+              className="w-36 accent-app-text"
             />
-          </div>
-          <Button size="sm" variant="outline" onClick={() => playBlip(1.25)}>
-            {m.label_preview()}
-          </Button>
+            <span className="w-10 text-right text-app-detail tabular-nums text-app-text-secondary">{percent}%</span>
+            <Button variant="outline" className="!rounded-full" onClick={() => playBlip(1.25)}>{m.label_preview()}</Button>
+          </SettingRow>
         </>
       )}
-    </div>
+    </StepFrame>
   );
 }

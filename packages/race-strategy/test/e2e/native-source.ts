@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 // Keep this TypeScript dependency inside Playwright's source transform instead of external package loading.
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 /** Native FM Dash packets exercise the real UDP parser and pipeline, not an API mock. */
 export interface NativeLap {
@@ -124,10 +125,11 @@ export async function ingestNativeRun(run: NativeRun, port = Number(process.env.
   const send = (packet: Buffer) => new Promise<void>((resolveSend, reject) => {
     socket.send(packet, port, "127.0.0.1", (error) => error ? reject(error) : resolveSend());
   });
+  const pace = telemetryPace(2);
   try {
     for (const packet of nativeRunFrames(run)) {
       await send(packet);
-      await delay(6);
+      await pace();
     }
   } finally {
     socket.close();

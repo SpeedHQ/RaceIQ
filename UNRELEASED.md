@@ -1,38 +1,154 @@
+### Breaking
+
+- The generated lap report (**Analyse Lap**) is gone. Ask **AI chat** about the lap instead.
+- The **Community Leaderboard** times in a track's **Laps** tab are gone. The tab now shows your own stats and laps only.
+- Recordings compressed by this version cannot be opened by older versions of RaceIQ.
+- F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
+- RaceIQ now comes as a desktop app on Windows, macOS and Linux; the version that runs in your browser is only available as a Docker image. On Windows, installing the update replaces the browser version with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
+
 ### Features
 - In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
-- Optional RaceIQ Online onboarding, settings, and Community Laps stay off until you connect them. Local telemetry and recordings still work offline.
 
+- After an update, RaceIQ shows once what changed since your last version.
+- Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
+- The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
+- Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
+- Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
+- See where a lap loses time against another: the new **Time loss** view in Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
+- Session **Consistency**: see how far your laps are from your best lap or your theoretical best, corner by corner, for all laps or one. Also in Experiments review.
+- Session **Coaching**: see what to change on your next lap. Your driving is grouped into habits such as braking too early, and each corner shows where to brake, how slow to go and where to be back on full throttle, on the real road in 2D or by driving through it in **3D** beside the suggested lap.
+- Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
+- Experiments are redesigned: the list shows what each experiment gained, and every version has its own page with average lap, sectors, fuel, tire wear, top speed, laps and what changed.
+- Experiments: every run uses the same test screen. Drive out again and the next run starts by itself, laps past your target keep counting, and **I changed the setup** adds a new version. In Assetto Corsa Competizione the map shows the other cars and says **Clear** or **Wait** for the pit exit.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
-- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it or keep the change as a new version.
+- Experiments: search and filter past laps by lap time, tune, date or validity in **Add laps from history**; laps you selected stay selected while hidden.
+- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it, or keep the change as a new version and the tested setup gets its own file again.
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
-- The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
+- The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page. On wide screens the selected event stays on the left with its track, best laps, best sectors and stints.
+- Sessions: your search and the **Favourites** filter now stay when you reload or go back, and you can bookmark a filtered list.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
-- Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
-- Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
-- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
-- AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
-- The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
+- The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
+- Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
+- A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
+- **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.
+- **Compare** starts with your laps: pick a track, then two laps from one list, and see the gap and the time difference per corner before you open them. Filter by whose laps, favorites, notes, car or setup.
+- Compare shows a new **Summary** for two laps: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
+- Compare: **Spectate**, **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
+- The setup wizard is redesigned: each step previews your choice, you can turn on the Race Engineer and Spotter and pick a voice, and the last step shows whether your game is sending data. It also explains that RaceIQ records in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
+- The **Chat Sessions** page now shows your whole conversation beside the list, so you can read it and carry on without leaving. Search chats by question, filter by laps, comparisons or experiments, and still read chats about deleted laps.
+- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use with its progress shown.
+- AI chats: larger, clearer text, a roomier message box, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
+- AI chats: watch each lookup run and finish, and see your voice and the reply as a live wave in place of the message box.
+- Compare: select **Compare both laps with AI** on **Summary** to read the verdict, corner cards and coaching for lap A in the page. Reports saved before this update need to be run again.
+- The home page and each game's home are redesigned: your latest session fills the top of the page with its track, car and map, and below it they show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
+- Overlays: each game keeps its own active on-screen layout and RaceIQ switches to it automatically when you start the game, with Race starter as the default.
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
 - Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
+- Replay: laps open 1.3 to 2.5 times faster (F1 25: 0.8 instead of 1.9 seconds in our tests) and can be played while the rest loads, with the loaded stretch shown on the timeline.
+- Compare: charts load 70 to 93% less lap data, and one failed request no longer interrupts a replay.
+- Le Mans Ultimate: each recorded opponent lap is now prepared as its own file, so Compare and replay read only the lap you pick. Existing recordings are prepared again once in the background.
 - Replay and Compare: the game's own track scene now has a daytime sky with clouds instead of a black background.
+- Replay and Compare: show your installed Le Mans Ultimate track around the cars, in simplified colors, and see hills and banking on Le Mans Ultimate tracks even without it.
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
+- Track info: the expert guide is now shown in German when the app is set to German; corner names stay in English.
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
+- Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
+- Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
+- AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
+- Session and single-lap Analyse: the map and findings stay in view beside the charts on wide screens, and **AI chat** opens beside every session page.
+- The sidebar is now a slim bar of new icons that leaves more room for your data; point at it to see the page names.
+- Le Mans Ultimate: RaceIQ can remove other cars' data from recordings older than 7 days to a year, and keeps your own laps; turn it on in **Settings → Storage**. It is off by default and skips favorites.
+- Recordings take less disk space, most of all in Le Mans Ultimate: about 1.9 GB instead of 4.1 GB in a sample of our recordings. RaceIQ converts recordings it compressed earlier in the background and pauses while you drive; see the space used in **Settings → Storage**.
+- F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
+- On the Driver page, Details can now show which turns you drive least consistently across sessions.
+- AI chats: lap comparisons, setup changes, brake-point and line advice, drills and F1 25 community setups now show as small charts and cards inside the reply.
+- LM Studio models that can think now use the model's own thinking setting for Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
+- Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
+- Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
+- AMS2: car catalogue cards now show a thumbnail for each car.
 
 ### Fixes
 
+- Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
+- A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
+- The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
+- Steering wheels show their names again.
+- Forza setups show tire pressures entered in psi as psi instead of bar.
+- iRacing: the 3D replay now shows your car on tracks RaceIQ has no 3D map for, and its track message no longer covers the circuit overview.
+- Tire pressure warnings no longer judge other games by Assetto Corsa Competizione's 27.5 psi target.
+- Setup advice moves brake bias forward, not rearward, when only the rear wheels lock.
+- Le Mans Ultimate: corner names and highlights now sit on the right bends on the Le Mans and Daytona track maps.
+- Track guides for Watkins Glen without the Inner Loop no longer describe its chicane, in Assetto Corsa EVO.
+- Experiment chats: a reply that records a drill or applies a setup change no longer disappears while it is still being written.
+- F1 25: car speed, position, pedals and tyre data shown at one point of a lap now all come from the same moment, so graphs, corner analysis and fuel use on the first lap are more accurate.
+- F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
+- Le Mans Ultimate: Bahrain Endurance, Outer and Paddock, COTA National, Paul Ricard 1A-V2-Short and 3A, Lusail Short, Sebring School, and Silverstone International and National now show their real corners and turn numbers on the Tracks page, in lap analysis and in AI coaching.
+- Assetto Corsa EVO setups: loading the 3D car in the setup editor no longer stalls replay scenes, and returning to a car you recently opened no longer builds it again.
+- Race strategy no longer offers a new plan that only looked faster because tyre-change time was counted twice in your current plan.
+- Race strategy now counts refuelling and energy recharging at your current plan's stops, so a new plan is no longer hidden when it would save time in the pits.
+- Changing the track of a recorded session now updates its distance on the home page.
+- Lap insights no longer miss a late throttle pickup when you briefly steered the other way before the corner.
+- Race strategy now explains clearly when the race is too short for the minimum number of pit stops.
+- AI chat and the Compare report now work when an AI provider is set to its **Default** model, instead of asking you to set up AI again.
+- The back button in an experiment and the track and car names in Analyse now follow your language.
+- Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
+- AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
+- Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.
+- Older Assetto Corsa Competizione recordings with broadcast data can now be split into laps.
+- Laps that cannot be opened when several are loaded at once now say why.
+- Track maps no longer fail to draw when the last segment is very short.
+- Moving the recordings folder no longer risks losing track of your recordings when part of one is missing or the move fails near the end.
+- Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
+- Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
+- Importing an iRacing telemetry file no longer copies the whole file a second time.
+- Saving no longer fails at once when another part of RaceIQ is using the database, and starting RaceIQ holds up lap saves less.
+- A slow disk or busy database no longer splits one session into two recordings.
+- Race strategy no longer shows too low fuel use after a lap whose end was not received; saved sessions are recalculated when RaceIQ starts.
+- Zooming in Compare no longer crashes when a lap has no tire wear data.
+- Compare still draws the track map when the track edges cannot be loaded.
+- Compare: the map in **Focus View** is no longer mirrored left to right, and the small overview map above it is gone.
+- The lap classification notice no longer takes the keyboard away from a replay.
+- The last segment stays highlighted at the end of the lap.
+- Deleting laps on a track page now tells you when it failed, and why.
+- Regenerated race plans no longer put dry tires on a stint that includes laps you marked wet.
+- The AC Evo raw data viewer shows unprintable bytes as dots again.
+- Resizing Spectate and Replay panels quickly, such as by holding an arrow key, no longer loses the new sizes on reload.
+- Swiping sideways on a trackpad no longer navigates back or forward out of the current page.
+- Compare now measures corners and brake points at the same track position as Replay, instead of up to about 20 m off.
+- Compare: playing a corner from an AI comparison no longer loses its highlight, or runs past the corner, when the replay finishes loading.
+- Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
+- Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
+- Experiments: **Add laps from history** shows the real lap times instead of about 0:00.090 for every lap.
+- Importing a setup shows only files the game can load and fills in the car from the setup.
+- Setup advice now knows which corners are fast on tracks with named corners, so it can suggest the rear wing there instead of the anti-roll bars.
+- Laps from early Le Mans Ultimate imports no longer show every rolling wheel as fully spinning or locked.
+- Race Engineer: a question you type while the previous one is still being sent is no longer erased.
+- New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
+- New F1 25 recordings take less space: RaceIQ no longer saves suspension acceleration and wheel camber values, which it never used. Existing recordings still open.
+- Finishing a recording no longer waits on unrelated disks on macOS and Linux.
+- Starting a chart zoom right after closing a dialog no longer gets ignored.
+- Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
+- Le Mans Ultimate: opponent laps no longer become permanently unavailable when their page is open while RaceIQ finishes preparing them on Windows.
 - Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
 - Track maps and guides now use the official corner numbers for Bahrain, Interlagos, Monaco, Baku, Zandvoort, Fuji, Misano, Valencia, Nürburgring GP, Kyalami, Mount Panorama, Brands Hatch, Daytona and Lime Rock. Paul Ricard now counts 13 turns, without the Mistral chicane. Wrong corner names and left/right directions are fixed on many other circuits.
+- Corner guides for Forza's Eaglerock, Grand Oak, Hakone, Maple Valley and Sunset Peninsula now cover every turn on the map. Some notes described turns those circuits do not have.
+- Alternate layouts, such as the Homestead and Indianapolis ovals, no longer show corner notes written for the venue's main circuit, and AI chats no longer quote them.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
-- The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
+- The update card now shows RaceIQ finishing up before it installs the update and restarts.
+- The desktop app no longer shows features that are still in development: race strategy planning, F1 25 experiments and on-screen game overlays.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
@@ -46,9 +162,83 @@
 - Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
+- Assetto Corsa EVO free-roam laps are now compared with the racing line for the route you drove.
+- RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0.
+- RaceIQ also does less work for every live telemetry update: reading all channel values took about half the time in our tests with F1 25, Forza Motorsport, Assetto Corsa Competizione, Assetto Corsa EVO and Automobilista 2.
+- RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
+- New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
+- Starting to record no longer waits for an older recording to finish being split into laps.
+- Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
+- More iRacing and F1 25 layouts now use their own corner names and guides. The Homestead, Daytona and Indianapolis ovals no longer show notes for a road or street circuit.
+- Track guides and AI advice in iRacing, F1 25 and Automobilista 2 no longer use corner notes from another circuit, layout or direction. A layout without its own guide, such as Silverstone 1975 or Silverstone Reverse, now shows none.
+- iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line. Corner names now appear at the right corners on Miami, Misano, Silverstone, Spa, Circuit of the Americas, Imola, VIR, Fuji, both Nürburgring circuits and more.
+- iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
+- On the iRacing Live page, tire overlay and Combo Dash 1, tire readings from your last pit stop now stay visible for the whole stint, marked as last-pit readings with their age, instead of disappearing after 30 seconds.
+- Assetto Corsa Competizione setups are now listed in the same order on every computer.
+- Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
+- In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
 
 ### Internal
 
+- RaceRoom is on in development builds only; release builds do not register the game.
+- Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
+- Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
+- F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
+- Database upgrade tests accept the new lap timing source column.
+- Two integration tests match the current Assetto Corsa Competizione broadcast format and the faster F1 25 replay again.
+- Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
+- F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
+- The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
+- Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
+- Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
+- The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
+- Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.
+- Fallow is now version 4, and unused code, copied code and import cycles are cleaned up across the repository; existing complexity findings are recorded in a baseline, so only new ones fail the check.
+- Pull request visual comparisons no longer wait for the smoke tests and use one job less, and replaying a session for the Race Engineer looks up telemetry values faster.
+- Upgrade tests copy the old database as one snapshot, and the live recording, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.
+- Integration and recording tests may take 60 seconds each instead of 20, because many of them normally need more than half of the old limit.
+- Experiment runs treat an Assetto Corsa EVO car as the same car when only the punctuation or capitals in its name differ, such as Ferrari SF25 and Ferrari SF-25.
+- The CI job that every other job waits for installs only Turbo instead of all packages.
+- A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
+- The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.
+- `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.
+- Recording tests no longer fail on Linux and macOS when they first build their cached release data or prepared recordings, and the race plan recalculation test waits until the older recording can be used. The live worker tests no longer fail when another program takes their UDP port.
+- Browser tests now walk only the main user journeys, in one CI job instead of five. The other checks of 447 browser tests are unit or integration tests, and the shard check rejects new browser tests outside the journey list.
+- Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
+- `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.
+- Test servers get a UDP port that Windows allows them to open.
+- `GET /api/laps/:id` no longer runs out of memory on Le Mans Ultimate laps: it streams, lists the extra readings in `lmuReadings` only when they change, and leaves other cars to the opponent routes.
+- Package dependencies now select every browser test; the hand-written input lists are gone.
+- `package.json` and `bun.lock` changes start the macOS and Windows desktop CI jobs only when Tauri changes.
+- The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
+- The test for radio audio during a blocked main thread now waits for the packets instead of a clock, so a busy CI runner cannot fail it.
+- An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
+- Four lap replay browser tests were merged into tests that already open the same page, with the same checks.
+- The database upgrade check compares a pull request with the commit it started from, so a new migration on `main` no longer fails other pull requests.
+- Affected test runs on a developer machine now run whole packages and reuse earlier results from the Turbo cache; the separate file-by-file selection and its two check commands are gone.
+- CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
+- The LMU recording test that interrupts a starting backend no longer counts the backend's startup as shutdown time.
+- The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.
+- Pull requests that only need the Storybook or only the responsive screenshots compared no longer fail when the previews are combined.
+- Downloading test recordings is tried again for up to 100 seconds when the connection to GitHub fails.
+- The test speed plan records the CI results of 26 December and what still makes runs fail.
+- Upgrade tests now report the error that failed them instead of a lost connection during their cleanup.
+- The LMU index ownership tests and the clean seed test use shorter recordings, so slow CI machines no longer push them over their time limits.
+- The live telemetry test that measures gaps between frames now shows when each frame arrived if it fails.
+- CI runs finish about a minute and a half sooner, because two jobs that only repeated other checks no longer run.
+- Type checks, unit tests, integration tests and screenshot previews can now run on every CI machine, so they wait less for a free one.
+- Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
+- Responsive screenshot previews use two CI jobs instead of four.
+- Pull request screenshot comparisons no longer report changes caused by setup file order or a track map that was still loading.
+- The session coaching unit test waits longer for its panel, so a busy machine is less likely to fail it.
+- Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
+- Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
+- Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
+- Upgrade tests that run into their time limit now say what they were waiting for.
+- Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.
+- The test speed plan now lists measured CI times next to each target and what is still open.
+- A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
+- Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
 - `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.
@@ -61,6 +251,8 @@
 - Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
+- Race strategy browser tests start fewer servers, and strategy checks that never open a page now run as integration tests.
+- About 180 tests moved from the backend app to the packages they test, including the Race Engineer replays, so changing only the backend app no longer reruns them. Slow integration and browser tests also share imports and replays, with the same checks.
 - A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`. Every misfiled test moved to the suite that matches what it does.
 - A unit test that opens a database, server, process or file for writing now fails and names the folder it belongs in.
 - The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.
@@ -70,7 +262,7 @@
 - Tests of six packages that CI never ran now run, and `bun run test:shards` rejects a package whose tests have no script.
 - Every push to `main` now also runs all browser tests, finishes even when a newer push arrives, and reports failures in one issue.
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
-- CI now runs integration tests on three runners, split by recorded file times.
+- CI now runs all integration tests in one job on a larger runner, instead of three jobs that each ran a part.
 - The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
 - Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
 - In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
@@ -81,10 +273,18 @@
 - Replay tests no longer repeat the same recordings through two routes for every game, which saves several minutes of integration tests.
 - Pull request CI now starts E2E and visual checks without waiting for integration tests, and prepares the seeded database right after planning.
 - Pull request CI now reuses passing unit, tooling and integration results for packages whose inputs did not change, while `main` still runs every test.
+- Linux CI jobs link to the shared Bun package cache instead of copying about 1 GB of packages into every job, so they write less to the runner disk.
 - Unit tests now run before a push instead of before every commit, which makes a commit about a minute faster.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
 - Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.
 - Session review browser tests now run when code the feature uses changes, found from its imports instead of a hand-written list.
+- Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
+- Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning and track alignment code is simpler, with the same results and speed.
+- Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script, which reuses installed tools and names the step that failed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
+- The recording tests for old Tourist sessions and for repaired F1 recordings match the current recording cleanup and no longer depend on the clock.
+- Checksums now share one function and one recommended algorithm, XXH3. Converting stored F1 sessions takes about 10 percent less time in our tests.

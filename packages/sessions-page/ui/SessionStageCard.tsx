@@ -1,7 +1,10 @@
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { AnalyseButton } from "./AnalyseButton";
 import { analysisSession, type SessionRun, type SessionStage } from "./events";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { LapPaceBars } from "./LapPaceBars";
 import { RecordGap } from "./RecordGap";
 import { SessionCaptureSplitStatus } from "./SessionCaptureSplitStatus";
@@ -13,8 +16,7 @@ type SessionStageCardProps = {
   stage: SessionStage;
   isOpen: boolean;
   isBlocked: boolean;
-  panelId: string;
-  wide: boolean;
+  panelId: string | undefined;
   record: number | undefined;
   selected: boolean;
   selectedLaps: ReadonlySet<number>;
@@ -25,14 +27,13 @@ type SessionStageCardProps = {
 };
 
 /** One stage of an event, summarised by its best attempt. */
-export function SessionStageCard({ stage, isOpen, isBlocked, panelId, wide, record, selected, selectedLaps, toggleSelection, toggle, refreshProcessingStatus, analyseSession }: SessionStageCardProps) {
+export function SessionStageCard({ stage, isOpen, isBlocked, panelId, record, selected, selectedLaps, toggleSelection, toggle, refreshProcessingStatus, analyseSession }: SessionStageCardProps) {
   const run = stage.bestRun;
   return (
     // oxlint-disable-next-line a11y/noStaticElementInteractions, a11y/useKeyWithClickEvents: the lap-count button is the keyboard control
     <div
       data-session-stage={stage.kind}
       data-state={isOpen ? "open" : "closed"}
-      data-wide={wide ? "" : undefined}
       data-blocked={isBlocked ? "" : undefined}
       aria-busy={run.sessions.some((session) => session.processing.state === "queued" || session.processing.state === "processing") || undefined}
       onClick={isBlocked ? undefined : toggle}
@@ -63,20 +64,18 @@ function StageTitle({ run }: { run: SessionRun }) {
 }
 
 function StageTime({ run, record }: { run: SessionRun; record: number | undefined }) {
-  const { m, formatLapTime } = useSessionsPageHost();
   if (!run.bestLapTime) {
     return <><span className="ses-time">{m.sessions_event_no_time()}</span>{run.laps.length > 0 && <span className="ses-sub">{m.sessions_event_no_time_reason()}</span>}</>;
   }
   return (
     <>
-      <span className={`ses-time ${run.bestLapTime === record ? "ses-best" : ""}`}>{formatLapTime(run.bestLapTime)}</span>
+      <span className={`ses-time ${run.bestLapTime === record ? "ses-best" : ""}`}><DotNumber value={formatLapTime(run.bestLapTime)} /></span>
       <span className="ses-sub"><RecordGap best={run.bestLapTime} record={record} /></span>
     </>
   );
 }
 
 function StageFooter({ stage, isOpen, isBlocked, panelId, selected, toggleSelection, toggle, analyseSession }: Pick<SessionStageCardProps, "stage" | "isOpen" | "isBlocked" | "panelId" | "selected" | "toggleSelection" | "toggle" | "analyseSession">) {
-  const { m, FavoriteToggleButton } = useSessionsPageHost();
   const counts = useCountLabels();
   const stageLabel = useStageLabel();
   const run = stage.bestRun;

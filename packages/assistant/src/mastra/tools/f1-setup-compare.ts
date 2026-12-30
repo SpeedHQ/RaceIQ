@@ -1,7 +1,7 @@
 /**
  * Mastra tool: compareF1SetupToCatalog
  *
- * Lets the Lap Analyst agent pull the current lap's F1 25 car setup AND the
+ * Lets an agent pull the current lap's F1 25 car setup AND the
  * top-N fastest community setups for the same track, pre-diffed, in one
  * call. The agent then reasons over the diff and makes tuning suggestions
  * that are grounded in what fast drivers actually run.

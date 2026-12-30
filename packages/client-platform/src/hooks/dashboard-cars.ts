@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useQuery } from "@tanstack/react-query";
-import { f1Teams } from "@raceiq/frontend-pure/f1-teams";
+import { F1_STAND_IN_IMAGE, f1CarImage } from "@raceiq/frontend-pure/f1-teams";
 import { client } from "../rpc/platform-client";
 import { rpcJson } from "../rpc/rpc-json";
 
@@ -48,8 +48,7 @@ function useDashboardCars(gameId: GameId | null | undefined, enabled: boolean) {
       if (gameId === "f1-2025") {
         return cars.map((car) => ({
           ...car,
-          imageUrl: f1Teams.find((team) => String(team.id) === car.id)?.image
-            ?? f1Teams.find((team) => team.id === 8)?.image,
+          imageUrl: f1CarImage(car.id) ?? F1_STAND_IN_IMAGE,
         }));
       }
       return cars;

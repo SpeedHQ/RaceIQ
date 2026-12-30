@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { LMUSourceFrame } from "./source-frame";
+import { checksum } from "@raceiq/shared/platform/runtime/checksum";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { decodeKnownCompetitorContext, decodeLmuContext, decodeLmuContextJson, decodeLmuContextKey, isLmuLiveContextWire, splitKnownCompetitors } from "@raceiq/shared/telemetry/lmu-context";
 import {
@@ -19,11 +20,11 @@ function fail(): never { throw new Error("Invalid LMU source partition"); }
 function space(byte: number): boolean { return byte === 32 || byte === 9 || byte === 10 || byte === 13; }
 
 /** Scan a fully parsed JSON root, rejecting duplicate names before selecting raw spans. */
-export function lmuContextProperty(json: Buffer, property: string, keyRange?: Range): { property: Range; value: Range } | null {
+function lmuContextProperty(json: Buffer, property: string, keyRange?: Range): { property: Range; value: Range } | null {
   return scanContextProperty(json, property, keyRange, false);
 }
 
-export function probeLmuContextKey(json: Buffer): Range | undefined {
+function probeLmuContextKey(json: Buffer): Range | undefined {
   return scanContextProperty(json, "key", undefined, true)?.value;
 }
 
@@ -134,7 +135,7 @@ export function getLMUPartitionSourceLength(frame: Buffer): number | null {
 function primaryDigest(primary: Buffer, companionVersion: number): Buffer {
   if (companionVersion === LMU_COMPANION_SHA256_VERSION) return createHash("sha256").update(primary).digest();
   const digest = Buffer.alloc(32);
-  digest.writeBigUInt64LE(Bun.hash.xxHash3(primary));
+  digest.writeBigUInt64LE(checksum(primary));
   return digest;
 }
 
@@ -363,7 +364,7 @@ export function partitionLMUSourceFrame(frame: Buffer, includeCompanion = true, 
     companionHeader.writeUInt16LE(excluded.length, 10);
     companionHeader.writeUInt32LE(frame.length, 12);
     primaryDigest(primary, COMPANION_VERSION).copy(companionHeader, 16);
-    companionHeader.writeBigUInt64LE(Bun.hash.xxHash3(frame), 48);
+    companionHeader.writeBigUInt64LE(checksum(frame), 48);
     return { primary, companion: encodeRanges(companionHeader, excluded, frame), frameKey: keyAllowed ? decoded.lmuContext?.key : undefined };
   } catch { return null; }
 }
@@ -385,7 +386,7 @@ export function restoreLMUSourceFrame(primary: Buffer, companion: Buffer, primar
   for (const range of ranges) range.bytes.copy(original, range.start);
   const intact = companion.readUInt16LE(8) === 1
     ? createHash("sha256").update(original).digest().equals(companion.subarray(48, 80))
-    : Bun.hash.xxHash3(original) === companion.readBigUInt64LE(48);
+    : checksum(original) === companion.readBigUInt64LE(48);
   if (!intact) fail();
   return original;
 }

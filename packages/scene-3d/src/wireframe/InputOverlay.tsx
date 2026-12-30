@@ -4,7 +4,7 @@ import { buildTrackIndex, filterByDistanceIndexed, threeColor, SCENE_PRESENTATIO
 import { createRibbonPool, disposeRibbonPool, updateRibbonPool, type RibbonPool } from "./LineResources";
 import type { ScenePose } from "./ScenePlacement";
 
-export type InputRun = { id: number; pts: [number, number, number][]; values: number[] };
+type InputRun = { id: number; pts: [number, number, number][]; values: number[] };
 export function buildInputOverlayRuns(telemetry: SemanticAnalysisFrame[], index: TrackIndex, packet: SemanticAnalysisFrame, pose?: ScenePose, poses?: (ScenePose | null)[]): { throttleRuns: InputRun[]; brakeRuns: InputRun[] } {
   const cx = pose?.x ?? semanticNumber(packet, "motion.position-x") ?? 0;
   const cz = pose?.z ?? semanticNumber(packet, "motion.position-z") ?? 0;

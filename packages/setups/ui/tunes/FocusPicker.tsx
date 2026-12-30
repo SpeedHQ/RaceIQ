@@ -1,5 +1,6 @@
 import { EXPERIMENT_FOCUSES, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { PRESSABLE } from "../tune/browser/styles";
 
 /**
  * Pick what a NEW experiment starts by varying — the car or the driver.
@@ -25,19 +26,18 @@ export function FocusPicker({
   /** Overridable so a game whose flow needs different wording can supply it. */
   label?: string;
 }) {
-  const { Button, m } = useSetupsHost();
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{label ?? m.experiment_start_by_varying()}</span>
+      <span className="text-app-detail text-app-text-muted">{label ?? m.experiment_start_by_varying()}</span>
       <div className="grid grid-cols-2 gap-2">
         {EXPERIMENT_FOCUSES.map((f) => (
-          <Button key={f} variant={value === f ? "focus-option-selected" : "focus-option"} size="app-md" onClick={() => onChange(f)} aria-pressed={value === f}>
-            <div className="text-xs font-semibold text-app-text">{f === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()}</div>
-            <div className="mt-0.5 text-app-compact text-app-text-dim">{f === "driver" ? m.experiment_focus_driver_hint() : m.experiment_focus_setup_hint()}</div>
-          </Button>
+          <button key={f} type="button" onClick={() => onChange(f)} aria-pressed={value === f} className={`rounded-2xl bg-app-card-raised px-3.5 py-3 text-left hover:bg-app-selected aria-pressed:bg-app-selected ${PRESSABLE}`}>
+            <div className="text-app-subtext font-medium text-app-text">{f === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()}</div>
+            <div className="mt-0.5 text-app-detail text-app-text-muted">{f === "driver" ? m.experiment_focus_driver_hint() : m.experiment_focus_setup_hint()}</div>
+          </button>
         ))}
       </div>
-      <p className="text-app-compact text-app-text-dim">{m.experiment_focus_switch_hint()}</p>
+      <p className="text-app-detail text-app-text-muted">{m.experiment_focus_switch_hint()}</p>
     </div>
   );
 }

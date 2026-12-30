@@ -7,7 +7,7 @@ export interface LmuWeatherForecast {
   qualify?: LmuForecast;
   race?: LmuForecast;
 }
-export interface LmuFrameKey {
+interface LmuFrameKey {
   sessionKey: string;
   captureSequence: string;
   frameTime: TelemetryTimestamp;

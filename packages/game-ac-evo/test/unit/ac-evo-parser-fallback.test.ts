@@ -26,7 +26,7 @@ test("AC Evo checkpoint rejects malformed nested state", () => {
 });
 
 import { parseAcEvoLapIndex } from "../../src/lap-index";
-import { PHYSICS, GRAPHICS_EVO, STATIC_EVO, TYRE_STATE, ACEVO_STATUS } from "@raceiq/capture-formats/ac-evo/structs";
+import { PHYSICS, GRAPHICS_EVO, STATIC_EVO, TYRE_STATE, ACEVO_CAR_LOCATION, ACEVO_STATUS } from "@raceiq/capture-formats/ac-evo/structs";
 
 function emptyBuffers() {
   const graphics = Buffer.alloc(GRAPHICS_EVO.SIZE);
@@ -164,6 +164,21 @@ describe("AC Evo parser native identity behavior", () => {
     graphics.writeUInt8(0, GRAPHICS_EVO.is_in_pit_lane.offset);
     graphics.writeUInt8(1, GRAPHICS_EVO.is_in_pit_box.offset);
     expect(parseAcEvoLapIndex(physics, graphics, staticData, createAcEvoParserCache())?.acc?.isValidLap).toBeNull();
+  });
+
+  test.each([
+    [1, 1, "ACEVO_TRACK", "in_pit"],
+    [0, 1, "ACEVO_TRACK", "pit_lane"],
+    [0, 0, "ACEVO_PITLANE", "pit_lane"],
+    [0, 0, "ACEVO_UNASSIGNED", "in_pit"],
+    [0, 0, "ACEVO_TRACK", "out"],
+  ] as const)("pit box %d, pit lane %d at %s reads as %s in both parsers", (inPitBox, inPitLane, location, expected) => {
+    const { physics, graphics, staticData } = emptyBuffers();
+    graphics.writeUInt8(inPitBox, GRAPHICS_EVO.is_in_pit_box.offset);
+    graphics.writeUInt8(inPitLane, GRAPHICS_EVO.is_in_pit_lane.offset);
+    graphics.writeInt32LE(ACEVO_CAR_LOCATION[location], GRAPHICS_EVO.car_location.offset);
+    expect(parseAcEvoBuffers(physics, graphics, staticData, createAcEvoParserCache())?.acc?.pitStatus).toBe(expected);
+    expect(parseAcEvoLapIndex(physics, graphics, staticData, createAcEvoParserCache())?.acc?.pitStatus).toBe(expected);
   });
 
   test("late track identity is native and blank STATIC clears it", () => {

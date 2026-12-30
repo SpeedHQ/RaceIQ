@@ -3,11 +3,10 @@ import { createDesktopAuth, type DesktopAuthOptions, type DesktopSignInAttempt, 
 import type { OnlineKeystore } from "../contracts/index";
 import type {
   CancelSignInInput, CommunityEntitlement, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput,
-  LeaderboardInput, OnlineCommandResult, OnlineError, OnlineLeaderboard, OnlineMutationContext, OnlinePolicy, OnlineState,
+  OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePolicy, OnlineState,
   OnlineSyncBlock, PolicyVersions, PreferencesInput, RaceIqOnlinePort,GameIdentityBinding,
 } from "../contracts/index";
 import { createRaceIqOnlineAdapter, OnlineAdapterError, type ReserveLapUploadInput, type ReserveLapUploadResult, type SanitizedLapUpload } from "./adapter";
-import { createNativeBoardIdentifierResolver } from "./identifiers";
 import { OnlineStateStorage } from "./state-storage";
 import { notifyOnlineSync } from "./sync-events";
 import { createDashboardSignIn } from "./dashboard-signin";
@@ -18,7 +17,6 @@ export interface OnlineAccountContext { accountId:string;accountEpoch:string;rev
 export interface OnlineServiceAdapter {
   getPolicy(): Promise<unknown>;
   getConsent(accessToken: string): Promise<api.ConsentState>;
-  getLeaderboard(input: LeaderboardInput,isAuthorized:()=>boolean): Promise<{ status: "ready" | "empty"; rows: OnlineLeaderboard["rows"]; fetchedAt: string; stale: false }>;
   getMe(accessToken:string,discordAccountName?:string|null): Promise<{ userId: string; displayName: string; avatarUrl: string | null; discordUsername?: string | null }>;
   setDisplayName(displayName: string, accessToken: string): Promise<{ userId: string; displayName: string; avatarUrl: string | null; discordUsername?: string | null }>;
   acceptConsent(input: PolicyVersions, accessToken: string): Promise<{ acceptedAt: string }>;
@@ -195,7 +193,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       const token = await accessToken();
       return token ? { accessToken: token, consentAccepted: activeConsent.status === "accepted", discordAccountName: activeDiscordAccountName } : null;
     },
-    identifiers: createNativeBoardIdentifierResolver(),
     fetch:fetcher,
   });
   adapter = options.adapter ? { ...defaultAdapter, ...options.adapter } : defaultAdapter;
@@ -215,18 +212,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   let policyAt = 0;
   let policyRefresh: Promise<void> | null = null;
   let preferenceIntentGeneration = 0;
-  const boardCache = new Map<string, OnlineLeaderboard>();
-  let boardGeneration = 0;
-  const revokeBoards = () => { boardGeneration++; boardCache.clear(); };
-  const leaderboardAccessError = (): OnlineError | null => {
-    if (connectedAccount.status !== "connected") return error("not_connected");
-    if (activeConsent.status !== "accepted") return error("consent_required");
-    const preferences = activePreferences
-      ? { ...activePreferences, visibility: persisted.privacyBarrier ? "private" as const : activePreferences.visibility }
-      : null;
-    return persisted.preferencePersistence !== "confirmed" || preferences?.visibility !== "public"
-      ? error("sharing_required") : null;
-  };
   const save = () => { persisted.revision++; storage.save(persisted); notifyOnlineSync(); };
   const currentProfile = () => persisted.profile;
   const snapshot = async (): Promise<OnlineState> => {
@@ -372,7 +357,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         && persisted.preferencePersistence === "confirmed"
         && persisted.privacyBarrier === (preferences.visibility !== "public")
         && persisted.setupBarrier === !preferences.setupUploads) return;
-      if (preferences.visibility === "private") revokeBoards();
       activePreferences = preferences; activePersistedPreferences = preferences;
       persisted.preferences = preferences; persisted.persistedPreferences = preferences;
       persisted.preferencePersistence = "confirmed";
@@ -599,7 +583,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         }
         await clearRefreshToken();
         for (const pending of attempts.values()) pending.attempt.cancel();
-        revokeBoards();
         activeAccessToken = null; activeUserId = null; accessExpiresAt = 0;
         persisted.accountEpoch = randomUUID(); persisted.revision = 0;
         activeConsent = { status: "not_accepted" };
@@ -745,7 +728,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     async setPreferences(input: PreferencesInput) {
       const wasStale = stale(input);
       if (input.accountEpoch !== persisted.accountEpoch) return failure("stale_state");
-      if (input.preferences.visibility === "private") revokeBoards();
       const restrictive = input.preferences.visibility === "private" || !input.preferences.setupUploads;
       if (restrictive) {
         persisted.privacyBarrier ||= input.preferences.visibility === "private";
@@ -834,7 +816,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     },
     async signOut(input: OnlineMutationContext) {
       if (input.accountEpoch !== persisted.accountEpoch) return failure("stale_state");
-      revokeBoards();
       attempts.clear();
       persisted.explicitlySignedOut = true;
       persisted.accountEpoch = randomUUID();
@@ -854,59 +835,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       }
       return { ok: true, state: await snapshot() };
     },
-    async getLeaderboard(input: LeaderboardInput): Promise<OnlineLeaderboard> {
-      await refreshPolicy();
-      const entitlement = await getCommunityEntitlement();
-      if (!entitlement.allowed) return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: entitlement.error };
-      const epoch = persisted.accountEpoch;
-      const denied = leaderboardAccessError();
-      if (denied) return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: denied };
-      if (service !== "available" || policy.status !== "available") {
-        return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: error(service === "offline" ? "offline" : service === "unavailable" ? "service_unavailable" : "policy_unavailable", true) };
-      }
-      const token = await accessToken();
-      const key = JSON.stringify([input.gameId, input.trackId, input.carId]);
-      const userId = activeUserId;
-      if (epoch !== persisted.accountEpoch || !token || accessExpiresAt <= Date.now() / 1000 + 60
-        || !userId || activeAccessToken !== token || service !== "available" || policy.status !== "available") {
-        return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: error("auth_failed", true) };
-      }
-      const accessDenied = leaderboardAccessError();
-      if (accessDenied || persisted.profile?.userId !== userId || connectedAccount.status !== "connected" || connectedAccount.account.userId !== userId) return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: accessDenied ?? error("auth_failed", true) };
-      const generation = boardGeneration;
-      const stillEntitled = async () => generation === boardGeneration && epoch === persisted.accountEpoch
-        && activeAccessToken === token && accessExpiresAt > Date.now() / 1000 + 60 && activeUserId === userId
-        && persisted.profile?.userId === userId && connectedAccount.status === "connected"
-        && connectedAccount.account.userId === userId && leaderboardAccessError() === null
-        && await isCommunityEntitlementCurrent(entitlement);
-      try {
-        if (!await stillEntitled()) return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: error("sharing_required") };
-        const result = await adapter.getLeaderboard(input,()=>acceptingTransport&&generation===boardGeneration&&epoch===persisted.accountEpoch
-          &&activeAccessToken===token&&accessExpiresAt>Date.now()/1000+60&&activeUserId===userId&&leaderboardAccessError()===null);
-        if (!await stillEntitled()) {
-          const accessError = leaderboardAccessError() ?? error("sharing_required");
-          return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: accessError };
-        }
-        const board: OnlineLeaderboard = { key: input, ...result, error: null };
-        if (!boardCache.has(key) && boardCache.size >= 100) {
-          const oldest = boardCache.keys().next().value;
-          if (oldest !== undefined) boardCache.delete(oldest);
-        }
-        boardCache.set(key, board);
-        return structuredClone(board);
-      } catch (cause) {
-        const failure: OnlineError = cause instanceof OnlineAdapterError
-          ? { code: cause.code === "invalid_response" ? "internal_error" : cause.code, retryable: cause.retryable, retryAfter: cause.retryAfter }
-          : error("service_unavailable", true);
-        if (!await stillEntitled()) {
-          return { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: leaderboardAccessError() ?? error("sharing_required") };
-        }
-        const cached = boardCache.get(key);
-        return cached
-          ? { ...structuredClone(cached), stale: true, error: failure }
-          : { key: input, status: "unavailable", rows: [], fetchedAt: null, stale: false, error: failure };
-      }
-      },
       async getImportAccessToken() {
         const entitlement = await getCommunityEntitlement();
         if (!entitlement.allowed) return null;

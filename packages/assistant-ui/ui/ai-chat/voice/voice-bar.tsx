@@ -1,17 +1,18 @@
 import { AuiIf, ComposerPrimitive } from "@assistant-ui/react";
-import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
-import { Loader2, Mic, MicOff, X } from "lucide-react";
-import type { KeyboardEvent } from "react";
-import type { AssistantUiMessages } from "../../../contracts";
-import { useAssistantUiHost } from "../../host";
-import { Button } from "../../host-components";
+import { TalkButton, VoiceModeSwitch } from "@raceiq/voice-input";
+import { Mic, MicOff, Square, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import type { SpeechNotice } from "./speech-queue";
 import type { VoiceError, VoicePhase } from "./turn-machine";
 import { useVoiceControls, type VoiceControls } from "./voice-context";
-import type { VoiceSession, VoiceSnapshot } from "./voice-session";
-import { VoiceWaveform } from "./voice-waveform";
+import type { VoiceSnapshot } from "./voice-session";
+import { VoiceSetup } from "./voice-setup";
+import { VoiceWave } from "./voice-wave";
 
-const ERRORS: Record<VoiceError | SpeechNotice, keyof AssistantUiMessages> = {
+const ERRORS = {
   insecure: "ai_voice_error_insecure",
   denied: "ai_voice_error_denied",
   "no-mic": "ai_voice_error_no_mic",
@@ -25,31 +26,23 @@ const ERRORS: Record<VoiceError | SpeechNotice, keyof AssistantUiMessages> = {
   "tts-start-failed": "ai_voice_error_tts_start_failed",
   "tts-crashed": "ai_voice_error_tts_crashed",
   "tts-failed": "ai_voice_error_tts_failed",
-};
+} as const satisfies Record<VoiceError | SpeechNotice, keyof typeof m>;
 
 const PHASES = {
   loading: "ai_voice_state_loading",
   listening: "ai_voice_state_listening",
   thinking: "ai_voice_state_thinking",
   speaking: "ai_voice_state_speaking",
-} as const satisfies Partial<Record<VoicePhase, keyof AssistantUiMessages>>;
+} as const satisfies Partial<Record<VoicePhase, keyof typeof m>>;
 
-const MODEL_STATES = {
-  installed: "ai_voice_model_installed",
-  installing: "ai_voice_model_installing",
-  unsupported: "ai_voice_model_unsupported",
-  missing: "ai_voice_model_missing",
-} as const satisfies Record<VoiceChatModelStatus["state"], keyof AssistantUiMessages>;
+const ROUND_BUTTON = "size-11 !rounded-full bg-app-selected text-app-text hover:bg-app-border hover:text-app-text [&_svg]:size-[18px]";
+// The shared voice controls bring their own colors, so these rules have to win.
+const HOLD_BUTTON = "w-full [&>button]:!h-11 [&>button]:w-full [&>button]:touch-none [&>button]:!rounded-full [&>button]:!border-transparent [&>button]:!bg-app-text [&>button]:!font-semibold [&>button]:!text-app-card [&>button[aria-pressed=true]]:!bg-status-success";
+const MODE_SWITCH = "-ms-2 text-app-label [&>div]:gap-0 [&_button]:!h-[26px] [&_button]:!rounded-full [&_button]:!border-transparent [&_button]:!bg-transparent [&_button]:!px-3 [&_button]:!text-app-text-muted [&_button:hover]:!text-app-text [&_button[aria-pressed=true]]:!bg-app-selected [&_button[aria-pressed=true]]:!text-app-text pointer-coarse:[&_button]:!h-11";
 
-function useErrorMessage() {
-  const { m } = useAssistantUiHost();
-  return (key: keyof typeof ERRORS) => (m[ERRORS[key]] as () => string)();
-}
-
+/** Takes the place of the message box while voice chat is on; its setup and errors show above the box. */
 export function VoiceBar() {
   const voice = useVoiceControls();
-  const { m } = useAssistantUiHost();
-  const message = useErrorMessage();
   if (!voice) return null;
   const { snapshot, session, setup } = voice;
   const active = session.active;
@@ -57,140 +50,65 @@ export function VoiceBar() {
   if (!active && !setup.open && !problem) return null;
 
   return (
-    <div role="group" aria-label={m.ai_voice_title()} className="flex flex-col items-center gap-2 py-2 text-center text-app-compact">
+    <div role="group" aria-label={m.ai_voice_title()} className="flex flex-col gap-2 text-app-detail">
       {problem && (
-        <div className="flex items-center justify-center gap-2">
-          <p role="alert" className="text-status-danger">{message(problem)}</p>
-          <Button type="button" variant="app-outline" size="icon-xs" aria-label={m.common_close()} title={m.common_close()} onClick={voice.close}><X /></Button>
+        <div className="flex items-center gap-2 rounded-[22px] bg-app-card-raised py-1.5 ps-4 pe-1.5">
+          <p role="alert" className="min-w-0 flex-1 text-status-danger">{m[ERRORS[problem]]()}</p>
+          <Button type="button" variant="app-ghost" size="icon" className={ROUND_BUTTON} aria-label={m.common_close()} title={m.common_close()} onClick={voice.close}><X /></Button>
         </div>
       )}
-      {setup.open && !active && <SetupPanel voice={voice} />}
-      {active && <ActivePanel voice={voice} />}
+      {setup.open && !active && <VoiceSetup model={setup.model} onBegin={voice.begin} onCancel={voice.close} />}
+      {active && <ActiveBar voice={voice} />}
     </div>
   );
 }
 
-function SetupPanel({ voice }: { voice: VoiceControls }) {
-  const { m, formatBytes } = useAssistantUiHost();
-  const { setup } = voice;
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-2" aria-live="polite">
-      {setup.status && (
-        <p>
-          {setup.status.downloadBytes > 0 && `${m.ai_voice_model_size({ size: formatBytes(setup.status.downloadBytes) })} · `}
-          {m[MODEL_STATES[setup.status.state]]()}
-        </p>
-      )}
-      {setup.status?.error && <p role="alert" className="text-status-danger">{m.ai_voice_install_failed({ reason: setup.status.error })}</p>}
-      {setup.failed && <p role="alert" className="text-status-danger">{m.ai_voice_status_failed()}</p>}
-      <SetupActions voice={voice} />
-    </div>
-  );
-}
-
-function SetupActions({ voice }: { voice: VoiceControls }) {
-  const { m } = useAssistantUiHost();
-  const { setup } = voice;
-  const state = setup.status?.state;
-  return (
-    <>
-      {state === "missing" && (
-        <Button type="button" variant="app-primary" size="app-sm" disabled={setup.installing} onClick={voice.install}>
-          {setup.status?.error ? m.ai_voice_install_retry() : m.ai_voice_install()}
-        </Button>
-      )}
-      {state === "installed" && <Button type="button" variant="app-primary" size="app-sm" onClick={voice.begin}>{m.ai_voice_begin()}</Button>}
-      <Button type="button" variant="app-outline" size="app-sm" onClick={voice.close}>{m.common_cancel()}</Button>
-    </>
-  );
-}
-
-interface ActiveProps {
-  snapshot: VoiceSnapshot;
-  session: VoiceSession;
-}
-
-function ActivePanel({ voice }: { voice: VoiceControls }) {
-  const { snapshot, session } = voice;
-  const message = useErrorMessage();
-  return (
-    <>
-      <ActiveStatus snapshot={snapshot} />
-      <VoiceWaveform session={session} />
-      {snapshot.mode === "push-to-talk" && <TalkButton snapshot={snapshot} session={session} />}
-      {snapshot.partial && <p className="max-w-full break-words text-app-text-muted">{snapshot.partial}</p>}
-      {snapshot.notice && <p role="alert" className="text-status-danger">{message(snapshot.notice)}</p>}
-      <ActiveControls voice={voice} />
-    </>
-  );
-}
-
-function ActiveStatus({ snapshot }: { snapshot: VoiceSnapshot }) {
-  const { m } = useAssistantUiHost();
-  const phase = snapshot.preparing ? m.ai_voice_state_preparing() : snapshot.phase in PHASES ? m[PHASES[snapshot.phase as keyof typeof PHASES]]() : "";
-  return (
-    <div className="flex min-h-7 items-center justify-center gap-2">
-      <StatusIndicator snapshot={snapshot} />
-      <p role="status" aria-live="polite" className="min-w-0 font-medium">
-        {snapshot.muted && snapshot.phase === "listening" ? m.ai_voice_state_muted() : phase}
-      </p>
-      <AuiIf condition={(s) => s.thread.isRunning}>
-        <ComposerPrimitive.Cancel render={<Button type="button" variant="app-outline" size="app-sm" />}>{m.ai_chat_stop_generating()}</ComposerPrimitive.Cancel>
-      </AuiIf>
-    </div>
-  );
-}
-
-function StatusIndicator({ snapshot }: { snapshot: VoiceSnapshot }) {
-  const busy = snapshot.preparing || snapshot.phase === "loading" || snapshot.phase === "thinking";
-  if (busy) return <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-app-accent" />;
-  const listening = snapshot.phase === "listening" && !snapshot.muted;
-  return <span aria-hidden="true" className={listening ? "size-2 rounded-full bg-app-accent motion-safe:animate-pulse" : "size-2 rounded-full bg-app-text-muted"} />;
-}
-
-function ActiveControls({ voice }: { voice: VoiceControls }) {
-  const { m } = useAssistantUiHost();
+function ActiveBar({ voice }: { voice: VoiceControls }) {
   const { snapshot, session } = voice;
   const muteLabel = snapshot.muted ? m.ai_voice_unmute() : m.ai_voice_mute();
+  const busy = snapshot.preparing || snapshot.phase === "loading" || snapshot.phase === "thinking";
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2">
-      <div role="group" aria-label={m.ai_voice_mode()} className="flex gap-1">
-        {(["auto", "push-to-talk"] as const).map((mode) => (
-          <Button key={mode} type="button" aria-pressed={snapshot.mode === mode} variant={snapshot.mode === mode ? "app-primary" : "app-outline"} size="app-sm" onClick={() => voice.setMode(mode)}>
-            {mode === "auto" ? m.ai_voice_mode_auto() : m.ai_voice_mode_ptt()}
-          </Button>
-        ))}
+    <>
+      {snapshot.notice && <p role="alert" className="px-1 text-status-danger">{m[ERRORS[snapshot.notice]]()}</p>}
+      <div className="flex items-center gap-2 rounded-[28px] bg-app-card-raised p-1.5">
+        <Button type="button" variant="app-ghost" size="icon" className={cn(ROUND_BUTTON, snapshot.muted && "bg-app-text text-app-card hover:bg-app-text-secondary hover:text-app-card")} aria-pressed={snapshot.muted} aria-label={muteLabel} title={muteLabel} onClick={() => session.setMuted(!snapshot.muted)}>
+          {snapshot.muted ? <MicOff /> : <Mic />}
+        </Button>
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-[3px] text-center">
+          {snapshot.mode === "push-to-talk"
+            ? <div className={HOLD_BUTTON}><TalkButton talking={snapshot.talking} disabled={snapshot.phase === "loading" || snapshot.muted} onTalk={(talking) => session.setTalking(talking)} /></div>
+            : <VoiceWave source={session} busy={busy} />}
+          <p role="status" aria-live="polite" className="max-w-full leading-tight text-app-text-secondary">{stateText(snapshot)}</p>
+        </div>
+        <AuiIf condition={(s) => s.thread.isRunning}>
+          <ComposerPrimitive.Cancel render={<Button type="button" variant="app-ghost" size="icon" className={ROUND_BUTTON} aria-label={m.ai_chat_stop_generating()} title={m.ai_chat_stop_generating()} />}><Square className="fill-current" /></ComposerPrimitive.Cancel>
+        </AuiIf>
+        <Button type="button" autoFocus variant="app-ghost" size="icon" className={cn(ROUND_BUTTON, "hover:bg-status-danger hover:text-status-danger-foreground")} aria-label={m.ai_voice_stop()} title={m.ai_voice_stop()} onClick={voice.close}><X /></Button>
       </div>
-      <Button type="button" variant="app-outline" size="icon-sm" aria-pressed={snapshot.muted} aria-label={muteLabel} title={muteLabel} onClick={() => session.setMuted(!snapshot.muted)}>
-        {snapshot.muted ? <MicOff /> : <Mic />}
-      </Button>
-      <Button type="button" autoFocus variant="destructive" size="icon-sm" aria-label={m.ai_voice_stop()} title={m.ai_voice_stop()} onClick={voice.close}><X /></Button>
-    </div>
+    </>
   );
 }
 
-function TalkButton({ snapshot, session }: ActiveProps) {
-  const { m } = useAssistantUiHost();
-  const holdKey = (event: KeyboardEvent, talking: boolean) => {
-    if (event.key !== " " && event.key !== "Enter") return;
-    event.preventDefault();
-    session.setTalking(talking);
-  };
-  return (
-    <Button
-      type="button"
-      variant={snapshot.talking ? "app-primary" : "app-outline"}
-      size="app-md"
-      aria-pressed={snapshot.talking}
-      disabled={snapshot.phase === "loading" || snapshot.muted}
-      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); session.setTalking(true); }}
-      onPointerUp={() => session.setTalking(false)}
-      onPointerCancel={() => session.setTalking(false)}
-      onBlur={() => session.setTalking(false)}
-      onKeyDown={(event) => holdKey(event, true)}
-      onKeyUp={(event) => holdKey(event, false)}
-    >
-      {m.ai_voice_hold_to_talk()}
-    </Button>
-  );
+function stateText({ preparing, phase, muted }: VoiceSnapshot): string {
+  if (muted && phase === "listening") return m.ai_voice_state_muted();
+  if (preparing) return m.ai_voice_state_preparing();
+  return phase in PHASES ? m[PHASES[phase as keyof typeof PHASES]]() : "";
+}
+
+/** Hands-free or push to talk, for the chat footer while voice chat is on. */
+export function VoiceFooterMode({ voice }: { voice: VoiceControls }) {
+  return <div className={MODE_SWITCH}><VoiceModeSwitch mode={voice.snapshot.mode} onChange={voice.setMode} /></div>;
+}
+
+/** The words heard so far, as the question they are about to become. */
+export function PartialQuestion() {
+  const voice = useVoiceControls();
+  const partial = voice?.session.active ? voice.snapshot.partial : "";
+  const bubble = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = partial ? bubble.current?.closest('[data-slot="aui_thread-viewport"]') : null;
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, [partial]);
+  if (!partial) return null;
+  return <div ref={bubble} data-slot="aui_partial-question" className="ms-auto max-w-[86%] rounded-[18px] rounded-br-[5px] bg-app-selected px-[15px] py-[9px] text-app-subtext leading-relaxed text-app-text-muted wrap-anywhere">{partial}</div>;
 }

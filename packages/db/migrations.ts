@@ -248,7 +248,6 @@ const acEvoCatalogSeedSql = [
 
 
 
-
 export const migrations: { version: number; name: string; sql: string[] }[] = [
   {
     version: 1,
@@ -2613,6 +2612,86 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 104,
+    name: "lap slice indexes",
+    sql: [
+      `CREATE TABLE lap_slice_indexes (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        file_identity TEXT NOT NULL,
+        format_version INTEGER NOT NULL,
+        parser_version TEXT NOT NULL,
+        frame_window TEXT NOT NULL,
+        payload BLOB,
+        failure TEXT
+      )`,
+    ],
+  },
+  {
+    version: 105,
+    name: "session suspension idle",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN suspension_idle TEXT`,
+      // A flying lap holds no parked frames, so the height has to come from replaying the whole recording.
+      `UPDATE sessions SET lap_detector_version = NULL WHERE game_id = 'ac-evo'`,
+    ],
+  },
+  {
+    version: 106,
+    name: "lap timing provenance",
+    sql: ["ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))"],
+  },
+  {
+    version: 107,
+    name: "requeue RaceRoom summaries for native track metadata",
+    sql: [
+      `INSERT INTO dashboard_summary_state(session_id,source_revision,published_revision,processor_version,metadata_dirty,capture_dirty,capture_ready,deleted)
+        SELECT s.id,1,0,0,0,1,1,0 FROM sessions s
+        WHERE s.game_id='raceroom' AND s.ownership='mine' AND s.raw_file IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM dashboard_summary_state st WHERE st.session_id=s.id AND st.deleted=1)
+        ON CONFLICT(session_id) DO UPDATE SET
+          source_revision=dashboard_summary_state.source_revision+1,
+          capture_dirty=1,capture_ready=1,updated_at=datetime('now')`,
+    ],
+  },
+  {
+    version: 108,
+    name: "recording passes",
+    sql: [
+      `CREATE TABLE recording_passes (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        source_signature TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('compact','kept','failed','missing')),
+        message TEXT,
+        finished_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 109,
+    name: "experiment outings",
+    sql: [
+      `ALTER TABLE laps ADD COLUMN experiment_outing INTEGER`,
+      `ALTER TABLE experiment_runs ADD COLUMN outing INTEGER NOT NULL DEFAULT 1`,
+      `DROP TRIGGER experiment_run_follows_head`,
+      `CREATE TRIGGER experiment_run_follows_head AFTER UPDATE OF head_version_id ON experiments
+        WHEN OLD.head_version_id IS NOT NEW.head_version_id BEGIN
+        UPDATE experiment_runs SET
+          version_id = NEW.head_version_id,
+          setup_confirmed_at = NULL,
+          verdict = NULL,
+          verdict_delta_sec = NULL,
+          state = CASE
+            WHEN state = 'paused' THEN 'paused'
+            WHEN EXISTS (SELECT 1 FROM experiment_versions v WHERE v.id = NEW.head_version_id AND v.kind = 'setup' AND v.setup_path IS NOT NULL) THEN 'waiting-setup'
+            ELSE 'recording' END,
+          outing = outing + EXISTS (SELECT 1 FROM laps l WHERE l.experiment_run_id = experiment_runs.id AND l.experiment_outing = experiment_runs.outing),
+          revision = revision + 1
+        WHERE experiment_id = NEW.id AND state <> 'ended';
+      END`,
+    ],
+  },
+  {
+    version: 110,
     name: "retain cloud lap import attribution",
     sql: [
       `ALTER TABLE sessions ADD COLUMN source_author_user_id TEXT`,
@@ -2630,7 +2709,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 105,
+    version: 111,
     name: "preserve cloud lap millisecond values",
     sql: [
       `ALTER TABLE laps ADD COLUMN total_time_ms INTEGER`,
@@ -2638,7 +2717,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 106,
+    version: 112,
     name: "retain cloud lap setup attachment",
     sql: [
       `ALTER TABLE sessions ADD COLUMN cloud_import_setup_path TEXT`,
@@ -2646,7 +2725,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 107,
+    version: 113,
     name: "persist local driver ownership and lap GUIDs",
     sql: [
       `CREATE TABLE local_driver_profiles (
@@ -2688,7 +2767,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 108,
+    version: 114,
     name: "persist native driver attribution",
     sql: [
       `CREATE TABLE driver_profile_game_bindings (
@@ -2710,7 +2789,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 109,
+    version: 115,
     name: "cut over to single-user local ownership",
     sql: [
       `DROP TRIGGER IF EXISTS local_driver_assign_on_insert`,
@@ -2766,7 +2845,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 110,
+    version: 116,
     name: "mark positively identified native capture origins",
     sql: [
       `ALTER TABLE sessions ADD COLUMN native_capture_origin INTEGER NOT NULL DEFAULT 0 CHECK (native_capture_origin IN (0,1))`,
@@ -2777,7 +2856,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 111,
+    version: 117,
     name: "retain verified original source closure and membership independently of recordings",
     sql: [
       `ALTER TABLE sessions ADD COLUMN original_source_revision TEXT`,
@@ -2872,7 +2951,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 112,
+    version: 118,
     name: "persist measured driver duration allocation",
     sql: [
       `ALTER TABLE dashboard_session_summaries ADD COLUMN duration_attribution_json TEXT`,
@@ -2880,7 +2959,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 113,
+    version: 119,
     name: "retain proven capture clock semantics and full portable original duration facts",
     sql: [
       `ALTER TABLE sessions ADD COLUMN capture_frame_clock TEXT CHECK(capture_frame_clock IS NULL OR capture_frame_clock IN ('capture_utc','unknown'))`,
@@ -2897,7 +2976,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 114,
+    version: 120,
     name: "invalidate personal dashboard projections when native attribution changes",
     sql: [
       `CREATE TRIGGER dashboard_lap_driver_attribution_update
@@ -2929,7 +3008,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 115,
+    version: 121,
     name: "persist trusted recording origin and finalized online winners",
     sql: [
       `ALTER TABLE sessions ADD COLUMN recording_origin TEXT NOT NULL DEFAULT 'unknown' CHECK(recording_origin IN ('native_capture','imported','unknown'))`,
@@ -3010,7 +3089,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 116,
+    version: 122,
     name: "persist Discord dashboard authentication method",
     sql: [
       `CREATE TABLE dashboard_auth_method (
@@ -3032,25 +3111,25 @@ const dashboardCanonicalTriggers = (() => {
 
 migrations.find((migration) => migration.version === 74)?.sql.push(...dashboardCanonicalTriggers);
 
-// Versions Online migrations held on development builds before main claimed 83-103.
+// Versions Online migrations held on development builds before main claimed 83-109.
 const onlineDevelopmentVersions: Readonly<Record<number, readonly number[]>> = {
-  104: [76, 82, 83, 102],
-  105: [77, 83, 84, 103],
-  106: [78, 84, 85, 104],
-  107: [85, 86, 105],
-  108: [86, 87, 106],
-  109: [87, 88, 107],
-  110: [88, 89, 108],
-  111: [89, 90, 109],
-  112: [90, 91, 110],
-  113: [92, 93, 111],
-  114: [93, 94, 112],
-  115: [104, 113],
-  116: [105, 114],
+  110: [76, 82, 83, 102, 104],
+  111: [77, 83, 84, 103, 105],
+  112: [78, 84, 85, 104, 106],
+  113: [85, 86, 105, 107],
+  114: [86, 87, 106, 108],
+  115: [87, 88, 107, 109],
+  116: [88, 89, 108, 110],
+  117: [89, 90, 109, 111],
+  118: [90, 91, 110, 112],
+  119: [92, 93, 111, 113],
+  120: [93, 94, 112, 114],
+  121: [104, 113, 115],
+  122: [105, 114, 116],
 };
 
 // Online moves run newest first so an already-applied migration never blocks its predecessor,
-// and before main's entries so versions 83-103 are vacant for them.
+// and before main's entries so versions 83-109 are vacant for them.
 export const migrationHistoryRelocations = [
   ...migrations.filter(({ version }) => version in onlineDevelopmentVersions).reverse()
     .map(({ name, version }) => ({ name, oldVersions: onlineDevelopmentVersions[version]!, version })),

@@ -8,6 +8,7 @@ import { laps, sessions } from "@raceiq/db/schema";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { iracingRoutes } from "../../../src/routes/games/iracing";
 import { createIRacingIncidentFixture, createIRacingIncidentMainFixture, type IRacingIncidentFixture, type IRacingIncidentFixtureRecord } from "../../support/iracing-incident-fixture";
+import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 
@@ -236,6 +237,26 @@ describe("iRacing incident report endpoint", () => {
       { kind: "segment-context-end" }, sample(2, 2),
     ] });
     expect((await report((await seed(context)).sessionId)).status).toBe(200);
+  });
+
+  test("reads imported IBT laps by their saved windows and marks a lap that runs past the file", async () => {
+    const recording = createRecording("report.ibt", drivenRows());
+    try {
+      const seeded = await seed(null, { source: "ibt", sharedRawFile: recording.path, windows: [
+        { lapId: 1, lapNumber: 1, rawByteOffset: 0, rawFrameCount: 2 },
+        { lapId: 2, lapNumber: 2, rawByteOffset: 2, rawFrameCount: 2 },
+        { lapId: 3, lapNumber: 3, rawByteOffset: 4, rawFrameCount: 50 },
+      ] });
+      const response = await report(seeded.sessionId);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.coverage.totalLaps).toBe(3);
+      expect(body.coverage.lapsWithCapture).toBe(2);
+      expect(body.coverage.reasons).toContain("missing-lap-window");
+      expect(body.observedIncidentPoints).toBeNull();
+    } finally {
+      recording.cleanup();
+    }
   });
 
   test("returns 404 for wrong-game and absent sessions before capture access", async () => {

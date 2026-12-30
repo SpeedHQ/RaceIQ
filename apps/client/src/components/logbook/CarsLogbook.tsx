@@ -2,20 +2,24 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
-import { getCarModel, loadCarModelConfigs } from "@/data/car-models";
+import { getCarModel, loadCarModelConfigs } from "@raceiq/client-platform/models/car-models";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { getGame } from "@raceiq/shared/games/registry";
+import { GamePackNotice } from "@raceiq/tracks-catalogue/ui";
 import { supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { m } from "@raceiq/client-platform/messages";
 import { CarShelves } from "./CarShelves";
 import type { LogbookCar } from "./cars";
 import { bestVisit, distanceKm, drivenIds, groupVisits, matchesSearch, type LogbookGroup } from "./derive";
 import { formatAgo, formatDrivenDistance, lapCount, midSentence, visitCount } from "./format";
-import { ActionLink, ActionRow, BigFigure, CarPhoto, DetailList, DetailTitle, EmptyLine, FILM_PICTURE, Filmstrip, GainText, LapTimeCell, LogbookPage, PageStatus, PiTag, TitleBar } from "./parts";
-import { SMALL_DIM, TWO_COLUMNS } from "./styles";
+import { ActionLink, ActionRow, BigFigure, CarPhoto, DetailCard, DetailList, EmptyLine, GainText, LapTimeCell, LogbookColumns, LogbookPage, LogbookPicker, PageStatus, PICKER_PICTURE, PiTag, TitleBar } from "./parts";
+import { SMALL_DIM } from "./styles";
 import { hasTrackMap, TrackThumb } from "./TrackMaps";
 import { useLogbook, type NamedTrack } from "./use-logbook";
+
+/** Most games' photos carry their own backdrop, which would show as a box on the card. */
+const FADED_EDGES = "[mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent),linear-gradient(to_bottom,transparent,black_14%,black_80%,transparent)] [mask-composite:intersect]";
 
 type TrackLookup = (id: string) => NamedTrack;
 
@@ -73,20 +77,21 @@ function CarResume({ gameId, car, group, trackOf }: { gameId: GameId; car: Logbo
   const visits = visitCount(group.visits.length);
   const when = midSentence(formatAgo(group.visits[0].createdAt));
   return (
-    <section data-testid="logbook-detail" className={`mb-[26px] items-start border-b border-app-border pt-2 pb-7 ${car.imageUrl ? TWO_COLUMNS : ""}`}>
-      {car.imageUrl && <div><CarPhoto car={car} className="max-h-[330px] w-full" /></div>}
-      <div className="min-w-0">
-        <DetailTitle>{car.title}</DetailTitle>
+    <DetailCard
+      title={car.title}
+      facts={<>
         {car.division && <p className="text-app-text-muted">{car.division}</p>}
         {car.pi !== undefined && <p className="mt-[10px]"><PiTag pi={car.pi} /></p>}
-        <BigFigure>{lapCount(group.lapCount)}</BigFigure>
-        <p className="text-app-text-muted">
-          {km === null ? m.logbook_visits_last_driven({ visits, when }) : m.logbook_distance_over_visits({ distance: formatDrivenDistance(km, units), visits, when })}
-        </p>
-        <CarFacts car={car} />
-        <CarActions gameId={gameId} carId={car.id} />
-      </div>
-    </section>
+      </>}
+      picture={car.imageUrl && <CarPhoto car={car} className={`absolute inset-0 m-auto max-h-full w-full ${car.studioImage ? "" : FADED_EDGES}`} />}
+    >
+      <BigFigure>{lapCount(group.lapCount)}</BigFigure>
+      <p className="text-app-text-muted">
+        {km === null ? m.logbook_visits_last_driven({ visits, when }) : m.logbook_distance_over_visits({ distance: formatDrivenDistance(km, units), visits, when })}
+      </p>
+      <CarFacts car={car} />
+      <CarActions gameId={gameId} carId={car.id} />
+    </DetailCard>
   );
 }
 
@@ -94,10 +99,10 @@ function CarHistory({ gameId, group, trackOf }: { gameId: GameId; group: Logbook
   const tracks = drivenIds(group.visits, "trackId").map((id) => ({ track: trackOf(id), best: bestVisit(group.visits, id, group.id) }));
   const hasMaps = tracks.some(({ track }) => hasTrackMap(track.info));
   return (
-    <div className={`mb-9 ${TWO_COLUMNS}`}>
+    <>
       <DetailList
         title={m.logbook_best_laps_in_car()}
-        columns={hasMaps ? "64px minmax(0,1fr) 150px 80px" : "minmax(0,1fr) 150px 80px"}
+        columns={hasMaps ? "64px minmax(0,1fr) auto auto" : "minmax(0,1fr) auto auto"}
         rows={tracks.map(({ track, best }) => ({
           key: track.id,
           cells: (
@@ -114,7 +119,7 @@ function CarHistory({ gameId, group, trackOf }: { gameId: GameId; group: Logbook
       />
       <DetailList
         title={m.logbook_your_visits()}
-        columns="100px minmax(0,1fr) 60px"
+        columns="auto minmax(0,1fr) auto"
         rows={group.visits.map((visit) => ({
           key: visit.sessionId,
           cells: (
@@ -126,7 +131,7 @@ function CarHistory({ gameId, group, trackOf }: { gameId: GameId; group: Logbook
           ),
         }))}
       />
-    </div>
+    </>
   );
 }
 
@@ -137,27 +142,27 @@ function CarsContent({ gameId, visits, cars, trackOf, carOf, query }: { gameId: 
   const shown = groups.filter((group) => matchesCar(carOf(group.id)));
   const group = shown.find(({ id }) => id === selectedId) ?? shown[0];
 
+  const shelves = <CarShelves gameId={gameId} cars={cars.filter(matchesCar)} />;
+
+  if (!group) return <><EmptyLine>{groups.length === 0 ? m.logbook_no_driving() : m.logbook_no_match()}</EmptyLine>{shelves}</>;
   return (
-    <>
-      {group ? (
-        <>
-          <Filmstrip
-            label={m.logbook_cars_strip_label()}
-            selectedId={group.id}
-            onSelect={setSelectedId}
-            items={shown.map(({ id, visits: [latest] }) => {
-              const car = carOf(id);
-              return { id, name: car.name, when: formatAgo(latest.createdAt), picture: <CarPhoto car={car} className={FILM_PICTURE} /> };
-            })}
-          />
-          <CarResume key={group.id} gameId={gameId} car={carOf(group.id)} group={group} trackOf={trackOf} />
-          <CarHistory gameId={gameId} group={group} trackOf={trackOf} />
-        </>
-      ) : (
-        <EmptyLine>{groups.length === 0 ? m.logbook_no_driving() : m.logbook_no_match()}</EmptyLine>
-      )}
-      <CarShelves gameId={gameId} cars={cars.filter(matchesCar)} />
-    </>
+    <LogbookColumns
+      picker={
+        <LogbookPicker
+          label={m.logbook_cars_strip_label()}
+          selectedId={group.id}
+          onSelect={setSelectedId}
+          items={shown.map(({ id, drivenSeconds }) => {
+            const car = carOf(id);
+            return { id, name: car.name, drivenSeconds, picture: <CarPhoto car={car} className={PICKER_PICTURE} /> };
+          })}
+        />
+      }
+      detail={<CarResume key={group.id} gameId={gameId} car={carOf(group.id)} group={group} trackOf={trackOf} />}
+    >
+      <CarHistory gameId={gameId} group={group} trackOf={trackOf} />
+      {shelves}
+    </LogbookColumns>
   );
 }
 
@@ -167,6 +172,7 @@ export function CarsLogbook({ gameId }: { gameId: GameId }) {
   return (
     <LogbookPage>
       <TitleBar title={m.logbook_cars_title()} placeholder={m.logbook_search_cars()} query={query} onQuery={setQuery} />
+      <GamePackNotice gameId={gameId} className="mb-4" />
       {isError || isPending ? (
         <PageStatus isError={isError} loading={m.cars_loading()} retry={retry} />
       ) : (

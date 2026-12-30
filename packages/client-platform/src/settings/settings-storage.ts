@@ -51,7 +51,7 @@ export const SOUND_PRESETS = [
   { id: "url", label: "Custom URL" },
 ] as const;
 
-export type SoundType = string; // preset id or "url"
+type SoundType = string; // preset id or "url"
 
 export function getSoundType(): string {
   const val = localStorage.getItem(SOUND_TYPE_KEY);

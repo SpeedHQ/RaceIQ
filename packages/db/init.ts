@@ -1,7 +1,9 @@
 import { isMainThread } from "node:worker_threads";
 import { migrations, migrationHistoryRelocations } from "./migrations";
 import { pendingMigrations, relocateMigrationHistory } from "./migration-plan";
-import { client, readClient } from "./index";
+import { experimentOutingsRelocation, raceroomMigrationRelocations, reconcileMigrationHistory } from "./migration-history";
+import { applyMigration } from "./apply-migration";
+import { client } from "./index";
 import { backfillLapGuids } from "./lap-guid";
 import { withDatabaseWrite } from "./write-coordination";
 
@@ -21,20 +23,8 @@ let initPromise: Promise<void> | null = null;
 export function initDb(): Promise<void> {
   if (!initPromise) initPromise = withDatabaseWrite(async () => {
 
-// Wait up to 5s when another connection holds the lock. Set this first: switching
-// to WAL needs a lock too, and fails immediately without a busy timeout.
-await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
-// SQLite runs on the main thread; FULL flushes the WAL to disk on every commit, which
-// stalls telemetry ingest on Windows. WAL + NORMAL stays corruption-safe and only syncs at checkpoints.
-await client.execute("PRAGMA synchronous = NORMAL");
-await client.execute("PRAGMA foreign_keys = ON");
-if (readClient !== client) {
-  await readClient.execute("PRAGMA busy_timeout = 5000");
-  await readClient.execute("PRAGMA foreign_keys = ON");
-  await readClient.execute("PRAGMA query_only = ON");
-}
 
 // ── Migration system ────────────────────────────────────────────────
 await client.execute(`
@@ -76,6 +66,7 @@ async function runMigrations() {
       throw error;
     }
   }
+  await reconcileMigrationHistory(client, [...raceroomMigrationRelocations, experimentOutingsRelocation], migrations);
   const appliedRows = await client.execute("SELECT version, name FROM schema_migrations");
   const pending = pendingMigrations(migrations, appliedRows.rows.map((row) => ({
     version: Number(row.version), name: String(row.name),
@@ -94,26 +85,7 @@ async function runMigrations() {
   try {
     for (const migration of pending) {
       console.log(`[DB]   v${migration.version}: ${migration.name}`);
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of migration.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (stmtErr: unknown) {
-            // ALTER TABLE ADD COLUMN is idempotent — ignore "duplicate column name" errors
-            const msg = stmtErr instanceof Error ? stmtErr.message : String(stmtErr);
-            if (!msg.includes("duplicate column name")) throw stmtErr;
-          }
-        }
-        await tx.execute({
-          sql: "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
-          args: [migration.version, migration.name],
-        });
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw err;
-      }
+      await applyMigration(client, migration);
     }
   } finally {
     await client.execute("PRAGMA foreign_keys = ON");
@@ -161,17 +133,11 @@ if (orphanCleared > 0) {
 let workerConnectionInitPromise: Promise<void> | null = null;
 
 /**
- * Configure an additional worker-owned SQLite connection after the app's main
- * thread has completed initDb(). This never runs migrations, backfills, or seeds.
+ * Confirm in a worker that the app's main thread has completed initDb().
+ * This never runs migrations, backfills, or seeds.
  */
 export function initDbWorkerConnection(): Promise<void> {
   if (!workerConnectionInitPromise) workerConnectionInitPromise = withDatabaseWrite(async () => {
-    await client.execute("PRAGMA foreign_keys = ON");
-    await client.execute("PRAGMA busy_timeout = 5000");
-    if (readClient !== client) {
-      await readClient.execute("PRAGMA foreign_keys = ON");
-      await readClient.execute("PRAGMA query_only = ON");
-    }
     const latest = Math.max(...migrations.map((migration) => migration.version));
     const result = await client.execute("SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations");
     if (Number(result.rows[0]?.version ?? 0) < latest) {

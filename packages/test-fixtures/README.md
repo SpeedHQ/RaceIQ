@@ -40,7 +40,9 @@ default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2. An owner may set
 `raceiq.integrationShards` in its `package.json` to run that many integration
 files at once from a shared queue, each file in its own process and temporary
-data directory; output lines carry a `[shard N/M]` prefix.
+data directory; output lines carry a `[shard N/M]` prefix. Outside CI the runner
+starts more processes when the package has enough recorded work and the machine
+has the threads and free memory for them.
 `bun run test:recording` runs the files under `test/recording` with
 an independently isolated database and serial execution for recording-backed
 flows. Callers may provide their own isolated `DATA_DIR` override. Bare
@@ -142,7 +144,7 @@ created with `bun run fixtures:create`, which rejects legacy `.bin` dumps and st
 outside this repository (see [Remote fixtures](#remote-fixtures)). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
-already built on them; `apps/backend/test/integration/tooling/recording-fixture-policy.test.ts`
+already built on them; `packages/test-support/test/integration/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
 
 ## Remote fixtures

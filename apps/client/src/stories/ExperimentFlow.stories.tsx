@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, userEvent, within } from "storybook/test";
+import { expect, fireEvent, userEvent, within } from "storybook/test";
 import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/setups/ui";
-import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
+import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@raceiq/setups/contracts";
+import type { ExperimentVersionSummary } from "@raceiq/shared/racing/experiments/summary";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
+import { ResponsiveWorkspace } from "@/components/ResponsiveWorkspace";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
@@ -103,6 +106,7 @@ function stint(opts: { startId: number; experimentId: number; versionId: number;
       invalidReason: null,
       experimentId,
       experimentVersionId: versionId,
+      experimentOuting: i < Math.ceil(count / 2) ? 1 : 2,
       experimentExcluded: false,
       experimentExcludedSource: null,
       createdAt: ago(startedMsAgo - i * 100_000),
@@ -224,6 +228,23 @@ const driverLaps = [
 
 const allLaps = [...carLaps, ...driverLaps];
 
+const versionSummary = (versionId: number): ExperimentVersionSummary => {
+  const laps = allLaps.filter((lap) => lap.experimentVersionId === versionId);
+  const times = laps.map((lap) => lap.lapTime);
+  const step = versionId % 100;
+  const corner = (offset: number) => ({ wearPerLap: 2.6 - step * 0.2 + offset / 10, coreTempC: 84 + offset - step, pressurePsi: 27.1 + offset / 10, peakBrakeTempC: 540 - offset * 40 });
+  return {
+    versionId,
+    lapIds: laps.map((lap) => lap.id),
+    bestLapSec: Math.min(...times),
+    averageLapSec: times.reduce((sum, time) => sum + time, 0) / times.length,
+    sectorAveragesSec: [41.9 - step * 0.1, 58.4 - step * 0.3, 38.3 + step * 0.04],
+    fuelPerLap: 2.71 - step * 0.06,
+    topSpeedMps: 71.4 + step * 0.3,
+    corners: { FL: corner(1), FR: corner(2), RL: corner(3), RR: corner(4) },
+  };
+};
+
 const lapMetrics = (laps: typeof allLaps): ExperimentLapMetric[] =>
   laps.map((l, i) => ({
     lapId: l.id,
@@ -321,6 +342,7 @@ function seededClient() {
   qc.setQueryData(["experiment-actions", CAR_ID], []);
   qc.setQueryData(["experiment-actions", DRIVER_ID], []);
   qc.setQueryData(["laps", null], allLaps);
+  for (const { id, experimentId } of [...carVersions, ...driverVersions]) qc.setQueryData(["experiment-lap-metrics", experimentId, "summary", id], versionSummary(id));
   qc.setQueryData(["laps", "acc"], allLaps);
   for (const [index, lap] of allLaps.entries()) {
     qc.setQueryData(["lap-semantic-telemetry", lap.id, "acc"], lapTelemetry(lap, index));
@@ -346,13 +368,25 @@ function seededClient() {
   return qc;
 }
 
+function withClient(Story: React.ComponentType, qc: QueryClient) {
+  const Comp = () => (
+    <QueryClientProvider client={qc}>
+      <div style={{ height: "100vh", background: "var(--app-bg)" }}>
+        <ResponsiveWorkspace><Story /></ResponsiveWorkspace>
+      </div>
+    </QueryClientProvider>
+  );
+  const rootRoute = createRootRoute({ component: Comp });
+  return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+}
+
 function withProviders(Story: React.ComponentType) {
   const qc = seededClient();
   const Comp = () => (
     <QueryClientProvider client={qc}>
       <GameStoryScope gameId="acc">
           <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}>
-            <Story />
+            <ResponsiveWorkspace><Story /></ResponsiveWorkspace>
           </div>
       </GameStoryScope>
     </QueryClientProvider>
@@ -389,15 +423,7 @@ export const ListEmpty: StoryObj = {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       qc.setQueryData(["experiments", "acc"], []);
       qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
 };
@@ -437,15 +463,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
         ],
         cars: [{ model: "huracan_gt3_evo2", name: "Huracan GT3", carId: "huracan_gt3_evo2" }],
       });
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
   play: async ({ canvasElement }) => {
@@ -470,7 +488,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
 
 /** Car focus: two setup arms, the applied knob change on v2, driver comment. */
 export const WorkspaceCarFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -486,7 +504,7 @@ export const WorkspaceCarFocus: StoryObj = {
  * `AppliedChangesList` the car-focus variant uses.
  */
 export const WorkspaceDriverFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={DRIVER_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -495,6 +513,21 @@ export const WorkspaceDriverFocus: StoryObj = {
 /** Car focus, reviewing v2's stint — the arm the change was applied to. */
 export const ReviewCarFocus: StoryObj = {
   render: () => <TestReviewPage gameId="acc" experimentId={CAR_ID} versionId={101} />,
+  decorators: [(Story) => withProviders(Story)],
+};
+
+/** The same version against the one it was made from. */
+export const ReviewBeforeAndAfter: StoryObj = {
+  ...ReviewCarFocus,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Before and after" }));
+    await expect(await canvas.findByRole("region", { name: "Before and after" })).toBeVisible();
+  },
+};
+
+/** A base version has nothing to compare with. */
+export const ReviewBaseVersion: StoryObj = {
+  render: () => <TestReviewPage gameId="acc" experimentId={CAR_ID} versionId={100} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -530,7 +563,7 @@ export const ReturnedToBaseReview: StoryObj = {
     const workspaceRoute = createRoute({
       getParentRoute: () => rootRoute,
       path: "/acc/experiments/$experimentId",
-      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
+      component: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
     });
     const reviewRoute = createRoute({
       getParentRoute: () => rootRoute,

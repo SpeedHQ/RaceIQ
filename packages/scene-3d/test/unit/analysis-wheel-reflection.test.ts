@@ -48,7 +48,8 @@ test.each([[-127, -1], [0, 0], [127, 1]])("AC EVO steering input %i turns the fr
 
 // GT7 uses the same steering center and range as F1. Avoid a new workspace dependency for this renderer test.
 const gt7Adapter = { ...f1Adapter, id: "gt7" as const, steeringCenter: 0, steeringRange: 127 };
-const replayAdapters = [ams2Adapter, accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter, gt7Adapter];
+const raceroomAdapter = { ...f1Adapter, id: "raceroom" as const, steeringCenter: 0, steeringRange: 254 };
+const replayAdapters = [ams2Adapter, accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter, gt7Adapter, raceroomAdapter];
 
 test("replay steering coverage includes every supported simulator", () => {
   expect(replayAdapters.map(adapter => adapter.id).sort()).toEqual([...KNOWN_GAME_IDS].sort());

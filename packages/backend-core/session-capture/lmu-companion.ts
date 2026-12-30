@@ -4,7 +4,9 @@ import { createReadStream } from "node:fs";
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Schema } from "effect";
+import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { ManifestSchema, MAX_CAPTURE_MANIFEST_BYTES, type Manifest } from "@raceiq/capture-splitting";
+import { recordLmuOpponentIndexMetrics } from "./test-instrumentation";
 
 export type LmuOpponentRetention = {
   opponentRetention: "retained" | "removed" | "not-recorded";
@@ -73,9 +75,10 @@ async function verifyCompanion(
     await checkAdmission(admission);
     return cached.checked;
   }
+  recordLmuOpponentIndexMetrics({ companionOpens: 1 });
   const checked = (async () => {
     const digest = createHash("sha256");
-    for await (const chunk of createReadStream(path, { highWaterMark: 64 * 1024 })) {
+    for await (const chunk of readStoredFile(path)) {
       await checkAdmission(admission);
       digest.update(chunk);
     }
@@ -150,7 +153,7 @@ export async function readLmuOpponentRetention(
     const inside = relative(directory, resolved);
     if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new Error("Companion path escapes manifest directory");
     const info = await stat(resolved);
-    if (info.size !== companion.byteLength) throw new Error("Companion length mismatch");
+    if (!await storedFileHasDecodedLength(resolved, companion.byteLength)) throw new Error("Companion length mismatch");
     if (options.verifyIntegrity !== false) {
       await verifyCompanion(resolved, info, companion.sha256, options.admission);
     }

@@ -5,7 +5,7 @@ import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { client } from "@raceiq/db";
 import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
-import { liveSourceStopped, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
+import { liveSourceStopped, mirrorInPits, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { beginSessionSourceMutation } from "@raceiq/backend-core/session-capture/source-mutation-activity";
@@ -17,6 +17,7 @@ import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyC
 import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { getHttpAccess } from "../runtime/http-access";
+import { setEngineerWorker } from "../runtime/race-engineer-queries";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -28,7 +29,7 @@ import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import type { RadioWorkerHost } from "../radio-worker/host";
 import { answerCall, createCaller } from "./calls";
-import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
+import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, RelayDemand, SharedMemoryBuffers, WorkerToMain } from "./protocol";
 
 /** Longer than a pit stop, when Forza sends nothing. */
 const UDP_QUIET_MS = 120_000;
@@ -48,6 +49,15 @@ type PipelineMessageHandlers = { [Type in PipelineMessage["type"]]: (message: Ex
 
 function createLiveWorker(workerData: LiveWorkerData): Worker {
   return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
+}
+
+function relayDemand(): RelayDemand {
+  return {
+    devTelemetry: wsManager.wantsDevTelemetry,
+    devState: wsManager.wantsDevState,
+    devEvents: wsManager.wantsDevEvents,
+    lmuContext: wsManager.wantsLmuContext,
+  };
 }
 
 /** Runs one worker until it exits. */
@@ -74,15 +84,22 @@ class LiveWorkerRun implements WorkerRun {
     this.worker = worker;
     this.onUdpCounters = onUdpCounters;
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
-    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
+    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client, "live worker");
     this.unsubscribes = [
+      wsManager.subscribeDemand(() => this.postDemand()),
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
       subscribeRacePlans((gameId) => this.post({ type: "race-plans", gameId })),
       subscribeStrategyHistory((event) => {
         if (!this.applyingWorkerEvent) this.post({ type: "strategy-history", event });
       }),
     ];
+    this.postDemand();
     setRemoteLivePipeline(this.pipeline);
+    setEngineerWorker({
+      engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
+      engineerQuery: (tool, args, context) => this.calls.call("engineerQuery", tool, args, context),
+      engineerLapInfo: () => this.calls.call("engineerLapInfo"),
+    });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.exited = promise;
     worker.on("message", (message: WorkerToMain) => this.receive(message));
@@ -111,6 +128,10 @@ class LiveWorkerRun implements WorkerRun {
 
   post(message: MainToWorker): void {
     if (this.alive) this.worker.postMessage(message);
+  }
+
+  private postDemand(): void {
+    this.post({ type: "relay-demand", demand: relayDemand() });
   }
 
   private readonly pipeline: RemoteLivePipeline & { state: RemoteLiveState } = {
@@ -162,14 +183,12 @@ class LiveWorkerRun implements WorkerRun {
       wsManager.recordRemotePackets(message.packets, message.samples);
       if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
       if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
-      this.post({
-        type: "relay-ack",
-        demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
-      });
+      this.post({ type: "relay-ack", demand: relayDemand() });
     },
     "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
     "experiment-run": (message) => { void publishExperimentRun(message.runId, message.kind); },
     "experiment-live-session": (message) => mirrorLiveSession(message.session),
+    "experiment-in-pits": (message) => mirrorInPits(message.inPits),
     log: (message) => console[message.level](message.text),
     stopped: () => this.terminate(),
     idle: () => { wsManager.clearRemoteTelemetry(); },
@@ -249,6 +268,7 @@ class LiveWorkerRun implements WorkerRun {
     for (const unsubscribe of this.unsubscribes) unsubscribe();
     this.calls.close("Live worker exited");
     setRemoteLivePipeline(null);
+    setEngineerWorker(null);
     if (this.strategySessionId !== null) setActiveStrategySession(null);
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();

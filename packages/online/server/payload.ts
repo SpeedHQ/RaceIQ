@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import type { GameIdentityBinding,OnlineError } from "../contracts/index";
 
 export const UPLOAD_GAME_IDS = ["acc", "ac-evo", "f1-2025", "iracing", "lmu"] as const;
+/** Pilot: other games are recorded and ranked locally, but only these are sent. */
+const OPEN_UPLOAD_GAME_IDS: ReadonlySet<string> = new Set<UploadGame>(["ac-evo"]);
+export const isUploadOpen = (gameId: string): boolean => OPEN_UPLOAD_GAME_IDS.has(gameId);
 export const MAX_ONLINE_UPLOAD_BYTES=500_000_000;
 export const MAX_ONLINE_SETUP_BYTES=1_048_576;
 

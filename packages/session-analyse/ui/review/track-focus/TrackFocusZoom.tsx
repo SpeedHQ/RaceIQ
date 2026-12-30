@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo } from "react";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { Pt } from "../track-map-geometry";
@@ -196,7 +197,7 @@ export function TrackFocusZoom({ lapLines, primaryLapId, cursorFrac, radiusM = D
   const totalPoints = viewport ? viewport.inWindow.reduce((sum, l) => sum + l.points.length, 0) : 0;
 
   if (!viewport || lapLines.length === 0 || totalPoints < 2) {
-    return <div className="aspect-square rounded bg-app-surface border border-app-border flex items-center justify-center text-app-compact text-app-text-dim">no line data</div>;
+    return <div className="aspect-square rounded bg-app-surface border border-app-border flex items-center justify-center text-app-compact text-app-text-dim">{m.trackfocus_no_zoom_line()}</div>;
   }
 
   const { center, dot, inWindow, edges: windowedEdges } = viewport;

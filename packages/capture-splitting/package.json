@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./live-worker": "./src/live-worker.ts",
     "./protocol": "./src/protocol.ts",
@@ -12,7 +13,7 @@
   },
   "dependencies": {
     "@raceiq/capture-formats": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

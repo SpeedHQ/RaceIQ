@@ -1,11 +1,12 @@
 import type { SceneBuilder } from "./scene";
+import { drawCarMarker } from "@raceiq/client-platform/canvas/draw-track";
 import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { interpolateReplayPosition, resolveFrameDirection } from "./path";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { Point, TrackTransform } from "./types";
+import type { Point, TrackCompetitor, TrackTransform } from "./types";
 
-export interface OverlayOptions {
+interface OverlayOptions {
   canvas: HTMLCanvasElement;
   carCanvas: HTMLCanvasElement;
   scene: SceneBuilder | null;
@@ -13,6 +14,14 @@ export interface OverlayOptions {
   resolvedPositions: Point[];
   resolvedDirections: ([number, number] | null)[];
   transform: TrackTransform | null;
+  competitors?: readonly TrackCompetitor[];
+}
+
+function drawCompetitors(ctx: CanvasRenderingContext2D, competitors: OverlayOptions["competitors"], toCanvas: (x: number, z: number) => [number, number]): void {
+  for (const { id, x, z, racePosition, carNumber } of competitors ?? []) {
+    const [cx, cy] = toCanvas(x, z);
+    drawCarMarker(ctx, cx, cy, racePosition, carNumber ?? String(id), "var(--track-competitor)", "var(--track-competitor-text)");
+  }
 }
 
 
@@ -78,6 +87,17 @@ export function compositeTrack(options: OverlayOptions, cursorIndex: number): vo
     validPosition ? cx + extentX : t.w,
     validPosition ? cy + extentY : t.h,
   );
+  // Turned by hand instead of with the canvas, so the numbers stay upright.
+  ctx.save();
+  ctx.setTransform(canvas.width / t.w, 0, 0, canvas.height / t.h, 0, 0);
+  const turn = validPosition ? Math.PI + heading : 0;
+  drawCompetitors(ctx, options.competitors, (x, z) => {
+    const px = t.offsetX + (x - t.minX) * t.scale, py = t.offsetZ + (z - t.minZ) * t.scale;
+    if (!validPosition) return [px, py];
+    const dx = px - cx, dy = py - cy;
+    return [t.w / 2 + dx * Math.cos(turn) - dy * Math.sin(turn), t.h / 2 + dx * Math.sin(turn) + dy * Math.cos(turn)];
+  });
+  ctx.restore();
   if (validPosition && frame && position) {
     const resolvedDirection = direction(frame, path ?? null);
     if (resolvedDirection) {
@@ -111,12 +131,13 @@ export function drawCarOverlay(options: OverlayOptions, cursorIndex: number): { 
   if (!ctx) return null;
   ctx.setTransform(carCanvas.width / t.w, 0, 0, carCanvas.height / t.h, 0, 0);
   ctx.clearRect(0, 0, t.w, t.h);
-  const cursor = cursorState(options, cursorIndex);
-  if (!cursor) return null;
-  const { position, path } = cursor;
   const sx = t.w / t.offW,
     sy = t.h / t.offH,
     toCanvas = (x: number, z: number): [number, number] => [(t.offsetX + (x - t.minX) * t.scale) * sx, (t.offsetZ + (z - t.minZ) * t.scale) * sy];
+  drawCompetitors(ctx, options.competitors, toCanvas);
+  const cursor = cursorState(options, cursorIndex);
+  if (!cursor) return null;
+  const { position, path } = cursor;
   const resolvedDirection = direction(cursor.frame, path);
   if (!resolvedDirection) return null;
   const [cx, cy] = toCanvas(position.x, position.z),

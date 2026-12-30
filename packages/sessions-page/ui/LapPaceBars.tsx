@@ -1,6 +1,6 @@
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { useSessionsPageHost } from "./host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 
 const MAX_BARS = 60;
 const MIN_HEIGHT = 14;
@@ -16,7 +16,6 @@ function barPace(lap: LapMeta, slowerPercent: number): string | undefined {
 
 /** One bar per lap in driving order; taller and brighter is closer to the best lap. */
 export function LapPaceBars({ laps, best, selectedLaps }: { laps: readonly LapMeta[]; best: number | null; selectedLaps: ReadonlySet<number> }) {
-  const { formatLapTime } = useSessionsPageHost();
   if (laps.length === 0) return null;
   return (
     <div aria-hidden="true" className="ses-spark">

@@ -48,7 +48,7 @@ async function evoSessionsAfter(id: number) {
 
 test("AC Evo Free Roam publishes live telemetry without creating or recording a session", async () => {
   initServerGameAdapters();
-  const live = readKunosFrames(FIXTURE).filter(frame => frame.graphics.readInt32LE(GRAPHICS_EVO.status.offset) === ACEVO_STATUS.AC_LIVE);
+  const live = readKunosFrames("ac-evo", FIXTURE).filter(frame => frame.graphics.readInt32LE(GRAPHICS_EVO.status.offset) === ACEVO_STATUS.AC_LIVE);
   const circuit = live.slice(0, 40);
   const freeRoam = live.slice(40, 80).map(asFreeRoam);
   const expectedRpm = freeRoam.at(-1)!.physics.readInt32LE(PHYSICS.rpms.offset);

@@ -7,21 +7,22 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `cd47b530721afb605dd40a5aa37ec80596b5bdf85e62e9cde767a16d7fa40f9e`
-- Content SHA-256: `125d4ff3e59e24f2c9ab144515aac72463800b4014270f7dc50df298faae814b`
+- Generator source SHA-256: `c7e171a6393e75e64194f21b34887588406ba2fdfd915e77d48eb8ff6fb1e271`
+- Content SHA-256: `f4158bed095edab7f64ec90fa2791e13e2a6934398ece632a0a4fcd26beb56e6`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 342 | 342 | 120 | 222 | 0 | 0 | 0 |
+| f1-2025 | 343 | 343 | 120 | 223 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 312 | 280 | 128 | 152 | 0 | 0 | 32 |
 | iracing | 983 | 733 | 117 | 43 | 328 | 495 | 0 |
 | lmu | 281 | 281 | 128 | 153 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
+| raceroom | 110 | 110 | 105 | 5 | 0 | 0 | 0 |
 
 ## Semantic variables
 
@@ -761,6 +762,7 @@
 | `timing.grid-class-position` | Grid class Position | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-num` | Grid current Lap Num | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-time` | Grid current Lap Time | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
+| `timing.grid-lap-distance` | Grid lap Distance | structured | length | m | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |

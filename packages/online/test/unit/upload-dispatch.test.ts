@@ -5,17 +5,17 @@ import type { PreparedOnlineLapUpload } from "../../server/payload";
 
 const context={accountId:"owner",accountEpoch:"epoch",revision:1,setupUploads:false};
 const identity={lapGuid:"guid",originalActivityId:"activity",sourceRevision:"revision",sourceKind:"native_capture" as const,ownerUserId:"owner",driverBindingId:"binding",driverBindingRevision:1};
-const row:OnlineUploadRow={lapId:1,gameId:"acc",trackId:"track",carId:"car",lapTimeMs:90000,accountId:"owner",originalActivityId:"activity",lapGuid:"guid",result:null,idempotencyKey:null,identityJson:null,payloadFingerprint:null,reservationToken:null,remoteJobId:null,uploadedAt:null,retryAfter:null};
-function harness(options:{key?:string|null;identityJson?:string|null;prepare?:()=>Promise<PreparedOnlineLapUpload>;reserve?:()=>Promise<{reservationToken:string|null;acceptedJobId:string|null}>;upload?:(input:Parameters<OnlineUploadDispatchPort["uploadLap"]>[0])=>Promise<{id:string}|{acceptedJobId:string}>;authorized?:()=>boolean;winner?:()=>boolean;settle?:()=>boolean}={}){
-  let stored={...row,idempotencyKey:options.key??null,identityJson:options.identityJson??(options.key?JSON.stringify(identity):null),payloadFingerprint:options.key?"fp":null,reservationToken:options.key?"token":null};
+const row:OnlineUploadRow={lapId:1,gameId:"ac-evo",trackId:"track",carId:"car",lapTimeMs:90000,accountId:"owner",originalActivityId:"activity",lapGuid:"guid",result:null,idempotencyKey:null,identityJson:null,payloadFingerprint:null,reservationToken:null,remoteJobId:null,uploadedAt:null,retryAfter:null};
+function harness(options:{gameId?:string;key?:string|null;identityJson?:string|null;prepare?:()=>Promise<PreparedOnlineLapUpload>;reserve?:()=>Promise<{reservationToken:string|null;acceptedJobId:string|null}>;upload?:(input:Parameters<OnlineUploadDispatchPort["uploadLap"]>[0])=>Promise<{id:string}|{acceptedJobId:string}>;authorized?:()=>boolean;winner?:()=>boolean;settle?:()=>boolean}={}){
+  let stored={...row,gameId:options.gameId??row.gameId,idempotencyKey:options.key??null,identityJson:options.identityJson??(options.key?JSON.stringify(identity):null),payloadFingerprint:options.key?"fp":null,reservationToken:options.key?"token":null};
   const calls={prepare:0,reserve:0,upload:0,settle:0,retainedKeys:[] as string[]};
   const storage:OnlineUploadStorage={
-    getOnlineUploadWinnerPage:async()=>({items:[{lapId:1,gameId:"acc",trackId:"track",carId:"car",lapTimeMs:90000}],nextCursor:null}),
+    getOnlineUploadWinnerPage:async()=>({items:[{lapId:1,gameId:"ac-evo",trackId:"track",carId:"car",lapTimeMs:90000}],nextCursor:null}),
     readOnlineLapUpload:async()=>options.winner?.()===false?null:stored,
     retainOnlineLapRequest:async(_id,input)=>{calls.retainedKeys.push(input.idempotencyKey);stored={...stored,idempotencyKey:input.idempotencyKey,identityJson:input.identityJson,payloadFingerprint:input.payloadFingerprint,reservationToken:input.reservationToken??stored.reservationToken};return true;},
     settleOnlineLapUpload:async(_lapId,_key,result)=>{calls.settle++;stored={...stored,result};return options.settle?.()??true;},setOnlineLapRetryAfter:async()=>true,
   };
-  const prepared={...identity,gameId:"acc",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:null,filename:"lap.bin",fingerprint:"fp",codec:null,isSourceCurrent:async()=>true} as unknown as PreparedOnlineLapUpload;
+  const prepared={...identity,gameId:"ac-evo",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:null,filename:"lap.bin",fingerprint:"fp",codec:null,isSourceCurrent:async()=>true} as unknown as PreparedOnlineLapUpload;
   const port:OnlineUploadDispatchPort={getContext:async()=>context,isAuthorized:()=>options.authorized?.()??true,
     reserveLapUpload:async()=>{calls.reserve++;return options.reserve?.()??{reservationToken:"token",acceptedJobId:null};},
     uploadLap:async(input)=>{calls.upload++;return options.upload?options.upload(input):{id:"remote"};},
@@ -35,7 +35,7 @@ describe("online upload dispatcher",()=>{
     expect(h.calls).toMatchObject({reserve:0,upload:0});
   });
   test("does not send when prepared source is stale",async()=>{
-    const h=harness({prepare:async()=>({...({ ...identity,gameId:"acc",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:null,filename:"lap.bin",fingerprint:"fp",codec:null}),isSourceCurrent:async()=>false} as unknown as PreparedOnlineLapUpload)});
+    const h=harness({prepare:async()=>({...({ ...identity,gameId:"ac-evo",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:null,filename:"lap.bin",fingerprint:"fp",codec:null}),isSourceCurrent:async()=>false} as unknown as PreparedOnlineLapUpload)});
     expect(await h.dispatch(1)).toEqual({status:"skipped",error:null});
     expect(h.calls.upload).toBe(0);
   });
@@ -91,7 +91,12 @@ describe("online upload dispatcher",()=>{
   });
   test("setup revocation during preparation prevents send",async()=>{
     let authorized=true;
-    const h=harness({authorized:()=>authorized,prepare:async()=>{authorized=false;return{...({ ...identity,gameId:"acc",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:new Uint8Array([2]),filename:"lap.bin",fingerprint:"fp",codec:null}),isSourceCurrent:async()=>true} as unknown as PreparedOnlineLapUpload;}});
+    const h=harness({authorized:()=>authorized,prepare:async()=>{authorized=false;return{...({ ...identity,gameId:"ac-evo",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:new Uint8Array([2]),filename:"lap.bin",fingerprint:"fp",codec:null}),isSourceCurrent:async()=>true} as unknown as PreparedOnlineLapUpload;}});
+    expect(await h.dispatch(1)).toEqual({status:"skipped",error:null});
+    expect(h.calls.upload).toBe(0);
+  });
+  test("a game outside the pilot is never sent",async()=>{
+    const h=harness({gameId:"acc"});
     expect(await h.dispatch(1)).toEqual({status:"skipped",error:null});
     expect(h.calls.upload).toBe(0);
   });

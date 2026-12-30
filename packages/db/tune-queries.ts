@@ -1,5 +1,6 @@
+import type { TuneLapStats } from "@raceiq/shared/racing/tuning/types";
 import { paceLapCondition } from "./lap-eligibility";
-import { eq, and, desc, sql, asc } from "drizzle-orm";
+import { eq, and, desc, sql, asc, notInArray, type SQL } from "drizzle-orm";
 import { db, readDb } from "./index"
 import { tunes, tuneAssignments, laps, sessions } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
@@ -46,8 +47,52 @@ export async function insertTune(data: InsertTuneData): Promise<number> {
   });
 }
 
+async function getTuneLapStats(tuneConditions: SQL[]): Promise<Map<number, TuneLapStats>> {
+  const eligible = sql<number>`(${laps.isValid} = 1 AND ${paceLapCondition()} AND ${laps.lapTime} > 0)`;
+  const partition = sql`PARTITION BY ${tunes.id}, ${sessions.trackId}`;
+  const ranked = readDb.select({
+    tuneId: sql<number>`${tunes.id}`.as("stats_tune_id"),
+    trackId: sessions.trackId,
+    lapTime: laps.lapTime,
+    sectorTimes: laps.sectorTimes,
+    eligible: eligible.as("eligible"),
+    lapCount: sql<number>`COUNT(*) OVER (${partition})`.as("lap_count"),
+    position: sql<number>`ROW_NUMBER() OVER (${partition} ORDER BY ${eligible} DESC, ${laps.lapTime}, ${laps.id})`.as("position"),
+  }).from(laps)
+    .innerJoin(tunes, eq(laps.tuneId, tunes.id))
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .where(and(
+      eq(sessions.gameId, tunes.gameId),
+      eq(sessions.carId, tunes.carId),
+      sql`(${tunes.trackId} IS NULL OR ${sessions.trackId} = ${tunes.trackId})`,
+      notInArray(sessions.trackId, ["", "-1"]),
+      ...tuneConditions,
+    ))
+    .as("ranked");
+  const tracks = await readDb.select().from(ranked)
+    .where(eq(ranked.position, 1))
+    .orderBy(desc(ranked.lapCount), asc(ranked.trackId)).all();
+
+  const byTuneId = new Map<number, TuneLapStats>();
+  for (const track of tracks) {
+    let stats = byTuneId.get(track.tuneId);
+    if (!stats) {
+      stats = { lapCount: 0, tracks: [] };
+      byTuneId.set(track.tuneId, stats);
+    }
+    stats.lapCount += track.lapCount;
+    stats.tracks.push({
+      trackId: track.trackId,
+      lapCount: track.lapCount,
+      bestLapTime: track.eligible ? track.lapTime : null,
+      sectorTimes: track.eligible ? track.sectorTimes : null,
+    });
+  }
+  return byTuneId;
+}
+
 export async function getTunes(filters: { gameId?: string; carId?: string } = {}) {
-  const conds = [];
+  const conds: SQL[] = [];
   if (filters.gameId != null) conds.push(eq(tunes.gameId, filters.gameId));
   if (filters.carId != null) conds.push(eq(tunes.carId, filters.carId));
   const query = readDb.select().from(tunes).orderBy(desc(tunes.id));
@@ -72,7 +117,12 @@ export async function getTunes(filters: { gameId?: string; carId?: string } = {}
     ))
     .groupBy(laps.tuneId).all();
   const bestLapByTuneId = new Map(bestLaps.map((row) => [row.tuneId, row.bestLapTime]));
-  return rows.map((row) => ({ ...row, bestLapTime: bestLapByTuneId.get(row.id) ?? null }));
+  const lapStatsByTuneId = await getTuneLapStats(conds);
+  return rows.map((row) => ({
+    ...row,
+    bestLapTime: bestLapByTuneId.get(row.id) ?? null,
+    lapStats: lapStatsByTuneId.get(row.id) ?? { lapCount: 0, tracks: [] },
+  }));
 }
 
 export async function getTuneById(id: number) {

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useCarsCatalogueHost } from "@raceiq/cars-catalogue/ui";
 import type { Point, TrackInfo, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
@@ -28,10 +27,9 @@ function useVisits(gameId: GameId) {
 }
 
 function useLogbookCars(gameId: GameId) {
-  const host = useCarsCatalogueHost();
   return useQuery({
     queryKey: ["logbook-cars", gameId, getLocale()],
-    queryFn: () => loadLogbookCars(host, gameId),
+    queryFn: () => loadLogbookCars(gameId),
     staleTime: gameId === "ams2" ? 15_000 : Infinity,
     refetchInterval: gameId === "ams2" ? 30_000 : false,
   });

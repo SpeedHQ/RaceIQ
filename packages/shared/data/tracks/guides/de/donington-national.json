@@ -1,0 +1,56 @@
+{
+  "id": "donington-national",
+  "locale": "de",
+  "character": "Schnell und flüssig durch die Craner Curves, dann ein technischer letzter Sektor, der an der Roberts-Schikane endet statt mit der Grand-Prix-Schleife.",
+  "corners": [
+    {
+      "key": "redgate",
+      "name": "Redgate",
+      "type": "langsame Rechtskurve bergauf",
+      "technique": "Brems geradeaus und warte auf einen Scheitelpunkt, der später liegt, als es aussieht",
+      "trap": "Zu frühes Einlenken kostet den Ausgang"
+    },
+    {
+      "key": "hollywood",
+      "name": "Hollywood",
+      "type": "schneller Rechtsknick",
+      "technique": "Bleib rechts, um die Craner Curves mit kleinen Lenkbewegungen vorzubereiten",
+      "trap": "Übersteuern beim Lupfen im Nassen"
+    },
+    {
+      "key": "craner-curves",
+      "name": "Craner Curves",
+      "type": "schnelle Linkskurve bergab",
+      "technique": "Verlager das Gewicht sanft und fahr entschlossen durch, sobald das Auto eingedreht hat; taste dich heran",
+      "trap": "Lupfen in der Kurvenmitte kann Übersteuern auslösen"
+    },
+    {
+      "key": "old-hairpin",
+      "name": "Old Hairpin",
+      "type": "mittelschnelle Rechtskurve am Fuß des Hügels",
+      "technique": "Positionier das Auto nach Craner links, nimm einen späten Scheitelpunkt und nutz den Ausgang",
+      "trap": "Bei schlechter Position in der Einfahrt wird das Auto am Ausgang weit hinausgetragen"
+    },
+    {
+      "key": "mcleans",
+      "name": "McLeans",
+      "type": "langsame, nach außen hängende Rechtskurve",
+      "technique": "Warte geduldig auf einen späten Scheitelpunkt und nutz den bemalten Kerb am Ausgang",
+      "trap": "Zu schnelles Ankommen führt zu einem weiten Ausgang"
+    },
+    {
+      "key": "coppice",
+      "name": "Coppice",
+      "type": "Rechtskurve mit doppeltem Scheitelpunkt über eine blinde Kuppe",
+      "technique": "Triff den ersten Scheitelpunkt, lass das Auto zum zweiten laufen und geh früh ans Gas",
+      "trap": "Der zweite Scheitelpunkt zieht sich hinter der Kuppe zu"
+    },
+    {
+      "key": "roberts",
+      "name": "Roberts",
+      "type": "letzte Schikane, nur im National-Layout vorhanden",
+      "technique": "Brems in gerader Linie, nutz beide Kerbs und hol das Maximum aus dem Ausgang",
+      "trap": "Durch die Anfahrt bergab ist der Bremspunkt schwer einzuschätzen"
+    }
+  ]
+}

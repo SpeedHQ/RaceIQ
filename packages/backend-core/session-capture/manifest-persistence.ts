@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { open, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { replaceFile, syncDirectoryTree } from "@raceiq/capture-formats/session/durable-directory";
+import { replaceFile, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
 import type { Manifest } from "@raceiq/capture-splitting";
 
 async function publishSnapshot(path: string, serialized: string): Promise<void> {
@@ -11,7 +11,7 @@ async function publishSnapshot(path: string, serialized: string): Promise<void> 
     const file = await open(temporary, "r+");
     try { await file.sync(); } finally { await file.close(); }
     await replaceFile(temporary, path);
-    await syncDirectoryTree(dirname(path));
+    await syncDirectory(dirname(path));
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {});
     throw error;

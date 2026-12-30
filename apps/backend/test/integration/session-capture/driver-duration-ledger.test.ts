@@ -32,8 +32,8 @@ test("actual personal duration query includes a closed Self session with no comp
       actor: { gameId: "acc", source: "native", actorId: "self", bindingScope: "installation",
         sessionId: "captured-session", clockDomain: "source-clock", observedAtMs: 0 },
     }];
-    observer.observe(packet, undefined, 1_000, { sessionId: "captured-session", clockDomain: "source-clock", sourceTimeMs: 10, stints });
-    observer.observe(packet, undefined, 13_000, { sessionId: "captured-session", clockDomain: "source-clock", sourceTimeMs: 90, stints });
+    observer.observe(packet, 1_000, { sessionId: "captured-session", clockDomain: "source-clock", sourceTimeMs: 10, stints });
+    observer.observe(packet, 13_000, { sessionId: "captured-session", clockDomain: "source-clock", sourceTimeMs: 90, stints });
     const candidate = await prepareDashboardPublicationCandidate(sessionId);
     if (!candidate) throw new Error("Missing duration fixture candidate");
     await publishDashboardSession(candidate, { ...observer.toFacts(), sourceRevision: candidate.sourceRevision });

@@ -4,16 +4,8 @@ import { speechDir } from "./paths";
 
 const SAMPLE_RATE = 24_000;
 
-export const PHRASES = {
-  braking: "Where am I losing time in the braking zones?",
-  exit: "How can I get a better exit from the last corner?",
-  tyres: "What should I change about my tyre pressures?",
-  stop: "Stop there and tell me about the first sector.",
-  gear: "Which gear should I use in the slow corner?",
-  speed: "Compare my top speed with the reference lap.",
-} as const;
-
-export type Phrase = keyof typeof PHRASES;
+export const QUESTION = "Where am I losing time in the braking zones?";
+export const questionPath = join(speechDir, "question.wav");
 
 /** Returns the PCM16 samples of a WAV, whatever chunk order it uses. */
 function readWavPcm(bytes: Buffer): Buffer {
@@ -44,19 +36,11 @@ function writeWav(path: string, pcm: Buffer): void {
   writeFileSync(path, Buffer.concat([header, pcm]));
 }
 
-export const phrasePath = (phrase: Phrase) => join(speechDir, `phrase-${phrase}.wav`);
-
-/** Builds a fake-microphone file that starts each phrase at its offset in seconds. */
-export function microphoneFile(name: string, cues: [seconds: number, phrase: Phrase][], totalSeconds: number): string {
-  const pcm = Buffer.alloc(Math.round(totalSeconds * SAMPLE_RATE) * 2);
-  let previousEnd = 0;
-  for (const [seconds, phrase] of cues) {
-    const clip = readWavPcm(readFileSync(phrasePath(phrase)));
-    const start = Math.round(seconds * SAMPLE_RATE) * 2;
-    if (start < previousEnd) throw new Error(`Cue ${phrase} at ${seconds}s overlaps the previous cue`);
-    previousEnd = start + clip.copy(pcm, start);
-  }
-  const path = join(speechDir, `mic-${name}.wav`);
+/** Builds a fake-microphone file that asks the question after some silence. */
+export function questionMicrophone(startSeconds: number, totalSeconds: number): string {
+  const pcm = Buffer.alloc(totalSeconds * SAMPLE_RATE * 2);
+  readWavPcm(readFileSync(questionPath)).copy(pcm, startSeconds * SAMPLE_RATE * 2);
+  const path = join(speechDir, "microphone.wav");
   writeWav(path, pcm);
   return path;
 }

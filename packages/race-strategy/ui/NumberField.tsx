@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
-import { useRaceStrategyHost } from "./host";
+import { AppInput } from "@raceiq/client-ui/AppInput";
 
 const INTEGER = /^\d+$/;
 const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
@@ -44,14 +44,13 @@ type NumberFieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "ty
 
 /** Keeps the typed text locally; the model only receives values that parse and fall in range. */
 export function NumberField({ label, labelClassName = "min-w-0 text-app-detail", value, min, max = Number.POSITIVE_INFINITY, integer = false, onCommit, onClear, invalidMessage, onBlur, ...rest }: NumberFieldProps) {
-  const { Input } = useRaceStrategyHost();
   const messageId = useId();
   const [text, setText, parsed] = useNumberFieldState(value, min, max, integer);
   const empty = text.trim() === "";
   const invalid = parsed == null && !(onClear && empty);
   const showMessage = invalid && invalidMessage != null;
   return <>
-    <label className={labelClassName}>{label}<Input {...rest} type="text" inputMode={integer ? "numeric" : "decimal"} value={text}
+    <label className={labelClassName}>{label}<AppInput {...rest} type="text" inputMode={integer ? "numeric" : "decimal"} value={text}
       aria-invalid={invalid || rest["aria-invalid"] || undefined} aria-describedby={showMessage ? messageId : rest["aria-describedby"]}
       onChange={(event) => {
         setText(event.target.value);

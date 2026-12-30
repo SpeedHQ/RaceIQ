@@ -4,6 +4,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
 
+export const COMPARE_BODY_VIEWS = ["summary", "spectate", "compare", "time-loss"] as const;
+export type CompareBodyView = (typeof COMPARE_BODY_VIEWS)[number];
+
 export type CompareSearch = {
   track?: string;
   layout?: string;
@@ -16,7 +19,9 @@ export type CompareSearch = {
   reference?: "player" | "opponent";
   cursor?: number;
   ai?: number;
-  view?: "compare" | "spectate";
+  view?: CompareBodyView;
+  /** 1 while the laps are still being picked, also when both are chosen. */
+  pick?: 1;
 };
 export function compareTrackFromSearch(track: unknown, layoutValue: unknown): string | undefined {
   const layout = parseOptionalIdentityKey(layoutValue);
@@ -42,7 +47,7 @@ type TuneSearch = {
   view?: TuneView;
 };
 
-type TuneReviewView = "overview" | "issues" | "track" | `s${number}`;
+type TuneReviewView = "overview" | "issues" | "track" | "time-loss" | "coaching" | `s${number}`;
 type TuneReviewSearch = {
   laps?: string;
   lap?: number;
@@ -52,14 +57,15 @@ type TuneReviewSearch = {
   versionId?: number;
 };
 
-export type GameRouteFeature = "driver" | "experiments" | "raw" | "setups" | "strategy";
+export type GameRouteFeature = "driver" | "experiments" | "leaderboard" | "raw" | "setups" | "strategy";
 
 type LiveDashboard = "forza" | "f1" | "acc" | "iracing" | "lmu";
 const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   driver: ["fm23", "f125", "acc", "ac-evo", "iracing", "ams2"],
-  experiments: ["f125", "acc", "ac-evo"],
+  experiments: ["f125", "acc", "ac-evo", "lmu"],
+  leaderboard: ["ac-evo"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
-  setups: ["fm23", "f125", "acc", "ac-evo"],
+  setups: ["fm23", "f125", "acc", "ac-evo", "lmu"],
   strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],
 };
 
@@ -85,6 +91,7 @@ export function liveDashboardForGame(gameId: GameId): LiveDashboard {
       return "iracing";
     case "ams2":
     case "gt7":
+    case "raceroom":
       return "forza";
     case "lmu":
       return "lmu";
@@ -110,7 +117,8 @@ export function validateCompareSearch(search: Record<string, unknown>): CompareS
     reference: search.reference === "opponent" ? "opponent" : search.reference === "player" ? "player" : undefined,
     cursor: parseOptionalNumber(search.cursor),
     ai: parseOptionalNumber(search.ai),
-    view: search.view === "spectate" ? "spectate" : search.view === "compare" ? "compare" : undefined,
+    view: COMPARE_BODY_VIEWS.find((view) => view === search.view),
+    pick: search.pick === 1 || search.pick === "1" ? 1 : undefined,
   };
 }
 
@@ -124,7 +132,7 @@ export function validateTuneSearch(search: Record<string, unknown>): TuneSearch 
   };
 }
 export function validateTuneReviewSearch(search: Record<string, unknown>): TuneReviewSearch {
-  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
+  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || search.view === "time-loss" || search.view === "coaching" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
   const requestedTab = search.tab ?? search.trackTab;
   const tab =
     requestedTab === "consistency" ||
@@ -147,10 +155,11 @@ export function validateTuneReviewSearch(search: Record<string, unknown>): TuneR
 
 export function supportsGameFeature(prefix: string, feature: GameRouteFeature): boolean {
   if (prefix === "f125" && feature === "experiments" && !featureFlags().f1Experiments) return false;
+  if (feature === "leaderboard" && !featureFlags().leaderboard) return false;
   if (feature === "strategy" && !featureFlags().racePlanner) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }
-export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "f1-2025" | undefined {
+export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "lmu" | "f1-2025" | undefined {
   if (!supportsGameFeature(prefix, "experiments")) return undefined;
-  return gameIdForRoutePrefix(prefix) as "acc" | "ac-evo" | "f1-2025";
+  return gameIdForRoutePrefix(prefix) as "acc" | "ac-evo" | "lmu" | "f1-2025";
 }

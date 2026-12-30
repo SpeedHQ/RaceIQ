@@ -43,8 +43,6 @@ export const F1_PACKET_IDS = {
   CAR_TELEMETRY_2: 16,
 } as const;
 
-export type F1PacketId = (typeof F1_PACKET_IDS)[keyof typeof F1_PACKET_IDS];
-
 /** All native packet kinds in EA's F1 25 UDP specification, including opaque ancillary data. */
 export const F1_NATIVE_PACKET_IDS = {
   ...F1_PACKET_IDS,

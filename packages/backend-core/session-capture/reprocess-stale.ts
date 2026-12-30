@@ -7,14 +7,14 @@ import { wsManager } from "../runtime/websocket-manager";
 import { SessionSourceMutationActiveError } from "./source-mutation-activity";
 import { reprocessSession, type ReprocessResult } from "./reprocess";
 
-export interface ReprocessStaleDependencies {
+interface ReprocessStaleDependencies {
   getStaleSessions?: typeof getStaleSessions;
   countStaleSessions?: typeof countStaleSessions;
   reprocessSession?: typeof reprocessSession;
   isSessionCaptureLive?: (sessionId: number) => Promise<boolean>;
 }
 
-export interface ReprocessStaleSummary {
+interface ReprocessStaleSummary {
   results: ReprocessResult[];
   failed: number[];
   deferred: number[];

@@ -7,7 +7,7 @@ import { BEEP_FULL_RANGE_SPEED_MPS, beepFarM, radarRangeM, type LiveRadarData } 
 import type { OverlaySampleTelemetry } from "../lib/overlay-widgets/sample";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { KPA_PER_PSI, type OverlayData, type OverlayPressure } from "../lib/streaming-data";
-import { overlaySampleData } from "../host";
+import { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps } from "../lib/sample-telemetry";
 import type { RecapSample } from "./widgets/RecapWidget";
 
 export interface LiveFixture {
@@ -112,10 +112,8 @@ const SAMPLE_PIT_FUEL = { fuelPerLap: 0.022, currentLapFuelUsed: 0.011, fuelToFi
 
 let f1OverlayFixture: LiveFixture | undefined;
 
-/** Built on first use: the dashboard fixtures it extends come from the host. */
 export function getF1OverlayFixture(): LiveFixture {
   if (f1OverlayFixture) return f1OverlayFixture;
-  const { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors } = overlaySampleData();
   f1OverlayFixture = withChannels(
   fakeF1SemanticFixture,
   "overlays",
@@ -137,7 +135,7 @@ export function getF1OverlayFixture(): LiveFixture {
 let sampleOverlayTelemetry: OverlaySampleTelemetry | undefined;
 
 export function getSampleOverlayTelemetry(): OverlaySampleTelemetry {
-  sampleOverlayTelemetry ??= { ...getF1OverlayFixture(), sessionLaps: overlaySampleData().fakeSessionLaps };
+  sampleOverlayTelemetry ??= { ...getF1OverlayFixture(), sessionLaps: fakeSessionLaps };
   return sampleOverlayTelemetry;
 }
 

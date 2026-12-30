@@ -4,12 +4,18 @@
 ; {d023ef37-98d7-40de-94b3-58cea61b4d95}). Runs after the desktop app is installed (BE21), never
 ; deletes %APPDATA%\RaceIQ, and never hard-kills the standalone server (BE18).
 ;
-; Silent installs (including desktop auto-updates) never prompt and never replace anything, so
-; updating the desktop app leaves a standalone install untouched.
+; Silent and passive installs (including desktop auto-updates) never prompt and never replace
+; anything, so updating the desktop app leaves a standalone install untouched.
+;
+; Exception: installed standalone servers update themselves by downloading RaceIQ-Setup-v*.exe and
+; running it with Inno Setup's `/SILENT /NORESTART`. That asset is this installer, so `/SILENT`
+; means "replace the server that started me": it installs without questions, removes the
+; server and starts the desktop app. Keep the asset name and this switch.
 
 !include "LogicLib.nsh"
 
 !define RIQ_STANDALONE_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\{d023ef37-98d7-40de-94b3-58cea61b4d95}_is1"
+!define RIQ_API_KEY "RaceIQ:gemini-api-key"
 !define RIQ_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define RIQ_STARTUP_APPROVED_KEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
@@ -18,6 +24,28 @@ Var RiqStandaloneDir
 Var RiqStandaloneUninstall
 Var RiqStandaloneElevate
 Var RiqLoginEnabled
+Var RiqReplace
+
+; NSIS ignores `/SILENT` (its own switch is `/S`) and .onInit belongs to Tauri's template, so start
+; over with the template's passive (`/P`) and relaunch (`/R`) switches. No switch here may start
+; with `/P`, `/R`, `/NS`, `/UPDATE` or `/ARGS`: GetOptions matches prefixes.
+!define MUI_CUSTOMFUNCTION_GUIINIT RiqTranslateServerUpdate
+Function RiqTranslateServerUpdate
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/SILENT" $1
+  ${IfNot} ${Errors}
+    ; Read start-at-login now: a passive reinstall of the same desktop version runs the old desktop
+    ; uninstaller, which deletes the server's Run value before the replacement below reads it.
+    Call RiqReadStandaloneLogin
+    ${If} $RiqLoginEnabled == "1"
+      Exec '"$EXEPATH" /P /R /FROMSERVER /LOGIN'
+    ${Else}
+      Exec '"$EXEPATH" /P /R /FROMSERVER'
+    ${EndIf}
+    Quit
+  ${EndIf}
+FunctionEnd
 
 ; Finds the standalone install. Sets $RiqStandaloneDir (no trailing backslash) and
 ; $RiqStandaloneUninstall (unquoted), or leaves both empty when no usable install exists.
@@ -159,17 +187,66 @@ Function RiqCarryDataDir
   ${EndIf}
   WriteRegExpandStr HKCU "Environment" "RACEIQ_DESKTOP_DATA_DIR" "$0"
   ; Tell running shells and Explorer about the change.
+  ; The installer starts the desktop app itself, which inherits this process's environment.
+  ExpandEnvStrings $1 "$0"
+  System::Call 'kernel32::SetEnvironmentVariable(t "RACEIQ_DESKTOP_DATA_DIR", t r1)'
   System::Call 'user32::SendMessageTimeout(p 0xffff, i 0x1A, p 0, t "Environment", i 2, i 5000, *p .r2)'
 FunctionEnd
 
+; The standalone uninstaller deletes the Gemini API key from Credential Manager, where RaceIQ Desktop
+; reads it too. Keep it across the uninstall through the bundled credstore.ps1. Both functions
+; leave "0" in $0 on success.
+Function RiqSaveApiKey
+  InitPluginsDir
+  nsExec::ExecToStack `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\backend\credstore.ps1" read "${RIQ_API_KEY}" -OutFile "$PLUGINSDIR\riq-key"`
+  Pop $0
+  Pop $1
+FunctionEnd
+
+Function RiqRestoreApiKey
+  FileOpen $3 "$PLUGINSDIR\riq-restore-key.ps1" w
+  FileWrite $3 `param($$Store, $$Target, $$File)$\r$\n`
+  FileWrite $3 `$$key = [IO.File]::ReadAllText($$File)$\r$\n`
+  FileWrite $3 `if (-not $$key) { exit 0 }$\r$\n`
+  FileWrite $3 `foreach ($$attempt in 1..3) {$\r$\n`
+  FileWrite $3 `  try { & $$Store write $$Target $$key; exit 0 } catch { Start-Sleep -Milliseconds 500 }$\r$\n`
+  FileWrite $3 `}$\r$\n`
+  FileWrite $3 `exit 1$\r$\n`
+  FileClose $3
+  nsExec::ExecToStack `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\riq-restore-key.ps1" "$INSTDIR\backend\credstore.ps1" "${RIQ_API_KEY}" "$PLUGINSDIR\riq-key"`
+  Pop $0
+  Pop $1
+  Delete "$PLUGINSDIR\riq-key"
+FunctionEnd
+
 !macro NSIS_HOOK_POSTINSTALL
-  ${IfNot} ${Silent}
+  StrCpy $RiqReplace "ask"
+  ${If} ${Silent}
+  ${OrIf} $PassiveMode = 1
+    StrCpy $RiqReplace "no"
+  ${EndIf}
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/FROMSERVER" $1
+  ${IfNot} ${Errors}
+    StrCpy $RiqReplace "yes"
+  ${EndIf}
+
+  ${If} $RiqReplace != "no"
     Call RiqFindStandalone
     ${If} $RiqStandaloneUninstall != ""
-      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON1 "A standalone RaceIQ server is installed on this PC.$\r$\n$\r$\nOnly one RaceIQ server can run at a time. Replace the standalone RaceIQ server with RaceIQ Desktop?$\r$\n$\r$\nYour laps and settings are kept. If you choose No, both stay installed." IDNO riq_replace_done
+      ${If} $RiqReplace == "ask"
+        MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON1 "A standalone RaceIQ server is installed on this PC.$\r$\n$\r$\nOnly one RaceIQ server can run at a time. Replace the standalone RaceIQ server with RaceIQ Desktop?$\r$\n$\r$\nYour laps and settings are kept. If you choose No, both stay installed." IDNO riq_replace_done
+      ${EndIf}
 
       ; Capture login state before the standalone uninstaller removes its entries.
       Call RiqReadStandaloneLogin
+      ${GetParameters} $0
+      ClearErrors
+      ${GetOptions} $0 "/LOGIN" $1
+      ${IfNot} ${Errors}
+        StrCpy $RiqLoginEnabled "1"
+      ${EndIf}
 
       ; Graceful stop only: ask the running server to shut down over its control pipe and wait for
       ; it to drain the recording and database. Never hard-kill (BE18).
@@ -184,6 +261,13 @@ FunctionEnd
         Goto riq_replace_done
       ${EndIf}
 
+      Call RiqSaveApiKey
+      ${If} $0 != "0"
+        Delete "$PLUGINSDIR\riq-key"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Your saved Gemini API key could not be read, so the standalone RaceIQ server was not replaced. RaceIQ Desktop is installed. Run this installer again to replace the server."
+        Goto riq_replace_done
+      ${EndIf}
+
       ; Silent uninstall. ExecShellWait does not return the exit code, so success is verified
       ; through the uninstall registry entry the uninstaller removes.
       ${If} $RiqStandaloneElevate == "1"
@@ -192,16 +276,24 @@ FunctionEnd
         ExecShellWait "open" "$RiqStandaloneUninstall" "/VERYSILENT /NORESTART" SW_HIDE
       ${EndIf}
 
-      ; The standalone uninstaller deletes every Start menu shortcut it recorded, including a
-      ; "RaceIQ.lnk" with the same path as the one this installer just created; even a failed
-      ; uninstall may have removed it.
+      Call RiqRestoreApiKey
+      ${If} $0 != "0"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Your saved Gemini API key could not be kept. Enter it again in RaceIQ under Settings > AI."
+      ${EndIf}
+
+      ; The standalone uninstaller deletes every shortcut it recorded, including a "RaceIQ.lnk"
+      ; with the same path as the one this installer just created; even a failed uninstall may have
+      ; removed it. The finish page creates the desktop shortcut of an interactive install later.
       !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
         Call CreateOrUpdateStartMenuShortcut
       !insertmacro MUI_STARTMENU_WRITE_END
+      ${If} $PassiveMode = 1
+        Call CreateOrUpdateDesktopShortcut
+      ${EndIf}
 
       Call RiqFindStandalone
       ${If} $RiqStandaloneUninstall != ""
-        MessageBox MB_OK|MB_ICONEXCLAMATION "The standalone RaceIQ server could not be removed, so it was not replaced. RaceIQ Desktop is installed and the standalone server still works. Remove it later from Windows Settings > Apps."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "The standalone RaceIQ server could not be removed, so it was not replaced. RaceIQ Desktop is installed and the standalone server still works. Run this installer again to replace it."
         Goto riq_replace_done
       ${EndIf}
 

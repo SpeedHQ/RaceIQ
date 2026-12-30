@@ -10,9 +10,9 @@ export function beepFastestMs(maxFrequencyHz = DEFAULT_BEEP_MAX_FREQUENCY_HZ): n
 
 type BeepRadar = Pick<LiveRadarData, "source" | "state" | "cars" | "left" | "right" | "player" | "beepFarM">;
 
-export const BEEP_FULL_PAN_M = 2;
+const BEEP_FULL_PAN_M = 2;
 
-export interface ProximityBeep {
+interface ProximityBeep {
   intervalMs: number;
   /** Stereo position of the nearest car: -1 hard left, 1 hard right. */
   pan: number;

@@ -1,5 +1,6 @@
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import { m } from "@raceiq/client-platform/messages";
+import { LiveCard } from "../live/LiveCard";
 
 const CHANNEL_LABELS: Readonly<Record<string, () => string>> = {
   "race.competitor.time-behind-next": m.lmu_channel_timing_gap_place_ahead,
@@ -179,7 +180,7 @@ const STATE_LABELS: Readonly<Record<string, () => string>> = {
   invalid: m.lmu_state_invalid, "not-applicable": m.lmu_state_not_applicable,
   error: m.lmu_state_error, unknown: m.lmu_state_unknown, fresh: m.lmu_state_fresh,
 };
-export interface LmuPlayerDataProps {
+interface LmuPlayerDataProps {
   values: Readonly<Record<string, unknown>>;
   units: Readonly<Record<string, string | null | undefined>>;
   states: Readonly<Record<string, string | undefined>>;
@@ -194,9 +195,9 @@ export function LmuPlayerData({ values, units, states, freshness, context, refer
     if (typeof value === "boolean") return value ? m.lmu_state_active() : m.lmu_state_inactive();
     return JSON.stringify(value);
   };
-  return <section className="border-b border-app-border p-3" data-lmu-native-state>
-    <h2 className="mb-2 text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.label_lmu_native_data()}</h2>
-    <div className="grid grid-cols-1 gap-x-4 gap-y-2 @md/workspace:grid-cols-2">
+  return <>
+    <LiveCard title={m.label_lmu_native_data()} className="col-span-full">
+    <div data-lmu-native-state className="grid grid-cols-1 gap-x-4 gap-y-2 @md/workspace:grid-cols-2">
       {NATIVE_CHANNELS.map((semanticId) => {
         const raw = values[semanticId];
         const state = states[semanticId] ?? (raw === undefined || raw === null ? "missing" : "ok");
@@ -232,15 +233,16 @@ export function LmuPlayerData({ values, units, states, freshness, context, refer
         </details>;
       })}
     </div>
+    </LiveCard>
     <LmuLiveOpponents context={context ?? null} />
-  </section>;
+  </>;
 }
 
 export function LmuLiveOpponents({ context }: { context: LmuLiveContextWire | null }) {
   const competitors = context?.competitors?.filter((competitor) => !competitor.isPlayer) ?? [];
   if (competitors.length === 0) return null;
-  return <section className="border-b border-app-border p-3" data-lmu-live-opponents>
-    <h2 className="mb-2 text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.lmu_live_opponents()}</h2>
+  return <LiveCard title={m.lmu_live_opponents()} className="col-span-full">
+    <div data-lmu-live-opponents>
     <p className="text-xs text-app-text-muted">{m.compare_opponent_restricted_channels()}</p>
     {competitors.map((competitor) => <details key={`${context?.key.sessionKey}:${competitor.vehicleId}:${competitor.incarnation}`} className="mt-2" data-lmu-competitor={competitor.vehicleId} data-lmu-incarnation={competitor.incarnation}>
       <summary className="cursor-pointer text-sm text-app-text">{String(competitor.channels["identity.competitor.driver-name"]?.value ?? `#${competitor.vehicleId}`)} · #{competitor.vehicleId}/{competitor.incarnation}</summary>
@@ -259,5 +261,6 @@ export function LmuLiveOpponents({ context }: { context: LmuLiveContextWire | nu
         </div>)}
       </div>
     </details>)}
-  </section>;
+    </div>
+  </LiveCard>;
 }

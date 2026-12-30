@@ -40,7 +40,7 @@ export function formatDiagnosticRecord(record: Record<string, unknown>): string 
   return `${timestamp} ${severity.padEnd(5)} [${source}] ${message}${details}\n`;
 }
 
-export function formatDiagnosticLogLine(line: string): string {
+function formatDiagnosticLogLine(line: string): string {
   const newline = line.endsWith("\n") ? "\n" : "";
   const raw = newline ? line.slice(0, -1) : line;
   try {

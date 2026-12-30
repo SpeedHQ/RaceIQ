@@ -5,24 +5,15 @@
  *
  * Usage: bun run apps/backend/scripts/telemetry/recordings/verify-lap-alignment.ts <sessionId>
  */
-import { readFileSync } from "node:fs";
 import { db } from "@raceiq/db";
-import { initDb } from "@raceiq/db/init";
-import { sessions, laps } from "@raceiq/db/schema";
+import { laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
-import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initServerGameAdapters } from "../../../src/games/init";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
-initGameAdapters();
-initServerGameAdapters();
-await initDb();
+import { loadSessionCapture } from "./session-capture-file";
 
 const sessionId = Number(process.argv[2]);
-const sess = await db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-if (!sess?.rawFile) { console.log("no rawFile"); process.exit(1); }
-
-const buf = readFileSync(sess.rawFile);
+const { sess, buf } = await loadSessionCapture(sessionId);
 const adapter = getServerGame(sess.gameId as any);
 const state = adapter.createParserState?.() ?? null;
 

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { ONBOARDING_STEP_IDS, OnboardingModal } from "@raceiq/settings/ui";
 import { dashboardReturnPath } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { WelcomeScene } from "../components/onboarding/WelcomeScene";
 
 export const Route = createFileRoute("/onboarding")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -20,7 +21,7 @@ function OnboardingPage() {
   const { auth } = Route.useRouteContext();
   const search = Route.useSearch();
   const router = useRouter();
-  return <OnboardingModal initialStep={auth.pending && auth.upgrade ? 1 : 0} initialStepId={search.step} onComplete={async () => {
+  return <OnboardingModal welcomeScene={WelcomeScene} initialStep={auth.pending && auth.upgrade ? 1 : 0} initialStepId={search.step} onComplete={async () => {
     await router.invalidate();
     const destination = new URL(search.redirect, window.location.origin);
     destination.searchParams.delete("welcome");

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { experimentRunVisibleMs } from "../lib/experiment-run";
-import { m, useConfirmExperimentRunSetup, useEndExperimentRun, useExperimentRun, useResumeExperimentRun, useTelemetryStore } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useConfirmExperimentRunSetup, useEndExperimentRun, useExperimentRun, useResumeExperimentRun } from "@raceiq/setups/queries/experiments";
 
 /** The AC Evo run to show: the open one, or one that ended moments ago. */
 export function useVisibleExperimentRun(): ExperimentRunView | null {

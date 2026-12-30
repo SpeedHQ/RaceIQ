@@ -25,6 +25,11 @@ export function loadCarBodyModel(path: string): Promise<GLTF> {
   return cached;
 }
 
+/** Drops a model from memory once nothing shows it. */
+export function forgetCarBodyModel(path: string): void {
+  modelCache.delete(path);
+}
+
 export function canonicalModelYawAlignment(modelPath: string): number {
   return modelPath === "/models/f1_2025_mclaren_mcl39_optimised.glb" || modelPath === "/models/peugeot_9x8_evo_2024_optimised.glb" ? Math.PI / 2 : 0;
 }
@@ -39,7 +44,7 @@ export interface CarBodyInstance {
 }
 
 /** Clone scene graph only; geometry and original materials remain cache-owned. */
-export interface CarBodyCreationOptions {
+interface CarBodyCreationOptions {
   preserveNativeWheels?: boolean;
   /** The asset is already wheel-free and aligned in car-local meters. */
   prealignedBody?: boolean;

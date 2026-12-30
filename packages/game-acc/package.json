@@ -36,10 +36,10 @@
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-acc"
   },
   "devDependencies": {
-    "@raceiq/test-fixtures": "workspace:*",
-    "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
-    "@raceiq/race-strategy-core": "workspace:*"
+    "@raceiq/race-strategy-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

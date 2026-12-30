@@ -72,7 +72,7 @@ export const createTuneResourceRoutes = ({ getSetupsBaseDir }: Pick<SetupsServer
         if (!hashes) {
           hashes = new Set();
           const baseDir = await getSetupsBaseDir(row.gameId);
-          for (const file of baseDir ? listSetupFiles(baseDir) : []) {
+          for (const file of baseDir ? listSetupFiles(row.gameId, baseDir) : []) {
             try { hashes.add(sha256(readFileSync(file.absolutePath))); }
             catch { continue; }
           }
@@ -81,7 +81,7 @@ export const createTuneResourceRoutes = ({ getSetupsBaseDir }: Pick<SetupsServer
         return { gameFile: hashes.has(sha256(exported.bytes)) ? "present" as const : "library-only" as const };
       };
       const listed = [];
-      for (const row of rows) listed.push({ ...parseTuneRow(row), ...await gameFileStatus(row) });
+      for (const row of rows) listed.push({ ...parseTuneRow(row), lapStats: row.lapStats, ...await gameFileStatus(row) });
       return c.json(listed);
     },
   )

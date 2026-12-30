@@ -1,5 +1,4 @@
 import { parentPort,workerData } from "node:worker_threads";
-import { api, createRaceIqClient } from "@speedhq/live-client";
 import { createCloudLapImporter,CloudLapImportError,validateCloudLapImportUrl } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { closeDb } from "@raceiq/db";
 import { initDbWorkerConnection } from "@raceiq/db/init";
@@ -80,7 +79,6 @@ const onlineFetch=Object.assign((input:RequestInfo|URL,init?:RequestInit)=>{
   return untaggedFetch(input,{...init,headers});
 },{preconnect:untaggedFetch.preconnect});
 configureOnlineRuntime({resolveDataDir});
-const publicClient = createRaceIqClient({ baseUrl, fetch: onlineFetch }).apiClient;
 await initDbWorkerConnection();
 try{await convertLegacyOnlineLapRequests();}
 catch(cause){
@@ -96,8 +94,8 @@ catch(cause){
   throw cause;
 }
 await ensureBindingStorage();
-initGameAdapters(featureFlags().gt7);
-initServerGameAdapters();
+initGameAdapters(featureFlags());
+initServerGameAdapters(featureFlags());
 async function refreshDiscoveredMetadata(){
   await hydrateDiscoveredAcEvoCars();
   await hydrateDiscoveredAcEvoTracks();
@@ -188,11 +186,14 @@ const uploadDispatcher=createOnlineUploadDispatcher({
 },{
   getOnlineUploadWinnerPage,readOnlineLapUpload,retainOnlineLapRequest,settleOnlineLapUpload,setOnlineLapRetryAfter,
 });
+// A faster lap on the same car and track replaces a waiting one, so a driver who keeps improving sends once per wait.
+const UPLOAD_WAIT_MS=6*60*60*1000;
 const uploads=startOnlineUploadCoordinator({...service,
   async scan(context){
+    const recordedBefore=new Date(Date.now()-UPLOAD_WAIT_MS);
     let cursor:number|null=null;
     for(;;){
-      const page=await getOnlineUploadWinnerPage(cursor,100);
+      const page=await getOnlineUploadWinnerPage(cursor,100,recordedBefore);
       for(const winner of page.items){
         if(stopping||!service.isUploadContextCurrent(context))return;
         activeUploadAccount=context.accountId;
@@ -241,16 +242,6 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "setPreferences":return service.setPreferences(...request.args);
     case "setDisplayName":return service.setDisplayName(...request.args);
     case "signOut":return service.signOut(...request.args);
-    case "getCommunityCars": {
-      const [{ gameId, trackId }] = request.args;
-      const { data, error } = await api.getPublicLeaderboardTracks({
-        client: publicClient, query: { gameId, trackId, limit: 1 },
-        redirect: "error", signal: AbortSignal.timeout(10_000),
-      });
-      if (error || !data) throw new Error("community_catalogue_unavailable");
-      return data.items.find(track => track.gameId === gameId && track.trackId === trackId)?.carIds ?? [];
-    }
-    case "getLeaderboard":await refreshDiscoveredMetadata();return service.getLeaderboard(...request.args);
     case "handleAuthCallback":return service.handleAuthCallback(...request.args);
     case "getCommunityEntitlement":return service.getCommunityEntitlement(...request.args);
     case "isCommunityEntitlementCurrent":return service.isCommunityEntitlementCurrent(...request.args);

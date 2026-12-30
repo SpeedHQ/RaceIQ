@@ -4,8 +4,9 @@ import { useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
-import { Button } from "../host-components";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import { Button } from "@raceiq/client-ui/button";
+import { CORNER_PILL } from "../ai/corner-pill";
 import { rehypeDeltaTables } from "../assistant-ui/delta-table";
 import { defaultComponents } from "../assistant-ui/markdown-text";
 import { linkifyCornerActions } from "./corner-action-linkify";
@@ -29,7 +30,7 @@ export function CornerActionMarkdown({ text, actions }: { text: string; actions:
           type="button"
           variant="link"
           data-corner-action={action.id}
-          className="inline h-auto min-h-0 p-0 align-baseline text-app-accent underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-app-accent"
+          className={CORNER_PILL}
           aria-label={action.label}
           title={action.label}
           onClick={(event) => {

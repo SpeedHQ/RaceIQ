@@ -11,9 +11,9 @@ import remarkGfm from "remark-gfm";
 
 import { rehypeDeltaTables } from "./delta-table";
 import { TooltipIconButton } from "./tooltip-icon-button";
-import { Table, TableCell, TableHead, TableRow } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableCell, TableHead, TableRow } from "@raceiq/client-ui/table";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 type DeltaProps = { "data-delta"?: "loss" | "gain"; "data-delta-share"?: number | string };
 const DELTA_TEXT = { loss: "text-status-danger", gain: "text-status-success" };
@@ -29,7 +29,6 @@ const MarkdownTextImpl = () => {
 export const MarkdownText = memo(MarkdownTextImpl);
 
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
-  const { m } = useAssistantUiHost();
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   const onCopy = () => {
     if (!code || isCopied) return;
@@ -37,7 +36,7 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
   };
 
   return (
-    <div className="aui-code-header-root border-border/50 bg-muted/50 mt-3 flex items-center justify-between rounded-t-lg border border-b-0 px-3 py-1 text-app-label">
+    <div className="aui-code-header-root mt-3 flex items-center justify-between rounded-t-xl bg-app-card-raised px-3 py-1 text-app-label">
       <span className="aui-code-header-language text-muted-foreground font-medium lowercase">{language}</span>
       <TooltipIconButton tooltip={m.ai_chat_copy()} onClick={onCopy}>
         {!isCopied && <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />}
@@ -94,7 +93,7 @@ export const defaultComponents = memoizeMarkdownComponents({
   hr: ({ className, ...props }) => <hr className={cn("aui-md-hr border-muted-foreground/20 my-3", className)} {...props} />,
   table: ({ children }) => (
     <div className="my-3 max-w-full">
-      <Table>{children}</Table>
+      <Table containerClassName="rounded-xl border-0 bg-app-card-raised">{children}</Table>
     </div>
   ),
   th: ({ style, children }) => <TableHead className="text-left" style={style}>{children}</TableHead>,
@@ -116,10 +115,10 @@ export const defaultComponents = memoizeMarkdownComponents({
     );
   },
   li: ({ className, ...props }) => <li className={cn("aui-md-li leading-relaxed", className)} {...props} />,
-  strong: ({ className, ...props }) => <strong className={cn("aui-md-strong font-semibold", className)} {...props} />,
+  strong: ({ className, ...props }) => <strong className={cn("aui-md-strong font-semibold text-app-text", className)} {...props} />,
   sup: ({ className, ...props }) => <sup className={cn("aui-md-sup [&>a]:text-xs [&>a]:no-underline", className)} {...props} />,
   pre: ({ className, ...props }) => (
-    <pre className={cn("aui-md-pre border-border/50 bg-muted/30 overflow-x-auto rounded-t-none rounded-b-lg border border-t-0 p-3 text-app-label leading-relaxed", className)} {...props} />
+    <pre className={cn("aui-md-pre overflow-x-auto rounded-t-none rounded-b-xl bg-app-card-raised p-3 wrap-normal text-app-label leading-relaxed", className)} {...props} />
   ),
   code: function Code({ className, ...props }) {
     const isCodeBlock = useIsMarkdownCodeBlock();

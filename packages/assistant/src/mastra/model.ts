@@ -21,6 +21,7 @@
  * the trace end-to-end. Cloud providers already emit reasoning parts natively,
  * so they never hit this path and are untouched.
  */
+import { DEFAULT_LOCAL_ENDPOINT } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -28,6 +29,7 @@ import type { FetchFunction } from "@ai-sdk/provider-utils";
 import { APICallError, extractReasoningMiddleware, wrapLanguageModel, type LanguageModel } from "ai";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { anthropicCompatibleFetch, isAnthropicEndpoint, openAiCompatibleExtraHeaders } from "@raceiq/assistant/ai/openai-compatible-headers";
+import { reasoningPolicyFetch, reasoningPolicyMiddleware, type LocalReasoningPolicy } from "../ai/lm-studio-reasoning";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "../ai/resolved-ai-internals";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 
@@ -227,11 +229,12 @@ export function modelFromRequestContext(
 }
 
 
-export type MastraProviderConfig = {
+type MastraProviderConfig = {
   provider: string;
   model: string;
   localEndpoint?: string;
   apiKey?: string;
+  reasoningPolicy?: LocalReasoningPolicy;
 };
 
 export function getMastraModelId(config: MastraProviderConfig): BoundMastraModel;
@@ -244,7 +247,7 @@ export function getMastraModelId(
   const config = typeof providerOrConfig === "string"
     ? { provider: providerOrConfig, model: legacyModel ?? "", localEndpoint: legacyLocalEndpoint }
     : providerOrConfig;
-  const { provider, model, localEndpoint, apiKey } = config;
+  const { provider, model, localEndpoint, apiKey, reasoningPolicy = { kind: "unchanged" } } = config;
   if (["gemini", "openai", "anthropic", "deepseek"].includes(provider) && !apiKey) {
     throw new AiProviderError(`${provider} API key not set. Configure it in Settings.`, {
       code: "missing-api-key",
@@ -328,14 +331,17 @@ export function getMastraModelId(
       return { id, apiKey: apiKey! };
     }
     case "openai-compatible": {
-      const baseURL = localEndpoint ?? "http://localhost:1234/v1";
+      const baseURL = localEndpoint ?? DEFAULT_LOCAL_ENDPOINT;
       const key = apiKey;
       const openai = createOpenAI({
         baseURL,
         apiKey: key || "local",
         headers: openAiCompatibleExtraHeaders(baseURL, key),
         // Ollama thinking models emit; see the file header for the full chain.
-        fetch: reasoningContentToThinkFetch((isAnthropicEndpoint(baseURL) ? anthropicCompatibleFetch() : globalThis.fetch) as FetchFunction),
+        fetch: reasoningContentToThinkFetch(reasoningPolicyFetch(
+          (isAnthropicEndpoint(baseURL) ? anthropicCompatibleFetch() : globalThis.fetch) as FetchFunction,
+          reasoningPolicy,
+        )),
       });
       // `openai(id)` targets `/v1/responses` in @ai-sdk/openai v3+. LM Studio
       // only fully implements `/v1/chat/completions`, so pick that transport
@@ -347,7 +353,7 @@ export function getMastraModelId(
       // false — the middleware only extracts content actually wrapped in tags.
       return bindMastraModel(wrapLanguageModel({
         model: base,
-        middleware: extractReasoningMiddleware({ tagName: "think" }),
+        middleware: [...reasoningPolicyMiddleware(reasoningPolicy, model), extractReasoningMiddleware({ tagName: "think" })],
       }));
     }
     default:

@@ -3,7 +3,11 @@ import { Link } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { RacePlanSummary } from "@raceiq/shared/racing/strategy/race-plan";
-import { useRaceStrategyHost } from "./host";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
 import { useActiveRacePlans, useRacePlanSummaries, useSetActiveRacePlan } from "./race-plans";
 import { liveMessages } from "./live-messages";
 import { QuickRacePlanDialog } from "./QuickRacePlanDialog";
@@ -15,7 +19,7 @@ function matchesCombo(plan: RacePlanSummary, gameId: GameId, carId: string, trac
 
 type PlanSummaryWithOrigin = RacePlanSummary & { derivedFrom?: { lap: number; reason: string } | null };
 
-export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activePlanIdOverride, highlightPlanId, triggerLabel }: {
+export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activePlanIdOverride, highlightPlanId, triggerLabel, triggerClassName = "" }: {
   gameId: GameId;
   carId: string | null;
   trackId: string | null;
@@ -23,8 +27,8 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
   activePlanId?: string | null;
   highlightPlanId?: string;
   triggerLabel?: string;
+  triggerClassName?: string;
 }) {
-  const { m, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, Input, useSessions } = useRaceStrategyHost();
   const lm = liveMessages(m);
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -54,7 +58,7 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
   };
 
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger render={<Button variant="outline" size="sm" className="shrink-0">{triggerLabel ?? m.race_plan_choose()}</Button>} />
+    <DialogTrigger render={<Button variant="outline" size="sm" className={`shrink-0 ${triggerClassName}`}>{triggerLabel ?? m.race_plan_choose()}</Button>} />
     <DialogContent size="lg" aria-labelledby={titleId}>
       <DialogHeader>
         <DialogTitle id={titleId}>{m.race_plan_choose()}</DialogTitle>
@@ -64,7 +68,7 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
         {summaries.isPending && <p role="status" className="text-sm text-app-text-muted">{m.common_loading()}</p>}
         {summaries.isError && <p role="alert" className="text-sm text-status-danger">{m.race_plan_load_error()}</p>}
         {!summaries.isPending && !summaries.isError && eligible.length === 0 && <p role="status" className="text-sm text-app-text-muted">{m.race_plan_choose_empty()}</p>}
-        {eligible.length > 0 && <Input type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} value={query} onChange={(event) => setQuery(event.target.value)} className="w-full border border-app-border-input bg-app-bg text-app-detail text-app-text" />}
+        {eligible.length > 0 && <AppInput type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} value={query} onChange={(event) => setQuery(event.target.value)} className="w-full border border-app-border-input bg-app-bg text-app-detail text-app-text" />}
         {eligible.length > 0 && plans.length === 0 && <p role="status" className="rounded-xl border border-dashed border-app-border p-3 text-sm text-app-text-muted">{m.race_plan_filter_empty()}</p>}
         {plans.length > 0 && <ul className="space-y-2">
           {plans.map((plan) => {

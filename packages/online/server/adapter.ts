@@ -10,12 +10,12 @@ type ProfilePatch = api.ProfilePatch;
 const REQUEST_TIMEOUT_MS = 8_000;
 const UPLOAD_TRANSFER_TIMEOUT_MS=600_000;
 
-export type OnlineFailureCode = "offline" | "service_unavailable" | "policy_unavailable" | "policy_changed" | "not_connected" | "auth_failed" | "consent_required" | "rate_limited" | "invalid_response" | "unknown_track" | "unknown_car" | "unsupported_game" | "unsupported_recording_format" | "recording_too_large" | "f1_sanitization_failed" | "activity_identity_ambiguous" | "activity_owner_conflict" | "activity_revision_conflict" | "lap_owner_conflict" | "lap_identity_conflict";
+export type OnlineFailureCode = "offline" | "service_unavailable" | "policy_unavailable" | "policy_changed" | "not_connected" | "auth_failed" | "consent_required" | "rate_limited" | "invalid_response" | "unsupported_game" | "unsupported_recording_format" | "recording_too_large" | "f1_sanitization_failed" | "activity_identity_ambiguous" | "activity_owner_conflict" | "activity_revision_conflict" | "lap_owner_conflict" | "lap_identity_conflict";
 const STATUS_BY_CODE: Record<OnlineFailureCode, number> = {
   offline: 503, service_unavailable: 503, policy_unavailable: 503, policy_changed: 409,
   not_connected: 403, auth_failed: 401, consent_required: 403, rate_limited: 429, invalid_response: 500,
   unsupported_recording_format:400,recording_too_large:413,
-  unknown_track: 400, unknown_car: 400, unsupported_game: 400, f1_sanitization_failed: 400,
+  unsupported_game: 400, f1_sanitization_failed: 400,
   activity_identity_ambiguous: 409,activity_owner_conflict:409,activity_revision_conflict:409,lap_owner_conflict:409,lap_identity_conflict:409,
 };
 export class OnlineAdapterError extends Error {
@@ -38,28 +38,6 @@ export interface OnlineCredentials {
   accessToken: string;
   consentAccepted: boolean;
   discordAccountName?: string | null;
-}
-export interface CanonicalBoardKey { gameId: string; trackId: string; carId: string }
-export interface LocalBoardKey { gameId: string; trackId: string; carId: string }
-export type BoardIdentifierResolution =
-  | { status: "mapped"; key: CanonicalBoardKey }
-  | { status: "unknown_track" | "unknown_car" | "unsupported_game" };
-export interface BoardIdentifierResolver {
-  resolve(input: LocalBoardKey): BoardIdentifierResolution;
-}
-export interface LeaderboardRow {
-  rank: number;
-  lapId: string;
-  lapGuid: string;
-  driver: { userId: string; displayName: string; avatarUrl: string | null };
-  lapTimeMs: number;
-  importAvailable: boolean;
-}
-export interface LeaderboardSnapshot {
-  status: "ready" | "empty";
-  rows: LeaderboardRow[];
-  fetchedAt: string;
-  stale: false;
 }
 export interface ReserveLapUploadInput extends OnlineLapIdentity {
   gameId: UploadGame;
@@ -117,7 +95,6 @@ function stringField(value: unknown): string | null {
 export function createRaceIqOnlineAdapter(options: {
   baseUrl: string;
   credentials: () => Promise<OnlineCredentials | null>;
-  identifiers: BoardIdentifierResolver;
   fetch?: typeof globalThis.fetch;
 }) {
   const base = new URL(options.baseUrl);
@@ -316,25 +293,6 @@ function retryAfterTimestamp(value: string | null): string | null {
       if (result.response.status === 423) throw new OnlineAdapterError("rate_limited", true, retryAfterTimestamp(result.response.headers.get("retry-after")), 423);
       if (result.response.status === 409 && isReservationExpired(result.error)) throw new OnlineAdapterError("service_unavailable", true, null, 409);
       return request(() => Promise.resolve(result));
-    },
-    async getLeaderboard(input: LocalBoardKey,isAuthorized:()=>boolean): Promise<LeaderboardSnapshot> {
-      const resolution = options.identifiers.resolve(input);
-      if (resolution.status !== "mapped") throw new OnlineAdapterError(resolution.status, false);
-      if(resolution.key.gameId==="f1-2025"&&resolution.key.carId!=="41")throw new OnlineAdapterError("unsupported_game",false);
-      const headers = await authHeaders();
-      const page = await request(() => api.getLeaderboard({ client: client.apiClient, headers,fetch:uploadFetch(isAuthorized),query: { ...resolution.key, limit: 50, offset: 0 } }));
-      if (!page || !Array.isArray(page.items)) throw new OnlineAdapterError("invalid_response", false);
-      const rows = page.items.map((item) => {
-        const driver = item?.driver;
-        if (!driver || typeof driver !== "object") throw new OnlineAdapterError("invalid_response", false);
-        const userId = stringField(driver.userId);
-        const displayName = stringField(driver.displayName);
-        const lapId = stringField(item.id);
-        const lapGuid = stringField("lapGuid" in item ? item.lapGuid : null);
-        if (!userId || !displayName || !lapId || !lapGuid || !Number.isSafeInteger(item.rank) || item.rank < 1 || !Number.isSafeInteger(item.totalTimeMs) || item.totalTimeMs < 0) throw new OnlineAdapterError("invalid_response", false);
-        return { rank: item.rank, lapId, lapGuid, driver: { userId, displayName, avatarUrl: safeUrl(driver.avatarUrl) }, lapTimeMs: item.totalTimeMs, importAvailable: item.importAvailable === true };
-      });
-      return { status: rows.length ? "ready" : "empty", rows, fetchedAt: new Date().toISOString(), stale: false };
     },
   };
 }

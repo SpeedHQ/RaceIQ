@@ -98,12 +98,13 @@ describe("UDP recording integration", () => {
         () => ready.reject(new Error("server boot timed out")),
         30_000,
       );
+      const received = Promise.withResolvers<void>();
       let stdout = "";
       const onData = (chunk: Buffer) => {
         stdout += chunk.toString();
+        if (stdout.includes(`[UDP] total=${recordingCase.packetCount} dropped=`)) received.resolve();
         if (!stdout.includes("[UDP] Listening on")) return;
         clearTimeout(timer);
-        server!.stdout!.off("data", onData);
         ready.resolve();
       };
       server.stdout!.on("data", onData);
@@ -142,10 +143,8 @@ describe("UDP recording integration", () => {
       const liveTimeout = setTimeout(() => live.reject(new Error(`No ${recordingCase.gameId} live frame received`)), 5_000);
       try { await live.promise; } finally { clearTimeout(liveTimeout); }
       socket.close();
-      // UDP has no delivery acknowledgement; allow OS receive queue to drain.
-      const drain = Promise.withResolvers<void>();
-      setTimeout(drain.resolve, 300);
-      await drain.promise;
+      const receiveTimeout = setTimeout(() => received.reject(new Error("UDP datagrams were not handled")), 5_000);
+      try { await received.promise; } finally { clearTimeout(receiveTimeout); }
       await killAndWait(server, "SIGINT");
       server = null;
 

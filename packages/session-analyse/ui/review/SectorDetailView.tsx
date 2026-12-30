@@ -3,6 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { IssuePill } from "./ReviewIssues";
+import { mapIssueMarkers } from "./map-issue-markers";
 import { SectorMap } from "./SectorMap";
 import { bandColor, buildSectorRanges, CORNERS, CornerBars, type CornerKey, metricDisplayValue, type MetricDef, tuneMetricValue, tuneMetricsFor } from "./SectorRangeBreakdown";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
@@ -34,16 +35,7 @@ export function SectorDetailView({ telemetry, sectorTimes, sectorIndex, trackId,
   const units = useUnits(gameId);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [markFrac, setMarkFrac] = useState<number | null>(null);
-  const issueMarkers = useMemo(() => {
-    const seen = new Set<number>();
-    return issues.flatMap((issue) => {
-      const fraction = issue.distanceFrac;
-      if (fraction == null || !Number.isFinite(fraction) || seen.has(fraction)) return [];
-      seen.add(fraction);
-      const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";
-      return [{ fraction, color }];
-    });
-  }, [issues]);
+  const issueMarkers = useMemo(() => mapIssueMarkers(issues), [issues]);
   const cursorFrame = hoverIdx != null ? telemetry[hoverIdx] : null;
   const metrics = tuneMetricsFor(telemetry);
 

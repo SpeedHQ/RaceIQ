@@ -8,7 +8,7 @@ import {
   clearPaceEvidenceCache,
   clearSessionForecast,
   deleteRacePlan,
-  LAP_CONDITIONS_DERIVATION_VERSION,
+  lapConditionsVersion,
   racePlanRoutes,
   rememberSessionForecast,
 } from "@raceiq/race-strategy-core/server";
@@ -17,7 +17,7 @@ import { initStrategyTestAdapters } from "../support/init";
 initStrategyTestAdapters();
 
 interface Identity {
-  gameId: "acc";
+  gameId: "acc" | "lmu";
   carId: string;
   trackId: string;
   pi: number;
@@ -94,9 +94,9 @@ afterEach(async () => {
   clearSessionForecast();
 });
 
-function identity(): Identity {
+function identity(gameId: Identity["gameId"] = "acc"): Identity {
   const suffix = randomUUID();
-  return { gameId: "acc", carId: `pace-car-${suffix}`, trackId: `pace-track-${suffix}`, pi: 800 };
+  return { gameId, carId: `pace-car-${suffix}`, trackId: `pace-track-${suffix}`, pi: 800 };
 }
 
 function headers(gameId = "acc"): Record<string, string> {
@@ -156,6 +156,7 @@ async function seedBaseline(key: Identity): Promise<number> {
     compatibility: {
       fuelSemanticVersion: "fuel-v1",
       tireSemanticVersions: ["tire-v1", "tire-v1", "tire-v1", "tire-v1"],
+      virtualEnergySemanticVersion: key.gameId === "lmu" ? "energy-v1" : null,
       setupKey: "setup-1",
       conditions: { weather: "dry", airTemperatureC: 25, trackTemperatureC: 30 },
     },
@@ -167,6 +168,7 @@ async function seedBaseline(key: Identity): Promise<number> {
     completedLaps: 10,
     fuel: metric(1, "L/lap"),
     tires: [0, 1, 2, 3].map(() => metric(0.01, "wearFraction/lap")),
+    ...(key.gameId === "lmu" ? { virtualEnergy: metric(0.03, "energyFraction/lap") } : {}),
     measuredFuelUsed: 10,
     fuelUnit: "L",
     fuelCoverage: "complete",
@@ -205,7 +207,7 @@ async function seedLapConditions(sessionId: number, key: Identity, count: number
     args.push(
       row.id, sessionId, key.gameId, key.carId, key.trackId, key.pi, lapSeconds, 1,
       "pace", JSON.stringify(["Medium", "Medium", "Medium", "Medium"]), "dry",
-      0, 0, "L", wearJson, wearJson, now, "ok", LAP_CONDITIONS_DERIVATION_VERSION, 0,
+      0, 0, "L", wearJson, wearJson, now, "ok", lapConditionsVersion(key.gameId), 0,
     );
   });
   await client.execute({
@@ -319,6 +321,27 @@ describe("pace-evidence and optimize routes", () => {
     expect(limited.limit).toBe("maxPitStops");
     expect(limited.constraint).toBe("fuel");
     expect(limited.error).toContain("maxPitStops");
+  });
+
+  test("E3 the LMU forecast reaches the plan of a timed race through the race length", async () => {
+    const key = identity("lmu");
+    const sessionId = await seedMeasuredEvidence(key);
+    const node = { rainChance: 0, sky: 1, temperature: 24 };
+    rememberSessionForecast(sessionId, {
+      gameId: "lmu",
+      lmu: { weatherForecast: { race: { START: node, NODE_25: node, NODE_50: node, NODE_75: node, FINISH: node } } },
+    } as unknown as TelemetryPacket);
+    const input = optimizeInput(key, { totalLaps: 30 });
+    const optimize = async (raceLength: Record<string, unknown>) => {
+      const response = await postOptimize({ input: { ...input, stints: [{ ...input.stints[0]!, endLap: 30 }], raceLength }, sessionId }, key.gameId);
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      return JSON.parse(text) as OptimizeResponse;
+    };
+    expect((await optimize({ mode: "laps" })).forecastSource).toBe("none");
+    const timed = await optimize({ mode: "time", durationSeconds: 2_700, averageLapSeconds: 90 });
+    expect(timed.forecastSource).toBe("game");
+    expect(timed.plans[0]!.conditionsSource.every((source) => source === "forecast")).toBe(true);
   });
 
   test("cold start returns empty cells with settings pit time and a fewest-stops fallback", async () => {

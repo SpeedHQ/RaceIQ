@@ -1,193 +1,71 @@
 "use client";
 
-import { useScrollLock } from "@assistant-ui/react";
-import { cva, type VariantProps } from "class-variance-authority";
-import { ChevronDownIcon, LoaderIcon } from "lucide-react";
-import { type FC, memo, type PropsWithChildren, useCallback, useRef, useState } from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../host-components";
-import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
-
+import { useAuiState, useScrollLock } from "@assistant-ui/react";
+import { ChevronDownIcon } from "lucide-react";
+import { type CSSProperties, type FC, type PropsWithChildren, useLayoutEffect, useRef, useState } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
+import { toolCallState } from "./tool-call-state";
 
 const ANIMATION_DURATION = 200;
 
-const toolGroupVariants = cva("aui-tool-group-root group/tool-group w-full", {
-  variants: {
-    variant: {
-      outline: "rounded-lg border py-3",
-      ghost: "",
-      muted: "border-muted-foreground/30 bg-muted/30 rounded-lg border py-3",
-    },
-  },
-  defaultVariants: { variant: "outline" },
-});
-
-export type ToolGroupRootProps = Omit<React.ComponentProps<typeof Collapsible>, "open" | "onOpenChange"> &
-  VariantProps<typeof toolGroupVariants> & {
-    open?: boolean;
-    onOpenChange?: (open: boolean) => void;
-    defaultOpen?: boolean;
-  };
-
-function ToolGroupRoot({ className, variant, open: controlledOpen, onOpenChange: controlledOnOpenChange, defaultOpen = false, children, ...props }: ToolGroupRootProps) {
-  const collapsibleRef = useRef<HTMLDivElement>(null);
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
-  const lockScroll = useScrollLock(collapsibleRef, ANIMATION_DURATION);
-
-  const isControlled = controlledOpen !== undefined;
-  const isOpen = isControlled ? controlledOpen : uncontrolledOpen;
-
-  const handleOpenChange = useCallback(
-    (open: boolean) => {
-      lockScroll();
-      if (!isControlled) {
-        setUncontrolledOpen(open);
-      }
-      controlledOnOpenChange?.(open);
-    },
-    [lockScroll, isControlled, controlledOnOpenChange],
-  );
-
-  return (
-    <Collapsible
-      ref={collapsibleRef}
-      data-slot="tool-group-root"
-      data-variant={variant ?? "outline"}
-      open={isOpen}
-      onOpenChange={handleOpenChange}
-      className={cn(toolGroupVariants({ variant }), "group/tool-group-root", className)}
-      style={
-        {
-          "--animation-duration": `${ANIMATION_DURATION}ms`,
-        } as React.CSSProperties
-      }
-      {...props}
-    >
-      {children}
-    </Collapsible>
-  );
-}
-
-function ToolGroupTrigger({
-  count,
-  active = false,
-  className,
-  ...props
-}: React.ComponentProps<typeof CollapsibleTrigger> & {
-  count: number;
-  active?: boolean;
-}) {
-  const { m } = useAssistantUiHost();
+/**
+ * The calls of one turn behind an "N calls" line. It opens while the turn runs and closes when the
+ * answer starts, except when a call failed or waits for approval, or after the reader's own choice.
+ */
+export const ToolCalls: FC<PropsWithChildren<{ indices: readonly number[]; count: number }>> = ({ indices, count, children }) => {
+  const root = useRef<HTMLDivElement>(null);
+  const lockScroll = useScrollLock(root, ANIMATION_DURATION);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const phase = useAuiState((s) => {
+    const { parts, status } = s.message;
+    const states = indices.flatMap((index) => {
+      const part = parts[index];
+      return part?.type === "tool-call" ? [toolCallState(part)] : [];
+    });
+    if (states.some((state) => state === "failed" || state === "approval")) return "attention";
+    if (status?.type !== "running") return "finished";
+    const last = indices[indices.length - 1] ?? -1;
+    const answering = parts.some((part, index) => index > last && part.type === "text" && part.text.trim() !== "");
+    return answering && !states.includes("running") ? "finished" : "running";
+  });
+  const wantsOpen = phase !== "finished";
+  const wasOpen = useRef(wantsOpen);
+  useLayoutEffect(() => {
+    if (wasOpen.current === wantsOpen) return;
+    wasOpen.current = wantsOpen;
+    if (chosen === null) lockScroll();
+  }, [wantsOpen, chosen, lockScroll]);
   const label = `${count} ${count === 1 ? m.ai_chat_tool_call() : m.ai_chat_tool_calls()}`;
 
   return (
-    <CollapsibleTrigger
-      data-slot="tool-group-trigger"
-      className={cn(
-        "aui-tool-group-trigger group/trigger flex origin-left items-center gap-2 text-app-label transition-[color,scale] active:scale-[0.98]",
-        "group-data-[variant=ghost]/tool-group-root:text-muted-foreground group-data-[variant=ghost]/tool-group-root:hover:text-foreground group-data-[variant=ghost]/tool-group-root:py-1.5",
-        "group-data-[variant=outline]/tool-group-root:w-full group-data-[variant=outline]/tool-group-root:px-4",
-        "group-data-[variant=muted]/tool-group-root:w-full group-data-[variant=muted]/tool-group-root:px-4",
-        className,
-      )}
-      {...props}
+    <Collapsible
+      ref={root}
+      data-slot="tool-group-root"
+      open={chosen ?? wantsOpen}
+      onOpenChange={(open) => {
+        lockScroll();
+        setChosen(open);
+      }}
+      className="aui-tool-group-root mb-2 w-full"
+      style={{ "--animation-duration": `${ANIMATION_DURATION}ms` } as CSSProperties}
     >
-      {active && <LoaderIcon data-slot="tool-group-trigger-loader" className="aui-tool-group-trigger-loader size-3 shrink-0 animate-spin [animation-duration:0.6s]" />}
-      <span
-        data-slot="tool-group-trigger-label"
-        className={cn(
-          "aui-tool-group-trigger-label-wrapper relative inline-block text-start leading-none font-medium",
-          "group-data-[variant=ghost]/tool-group-root:font-normal",
-          "group-data-[variant=outline]/tool-group-root:grow",
-          "group-data-[variant=muted]/tool-group-root:grow",
-        )}
+      <CollapsibleTrigger
+        data-slot="tool-group-trigger"
+        className="aui-tool-group-trigger group/trigger flex min-h-7 items-center gap-1.5 rounded-md text-app-detail text-app-text-muted transition-colors outline-none hover:text-app-text focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
       >
-        <span className="text-app-label">{label}</span>
-        {active && (
-          <span aria-hidden data-slot="tool-group-trigger-shimmer" className="aui-tool-group-trigger-shimmer shimmer pointer-events-none absolute inset-0 text-app-label motion-reduce:animate-none">
-            {label}
-          </span>
-        )}
-      </span>
-      <ChevronDownIcon
-        data-slot="tool-group-trigger-chevron"
-        className={cn(
-          "aui-tool-group-trigger-chevron size-3 shrink-0",
-          "transition-transform duration-(--animation-duration) ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-          "-rotate-90",
-          "group-data-open/trigger:rotate-0",
-          "group-data-panel-open/trigger:rotate-0",
-        )}
-      />
-    </CollapsibleTrigger>
-  );
-}
-
-function ToolGroupContent({ className, children, ...props }: React.ComponentProps<typeof CollapsibleContent>) {
-  return (
-    <CollapsibleContent
-      data-slot="tool-group-content"
-      className={cn(
-        "aui-tool-group-content relative overflow-hidden text-app-label outline-none",
-        "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
-        "data-closed:animate-collapsible-up",
-        "data-open:animate-collapsible-down",
-        "data-closed:fill-mode-forwards",
-        "data-closed:pointer-events-none",
-        "data-open:duration-(--animation-duration)",
-        "data-closed:duration-(--animation-duration)",
-        className,
-      )}
-      {...props}
-    >
-      <div
-        className={cn(
-          "mt-2 flex flex-col gap-2",
-          "group-data-[variant=ghost]/tool-group-root:mt-1 group-data-[variant=ghost]/tool-group-root:gap-1",
-          "group-data-[variant=outline]/tool-group-root:mt-3 group-data-[variant=outline]/tool-group-root:border-t group-data-[variant=outline]/tool-group-root:px-4 group-data-[variant=outline]/tool-group-root:pt-3",
-          "group-data-[variant=muted]/tool-group-root:mt-3 group-data-[variant=muted]/tool-group-root:border-t group-data-[variant=muted]/tool-group-root:px-4 group-data-[variant=muted]/tool-group-root:pt-3",
-          "[&>*]:animate-in [&>*]:fade-in-0 [&>*]:blur-in-[2px] [&>*]:slide-in-from-top-1 [&>*]:duration-(--animation-duration) [&>*]:ease-[cubic-bezier(0.32,0.72,0,1)]",
-          "[&>*]:motion-reduce:animate-none",
-          "[&>*:nth-child(2)]:[animation-delay:40ms]",
-          "[&>*:nth-child(3)]:[animation-delay:80ms]",
-          "[&>*:nth-child(4)]:[animation-delay:120ms]",
-          "[&>*:nth-child(n+5)]:[animation-delay:160ms]",
-        )}
+        <span className="relative inline-block">
+          {label}
+          {phase === "running" && <span aria-hidden="true" data-slot="tool-group-trigger-shimmer" className="shimmer pointer-events-none absolute inset-0 motion-reduce:hidden">{label}</span>}
+        </span>
+        <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 transition-transform duration-(--animation-duration) group-data-panel-open/trigger:rotate-180 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        data-slot="tool-group-content"
+        className="overflow-hidden outline-none data-open:animate-collapsible-down data-closed:animate-collapsible-up data-closed:pointer-events-none data-closed:fill-mode-forwards data-open:duration-(--animation-duration) data-closed:duration-(--animation-duration) motion-reduce:animate-none"
       >
-        {children}
-      </div>
-    </CollapsibleContent>
-  );
-}
-
-type ToolGroupComponent = FC<PropsWithChildren<{ startIndex: number; endIndex: number }>> & {
-  Root: typeof ToolGroupRoot;
-  Trigger: typeof ToolGroupTrigger;
-  Content: typeof ToolGroupContent;
-};
-
-const ToolGroupImpl: FC<PropsWithChildren<{ startIndex: number; endIndex: number }>> = ({ children, startIndex, endIndex }) => {
-  const toolCount = endIndex - startIndex + 1;
-
-  return (
-    <ToolGroupRoot>
-      <ToolGroupTrigger count={toolCount} />
-      <ToolGroupContent>{children}</ToolGroupContent>
-    </ToolGroupRoot>
+        <div className="mt-1 flex flex-col rounded-2xl bg-app-card-raised px-3.5 py-1">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 };
-
-/**
- * @deprecated This wrapper targets the legacy `components.ToolGroup` prop
- * on `<MessagePrimitive.Parts>`. Use `<MessagePrimitive.GroupedParts>` with
- * a `groupBy` returning `"group-tool"` and compose `ToolGroupRoot` /
- * `ToolGroupTrigger` / `ToolGroupContent` directly. See `thread.tsx`.
- */
-const ToolGroup = memo(ToolGroupImpl) as unknown as ToolGroupComponent;
-
-ToolGroup.displayName = "ToolGroup";
-ToolGroup.Root = ToolGroupRoot;
-ToolGroup.Trigger = ToolGroupTrigger;
-ToolGroup.Content = ToolGroupContent;
-
-export { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger };

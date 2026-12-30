@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { cacheDelete } from "./telemetry-replay-storage";
-import { linkLapToRun } from "../experiments/run-service";
+import { Effect, Schedule } from "effect";
+import type { Trip } from "../experiments/live-drive";
+import { linkLapToRun, liveTripOf, type LapRunLink } from "../experiments/run-service";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { sessions, laps, lapGuidReconciliation, originalActivitySourceLaps, lapMetrics, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
@@ -55,16 +57,31 @@ export function insertLap(
   classification: LapClassification | null = null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, driverAttribution), undefined, "lap.insert")
+  const trip = liveTripOf(sessionId);
+  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution), undefined, "lap.insert")
     .then(async ({ lapId, publishRun }) => {
-      await publishRun?.();
+      await publishRun?.().catch(reportRunFailure);
       return lapId;
     });
 }
 
+function reportRunFailure(error: unknown): undefined {
+  console.error("[Lap] The lap was saved, but its experiment run was not updated:", error);
+}
+
+/** The lap is already stored, so a failure here must not reach a caller that would save the lap again. */
+function recordLapInRun(runLink: LapRunLink, lapId: number): Promise<(() => Promise<void>) | undefined> {
+  return Effect.runPromise(Effect.tryPromise({ try: () => runLink.record(lapId), catch: (error) => error }).pipe(
+    Effect.retry({ times: 2, schedule: Schedule.exponential("100 millis") }),
+    Effect.catch((error) => Effect.sync(() => reportRunFailure(error))),
+  ));
+}
+
 async function doInsertLap(
+  trip: Trip | undefined,
   sessionId: number,
   lapNumber: number,
   lapTime: number,
@@ -78,9 +95,10 @@ async function doInsertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
 ): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
-  const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+  const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
   const lapId = await db.transaction(async (tx) => {
     const session = await tx.select({
       nativeCaptureOrigin: sessions.nativeCaptureOrigin, originalSourceRevision: sessions.originalSourceRevision,
@@ -101,6 +119,7 @@ async function doInsertLap(
         rawFrameCount,
         sectorTimes: sectors,
         nativeSectorTimes: nativeSectors,
+        timingSource,
         classification,
         profileId,
         tuneId,
@@ -138,7 +157,7 @@ async function doInsertLap(
     }
     return result.id;
   });
-  return { lapId, publishRun: await runLink?.record(lapId) };
+  return { lapId, publishRun: runLink ? await recordLapInRun(runLink, lapId) : undefined };
 }
 
 /** Complete the exact retained provisional row; never delete, remint, or infer a GUID. */
@@ -149,12 +168,14 @@ export async function updateCapturedLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
 ): Promise<number> {
+  const trip = liveTripOf(sessionId);
   let updatedLap = false;
   const publishRun = await withDatabaseWrite(async () => {
     // A completed lap joins the experiment run open now, as if its provisional row had been replaced.
-    const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+    const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
     await db.transaction(async (tx) => {
       const previous = await tx.select({
         sessionId: laps.sessionId, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset,
@@ -182,7 +203,7 @@ export async function updateCapturedLap(
       }
       updatedLap = true;
       const updated = await tx.update(laps).set({
-        lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectorTimes: sectors, nativeSectorTimes: nativeSectors, classification,
+        lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectorTimes: sectors, nativeSectorTimes: nativeSectors, timingSource, classification,
         fuelPerLap: null, tyreWear: null, tyreCompound: null, captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null,
         onlineEvaluatedAt: previous.onlineEvaluatedAt ?? new Date().toISOString(),
         driverAttribution: driverAttribution?.attribution ?? "Unknown",
@@ -190,7 +211,7 @@ export async function updateCapturedLap(
         sourceClockDomain: driverAttribution?.source.domain ?? null,
         sourceLapStartMs: driverAttribution?.source.startMs ?? null,
         sourceLapEndMs: driverAttribution?.source.endMs ?? null,
-        experimentId: null, experimentVersionId: null, experimentRunId: null, ...runLink?.fields,
+        experimentId: null, experimentVersionId: null, experimentRunId: null, experimentOuting: null, ...runLink?.fields,
         ...versionIdentity,
       }).where(and(eq(laps.id, lapId), eq(laps.sessionId, sessionId), eq(laps.lapNumber, lapNumber),
         sql`${laps.rawByteOffset} IS ${rawByteOffset}`, eq(laps.isValid, false))).returning({ id: laps.id }).get();
@@ -207,10 +228,10 @@ export async function updateCapturedLap(
       await tx.delete(lapAnalyses).where(eq(lapAnalyses.lapId, lapId));
       await tx.delete(compareAnalyses).where(or(eq(compareAnalyses.lapAId, lapId), eq(compareAnalyses.lapBId, lapId)));
     });
-    return updatedLap ? runLink?.record(lapId) : undefined;
+    return updatedLap && runLink ? recordLapInRun(runLink, lapId) : undefined;
   });
   if (updatedLap) cacheDelete(lapId);
-  await publishRun?.();
+  await publishRun?.().catch(reportRunFailure);
   return lapId;
 }
 export async function updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void> {
@@ -233,10 +254,6 @@ export async function setLapMetrics(lapId: number, fuelPerLap: number | null, ty
   // An omitted compound leaves the stored one alone: the experiment metrics fill derives fuel and wear only.
   const values = tyreCompound === undefined ? { fuelPerLap, tyreWear } : { fuelPerLap, tyreWear, tyreCompound };
   await withDatabaseWrite(() => db.update(laps).set(values).where(eq(laps.id, lapId)).run());
-}
-
-export async function setLapTyreCompound(lapId: number, tyreCompound: string): Promise<void> {
-  await withDatabaseWrite(() => db.update(laps).set({ tyreCompound }).where(eq(laps.id, lapId)).run());
 }
 
 

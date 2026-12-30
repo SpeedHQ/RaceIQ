@@ -1,15 +1,17 @@
 import type { MessagePort } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { EngineerBrief, EngineerToolArgs, EngineerToolData, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
+import type { EngineerLapInfo, EngineerLiveTool, EngineerPlan, EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import type { ExperimentRunEventKind, LiveSessionIdentity } from "@raceiq/backend-core/experiments/run-service";
 import type { NativeBindingCandidates, RemoteLiveState, ResolvedNativeBindingCandidate } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
-import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
+import type { HistorySample, LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { WriteLeaseRequest, WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/source-frame";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -26,7 +28,7 @@ export interface LiveWorkerData {
 }
 
 /** Games read from shared memory. Forza and F1 arrive over UDP. */
-export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const satisfies readonly GameId[];
+export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"] as const satisfies readonly GameId[];
 export type NativeGame = (typeof NATIVE_GAMES)[number];
 
 export interface UdpAddress {
@@ -59,6 +61,9 @@ export interface LiveWorkerCalls {
   getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null>;
   startUdp(address: UdpAddress): Promise<number>;
   stopUdp(): Promise<void>;
+  engineerBrief(plan: EngineerPlan | null): Promise<EngineerBrief | null>;
+  engineerQuery(tool: EngineerLiveTool, args: EngineerToolArgs[EngineerLiveTool], context: EngineerQueryContext): Promise<EngineerToolResult<EngineerToolData[EngineerLiveTool]>>;
+  engineerLapInfo(): Promise<EngineerLapInfo | null>;
 }
 
 /** Operations the worker runs on the main thread. */
@@ -81,6 +86,7 @@ export interface RelayDemand {
   devTelemetry: boolean;
   devState: boolean;
   devEvents: boolean;
+  lmuContext: boolean;
 }
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -91,7 +97,7 @@ export type WorkerToMain =
   | CallRequest<LiveHostCalls>
   | { type: "ready"; socketPort: number | null }
   | { type: "state"; state: RemoteLiveState; strategySessionId: number | null }
-  | { type: "relay"; update: LiveTelemetryUpdate; packets: number; samples: TelemetryPacket[]; devPacket?: TelemetryPacket }
+  | { type: "relay"; update: LiveTelemetryUpdate; packets: number; samples: HistorySample[]; devPacket?: TelemetryPacket }
   | { type: "idle" }
   | { type: "notification"; payload: Record<string, unknown> }
   | { type: "dev-state"; payload: Record<string, unknown> }
@@ -105,6 +111,7 @@ export type WorkerToMain =
   | { type: "maintenance-lock-release"; lockId: number }
   | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }
   | { type: "experiment-live-session"; session: LiveSessionIdentity | null }
+  | { type: "experiment-in-pits"; inPits: boolean | null }
   | { type: "udp-counters"; counters: UdpCounters }
   | { type: "iracing-logging"; values: Record<string, unknown>; frameTimeMs: number }
   | { type: "iracing-identity"; identity: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName"> }
@@ -120,6 +127,8 @@ export type MainToWorker =
   | CallReply
   | CallRequest<LiveWorkerCalls>
   | { type: "relay-ack"; demand: RelayDemand }
+  /** Subscriptions changed; main may not have a relay to acknowledge. */
+  | { type: "relay-demand"; demand: RelayDemand }
   | { type: "settings-saved" }
   | { type: "live-issues"; enabled: boolean }
   /** Direct channel to the radio worker; null while there is none. */

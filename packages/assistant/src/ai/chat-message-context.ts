@@ -13,7 +13,7 @@ export function getChatTurnContext(requestContext?: { get: (key: string) => unkn
   const value = requestContext.get(CHAT_TURN_CONTEXT_KEY);
   return typeof value === "string" ? value : "";
 }
-export type ConfirmableChange = {
+type ConfirmableChange = {
   component: string;
   direction: "increase" | "decrease";
   magnitude: "small" | "medium" | "large";
@@ -53,10 +53,6 @@ export function hasExplicitChangeConfirmation(messages: readonly ChatTurnMessage
   return proposalText.includes(change.component.toLowerCase()) && proposalText.includes(`${change.direction.slice(0, -1)}`);
 }
 
-
-export function compareChatToolChoice(_messages: readonly Pick<ChatTurnMessage, "role">[]): "auto" {
-  return "auto";
-}
 
 
 const GENERATED_CONTEXT_MARKER = /--- (?:LAPS UNDER COMPARISON|LAP CONTEXT|TELEMETRY DATA|CURRENT SETUP VALUES|SYMPTOM REPORT) ---/;

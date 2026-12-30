@@ -122,6 +122,29 @@ describe("POST /api/tunes/import-file — AC Evo binary uploads", () => {
     }
   });
 
+  test("accepts a BMW M4 GT3 Evo setup, whose file names the car bmw_m4_gt3", async () => {
+    // Same-length preset id, so the protobuf framing stays valid.
+    const bmw = Buffer.from(read("Default-12312.carsetup").toString("latin1").replace("ks_audi_r8_lms_gt3_evo_2", "ks_bmw_m4_gt3_preset_abc"), "latin1");
+    expect((await (await inspect(bmw)).json() as { carName: string }).carName).toBe("BMW M4 GT3 Evo");
+
+    const importAs = (carId: string) => tuneCrudRoutes.request("/api/tunes/import-file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gameId: "ac-evo", fileName: "Default test.carsetup", carId, contentBase64: bmw.toString("base64") }),
+    });
+    const accepted = await importAs("BMW M4 GT3 Evo");
+    expect(accepted.status).toBe(201);
+    const { id } = await accepted.json() as { id: number };
+    try {
+      expect((await getTuneById(id))?.carId).toBe("BMW M4 GT3 Evo");
+    } finally {
+      await deleteTune(id);
+    }
+    const rejected = await importAs(audi.name);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({ error: "This setup belongs to BMW M4 GT3 Evo" });
+  });
+
   test("rejects a setup assigned to another car and non-setup bytes", async () => {
     for (const overrides of [
       { carId: "" },

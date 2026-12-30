@@ -42,7 +42,7 @@ function EditTunePage() {
     <div className="flex-1 overflow-auto p-4">
       <div className="max-w-6xl mx-auto">
         <TuneForm
-          title={`Edit: ${tune.name}`}
+          title={m.tune_edit_title({ name: tune.name })}
           initialData={initialData}
           onCancel={() => navigate({ to: "/fm23/setups" })}
           onSubmit={(data) =>

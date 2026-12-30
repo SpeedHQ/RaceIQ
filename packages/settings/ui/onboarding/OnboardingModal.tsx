@@ -1,214 +1,236 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { OnlineChoiceStep, OnlineStep, useRaceIqOnline } from "@raceiq/online/ui";
-import { useIsMutating } from "@tanstack/react-query";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { RecordingLayoutMigration } from "../storage/RecordingLayoutMigration";
+import { useRecordingDirectoryStatus, useRecordingLayoutMigration } from "../storage/recording-storage";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { OnlineStep, useRaceIqOnline } from "@raceiq/online/ui";
 import type { ComponentType } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useIsMutating } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { SiDiscord } from "react-icons/si";
-import type { ZeroArgMessageKey } from "../../contracts";
-import { AccessSetupForm, Button, LiveEngineerPackageStep, RecordingLayoutMigration, useDashboardAuth, useLiveEngineerVoicePackOnboarding, useRecordingDirectoryStatus, useRecordingLayoutMigration, useSaveSettings, useTelemetryStore } from "../bindings";
-import { useSettingsHost } from "../host";
-import { CommunityStep } from "./steps/CommunityStep";
+import { startDiscordSignIn } from "../rpc";
+import { accessErrorMessage } from "../security/AccessSetupForm";
+import { PreviewText } from "./PreviewText";
+import { StepFrame } from "./StepFrame";
+import { StepFrameContext } from "./step-frame-context";
+import { AccessStep, type AccessChoice } from "./steps/AccessStep";
+import { FinishStep } from "./steps/FinishStep";
+import { GamesStep } from "./steps/GamesStep";
 import { ProfileStep, type ProfileStepHandle } from "./steps/ProfileStep";
+import { RaceEngineerStep } from "./steps/RaceEngineerStep";
 import { RecordingStep } from "./steps/RecordingStep";
 import { SoundStep } from "./steps/SoundStep";
 import { StartupStep } from "./steps/StartupStep";
 import { StorageStep } from "./steps/StorageStep";
 import { UnitsStep } from "./steps/UnitsStep";
-import { WelcomeStep } from "./steps/WelcomeStep";
+import { WelcomeStep, type WelcomeSceneComponent } from "./steps/WelcomeStep";
 import { WheelStep } from "./steps/WheelStep";
+import { useGameChoice } from "./useGameChoice";
+import { WizardButton } from "./WizardButton";
 
-const MODAL_STEPS = [
-  { id: "welcome", label: "step_welcome" },
-  { id: "account", label: "ob_online_choice_title" },
-  { id: "online-permissions", label: "online_onboarding_title" },
-  { id: "profile", label: "step_profile" },
-  { id: "wheel", label: "label_wheel", Component: WheelStep },
-  { id: "units", label: "label_units", Component: UnitsStep },
-  { id: "sound", label: "label_sound", Component: SoundStep },
-  { id: "live-engineer", label: "label_live_engineer", Component: LiveEngineerPackageStep },
-  { id: "startup", label: "step_startup", Component: StartupStep },
-  { id: "recording", label: "step_recording", Component: RecordingStep },
-  { id: "storage", label: "label_storage", Component: StorageStep },
-  { id: "community", label: "step_community", Component: CommunityStep },
-] as const satisfies readonly { id: string; label: ZeroArgMessageKey; Component?: ComponentType }[];
+/** The steps after the welcome screen, which is step 0. */
+const QUESTIONS = [
+  { id: "account", Component: null },
+  { id: "online-permissions", Component: null },
+  { id: "profile", Component: null },
+  { id: "games", Component: null },
+  { id: "wheel", Component: WheelStep },
+  { id: "units", Component: UnitsStep },
+  { id: "sound", Component: SoundStep },
+  { id: "live-engineer", Component: RaceEngineerStep },
+  { id: "startup", Component: StartupStep },
+  { id: "recording", Component: RecordingStep },
+  { id: "storage", Component: StorageStep },
+  { id: "finish", Component: FinishStep },
+] as const satisfies readonly { id: string; Component: ComponentType | null }[];
 
-export const ONBOARDING_STEP_IDS = MODAL_STEPS.map(({ id }) => id);
+export const ONBOARDING_STEP_IDS: readonly string[] = ["welcome", ...QUESTIONS.map(({ id }) => id)];
 
-export function OnboardingModal({ onClose, onComplete, initialStep = 0, initialStepId }: { onClose?: () => void; onComplete?: () => Promise<void>; initialStep?: number; initialStepId?: string } = {}) {
-  const { accessErrorMessage, client, getLocale, m, queryKeys } = useSettingsHost();
-  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
-  const steps = MODAL_STEPS.filter(({ id }) => id !== "live-engineer" || liveEngineerEnabled);
-  const { status, refresh } = useDashboardAuth();
-  const [stepId, setActiveStepId] = useState(() => initialStepId && steps.some(({ id }) => id === initialStepId) ? initialStepId : initialStep === 1 ? "account" : "welcome");
-  const [choice, setChoice] = useState<"welcome" | "discord" | "offline">(() => status.method === "discord" ? "discord" : "welcome");
-  const setStepId = (id: string) => {
-    setActiveStepId(id);
-    const url = new URL(window.location.href);
-    url.pathname = "/onboarding";
-    url.searchParams.set("welcome", "true");
-    url.searchParams.set("step", id);
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  };
-  const [accessFooter, setAccessFooter] = useState<HTMLSpanElement | null>(null);
-  const [cancelError, setCancelError] = useState("");
-  const profileHandle = useRef<ProfileStepHandle | null>(null);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const onlineFlow = stepId === "online-permissions" || (stepId === "profile" && choice === "discord");
-  const online = useRaceIqOnline({ enabled: onlineFlow });
-  const stepStripRef = useRef<HTMLDivElement>(null);
-  const activeStepRef = useRef<HTMLDivElement>(null);
+/** Keeps the address on the shown step, so the policy page and a reload come back to it. */
+function showStepInAddress(id: string) {
+  const url = new URL(window.location.href);
+  url.pathname = "/onboarding";
+  url.searchParams.set("welcome", "true");
+  url.searchParams.set("step", id);
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
 
-  useLayoutEffect(() => {
-    const strip = stepStripRef.current;
-    const activeStep = activeStepRef.current;
-    if (!strip || !activeStep) return;
+function keepsLocked(migration: ReturnType<typeof useRecordingLayoutMigration>["data"]): boolean {
+  if (!migration) return false;
+  const { fileCount, destinationDirectory, progress: { status } } = migration;
+  if (fileCount > 0 || status === "partial" || status === "error" || status === "running") return true;
+  return Boolean(destinationDirectory) && status !== "success";
+}
 
-    const keepActiveStepVisible = () => {
-      const stripBounds = strip.getBoundingClientRect();
-      const stepBounds = activeStep.getBoundingClientRect();
-      const offset = stepBounds.left < stripBounds.left
-        ? stepBounds.left - stripBounds.left
-        : Math.max(0, stepBounds.right - stripBounds.right);
-      if (offset) strip.scrollBy({ left: offset, behavior: "instant" });
-    };
-
-    keepActiveStepVisible();
-    const observer = new ResizeObserver(keepActiveStepVisible);
-    observer.observe(strip);
-    observer.observe(activeStep);
-    return () => observer.disconnect();
-  }, [stepId]);
-  const saveSettings = useSaveSettings();
+/** Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. */
+function useStorageLock() {
   const storageStatus = useRecordingDirectoryStatus();
   const isMovePending = useIsMutating({ mutationKey: queryKeys.recordingDirectoryMove }) > 0;
   const layoutMigration = useRecordingLayoutMigration();
   const isLayoutPending = useIsMutating({ mutationKey: queryKeys.recordingLayoutMigrationStart }) > 0;
   const isSelectPending = useIsMutating({ mutationKey: queryKeys.recordingDirectorySelect }) > 0;
-  const layoutNeedsAttention = (layoutMigration.data?.fileCount ?? 0) > 0 || layoutMigration.data?.progress.status === "partial" || layoutMigration.data?.progress.status === "error";
-  const layoutBusy = layoutNeedsAttention || layoutMigration.data?.progress.status === "running" || Boolean(layoutMigration.data?.destinationDirectory && layoutMigration.data.progress.status !== "success") || isLayoutPending;
-  const storageBusy = isMovePending || isLayoutPending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy;
-  const packageStep = stepId === "live-engineer";
-  const packageStatus = useLiveEngineerVoicePackOnboarding(packageStep);
-  const navigationBusy = storageBusy || packageStatus.busy || profileSaving;
-  const packetsPerSec = useTelemetryStore((s) => s.packetsPerSec);
-  const udpPps = useTelemetryStore((s) => s.udpPps);
-  const lastUdpAt = useTelemetryStore((s) => s.lastUdpAt);
-  const receiving = udpPps > 0 || packetsPerSec > 0 || lastUdpAt > 0;
-  const step = steps.findIndex(({ id }) => id === stepId);
-  const current = steps[step]!;
-  const StepComponent = "Component" in current ? current.Component : undefined;
-  const progressSteps = steps.filter(({ id }) => id !== "welcome" && id !== "account" && (choice === "discord" || id !== "online-permissions"));
-  const activeProgressIndex = progressSteps.findIndex(({ id }) => id === stepId);
-  async function navigateTo(id: string) {
-    const targetIndex = progressSteps.findIndex((item) => item.id === id);
-    if (stepId === "profile" && targetIndex > activeProgressIndex && !(await profileHandle.current?.save())) return;
+  const layoutBusy = isLayoutPending || keepsLocked(layoutMigration.data);
+  return { layoutBusy, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
+}
+
+function PermissionsStep({ online, onComplete, onContinueOffline }: { online: ReturnType<typeof useRaceIqOnline>; onComplete: () => void; onContinueOffline: () => void }) {
+  const connection = online.state?.connection;
+  const account = connection?.status === "connected" ? connection.account : null;
+  return (
+    <StepFrame
+      title={account ? m.online_connected_as({ name: account.displayName }) : m.online_onboarding_title()}
+      previewTitle={m.online_onboarding_title()}
+      preview={<PreviewText title={m.online_community_laps_title()} detail={m.online_public_desc()} />}
+    >
+      {account ? <OnlineStep onComplete={onComplete} onSkip={onContinueOffline} /> : (
+        <div className="space-y-4.5">
+          {online.state ? <p role="alert" className="text-app-subtext text-status-danger">{m.online_transport_error()}</p> : <p role="status" className="text-app-subtext text-app-text-secondary">{m.online_loading()}</p>}
+          <div className="flex flex-wrap gap-3.5">
+            {online.state && <WizardButton onClick={() => void online.refresh()}>{m.online_retry()}</WizardButton>}
+            <WizardButton onClick={onContinueOffline}>{m.ob_continue_offline()}</WizardButton>
+          </div>
+        </div>
+      )}
+    </StepFrame>
+  );
+}
+
+export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, welcomeScene }: { onComplete?: () => Promise<void>; initialStep?: number; /** Wins over `initialStep` when that step is shown. */ initialStepId?: string; /** Drawn behind the welcome text; `area` is where its subject must stay. */ welcomeScene?: WelcomeSceneComponent } = {}) {
+  // The route keeps the wizard mounted when the language changes, so it renders its text again itself.
+  useUiStore((state) => state.uiLocale);
+  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
+  const offersOnline = useFeatureFlag("leaderboard");
+  const { status } = useDashboardAuth();
+  const [choice, setChoice] = useState<AccessChoice | null>(() => {
+    if (status.method === "discord") return "discord";
+    return offersOnline ? null : "offline";
+  });
+  const questionsFor = (withPermissions: boolean) => QUESTIONS.filter(({ id }) => (id !== "live-engineer" || liveEngineerEnabled) && (id !== "online-permissions" || withPermissions));
+  const [stepId, setStepId] = useState<string>(() => {
+    if (initialStepId === "welcome" || questionsFor(true).some(({ id }) => id === initialStepId)) return initialStepId!;
+    return questionsFor(false)[initialStep - 1]?.id ?? "welcome";
+  });
+  const questions = questionsFor(choice === "discord" || stepId === "online-permissions");
+  const step = questions.findIndex(({ id }) => id === stepId) + 1;
+  const question = step > 0 ? questions[step - 1] : undefined;
+  function goTo(id: string) {
     setStepId(id);
+    showStepInAddress(id);
   }
-  function setProfileHandle(handle: ProfileStepHandle | null) { profileHandle.current = handle; }
   useEffect(() => {
-    if (status.pending && stepId !== "welcome" && stepId !== "account") setStepId("account");
+    if (status.pending && stepId !== "welcome" && stepId !== "account") goTo("account");
   }, [status.pending, stepId]);
+  const [submitContainer, setSubmitContainer] = useState<HTMLSpanElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(stepId);
   useEffect(() => {
-    if (stepId === "online-permissions" && online.state) setCancelError(online.state.connection.status !== "connected" ? m.online_transport_error() : "");
-  }, [online.state?.connection.status, stepId]);
-  const [discordStarting, setDiscordStarting] = useState(false);
-  async function chooseDiscord() {
-    setCancelError("");
-    setDiscordStarting(true);
+    if (shownStep.current === stepId) return;
+    shownStep.current = stepId;
+    titleRef.current?.focus({ preventScroll: true });
+  }, [stepId]);
+  const isProfileStep = stepId === "profile";
+  const profile = useRef<ProfileStepHandle | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const online = useRaceIqOnline({ enabled: stepId === "online-permissions" || (isProfileStep && choice === "discord") });
+  const [signInError, setSignInError] = useState("");
+  const [signInStarting, setSignInStarting] = useState(false);
+  const saveSettings = useSaveSettings();
+  const { displaySettings } = useSettings({ enabled: false });
+  const { layoutBusy, storageBusy } = useStorageLock();
+  const isPackageStep = question?.id === "live-engineer";
+  const packageStatus = useLiveEngineerVoicePackOnboarding(isPackageStep);
+  const installedPack = useLiveEngineerVoicePackStatus(isPackageStep).data?.installedVersion;
+  const isGamesStep = question?.id === "games";
+  const gameChoice = useGameChoice(isGamesStep);
+  const navigationBusy = storageBusy || packageStatus.busy || gameChoice.saving || profileSaving;
+  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen)) || (isProfileStep && choice === "discord" && !online.canMutate);
+  const skipsPackage = isPackageStep && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled;
+  const next = () => goTo(questions[step]!.id);
+  const back = () => goTo(questions[step - 2]?.id ?? "welcome");
+  async function saveAndContinue() {
+    if (isGamesStep && !(await gameChoice.save())) return;
+    if (isProfileStep && !(await profile.current?.save())) return;
+    next();
+  }
+  async function signInWithDiscord() {
+    setSignInError("");
+    setSignInStarting(true);
     try {
-      const response = await client.api.auth.discord.start.$post({ json: { language: getLocale() } });
-      const body = await response.json();
-      if (!response.ok || !("authorizationUrl" in body)) {
-        throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
-      }
-      window.location.assign(body.authorizationUrl);
+      window.location.assign(await startDiscordSignIn(getLocale()));
     } catch (failure) {
-      setCancelError(accessErrorMessage(failure, m.access_unavailable));
+      setSignInError(accessErrorMessage(failure, m.access_unavailable));
     } finally {
-      setDiscordStarting(false);
+      setSignInStarting(false);
     }
   }
-  function chooseOffline() {
-    setCancelError("");
+  function continueOffline() {
+    setSignInError("");
     setChoice("offline");
-    setStepId("profile");
+    goTo("profile");
   }
-  function finishPermissions() {
-    setStepId("profile");
+  function finish() {
+    saveSettings.mutate({ onboardingComplete: true }, { onSuccess: () => { void onComplete?.(); } });
   }
-  async function handleFinish() {
-    if (onClose) onClose();
-    else {
-      await saveSettings.mutateAsync({ onboardingComplete: true });
-      await onComplete?.();
+  function accessButton() {
+    if (status.method === "discord") return <WizardButton look="primary" disabled={navigationBusy} onClick={() => goTo("profile")}>{m.common_next()}</WizardButton>;
+    if (choice === "discord") {
+      return (
+        <WizardButton look="primary" disabled={signInStarting || navigationBusy} onClick={() => void signInWithDiscord()}>
+          <SiDiscord aria-hidden="true" />{signInStarting ? m.common_loading() : m.ob_continue_discord()}
+        </WizardButton>
+      );
     }
+    if (choice === null) return <WizardButton look="primary" disabled>{m.common_next()}</WizardButton>;
+    if (status.pending) return <span ref={setSubmitContainer} />;
+    return <WizardButton look="primary" disabled={navigationBusy} onClick={next}>{offersOnline ? m.ob_continue_offline() : m.common_next()}</WizardButton>;
+  }
+  function nextLabel() {
+    if (profileSaving) return m.ob_profile_saving();
+    return skipsPackage ? m.live_engineer_package_skip() : m.common_next();
+  }
+  function continueButton() {
+    if (question?.id === "account") return accessButton();
+    if (question?.id === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
+    return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{nextLabel()}</WizardButton>;
+  }
+  const notice = layoutBusy && question?.id !== "storage" && <RecordingLayoutMigration compact />;
+  // The permissions step has its own buttons: it saves the choices or opens the policy page.
+  const navigation = stepId !== "online-permissions" && (
+    <div data-slot="onboarding-footer" className="fixed inset-x-0 bottom-0 z-10 shrink-0 bg-app-bg px-[max(0.875rem,calc(50cqw-340px))] py-2.5 @min-[1000px]/onboarding:static @min-[1000px]/onboarding:bg-transparent @min-[1000px]/onboarding:p-0">
+      {question?.id === "finish" && saveSettings.isError && <p role="alert" className="mb-2 text-app-subtext text-status-danger">{m.label_failed_to_save()}</p>}
+      <div className="flex items-center justify-between gap-3.5">
+        <WizardButton disabled={navigationBusy} onClick={back}>{m.common_back()}</WizardButton>
+        {continueButton()}
+      </div>
+    </div>
+  );
+  function questionContent() {
+    if (question?.Component) return <question.Component key={question.id} />;
+    if (stepId === "account") return <AccessStep offersOnline={offersOnline} choice={choice} onChoose={setChoice} error={signInError} />;
+    if (stepId === "online-permissions") return <PermissionsStep online={online} onComplete={() => goTo("profile")} onContinueOffline={continueOffline} />;
+    if (isProfileStep) return <ProfileStep onlineIntent={choice === "discord"} onlineState={online.state} canMutate={online.canMutate} setDisplayName={online.setDisplayName} handleRef={profile} onSavingChange={setProfileSaving} />;
+    return <GamesStep choice={gameChoice} />;
   }
   return (
-    <div className="@container/onboarding fixed inset-0 z-50 flex items-center justify-center bg-app-bg p-4">
-      <div className="flex h-auto max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-app-border bg-app-surface shadow-2xl">
-        {stepId !== "welcome" && stepId !== "account" && <div className="shrink-0 px-4 pb-4 pt-4 @3xl/onboarding:px-6 @3xl/onboarding:pt-6">
-          <h1 className="text-app-heading font-semibold text-app-text @3xl/onboarding:text-app-title">{m.ob_configure_title()}</h1>
-          <div ref={stepStripRef} className="mt-4 flex items-center gap-2 overflow-x-auto pb-1">
-            {progressSteps.map((item, index) => {
-              const isCurrent = item.id === stepId;
-              const isComplete = index < activeProgressIndex;
-              return <div key={item.id} className="flex shrink-0 items-center gap-2">
-                <div ref={isCurrent ? activeStepRef : undefined} aria-current={isCurrent ? "step" : undefined} className={`flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${isCurrent ? "text-app-accent" : isComplete ? "text-app-text-secondary" : "text-app-text-muted/50"}`}>
-                  <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold ${isCurrent ? "border-app-accent bg-app-accent/15 text-app-accent" : isComplete ? "border-status-success bg-status-success/15 text-status-success" : "border-app-border bg-app-surface-alt text-app-text-muted/50"}`}>{isComplete ? <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg> : index + 1}</span>
-                  {m[item.label]()}
-                </div>
-                {index < progressSteps.length - 1 && <div className={`h-px w-8 ${isComplete ? "bg-status-success/50" : "bg-app-border"}`} />}
-              </div>;
-            })}
-          </div>
-        </div>}
-        <div className="min-h-[280px] flex-1 overflow-y-auto border-t border-app-border px-4 py-5 @3xl/onboarding:px-6">
-          {stepId === "welcome" ? <WelcomeStep setup={status.pending} />
-            : stepId === "account" ? <div className="flex flex-col gap-5">
-              {status.method === "discord"
-                ? <p className="text-sm text-app-text-secondary">{m.ob_online_choice_online_desc()}</p>
-                : <OnlineChoiceStep selected={choice === "welcome" ? null : choice} onSelect={setChoice} />}
-              {choice === "offline" && status.pending && status.method !== "discord" && <div className="flex flex-col gap-4">
-                {status.pending && <p>{status.upgrade ? m.access_upgrade() : m.access_setup_description()}</p>}
-                <AccessSetupForm setup protectedAccess={status.protected} overridden={status.overrides.includes("SERVER_PASSWORD")} language={getLocale()} submitContainer={accessFooter} onComplete={async () => {
-                  await refresh();
-                  setStepId("profile");
-                }} />
-              </div>}
-              {cancelError && <p role="alert" className="text-sm text-status-danger">{cancelError}</p>}
-            </div>
-              : stepId === "online-permissions" ? online.state?.connection.status === "connected"
-                ? <OnlineStep stage="permissions" onComplete={finishPermissions} onSkip={() => void chooseOffline()} />
-                : <div className="flex flex-col gap-3" role="alert">
-                  <p className="text-sm text-status-danger">{online.state ? m.online_transport_error() : m.online_loading()}</p>
-                  {online.state && <Button variant="outline" onClick={() => void online.refresh()}>{m.online_retry()}</Button>}
-                  <Button variant="outline" onClick={chooseOffline}>{m.ob_continue_offline()}</Button>
-                </div>
-                  : stepId === "profile" ? <ProfileStep onlineIntent={choice === "discord"} onlineState={online.state} canMutate={online.canMutate} setDisplayName={online.setDisplayName} handleRef={setProfileHandle} onSavingChange={setProfileSaving} />
-                    : StepComponent ? <StepComponent /> : null}
-          {layoutBusy && stepId !== "storage" && <div className="mt-4"><RecordingLayoutMigration compact /></div>}
-        </div>
-        {stepId === "welcome" && <footer className="flex shrink-0 justify-end border-t border-app-border bg-app-surface-alt/30 px-4 py-4 @3xl/onboarding:px-6">
-          <Button className="min-h-11 w-full sm:w-auto" variant="app-primary" disabled={storageBusy} onClick={() => setStepId("account")}>{m.common_get_started()}</Button>
-        </footer>}
-        {stepId === "account" && <footer className="flex shrink-0 flex-col gap-3 border-t border-app-border bg-app-surface-alt/30 px-4 py-4 sm:flex-row sm:items-center sm:justify-between @3xl/onboarding:px-6">
-          <Button className="min-h-11 self-start" variant="outline" onClick={() => setStepId("welcome")}>{m.common_back()}</Button>
-          <div className="flex items-center gap-2">
-            {choice === "offline" && status.pending && status.method !== "discord" && <span ref={setAccessFooter} />}
-            {status.method === "discord" && <Button className="min-h-11" variant="app-primary" disabled={storageBusy} onClick={() => setStepId("profile")}>{m.common_next()}</Button>}
-            {status.method !== "discord" && choice === "discord" && <Button className="min-h-11" variant="app-primary" disabled={discordStarting || storageBusy} onClick={() => void chooseDiscord()}><SiDiscord aria-hidden="true" />{discordStarting ? m.common_loading() : m.ob_continue_discord()}</Button>}
-            {status.method !== "discord" && choice === "offline" && !status.pending && <Button className="min-h-11" variant="app-primary" disabled={storageBusy} onClick={() => setStepId("profile")}>{m.ob_continue_offline()}</Button>}
-          </div>
-        </footer>}
-        {stepId !== "welcome" && stepId !== "account" && stepId !== "online-permissions" && <div data-slot="onboarding-footer" className="flex shrink-0 items-center justify-end border-t border-app-border bg-app-surface-alt/30 px-4 py-4 @3xl/onboarding:px-6">
-          <div className="flex items-center gap-2">
-            {step > 0 && <Button variant="outline" size="sm" disabled={navigationBusy} onClick={() => void navigateTo(progressSteps[activeProgressIndex - 1]?.id ?? "account")}>{m.common_back()}</Button>}
-            {step < steps.length - 1
-              ? <Button variant="app-primary" size="sm" disabled={navigationBusy || (stepId === "profile" && choice === "discord" && !online.canMutate)} onClick={() => void navigateTo(progressSteps[activeProgressIndex + 1]!.id)}>{profileSaving ? m.ob_profile_saving() : packageStep && !packageStatus.ready ? m.live_engineer_package_skip() : m.common_next()}</Button>
-              : <Button size="sm" variant={receiving ? "default" : "outline"} onClick={handleFinish} disabled={saveSettings.isPending || storageBusy}>{receiving ? m.common_finish() : m.common_next()}</Button>}
-          </div>
-        </div>}
-      </div>
+    <div className="@container/onboarding fixed inset-0 z-50 bg-app-bg text-app-body text-app-text">
+      {question ? (
+        <StepFrameContext value={{ step, total: questions.length, titleRef, navigation, notice, submitContainer, next }}>
+          {questionContent()}
+        </StepFrameContext>
+      ) : (
+        <WelcomeStep
+          setup={status.pending}
+          titleRef={titleRef}
+          notice={notice}
+          scene={welcomeScene}
+          action={<WizardButton look="primary" className="h-12.5 px-7 text-base" disabled={navigationBusy} onClick={next}>{m.common_get_started()}</WizardButton>}
+        />
+      )}
     </div>
   );
 }

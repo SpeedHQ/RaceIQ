@@ -44,7 +44,6 @@ const service = createRaceIqOnlineService({
     getPreferences: async () => preferences,
     setPreferences: async input => { preferences = { ...input }; return {}; },
     setDisplayName: async name => { displayName = name; return { userId: owner, displayName, avatarUrl: null }; },
-    getLeaderboard: async () => ({ status: "ready", rows: [{ rank: 1, lapId: "cloud-lap", lapGuid: "019b0000-0000-7000-8000-000000000001", driver: { userId: "other-driver", displayName: "Other Driver", avatarUrl: null }, lapTimeMs: 90000, importAvailable: true }], fetchedAt: "2026-01-01T00:00:00Z", stale: false }),
   },
 });
 let candidateConsumed = false;
@@ -62,7 +61,7 @@ const local = createOnlineLocalPort(service, {
   validateNativeDriverBinding,
 });
 const unused = async (): Promise<never> => { throw new Error("Unused fixture operation"); };
-const port: OnlineWorkerPort = { ...service, ...local, getCommunityCars: unused, getLocalSummary: buildLocalDriverSummary, importRequest: unused, dispatchCloudLapImport: unused, wake: unused, stop: unused };
+const port: OnlineWorkerPort = { ...service, ...local, getLocalSummary: buildLocalDriverSummary, importRequest: unused, dispatchCloudLapImport: unused, wake: unused, stop: unused };
 const routes = createOnlineApplicationRoutes(service,port);
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: routes.fetch });
 const base = `http://127.0.0.1:${server.port}`;
@@ -130,23 +129,12 @@ try {
     const response = await query("/api/online/uploads", { view: "history", accountEpoch: "previous-account" });
     assert.equal(response.status, 409);
   });
-  const boardUrl = base + "/api/online/leaderboard?trackId=track&carId=car";
-  await journey("D08", "happy", async () => {
-    const response = await fetch(boardUrl, { headers: { "X-Game-Id": "lmu" } }); assert.equal(response.status, 200);
-    assert.equal((await response.json() as { rows: Array<{ lapId: string }> }).rows[0]?.lapId, "cloud-lap");
-  });
-  await journey("D08", "fail", async () => {
-    assert.equal((await mutate("/api/online/preferences", { preferences: { visibility: "private", setupUploads: false } })).status, 200);
-    const response = await fetch(boardUrl, { headers: { "X-Game-Id": "lmu" } });
-    const board = await response.json() as { rows: unknown[]; error: { code: string } };
-    assert.deepEqual(board.rows, []); assert.equal(board.error.code, "sharing_required");
-  });
   await journey("D09", "fail", async () => { assert.equal((await mutate("/api/online/sign-out", { accountEpoch: "previous-account" }, "POST")).status, 409); assert.equal((await state()).connection.status, "connected"); });
   await journey("D09", "happy", async () => {
     assert.equal((await mutate("/api/online/sign-out", {}, "POST")).status, 200);
     assert.equal((await state()).connection.status, "signed_out"); assert.equal(secret, "");
   });
-  assert.equal(passed, 16);
+  assert.equal(passed, 14);
 } finally {
   service.stopAdmission();
   await server.stop(true);

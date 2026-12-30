@@ -36,7 +36,7 @@ export const InputsCompareSchema = z.object({
         action: z
           .string()
           .describe(
-            "1 short imperative sentence telling the slower driver what to change in this segment. MUST include at least one concrete numeric value (meters, km/h, %, seconds, or gear). Examples: 'Brake 10m later and release 0.2s earlier into the apex.', 'Carry 4 km/h more minimum corner speed.', 'Hit 100% throttle 15m earlier on exit.' Target the slower lap.",
+            "1 short imperative sentence telling the driver of Lap A what to change to match Lap B in this segment. MUST include at least one concrete numeric value (meters, km/h, %, seconds, or gear). Examples: 'Brake 10m later and release 0.2s earlier into the apex.', 'Carry 4 km/h more minimum corner speed.', 'Hit 100% throttle 15m earlier on exit.' Lap B is the target.",
           ),
         severity: z.enum(["minor", "moderate", "major"]),
       }),
@@ -47,7 +47,7 @@ export const InputsCompareSchema = z.object({
     z.object({
       tip: z.string(),
       detail: z.string(),
-      targetLap: z.enum(["A", "B"]),
+      targetLap: z.literal("A"),
     }),
   ),
   /** Validated inline corner references; malformed entries are dropped. */
@@ -141,6 +141,12 @@ function formatSegmentTable(
   return [header, sep, ...lines, "(* = corner)"].join("\n");
 }
 
+function firstIndexAtOrAfter(distances: ComparisonResult["distances"], target: number, from: number): number {
+  let index = from;
+  while (index < distances.length && distances[index] < target) index++;
+  return index;
+}
+
 /** Build server-authoritative per-segment timing rows for any compare flow. */
 export function buildSegmentTimingTable(
   comparison: ComparisonResult,
@@ -156,10 +162,8 @@ export function buildSegmentTimingTable(
   for (const [index, segment] of useSegs.entries()) {
     const startD = startDist + segment.startFrac * totalDist;
     const endD = startDist + segment.endFrac * totalDist;
-    let lo = 0;
-    while (lo < distances.length && distances[lo] < startD) lo++;
-    let hi = lo;
-    while (hi < distances.length && distances[hi] < endD) hi++;
+    const lo = firstIndexAtOrAfter(distances, startD, 0);
+    const hi = firstIndexAtOrAfter(distances, endD, lo);
     if (hi - lo < 2) continue;
     const timeA = (comparison.lapA.elapsedTime[hi - 1] ?? 0) - (comparison.lapA.elapsedTime[lo] ?? 0);
     const timeB = (comparison.lapB.elapsedTime[hi - 1] ?? 0) - (comparison.lapB.elapsedTime[lo] ?? 0);
@@ -198,7 +202,7 @@ export function buildInputsComparePrompt(
   segments: PromptSegment[] | null,
   /** Pre-fetched track guide text. When provided, skips internal lookup. */
   externalTrackGuide?: string,
-  /** Per-lap precomputed insight blocks (see buildCompareInsightsBlock). */
+  /** Per-lap precomputed insight blocks. */
   precomputedInsights?: string,
 ): string {
   const carA = getPromptCarName(lapA.carId, lapA.gameId);
@@ -249,10 +253,8 @@ export function buildInputsComparePrompt(
     const startD = startDist + seg.startFrac * totalDist;
     const endD = startDist + seg.endFrac * totalDist;
     // Find indices via linear scan (distances is monotonic)
-    let lo = 0;
-    while (lo < distances.length && distances[lo] < startD) lo++;
-    let hi = lo;
-    while (hi < distances.length && distances[hi] < endD) hi++;
+    const lo = firstIndexAtOrAfter(distances, startD, 0);
+    const hi = firstIndexAtOrAfter(distances, endD, lo);
     if (hi - lo < 2) continue;
 
     const elA = comparison.lapA.elapsedTime;
@@ -308,7 +310,7 @@ export function buildInputsComparePrompt(
   // compareEngineerAgent already carries the persona (built from the same
   // settings) as its system instructions. Prepending it here shipped the whole
   // persona twice in every request.
-  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for the slower lap.${lapA.id !== undefined && lapB.id !== undefined ? `\nTool lap IDs: Lap A = ${lapA.id}; Lap B = ${lapB.id}. Inspect Lap A before Lap B.` : ""}
+  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for Lap A. Lap B is the target.${lapA.id !== undefined && lapB.id !== undefined ? `\nTool lap IDs: Lap A = ${lapA.id}; Lap B = ${lapB.id}. Inspect Lap A before Lap B.` : ""}
 
 CRITICAL OUTPUT REQUIREMENTS:
 - Your "segments" array MUST contain EXACTLY ${expectedCount} entries.
@@ -326,12 +328,12 @@ Output JSON only with this exact shape:
       "throttle": "1 sentence on throttle differences in this segment",
       "brake": "1 sentence on brake differences",
       "steering": "1 sentence on steering differences",
-      "action": "1 short imperative sentence telling the slower driver exactly what to change in this segment",
+      "action": "1 short imperative sentence telling the driver of Lap A exactly what to change in this segment",
       "severity": "minor" | "moderate" | "major"
     }
   ],
   "coaching": [
-    { "tip": "actionable change", "detail": "why and how", "targetLap": "A" | "B" }
+    { "tip": "actionable change", "detail": "why and how", "targetLap": "A" }
   ],
   "actions": [
     { "id": "a1", "cornerKey": "T1", "label": "T1", "target": "A", "path": "segments[0].action", "span": { "start": 0, "end": 2 } }
@@ -341,8 +343,8 @@ Output JSON only with this exact shape:
 Rules:
 - "severity" reflects how meaningful the input difference is in that segment, NOT the time delta magnitude.
 - Use percentages for throttle/brake (e.g. "75% throttle"), describe steering as smoother/more aggressive/earlier/later.
-- "action" must be a concrete imperative directed at the slower driver for this segment. It MUST contain at least one actionable numeric value — a distance (m), speed (km/h / mph), percentage (throttle/brake %), time (s), or gear. Vague instructions ("brake later", "be smoother") are NOT acceptable; you must quantify the change using the data in this segment. Examples: "Brake 12m later and release 0.2s earlier into the apex.", "Carry 4 km/h more minimum corner speed at 240m.", "Hit 100% throttle 15m earlier on exit (currently at 75% until 180m).". If both laps are essentially identical in this segment, say "Keep current technique" (no number required in that case only).
-- Top-level "coaching" is for the overall lap, max 5 tips, target the slower lap unless a meaningful issue exists on the faster lap.
+- "action" must be a concrete imperative directed at the driver of Lap A for this segment, with Lap B as the target. It MUST contain at least one actionable numeric value — a distance (m), speed (km/h / mph), percentage (throttle/brake %), time (s), or gear. Vague instructions ("brake later", "be smoother") are NOT acceptable; you must quantify the change using the data in this segment. Examples: "Brake 12m later and release 0.2s earlier into the apex.", "Carry 4 km/h more minimum corner speed at 240m.", "Hit 100% throttle 15m earlier on exit (currently at 75% until 180m).". If both laps are essentially identical in this segment, or Lap A is faster in it, say "Keep current technique" (no number required in that case only).
+- Top-level "coaching" is for the overall lap, max 5 tips, always for Lap A, and only where Lap A loses time to Lap B.
 
 ${compareLapHeader(trackName, carA, carB, lapA, lapB, finalDelta)}
 ${trackGuide}
@@ -356,7 +358,7 @@ Per-segment notes:
 - "Fuel" lines show fuel level at the start and end of the segment plus consumption Δ. Use these to comment on whether one driver is burning more fuel through a section.
 - "Tire health" lines show tire health at segment start and end (100% = fresh). "Unavailable" means simulator does not provide usable tire-wear telemetry; do not infer degradation.
 
-To produce a concrete "action", you MUST diff the events/speed rows between Lap A and Lap B for the same segment and quote the resulting numbers. If the slower lap brakes 120m into a corner and the faster lap brakes at 132m, the action is "Brake 12m later into T1 (current brake point 120m, target 132m)." Do not produce actions without such numeric evidence.
+To produce a concrete "action", you MUST diff the events/speed rows between Lap A and Lap B for the same segment and quote the resulting numbers. If Lap A brakes 120m into a corner and Lap B brakes at 132m, the action is "Brake 12m later into T1 (current brake point 120m, target 132m)." Do not produce actions without such numeric evidence.
 
 ${CORNER_ACTIONS_PROMPT}
 

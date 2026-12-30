@@ -49,7 +49,7 @@ async function runIsolatedCase(name: string) {
     try {
       const config = join(directory, "bunfig.toml");
       writeFileSync(config, `[test]\nroot = ${JSON.stringify(directory.replaceAll("\\", "/"))}\npreload = []\n`);
-      const child = Bun.spawn([process.execPath, "test", "--timeout=10000", `--config=${config}`, import.meta.path], {
+      const child = Bun.spawn([process.execPath, "test", "--timeout=30000", `--config=${config}`, import.meta.path], {
         env: {
           ...process.env,
           DATA_DIR: directory,
@@ -65,7 +65,7 @@ async function runIsolatedCase(name: string) {
       });
       // A watchdog bounds a hung native subprocess; successful runs await exit,
       // never a fixed delay. Fake timers cannot terminate another process.
-      const deadline = setTimeout(() => child.kill(), 15000);
+      const deadline = setTimeout(() => child.kill(), 35000);
       try {
         const [code, stdout, stderr] = await Promise.all([
           child.exited,

@@ -40,10 +40,10 @@ describe("isAiConfigured", () => {
 });
 
 describe("isAiAnalysisConfigured", () => {
-  test("requires a selected analysis model after provider credentials are configured", () => {
-    expect(isAiAnalysisConfigured({ aiProvider: "gemini", geminiApiKeySet: true, aiModel: "" })).toBe(false);
-    expect(isAiAnalysisConfigured({ aiProvider: "openai", openaiApiKeySet: true, aiModel: "   " })).toBe(false);
-    expect(isAiAnalysisConfigured({ aiProvider: "openai-compatible", aiModel: "" })).toBe(false);
+  test("a provider without a picked model uses that provider's default", () => {
+    expect(isAiAnalysisConfigured({ aiProvider: "gemini", geminiApiKeySet: true, aiModel: "" })).toBe(true);
+    expect(isAiAnalysisConfigured({ aiProvider: "openai", openaiApiKeySet: true, aiModel: "   " })).toBe(true);
+    expect(isAiAnalysisConfigured({ aiProvider: "openai-compatible", aiModel: "" })).toBe(true);
     expect(isAiAnalysisConfigured({ aiProvider: "", geminiApiKeySet: true, aiModel: "gemini-2.5-flash" })).toBe(false);
   });
 
@@ -55,9 +55,11 @@ describe("isAiAnalysisConfigured", () => {
 });
 
 describe("isAiChatConfigured", () => {
-  test("requires chat provider and model", () => {
+  test("needs a provider, and a model only where the provider has no default", () => {
     expect(isAiChatConfigured({ chatProvider: "", chatModel: "" })).toBe(false);
-    expect(isAiChatConfigured({ chatProvider: "openai-compatible", chatModel: "" })).toBe(false);
+    expect(isAiChatConfigured({ chatProvider: "openai-compatible", chatModel: "" })).toBe(true);
+    expect(isAiChatConfigured({ chatProvider: "openai", chatModel: "", openaiApiKeySet: true })).toBe(true);
+    expect(isAiChatConfigured({ chatProvider: "chatgpt-subscription", chatModel: "", chatGptSubscriptionConnected: true })).toBe(false);
     expect(isAiChatConfigured({ chatProvider: "openai-compatible", chatModel: "qwen3" })).toBe(true);
   });
 

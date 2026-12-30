@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { OnlineCommandResult, OnlineState } from "@raceiq/online/contracts";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "@raceiq/online/ui"
-import { isCurrentOnlineGeneration, isOnlineLeaderboard, isOnlineState, isOnlineStateRevisionCurrent, OnlineTransportFailure, receiveOnlineResponse } from "@raceiq/online/ui"
+import { isCurrentOnlineGeneration, isOnlineState, isOnlineStateRevisionCurrent, OnlineTransportFailure, receiveOnlineResponse } from "@raceiq/online/ui"
 
 const onlineState = (accountEpoch = "epoch-a", revision = 1): OnlineState => ({
   contractVersion: 1, revision, accountEpoch, service: "available",
@@ -43,16 +43,6 @@ describe("RaceIQ Online DTO and response validation", () => {
     expect(isOnlineState(connected({ ...account, discordUsername: "" }))).toBe(false);
     expect(isOnlineState(connected({ ...account, discordUsername: 42 }))).toBe(false);
     expect(isOnlineState(connected({ ...account, unexpected: true }))).toBe(false);
-  });
-
-  it("validates board identities, integer lap fields, and status-row consistency", () => {
-    const board = { key: { gameId: "f1-2025", trackId: "track", carId: "car" }, status: "ready", rows: [{ rank: 1, lapId: "lap", lapGuid: "019a6d86-a1b2-7c3d-8e4f-001122334455", driver: { userId: "public-user", displayName: "Driver", avatarUrl: null }, lapTimeMs: 91_234, importAvailable: true }], fetchedAt: "2026-10-12T10:00:00Z", stale: false, error: null };
-    expect(isOnlineLeaderboard(board)).toBe(true);
-    expect(isOnlineLeaderboard({ ...board, rows: [{ ...board.rows[0], rank: 1.5 }] })).toBe(false);
-    expect(isOnlineLeaderboard({ ...board, rows: [{ ...board.rows[0], lapGuid: undefined }] })).toBe(false);
-    expect(isOnlineLeaderboard({ ...board, rows: [{ ...board.rows[0], lapGuid: "another-lap" }] })).toBe(false);
-    expect(isOnlineLeaderboard({ ...board, rows: [], status: "ready" })).toBe(false);
-    expect(isOnlineLeaderboard({ ...board, status: "unavailable", rows: [], error: { code: "sharing_required", retryable: false, retryAfter: null } })).toBe(true);
   });
 
   it("preserves actionable ownership and attribution holds instead of hiding the entire Online state", () => {

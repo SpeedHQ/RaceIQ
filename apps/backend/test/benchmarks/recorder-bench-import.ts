@@ -1,8 +1,8 @@
+import { restoreParserBootstrap } from "@raceiq/backend-core/session-capture/parser-bootstrap";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
   iterateSessionCaptureRecords,
-  PARSER_BOOTSTRAP_VERSION,
 } from "@raceiq/capture-formats/session/framing";
 import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time";
 import { IRACING_DUMP_MAGIC, readIRacingFramesFromBuffer } from "@raceiq/capture-formats/iracing/dump-decoder";
@@ -88,11 +88,7 @@ export async function runMemoryImport(bytes: Buffer, gameId: GameId): Promise<Me
       continue;
     }
     if (record.kind === "parser-bootstrap") {
-      if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-        throw new Error("Parser bootstrap does not match benchmark game");
-      }
-      if (!game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-      state = game.restoreParserCheckpoint(state, record.payload);
+      state = restoreParserBootstrap(game, gameId, state, record, "benchmark");
       inContext = false;
       continue;
     }

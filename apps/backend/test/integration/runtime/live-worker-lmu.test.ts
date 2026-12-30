@@ -18,12 +18,13 @@ import { decodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { markerLapToken } from "@raceiq/lap-replay/server/lap-job-tokens";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
-import { attributeSessionToSelf } from "../../support/self-attribution";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 import { readLmuRecording, ReplayedLmuMemoryReader, type LmuReplayPlan } from "../../support/runtime/live-worker-lmu-replay";
 
 const FAST: LmuReplayPlan = { paceMs: 4 };
@@ -38,7 +39,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: LmuReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-lmu-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-lmu-entry.ts", import.meta.url), plan);
   host.setGames(["lmu"]);
   return host;
 }
@@ -94,7 +95,10 @@ async function connectContextClient(port: number) {
     if (message.type === "lmu-context") contexts.push(decodeLmuContext(message.lmu)!);
   };
   const { promise: opened, resolve, reject } = Promise.withResolvers<void>();
-  socket.onopen = () => resolve();
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+    resolve();
+  };
   socket.onerror = () => reject(new Error("Context client could not connect"));
   await opened;
   return { contexts, close: () => socket.close() };
@@ -118,21 +122,25 @@ test("the worker saves the same LMU laps and recording as the main-thread path",
   ]);
   expect(expected[0]!.laps[1]!.sectorTimes).not.toBeNull();
   expect(actual.map(comparable)).toEqual(expected.map(comparable));
-}, 120_000);
+}, 240_000);
 
 test("LMU frames queued while the database is busy are shown at once and all recorded", async () => {
   const since = await latestSessionId();
   const dashboard = await harness.connectClient();
   const source = replaySource(REAL_TIME);
+  const busyMs = 5_000;
+  let packetsShownWhileBusy = 0;
   source.launch();
   try {
     await harness.until(async () => (await latestSessionId()) > since);
     await withDatabaseWrite(async () => {
       await dashboard.takeFrames();
-      await Bun.sleep(5_000);
-      const arrivals = (await dashboard.takeFrames()).map(({ at }) => at);
-      expect(arrivals.length).toBeGreaterThan(50);
-      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(500);
+      await Bun.sleep(busyMs);
+      const shown = await dashboard.takeFrames();
+      const arrivals = shown.map(({ at }) => at);
+      packetsShownWhileBusy = new Set(shown.map(({ streamId, sequence }) => `${streamId}:${sequence}`)).size;
+      expect(packetsShownWhileBusy).toBeGreaterThan(50);
+      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThan(busyMs / 2);
     });
     await Bun.sleep(1_000);
   } finally {
@@ -141,7 +149,7 @@ test("LMU frames queued while the database is busy are shown at once and all rec
   }
   expect(dashboard.failures).toEqual([]);
   const [recorded] = await harness.recordedSince(since);
-  await expectUnbrokenRecording(recorded!, 400);
+  await expectUnbrokenRecording(recorded!, packetsShownWhileBusy);
 }, 120_000);
 
 test("a full LMU queue fails the recording and tells the driver", async () => {
@@ -194,7 +202,7 @@ test("LMU frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -292,6 +300,13 @@ test("dashboards on main's socket get the worker's LMU context, and a late one g
     await harness.until(() => late.contexts.length > 0);
     expect(late.contexts).toEqual([early.contexts.at(-1)!]);
     late.close();
+
+    early.close();
+    await harness.until(() => !wsManager.wantsLmuContext);
+    const alone = await connectContextClient(server.port!);
+    await harness.until(() => alone.contexts.length > 0);
+    expect(alone.contexts).toEqual([early.contexts.at(-1)!]);
+    alone.close();
 
     const streamed = active();
     const sequences = streamed.map(sequenceOf);

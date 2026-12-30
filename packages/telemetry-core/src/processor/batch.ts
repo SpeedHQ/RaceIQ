@@ -24,6 +24,7 @@ export interface TelemetryBatchBootstrap {
 }
 export type TelemetryBatchInput = TelemetryBatchFrame | TelemetryBatchBootstrap | { type: "segment-context"; completeLapStart?: boolean } | { type: "segment-context-end" } | { type: "segment-boundary" };
 export interface TelemetryBatchLap {
+  timingSource?: "native" | "derived-boundary" | null;
   classification: LapClassification | null;
   sessionKey: number; lapNumber: number; lapTime: number; packets: readonly TelemetryPacket[];
   sectors: number[] | null; valid: boolean; invalidReason: string | null;
@@ -91,6 +92,9 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
     const parser = options.parser;
     let parserState = parser.createParserState();
     let inContext = false;
+    // Only F1 needs several source records for one packet, so its laps count records instead of packets.
+    const countsRecords = gameId === "f1-2025";
+    let nextRecordOrdinal = 0;
     let sessionKey = 0;
     const firstResultLap = result.laps.length;
     let observedLogicalLaps = 0;
@@ -103,9 +107,10 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
     let latestCompleteOrder: number | null = null;
     let latestCompletionTailStart: number | null = null;
     let flushing = false;
-    const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-      const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", lapPackets, lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
-      result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid: valid && !reason, invalidReason: reason, classification, byteOffset, frameCount, complete });
+    const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null, nextLapPacket?: TelemetryPacket) => {
+      const timingSource = complete && nextLapPacket ? policy.timingSource?.(lapPackets, nextLapPacket) ?? null : null;
+      const sectors = complete && timingSource !== "derived-boundary" ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets, lapTime, { ...(options.sectors ? { sectors: options.sectors } : {}), policy, nextLapPacket }) : null;
+      result.laps.push({ timingSource, sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid: valid && !reason, invalidReason: reason, classification, byteOffset, frameCount, complete });
       if (complete) {
         completeLapCount++;
         latestCompleteOrder = completionOrder;
@@ -141,12 +146,13 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         if (time < 10) return false;
         ordinal.trimRunningStartPackets();
         const pitReason = mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), policy.classifyPitCycle(s.lapBuffer, s.completedLapCount));
-        const detectedCategory = classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
+        const timingSource = policy.timingSource?.(s.lapBuffer, packet) ?? null;
+        const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
         const q = assessLapRecording(s.lapBuffer, time, { closed: !pitReason && detectedCategory !== "grid_start" });
-        const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount) ?? null;
-        const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
+        const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount, packet) ?? null;
+        const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
         const reason = s.invalidReason ?? policyReason ?? (!q.valid ? q.reason : null);
-        push(sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification);
+        push(sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification, packet);
         return true;
       },
       finalizeIncompleteLap: async (s, time) => {
@@ -195,7 +201,9 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         continue;
       }
       const packet = parser.tryParse(input.data, parserState, input.timestampMs);
-      if (inContext || !packet) continue;
+      if (inContext) continue;
+      const recordOrdinal = nextRecordOrdinal++;
+      if (!packet) continue;
       packetOrder++;
       completionOrder = packetOrder;
       if (previousPacket) {
@@ -222,7 +230,7 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         if (startingSession && input.rawByteOffset !== undefined) kunos.setCurrentLapByteOffset(input.rawByteOffset);
         kunos.drainOwnershipTransitions();
       } else if (iracing) await iracing.feed(packet, input.rawByteOffset, packetOrder);
-      else await ordinal.feed(packet, input.rawByteOffset);
+      else await ordinal.feed(packet, input.rawByteOffset, countsRecords ? recordOrdinal : undefined);
     }
     flushing = true;
     if (kunos) { await kunos.flushIncompleteLap(); await kunos.finalize(); }

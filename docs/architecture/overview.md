@@ -21,12 +21,14 @@ graph LR
 - `packages/shared/` holds neutral telemetry types, game identities, adapter contracts, and mutable registries, with no concrete metadata dependency.
 - `packages/backend-core/` (`@raceiq/backend-core`) owns neutral telemetry pipelines, authoritative session computation, persistence, and shared runtime services.
 - `packages/capture-formats/` owns persisted capture layouts and codecs without live-reader dependencies.
-- `packages/online/` (`@raceiq/online`) owns Online UI, browser-safe contracts, HTTP route factories, account/auth policy, leaderboard adapter, upload delivery, separate Online storage and feature tests. Its `ui/`, `server/` and `contracts/` entry points follow the [feature-package boundary](feature-packages.md); applications inject typed UI and platform services without reverse application dependencies.
+- `packages/online/` (`@raceiq/online`) owns Online UI, browser-safe contracts, HTTP route factories, account/auth policy, public leaderboard routes, upload delivery, separate Online storage and feature tests. Its `ui/`, `server/` and `contracts/` entry points follow the [feature-package boundary](feature-packages.md); applications inject typed UI and platform services without reverse application dependencies.
 - `packages/live-engineer-core/` owns semantic voice triggers, opponent pace and spotter state, rendering, delivery policy, diagnostic replay, and the Live Engineer wire contracts. It depends on shared contracts and telemetry projection, not application transport or persistence. `packages/live-engineer/` is the feature package: voice-pack and dev replay routes (backend injects broadcast and session storage) and the radio, settings and dev-tool UI (client injects a host). Voice audio is a separately installed download, not a bundled application asset.
 - `packages/voice-chat/` (`@raceiq/voice-chat`) owns local speech recognition for hands-free AI chat: the listen socket, model routes and recognition worker. The `sherpa-onnx` runtime is not bundled; it downloads on demand with the speech model into `speech-models` under the shared Live Engineer directory (override with `RACEIQ_VOICE_CHAT_MODEL_DIR`). Spoken replies stream from the Live Engineer Pocket TTS engine, and the chat UI lives in `packages/assistant-ui/`.
 - Six `packages/game-<id>/` workspaces own backend adapters, parsers, native sources, recorders, and game-local replay helpers.
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
+- `packages/game-servers/` owns the list of backend game adapters and reads recordings of any game into telemetry packets. It may depend on game packages; games and foundations may not depend on it.
+- `packages/live-engineer-replay-tests/` replays recordings of every game through the Live Engineer and compares the callouts. It does not depend on the backend app.
 - `packages/tracks-catalogue/` and `packages/cars-catalogue/` own catalogue UI, server routes, browser-safe contracts and feature E2Es, with explicit public subpaths.
 - `packages/race-strategy-core/` owns the server engine and domain contracts for stint analysis/comparison, race planning, pit estimates/history, strategy persistence and recording-backed backfill. It carries no UI or game dependencies, so game packages can depend on it and register it in tests through `@raceiq/race-strategy-core/test-preload`. Backend-core retains source replay and exposes neutral registered strategy ports that this package implements.
 - `packages/race-strategy/` owns the race-strategy UI and its host contract, plus the unit, integration and browser tests for the whole feature.
@@ -42,7 +44,7 @@ For new or extracted product features, follow the [feature package pattern](feat
 
 ## Current game adapters
 
-Six metadata and backend adapters are available. Metadata adapters are composed by `packages/game-catalogs/src/games/init.ts`; backend adapters are registered by `apps/backend/src/games/init.ts`. Both registration lists include iRacing only when the `iracingAdapter` release feature is enabled; the other five adapters are registered unconditionally:
+Six metadata and backend adapters are available. Metadata adapters are composed by `packages/game-catalogs/src/games/init.ts`; backend adapters are listed in `packages/game-servers/src/index.ts` and registered at startup by `apps/backend/src/games/init.ts`. Both registration lists include iRacing only when the `iracingAdapter` release feature is enabled; the other five adapters are registered unconditionally:
 
 | Game | Internal ID | Ingestion | Route prefix |
 |---|---|---|---|
@@ -56,6 +58,10 @@ Six metadata and backend adapters are available. Metadata adapters are composed 
 Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, coordinate conventions, and car/track resolution. Each server `ServerGameAdapter` adds parsing and parser-state contracts, runtime policy, a lap-detector factory, and analysis context. Source lifecycle is composed separately: `apps/backend/src/runtime/native-sources.ts` supervises native readers, `live-readers.ts` holds their active instances, and `udp-listener.ts` receives UDP frames.
 
 Track geometry (boundaries, outlines, lengths, maps) is served per game by a `TrackGeometryProvider` on `ServerGameAdapter.trackGeometry`; server consumers resolve it only through `getTrackGeometry(gameId)` in `packages/tracks-catalogue/server/track-geometry.ts`. Geometry and parsed positions share one canonical frame (real-world handedness, X right, Z down); extractors and parsers own each game's mirroring quirk, so no loader, projection or renderer flips coordinates. See [track data](../../packages/shared/data/tracks/README.md#coordinate-frame).
+
+### Game asset packs
+
+Release builds do not contain track maps and car images. `packages/tooling-build/src/build/asset-packs.ts` builds one zip per game and removes the same files from the build. `packages/backend-core/runtime/asset-packs/` downloads the zips of the shown games into `<data directory>/asset-packs`. Read these files only through `gamePackFile` or `gameTrackSvgFile` in `packages/shared/platform/runtime/asset-packs.ts`; both return `null` while a file is missing. Cache results with `createPackCache`, so a newly installed pack is used without a restart. Source, Docker and local builds have no manifest and read the bundled files. See [ADR 0034](../adr/0034-game-asset-packs-in-the-data-directory.md).
 
 ## Telemetry data flow
 
@@ -86,7 +92,7 @@ Imported sources store author identity, service provenance, and optional opaque 
 SQLite migration v64 persists capture-derived dashboard evidence and a `capture_ready` gate. The revision-checked publication model is implemented by `packages/backend-core/db/dashboard-summary-queries.ts`; `DASHBOARD_PROCESSOR_VERSION` is 5. Source mutations mark durable per-session work state, while publication replaces derived contributions only when the source revision observed by the candidate is still current.
 Migration v65 idempotently restores a missing `dashboard_backfill_cursor` table and its singleton row on existing databases, preserving any cursor already present.
 
-The backend starts `startDashboardProcessor()` during runtime boot and awaits its stop during graceful shutdown. Its resumable keyset backfill cursor, capture readiness, dirty flags, and retry schedule live in SQLite. The worker publishes metadata before expensive capture facts, streams one session capture through the game parser without constructing another lap detector, yields after each batch of 25 sessions, and persists retry timing/error codes after failures. Pending evidence remains distinct from unavailable evidence; incomplete capture work is not published as complete.
+The backend starts `startDashboardProcessor()` during runtime boot and awaits its stop during graceful shutdown. Its resumable keyset backfill cursor, capture readiness, dirty flags, and retry schedule live in SQLite. The worker publishes metadata before expensive capture facts, streams one session capture through the game parser without constructing another lap detector, yields after each batch of 25 sessions, and persists retry timing/error codes after failures. Pending evidence remains distinct from unavailable evidence; incomplete capture work is not published as complete. A session summarised before its game's asset pack is installed has no track length; installing the pack makes the processor read its capture again.
 
 Live recording and import pipelines publish observed facts from their existing packet-processing pass. A completed-capture checkpoint makes those facts eligible for publication; file lifecycle changes explicitly invalidate or safely preserve them. Capture fingerprints describe parsed record content, independent of file size or modification time, so lossless compression does not change content identity.
 
@@ -119,6 +125,7 @@ Phase 5 benchmark entrypoints use isolated fixtures and never target the applica
 
 ## Related architecture
 
+- [Driver corner analytics](driver-corner-analytics.md)
 - [Lap detection](lap-detection.md)
 - [Lap telemetry cache](lap-cache.md)
 - [Race results](race-results.md)

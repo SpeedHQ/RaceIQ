@@ -38,7 +38,7 @@ async function writeSparseFixture(path: string, gameId: GameId, frameIntervalMs?
   recorder.writeMetaFrame();
   let count = 0;
   if (gameId === "acc") {
-    const frames = readKunosFrames(fixture).slice(0, 520).map(({ physics, graphics, staticData }) =>
+    const frames = readKunosFrames("acc", fixture).slice(0, 520).map(({ physics, graphics, staticData }) =>
       packTriplet(ACC_PACKED_MAGIC, 1, 1, physics, graphics, staticData));
     for (const frame of frames) {
       recorder.writeRecord(frame, frameIntervalMs === undefined ? undefined : count * frameIntervalMs);

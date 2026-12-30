@@ -1,12 +1,13 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { SceneRuntime, SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { BodyAttitude } from "../BodyAttitude";
 import { CarWireframe } from "../CarWireframe";
 import { GForceCircle } from "../telemetry/GForceCircle";
-import { TireDiagram } from "../telemetry/TireDiagram";
+import { TireDiagram } from "@raceiq/lap-replay/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { Point, TrackMapBoundaries } from "./track-map/types";
@@ -30,6 +31,7 @@ interface Props {
   lmuCarClass?: string;
   sceneSource: SceneSource;
   onRuntime?: (runtime: SceneRuntime | null) => void;
+  suspensionIdle?: SuspensionIdle | null;
 }
 function areAnalyseVizPropsEqual(previous: Props, next: Props): boolean {
   return (
@@ -47,7 +49,8 @@ function areAnalyseVizPropsEqual(previous: Props, next: Props): boolean {
     previous.lmuCarClass === next.lmuCarClass &&
     previous.gameId === next.gameId &&
     previous.sceneSource === next.sceneSource &&
-    previous.onRuntime === next.onRuntime
+    previous.onRuntime === next.onRuntime &&
+    previous.suspensionIdle === next.suspensionIdle
   );
 }
 
@@ -69,6 +72,7 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
   lmuCarClass,
   sceneSource,
   onRuntime,
+  suspensionIdle,
 }: Props) {
   const sceneCursorIdx = useRef(cursorIdx).current;
   const [visualCursorIdx, setVisualCursorIdx] = useState(cursorIdx);
@@ -107,7 +111,7 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
       </TabsList>
 
       <TabsContent value="2d" className="flex min-h-0 w-full flex-1 flex-col items-start gap-2 overflow-auto p-2">
-        {visualFrame && gameId && <TireDiagram frame={visualFrame} gameId={gameId} />}
+        {visualFrame && gameId && <TireDiagram frame={visualFrame} gameId={gameId} suspensionIdle={suspensionIdle} />}
       </TabsContent>
 
       <TabsContent value="3d" className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto p-2">
@@ -126,6 +130,7 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
               trackGeometryError={trackGeometryError}
               boundaries={sceneBoundaries}
               tempLabel={units.tempLabel}
+              suspensionIdle={suspensionIdle}
             />
           )}
           {visualFrame && (

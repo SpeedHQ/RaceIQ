@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 
 interface IssuesListProps {
@@ -9,63 +10,47 @@ interface IssuesListProps {
   highlightedIssue?: TuneIssue | null;
 }
 
-const SEV_COLOR: Record<string, string> = {
+const SEV_COLOR: Record<TuneIssue["severity"], string> = {
   critical: "var(--status-danger)",
   warn: "var(--status-warning)",
   info: "var(--status-info)",
 };
 
-/** Issues grouped by corner (falling back to "General" for lap-wide ones). */
-export function IssuesList({ issues, onIssueClick, onIssueHover, highlightedIssue }: IssuesListProps) {
-  const groups = useMemo(() => {
-    const map = new Map<string, TuneIssue[]>();
-    for (const it of issues) {
-      const key = it.corner ?? "General";
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(it);
-    }
-    return Array.from(map.entries()).sort(([a], [b]) => {
-      if (a === "General") return -1;
-      if (b === "General") return 1;
-      return 0;
-    });
-  }, [issues]);
+/** Whole-lap issues first, then the corners in the order they were reported. */
+function sortByCorner(issues: TuneIssue[]) {
+  const corners = [...new Set(issues.map((issue) => issue.corner))];
+  const rank = (issue: TuneIssue) => (issue.corner == null ? -1 : corners.indexOf(issue.corner));
+  return issues.toSorted((a, b) => rank(a) - rank(b));
+}
 
-  if (issues.length === 0) {
-    return <div className="text-app-text-dim text-sm">No issues detected for this stint.</div>;
-  }
+export function IssuesList({ issues, onIssueClick, onIssueHover, highlightedIssue }: IssuesListProps) {
+  const rows = useMemo(() => sortByCorner(issues), [issues]);
+  if (rows.length === 0) return <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_issues_detected()}</p>;
 
   return (
-    <div data-testid="track-issues-list" className="space-y-3">
-      {groups.map(([corner, items]) => (
-        <div key={corner}>
-          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{corner}</div>
-          <ul className="space-y-1">
-            {items.map((it) => {
-              const clickable = it.distanceFrac != null;
-              const issueKey = `${it.kind}-${corner}-${it.detail}-${it.distanceFrac}`;
-              return (
-                <li key={issueKey}>
-                  <Button
-                    variant="app-ghost"
-                    size="app-sm"
-                    disabled={!clickable}
-                    onClick={() => it.distanceFrac != null && onIssueClick(it.distanceFrac)}
-                    onMouseEnter={() => clickable && onIssueHover(it)}
-                    onMouseLeave={() => onIssueHover(null)}
-                    onFocus={() => clickable && onIssueHover(it)}
-                    onBlur={() => onIssueHover(null)}
-                    className={`!w-full !justify-start !px-1.5 !py-1 flex items-start gap-2 text-left text-sm ${clickable ? "hover:bg-app-surface-hover cursor-pointer" : "cursor-default"} ${highlightedIssue === it ? "bg-app-accent/15 ring-1 ring-app-accent/50" : ""}`}
-                  >
-                    <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: SEV_COLOR[it.severity] ?? SEV_COLOR.info }} />
-                    <span className="text-app-text">{it.detail}</span>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </div>
+    <ul data-testid="track-issues-list" className="divide-y divide-app-border">
+      {rows.map((issue) => {
+        const clickable = issue.distanceFrac != null;
+        return (
+          <li key={`${issue.kind}-${issue.corner ?? ""}-${issue.detail}-${issue.distanceFrac}`} className="py-0.5">
+            <Button
+              variant="app-ghost"
+              size="content"
+              disabled={!clickable}
+              onClick={() => issue.distanceFrac != null && onIssueClick(issue.distanceFrac)}
+              onMouseEnter={() => clickable && onIssueHover(issue)}
+              onMouseLeave={() => onIssueHover(null)}
+              onFocus={() => clickable && onIssueHover(issue)}
+              onBlur={() => onIssueHover(null)}
+              className={`!grid w-full grid-cols-[0.5rem_3.25rem_minmax(0,1fr)] !items-start !justify-start gap-2 !rounded-lg !px-2 !py-2 text-left text-app-subtext !whitespace-normal disabled:opacity-100 ${clickable ? "cursor-pointer hover:bg-app-card-raised" : "cursor-default"} ${highlightedIssue === issue ? "bg-app-selected" : ""}`}
+            >
+              <span aria-hidden="true" className="mt-1.5 size-2 rounded-full" style={{ background: SEV_COLOR[issue.severity] }} />
+              <span className="font-semibold text-app-text">{issue.corner ?? m.label_car()}</span>
+              <span className="text-app-text-secondary">{issue.detail}</span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

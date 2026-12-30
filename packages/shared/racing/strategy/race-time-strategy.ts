@@ -1,40 +1,14 @@
 import { z } from "zod";
-import type { GameId } from "../../games/ids";
-import type { LapClassification } from "../lap-classification";
-import type { FourWheels, StrategyFuelUnit } from "../live/strategy";
+import type { FourWheels } from "../live/strategy";
 import { RacePlanSchema, RacePlanStintInputSchema, type RacePlan, type RacePlanStintInput } from "./race-plan";
 import { AutoRacePlanStatusSchema, type AutoRacePlanStatus } from "./auto-race-plan";
+import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-strategy-primitives";
 
-export type WetnessBucket = "dry" | "damp" | "wet" | "very-wet" | "unknown";
-export const WetnessBucketSchema = z.enum(["dry", "damp", "wet", "very-wet", "unknown"]);
+export { PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket };
 
 export interface ForecastSample {
   minutesFromNow: number;
   wetness: WetnessBucket;
-}
-export const ForecastSampleSchema: z.ZodType<ForecastSample> = z.object({
-  minutesFromNow: z.number(),
-  wetness: WetnessBucketSchema,
-}).strict();
-
-export interface LapConditions {
-  lapId: number;
-  sessionId: number;
-  gameId: GameId;
-  carId: string;
-  trackId: string;
-  pi: number | null;
-  lapSeconds: number;
-  valid: boolean;
-  classification: LapClassification | null;
-  compounds: FourWheels<string | null>;
-  wetness: WetnessBucket;
-  fuelStart: number | null;
-  fuelEnd: number | null;
-  fuelUnit: StrategyFuelUnit;
-  wearStart: FourWheels<number | null>;
-  wearEnd: FourWheels<number | null>;
-  recordedAt: string;
 }
 
 export interface PaceCell {
@@ -69,28 +43,6 @@ export interface PaceEvidence {
   asOf: string;
   backfill: { pending: number; done: boolean };
 }
-
-export type OffPlanReason = "early-stop" | "late-stop" | "skipped-stop" | "extra-stop" | "tyres" | "infeasible";
-export const OffPlanReasonSchema = z.enum(["early-stop", "late-stop", "skipped-stop", "extra-stop", "tyres", "infeasible"]);
-
-export interface PlanProjection {
-  raceSeconds: number | null;
-  laps: number;
-  stops: number;
-  pitSeconds: number;
-  marginSeconds: number;
-  confidence: "measured" | "low";
-  basis: "race-time" | "fewest-stops";
-}
-export const PlanProjectionSchema: z.ZodType<PlanProjection> = z.object({
-  raceSeconds: z.number().nullable(),
-  laps: z.number().int().nonnegative(),
-  stops: z.number().int().nonnegative(),
-  pitSeconds: z.number(),
-  marginSeconds: z.number(),
-  confidence: z.enum(["measured", "low"]),
-  basis: z.enum(["race-time", "fewest-stops"]),
-}).strict();
 
 export interface RankedPlan {
   stints: RacePlanStintInput[];
@@ -203,7 +155,7 @@ export interface RaceStrategySnapshot {
   autoPlan: AutoRacePlanStatus | null;
 }
 
-export type StrategyEventType =
+type StrategyEventType =
   | "pit-stop"
   | "drive-through"
   | "stop-go"
@@ -263,7 +215,7 @@ export function toStrategyEvent(event: {
 
 const four = <T extends z.ZodTypeAny>(schema: T) => z.tuple([schema, schema, schema, schema]);
 
-export const PaceCellSchema: z.ZodType<PaceCell> = z.object({
+const PaceCellSchema: z.ZodType<PaceCell> = z.object({
   compound: z.string().nullable(),
   wetness: WetnessBucketSchema,
   baseLapSeconds: z.number().finite(),
@@ -275,7 +227,7 @@ export const PaceCellSchema: z.ZodType<PaceCell> = z.object({
   confidence: z.enum(["measured", "low"]),
 }).strict();
 
-export const PitTimeModelSchema: z.ZodType<PitTimeModel> = z.object({
+const PitTimeModelSchema: z.ZodType<PitTimeModel> = z.object({
   inLapLossSeconds: z.number().finite(),
   outLapLossSeconds: z.number().finite(),
   laneLossSeconds: z.number().finite(),
@@ -311,12 +263,12 @@ export const RankedPlanSchema = z.object({
   }
 }) satisfies z.ZodType<RankedPlan>;
 
-export const TyreVerdictSchema: z.ZodType<TyreVerdict> = z.object({
+const TyreVerdictSchema: z.ZodType<TyreVerdict> = z.object({
   change: z.enum(["match", "off-plan", "not-checked"]),
   compound: z.enum(["match", "off-plan", "not-checked"]),
 }).strict();
 
-export const PitStopMeasurementSchema: z.ZodType<PitStopMeasurement> = z.object({
+const PitStopMeasurementSchema: z.ZodType<PitStopMeasurement> = z.object({
   referenceLapSeconds: z.number().finite(),
   inLapSeconds: z.number().finite(),
   outLapSeconds: z.number().finite(),
@@ -328,7 +280,7 @@ export const PitStopMeasurementSchema: z.ZodType<PitStopMeasurement> = z.object(
   referenceSource: z.enum(["stint-median", "pace-model"]),
 }).strict();
 
-export const PitStopRecordSchema: z.ZodType<PitStopRecord> = z.object({
+const PitStopRecordSchema: z.ZodType<PitStopRecord> = z.object({
   ordinal: z.number().int(),
   lap: z.number().int(),
   planStintIndex: z.number().int(),
@@ -352,7 +304,7 @@ export const PitLaneEntrySchema: z.ZodType<PitLaneEntry> = z.object({
   penaltySeconds: z.number().finite().nullable().optional(),
 }).strict();
 
-export const DamageStateSchema: z.ZodType<DamageState> = z.object({
+const DamageStateSchema: z.ZodType<DamageState> = z.object({
   damaged: z.boolean(),
   sinceLap: z.number().int().nullable(),
   channels: z.record(z.string(), z.number()),
@@ -376,7 +328,7 @@ export function upcomingStopLaps(execution: StopLapsSource | null | undefined): 
   return finish == null ? execution.remainingStopLaps : execution.remainingStopLaps.filter((lap) => lap < finish);
 }
 
-export const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
+const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
   sessionId: z.number().int(),
   planId: z.string().min(1),
   originalPlanId: z.string().min(1),
@@ -400,7 +352,7 @@ export const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
   boxSuggestion: z.object({ lap: z.number().int(), gainSeconds: z.number().finite() }).strict().nullable(),
 }).strict();
 
-export const StrategyEventTypeSchema: z.ZodType<StrategyEventType> = z.enum([
+const StrategyEventTypeSchema: z.ZodType<StrategyEventType> = z.enum([
   "pit-stop", "drive-through", "stop-go", "off-plan", "replacement-plan-created", "replacement-plan-updated",
   "no-feasible-plan", "faster-plan-offered", "faster-plan-withdrawn", "box-suggestion", "plan-adopted",
   "plan-switched", "stop-limit-exceeded", "damage-detected", "damage-measured", "repair-advice",
@@ -438,14 +390,4 @@ export const RaceStrategySnapshotSchema: z.ZodType<RaceStrategySnapshot> = z.obj
   damage: DamageStateSchema.nullable(),
   paceEvidence: PaceEvidenceSchema,
   autoPlan: AutoRacePlanStatusSchema.nullable(),
-}).strict();
-
-export interface RaceStrategySnapshotMessage {
-  type: "race-strategy-snapshot";
-  snapshot: RaceStrategySnapshot;
-}
-
-export const RaceStrategySnapshotMessageSchema: z.ZodType<RaceStrategySnapshotMessage> = z.object({
-  type: z.literal("race-strategy-snapshot"),
-  snapshot: RaceStrategySnapshotSchema,
 }).strict();

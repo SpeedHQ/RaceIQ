@@ -3,6 +3,8 @@ status: accepted
 ---
 # Select affected verification tasks before provisioning CI
 
+Updated by: [0030](0030-test-tiers-and-ci-layout.md).
+
 ## Context
 
 RaceIQ uses Turbo 2.11.7 task-input-aware selection and feature-owned E2E impact tasks. Ordinary local wrapper calls nevertheless fall back to full selection when explicit SCM variables are absent. Shared domain input lists broaden unrelated suite invalidation. Browser and visual workflows provision their full matrices regardless of affected ownership.

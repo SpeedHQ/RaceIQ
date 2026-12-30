@@ -42,7 +42,7 @@ import {
   type OutcomeMetric,
   comparisonFences,
 } from "./metrics";
-import { percentileSorted } from "../statistics";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
 
 /**
  * Minimum samples per arm for any confident statement. Three is the point at
@@ -63,9 +63,9 @@ const DEFAULT_BOOTSTRAP = 2000;
 const DEFAULT_SEED = 0x5eed_1a9;
 
 /** Statistical description of the measured difference. Never a judgement. */
-export type Significance = "significant" | "not-significant" | "inconclusive";
+type Significance = "significant" | "not-significant" | "inconclusive";
 
-export interface ArmSummary {
+interface ArmSummary {
   label: string | null;
   /** Samples the metric actually produced (not the raw lap count). */
   n: number;
@@ -225,7 +225,7 @@ function incompleteBeta(x: number, a: number, b: number): number {
   return 1 - (bt * betaContinuedFraction(b, a, 1 - x)) / b;
 }
 
-export interface WelchResult {
+interface WelchResult {
   t: number;
   df: number;
   /** Two-sided p. */
@@ -270,7 +270,7 @@ export function hedgesG(a: number[], b: number[]): number | null {
 }
 
 /** Deterministic PRNG so a bootstrap CI is reproducible across runs. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;

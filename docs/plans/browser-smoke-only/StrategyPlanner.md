@@ -1,0 +1,50 @@
+# StrategyPlanner checklist
+
+One line per browser test. Tick a line only when the old test is gone or kept, and name the result:
+`unit`, `integration`, `covered`, `dropped` or `journey`, then the path and test name.
+
+## `packages/race-strategy/test/e2e/dialog.spec.ts`
+
+- [x] 5: strategy timeline opens from live Forza telemetry and stays within narrow screens → dropped (D2, narrow-screen layout); opening, focus and Escape: unit packages/race-strategy/test/unit/live-plan-selection.test.tsx "A6 …" (break: limiter text ignores a missing countdown)
+
+## `packages/race-strategy/test/e2e/live-quick-plan.spec.ts`
+
+- [x] 7: live quick plan explains missing data, then plans from the current stint without leaving the dashboard → journey live-quick-plan.spec.ts; missing data, Check again, tire choice, failed save: unit packages/race-strategy/test/unit/quick-race-plan.test.tsx both tests (breaks: skip compound check, no-op Check again, no live-stint text, activate null plan, Generate enabled without evidence)
+
+## `packages/race-strategy/test/e2e/planner-review-fixes.spec.ts`
+
+- [x] 6: R7 save locks draft edits and navigation until real API request settles → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "R7 a pending save locks every planner control and Back, and a finished save unlocks them" (breaks: PI not disabled, Back not disabled)
+- [x] 71: Add pit stop splits eligible stints and disables after every stint reaches one lap → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "R7 Add pit stop splits the first stint long enough to split and stops when none is" (breaks: always enabled, threshold 3)
+
+## `packages/race-strategy/test/e2e/race-plan-optimizer.spec.ts`
+
+- [x] 234: E2 fresh DATA_DIR Generate shows a low-confidence fewest-stops plan with default conditions → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "E2 a plan without a tank capacity cannot generate, and unlearned pace is said on each option" (breaks: capacity not required, no fewest-stops badge); covered packages/race-strategy/test/integration/pace-evidence-routes.test.ts "cold start …"
+- [x] 264: E21 planner refuses minimum above maximum and blocks Generate and save → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "E21 the planner refuses …" and packages/race-strategy/test/unit/strategy-generator.test.tsx "E21 the generator refuses …" (break: limit check removed)
+- [x] 287: E1 ACC measured evidence lists both compounds and loads a chosen ranked option → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "E1 the recommended option loads first and choosing another loads its stints" (breaks: stints not loaded, index 0) and packages/race-strategy/test/unit/strategy-generator.test.tsx "E1 the pace evidence lists each compound with its conditions" (break: compound label dropped); covered packages/race-strategy/test/integration/pace-evidence-routes.test.ts "returns fitted evidence …"
+- [x] 333: E3 F1 forecast plan uses two dry compounds and marks forecast conditions → unit packages/race-strategy/test/unit/optimize-race-plan.test.ts "E3 a dry F1 forecast marks both dry-compound stints as forecast" (break: forecast source reported as default), packages/race-strategy/test/unit/race-strategy-planner.test.tsx "E3 forecast conditions are labelled …" (break: sources not stored), packages/race-strategy/test/unit/strategy-generator.test.tsx "E3 F1 starts from the one mandatory stop" (break: empty default)
+- [x] 397: E3 LMU wet REST forecast switches stints to wets and keeps a driver-set stint value → unit packages/race-strategy/test/unit/optimize-race-plan.test.ts "E3 rain late in the LMU forecast …" (breaks: nodes ignore race length, driver conditions ignored), packages/race-strategy/test/unit/race-strategy-planner.test.tsx "E3 forecast conditions are labelled …" (break: driver choice keeps the forecast label); integration packages/race-strategy/test/integration/pace-evidence-routes.test.ts "E3 the LMU forecast reaches the plan of a timed race through the race length" (passes; no break proven)
+
+## `packages/race-strategy/test/e2e/race-plan.spec.ts`
+
+- [x] 57: G0 generator without evidence keeps generation unavailable without offering manual planning → unit packages/race-strategy/test/unit/strategy-generator.test.tsx "G0 without evidence …" (break: evidence error removed), "G0 a failed car catalogue …" (break: Retry no-op)
+- [x] 91: G1 Strategies page selects latest combo evidence and generates with localized recorded rates → unit packages/race-strategy/test/unit/strategy-generator.test.tsx "G1 the newest own session …" (breaks: reversed sort, no ownership filter, raw rate unit), "G1 choosing another car …" (break: car missing from query key); covered packages/race-strategy/test/integration/generation-evidence.test.ts
+- [x] 212: A6 Forza without measured laps keeps fuel projection unavailable → unit packages/race-strategy/test/unit/live-plan-selection.test.tsx "A6 without measured laps …" (breaks: limiter text ignores a missing countdown, card and timeline)
+- [x] 235: combo-pinned strategies migrate, remain independent, and restore through live identity switches → unit packages/race-strategy/test/unit/live-plan-selection.test.tsx "S2 the live plan disappears …" (break: identity check skipped), packages/race-strategy/test/unit/race-strategy-planner.test.tsx "S2 Stop using in race …" (break: wrong track unloaded); covered packages/race-strategy/test/integration/race-plan.test.ts "pins remain independent …", "migration preserves …"; integration packages/race-strategy/test/integration/race-plan-restart.test.ts "plans selected for different combinations stay selected after the app restarts" (passes; no break proven)
+- [x] 327: F1 shows built-in pit estimates without RaceIQ planning → unit packages/race-strategy/test/unit/live-plan-selection.test.tsx "F1 shows its pit estimates while no race plan is selected" (break: card marked as planned)
+- [x] 345: S2 active-plan request failure keeps the live plan and Retry restores the timeline plan details → unit packages/race-strategy/test/unit/live-plan-selection.test.tsx "S2 a failed active-plan request …" (breaks: Retry no-op, failure hidden), "S2 the live plan disappears …"; packages/race-strategy/test/unit/race-plan-projection.test.ts "S2 the same car and track ids in another game are another plan" (break: game ignored)
+- [x] 416: G1-G2/L1 generates measured stops and manages persisted strategies → unit packages/race-strategy/test/unit/strategy-generator.test.tsx "G2 an impossible tank …" (breaks: no-fit message dropped, Retry no-op), "a timed race counts …" (break: half the time); packages/race-strategy/test/unit/generator-race-setup.test.tsx "G1 a timed dry race …" (breaks: wrong duration, weather not saved, weather not requested); packages/race-strategy/test/unit/generate-race-plan.test.ts "generateRacePlanStints with a tank fraction" (breaks: coarser rounding, stint limit removed); apps/client/test/unit/strategy-messages.test.tsx "race plan changes refresh …" (breaks: message ignored, other games refreshed too); covered packages/race-strategy/test/integration/race-plan.test.ts, strategy-baseline-live.test.ts (deletion broadcast)
+- [x] 645: AF1 delete confirms in-app; dirty editor asks before discarding via back button and router navigation → unit packages/race-strategy/test/unit/saved-strategies.test.tsx "AF1 …" four tests (breaks: Discard does not navigate, Cancel confirms, Back skips the question, router block off, dirty never set, always asks)
+- [x] 698: AF2 duplicate opens an unsaved copy; list filters and shows updated time → unit packages/race-strategy/test/unit/saved-strategies.test.tsx "AF2 …" two tests (breaks: case-sensitive filter, clone keeps the name)
+- [x] 729: AF3 list rows and planner selects show car and track names, not raw ids → unit packages/race-strategy/test/unit/saved-strategies.test.tsx "AF3 …" (breaks: raw car id, created time shown as updated)
+- [x] 754: AF5 planner and generator show a specific message at each failing field → unit packages/race-strategy/test/unit/strategy-generator.test.tsx "AF5 generating names …" and packages/race-strategy/test/unit/race-strategy-planner.test.tsx "AF5 the planner names …" (break: name limit 200)
+- [x] 793: AF7 compound shortcuts apply FL to all wheels and copy the previous stint → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "AF7 Apply FL to all and Copy previous stint fill the four tires" (breaks: one wheel missed, own compounds copied)
+- [x] 813: AF10 turning tire change off carries wear into the stint → unit packages/race-strategy/test/unit/race-strategy-planner.test.tsx "AF10 keeping tires at a stop …" (break: text always fresh); covered packages/race-strategy/test/unit/race-plan-projection.test.ts (carried wear)
+- [x] 834: AF11 strategies page issues one summaries request, one preview plan request, one fresh request on open, no polling, and refreshes on race-plans-updated → unit packages/race-strategy/test/unit/saved-strategies.test.tsx "AF11 …" (breaks: polling, never stale); apps/client/test/unit/strategy-messages.test.tsx "race plan changes refresh …" (break: message ignored); covered packages/race-strategy/test/integration/audit-gaps.test.ts (broadcast)
+
+## `packages/race-strategy/test/e2e/race-strategist.spec.ts`
+
+- [x] 81: S1 strategist edits the unsaved draft, supports undo and re-apply, and its conversation follows the saved plan → journey race-strategist.spec.ts; undo, apply again, stale edit: unit packages/race-strategy/test/unit/strategist-edits.test.tsx both tests (breaks: undo writes the new value, stale edit applied, Apply anyway no-op)
+
+## `packages/race-strategy/test/e2e/settings-ui.spec.ts`
+
+- [x] 10: tire thresholds save, reload, isolate, validate and reset one compound → unit packages/settings/test/unit/tire-threshold-controls.test.tsx both tests (breaks: other games dropped on save, equal values allowed, failure not shown, Reset clears another game)

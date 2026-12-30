@@ -3,7 +3,6 @@ import {
   OUTPUT_PATH,
 } from "./model";
 import type { BuiltTelemetryCatalog } from "./model";
-import { buildTelemetryCatalog } from "./builder";
 import {
   buildTelemetryCatalogArtifacts,
   assertDirectToSimplifiedCompatibilityReviews,
@@ -14,7 +13,6 @@ import { telemetryCatalogSourceHash } from "./contract-enrichment";
 import { baselineArgument } from "./cli";
 
 export {
-  buildTelemetryCatalog,
   buildTelemetryCatalogArtifacts,
   telemetryCatalogSourceHash,
   assertDirectToSimplifiedCompatibilityReviews,

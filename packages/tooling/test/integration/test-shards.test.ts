@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { checkTestShards, missingSuiteScripts, unownedTests } from "../check-shards";
+import { checkTestShards, suiteScriptErrors, unownedTests } from "../check-shards";
 import { discoverTestOwners, readSuiteFiles, SUITES } from "../owners";
 
 interface OwnerFixture {
@@ -105,13 +105,15 @@ describe("test shard coverage", () => {
       ));
   });
 
-  test("names suites that no package script runs, leaving disabled owners to their nested package", () => {
+  test("names suites and package scripts that do not match, leaving disabled owners to their nested package", () => {
     withWorkspace([
       { root: "packages/one", scripts: { "test:unit": "run" }, tests: ["test/unit/a.test.ts", "test/recording/b.test.ts"] },
       { root: "packages/two", tests: ["test/integration/a.test.ts"] },
+      { root: "packages/three", scripts: { "test:unit": "run", "test:recording": "run" }, tests: ["test/unit/a.test.ts"] },
       { root: "packages/game", raceiq: { testOwner: false }, tests: ["test/unit/c.test.ts"] },
-    ], (root) => expect(missingSuiteScripts(root)).toEqual([
+    ], (root) => expect(suiteScriptErrors(root)).toEqual([
       '@test/packages-one: has recording tests but no "test:recording" script in packages/one/package.json',
+      '@test/packages-three: has a "test:recording" script but no recording tests; remove it from packages/three/package.json',
       '@test/packages-two: has integration tests but no "test:integration" script in packages/two/package.json',
     ]));
   });

@@ -14,7 +14,7 @@ export const PIT_CYCLE_REASONS = ["outlap", "inlap", "pit lap"] as const;
 /** Shared persisted reason vocabulary for every supported pit-state source. */
 export type PitCycleReason = (typeof PIT_CYCLE_REASONS)[number];
 
-export interface PitCycleLap {
+interface PitCycleLap {
   invalidReason?: string | null;
 }
 
@@ -24,7 +24,7 @@ const PIT_CYCLE_REASON_LOOKUP: Readonly<Record<PitCycleReason, true>> = {
   "pit lap": true,
 };
 
-export interface ForzaPitTransitionEvidence {
+interface ForzaPitTransitionEvidence {
   detected: boolean;
   raceOffObserved: boolean;
   timingGap: boolean;
@@ -81,6 +81,7 @@ export function forzaPitTransitionEvidence(
 export function pitLaneState(packet: TelemetryPacket): boolean | undefined {
   if (packet.gameId === "iracing") return packet.iracing?.onPitRoad;
   if (packet.gameId === "lmu") return packet.lmu?.inPits;
+  if (packet.gameId === "raceroom") return packet.raceroom?.inPits;
   if (packet.gameId === "ams2") return packet.ams2?.inPits;
   if (packet.gameId === "f1-2025") {
     const active = packet.f1?.pitLaneTimerActive;

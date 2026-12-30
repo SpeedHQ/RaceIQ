@@ -28,6 +28,7 @@ import { selectCleanLaps } from "../experiments/lap-evidence/selection";
 import { resolveLapCorners } from "../tracks/corner-resolution";
 import { accRoutes } from "./games/acc";
 import { acEvoRoutes } from "./games/ac-evo";
+import { lmuSetupRoutes } from "./games/lmu-setups";
 import { f125Routes } from "./games/f1-2025";
 import { iracingRoutes } from "./games/iracing";
 import { miscRoutes } from "./system/index";
@@ -49,13 +50,14 @@ const onlineRoutes = createOnlineApplicationRoutes(onlineService, onlineService,
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
+import { raceEngineerAskRoutes } from "./race-engineer-ask-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const httpAccess = getHttpAccess();
     const denied = await httpAccess.authorize(c.req.raw);
     if (denied) return denied;
-    if (httpAccess.usesSessions) c.header("Cache-Control", "no-store");
     await next();
+    if (httpAccess.usesSessions && !c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
   })
   .use(
     "/*",
@@ -93,6 +95,7 @@ const app = new Hono()
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
   .route("/", logbookRoutes)
+  .route("/", raceEngineerAskRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
   .route("/", eventRoutes)
@@ -106,6 +109,7 @@ const app = new Hono()
   .route("/", iracingRoutes)
   .route("/", acEvoCarRoutes)
   .route("/", acEvoRoutes)
+  .route("/", lmuSetupRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
   .route("/", cacheRoutes)

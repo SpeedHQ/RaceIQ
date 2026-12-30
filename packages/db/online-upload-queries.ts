@@ -123,8 +123,8 @@ const eligibleWhere = sql`l.is_valid=1 AND l.lap_time>0 AND l.driver_attribution
   AND s.ownership='mine' AND s.owner_user_id IS NOT NULL AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL
   AND ${supportedGameSql}`;
 
-/** Current eligible winners, ordered by selected lap ID; cursor is independent of initialization. */
-export async function getOnlineUploadWinnerPage(afterLapId: number | null, limit: number): Promise<OnlineUploadWinnerPage> {
+/** Current eligible winners set before `recordedBefore`, ordered by selected lap ID; cursor is independent of initialization. */
+export async function getOnlineUploadWinnerPage(afterLapId: number | null, limit: number, recordedBefore = new Date()): Promise<OnlineUploadWinnerPage> {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Upload winner page limit must be a positive integer");
   const ownerId = await getLocalAccountOwner();
   if (!ownerId) return { items: [], nextCursor: null };
@@ -135,7 +135,7 @@ export async function getOnlineUploadWinnerPage(afterLapId: number | null, limit
     l.online_uploaded_at AS uploadedAt,l.online_retry_after AS retryAfter,l.driver_attribution_stints AS stintsJson,
     l.source_clock_domain AS sourceClockDomain,l.source_lap_start_ms AS sourceLapStartMs,l.source_lap_end_ms AS sourceLapEndMs,
     l.is_valid AS sourceValid,s.recording_installation_id AS installationId
-    ${eligibleJoins} WHERE ${eligibleWhere} AND s.owner_user_id=${ownerId} AND l.online_upload_result IS NULL AND l.id>${afterLapId ?? 0}
+    ${eligibleJoins} WHERE ${eligibleWhere} AND s.owner_user_id=${ownerId} AND l.online_upload_result IS NULL AND l.id>${afterLapId ?? 0} AND datetime(l.created_at)<=datetime(${recordedBefore.toISOString()})
     ORDER BY l.id LIMIT ${boundedLimit + 1}`);
   const hasMore = rows.length > boundedLimit;
   const scanned = rows.slice(0, boundedLimit);

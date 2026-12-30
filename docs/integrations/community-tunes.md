@@ -38,5 +38,5 @@ The local cache does not expire. Network, manifest, payload, or validation failu
 Publisher maintainers own source collection, conversion, validation, and deployment. RaceIQ owns manifest consumption, persistence, refresh behavior, and catalog presentation. Changes to payload shape or identity rules require coordinated updates on both sides.
 
 See `packages/backend-core/tunes/community-sync.ts`, `packages/db/community-tune-queries.ts`, and
-`apps/backend/test/integration/setups/tuning/community-tunes-sync.test.ts` for current implementation
+`packages/backend-core/test/integration/setups/tuning/community-tunes-sync.test.ts` for current implementation
 details.

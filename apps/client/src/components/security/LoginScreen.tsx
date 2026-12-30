@@ -4,12 +4,11 @@ import { SiDiscord } from "react-icons/si";
 import { client } from "@/lib/rpc";
 import { useRouter } from "@tanstack/react-router";
 import { loadDashboardAuth, useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
-import { PasswordField, accessErrorMessage } from "./AccessSetupForm";
 import { consentReturnUrl } from "@raceiq/online/ui";
+import { PasswordField, accessErrorMessage } from "@raceiq/settings/ui";
 
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
   const { status, refresh } = useDashboardAuth();
@@ -110,7 +109,6 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
                 throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
               }
               setPassword("");
-              uiStore.actions.closeSettings();
               await refresh();
             } catch (failure) {
               setError(accessErrorMessage(failure, m.access_unavailable));

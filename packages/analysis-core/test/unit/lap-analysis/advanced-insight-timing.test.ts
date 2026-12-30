@@ -5,6 +5,7 @@ import {
   detectBrakeDrag,
   detectDownshiftOverRev,
   detectKerbRiding,
+  detectLateBrakingOvershoot,
   detectOversteerSlide,
   detectSteeringSawing,
   detectThrottleMicroLifts,
@@ -261,5 +262,19 @@ describe("advanced insight elapsed-time contracts", () => {
       SuspensionTravelMFL: Math.floor(time / 0.5) % 2 === 0 ? 0.005 : 0.04,
     }));
     expect(detectKerbRiding(telemetry)).toBeNull();
+  });
+
+  test("a telemetry gap ends a braking zone, and each side counts by its own evidence", () => {
+    const telemetry = samples(60, 2, (time) => ({
+      TimestampMS: time * 1000 + (time >= 0.75 ? 1000 : 0),
+      Brake: time >= 0.5 && time < 1 ? 180 : 0,
+      TireSlipAngleFL: 0.3,
+      TireSlipAngleFR: 0.3,
+    }));
+    expect(detectLateBrakingOvershoot(telemetry)).toMatchObject({
+      severity: "info", frameIndices: [43, 59], occurrencePackets: [30, 45],
+    });
+    const brief = telemetry.map((packet, index) => index >= 38 ? { ...packet, Brake: 0 } : packet);
+    expect(detectLateBrakingOvershoot(brief)).toBeNull();
   });
 });

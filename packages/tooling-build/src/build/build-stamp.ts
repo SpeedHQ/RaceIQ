@@ -6,13 +6,14 @@ import { join, relative, resolve } from "node:path";
 // equals the key of the current inputs exactly and every output is still in place.
 
 const STAMP_VERSION = "raceiq-build-stamp-v1";
-const STAMP_FILE = ".build-stamp";
+export const STAMP_FILE = ".build-stamp";
 
 /** Entry points of `bun compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
+  "apps/backend/src/runtime/online-worker-entry.ts",
   "apps/backend/src/live-worker/entry.ts",
   "apps/backend/src/radio-worker/entry.ts",
   "packages/capture-splitting/src/worker.ts",
@@ -22,11 +23,12 @@ const COMPILE_ENTRIES = [
   "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "apps/backend/src/driver-profile/corners/duckdb-worker.ts",
   "packages/voice-chat/server/recognition-worker.ts",
 ];
 
 /** Build-time environment that reaches the compiled binary or the copied files. */
-const KEYED_ENVIRONMENT = ["RACEIQ_DOCKER_BUILD"];
+const KEYED_ENVIRONMENT = ["RACEIQ_DOCKER_BUILD", "RACEIQ_RELEASE_BUILD"];
 
 /** Every file under repo-relative `directory` (empty when absent), forward-slash paths. */
 function directoryFiles(root: string, directory: string): string[] {

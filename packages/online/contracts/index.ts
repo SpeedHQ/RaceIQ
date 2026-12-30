@@ -81,22 +81,6 @@ export type DisplayNameInput = OnlineMutationContext & { displayName: string };
 export type PreferencesInput = OnlineMutationContext & { preferences: OnlinePreferences };
 export type CancelSignInInput = OnlineMutationContext & { flowId: string };
 export type LeaderboardInput = { gameId: string; trackId: string; carId: string };
-export type OnlineLeaderboardRow = {
-  rank: number;
-  lapId: string;
-  lapGuid: string;
-  driver: { userId: string; displayName: string; avatarUrl: string | null };
-  lapTimeMs: number;
-  importAvailable: boolean;
-};
-export type OnlineLeaderboard = {
-  key: LeaderboardInput;
-  status: "ready" | "empty" | "unavailable";
-  rows: OnlineLeaderboardRow[];
-  fetchedAt: string | null;
-  stale: boolean;
-  error: OnlineError | null;
-};
 export type GameIdentityBinding = {
   id: string;
   gameId: string;
@@ -223,5 +207,4 @@ export interface RaceIqOnlinePort {
   setPreferences(input: PreferencesInput): Promise<OnlineCommandResult>;
   setDisplayName(input: DisplayNameInput): Promise<OnlineCommandResult>;
   signOut(input: OnlineMutationContext): Promise<OnlineCommandResult>;
-  getLeaderboard(input: LeaderboardInput): Promise<OnlineLeaderboard>;
 }

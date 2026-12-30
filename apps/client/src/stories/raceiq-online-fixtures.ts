@@ -1,4 +1,4 @@
-import type { DriverBindingInput, DriverBindingsSnapshot, DriverSummaryResponse, OnlineProfileResponse, OnlineState, OnlineLeaderboard, OnlineCommandResult, RaceIqOnlinePort, OnlineError, OnlinePreferences, DisplayNameInput, OnlineMutationContext, UploadPage } from "@raceiq/online/contracts";
+import type { DriverBindingInput, DriverBindingsSnapshot, DriverSummaryResponse, OnlineProfileResponse, OnlineState, OnlineCommandResult, RaceIqOnlinePort, OnlineError, OnlinePreferences, DisplayNameInput, OnlineMutationContext, UploadPage } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "@raceiq/online/contracts/ui-host";
 import { OnlineTransportFailure } from "@raceiq/online/ui";
 import { onlineUiHost } from "../features/online-host";
@@ -57,14 +57,8 @@ export const preferencesWithoutProfileFixture: OnlineState = {
   persistedPreferences: { visibility: "private", setupUploads: true },
   preferencePersistence: "confirmed",
 };
-export const fixtureBoard: OnlineLeaderboard = {
-  key: { gameId: "f1-2025", trackId: "preview-track", carId: "preview-car" }, status: "ready", stale: false,
-  fetchedAt: "2026-10-12T12:00:00Z", error: null,
-  rows: [{ rank: 1, lapId: "preview-lap-1", lapGuid: "019b0000-0000-7000-8000-000000000001", driver: { userId: "preview-driver-1", displayName: "Apex Driver", avatarUrl: null }, lapTimeMs: 91234, importAvailable: true },
-    { rank: 2, lapId: "preview-lap-2", lapGuid: "019b0000-0000-7000-8000-000000000002", driver: { userId: "preview-driver-2", displayName: "Long display name for responsive preview", avatarUrl: null }, lapTimeMs: 92567, importAvailable: true }],
-};
 interface FixtureOnlinePort extends RaceIqOnlinePort { completeSignIn(): OnlineState; }
-function createOnlineFixturePort(initial: OnlineState, options: { board?: OnlineLeaderboard; transportFailure?: boolean; commandFailure?: OnlineError; pending?: boolean; stateDelayMs?: number; onCall?: (method: keyof RaceIqOnlinePort, input?: unknown) => void } = {}): FixtureOnlinePort {
+function createOnlineFixturePort(initial: OnlineState, options: { transportFailure?: boolean; commandFailure?: OnlineError; pending?: boolean; stateDelayMs?: number; onCall?: (method: keyof RaceIqOnlinePort, input?: unknown) => void } = {}): FixtureOnlinePort {
   let state = structuredClone(initial);
   const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
   function advance(update: Partial<OnlineState>): OnlineState {
@@ -119,7 +113,6 @@ function createOnlineFixturePort(initial: OnlineState, options: { board?: Online
       return result({ connection: { ...state.connection, account: { ...state.connection.account, displayName: input.displayName } } });
     },
     async signOut(input) { options.onCall?.("signOut", input); await wait(); return result({ ...signedOutFixture, accountEpoch: "preview-sign-out" }); },
-    async getLeaderboard(input) { options.onCall?.("getLeaderboard", input); await wait(); return { ...structuredClone(options.board ?? fixtureBoard), key: input }; },
   };
 }
 export function createOnlineFixtureHost(initial: OnlineState, options: Parameters<typeof createOnlineFixturePort>[1] = {}): OnlineUiHost {

@@ -95,11 +95,20 @@ LMU source decoding reuses only byte-identical, fully validated context outside 
 
 ## Opponent comparison loading
 
-Opponent catalog, comparison, and semantic replay requests share one session index keyed by source path, revision, and availability. Concurrent requests share the same load. The index expires after 30 seconds; snapshots above an estimated 512 MiB are returned normally but not retained. Every request still checks retention and source revision before and after accessing the index.
+After a session is saved, one background scan of the recording writes an opponent index: a small manifest, one `.bin` file per opponent lap under `laps/`, and one file with the player's own scoring rows per player lap under `player-laps/`. The files are derived. The recording and its companion stay the only authority, and a missing, damaged or outdated index is rebuilt from them. [ADR 0032](../adr/0032-one-file-per-opponent-lap.md) explains why.
 
-Comparison keeps every decoded opponent observation but does not retain export-only raw frame buffers. Export continues to request the original source bytes and parser bootstrap. Both paths use the same stream-local, immutable context decoder without removing recorded samples.
+An opponent lap file holds every recorded sample of that lap for that car, plus the session-wide readings and identities that replay needs. It decodes without the manifest, the companion or another lap. Records are compressed in segments of at most 1,024 frames or 64 MiB, and a record never refers outside its segment. The frame that ends one lap is also the first frame of the next, so it is in both files.
 
-Companion integrity checks share a bounded cache keyed by resolved file path, expected SHA-256, device/inode, size, modification time, and change time. A changed file requires a new hash; failed checks are not cached. Missing, corrupt, removed, and stale references retain their existing responses. The first index load still scans and validates the session; this cache does not make cold loading instantaneous.
+- The catalog reads only the manifest.
+- Opponent replay reads the manifest and one opponent lap file.
+- Comparison also reads the player's scoring file, and matches its rows to player packets by exact acquisition session and capture sequence. A packet without a row has no paired sample; no nearest row is used.
+- Ordinary player laps read the player recording alone. They never open the companion, and their context has no other cars.
+
+Every file has its length and SHA-256 in the manifest, and its header must match the manifest entry. A mismatch returns 422 and queues a rebuild. Requests check retention and source revision before they load a file and again before they answer, so data removed or changed during a read returns 410 or 409. The index is published in one directory rename, so a partly written set of laps is never visible.
+
+Export still reads the original source bytes and parser bootstrap from the recording.
+
+Companion integrity checks share a bounded cache keyed by resolved file path, expected SHA-256, device/inode, size, modification time, and change time. A changed file requires a new hash; failed checks are not cached. Missing, corrupt, removed, and stale references retain their existing responses. Building the index still scans and validates the whole session once.
 
 ## Consequences
 

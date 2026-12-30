@@ -1,17 +1,39 @@
-import { SearchSelect, useSaveSettings, useSettings, useTelemetryStore } from "../../bindings";
-import { useSettingsHost } from "../../host";
-import { useState } from "react";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { applyLocale } from "@raceiq/client-platform/format/locale";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { type ComponentType, type ReactNode, type RefObject, useRef, useState } from "react";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 
+export type WelcomeSceneComponent = ComponentType<{ area: RefObject<HTMLElement | null> }>;
 
-export function WelcomeStep({ setup = false }: { setup?: boolean } = {}) {
-  const { getLocale, applyLocale, m } = useSettingsHost();
+/** Keeps text readable where the car passes behind it. */
+const OUTLINE = "[-webkit-text-stroke:12px_var(--app-bg)] [paint-order:stroke_fill]";
+
+function Logo({ titleRef }: { titleRef: RefObject<HTMLHeadingElement | null> }) {
+  return (
+    <h1 ref={titleRef} tabIndex={-1} aria-label="RaceIQ" className="outline-none">
+      <span className="pointer-events-none relative block aspect-[583/225] w-[min(400px,100cqw-72px)] @min-[1100px]/onboarding:w-[clamp(420px,38cqw,640px)]">
+        <img src="/raceiq-glow.png" alt="" className="absolute top-[-18.67%] left-[-19.73%] w-[154.37%] max-w-none mix-blend-screen" />
+        <img src="/raceiq-mark.svg" alt="" className="absolute top-[-14.22%] left-[-4.29%] w-[109.78%] max-w-none" />
+      </span>
+    </h1>
+  );
+}
+
+export function WelcomeStep({ setup, titleRef, action, notice, scene: Scene }: { setup: boolean; titleRef: RefObject<HTMLHeadingElement | null>; action: ReactNode; notice: ReactNode; scene?: WelcomeSceneComponent }) {
+  const area = useRef<HTMLDivElement>(null);
+  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const [setupLanguage, setSetupLanguage] = useState<string>(getLocale);
   const versionInfo = useTelemetryStore((s) => s.versionInfo);
   const { displaySettings } = useSettings({ enabled: !setup });
   const saveSettings = useSaveSettings();
   const currentLang = setup ? setupLanguage : displaySettings.language ?? "en";
   const langOptions = LOCALES.map((loc) => ({ value: loc.code, label: `${loc.label} (${loc.code})` }));
+  const features = [m.ob_welcome_feature_live(), m.ob_welcome_feature_analysis(), ...(liveEngineerEnabled ? [m.label_live_engineer()] : []), m.nav_overlays()];
   async function selectLanguage(code: string) {
     if (code === currentLang) return;
     if (setup) {
@@ -26,44 +48,38 @@ export function WelcomeStep({ setup = false }: { setup?: boolean } = {}) {
     applyLocale(code);
   }
   return (
-    <div className="flex flex-col items-center justify-center text-center py-6">
-      <div className="mb-5 relative w-64 h-20">
-          <div className="absolute inset-0 bg-app-accent/5 rounded-lg blur-xl" />
-          <svg viewBox="0 0 260 80" fill="none" className="relative w-full h-full" aria-hidden="true">
-            {[20, 40, 60].map((y) => (
-              <line key={y} x1="0" y1={y} x2="260" y2={y} stroke="currentColor" strokeWidth="0.5" className="text-app-border" opacity="0.3" />
-            ))}
-            <polyline
-              points="0,65 20,63 35,25 50,20 70,23 90,60 110,65 125,30 145,15 165,18 180,55 200,63 220,25 240,12 260,15"
-              stroke="url(#accentGrad)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              strokeDasharray="400"
-              strokeDashoffset="400"
-              className="animate-[drawLine_2s_ease-out_forwards]"
-            />
-            <defs>
-              <linearGradient id="accentGrad" x1="0" y1="0" x2="260" y2="0">
-                <stop offset="0%" stopColor="var(--app-accent)" stopOpacity="0.4" />
-                <stop offset="50%" stopColor="var(--app-accent)" stopOpacity="1" />
-                <stop offset="100%" stopColor="var(--app-accent)" stopOpacity="0.6" />
-              </linearGradient>
-            </defs>
-          </svg>
+    <div className="relative h-full overflow-hidden">
+      {Scene && <Scene area={area} />}
+      <div className="relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(7.5rem,1fr)_auto_auto_auto] gap-5.5 overflow-x-hidden overflow-y-auto px-5 pt-7 pb-5 [scrollbar-width:none] @min-[640px]/onboarding:px-8 @min-[1100px]/onboarding:grid-cols-[minmax(0,1fr)_minmax(0,500px)] @min-[1100px]/onboarding:grid-rows-[minmax(0,1fr)_auto_auto] @min-[1100px]/onboarding:gap-x-12 @min-[1100px]/onboarding:px-[clamp(40px,6cqw,110px)] @min-[1100px]/onboarding:pb-9">
+        <div ref={area} aria-hidden="true" className="pointer-events-none @min-[1100px]/onboarding:col-span-2" />
+        <div className="@min-[1100px]/onboarding:row-span-2 @min-[1100px]/onboarding:self-end">
+          <Logo titleRef={titleRef} />
+          {versionInfo?.current && <p className={`mt-4.5 text-app-body tabular-nums text-app-text-secondary ${OUTLINE}`}>{`v${versionInfo.current}`}</p>}
         </div>
-      <h2 className="text-2xl font-bold text-app-text mb-1 tracking-tight">RaceIQ</h2>
-      {versionInfo?.current && <div className="text-xs font-mono text-app-text-muted mb-2">v{versionInfo.current}</div>}
-      <p className="text-sm text-app-text-muted max-w-sm leading-relaxed">{m.ob_welcome_tagline()}</p>
-      <div className="flex items-center gap-2 mt-5">
-        <span className="px-2.5 py-1 rounded-full border border-app-border bg-app-surface-alt text-xs text-app-text-secondary">{m.ob_welcome_feature_live()}</span>
-        <span className="px-2.5 py-1 rounded-full border border-app-border bg-app-surface-alt text-xs text-app-text-secondary">{m.ob_welcome_feature_compare()}</span>
-        <span className="px-2.5 py-1 rounded-full border border-app-border bg-app-surface-alt text-xs text-app-text-secondary">{m.ob_welcome_feature_ai()}</span>
-      </div>
-      <div className="mt-6 w-full max-w-[220px] text-left">
-        <div className="text-xs text-app-text-muted mb-1.5 text-center">{m.label_language()}</div>
-        <SearchSelect value={currentLang} onChange={selectLanguage} options={langOptions} placeholder={m.settings_language_search_placeholder()} />
+        <div className={OUTLINE}>
+          <p className="text-xl leading-[1.3] text-balance text-app-text @min-[640px]/onboarding:text-2xl">{m.ob_welcome_tagline()}</p>
+          <ul className="mt-3.5 flex flex-wrap gap-x-5 gap-y-1 text-lg text-app-text-secondary @min-[640px]/onboarding:gap-x-7">
+            {features.map((feature) => <li key={feature}>{feature}</li>)}
+          </ul>
+        </div>
+        <div className="space-y-4">
+          {notice}
+          <div className="flex flex-wrap items-end gap-3.5">
+            <div className="grid min-w-0 flex-[1_1_150px] gap-1.5 @min-[640px]/onboarding:max-w-67.5">
+              <label htmlFor="setup-language" className={`text-app-subtext font-medium text-app-text ${OUTLINE}`}>{m.label_language()}</label>
+              <SearchSelect
+                id="setup-language"
+                ariaLabel={m.label_language()}
+                value={currentLang}
+                onChange={(code) => void selectLanguage(code)}
+                options={langOptions}
+                placeholder={m.settings_language_search_placeholder()}
+                className="h-12.5 w-full rounded-full border-transparent bg-app-card-raised px-3 dark:bg-app-card-raised"
+              />
+            </div>
+            {action}
+          </div>
+        </div>
       </div>
     </div>
   );

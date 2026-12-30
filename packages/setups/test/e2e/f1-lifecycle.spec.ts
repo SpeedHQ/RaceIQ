@@ -50,7 +50,7 @@ test("F1 experiment creates, switches focus, imports laps, uses history, and arc
     await page.getByRole("button", { name: "Add laps from history" }).click();
     const importDialog = page.getByRole("dialog");
     await expect(importDialog.getByText(/Importable laps \([1-9]\d*\)/)).toBeVisible();
-    await importDialog.getByRole("button", { name: "Select all" }).click();
+    await importDialog.getByRole("button", { name: "Select visible" }).click();
     const importResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/api\/experiments\/\d+\/import-laps$/.test(new URL(response.url()).pathname));
     await importDialog.getByRole("button", { name: /Import \d+ laps?/ }).click();
     const importApiResponse = await importResponse;
@@ -58,7 +58,8 @@ test("F1 experiment creates, switches focus, imports laps, uses history, and arc
     const imported = ImportLapsResponseSchema.parse(await importApiResponse.json());
     expect(imported.importedIds.length).toBeGreaterThan(0);
     pendingUndoCount += 1;
-    await expect(page.getByText("Laps", { exact: true }).locator("..")).toContainText(`Laps${imported.importedIds.length}`);
+    await page.getByRole("group", { name: "Version details" }).getByText("Laps", { exact: true }).click();
+    await expect(page.getByRole("table").getByRole("row")).toHaveCount(imported.importedIds.length + 1);
 
     await page.getByRole("button", { name: "History", exact: true }).click();
     const historyDialog = page.getByRole("dialog");
@@ -77,11 +78,6 @@ test("F1 experiment creates, switches focus, imports laps, uses history, and arc
     await expect(focusHistory.getByText(/Seeded focus transition/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Setup", exact: true }).and(page.locator('[aria-pressed="true"]'))).toBeVisible();
-
-    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
-    await expect(page.getByText("Current stint", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Dashboard", exact: true })).toBeVisible();
   } finally {
     while (pendingUndoCount > 0 && experimentId != null) {
       const undo = await request.post(`/api/experiments/${experimentId}/undo`);

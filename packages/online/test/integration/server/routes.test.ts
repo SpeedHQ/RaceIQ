@@ -24,7 +24,6 @@ function setup() {
   directories.push(directory);
   const service = createRaceIqOnlineService({ recordingProducer: async () => { throw new Error("Auth-only fixture must not prepare a recording"); }, getUploadStatus: async () => ({ queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null }), storage: new OnlineStateStorage(directory), keystore: isolatedKeystore(), adapter: {
     async getPolicy() { throw new OnlineAdapterError("policy_unavailable", false); },
-    async getLeaderboard() { throw new Error("test offline"); },
   } });
   return { directory, service, routes: createOnlineRoutes(service) };
 }
@@ -92,23 +91,10 @@ describe("Online account route safety", () => {
     const malformed = createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: async () => ({ accessToken: "token", consentAccepted: true }),
-      identifiers: { resolve: () => ({ status: "unknown_track" as const }) },
       fetch: Object.assign(async (_input: Parameters<typeof fetch>[0], _init?: Parameters<typeof fetch>[1]) => Response.json({ userId: "user-1", avatarUrl: null }), { preconnect: fetch.preconnect }),
     });
     await expect(malformed.setDisplayName("Updated")).rejects.toMatchObject({ code: "invalid_response" });
   });
-  test("missing game or board identifiers never selects default leaderboard", async () => {
-    const { routes } = setup();
-    for (const path of ["/api/online/leaderboard?trackId=1&carId=2", "/api/online/leaderboard?trackId=1"]) {
-      const response = await routes.request(`http://localhost${path}`);
-      expect(response.status).toBe(400);
-      const result = await response.json() as { status: string; rows: unknown[]; error: { code: string } };
-      expect(result.status).toBe("unavailable");
-      expect(result.rows).toEqual([]);
-      expect(result.error.code).toBe("invalid_request");
-    }
-  });
-
   test("restart rotates epoch and preserves fail-closed state", async () => {
     const { directory, service } = setup();
     const before = await service.getState();
@@ -116,7 +102,6 @@ describe("Online account route safety", () => {
     const previous = await service.getState();
     const restarted = createRaceIqOnlineService({ recordingProducer: async () => { throw new Error("Auth-only fixture must not prepare a recording"); }, getUploadStatus: async () => ({ queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null }), storage: new OnlineStateStorage(directory), keystore: isolatedKeystore(), adapter: {
       async getPolicy() { throw new Error("test offline"); },
-      async getLeaderboard() { throw new Error("test offline"); },
     } });
     const state: OnlineState = await restarted.getState();
     expect(state.accountEpoch).not.toBe(previous.accountEpoch);

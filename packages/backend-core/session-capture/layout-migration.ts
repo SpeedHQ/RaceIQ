@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { replaceFile } from "@raceiq/capture-formats/session/durable-directory";
 import { eq } from "drizzle-orm";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps, sessions } from "@raceiq/db/schema";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
@@ -208,6 +208,84 @@ async function publish(source: string, target: string, digest: string): Promise<
     try { const dir = await open(dirname(target), "r"); try { await dir.sync(); } finally { await dir.close(); } } catch { /* Directory fsync may be unsupported. */ }
   } finally { await unlink(temp).catch(() => undefined); }
 }
+async function assertSafeDestinationParents(root: string, destination: string): Promise<void> {
+  const parts = relative(root, destination).split(sep);
+  let current = root;
+  for (const part of parts.slice(0, -1)) {
+    current = join(current, part);
+    const parentStat = await lstat(current).catch(() => null);
+    if (parentStat?.isSymbolicLink() || (parentStat && !parentStat.isDirectory())) throw new Error("Unsafe destination parent");
+  }
+}
+/** Resumable: a destination that already holds the recording counts as published. */
+async function publishDestinations(journal: Journal, entry: JournalEntry, sourceExists: boolean): Promise<void> {
+  for (const destination of entry.destinations) {
+    await assertSafeDestinationParents(journal.root, destination);
+    const existingDestination = await lstat(destination).catch(() => null);
+    if (existingDestination) {
+      if (!existingDestination.isFile() || existingDestination.isSymbolicLink() || await fileHash(destination) !== entry.digest) throw Object.assign(new Error(`Destination already exists or changed: ${destination}`), { code: "DESTINATION_EXISTS" });
+      if (!entry.published.includes(destination)) entry.published.push(destination);
+      await saveJournal(journal);
+      continue;
+    }
+    if (!sourceExists) throw new Error("Legacy source is missing before publication completed");
+    if (entry.published.includes(destination)) throw new Error(`Published recording missing: ${destination}`);
+    await publish(entry.source, destination, entry.digest);
+    entry.published.push(destination);
+    await saveJournal(journal);
+  }
+}
+async function updateMigratedReferences(entry: JournalEntry): Promise<void> {
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    for (const reference of entry.references) {
+      const row = await tx.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, reference.sessionId)).get();
+      if (!row) continue;
+      if (resolve(row.rawFile ?? "") === resolve(reference.oldPath)) await tx.update(sessions).set({ rawFile: reference.newPath }).where(eq(sessions.id, reference.sessionId)).run();
+      else if (resolve(row.rawFile ?? "") !== resolve(reference.newPath)) throw new Error("Session recording reference changed during migration");
+    }
+  }));
+}
+/** False when an earlier run already deleted the source; throws when it is not the recording that was journaled. */
+async function verifyLegacySource(entry: JournalEntry): Promise<boolean> {
+  const sourceStat = await lstat(entry.source).catch(() => null);
+  if (!sourceStat) return false;
+  if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) throw new Error("Unsafe legacy source");
+  if (await fileHash(entry.source) !== entry.digest) throw new Error("Legacy recording changed since migration was journaled");
+  return true;
+}
+/** The legacy source is deleted last, after every copy and database reference is confirmed. */
+async function migrateEntry(journal: Journal, entry: JournalEntry): Promise<void> {
+  const sourceExists = await verifyLegacySource(entry);
+  await publishDestinations(journal, entry, sourceExists);
+  await updateMigratedReferences(entry);
+  const changedSources = new Set(entry.references.flatMap(({ oldPath, newPath }) => [oldPath, newPath]));
+  for (const source of changedSources) await invalidateClassificationMigrationSource(source);
+  for (const target of entry.destinations) if (await fileHash(target) !== entry.digest) throw new Error(`Published recording changed: ${target}`);
+  for (const reference of entry.references) for (const lap of await readDb.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, reference.sessionId)).all()) cacheDelete(lap.id);
+  clearSessionCaptureCache();
+  if (sourceExists) {
+    // After a power cut the database could otherwise point to the source again.
+    if (!await flushDatabaseToDisk()) throw new Error("The database is in use, so the old recording was kept. Try again");
+    await unlink(entry.source);
+  }
+  entry.cutover = true;
+  progress.migrated++;
+  await rmdir(dirname(entry.source)).catch(() => undefined);
+}
+async function migrateOwnedEntry(journal: Journal, entry: JournalEntry): Promise<void> {
+  const releases: Array<() => void> = [];
+  const sessionIds = [...new Set(entry.references.map((reference) => reference.sessionId))];
+  try {
+    for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
+    for (const sessionId of sessionIds) {
+      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
+      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+    }
+    await migrateEntry(journal, entry);
+  } finally {
+    for (const release of releases.reverse()) release();
+  }
+}
 export async function startLayoutMigration(directory?: string): Promise<void> {
   if (stopping) throw Object.assign(new Error("Server is stopping"), { code: "MIGRATION_STOPPING" });
   if (active) throw Object.assign(new Error("Layout migration is already running"), { code: "MIGRATION_ACTIVE" });
@@ -236,87 +314,38 @@ export async function startLayoutMigration(directory?: string): Promise<void> {
         signal.throwIfAborted();
         if (isSessionActive()) return false;
         progress.phase = "organizing";
-    const existing = await readJournal();
-    if (existing && directory !== undefined && await canonicalFilesystemPath(directory) !== await canonicalFilesystemPath(existing.destination)) {
-      throw Object.assign(new Error("Finish the previously selected destination first"), { code: "LAYOUT_MIGRATION_PENDING" });
-    }
-    await recoverRecordingDirectoryMove();
-    const pending = Boolean(existing);
-    const preflight = await preflightRecordingDirectoryMove(pending ? existing!.destination : directory ?? resolveRecordingDirectory());
-    const journal: Journal = pending ? existing! : { version: 1, root: resolveRecordingDirectory(), destination: preflight.destination, phase: "organizing", entries: await buildEntries(), progress };
-    progress = { status: "running", phase: journal.phase, done: journal.entries.filter((entry) => entry.cutover).length, total: journal.entries.length, migrated: journal.entries.filter((entry) => entry.cutover).length, failed: 0, error: null };
-    journal.progress = { ...progress };
-    await saveJournal(journal);
-    admit();
-    admitted = true;
-    for (const entry of journal.entries) {
-      if (entry.cutover) continue;
-      const releases: Array<() => void> = [];
-      const sessionIds = [...new Set(entry.references.map((reference) => reference.sessionId))];
-      try {
-        for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
-        for (const sessionId of sessionIds) {
-          if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-          if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+        const existing = await readJournal();
+        if (existing && directory !== undefined && await canonicalFilesystemPath(directory) !== await canonicalFilesystemPath(existing.destination)) {
+          throw Object.assign(new Error("Finish the previously selected destination first"), { code: "LAYOUT_MIGRATION_PENDING" });
         }
-        const sourceStat = await lstat(entry.source).catch(() => null);
-        if (sourceStat && (!sourceStat.isFile() || sourceStat.isSymbolicLink())) throw new Error("Unsafe legacy source");
-        const sourceExists = Boolean(sourceStat);
-        if (sourceExists && await fileHash(entry.source) !== entry.digest) throw new Error("Legacy recording changed since migration was journaled");
-        for (const destination of entry.destinations) {
-          const parts = relative(journal.root, destination).split(sep);
-          let current = journal.root;
-          for (const part of parts.slice(0, -1)) {
-            current = join(current, part);
-            const parentStat = await lstat(current).catch(() => null);
-            if (parentStat?.isSymbolicLink() || (parentStat && !parentStat.isDirectory())) throw new Error("Unsafe destination parent");
-          }
-          const existingDestination = await lstat(destination).catch(() => null);
-          if (existingDestination) {
-            if (!existingDestination.isFile() || existingDestination.isSymbolicLink() || await fileHash(destination) !== entry.digest) throw Object.assign(new Error(`Destination already exists or changed: ${destination}`), { code: "DESTINATION_EXISTS" });
-            if (!entry.published.includes(destination)) entry.published.push(destination);
-            await saveJournal(journal);
-            continue;
-          }
-          if (!sourceExists) throw new Error("Legacy source is missing before publication completed");
-          if (entry.published.includes(destination)) throw new Error(`Published recording missing: ${destination}`);
-          await publish(entry.source, destination, entry.digest);
-          entry.published.push(destination);
+        await recoverRecordingDirectoryMove();
+        const preflight = await preflightRecordingDirectoryMove(existing ? existing.destination : directory ?? resolveRecordingDirectory());
+        const journal: Journal = existing ?? { version: 1, root: resolveRecordingDirectory(), destination: preflight.destination, phase: "organizing", entries: await buildEntries(), progress };
+        const migrated = journal.entries.filter((entry) => entry.cutover).length;
+        progress = { status: "running", phase: journal.phase, done: migrated, total: journal.entries.length, migrated, failed: 0, error: null };
+        journal.progress = { ...progress };
+        await saveJournal(journal);
+        admit();
+        admitted = true;
+        for (const entry of journal.entries) {
+          if (entry.cutover) continue;
+          try {
+            await migrateOwnedEntry(journal, entry);
+          } catch (error) { progress.failed++; progress.error = error instanceof Error ? error.message : "Layout migration failed"; }
+          progress.done++;
+          journal.progress = { ...progress };
           await saveJournal(journal);
         }
-        await withDatabaseWrite(() => db.transaction(async (tx) => {
-          for (const reference of entry.references) {
-            const row = await tx.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, reference.sessionId)).get();
-            if (!row) continue;
-            if (resolve(row.rawFile ?? "") === resolve(reference.oldPath)) await tx.update(sessions).set({ rawFile: reference.newPath }).where(eq(sessions.id, reference.sessionId)).run();
-            else if (resolve(row.rawFile ?? "") !== resolve(reference.newPath)) throw new Error("Session recording reference changed during migration");
-          }
-        }));
-        const changedSources = new Set(entry.references.flatMap(({ oldPath, newPath }) => [oldPath, newPath]));
-        for (const source of changedSources) await invalidateClassificationMigrationSource(source);
-        for (const target of entry.destinations) if (await fileHash(target) !== entry.digest) throw new Error(`Published recording changed: ${target}`);
-        for (const reference of entry.references) for (const lap of await readDb.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, reference.sessionId)).all()) cacheDelete(lap.id);
-        clearSessionCaptureCache();
-        if (sourceExists) await unlink(entry.source);
-        entry.cutover = true;
-        progress.migrated++;
-        await rmdir(dirname(entry.source)).catch(() => undefined);
-      } catch (error) { progress.failed++; progress.error = error instanceof Error ? error.message : "Layout migration failed"; }
-      finally { for (const release of releases.reverse()) release(); }
-      progress.done++;
-      journal.progress = { ...progress };
-      await saveJournal(journal);
-    }
-    if (progress.failed) { progress.status = "partial"; journal.progress = { ...progress }; await saveJournal(journal); return true; }
-    journal.phase = "relocating";
-    progress.phase = "relocating";
-    journal.progress = { ...progress };
-    await saveJournal(journal);
-    if (journal.destination !== journal.root) await relocateRecordingDirectoryUnderReservation(journal.destination);
-    progress.status = "success";
-    progress.phase = null;
-    journal.progress = { ...progress };
-    await withJournalLock(() => unlink(journalFile));
+        if (progress.failed) { progress.status = "partial"; journal.progress = { ...progress }; await saveJournal(journal); return true; }
+        journal.phase = "relocating";
+        progress.phase = "relocating";
+        journal.progress = { ...progress };
+        await saveJournal(journal);
+        if (journal.destination !== journal.root) await relocateRecordingDirectoryUnderReservation(journal.destination);
+        progress.status = "success";
+        progress.phase = null;
+        journal.progress = { ...progress };
+        await withJournalLock(() => unlink(journalFile));
         return true;
       });
       if (completed) return;

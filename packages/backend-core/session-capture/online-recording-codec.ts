@@ -2,7 +2,7 @@ import { setImmediate as yieldToWorker } from "node:timers/promises";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { F1_PACKET_IDS, isF1NativePacket, parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { IRACING_SOURCE_MAGIC } from "@raceiq/capture-formats/iracing/source-frame";
+import { SOURCE_FRAME_MAGIC } from "@raceiq/capture-formats/iracing/source-frame-codec";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import {
   META_FRAME_MAGIC, PARSER_BOOTSTRAP_VERSION,
@@ -31,6 +31,7 @@ const F1_CHECKPOINT_KEYS = [
 const F1_OPTIONAL_CHECKPOINT_KEYS = [
   "packetFormat", "carTelemetry2", "carStatusUpdatedAt", "sessionUpdatedAt",
   "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime",
+  "openFrame", "lastFrame",
 ] as const;
 
 export type OnlineRecordingErrorCode =
@@ -58,7 +59,7 @@ export function assertNativeOnlineFrame(frame: Buffer, gameId: UploadGame): void
   } else if (gameId === "f1-2025") {
     valid = isF1NativePacket(frame);
   } else if (gameId === "iracing") {
-    valid = frame.length >= 12 && frame.readUInt32LE(0) === IRACING_SOURCE_MAGIC;
+    valid = frame.length >= 12 && frame.readUInt32LE(0) === SOURCE_FRAME_MAGIC;
   } else if (gameId === "lmu") {
     try { valid = decodeLMUSourceFrame(frame) !== null; }
     catch { valid = false; }
@@ -66,7 +67,7 @@ export function assertNativeOnlineFrame(frame: Buffer, gameId: UploadGame): void
   if (!valid) throw new OnlineRecordingError("unsupported_recording_format");
 }
 
-/** Exact game-owned v1 layout, not a recursive similarly-named-channel filter. */
+/** Exact game-owned v1 and v2 layouts, not a recursive similarly-named-channel filter. */
 export function sanitizeF1ParserBootstrap(payload: Uint8Array): Buffer {
   try {
     const decoded: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload));
@@ -74,7 +75,7 @@ export function sanitizeF1ParserBootstrap(payload: Uint8Array): Buffer {
     const checkpoint = decoded as Record<string, unknown>;
     if (F1_CHECKPOINT_KEYS.some(key => !Object.hasOwn(checkpoint, key)) ||
         Object.keys(checkpoint).some(key => ![...F1_CHECKPOINT_KEYS, ...F1_OPTIONAL_CHECKPOINT_KEYS].some(known => known === key)) ||
-        checkpoint.format !== "raceiq:f1-2025-parser" || checkpoint.version !== 1) throw new Error();
+        checkpoint.format !== "raceiq:f1-2025-parser" || (checkpoint.version !== 1 && checkpoint.version !== 2)) throw new Error();
     // The native parser validates every required state group, participant, sector and UID.
     const game = getServerGame("f1-2025");
     if (!game.restoreParserCheckpoint) throw new Error();

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { discoverTestOwners, readSuiteFiles } from "../test/owners";
-import type { IntegrationTimings } from "../test/suite-legs";
+import type { IntegrationTimings } from "../test/suite-processes";
 
 const [reports] = process.argv.slice(2);
 if (!reports) {

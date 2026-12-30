@@ -99,7 +99,7 @@ type Penalty = { previousCode: number; code: number } | { previous: Scalar; coun
 
 type DefinePayloads<T extends { [E in CalloutEventId]: { [V in Variant<E>]: RaceEventDraftV1["payload"] } }> = T;
 
-export type EventPayloads = DefinePayloads<{
+type EventPayloads = DefinePayloads<{
   "position-changed": { "position-changed": { position: number; previous?: number; scope?: "overall" | "lap-time" | "class" } };
   "race-start": { "pre-lights": { sessionPhase: "formation" }; "green-flag": { sessionPhase: "green" } };
   "final-lap": { "final-lap": { lap?: number; totalLaps?: number } };
@@ -162,7 +162,7 @@ export type HandlerContext<E extends CalloutEventId> =
   & ((typeof CALLOUTS)[E]["source"] extends "gap-trend" ? Pick<RaceEventContextV1, "gapTrend"> : unknown);
 
 /** Type-only view of RaceEventInputV1: same object at runtime. */
-export interface HandlerInput<E extends CalloutEventId, Req extends TelemetryVariableId, Opt extends TelemetryVariableId> {
+interface HandlerInput<E extends CalloutEventId, Req extends TelemetryVariableId, Opt extends TelemetryVariableId> {
   frame: HandlerFrame<Req, Opt>;
   context: HandlerContext<E>;
   sessionTimeMs: number;
@@ -197,10 +197,11 @@ export interface Handler<
   run(input: HandlerInput<E, Req, Opt>, state: S, emit: Emit<E, V>): void;
 }
 
-export type RadarMode = "native-side" | "positions";
+type RadarMode = "native-side" | "positions";
 
 type FrameCompanion<E extends CalloutEventId> = Handler<E, any, any, any, Variant<E>, any>;
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of proximityPositions and proximityNativeSide in detectors/opponents.ts
 export interface RadarHandler<E extends CalloutEventId, V extends Variant<E>, F extends FrameCompanion<E> | undefined = FrameCompanion<E> | undefined> {
   kind: "radar";
   event: E;
@@ -211,7 +212,7 @@ export interface RadarHandler<E extends CalloutEventId, V extends Variant<E>, F 
 }
 
 export type AnyHandler = Handler<any, any, any, any, any, any> | RadarHandler<any, any>;
-export type HandlerFor<E extends CalloutEventId> =
+type HandlerFor<E extends CalloutEventId> =
   | Handler<E, any, any, any, Variant<E>, any>
   | RadarHandler<E, Variant<E>>;
 
@@ -246,7 +247,7 @@ type SourceMissing<G extends GameId, E extends CalloutEventId> =
 type HandlerSourceMissing<G extends GameId, H> = H extends { kind: "frame"; source: infer S extends keyof typeof SOURCE_IDS }
   ? (typeof SOURCE_IDS)[S][G] extends null ? `${S} source` : never
   : never;
-export type Missing<G extends GameId, H> =
+type Missing<G extends GameId, H> =
   Exclude<Gate<H>, TelemetryAvailableId<G>> | SourceMissing<G, EventOf<H>> | HandlerSourceMissing<G, H>;
 
 export type NotBuiltReason = "detector-not-implemented" | "no-game-branch" | "renderer-unavailable" | "not-applicable";
@@ -265,11 +266,11 @@ export interface NoDataCell<G extends GameId, E extends CalloutEventId, V extend
 }
 
 type Remaining<E extends CalloutEventId, H> = Exclude<Variant<E>, Emits<H>>;
-export type RestCells<G extends GameId, E extends CalloutEventId, H> = {
+type RestCells<G extends GameId, E extends CalloutEventId, H> = {
   [K in Remaining<E, H>]: NotBuiltCell | NoDataCell<G, E, K>;
 };
 
-export interface SupportedCell<G extends GameId, E extends CalloutEventId> {
+interface SupportedCell<G extends GameId, E extends CalloutEventId> {
   status: "supported";
   handler: HandlerFor<E>;
   rest: Readonly<Record<string, NotBuiltCell | NoDataCell<G, E>>>;

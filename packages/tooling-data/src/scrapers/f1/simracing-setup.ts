@@ -15,7 +15,7 @@ function toPlainText(fragment: string): string {
     .replace(/• \n/g, "• ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function parseListingPage(html: string): { setupUrls: string[]; videoUrl: string; trackGuide: GuideSection[]; setupTips: string; drivingTips: string } {
+function parseListingPage(html: string): { setupUrls: string[]; videoUrl: string; trackGuide: GuideSection[]; setupTips: string; drivingTips: string } {
   const setupUrls: string[] = [];
   const urlRe = /href="(https:\/\/simracingsetup\.com\/setups\/f1-25-setups\/[^" ]+)"/gi;
   while (true) {
@@ -79,7 +79,7 @@ export function parseListingPage(html: string): { setupUrls: string[]; videoUrl:
   return { setupUrls: [...new Set(setupUrls)], videoUrl, trackGuide, setupTips, drivingTips: extractPlainSection("Driving Tips", endMarkers.slice(3)) };
 }
 
-export function parseDetail(html: string): SetupRecord {
+function parseDetail(html: string): SetupRecord {
   const val = (label: string): number | null => {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const match = html.match(new RegExp(`${escaped}[^<]*</div>\\s*<div class="setup-part-number">\\s*(-?\\d+\\.?\\d*)`, "i"));
@@ -103,7 +103,7 @@ export function parseDetail(html: string): SetupRecord {
   };
 }
 
-export async function scrape(srsSlug: string): Promise<SrsData> {
+export async function scrapeSrs(srsSlug: string): Promise<SrsData> {
   const guideUrl = `${SRS}/setups/f1-25/${srsSlug}/`;
   const listing = parseListingPage(await fetchText(guideUrl, { headers: HEADERS, retries: 3, retryDelayMs: attempt => 2000 * (attempt + 1) }));
   const setups = (await Promise.all(listing.setupUrls.map(async (url): Promise<SetupRecord | null> => {

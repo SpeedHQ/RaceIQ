@@ -109,6 +109,19 @@ function positiveTime(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+const OLD_IMPORT_TIRE_RADIUS_M = 0.33;
+const OLD_IMPORT_TOLERANCE = 0.05;
+
+/**
+ * Early imports stored the wheel speed as patch velocity, so every rolling wheel read as fully spinning.
+ * They also stored a rolling wheel as positive rotation, which the game never does.
+ */
+function longitudinalSlipVelocity(patch: number, ground: number, rotation: number): number {
+  const wheelSpeed = rotation * OLD_IMPORT_TIRE_RADIUS_M;
+  const isWheelSpeed = wheelSpeed > 0 && Math.abs(patch - wheelSpeed) <= wheelSpeed * OLD_IMPORT_TOLERANCE;
+  return isWheelSpeed ? patch - ground : patch;
+}
+
 function wheel(telemetry: Buffer, index: number): NormalizedWheel {
   const offset = LMU_TELEMETRY.wheels + index * LMU_WHEEL_SIZE;
   const longitudinalPatchVelocity = finiteDouble(
@@ -124,8 +137,11 @@ function wheel(telemetry: Buffer, index: number): NormalizedWheel {
     offset + LMU_WHEEL.lateralPatchVelocity,
   );
   const slipRatio =
-    longitudinalPatchVelocity /
-    Math.max(Math.abs(longitudinalGroundVelocity), 1);
+    longitudinalSlipVelocity(
+      longitudinalPatchVelocity,
+      longitudinalGroundVelocity,
+      finiteDouble(telemetry, offset + LMU_WHEEL.rotation),
+    ) / Math.max(Math.abs(longitudinalGroundVelocity), 1);
   const slipAngle = Math.atan2(
     lateralPatchVelocity,
     Math.max(Math.abs(longitudinalGroundVelocity), 0.1),

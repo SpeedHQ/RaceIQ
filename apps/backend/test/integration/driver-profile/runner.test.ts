@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { db } from "@raceiq/db";
 import { driverProfileRuns, driverProfiles } from "@raceiq/db/schema";
-import { attributeSessionToSelf } from "../../support/self-attribution";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 import { driverProfilerAgent } from "../../../src/ai/agents";
 import { driverProfilePoolKey, runDriverProfile } from "../../../src/driver-profile/runner";
 import { initServerGameAdapters } from "../../../src/games/init";

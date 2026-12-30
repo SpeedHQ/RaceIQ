@@ -29,6 +29,7 @@ type StoredLapMetaRow = {
   source: string | null;
   experimentId: number | null;
   experimentVersionId: number | null;
+  experimentOuting?: number | null;
   experimentExcluded: boolean | number | null;
   experimentExcludedSource: string | null;
   fuelPerLap: number | null;
@@ -83,6 +84,7 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     source,
     experimentId,
     experimentVersionId,
+    experimentOuting,
     experimentExcluded,
     experimentExcludedSource,
     fuelPerLap,
@@ -152,6 +154,7 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     ownership: ownership === "others" ? "others" : "mine",
     experimentId: experimentId ?? null,
     experimentVersionId: experimentVersionId ?? null,
+    experimentOuting: experimentOuting ?? null,
     experimentExcluded: Boolean(experimentExcluded),
     // Manual provenance must travel with the flag or review selection can
     // incorrectly rank an excluded lap back into the fastest-N pool.

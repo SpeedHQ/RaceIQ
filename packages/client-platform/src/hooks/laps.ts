@@ -154,21 +154,21 @@ type ProcessingReadinessError = Error & {
   code: "RECORDING_PROCESSING" | "RECORDING_PROCESSING_FAILED";
 };
 
-function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
+export function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
   if (!(error instanceof Error)) return false;
   const { status, code } = error as ProcessingReadinessError;
   return (status === 409 && code === "RECORDING_PROCESSING") ||
     (status === 422 && code === "RECORDING_PROCESSING_FAILED");
 }
 
-function canReadLapMetadata(laps: readonly LapMeta[] | undefined, isError: boolean, lapIds: readonly number[]) {
+export function canReadLapMetadata(laps: readonly LapMeta[] | undefined, isError: boolean, lapIds: readonly number[]) {
   return laps !== undefined && !isError && lapIds.every((id) => {
     const lap = laps.find((candidate) => candidate.id === id);
     return lap == null || lap.processing.state === "ready";
   });
 }
 
-function invalidateProcessingMetadata(queryClient: QueryClient) {
+export function invalidateProcessingMetadata(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.laps }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
@@ -192,6 +192,27 @@ interface SemanticTelemetryError extends Error {
   code?: string;
 }
 
+type ReplayResponse = Pick<Response, "ok" | "status" | "statusText" | "json">;
+
+export async function semanticTelemetryBody(res: ReplayResponse): Promise<unknown> {
+  const body = (await res.json().catch(() => null)) as { code?: string; error?: string; parseError?: string } | null;
+  if (!res.ok || body?.parseError) {
+    const error = new Error(body?.parseError ?? body?.error ?? res.statusText) as SemanticTelemetryError;
+    error.parseError = body?.parseError;
+    error.status = res.status;
+    error.code = body?.code;
+    throw error;
+  }
+  if (!body) throw new Error("Unable to replay telemetry");
+  return body;
+}
+
+/** Every channel of every frame of a lap. */
+export async function fetchLapSemanticTelemetry(lapId: number, gameId: GameId): Promise<SemanticLapTelemetry> {
+  const res = await client.api.laps[":id"]["semantic-telemetry"].$get({ param: { id: String(lapId) } }, { headers: { "X-Game-Id": gameId, Accept: SEMANTIC_REPLAY_MEDIA_TYPE } });
+  return decodeBackgroundLapTelemetry(await semanticTelemetryBody(res));
+}
+
 /** Canonical semantic replay; unlike useLapTelemetry this never exposes native packets. */
 export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number, motionOnly = false) {
   const gameId = useGameId();
@@ -208,20 +229,12 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
     queryFn: async () => {
       if (lapId == null) throw new Error("Missing lap ID");
       if (!gameId) throw new Error("Missing game context");
-      const res: Pick<Response, "ok" | "status" | "statusText" | "json"> = await client.api.laps[":id"]["semantic-telemetry"].$get({ param: { id: String(lapId) } }, { headers: { "X-Game-Id": gameId, Accept: motionOnly ? MOTION_REPLAY_MEDIA_TYPE : SEMANTIC_REPLAY_MEDIA_TYPE } });
-      const body = (await res.json().catch(() => null)) as { code?: string; error?: string; parseError?: string } | null;
-      if (!res.ok || body?.parseError) {
-        const error = new Error(body?.parseError ?? body?.error ?? res.statusText) as SemanticTelemetryError;
-        error.parseError = body?.parseError;
-        error.status = res.status;
-        error.code = body?.code;
-        throw error;
-      }
-      if (!body) throw new Error("Unable to replay telemetry");
-      return motionOnly ? decodeSemanticLapTelemetry(body, { consume: true }) : decodeBackgroundLapTelemetry(body);
+      if (!motionOnly) return await fetchLapSemanticTelemetry(lapId, gameId);
+      const res = await client.api.laps[":id"]["semantic-telemetry"].$get({ param: { id: String(lapId) } }, { headers: { "X-Game-Id": gameId, Accept: MOTION_REPLAY_MEDIA_TYPE } });
+      return decodeSemanticLapTelemetry(await semanticTelemetryBody(res), { consume: true });
     },
     enabled: metadataReady && !cachedFull,
-    gcTime: sessionId == null && !motionOnly ? 5 * 60 * 1000 : 0,
+    gcTime: sessionId == null ? 5 * 60 * 1000 : 0,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnMount: (current) => isProcessingReadinessError(current.state.error) ? "always" : false,
   });
@@ -305,7 +318,8 @@ export function useDeleteLap() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      const res = await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });
@@ -320,7 +334,8 @@ export function useBulkDeleteLaps() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: number[]) => {
-      await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      const res = await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });

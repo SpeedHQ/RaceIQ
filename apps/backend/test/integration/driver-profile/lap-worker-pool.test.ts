@@ -28,7 +28,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 import { driverRoutes } from "../../../src/routes/driver-routes";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { recordFmSession, type RecordedFmLap } from "../../support/driver-profile/fm-recording";
-import { attributeSessionToSelf } from "../../support/self-attribution";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 
 initGameAdapters();
 initServerGameAdapters();

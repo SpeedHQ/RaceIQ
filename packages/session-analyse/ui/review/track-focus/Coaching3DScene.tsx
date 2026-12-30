@@ -1,226 +1,142 @@
-import { useEffect, useRef } from "react";
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { CornerTarget, GeneratedLine, RacingLinePhase } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { AlignedLapTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
+import { useAlignedTelemetry } from "@raceiq/client-platform/hooks/aligned-telemetry";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { Button } from "@raceiq/client-ui/button";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import { isReplaySceneryEnabled } from "@raceiq/frontend-pure/replay-scenery";
+import { venueSource } from "@raceiq/scene-3d/rendering/venue-source";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { type CoachingModel, type CornerAdvice, cornersSharingHabit } from "../../coaching/coaching-model";
 import type { Pt } from "../track-map-geometry";
+import type { Insets } from "./coaching-3d/camera-fit";
+import { buildCoachTrack, type CoachTrack } from "./coaching-3d/coach-path";
+import { CoachingScene } from "./coaching-3d/coaching-scene";
+import { PlaybackBar } from "./coaching-3d/PlaybackBar";
+import { SceneLabels } from "./coaching-3d/SceneLabels";
 
-const PHASE_COLOR: Record<RacingLinePhase, string> = {
-  brake: "var(--status-danger)",
-  corner: "var(--status-warning)",
-  throttle: "var(--status-success)",
-  full: "var(--status-success)",
-};
-
-function cssColor(variable: string): THREE.Color {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
-  return new THREE.Color(value || "#888888");
-}
-
-interface PhaseRun {
-  color: THREE.Color;
-  points: THREE.Vector3[];
-}
-
-/** Consecutive same-phase stretches of the suggested line, lifted above the road surface. */
-function phaseRuns(line: GeneratedLine): PhaseRun[] {
-  const runs: PhaseRun[] = [];
-  let run: PhaseRun | null = null;
-  for (let i = 0; i < line.points.length; i++) {
-    const phase = line.phase[i]!;
-    const point = new THREE.Vector3(line.points[i]![0], 0.05, line.points[i]![1]);
-    const color = cssColor(PHASE_COLOR[phase]);
-    if (!run || run.color.getHexString() !== color.getHexString()) {
-      run = { color, points: [] };
-      runs.push(run);
-    }
-    run.points.push(point);
-  }
-  return runs;
-}
-
-/** Line point at `distance` metres along the suggested line (wrapping past its length). */
-function pointAtDistance(line: GeneratedLine, distance: number): { x: number; z: number } | null {
-  const wrapped = ((distance % line.length) + line.length) % line.length;
-  let low = 0;
-  let high = line.distance.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (line.distance[mid]! <= wrapped) low = mid;
-    else high = mid - 1;
-  }
-  const [x, z] = line.points[low]!;
-  return { x, z };
-}
-
-/** The road between the track's edges as a flat ribbon, each edge drawn as a line. */
-function roadRibbon(edges: { left: Pt[]; right: Pt[] }): THREE.Group | null {
-  const count = Math.min(edges.left.length, edges.right.length);
-  if (count < 2) return null;
-  const positions = new Float32Array(count * 6);
-  for (let i = 0; i < count; i++) {
-    positions.set([edges.left[i]!.x, 0, edges.left[i]!.z, edges.right[i]!.x, 0, edges.right[i]!.z], i * 6);
-  }
-  const indices: number[] = [];
-  for (let i = 0; i + 1 < count; i++) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-  const surface = new THREE.BufferGeometry();
-  surface.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  surface.setIndex(indices);
-  surface.computeVertexNormals();
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(surface, new THREE.MeshLambertMaterial({ color: 0x3a3f4a, side: THREE.DoubleSide })));
-  const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x8a8f99 });
-  for (const edge of [edges.left, edges.right]) {
-    const geometry = new THREE.BufferGeometry().setFromPoints(edge.map((point) => new THREE.Vector3(point.x, 0.02, point.z)));
-    group.add(new THREE.Line(geometry, edgeMaterial));
-  }
-  return group;
-}
-
-/** Small spheres at each corner's brake / apex / full-throttle points on the suggested line. */
-function cornerMarkers(line: GeneratedLine, targets: readonly CornerTarget[]): THREE.Group {
-  const group = new THREE.Group();
-  for (const target of targets) {
-    const markers: { at: number; color: string }[] = [
-      { at: target.brakeAt, color: "var(--status-danger)" },
-      { at: target.apexAt, color: "var(--status-warning)" },
-      { at: target.fullThrottleAt, color: "var(--status-success)" },
-    ];
-    for (const marker of markers) {
-      const point = pointAtDistance(line, marker.at);
-      if (!point) continue;
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), new THREE.MeshBasicMaterial({ color: cssColor(marker.color) }));
-      mesh.position.set(point.x, 0.3, point.z);
-      group.add(mesh);
-    }
-  }
-  return group;
-}
-
-/** Aim the camera down at the suggested line from above and behind its middle. */
-function frameLine(camera: THREE.PerspectiveCamera, controls: OrbitControls, line: GeneratedLine) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const [x, z] of line.points) {
-    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-  }
-  const cx = (minX + maxX) / 2;
-  const cz = (minZ + maxZ) / 2;
-  const extent = Math.max(maxX - minX, maxZ - minZ, 200);
-  controls.target.set(cx, 0, cz);
-  camera.position.set(cx, extent * 0.9, cz + extent * 0.9);
-  controls.update();
-}
+const WHOLE_LAP = { step: 1 } as const;
+const PANEL_GAP_PX = 14;
+const VIEW_SWITCH_PX = 60;
 
 interface Coaching3DSceneProps {
-  /** Track edges in world x/z; the road ribbon between them is the ground. */
-  edges: { left: Pt[]; right: Pt[] } | null;
-  /** Generated suggested line: thin phase-colored underlay plus corner markers. */
-  line: GeneratedLine;
-  /** Primary lap's driven path in world x/z, drawn on top. */
-  primaryPath: readonly { x: number; z: number }[] | null;
-  corners: readonly CornerTarget[];
-  /** Position on the primary lap controlled by the coaching chart cursor. */
-  cursorPoint?: { x: number; z: number } | null;
+  gameId: GameId;
+  trackId: string | undefined;
+  carId: string | undefined;
+  lapId: number;
+  racingLine: Extract<PersonalRacingLine, { status: "ready" }>;
+  boundaries: { left: Pt[]; right: Pt[] } | null;
+  model: CoachingModel;
+  /** Index in the racing line's corner list. */
+  selectedCorner: number;
+  onSelectCorner: (corner: number) => void;
+  /** Back to the 2D map. */
+  onExit: () => void;
+  habits: ReactNode;
+  advice: ReactNode;
 }
 
-/** Orbitable, zoomable 3D coaching map: road ribbon, suggested line underlay, primary lap path. Drag to orbit, scroll to zoom, right-drag to pan. */
-export function Coaching3DScene({ edges, line, primaryPath, corners, cursorPoint = null }: Coaching3DSceneProps) {
+/** How far the panels reach over the canvas; nothing on narrow pages, where they sit around it. */
+function coveredSides(canvas: HTMLElement, { top, right, bottom }: { top: HTMLElement; right: HTMLElement; bottom: HTMLElement }): Insets {
+  const area = canvas.getBoundingClientRect();
+  const over = (panel: HTMLElement) => {
+    const box = panel.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.right > area.left && box.left < area.right && box.bottom > area.top && box.top < area.bottom ? box : null;
+  };
+  const topBox = over(top), rightBox = over(right), bottomBox = over(bottom);
+  return {
+    left: PANEL_GAP_PX,
+    top: topBox ? Math.max(VIEW_SWITCH_PX, topBox.bottom - area.top + PANEL_GAP_PX) : VIEW_SWITCH_PX,
+    right: rightBox ? area.right - rightBox.left + PANEL_GAP_PX : PANEL_GAP_PX,
+    bottom: bottomBox ? area.bottom - bottomBox.top + PANEL_GAP_PX : PANEL_GAP_PX,
+  };
+}
+
+/** Keeps the scene on the lap and corner the page shows. */
+function useCoachingContent(scene: CoachingScene | null, { track, model, corner, marked }: { track: CoachTrack; model: CoachingModel; corner: CornerAdvice | null; marked: readonly number[] }) {
+  useEffect(() => { scene?.show({ track, corners: model.corners, corner, marked }); }, [scene, track, model, corner, marked]);
+}
+
+/** Adds the car and, where it can be lined up, the track scenery of the installed game. */
+function useInstalledModels(scene: CoachingScene | null, { gameId, trackId, carId, trace, hasHeight }: Pick<Coaching3DSceneProps, "gameId" | "trackId" | "carId"> & { trace: AlignedLapTrace | undefined; hasHeight: boolean }) {
+  useEffect(() => { scene?.loadCars(gameId, carId); }, [scene, gameId, carId]);
+
+  useEffect(() => {
+    const source = venueSource(gameId, trackId);
+    // Scenery stands at its real height, so it cannot be lined up with a lap that has none.
+    if (!scene || !source || !trace || !hasHeight || !isReplaySceneryEnabled()) return;
+    const drivenLine = Array.from(trace.positionX, (x, i) => ({ x, z: trace.positionZ[i]! })).filter(({ x, z }) => Number.isFinite(x) && Number.isFinite(z));
+    return scene.openScenery(source, authenticatedFetch, drivenLine);
+  }, [scene, gameId, trackId, trace, hasHeight]);
+}
+
+const noUpdates = () => () => {};
+
+/** Coaching on the real road in 3D: where to brake and accelerate, your car against the target, and the cameras to look at both. */
+export function Coaching3DScene({ gameId, trackId, carId, lapId, racingLine, boundaries, model, selectedCorner, onSelectCorner, onExit, habits, advice }: Coaching3DSceneProps) {
+  const units = useUnits(gameId);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const cursorMarker = useRef<THREE.Group | null>(null);
-  const invalidateRef = useRef<(() => void) | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState<CoachingScene | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const camera = useSyncExternalStore(scene?.subscribe ?? noUpdates, () => scene?.snapshot().camera ?? "corner");
+
+  const lapIds = useMemo(() => [lapId], [lapId]);
+  const { data: telemetry, isError } = useAlignedTelemetry(lapIds, WHOLE_LAP);
+  const trace = telemetry?.laps.find((lap) => lap.lapId === lapId);
+  const { line } = racingLine;
+  const track = useMemo(() => buildCoachTrack({ gameId, line, trace, boundaries }), [gameId, line, trace, boundaries]);
+  const corner = model.corners.find((candidate) => candidate.corner === selectedCorner) ?? null;
+  const marked = useMemo(() => cornersSharingHabit(model, selectedCorner), [model, selectedCorner]);
 
   useEffect(() => {
     const element = canvas.current;
-    if (!element) return;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111418);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x555a66, 2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(300, 600, 200);
-    scene.add(sun);
-
-    const camera = new THREE.PerspectiveCamera(50, 1, 1, 20000);
-    const renderer = new THREE.WebGLRenderer({ canvas: element, antialias: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    const controls = new OrbitControls(camera, element);
-    controls.enableDamping = false;
-    controls.maxPolarAngle = Math.PI / 2 - 0.02;
-
-    for (const run of phaseRuns(line)) {
-      if (run.points.length < 2) continue;
-      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(run.points), new THREE.LineBasicMaterial({ color: run.color })));
-    }
-    if (primaryPath && primaryPath.length > 1) {
-      const points = primaryPath.map((point) => new THREE.Vector3(point.x, 0.08, point.z));
-      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: cssColor("var(--app-accent)") })));
-    }
-    const ribbon = edges ? roadRibbon(edges) : null;
-    if (ribbon) scene.add(ribbon);
-    scene.add(cornerMarkers(line, corners));
-    const marker = new THREE.Group();
-    marker.add(new THREE.Mesh(new THREE.SphereGeometry(3, 12, 10), new THREE.MeshBasicMaterial({ color: cssColor("var(--app-accent)") })));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 36, 8), new THREE.MeshBasicMaterial({ color: cssColor("var(--app-accent)"), transparent: true, opacity: 0.55 }));
-    beam.position.y = 18;
-    marker.add(beam);
-    marker.visible = false;
-    scene.add(marker);
-    cursorMarker.current = marker;
-
-    frameLine(camera, controls, line);
-
-    let frame = 0;
-    const draw = () => {
-      frame = 0;
-      renderer.render(scene, camera);
-    };
-    const invalidate = () => { if (!frame) frame = requestAnimationFrame(draw); };
-    invalidateRef.current = invalidate;
-    controls.addEventListener("change", invalidate);
-
-    const resize = () => {
-      const { clientWidth: width, clientHeight: height } = element;
-      if (!width || !height) return;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      invalidate();
-    };
-    const observer = new ResizeObserver(resize);
-    observer.observe(element);
-
+    if (unavailable || !element) return;
+    const created = new CoachingScene(
+      element,
+      () => coveredSides(element, { top: top.current!, right: right.current!, bottom: bottom.current! }),
+      () => setUnavailable(true),
+    );
+    setScene(created);
     return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      controls.dispose();
-      cursorMarker.current = null;
-      invalidateRef.current = null;
-      scene.traverse((object) => {
-        if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) {
-          object.geometry.dispose();
-          const material = object.material;
-          (Array.isArray(material) ? material : [material]).forEach((entry) => entry.dispose());
-        }
-      });
-      renderer.dispose();
+      setScene(null);
+      created.dispose();
     };
-  }, [edges, line, primaryPath, corners]);
+  }, [unavailable]);
 
-  useEffect(() => {
-    const marker = cursorMarker.current;
-    if (!marker) return;
-    if (cursorPoint) {
-      marker.position.set(cursorPoint.x, 0.2, cursorPoint.z);
-      marker.visible = true;
-    } else {
-      marker.visible = false;
-    }
-    invalidateRef.current?.();
-  }, [cursorPoint]);
+  useCoachingContent(scene, { track, model, corner, marked });
+  useInstalledModels(scene, { gameId, trackId, carId, trace, hasHeight: track.hasHeight });
 
   return (
-    <div className="relative aspect-[1.1/1] w-full overflow-hidden rounded bg-app-surface-alt" data-testid="coaching-3d-scene">
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" />
-    </div>
+    <section aria-label={m.coaching_3d_scene()} data-testid="coaching-3d-scene" className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 @4xl/workspace:min-h-[38rem]">
+      <div ref={top} className="min-w-0 @4xl/workspace:pointer-events-none @4xl/workspace:absolute @4xl/workspace:top-3.5 @4xl/workspace:right-34 @4xl/workspace:left-3.5 @4xl/workspace:z-10 @4xl/workspace:[&>*]:pointer-events-auto">{habits}</div>
+      <div className="relative h-[440px] flex-none overflow-hidden rounded-app-card bg-app-card @4xl/workspace:absolute @4xl/workspace:inset-0 @4xl/workspace:h-auto">
+        {unavailable ? (
+          <div role="alert" className="grid h-full place-content-center justify-items-center gap-3 p-6 text-center text-app-body text-app-text @4xl/workspace:pr-84">
+            <p>{m.coaching_3d_unavailable()}</p>
+            <Button variant="app-outline" size="app-lg" onClick={onExit}>{m.coaching_3d_back()}</Button>
+          </div>
+        ) : (
+          <>
+            <canvas ref={canvas} role="img" aria-label={m.coaching_3d_canvas()} className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing" />
+            {scene && <SceneLabels scene={scene} camera={camera} corners={model.corners} corner={corner} marked={marked} lapLength={line.length} units={units} onSelectCorner={onSelectCorner} />}
+          </>
+        )}
+        <div className="absolute top-3.5 right-3.5">
+          <ToggleGroup03 variant="pills" ariaLabel={m.coaching_3d_view()} value="3d" options={[{ value: "2d", label: m.view_2d() }, { value: "3d", label: m.view_3d() }]}
+            onValueChange={(value) => { if (value === "2d") onExit(); }} />
+        </div>
+      </div>
+      <div ref={bottom} className="@4xl/workspace:absolute @4xl/workspace:right-3.5 @4xl/workspace:bottom-3.5 @4xl/workspace:left-3.5 @4xl/workspace:z-10">
+        {isError && <p role="status" className="mb-2 text-app-detail text-app-text-secondary">{m.coaching_3d_lap_failed()}</p>}
+        {scene && <PlaybackBar scene={scene} units={units} />}
+      </div>
+      <div ref={right} className="min-w-0 @4xl/workspace:absolute @4xl/workspace:top-17 @4xl/workspace:right-3.5 @4xl/workspace:bottom-28 @4xl/workspace:z-10 @4xl/workspace:w-[310px] @4xl/workspace:pointer-events-none @4xl/workspace:[&>*]:pointer-events-auto @4xl/workspace:[&>*]:max-h-full @4xl/workspace:[&>*]:overflow-y-auto">{advice}</div>
+    </section>
   );
 }

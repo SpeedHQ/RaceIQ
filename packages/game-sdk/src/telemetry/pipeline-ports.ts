@@ -4,6 +4,7 @@ import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/t
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -68,6 +69,7 @@ export interface CapturedLap {
   classification: LapClassification | null;
   sectors: number[] | null;
   nativeSectors?: number[] | null;
+  timingSource?: "native" | "derived-boundary" | null;
   /** Populated by parseDump helpers for test assertions only — not present in production. */
   packets?: TelemetryPacket[];
   versionIdentity?: TelemetryVersionIdentity;
@@ -111,6 +113,8 @@ export interface DbAdapter {
   ): Promise<number>;
   /** Stores the game's event ID once; a stored value is never replaced. */
   fillSessionSourceEventId?(sessionId: number, sourceEventId: string): Promise<void>;
+  /** Stores the session's parked suspension height, replacing an earlier estimate. */
+  saveSuspensionIdle?(sessionId: number, idle: SuspensionIdle): Promise<void>;
   insertLap(
     sessionId: number,
     lapNumber: number,
@@ -125,6 +129,7 @@ export interface DbAdapter {
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
     nativeSectors?: number[] | null,
+    timingSource?: "native" | "derived-boundary" | null,
     driverAttribution?: CapturedDriverAttribution,
   ): Promise<number>;
   /** Complete the exact retained provisional row without changing its durable identity. */
@@ -222,6 +227,7 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
+  // fallow-ignore-next-line unused-class-member -- implements the optional DbAdapter method
   fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session) session.sourceEventId ??= sourceEventId;
@@ -229,9 +235,9 @@ export class CapturingDbAdapter implements DbAdapter {
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {
-    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, driverAttribution] = args;
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution] = args;
     const id = ++this._lapId;
-    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, driverAttribution });
+    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, timingSource, driverAttribution });
     this._lapIds.push(id);
     return Promise.resolve(id);
   }
@@ -239,13 +245,13 @@ export class CapturingDbAdapter implements DbAdapter {
   completeProvisionalLap(lapId: number, ...args: InsertLapParams): Promise<number> {
     const index = this._lapIds.indexOf(lapId);
     const existing = this.laps[index];
-    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, driverAttribution] = args;
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution] = args;
     if (!existing || existing.sessionId !== sessionId || existing.lapNumber !== lapNumber ||
       existing.rawByteOffset !== rawByteOffset || existing.rawFrameCount > rawFrameCount || existing.isValid) {
       return Promise.reject(new Error("Provisional lap source window changed"));
     }
     this.laps[index] = { id: lapId, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId,
-      tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, driverAttribution };
+      tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, timingSource, driverAttribution };
     return Promise.resolve(lapId);
   }
   /** Resolve the retained raw window for a saved replay identity, including provisional deletions. */

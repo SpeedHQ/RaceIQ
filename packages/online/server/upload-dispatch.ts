@@ -1,5 +1,5 @@
 import { OnlineAdapterError, type ReserveLapUploadInput, type ReserveLapUploadResult, type SanitizedLapUpload } from "./adapter";
-import { getOnlineRecordingError, UPLOAD_GAME_IDS, type PreparedOnlineLapUpload } from "./payload";
+import { getOnlineRecordingError, isUploadOpen, type PreparedOnlineLapUpload, type UploadGame } from "./payload";
 import type { OnlineError } from "../contracts/index";
 
 export interface OnlineUploadContext { accountId: string; accountEpoch: string; revision: number; setupUploads: boolean }
@@ -25,16 +25,15 @@ export function createOnlineUploadDispatcher(port:OnlineUploadDispatchPort,stora
     if(!context||!mayStart())return skipped;
     let row=await storage.readOnlineLapUpload(lapId);
     const current=(includesSetup=false)=>mayStart()&&port.isAuthorized(context,includesSetup);
-    if(!row||row.accountId!==context.accountId||row.result!==null||row.retryAfter&&Date.parse(row.retryAfter)>Date.now()||!current())return skipped;
+    if(!row||!isUploadOpen(row.gameId)||row.accountId!==context.accountId||row.result!==null||row.retryAfter&&Date.parse(row.retryAfter)>Date.now()||!current())return skipped;
     const key=row.idempotencyKey??Bun.randomUUIDv7();
     if(row.idempotencyKey){
       let identity:Partial<PreparedOnlineLapUpload>|null;
       try{identity=JSON.parse(row.identityJson??"null") as Partial<PreparedOnlineLapUpload>|null;}catch{return skipped;}
       if(!identity||identity.ownerUserId!==row.accountId||identity.lapGuid!==row.lapGuid||identity.originalActivityId!==row.originalActivityId||typeof identity.sourceRevision!=="string"||!identity.sourceRevision||!(identity.sourceKind==="native_capture"||identity.sourceKind==="verified_portable")||typeof identity.driverBindingId!=="string"||!identity.driverBindingId||typeof identity.driverBindingRevision!=="number"||!Number.isSafeInteger(identity.driverBindingRevision)||identity.driverBindingRevision<1)return skipped;
-      if(!UPLOAD_GAME_IDS.includes(row.gameId as typeof UPLOAD_GAME_IDS[number])||(row.gameId==="f1-2025"&&row.carId!=="41"))return skipped;
       try{
         const requestRow=row;
-        const accepted=await port.reserveLapUpload({lapGuid:row.lapGuid,originalActivityId:row.originalActivityId,ownerUserId:row.accountId,sourceRevision:identity.sourceRevision,sourceKind:identity.sourceKind,driverBindingId:identity.driverBindingId,driverBindingRevision:identity.driverBindingRevision,gameId:row.gameId as typeof UPLOAD_GAME_IDS[number],idempotencyKey:key,consentAccepted:true,visibility:"public",isCurrent:async()=>current()&&sameLap(await storage.readOnlineLapUpload(lapId),requestRow)},context,mayStart);
+        const accepted=await port.reserveLapUpload({lapGuid:row.lapGuid,originalActivityId:row.originalActivityId,ownerUserId:row.accountId,sourceRevision:identity.sourceRevision,sourceKind:identity.sourceKind,driverBindingId:identity.driverBindingId,driverBindingRevision:identity.driverBindingRevision,gameId:row.gameId as UploadGame,idempotencyKey:key,consentAccepted:true,visibility:"public",isCurrent:async()=>current()&&sameLap(await storage.readOnlineLapUpload(lapId),requestRow)},context,mayStart);
         if(accepted.acceptedJobId)return await storage.settleOnlineLapUpload(lapId,key,"success",accepted.acceptedJobId,new Date().toISOString())?{status:"success",error:null}:skipped;
         if(accepted.reservationToken){
           if(!await storage.retainOnlineLapRequest(lapId,{accountId:context.accountId,idempotencyKey:key,identityJson:row.identityJson??"",payloadFingerprint:row.payloadFingerprint??"",reservationToken:accepted.reservationToken}))return skipped;
@@ -78,7 +77,7 @@ export function createOnlineUploadDispatcher(port:OnlineUploadDispatchPort,stora
 }
 async function recordFailure(cause:unknown,storage:OnlineUploadStorage,lapId:number,key:string):Promise<OnlineUploadAttemptResult>{
   if(cause instanceof OnlineAdapterError){
-    const terminalCodes=["activity_identity_ambiguous","activity_owner_conflict","lap_owner_conflict","lap_identity_conflict","unsupported_recording_format","recording_too_large","unknown_track","unknown_car","unsupported_game","f1_sanitization_failed"];
+    const terminalCodes=["activity_identity_ambiguous","activity_owner_conflict","lap_owner_conflict","lap_identity_conflict","unsupported_recording_format","recording_too_large","unsupported_game","f1_sanitization_failed"];
     const terminal=cause.responseStatus!==null&&!cause.retryable&&terminalCodes.includes(cause.code);
     if(terminal){
       const result=await storage.settleOnlineLapUpload(lapId,key,cause.code==="invalid_response"?"validation_rejected":cause.code,null,null);

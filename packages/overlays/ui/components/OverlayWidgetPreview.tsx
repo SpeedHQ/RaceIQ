@@ -5,7 +5,7 @@ import type { TrackMapZoom } from "../../contracts/layout";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { SAMPLE_RECAP } from "./overlay-sample";
 import { StreamOverlay } from "./StreamOverlay";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const CHECKERBOARD = "linear-gradient(45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(-45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%),linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%)";
 

@@ -1,255 +1,232 @@
-import type { OnlinePreferences, OnlineVisibility } from "@raceiq/online/contracts";
-import { useEffect, useState } from "react";
+import type { OnlineErrorCode } from "@raceiq/online/contracts";
+import { ExternalLink, LogOut } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { SiDiscord } from "react-icons/si";
+import { useOnlineHost } from "../hooks/raceiq-online";
 import { onlineErrorMessage } from "../messages";
-import { useOnlineHost, useRaceIqOnline } from "../hooks/raceiq-online";
 import { DriverIdentitySettings } from "./DriverIdentitySettings";
+import { PolicyLinks } from "./PolicyLinks";
+import { PILL, SettingsCard } from "./SettingsCard";
+import { SharedLaps } from "./SharedLaps";
+import { SharingRows } from "./SharingRows";
+import { useSharingChoices } from "./useSharingChoices";
 
-const policyAcceptanceUrl = "https://raceiq.snazzie.space/flows/consent";
+const ACCOUNT_URL = "https://account.getraceiq.com/";
+const MAX_NAME_LENGTH = 80;
+const SIGN_IN_AGAIN: readonly OnlineErrorCode[] = ["auth_failed", "auth_cancelled", "external_open_failed"];
+const REFRESH: readonly OnlineErrorCode[] = ["stale_state", "policy_changed", "consent_required", "offline", "service_unavailable", "policy_unavailable", "rate_limited"];
 
-export function consentReturnUrl(location: Pick<Location, "origin" | "pathname" | "search" | "hash">): string {
-  const origin = new URL(location.origin);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname) || !["http:", "https:"].includes(origin.protocol)) throw new Error("Consent return URL requires a loopback origin");
-  const route = new URL(`${location.pathname}${location.search}${location.hash}`, origin);
-  const sensitiveNames = ["access_token", "refresh_token", "token", "code", "state"];
-  for (const key of [...route.searchParams.keys()]) if (sensitiveNames.includes(key.toLowerCase())) route.searchParams.delete(key);
-  const hashQuery = route.hash.indexOf("?");
-  const hasQueryShape = hashQuery >= 0 || route.hash.includes("=");
-  if (hasQueryShape) {
-    const fragmentQuery = hashQuery >= 0 ? hashQuery + 1 : 1;
-    const fragmentParams = new URLSearchParams(route.hash.slice(fragmentQuery));
-    for (const param of [...fragmentParams.keys()]) if (sensitiveNames.includes(param.toLowerCase())) fragmentParams.delete(param);
-    route.hash = `${hashQuery >= 0 ? route.hash.slice(0, hashQuery) : ""}${fragmentParams.size ? `${hashQuery >= 0 ? "?" : "#"}${fragmentParams}` : ""}`;
-  }
-  let returnTo = `${route.origin}${route.pathname}${route.search}${route.hash}`;
-  let hasControl = false;
-  for (let index = 0; index < returnTo.length; index += 1) {
-    const code = returnTo.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f || code === 0x5c) { hasControl = true; break; }
-  }
-  if (returnTo.length > 2048 || hasControl) returnTo = `${origin.origin}/`;
-  const url = new URL(policyAcceptanceUrl);
-  url.searchParams.set("browserReturnTo", returnTo);
-  return url.href;
+type Choices = ReturnType<typeof useSharingChoices>;
+
+function isValidName(name: string): boolean {
+  return name !== "" && Array.from(name).length <= MAX_NAME_LENGTH && !/\p{Cc}/u.test(name);
 }
 
-export function OnlineSection({ onboarding = false, stage = "permissions", onSkip, onComplete }: { onboarding?: boolean; stage?: "auth" | "permissions"; onSkip?: () => void; onComplete?: () => void } = {}) {
-  const { Avatar, AvatarFallback, AvatarImage, Button, Input, m } = useOnlineHost();
-  const online = useRaceIqOnline();
-  const visibilityLabels: Record<OnlineVisibility, () => string> = {
-    public: m.online_visibility_public,
-    private: m.online_visibility_private,
-  };
-  const [draft, setDraft] = useState<OnlinePreferences>({ visibility: "private", setupUploads: false });
-  const [draftReady, setDraftReady] = useState(false);
-  const [nameDraft, setNameDraft] = useState<{ accountEpoch: string; value: string } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [signOutRequested, setSignOutRequested] = useState(false);
-  const [retryReady, setRetryReady] = useState(true);
-  const state = online.state;
-  const settingsPreferences = draftReady ? draft : state?.preferences ?? draft;
-  const settingsDirty = !state?.preferences || settingsPreferences.visibility !== state.preferences.visibility || settingsPreferences.setupUploads !== state.preferences.setupUploads;
-  const account = state?.connection.status === "connected" ? state.connection.account : null;
-  const leaderboardName = nameDraft?.accountEpoch === state?.accountEpoch ? nameDraft?.value ?? "" : account?.displayName ?? "";
-  const nameDirty = !!account && leaderboardName.trim() !== account.displayName;
-  const policy = state?.policy.status === "available" ? state.policy : null;
-  const needsConsent = state?.consent.status !== "accepted" || !policy || state.consent.versions.termsVersion !== policy.versions.termsVersion || state.consent.versions.privacyVersion !== policy.versions.privacyVersion;
-  const accountHidden = online.accountHidden || signOutRequested;
-  const connected = state?.connection.status === "connected" && !accountHidden;
-  const pending = online.isMutating || online.signOutPending;
-  const failure = actionError ?? (online.commandError ? onlineErrorMessage(online.commandError.code, m) : online.transportError ? m.online_transport_error() : null);
-  useEffect(() => { if (state?.connection.status === "signed_out") setSignOutRequested(false); }, [state?.accountEpoch, state?.connection.status]);
+function useRetryReady(retryAfter: string | null | undefined): boolean {
+  const [ready, setReady] = useState(true);
   useEffect(() => {
-    setDraft(state?.preferences ?? { visibility: "private", setupUploads: false });
-    setDraftReady(false);
-    setActionError(null);
-  }, [state?.accountEpoch, onboarding]);
-  useEffect(() => {
-    const retryAfter = online.commandError?.retryAfter;
     const delay = retryAfter ? Date.parse(retryAfter) - Date.now() : 0;
-    setRetryReady(delay <= 0);
-    if (delay > 0) {
-      const timer = window.setTimeout(() => setRetryReady(true), Math.min(delay, 2_147_483_647));
-      return () => window.clearTimeout(timer);
-    }
-  }, [online.commandError?.retryAfter]);
+    setReady(!(delay > 0));
+    if (!(delay > 0)) return;
+    const timer = window.setTimeout(() => setReady(true), Math.min(delay, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [retryAfter]);
+  return ready;
+}
 
-  async function connect() {
-    setActionError(null);
-    await online.connect();
-  }
-  function goToPolicyAcceptance() {
-    setActionError(null);
-    window.location.assign(consentReturnUrl(window.location));
-  }
-  async function savePreferences(next: OnlinePreferences) {
-    setDraft(next);
-    setDraftReady(true);
-    setActionError(null);
-    const result = await online.setPreferences(next);
-    if (!result?.ok || result.state.preferencePersistence !== "confirmed") {
-      if (!result || result.ok) setActionError(m.online_preferences_unconfirmed());
-      return false;
-    }
-    setDraftReady(false);
-    return true;
-  }
-  async function saveSettings() {
-    if (pending || !online.canMutate || needsConsent || !state) return;
-    setActionError(null);
-    if (nameDirty) {
-      const displayName = leaderboardName.trim();
-      if (!displayName || Array.from(displayName).length > 80 || /\p{Cc}/u.test(displayName)) {
-        setActionError(m.ob_profile_name_invalid());
-        return;
-      }
-      const result = await online.setDisplayName(displayName);
-      if (!result?.ok) {
-        if (!result) setActionError(m.online_transport_error());
-        return;
-      }
-      setNameDraft((current) => current?.accountEpoch === state.accountEpoch && current.value === leaderboardName ? null : current);
-    }
-    if (settingsDirty || state.preferencePersistence !== "confirmed") await savePreferences(settingsPreferences);
-  }
-  async function completePermissions() {
-    if (!connected) return;
-    if (needsConsent) {
-      goToPolicyAcceptance();
-      return;
-    }
-    if (!await savePreferences(draft)) return;
-    onComplete?.();
-  }
-  async function signOut() {
-    setActionError(null);
-    setSignOutRequested(true);
-    await online.signOut();
-  }
-  async function retryPreferences() {
-    await savePreferences(draftReady ? draft : state?.preferences ?? draft);
-  }
-  async function retryCommand() {
-    const code = online.commandError?.code;
-    if (code === "preferences_failed") return retryPreferences();
-    if (["auth_failed", "auth_cancelled", "external_open_failed"].includes(code ?? "")) return connect();
-    if (["stale_state", "policy_changed", "consent_required", "offline", "service_unavailable", "policy_unavailable", "rate_limited"].includes(code ?? "")) await online.refresh().catch(() => undefined);
-  }
-  const title = onboarding ? m.online_onboarding_title() : m.online_settings_title();
-  async function abortSignIn() {
-    if (onboarding) { onSkip?.(); return; }
-    if (state?.connection.status === "signing_in") {
-      const result = await online.cancelSignIn();
-      if (!result?.ok) { setActionError(m.online_transport_error()); return; }
-    }
-    onSkip?.();
-  }
-  if (!onboarding && accountHidden) {
-    return <section className="max-w-2xl" aria-busy={pending}>
-      <h2 className="mb-1 text-lg font-semibold text-app-text">{title}</h2>
-      {online.signOutPending && <p role="status" className="mb-3 text-sm text-app-text-muted">{m.online_signout_pending()}</p>}
-      {(online.transportError || online.commandError) && <p role="alert" className="mb-3 text-sm text-status-danger">{m.online_signout_unknown()}</p>}
-      <Button variant="outline" disabled={online.isMutating} onClick={() => void signOut()}>{m.online_retry_signout()}</Button>
-    </section>;
-  }
-  if ((onboarding && stage === "auth") || (!onboarding && !connected)) {
-    return <section className="max-w-2xl" aria-busy={pending}>
-      <h2 className="mb-1 text-lg font-semibold text-app-text">{title}</h2>
-      <p className="mb-4 text-sm text-app-text-muted">{m.online_intro()}</p>
-      <p className="mb-4 text-sm text-app-text-muted">{m.online_first_signin_ownership()}</p>
-      {!onboarding && <DriverIdentitySettings />}
-      {online.isPending && !state && <p role="status">{m.online_loading()}</p>}
-      {failure && !online.transportError && <p role="alert" className="mb-3 text-sm text-status-danger">{failure}</p>}
-      {!online.transportError && state?.service !== "available" && state && <p role="status" className="mb-3 text-sm text-app-text-muted">{m.online_service_unavailable()}</p>}
-      {state?.connection.status === "error" && <p role="alert" className="mb-3 text-sm text-status-danger">{onlineErrorMessage(state.connection.error.code, m)}</p>}
-      {state?.connection.status === "signing_in"
-        ? <div className="rounded-md border border-app-border p-3"><p role="status" className="text-sm">{m.online_signing_in()}</p><Button className="mt-2" variant="outline" disabled={pending} onClick={() => void abortSignIn()}>{m.online_cancel()}</Button></div>
-        : <Button variant="app-primary" disabled={pending || !online.canAuthenticate} onClick={() => void connect()}>{m.online_connect()}</Button>}
-      {(online.transportError || online.isCachedState) && <div role="alert" className="mt-3 text-sm text-status-danger"><p>{state ? m.online_transport_error() : m.online_service_unavailable()}</p><Button variant="outline" size="sm" className="mt-2" disabled={pending} onClick={() => void online.refresh().catch(() => undefined)}>{m.online_retry()}</Button></div>}
-      {state?.preferences && <div className="my-4 space-y-4 border-y border-app-border py-4">
-        <PreferenceControl title={m.online_public_title()} description={m.online_public_desc()} checked={state.preferences.visibility === "public"} disabled />
-        <PreferenceControl title={m.online_setup_title()} description={m.online_setup_desc()} checked={state.preferences.setupUploads} disabled />
-        <p role="status" className="text-sm text-app-text-muted">{m.online_preferences_effective({ visibility: visibilityLabels[state.preferences.visibility](), setup: state.preferences.setupUploads ? m.common_on() : m.common_off() })}</p>
-      </div>}
-      {onboarding && <Button className="ml-2" variant="outline" disabled={pending} onClick={() => void abortSignIn()}>{m.online_skip()}</Button>}
-    </section>;
-  }
-  if (onboarding && stage === "permissions") {
-    return <section className="max-w-2xl" aria-busy={pending}>
-      <h2 className="mb-1 text-lg font-semibold text-app-text">{title}</h2>
-      {connected && state.connection.status === "connected" && <p className="mb-4 text-sm text-app-text-muted">{m.online_connected_as({ name: state.connection.account.displayName })}</p>}
-      {failure && <p role="alert" className="mb-3 text-sm text-status-danger">{failure}</p>}
-      {!connected && !failure && <p role="status">{m.online_loading()}</p>}
-      {state?.policy.status === "unavailable" && <div role="alert" className="mb-3 text-sm text-status-danger"><p>{m.online_policy_unavailable()}</p><Button variant="outline" size="sm" disabled={pending} onClick={() => void online.refresh()}>{m.online_retry()}</Button></div>}
-      {connected && <>
-        <PreferenceControl title={m.online_public_title()} description={m.online_public_desc()} checked={draft.visibility === "public"} disabled={pending || !online.canMutate} onChange={(checked) => { setDraft({ ...draft, visibility: checked ? "public" : "private" }); setDraftReady(true); }} />
-        <PreferenceControl title={m.online_setup_title()} description={m.online_setup_desc()} checked={draft.setupUploads} disabled={pending || !online.canMutate} onChange={(checked) => { setDraft({ ...draft, setupUploads: checked }); setDraftReady(true); }} />
-        {policy && <div className="my-4 flex gap-4 text-sm"><a className="text-app-accent underline" href={policy.termsUrl} target="_blank" rel="noopener noreferrer">{m.online_terms()}</a><a className="text-app-accent underline" href={policy.privacyUrl} target="_blank" rel="noopener noreferrer">{m.online_privacy()}</a></div>}
-        <ul className="my-4 list-disc space-y-1 pl-5 text-sm text-app-text-muted"><li>{m.online_disclosure_public()}</li><li>{m.online_future_transfers_note()}</li><li>{m.online_disclosure_setup()}</li><li>{m.online_disclosure_sanitization()}</li><li>{m.online_summary_aggregate_note()}</li><li>{m.online_community_best_effort()}</li></ul>
-        {needsConsent && <p className="my-4 text-sm text-app-text-muted">{m.online_confirm_policy()}</p>}
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
-          {onboarding ? <Button className="min-h-11" variant="outline" disabled={pending} onClick={() => void abortSignIn()}>{m.ob_continue_offline()}</Button> : <Button className="min-h-11" variant="outline" disabled={pending} onClick={() => void signOut()}>{m.online_sign_out()}</Button>}
-          <Button className="min-h-11" variant="app-primary" disabled={pending || !online.canMutate || !policy || state?.service !== "available"} onClick={() => void completePermissions()}>{needsConsent ? m.online_connect_accept() : m.common_next()}</Button>
-        </div>
-      </>}
-    </section>;
-  }
-
+function Notice({ role, children, action }: { role: "alert" | "status"; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="max-w-2xl" aria-busy={pending}>
-      <h2 className="text-lg font-semibold text-app-text mb-1">{title}</h2>
-      <p className="text-sm text-app-text-muted mb-4">{m.online_intro()}</p>
-      <DriverIdentitySettings />
-      <>
-        {online.signOutPending && <p role="status" className="mb-3 text-sm text-app-text-muted">{m.online_signout_pending()}</p>}
-        {accountHidden && (online.transportError || online.commandError) && <p role="alert" className="mb-3 text-sm text-status-danger">{m.online_signout_unknown()} <Button variant="outline" size="sm" disabled={online.isMutating} onClick={() => void signOut()}>{m.online_retry_signout()}</Button></p>}
-        {online.isPending && !state && <p role="status" className="text-sm text-app-text-muted">{m.online_loading()}</p>}
-        {(online.transportError || online.isCachedState) && <div role="alert" className="mb-4 rounded-md border border-status-danger/40 p-3 text-sm"><p>{m.online_transport_error()}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => void online.refresh().catch(() => undefined)}>{m.online_retry()}</Button></div>}
-        {!online.transportError && !online.isCachedState && state?.service !== "available" && state && <p role="status" className="mb-3 text-sm text-app-text-muted">{m.online_service_unavailable()}</p>}
-        {failure && !online.transportError && <div role="alert" className="mb-3 text-sm text-status-danger"><p>{failure}</p>{online.commandError?.retryAfter && <p>{m.online_retry_after({ timestamp: online.commandError.retryAfter })}</p>}{online.commandError?.retryable && <Button variant="outline" size="sm" disabled={!retryReady || pending} onClick={() => void retryCommand()}>{m.online_retry()}</Button>}</div>}
-        {state?.policy.status === "unavailable" && <p role="alert" className="mb-3 text-sm text-status-danger">{state.policy.error ? onlineErrorMessage(state.policy.error.code, m) : m.online_policy_unavailable()}</p>}
-        {state?.connection.status === "error" && <div role="alert" className="mb-3 text-sm text-status-danger"><p>{onlineErrorMessage(state.connection.error.code, m)}</p><Button variant="outline" size="sm" className="mt-2" disabled={pending} onClick={() => void signOut()}>{m.online_sign_out()}</Button></div>}
-        {connected && state.connection.status === "connected" && <div className="mb-4 rounded-lg border border-app-border bg-app-surface-alt/40 p-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <Avatar className="size-12 shrink-0">
-              <AvatarImage src={state.connection.account.avatarUrl ?? undefined} alt={state.connection.account.discordUsername ?? m.online_discord_name_unavailable()} />
-              <AvatarFallback>{(state.connection.account.discordUsername ?? state.connection.account.displayName).slice(0, 2).toUpperCase()}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-sm text-app-text"><span className="text-app-text-muted">{m.online_discord_account_name()}:</span> {state.connection.account.discordUsername ?? m.online_discord_name_unavailable()}</p>
-              <label className="mt-2 block text-sm text-app-text">
-                <span className="text-app-text-muted">{m.online_leaderboard_name()}</span>
-                <Input className="mt-1" value={leaderboardName} disabled={pending || !online.canMutate || needsConsent} onChange={(event) => { setNameDraft({ accountEpoch: state.accountEpoch, value: event.currentTarget.value }); setActionError(null); }} autoComplete="off" />
-              </label>
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-3 text-sm"><a className="text-app-accent underline" href="https://raceiq.snazzie.space/account" target="_blank" rel="noopener noreferrer">{m.online_manage_account()}</a>
-          <button className="text-status-danger underline disabled:opacity-50" disabled={pending} onClick={() => void signOut()}>{m.online_sign_out()}</button></div>
-        </div>}
-        {connected && <div className="space-y-4 border-y border-app-border py-4">
-          <PreferenceControl title={m.online_public_title()} description={m.online_public_desc()} checked={settingsPreferences.visibility === "public"} disabled={pending || !online.canMutate || needsConsent} onChange={(checked) => { setDraft({ visibility: checked ? "public" : "private", setupUploads: settingsPreferences.setupUploads }); setDraftReady(true); }} />
-          <PreferenceControl title={m.online_setup_title()} description={m.online_setup_desc()} checked={settingsPreferences.setupUploads} disabled={pending || !online.canMutate || needsConsent} onChange={(checked) => { setDraft({ visibility: settingsPreferences.visibility, setupUploads: checked }); setDraftReady(true); }} />
-          {state.preferencePersistence !== "confirmed" && <p role="status" className="text-sm text-status-warning">{state.preferencePersistence === "pending" ? m.online_preferences_pending() : state.preferencePersistence === "failed" ? m.online_preferences_failed() : m.online_preferences_unconfirmed()}</p>}
-          {state.preferences && <p className="text-sm text-app-text-muted">{m.online_preferences_effective({ visibility: visibilityLabels[state.preferences.visibility](), setup: state.preferences.setupUploads ? m.common_on() : m.common_off() })}</p>}
-          {state.persistedPreferences && <p className="text-sm text-app-text-muted">{m.online_preferences_persisted_values({ visibility: visibilityLabels[state.persistedPreferences.visibility](), setup: state.persistedPreferences.setupUploads ? m.common_on() : m.common_off() })}</p>}
-          {!needsConsent && <Button variant="app-primary" size="sm" disabled={pending || !online.canMutate || (!settingsDirty && !nameDirty && state.preferencePersistence === "confirmed") || !retryReady} onClick={() => void saveSettings()}>{pending ? m.common_saving() : state.preferencePersistence === "confirmed" ? m.common_save() : m.online_retry_preferences()}</Button>}
-        </div>}
-        <p className="mt-3 text-sm text-app-text-muted">{m.online_future_transfers_note()}</p>
-        <p className="mt-3 text-sm text-app-text-muted">{m.online_summary_aggregate_note()}</p>
-        {connected && needsConsent && <div className="my-4 border-b border-app-border pb-4">
-          <h3 className="font-medium">{m.online_reconsent_title()}</h3>
-          <ul className="my-4 list-disc space-y-1 pl-5 text-sm text-app-text-muted"><li>{m.online_disclosure_public()}</li><li>{m.online_future_transfers_note()}</li><li>{m.online_disclosure_setup()}</li><li>{m.online_disclosure_sanitization()}</li><li>{m.online_community_best_effort()}</li></ul>
-          <p className="my-4 text-sm text-app-text-muted">{m.online_confirm_policy()}</p>
-          <Button variant="app-primary" disabled={pending || !online.canMutate || !policy} onClick={goToPolicyAcceptance}>{m.online_connect_accept()}</Button>
-        </div>}
-        {!accountHidden && policy && <div className="my-4 flex gap-4 text-sm"><a className="text-app-accent underline" href={policy.termsUrl} target="_blank" rel="noopener noreferrer">{m.online_terms()}</a><a className="text-app-accent underline" href={policy.privacyUrl} target="_blank" rel="noopener noreferrer">{m.online_privacy()}</a></div>}
-        {!accountHidden && draftReady && (settingsDirty || !connected || online.isMutating || state?.preferencePersistence !== "confirmed" || !!online.transportError) && <p role="status" className="mt-2 text-sm text-app-text-muted">{m.online_draft_only()} {visibilityLabels[draft.visibility]()} · {m.online_setup_title()}: {draft.setupUploads ? m.common_on() : m.common_off()}</p>}
-      </>
-    </section>
+    <SettingsCard className="flex flex-wrap items-center justify-between gap-3">
+      <div role={role} className={`min-w-0 flex-[1_1_16rem] space-y-1 text-app-subtext ${role === "alert" ? "text-status-danger" : "text-app-text-secondary"}`}>{children}</div>
+      {action}
+    </SettingsCard>
   );
 }
 
+function Notices({ choices, connected, retryReady }: { choices: Choices; connected: boolean; retryReady: boolean }) {
+  const { Button, m } = useOnlineHost();
+  const { online, state, pending, failure, preferences } = choices;
+  const { commandError } = online;
+  const unreachable = !!online.transportError || online.isCachedState;
+  function retry() {
+    if (!commandError) return;
+    if (commandError.code === "preferences_failed") void choices.save(preferences);
+    else if (SIGN_IN_AGAIN.includes(commandError.code)) void online.connect();
+    else if (REFRESH.includes(commandError.code)) void online.refresh();
+  }
+  return <>
+    {online.isPending && !state && <Notice role="status">{m.online_loading()}</Notice>}
+    {unreachable && (
+      <Notice role="alert" action={<Button variant="app-outline" className={PILL} disabled={pending} onClick={() => void online.refresh()}>{m.online_retry()}</Button>}>
+        <p>{state ? m.online_transport_error() : m.online_service_unavailable()}</p>
+      </Notice>
+    )}
+    {!unreachable && state && state.service !== "available" && <Notice role="status">{m.online_service_unavailable()}</Notice>}
+    {failure && !online.transportError && (
+      <Notice role="alert" action={commandError?.retryable && <Button variant="app-outline" className={PILL} disabled={!retryReady || pending} onClick={retry}>{m.online_retry()}</Button>}>
+        <p>{failure}</p>
+        {commandError?.retryAfter && <p>{m.online_retry_after({ timestamp: commandError.retryAfter })}</p>}
+      </Notice>
+    )}
+    {state?.connection.status === "error" && <Notice role="alert">{onlineErrorMessage(state.connection.error.code, m)}</Notice>}
+    {connected && state?.policy.status === "unavailable" && <Notice role="alert">{state.policy.error ? onlineErrorMessage(state.policy.error.code, m) : m.online_policy_unavailable()}</Notice>}
+  </>;
+}
 
-function PreferenceControl({ title, description, checked, disabled, onChange }: { title: string; description: string; checked: boolean; disabled: boolean; onChange?: (checked: boolean) => void }) {
-  const { Switch } = useOnlineHost();
-  return <div className="flex items-start justify-between gap-4 py-3"><div><p className="font-medium text-app-text">{title}</p><p className="mt-1 max-w-xl text-sm text-app-text-muted">{description}</p></div><Switch aria-label={title} checked={checked} disabled={disabled} onCheckedChange={onChange} /></div>;
+function SignInCard({ choices }: { choices: Choices }) {
+  const { Button, SettingRow, m } = useOnlineHost();
+  const { online, state, pending } = choices;
+  const signingIn = state?.connection.status === "signing_in";
+  async function cancel() {
+    const result = await online.cancelSignIn();
+    if (!result?.ok) choices.setActionError(m.online_transport_error());
+  }
+  function connect() {
+    choices.setActionError(null);
+    void online.connect();
+  }
+  return (
+    <SettingsCard className="space-y-6">
+      <SettingRow id="online-account" label={m.online_account_title()} help={signingIn ? <p role="status">{m.online_sign_in_waiting()}</p> : m.online_signed_out_help()}>
+        {signingIn
+          ? <Button variant="app-outline" className={PILL} disabled={pending} onClick={() => void cancel()}>{m.online_cancel()}</Button>
+          : <Button variant="app-primary" className={PILL} disabled={pending || !online.canAuthenticate} onClick={connect}><SiDiscord aria-hidden="true" />{m.online_connect()}</Button>}
+      </SettingRow>
+      {state?.preferences && <SharingRows preferences={state.preferences} disabled />}
+    </SettingsCard>
+  );
+}
+
+function PersistenceNotice({ choices }: { choices: Choices }) {
+  const { m } = useOnlineHost();
+  const { state, online, hasDraft, dirty } = choices;
+  if (!state) return null;
+  const confirmed = state.preferencePersistence === "confirmed";
+  const values = ({ visibility, setupUploads }: NonNullable<typeof state.preferences>) => ({ visibility: visibility === "public" ? m.online_visibility_public() : m.online_visibility_private(), setup: setupUploads ? m.common_on() : m.common_off() });
+  const problems = { pending: m.online_preferences_pending, failed: m.online_preferences_failed, unconfirmed: m.online_preferences_unconfirmed };
+  return (
+    <div className="space-y-1 text-app-detail text-app-text-secondary">
+      {state.preferencePersistence !== "confirmed" && <p role="status" className="text-status-warning">{problems[state.preferencePersistence]()}</p>}
+      {!confirmed && state.preferences && <p>{m.online_preferences_effective(values(state.preferences))}</p>}
+      {!confirmed && state.persistedPreferences && <p>{m.online_preferences_persisted_values(values(state.persistedPreferences))}</p>}
+      {hasDraft && (dirty || online.isMutating || !confirmed || !!online.transportError) && <p role="status">{m.online_draft_only()}</p>}
+    </div>
+  );
+}
+
+function SharingCard({ choices, retryReady }: { choices: Choices; retryReady: boolean }) {
+  const { Button, Input, SettingRow, m } = useOnlineHost();
+  const { online, state, preferences, pending, needsConsent } = choices;
+  const [nameDraft, setNameDraft] = useState<{ accountEpoch: string; value: string } | null>(null);
+  if (state?.connection.status !== "connected") return null;
+  const { accountEpoch } = state;
+  const { displayName } = state.connection.account;
+  const name = nameDraft?.accountEpoch === accountEpoch ? nameDraft.value : displayName;
+  const nameDirty = name.trim() !== displayName;
+  const locked = pending || !online.canMutate || needsConsent;
+  const confirmed = state.preferencePersistence === "confirmed";
+  const savePreferences = choices.dirty || !confirmed;
+
+  async function save() {
+    choices.setActionError(null);
+    if (nameDirty) {
+      const next = name.trim();
+      if (!isValidName(next)) {
+        choices.setActionError(m.ob_profile_name_invalid());
+        return;
+      }
+      const result = await online.setDisplayName(next);
+      if (!result?.ok) {
+        if (!result) choices.setActionError(m.online_transport_error());
+        return;
+      }
+      setNameDraft((current) => current?.accountEpoch === accountEpoch && current.value === name ? null : current);
+    }
+    if (savePreferences) await choices.save(preferences);
+  }
+  function saveLabel() {
+    if (pending) return m.common_saving();
+    return confirmed ? m.common_save() : m.online_retry_preferences();
+  }
+  return (
+    <SettingsCard className="space-y-6">
+      <SharingRows preferences={preferences} disabled={locked} onChange={choices.change} />
+      <SettingRow id="online-name" htmlFor="online-name" label={m.online_leaderboard_name()}>
+        <Input id="online-name" className="w-65 max-w-full" value={name} disabled={locked} autoComplete="off" onChange={(event) => { setNameDraft({ accountEpoch, value: event.currentTarget.value }); choices.setActionError(null); }} />
+      </SettingRow>
+      <PersistenceNotice choices={choices} />
+      {!needsConsent && <Button variant="app-primary" className={PILL} disabled={locked || (!savePreferences && !nameDirty) || !retryReady} onClick={() => void save()}>{saveLabel()}</Button>}
+    </SettingsCard>
+  );
+}
+
+function ConsentCard({ choices }: { choices: Choices }) {
+  const { Button, SettingGroup, m } = useOnlineHost();
+  return (
+    <SettingsCard>
+      <SettingGroup title={m.online_reconsent_title()} description={m.online_confirm_policy()}>
+        <ul className="list-disc space-y-1 pl-5 text-app-detail text-app-text-secondary">
+          <li>{m.online_disclosure_public()}</li><li>{m.online_disclosure_setup()}</li><li>{m.online_disclosure_sanitization()}</li><li>{m.online_community_best_effort()}</li>
+        </ul>
+        <Button variant="app-primary" className={PILL} disabled={choices.pending || !choices.online.canMutate || !choices.policy} onClick={choices.openPolicyPage}>{m.online_connect_accept()}</Button>
+      </SettingGroup>
+    </SettingsCard>
+  );
+}
+
+function AccountCard({ choices }: { choices: Choices }) {
+  const { Avatar, AvatarFallback, AvatarImage, Button, SettingRow, m } = useOnlineHost();
+  const { online, state, pending } = choices;
+  if (state?.connection.status !== "connected") return null;
+  const { displayName, discordUsername, avatarUrl } = state.connection.account;
+  return (
+    <SettingsCard className="flex items-center gap-4">
+      <Avatar className="size-11 shrink-0">
+        <AvatarImage src={avatarUrl ?? undefined} alt="" />
+        <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1 break-words">
+        <SettingRow id="online-account" label={displayName} help={<><p>{m.online_signed_in_discord()}</p>{discordUsername && <p>{m.online_discord_account_name()}: {discordUsername}</p>}</>}>
+          <Button variant="app-outline" className={PILL} disabled={pending} onClick={() => void online.signOut()}><LogOut aria-hidden="true" />{m.online_sign_out()}</Button>
+          <a href={ACCOUNT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex h-9.5 items-center gap-1.5 rounded-full border border-app-border-input px-4.5 text-app-subtext font-medium text-app-text-secondary outline-none hover:text-app-text focus-visible:ring-2 focus-visible:ring-app-accent">
+            {m.online_manage_account()}<ExternalLink aria-hidden="true" className="size-4" />
+          </a>
+        </SettingRow>
+      </div>
+    </SettingsCard>
+  );
+}
+
+function SignOutNotice({ choices }: { choices: Choices }) {
+  const { Button, m } = useOnlineHost();
+  const { online } = choices;
+  const failed = !!online.transportError || !!online.commandError;
+  return (
+    <Notice role={failed ? "alert" : "status"} action={<Button variant="app-outline" className={PILL} disabled={online.isMutating || online.signOutPending} onClick={() => void online.signOut()}>{m.online_retry_signout()}</Button>}>
+      {failed ? m.online_signout_unknown() : m.online_signout_pending()}
+    </Notice>
+  );
+}
+
+export function OnlineSection() {
+  const { m } = useOnlineHost();
+  const choices = useSharingChoices();
+  const { online, state, policy, pending, needsConsent } = choices;
+  const retryReady = useRetryReady(online.commandError?.retryAfter);
+  if (online.accountHidden) return <SignOutNotice choices={choices} />;
+  const connected = state?.connection.status === "connected";
+  return (
+    <div className="space-y-3.5" aria-busy={pending}>
+      <Notices choices={choices} connected={connected} retryReady={retryReady} />
+      {connected ? <SharingCard choices={choices} retryReady={retryReady} /> : <SignInCard choices={choices} />}
+      {connected && needsConsent && <ConsentCard choices={choices} />}
+      <SharedLaps />
+      {connected && <AccountCard choices={choices} />}
+      <DriverIdentitySettings />
+      <footer className="space-y-2 px-4.5 text-app-detail text-app-text-secondary @min-[640px]/workspace:px-5.5">
+        {connected && <><p>{m.online_future_transfers_note()}</p><p>{m.online_summary_aggregate_note()}</p></>}
+        {policy && <PolicyLinks policy={policy} />}
+      </footer>
+    </div>
+  );
 }

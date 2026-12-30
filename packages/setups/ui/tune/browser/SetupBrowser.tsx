@@ -1,63 +1,68 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { TuneBrowserRow } from "./TuneBrowserRow";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { CarColumn, groupByCar } from "./CarColumn";
+import { SetupColumn } from "./SetupColumn";
+import { SetupCompare } from "./SetupCompare";
+import { type SetupActions, SetupDetails, type SetupSettingsProps } from "./SetupDetails";
+import { MAX_COMPARED } from "./SetupLetter";
+import { CARD, FILTER_PILL, PAGE_PILL, PRESSABLE, PRIMARY_PILL } from "./styles";
 import type { SourceTab, TuneRow } from "./types";
-import { useSetupsHost } from "../../host";
 
-export interface SetupBrowserProps {
+export interface SetupBrowserProps extends SetupActions, SetupSettingsProps {
+  gameId: GameId;
   rows: TuneRow[];
   carNames: Record<string, string>;
   trackNames: Record<string, string>;
   trackOptions: Array<{ value: string; label: string }>;
   carOptions: Array<{ value: string; label: string }>;
+  /** One source needs no choice, so its control is left out. */
   sources: SourceTab[];
-  renderSettings: (row: TuneRow) => ReactNode;
-  onClone?: (row: TuneRow) => void;
-  onEdit?: (row: TuneRow) => void;
-  onDelete?: (row: TuneRow) => Promise<void>;
-  onDuplicate?: (row: TuneRow) => void;
-  isDuplicating?: boolean;
+  /** Drawn after the settings of the selected setup. */
+  renderChart?: (row: TuneRow) => ReactNode;
   onNewTune?: () => void;
-  /** Read-only browse mode: hides create/import and per-row owner actions
-   *  (used for game sources that surface community setups you can't edit). */
-  readOnly?: boolean;
   onImportFile?: (file: File) => void;
   importing?: boolean;
   onRefresh?: () => void;
   refreshing?: boolean;
-  /** Extra header action rendered next to "+ New tune" — e.g. a link to a
-   *  dedicated import-from-file page instead of the built-in file picker. */
+  /** Told about the chosen track, "" for any. */
+  onTrackChange?: (trackId: string) => void;
+  /** Further filters beside track and car. */
+  filterExtra?: ReactNode;
+  /** Further links and buttons beside import and new setup. */
   headerExtra?: ReactNode;
-  /** Adds Status and Action columns, e.g. whether the game can use each setup. */
-  renderStatus?: (row: TuneRow) => ReactNode;
-  renderAction?: (row: TuneRow) => ReactNode;
+  /** Shown above the columns, e.g. why nothing is listed. */
+  notice?: ReactNode;
 }
-
-const PAGE_SIZE = 10;
-
 
 interface RowFilters {
   track: string;
   car: string;
   source: SourceTab["key"];
-  author: string;
+  search: string;
 }
 
-function matchesFilters(row: TuneRow, { track, car, source, author }: RowFilters): boolean {
+function matchesFilters(row: TuneRow, { track, car, source, search }: RowFilters): boolean {
   if (track && row.trackId !== track) return false;
   if (car && row.carId !== car) return false;
   if (source !== "all" && row.source !== source) return false;
-  return !author || row.author.toLowerCase().includes(author);
+  return !search || row.name.toLowerCase().includes(search) || row.author.toLowerCase().includes(search);
 }
 
-function compareLapTimes(a: TuneRow, b: TuneRow, ascending: boolean): number {
-  const ta = a.lapTimeSec ?? Number.POSITIVE_INFINITY;
-  const tb = b.lapTimeSec ?? Number.POSITIVE_INFINITY;
-  if (ta === tb) return 0;
-  return ascending ? ta - tb : tb - ta;
+function fasterFirst(a: TuneRow, b: TuneRow): number {
+  if (a.lapTimeSec === b.lapTimeSec) return 0;
+  return (a.lapTimeSec ?? Infinity) - (b.lapTimeSec ?? Infinity);
+}
+
+function visibleRows(rows: readonly TuneRow[], filters: RowFilters): TuneRow[] {
+  const search = filters.search.trim().toLowerCase();
+  const visible = rows.filter((row) => matchesFilters(row, { ...filters, search }));
+  return filters.track ? visible.sort(fasterFirst) : visible;
 }
 
 function ImportControl({ onImportFile, importing }: { onImportFile: (file: File) => void; importing?: boolean }) {
-  const { Button, m } = useSetupsHost();
   const importInputRef = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -72,185 +77,156 @@ function ImportControl({ onImportFile, importing }: { onImportFile: (file: File)
           e.target.value = "";
         }}
       />
-      <Button
-        type="button"
-        className="text-app-compact font-semibold uppercase tracking-wide border border-app-border text-app-text-secondary hover:text-app-text px-3.5 py-2 rounded disabled:opacity-50"
-        onClick={() => importInputRef.current?.click()}
-        disabled={importing}
-      >
+      <button type="button" className={PAGE_PILL} onClick={() => importInputRef.current?.click()} disabled={importing}>
         {importing ? m.setup_importing() : m.setup_import_button()}
-      </Button>
+      </button>
     </>
   );
 }
 
-function Pager({ page, totalPages, total, onPage }: { page: number; totalPages: number; total: number; onPage: (update: (page: number) => number) => void }) {
-  const { Button, m } = useSetupsHost();
+function PageHeader({ filters, onFilter, ...props }: SetupBrowserProps & { filters: RowFilters; onFilter: (change: Partial<RowFilters>) => void }) {
+  const { sources } = props;
+  const pickTrack = (value: string) => {
+    const track = value === "any" ? "" : value;
+    onFilter({ track });
+    props.onTrackChange?.(track);
+  };
   return (
-    <div className="flex items-center justify-center gap-3.5 mt-3.5">
-      <Button
-        type="button"
-        className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
-        onClick={() => onPage((p) => Math.max(0, p - 1))}
-        disabled={page === 0}
-      >
-        {m.setup_prev_button()}
-      </Button>
-      <span className="font-mono text-app-compact text-app-text-muted tabular-nums">
-        {page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} of {total} · page {page + 1}/{totalPages}
-      </span>
-      <Button
-        type="button"
-        className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
-        onClick={() => onPage((p) => Math.min(totalPages - 1, p + 1))}
-        disabled={page >= totalPages - 1}
-      >
-        {m.setup_next_button()}
-      </Button>
-    </div>
-  );
-}
-
-export function SetupBrowser(props: SetupBrowserProps) {
-  const { AppInput, Button, SearchSelect, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup03, m } = useSetupsHost();
-  const { rows, trackOptions, carOptions, sources } = props;
-  const [track, setTrack] = useState("");
-  const [car, setCar] = useState("");
-  const [source, setSource] = useState<SourceTab["key"]>("all");
-  const [author, setAuthor] = useState("");
-  const [sortAsc, setSortAsc] = useState(true);
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-
-  const visible = useMemo(() => {
-    const filters = { track, car, source, author: author.trim().toLowerCase() };
-    const filtered = rows.filter((row) => matchesFilters(row, filters));
-    if (track) filtered.sort((a, b) => compareLapTimes(a, b, sortAsc));
-    return filtered;
-  }, [rows, track, car, source, author, sortAsc]);
-
-  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pageRows = visible.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const resetView = () => {
-    setPage(0);
-    setOpenKey(null);
-  };
-  const pickTrack = (v: string) => {
-    setTrack(v === "any" ? "" : v);
-    resetView();
-  };
-  const pickCar = (v: string) => {
-    setCar(v === "any" ? "" : v);
-    resetView();
-  };
-  const pickSource = (v: SourceTab["key"]) => {
-    setSource(v);
-    resetView();
-  };
-  const pickAuthor = (v: string) => {
-    setAuthor(v);
-    resetView();
-  };
-
-  const columnCount = (track ? 8 : 7) + (props.renderStatus ? 1 : 0) + (props.renderAction ? 1 : 0);
-
-  return (
-    <div className="min-w-0 p-4">
-      <div className="flex flex-wrap items-center gap-2 pb-4">
+    <header className="flex flex-wrap items-center gap-[10px]">
+      <h1 className="mr-1 text-logbook-heading leading-[1.2] font-semibold tracking-logbook-heading">{m.tab_setups()}</h1>
+      {sources.length > 1 && (
         <div className="min-w-0 max-w-full overflow-x-auto">
           <ToggleGroup03
-            ariaLabel="Setup sources"
-            value={source}
+            variant="pills"
+            ariaLabel={m.browser_source()}
+            value={filters.source}
             onValueChange={(value) => {
-              if (sources.some((item) => item.key === value)) pickSource(value as SourceTab["key"]);
+              const source = sources.find((item) => item.key === value);
+              if (source) onFilter({ source: source.key });
             }}
             options={sources.map((item) => ({ value: item.key, label: item.label }))}
           />
         </div>
-        <AppInput
-          type="search"
-          value={author}
-          onChange={(event) => pickAuthor(event.target.value)}
-          placeholder={m.setup_search_author()}
-          className="h-8 w-40"
-        />
+      )}
+      <input
+        type="search"
+        value={filters.search}
+        onChange={(event) => onFilter({ search: event.target.value })}
+        placeholder={m.setup_search_name_author()}
+        aria-label={m.setup_search_name_author()}
+        className={`h-[38px] w-[220px] min-w-0 rounded-full bg-app-card px-4 placeholder:text-app-text-muted hover:bg-app-card-raised @max-[585px]/workspace:w-full ${PRESSABLE} cursor-text`}
+      />
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-[10px] @max-[585px]/workspace:w-full @min-[1000px]/workspace:ml-auto">
+        <SearchSelect className={FILTER_PILL} value={filters.track} options={props.trackOptions} onChange={pickTrack} ariaLabel={m.label_track()} placeholder={m.setup_any_track()} />
+        <SearchSelect className={FILTER_PILL} value={filters.car} options={props.carOptions} onChange={(value) => onFilter({ car: value === "any" ? "" : value })} ariaLabel={m.label_car()} placeholder={m.setup_any_car()} />
+        {props.filterExtra}
         {props.onRefresh && (
-          <Button
-            type="button"
-            className="text-app-caption uppercase tracking-wide text-app-text-muted hover:text-app-text-secondary disabled:opacity-50 rounded"
-            onClick={props.onRefresh}
-            disabled={props.refreshing}
-          >
+          <button type="button" className={PAGE_PILL} onClick={props.onRefresh} disabled={props.refreshing}>
             {props.refreshing ? m.setup_refreshing() : m.setup_refresh_button()}
-          </Button>
+          </button>
         )}
         {props.headerExtra}
-        {props.onImportFile && <ImportControl onImportFile={(file) => props.onImportFile?.(file)} importing={props.importing} />}
-        {props.onNewTune && (
-          <Button type="button" variant="app-primary" size="app-md" onClick={props.onNewTune}>
-            {m.setup_new_tune()}
-          </Button>
-        )}
-        <div className="ml-auto flex w-full flex-wrap items-center gap-2 @3xl/workspace:w-auto">
-          <SearchSelect className="w-full @3xl/workspace:w-48" value={track} options={trackOptions} onChange={pickTrack} placeholder={m.setup_any_track()} />
-          <SearchSelect className="w-full @3xl/workspace:w-48" value={car} options={carOptions} onChange={pickCar} placeholder={m.setup_any_car()} />
-        </div>
+        {props.onImportFile && <ImportControl onImportFile={props.onImportFile} importing={props.importing} />}
+        {props.onNewTune && <button type="button" className={PRIMARY_PILL} onClick={props.onNewTune}>{m.setup_new_tune()}</button>}
       </div>
+    </header>
+  );
+}
 
-      <Table className="table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead>{m.setup_table_rank()}</TableHead>
-            <TableHead>{m.setup_table_tune()}</TableHead>
-            <TableHead className="hidden @3xl/workspace:table-cell">{m.label_car()}</TableHead>
-            <TableHead className="hidden @3xl/workspace:table-cell">{m.label_track()}</TableHead>
-            <TableHead className="hidden @3xl/workspace:table-cell">{m.label_category()}</TableHead>
-            <TableHead className="hidden @3xl/workspace:table-cell">{m.label_author()}</TableHead>
-            {track && (
-              <SortableTableHead className="text-right" direction={sortAsc ? "ascending" : "descending"} onSort={() => setSortAsc((ascending) => !ascending)}>
-                {m.label_lap()}
-              </SortableTableHead>
+/** What is selected, corrected for setups that have been filtered out, deleted or refreshed away. */
+function useSelection(visible: readonly TuneRow[], carNames: Record<string, string>) {
+  const cars = useMemo(() => groupByCar(visible, carNames), [visible, carNames]);
+  const [carId, setCarId] = useState<string | null>(null);
+  const [setupKey, setSetupKey] = useState<string | null>(null);
+  const [pickedKeys, setPickedKeys] = useState<readonly string[] | null>(null);
+  const [page, setPage] = useState(0);
+
+  const car = cars.find((group) => group.carId === carId) ?? cars[0];
+  const setup = car?.rows.find((row) => row.key === setupKey) ?? car?.rows[0];
+  const compared = pickedKeys && car && car.rows.length > 1
+    ? pickedKeys.flatMap((key) => car.rows.find((row) => row.key === key) ?? [])
+    : null;
+
+  const select = (key: string) => {
+    setCarId(car!.carId);
+    setSetupKey(key);
+  };
+  return {
+    cars, car, setup, compared, page, setPage, select,
+    pickCar: (id: string) => {
+      if (id === car?.carId) return;
+      setCarId(id);
+      setSetupKey(null);
+      setPage(0);
+      setPickedKeys((keys) => keys && []);
+    },
+    toggleCompare: () => {
+      setCarId(car!.carId);
+      setPickedKeys(compared ? null : setup!.error ? [] : [setup!.key]);
+    },
+    togglePick: (key: string) => {
+      const keys = compared!.map((row) => row.key);
+      if (keys.includes(key)) setPickedKeys(keys.filter((picked) => picked !== key));
+      else if (keys.length < MAX_COMPARED) setPickedKeys([...keys, key]);
+    },
+  };
+}
+
+/** Cars, their setups, and the selected setup or a comparison: one layout for every game. */
+export function SetupBrowser(props: SetupBrowserProps) {
+  const { gameId, rows, carNames, trackNames, settings, onExplain } = props;
+  const [filters, setFilters] = useState<RowFilters>({ track: "", car: "", source: "all", search: "" });
+  const visible = useMemo(() => visibleRows(rows, filters), [rows, filters]);
+  const { cars, car, setup, compared, page, setPage, select, pickCar, toggleCompare, togglePick } = useSelection(visible, carNames);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-[14px] px-7 pt-6 pb-[14px] text-app-subtext leading-[1.45] text-app-text tabular-nums @max-[585px]/workspace:px-4 @min-[1000px]/workspace:h-[100cqh] @min-[1000px]/workspace:min-h-[480px]">
+      <PageHeader
+        {...props}
+        filters={filters}
+        onFilter={(change) => {
+          setFilters((current) => ({ ...current, ...change }));
+          setPage(0);
+        }}
+      />
+      {props.notice}
+      {car && setup ? (
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-[14px] @min-[1000px]/workspace:grid-cols-[232px_340px_minmax(0,1fr)] @min-[1000px]/workspace:grid-rows-[minmax(0,1fr)]">
+          <CarColumn gameId={gameId} cars={cars} selectedId={car.carId} onSelect={pickCar} />
+          <SetupColumn
+            gameId={gameId}
+            rows={car.rows}
+            trackNames={trackNames}
+            selectedKey={setup.key}
+            picks={compared && compared.map((row) => row.key)}
+            page={page}
+            onPage={setPage}
+            onSelect={select}
+            onPick={togglePick}
+            onToggleCompare={toggleCompare}
+          />
+          {compared
+            ? <SetupCompare rows={compared} trackNames={trackNames} settings={settings} onExplain={onExplain} onRemove={togglePick} />
+            : (
+              <SetupDetails
+                key={setup.key}
+                row={setup}
+                carName={car.name}
+                trackNames={trackNames}
+                settings={settings}
+                onExplain={onExplain}
+                renderChart={props.renderChart}
+                onClone={props.onClone}
+                onEdit={props.onEdit}
+                onDelete={props.onDelete}
+                onDuplicate={props.onDuplicate}
+                isDuplicating={props.isDuplicating}
+                renderStatus={props.renderStatus}
+                renderAction={props.renderAction}
+              />
             )}
-            {props.renderStatus && <TableHead>{m.setup_status()}</TableHead>}
-            {props.renderAction && <TableHead>{m.setup_action()}</TableHead>}
-            <TableHead className="hidden @3xl/workspace:table-cell sr-only">{m.label_actions()}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pageRows.map((row, index) => (
-            <TuneBrowserRow
-              key={row.key}
-              row={row}
-              rank={safePage * PAGE_SIZE + index + 1}
-              showLapTime={Boolean(track)}
-              carName={props.carNames[row.carId] ?? `Car #${row.carId}`}
-              trackName={row.trackId != null ? (props.trackNames[row.trackId] ?? `Track #${row.trackId}`) : null}
-              isOpen={openKey === row.key}
-              onToggle={() => setOpenKey(openKey === row.key ? null : row.key)}
-              onClone={props.onClone}
-              onEdit={props.onEdit}
-              onDelete={props.onDelete}
-              onDuplicate={props.onDuplicate}
-              isDuplicating={props.isDuplicating}
-              renderSettings={props.renderSettings}
-              readOnly={props.readOnly}
-              renderStatus={props.renderStatus}
-              renderAction={props.renderAction}
-            />
-          ))}
-          {visible.length === 0 && (
-            <TableRow>
-              <TableCell className="text-center" colSpan={columnCount}>
-                <div className="py-10">{m.setup_no_matches()}</div>
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-
-      {visible.length > 0 && <Pager page={safePage} totalPages={totalPages} total={visible.length} onPage={setPage} />}
-      {track && <p className="text-app-caption text-app-text-dim mt-2.5">{m.setup_sort_info()}</p>}
+        </div>
+      ) : <p className={`px-[22px] py-10 text-center text-app-text-muted ${CARD}`}>{m.setup_no_matches()}</p>}
     </div>
   );
 }

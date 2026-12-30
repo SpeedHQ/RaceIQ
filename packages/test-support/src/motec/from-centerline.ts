@@ -7,7 +7,7 @@
  * anything real to be wrong against. Synthetic circles prove the integrator
  * runs; they do not prove it produces the *right* track, and in particular they
  * cannot catch a mirrored map — the failure mode the track-segment
- * visualisations exist to catch (see `apps/backend/test/integration/tracks/visualization/track-segment-viz.test.ts`).
+ * visualisations exist to catch (see `packages/tracks-catalogue/test/integration/tracks/visualization/track-segment-viz.test.ts`).
  *
  * So we go the other way: take a committed centerline, differentiate it into the
  * speed and yaw-rate channels a logger would have recorded while driving it, and
@@ -43,7 +43,7 @@ function headingOf(a: Point, b: Point): number {
 }
 
 /** Resample a polyline at a fixed arc-length step. */
-export function resampleByArcLength(points: Point[], step: number): Point[] {
+function resampleByArcLength(points: Point[], step: number): Point[] {
   const out: Point[] = [];
   if (points.length < 2 || step <= 0) return points.slice();
 
@@ -90,30 +90,6 @@ export function normalizeToOriginHeading(points: Point[]): Point[] {
 }
 
 /**
- * Put a reconstructed path back into the reference's own frame — the inverse of
- * {@link normalizeToOriginHeading}.
- *
- * Dead reckoning cannot know where on Earth the lap started or which way the car
- * was pointing, so it emits every lap from the origin heading along +Z.
- * Comparing *shape* only needs the reference brought into that frame. But to
- * check the reconstruction against the track as the app actually draws it, the
- * rotation and translation have to be put back, so both can be projected
- * together and a rotated or mirrored result becomes visible rather than
- * normalised away.
- */
-export function alignToReference(points: Point[], referenceRaw: Point[]): Point[] {
-  if (points.length === 0 || referenceRaw.length < 2) return points.slice();
-  const origin = referenceRaw[0]!;
-  const theta0 = headingOf(referenceRaw[0]!, referenceRaw[1]!);
-  const c = Math.cos(theta0);
-  const s = Math.sin(theta0);
-  return points.map((p) => ({
-    x: p.x * c + p.z * s + origin.x,
-    z: -p.x * s + p.z * c + origin.z,
-  }));
-}
-
-/**
  * Signed area via the shoelace formula. Its *sign* is the path's handedness —
  * the single number that flips when a reconstruction comes out mirrored.
  */
@@ -127,7 +103,7 @@ export function signedArea(points: Point[]): number {
   return sum / 2;
 }
 
-export interface CenterlineStint {
+interface CenterlineStint {
   spec: LdFileSpec;
   beacons: number[];
   /** The reference path, resampled and normalised, one point per synthesized frame. */

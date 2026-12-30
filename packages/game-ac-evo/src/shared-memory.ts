@@ -12,7 +12,7 @@ import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@racei
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
+import { captureMetricsEnabledByDefault, TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -109,7 +109,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
   }
 }
 
-export interface AcEvoSharedMemoryReaderOptions {
+interface AcEvoSharedMemoryReaderOptions {
   recordingEnabled?: boolean;
   memoryReader?: IRealtimeKunosMemoryReader;
   recorder?: KunosRecorder;
@@ -166,8 +166,7 @@ export class AcEvoSharedMemoryReader {
       sessionIdOffset: null,
       logPrefix: "AC Evo",
     }), { physics: "Local\\acevo_pmf_physics", graphics: "Local\\acevo_pmf_graphics", staticData: "Local\\acevo_pmf_static" });
-    const enableMetrics = config.enableMetrics ??
-      (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
+    const enableMetrics = config.enableMetrics ?? captureMetricsEnabledByDefault();
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? acEvoRecorder;
@@ -181,15 +180,8 @@ export class AcEvoSharedMemoryReader {
     }
   }
 
-  get connected(): boolean {
-    return this._connected;
-  }
-
-  get running(): boolean {
-    return this._running;
-  }
-
   /** Read current raw buffers for debugging. Returns null if not connected. */
+  // fallow-ignore-next-line unused-class-member -- called through getAcEvoReader in runtime/live-readers.ts
   getDebugBuffers(): { physics: Buffer; graphics: Buffer; staticData: Buffer } | null {
     return this._bufferedReader.getDebugBuffers();
   }

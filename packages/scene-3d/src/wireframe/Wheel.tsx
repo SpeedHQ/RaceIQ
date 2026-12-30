@@ -3,7 +3,7 @@ import type { TireTemperatureReading } from "../tire-temperature-profile";
 import { brakeTempColor, tireTempColor } from "../vehicle-dynamics";
 import { makeWheelGeometries, threeColor, THREE_COLORS } from "../wireframe-utils";
 
-export type WheelGeometries = {
+type WheelGeometries = {
   tire: THREE.BufferGeometry;
   surfaceBands: THREE.BufferGeometry[];
   carcass: THREE.BufferGeometry;
@@ -20,7 +20,7 @@ export type WheelResource = {
   curb: THREE.Mesh;
   puddle: THREE.Mesh;
 };
-export type WheelResourceConfig = {
+type WheelResourceConfig = {
   position: [number, number, number]; steerAngle: number; camberAngle?: number; rimColor: string;
   temperatureReadings: TireTemperatureReading[]; temperatureThresholds: { cold: number; warm: number; hot: number };
   brakeTemp: number; side: "left" | "right"; isRear: boolean; onCurb: boolean; puddleDepth: number;

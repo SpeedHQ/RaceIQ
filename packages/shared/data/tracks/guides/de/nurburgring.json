@@ -1,0 +1,79 @@
+{
+  "id": "nurburgring",
+  "locale": "de",
+  "character": "5,1 km lange Strecke in der Eifel. Technischer erster Sektor (Mercedes Arena), schneller, abfallender zweiter Sektor und ein Finale aus Schikane und Haarnadel. Verlangt Präzision in langsamen und Mut in schnellen Abschnitten.",
+  "corners": [
+    {
+      "key": "castrol-s",
+      "name": "Castrol-S",
+      "numbers": [1],
+      "type": "scharfe Bergab-Haarnadel nach rechts (T1)",
+      "technique": "Brems am 100-m-Schild oder am Beginn der rot-weißen Kerbs. 1. Gang, später Scheitelpunkt, nutze am Ausgang die ganze Strecke",
+      "trap": "Das Bremsen bergab falsch einschätzen — man schießt leicht über die Kurve hinaus"
+    },
+    {
+      "key": "mercedes-arena",
+      "name": "Mercedes Arena",
+      "numbers": [2, 3, 4],
+      "type": "technische Links-links-rechts-Sequenz (T2-T4)",
+      "technique": "T2: Tipp die Bremse am grauen Kerb als Referenz an, 2. Gang. Bleib durch T3 innen, während sie enger wird. T4: Lenk früh und zackig ein, schalte früh in den 2. Gang",
+      "trap": "T3 wird immer enger — wer hier weit hinausgetragen wird, ruiniert sich den Ausgang von T4 auf die Gerade"
+    },
+    {
+      "key": "turn-5-6",
+      "name": "Turn 5-6",
+      "numbers": [5, 6],
+      "type": "Links-rechts-Sequenz",
+      "technique": "Sanfte Richtungswechsel, nutze die inneren Kerbs. Ein guter Ausgang hilft bei der Anfahrt zur Dunlop Kehre",
+      "trap": "Zu aggressives Fahren beeinträchtigt die Anfahrt zur Haarnadel"
+    },
+    {
+      "key": "dunlop-kehre",
+      "name": "Dunlop Kehre",
+      "numbers": [7],
+      "type": "Bergab-Haarnadel nach rechts (T7)",
+      "technique": "Kniffliges Bremsen — kein klarer Referenzpunkt. Brems bis zu einem frühen ersten Scheitelpunkt in die Kurve hinein, lass rollen und geh dann für den zweiten Scheitelpunkt ans Gas",
+      "trap": "Die Bremszone bergab falsch einschätzen; ohne Referenzmarken bleibt das durchweg knifflig"
+    },
+    {
+      "key": "schumacher-s",
+      "name": "Schumacher S",
+      "numbers": [8, 9],
+      "type": "schnelle Links-rechts-Kombination (T8-T9)",
+      "technique": "Mut bei hohem Tempo, sanfter Richtungswechsel. Nimm den Schwung durch beide Teile mit",
+      "trap": "Mit Korrekturen gegen das Auto kämpfen, statt flüssig durchzufahren"
+    },
+    {
+      "key": "turn-10-11",
+      "name": "Turn 10-11",
+      "numbers": [10, 11],
+      "type": "mittelschnelle Links-rechts-Sequenz",
+      "technique": "Ein guter Ausgang aus T11 hilft für die Bit-Kurve und den schnellen Abschnitt",
+      "trap": "Zu aggressives Fahren in T10 beeinträchtigt den Ausgang von T11"
+    },
+    {
+      "key": "bit-kurve",
+      "name": "Bit-Kurve",
+      "numbers": [12],
+      "type": "schnelle Rechtskurve (T12)",
+      "technique": "Rechtsknick mit Vollgas, bleib sanft",
+      "trap": "Unnötiges Lupfen"
+    },
+    {
+      "key": "ngk-chicane",
+      "name": "NGK Chicane",
+      "numbers": [13, 14],
+      "type": "schnelle Links-Rechts-Schikane (T13-T14)",
+      "technique": "Brems zwischen 100 m und 50 m, 3. Gang. Schneide über den inneren Kerb in T13, fahr hart über den inneren Kerb in T14 (wenn die Bodenfreiheit es zulässt)",
+      "trap": "Den Betonblock auf dem Kerb von T13 zu treffen, bringt das Auto aus der Ruhe"
+    },
+    {
+      "key": "coca-cola-kurve",
+      "name": "Coca-Cola-Kurve",
+      "numbers": [15],
+      "type": "letzte Haarnadel nach rechts (T15)",
+      "technique": "Hartes Bremsen, enge Haarnadel. Sauberer Ausgang auf die Start-Ziel-Gerade",
+      "trap": "Zu spät bremsen und den Scheitelpunkt verpassen; ein schlechter Ausgang kostet Tempo auf der Boxengeraden"
+    }
+  ]
+}

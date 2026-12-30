@@ -1,94 +1,65 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { PitTimeFallbackControls, SettingsProvider, TireThresholdControls } from "@raceiq/settings/ui";
-import type { SettingsHost } from "@raceiq/settings/contracts";
+import { PitTimeFallbackControls, RecordingRetentionControls, TireThresholdControls } from "@raceiq/settings/ui";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
-import { Button } from "@raceiq/client-ui/button";
-import { Input } from "@raceiq/client-ui/input";
-import { Label } from "@raceiq/client-ui/label";
 import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 
 type SaveMode = "succeeds" | "fails" | "pending";
 
-interface ScenarioState {
-  settings: DisplaySettings;
-  loaded: boolean;
-  saveMode: SaveMode;
-  persist(patch: Record<string, unknown>): void;
+type StoredSettings = (gameId: string) => Partial<DisplaySettings>;
+
+function storedSettings(settings?: StoredSettings): DisplaySettings {
+  return { ...DEFAULT_DISPLAY_SETTINGS, ...settings?.(getAllGames()[0]!.id) };
 }
 
-const ScenarioContext = createContext<ScenarioState | null>(null);
-
-function useScenario(): ScenarioState {
-  const scenario = useContext(ScenarioContext);
-  if (!scenario) throw new Error("Scenario required");
-  return scenario;
-}
-
-type StoryHostMembers = Pick<SettingsHost, "m" | "Button" | "Input" | "Label" | "useSettings" | "useSaveSettings">;
-
-/** The controls only reach these members; the rest of the app host pulls in RPC types storybook does not build. */
-const storyHostMembers: StoryHostMembers = {
-  m,
-  Button,
-  Input,
-  Label,
-  useSettings: () => {
-    const { settings, loaded } = useScenario();
-    return { displaySettings: settings, settingsLoaded: loaded };
-  },
-  useSaveSettings: () => {
-    const { saveMode, persist } = useScenario();
-    return useMutation({
-      mutationFn: async (patch: Record<string, unknown>) => {
-        if (saveMode === "pending") return new Promise<Record<string, unknown>>(() => undefined);
-        if (saveMode === "fails") throw new Error("Save failed");
-        persist(patch);
-        return patch;
-      },
-    });
-  },
-};
-const storyHost = storyHostMembers as SettingsHost;
-
-function Scenario({ settings, loaded = true, saveMode = "succeeds", children }: {
-  settings?: (gameId: string) => Partial<DisplaySettings>;
-  loaded?: boolean;
-  saveMode?: SaveMode;
-  children: ReactNode;
-}) {
-  const [queryClient] = useState(() => new QueryClient());
-  const firstGameId = getAllGames()[0]!.id;
-  const [current, setCurrent] = useState<DisplaySettings>(() => ({ ...DEFAULT_DISPLAY_SETTINGS, ...settings?.(firstGameId) }));
-  const scenario = useMemo<ScenarioState>(() => ({
-    settings: current,
-    loaded,
-    saveMode,
-    persist: (patch) => setCurrent((previous) => ({ ...previous, ...patch })),
-  }), [current, loaded, saveMode]);
+function Scenario({ settings, loaded = true, children }: { settings?: StoredSettings; loaded?: boolean; children: ReactNode }) {
+  const [queryClient] = useState(() => {
+    const client = new QueryClient();
+    if (loaded) client.setQueryData(queryKeys.settings, storedSettings(settings));
+    return client;
+  });
   return <QueryClientProvider client={queryClient}>
-    <ScenarioContext.Provider value={scenario}>
-      <SettingsProvider host={storyHost}>
-        <main className="h-screen overflow-y-auto bg-app-bg p-8 text-app-text">{children}</main>
-      </SettingsProvider>
-    </ScenarioContext.Provider>
+    <main className="h-screen overflow-y-auto bg-app-bg p-8 text-app-text">{children}</main>
   </QueryClientProvider>;
 }
 
-type ControlName = "tire" | "pit";
+/** Answers `/api/settings` for one story and returns the function that restores the browser's fetch. */
+function serveSettings({ settings, loaded = true, saveMode = "succeeds" }: { settings?: StoredSettings; loaded?: boolean; saveMode?: SaveMode }) {
+  const browserFetch = window.fetch;
+  let current = storedSettings(settings);
+  const saveSettings = async (request: Request) => {
+    if (saveMode === "pending") return new Promise<Response>(() => undefined);
+    if (saveMode === "fails") return Response.json({ error: "Save failed" }, { status: 500 });
+    current = { ...current, ...await request.json() as Partial<DisplaySettings> };
+    return Response.json(current);
+  };
+  const fetchSettings = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname !== "/api/settings") return browserFetch(input, init);
+    if (request.method === "GET") return loaded ? Response.json(current) : new Promise<Response>(() => undefined);
+    return saveSettings(request);
+  };
+  window.fetch = Object.assign(fetchSettings, { preconnect: browserFetch.preconnect });
+  return () => { window.fetch = browserFetch; };
+}
 
-function StrategySettingsStory({ control, settings, loaded, saveMode }: {
+const CONTROLS = { tire: TireThresholdControls, pit: PitTimeFallbackControls, retention: RecordingRetentionControls } as const;
+type ControlName = keyof typeof CONTROLS;
+
+function StrategySettingsStory({ control, settings, loaded }: {
   control: ControlName;
-  settings?: (gameId: string) => Partial<DisplaySettings>;
+  settings?: StoredSettings;
   loaded?: boolean;
   saveMode?: SaveMode;
 }) {
-  return <Scenario settings={settings} loaded={loaded} saveMode={saveMode}>
-    {control === "tire" ? <TireThresholdControls /> : <PitTimeFallbackControls />}
+  const Control = CONTROLS[control];
+  return <Scenario settings={settings} loaded={loaded}>
+    <Control />
   </Scenario>;
 }
 
@@ -120,6 +91,7 @@ const meta = {
   title: "Settings/Strategy Controls",
   component: StrategySettingsStory,
   parameters: { layout: "fullscreen" },
+  beforeEach: ({ args }) => serveSettings(args),
 } satisfies Meta<typeof StrategySettingsStory>;
 
 export default meta;
@@ -222,13 +194,18 @@ export const PitFallbacksInvalid: Story = {
   },
 };
 
+async function savePitFallback(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
+  await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+  return canvas;
+}
+
 /** Save request in flight: fields locked and button shows the saving label. */
 export const PitFallbacksSaving: Story = {
   args: { control: "pit", saveMode: "pending" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByRole("button", { name: m.common_saving() })).toBeDisabled();
     await expect(canvas.getByLabelText(m.pit_fallback_lane_loss())).toBeDisabled();
   },
@@ -238,9 +215,7 @@ export const PitFallbacksSaving: Story = {
 export const PitFallbacksSaveFailed: Story = {
   args: { control: "pit", saveMode: "fails" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_save_failed())).toBeVisible();
   },
 };
@@ -249,9 +224,7 @@ export const PitFallbacksSaveFailed: Story = {
 export const PitFallbacksSavedSuccess: Story = {
   args: { control: "pit" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_saved())).toBeVisible();
   },
 };
@@ -263,5 +236,33 @@ export const PitFallbacksLoading: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByLabelText(m.pit_fallback_lane_loss())).toBeDisabled();
     await expect(canvas.getByRole("button", { name: m.pit_fallback_save() })).toBeDisabled();
+  },
+};
+
+/** Recording retention with nothing turned on. */
+export const RetentionDefaults: Story = {
+  args: { control: "retention" },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("switch", { name: m.storage_auto_opponent_removal_label() })).not.toBeChecked();
+  },
+};
+
+/** Opponent data removed after a week, saved. */
+export const RetentionOpponentRemoval: Story = {
+  args: { control: "retention", settings: () => ({ opponentRemovalEnabled: true, opponentRemovalAgeDays: 7 }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("switch", { name: m.storage_auto_opponent_removal_label() })).toBeChecked();
+    await expect(canvas.getByLabelText(m.storage_remove_opponents_after())).toHaveValue("7");
+  },
+};
+
+/** Deletion scheduled before downsampling: alert shown and save disabled. */
+export const RetentionInvalid: Story = {
+  args: { control: "retention", settings: () => ({ sessionDownsampleEnabled: true, sessionDownsampleAgeDays: 90, sessionCleanupEnabled: true, sessionCleanupAgeDays: 30 }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(m.storage_retention_policy_error())).toBeVisible();
+    await expect(canvas.getByRole("button", { name: m.common_save() })).toBeDisabled();
   },
 };

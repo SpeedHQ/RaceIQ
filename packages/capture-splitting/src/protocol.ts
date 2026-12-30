@@ -20,7 +20,7 @@ export const WorkerMessageSchema = Schema.Union([
 export type WorkerMessage = typeof WorkerMessageSchema.Type;
 
 /** Transferable live-capture controls and source records. No functions cross the worker boundary. */
-export const LiveParserPlanSchema = Schema.Struct({
+const LiveParserPlanSchema = Schema.Struct({
   gameId: GameId,
   sequence: NonNegativeInt,
   anchorSequence: NonNegativeInt,
@@ -108,9 +108,8 @@ export const LiveReplayAckSchema = Schema.Struct({
   acceptedRecordCount: NonNegativeInt,
   error: Schema.optional(Schema.String),
 });
-export type LiveReplayAck = typeof LiveReplayAckSchema.Type;
 export type LiveCaptureEvent = typeof LiveCaptureEventSchema.Type;
-export const LiveParserReplayEvidenceSchema = Schema.Struct({
+const LiveParserReplayEvidenceSchema = Schema.Struct({
   sourceFrameCount: NonNegativeInt,
   parsedFrameCount: NonNegativeInt,
   nullFrameCount: NonNegativeInt,
@@ -130,4 +129,3 @@ export const LiveMemberReadyMessageSchema = Schema.Struct({
   parserReplayVerified: Schema.Boolean,
   parserReplayEvidence: Schema.optional(LiveParserReplayEvidenceSchema),
 });
-export type LiveMemberReadyMessage = typeof LiveMemberReadyMessageSchema.Type;

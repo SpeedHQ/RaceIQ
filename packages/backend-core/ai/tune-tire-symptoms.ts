@@ -7,6 +7,7 @@
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getPacketTireCompound, getTireCoreTempRange } from "@raceiq/shared/racing/live/tire-thresholds";
+import { mean } from "./mean";
 
 export type TireCorner = "FL" | "FR" | "RL" | "RR";
 type ThermalState = "cold" | "optimal" | "hot";
@@ -19,7 +20,8 @@ interface TireCornerTemp {
   thermal: ThermalState;
 }
 
-interface TireTempSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface TireTempSymptoms {
   corners: TireCornerTemp[];
   /** Mean core temp front axle − rear axle, °C. +ve = fronts hotter. */
   frontMinusRearC: number;
@@ -31,13 +33,6 @@ interface TireTempSymptoms {
 
 // Minimum loaded frames before a corner's temps are trusted.
 const MIN_FRAMES = 30;
-
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
-}
 
 /** Optimal core window comes from game metadata for the fitted compound. */
 function thermalState(coreTempC: number, gameId: TelemetryPacket["gameId"], compound: string): ThermalState {

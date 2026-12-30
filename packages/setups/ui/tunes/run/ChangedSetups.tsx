@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { ExperimentVersion, SetupCandidate } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useRestoreSetup, useSaveSetupVersion } from "../../queries/experiments";
+import { useSetupCandidates } from "../../queries/setup-files";
+import { CARD_PILL, PRIMARY_PILL } from "../../tune/browser/styles";
 
 export function ChangedSetups({ experimentId, versions }: { experimentId: number; versions: ExperimentVersion[] }) {
-  const { useSetupCandidates } = useSetupsHost();
   const { data } = useSetupCandidates(experimentId);
   // Restoring moves the version to another file, so the server stops listing this one as changed.
   const [restored, setRestored] = useState<SetupCandidate[]>([]);
@@ -29,12 +31,11 @@ function restoreHasNoCopy(version: ExperimentVersion, error: Error | null): bool
 }
 
 function ChangeStatus({ pending, noCopy, restoredPath, failed }: { pending: boolean; noCopy: boolean; restoredPath: string | undefined; failed: boolean }) {
-  const { m } = useSetupsHost();
   return (
     <>
       {pending && <p className="w-full text-app-text-muted">{m.experiment_run_wait()}</p>}
       {noCopy && <p className="w-full text-status-warning">{m.experiment_setup_no_copy()}</p>}
-      {restoredPath !== undefined && <p role="status" className="w-full break-all text-app-text-dim">{m.experiment_setup_restored({ path: restoredPath })}</p>}
+      {restoredPath !== undefined && <p role="status" className="w-full break-all text-app-text-muted">{m.experiment_setup_restored({ path: restoredPath })}</p>}
       {failed && (
         <p role="alert" className="w-full text-status-danger">
           {m.experiment_run_action_error()}
@@ -45,24 +46,23 @@ function ChangeStatus({ pending, noCopy, restoredPath, failed }: { pending: bool
 }
 
 function ChangedSetup({ candidate, version, onRestore, onDone }: { candidate: SetupCandidate; version: ExperimentVersion; onRestore: () => void; onDone: () => void }) {
-  const { Button, m, useRestoreSetup, useSaveSetupVersion } = useSetupsHost();
   const save = useSaveSetupVersion();
   const restore = useRestoreSetup();
   const noCopy = restoreHasNoCopy(version, restore.error);
   const pending = save.isPending || restore.isPending;
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-status-warning/40 bg-status-warning/10 p-3 text-app-compact">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-app-card bg-app-card px-5.5 py-3.5 text-app-detail">
       <p className="min-w-0 flex-1 break-words text-app-text">{m.experiment_setup_changed({ file: candidate.fileName, version: version.label })}</p>
-      <Button variant="app-primary" size="app-sm" disabled={pending} onClick={() => save.mutate({ experimentId: version.experimentId, setupPath: candidate.path, parentVersionId: version.id }, { onSuccess: onDone })}>
+      <button type="button" className={PRIMARY_PILL} disabled={pending} onClick={() => save.mutate({ experimentId: version.experimentId, setupPath: candidate.path, parentVersionId: version.id }, { onSuccess: onDone })}>
         {m.experiment_setup_save_new()}
-      </Button>
+      </button>
       {!noCopy && !restore.isSuccess && (
-        <Button variant="app-outline" size="app-sm" disabled={pending} onClick={() => {
+        <button type="button" className={CARD_PILL} disabled={pending} onClick={() => {
           onRestore();
           restore.mutate({ experimentId: version.experimentId, versionId: version.id }, { onError: onDone });
         }}>
           {m.experiment_setup_restore()}
-        </Button>
+        </button>
       )}
       <ChangeStatus pending={pending} noCopy={noCopy} restoredPath={restore.data?.path} failed={Boolean(save.error || (restore.error && !noCopy))} />
     </div>

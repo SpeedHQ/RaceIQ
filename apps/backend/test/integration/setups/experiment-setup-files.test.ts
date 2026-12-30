@@ -134,6 +134,23 @@ describe("experiment versions", () => {
     expect(readFileSync(path).equals(other)).toBe(true);
   });
 
+  test("saving an overwritten setup as a new version moves the tested setup to its own file", async () => {
+    const id = await createExperiment({ gameId: "ac-evo", name: "overwritten", carId: car.name.trim(), trackId: indy.id });
+    const path = join(folder, "tested.carsetup");
+    writeFileSync(path, original);
+    const addBase = async (parentVersionId?: number) =>
+      await (await app.request(`/api/experiments/${id}/bases`, post({ setupPath: path, parentVersionId }))).json() as { id: number };
+    const tested = await addBase();
+    writeFileSync(path, other);
+    const changed = await addBase(tested.id);
+
+    const versions = await (await app.request(`/api/experiments/${id}/versions`)).json() as { id: number; setupPath: string }[];
+    const fileOf = (versionId: number) => readFileSync(versions.find((version) => version.id === versionId)!.setupPath);
+    expect(fileOf(tested.id).equals(original)).toBe(true);
+    expect(fileOf(changed.id).equals(other)).toBe(true);
+    expect(readFileSync(path).equals(other)).toBe(true);
+  });
+
   test("backfill copies only a file that has not changed since its version was created", async () => {
     const id = await createExperiment({ gameId: "ac-evo", name: "backfill", carId: car.name.trim(), trackId: indy.id });
     const path = join(folder, "later.carsetup");

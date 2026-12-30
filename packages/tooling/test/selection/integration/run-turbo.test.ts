@@ -66,7 +66,7 @@ process.exit(Number(process.env.FAKE_TURBO_EXIT || 0));
     put("packages/leaf/package.json", JSON.stringify({ name: "leaf", scripts: { "test:unit": "true" } }));
     put("packages/leaf/test/unit/one.test.ts", "// one\n");
     put("packages/leaf/test/unit/two.test.ts", "// two\n");
-    for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "unit-times", "import-graph"]) {
+    for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "unit-times"]) {
       mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
       copyFileSync(resolve(project, `packages/tooling/test/${file}.ts`), resolve(root, `packages/tooling/test/${file}.ts`));
     }
@@ -92,25 +92,15 @@ process.exit(Number(process.env.FAKE_TURBO_EXIT || 0));
     return { root, put, run };
   }
 
-  test("a local affected run narrows files and puts the selection in the cache key", () => {
+  test("an affected run lets Turbo choose whole packages in CI and locally", () => {
     const { put, run } = workspace();
     put("packages/leaf/test/unit/one.test.ts", "// changed\n");
-    const { exitCode, stderr, turbo } = run(["--affected"]);
-    expect(exitCode, stderr).toBe(0);
-    expect(turbo!.args).toContain("--affected");
-    expect(turbo!.env.RACEIQ_TEST_SELECTION).toBeString();
-    expect(turbo!.env.RACEIQ_TEST_SELECTION_DIGEST).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  test("CI runs affected packages whole, even with an inherited selection", () => {
-    const { put, run } = workspace();
-    put("packages/leaf/test/unit/one.test.ts", "// changed\n");
-    const { exitCode, stderr, turbo } = run(["--affected"], {
-      CI: "true", RACEIQ_TEST_SELECTION: "stale.json", RACEIQ_TEST_SELECTION_DIGEST: "stale",
-    });
-    expect(exitCode, stderr).toBe(0);
-    expect(turbo!.args).toContain("--affected");
-    expect(Object.keys(turbo!.env).filter((key) => key.startsWith("RACEIQ_TEST_SELECTION"))).toEqual([]);
+    const environments: Array<Record<string, string>> = [{}, { CI: "true" }];
+    for (const env of environments) {
+      const { exitCode, stderr, turbo } = run(["--affected"], env);
+      expect(exitCode, stderr).toBe(0);
+      expect(turbo!.args).toContain("--affected");
+    }
   });
 
   test("an empty affected range starts no tests in CI or locally", () => {

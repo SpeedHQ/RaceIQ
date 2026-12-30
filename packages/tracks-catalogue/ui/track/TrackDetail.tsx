@@ -1,12 +1,26 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTracksCatalogueHost } from "../host";
-import { CatalogTrackSetups } from "./CatalogTrackSetups";
+import { drawTrack } from "@raceiq/client-platform/canvas/draw-track";
+import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { LEADERBOARD_GAME_IDS } from "@raceiq/online/contracts/leaderboard";
+import { Leaderboard } from "../leaderboard/Leaderboard";
+import { isDevelopment } from "../env";
+import { fetchSectorBounds, fetchTrackBoundaries, fetchTrackLaps, fetchTrackOutline, fetchTrackSectors } from "../rpc";
+import { AccTrackSetups } from "./acc/AccTrackSetups";
+import { F125SetupsWithGuide } from "./f1/F125TrackSetups";
+import { CatalogTrackSetups, type SetupSettingsPanelComponent } from "./CatalogTrackSetups";
 import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { TrackLaps } from "./detail/TrackLaps";
 import { TrackCanvasPanel } from "./detail/TrackCanvasPanel";
 import { TrackDebugSidebar } from "./detail/TrackDebugSidebar";
+import { trackDetailTabs, type TrackDetailTab } from "./detail/tabs";
 import type { TrackLap } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
@@ -24,6 +38,7 @@ export function TrackDetail({
   onTabChange,
   layouts,
   onLayoutChange,
+  SetupSettingsPanel,
 }: {
   track: TrackInfo;
   onBack: () => void;
@@ -34,8 +49,8 @@ export function TrackDetail({
   /** Every layout of this venue, including the open one. */
   layouts: TrackInfo[];
   onLayoutChange: (trackId: string) => void;
+  SetupSettingsPanel: SetupSettingsPanelComponent;
 }) {
-  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, SearchSelect, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,19 +101,10 @@ export function TrackDetail({
     setEditingSectors,
     setSavingSectors,
   });
-  // "info" leads: reference data and index route for unfamiliar tracks.
-  const allTabs = hasCatalogSetups
-    ? (["info", "laps", "setups", "debug"] as const)
-    : isF125
-      ? (["info", "laps", "setups", "guide", "debug"] as const)
-      : isAcc
-        ? (["info", "laps", "setups", "guide", "debug"] as const)
-        : (["info", "laps", "debug"] as const);
-  type Tab = (typeof allTabs)[number];
-  const validTabs = isDevelopment ? allTabs : allTabs.filter((tab) => tab !== "debug");
+  const validTabs = trackDetailTabs(gameId, isDevelopment, useFeatureFlag("leaderboard") && LEADERBOARD_GAME_IDS.has(gameId ?? ""));
   // The tab is the route — the URL owns it, not this component. A tab the
   // current game doesn't have falls back to info rather than rendering blank.
-  const activeTab: Tab = (validTabs as readonly string[]).includes(tab) ? (tab as Tab) : "info";
+  const activeTab: TrackDetailTab = (validTabs as readonly string[]).includes(tab) ? (tab as TrackDetailTab) : "info";
 
   useEffect(() => {
     setHoveredSegments(null);
@@ -107,21 +113,21 @@ export function TrackDetail({
 
   const { data: sectorData, isFetched: sectorsFetched } = useQuery({
     queryKey: [...queryKeys.trackSectors(trackKey), gameId ?? null],
-    queryFn: () => operations.sectors(trackKey, gid),
+    queryFn: () => fetchTrackSectors(trackKey, gid),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
 
   const { data: boundsData, isFetched: boundsFetched } = useQuery({
     queryKey: [...queryKeys.trackSectorBoundaries(trackKey), gameId ?? null],
-    queryFn: () => operations.sectorBounds(trackKey, gid),
+    queryFn: () => fetchSectorBounds(trackKey, gid),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
 
   const { data: outlineData } = useQuery({
     queryKey: [...queryKeys.trackOutline(trackKey), gameId ?? null],
-    queryFn: () => operations.outline(trackKey, gid),
+    queryFn: () => fetchTrackOutline(trackKey, gid),
     // Return lightweight facts before cold outline alignment can block the server.
     enabled: !!gameId && (track.hasOutline || !!track.hasMap) && sectorsFetched && boundsFetched,
     staleTime: 5 * 60 * 1000,
@@ -131,7 +137,7 @@ export function TrackDetail({
 
   const { data: boundaries } = useQuery({
     queryKey: ["track-boundaries", trackKey, gameId ?? null],
-    queryFn: () => operations.boundaries(trackKey, gid).catch(() => null),
+    queryFn: () => fetchTrackBoundaries(trackKey, gid).catch(() => null),
     enabled: !!gameId && !!outlineData,
     staleTime: 5 * 60 * 1000,
   });
@@ -159,7 +165,7 @@ export function TrackDetail({
   // Fetch all laps for this track
   const { data: trackLaps = [], refetch: refetchLaps } = useQuery<TrackLap[]>({
     queryKey: ["track-laps", trackKey, gameId ?? null],
-    queryFn: () => operations.laps(trackKey, gid).then((data) => data ?? []),
+    queryFn: () => fetchTrackLaps(trackKey, gid).then((data) => data ?? []),
     staleTime: 30 * 1000,
   });
 
@@ -219,9 +225,9 @@ export function TrackDetail({
   const straights = displaySectors?.segments.filter((s) => s.type === "straight") ?? [];
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto p-4 @3xl/workspace:overflow-hidden">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto p-4 @3xl/workspace:overflow-hidden @4xl/workspace:px-7 @4xl/workspace:pt-6 @4xl/workspace:pb-[14px]">
       {/* Header */}
-      <div className="mb-4 flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row @3xl/workspace:items-center">
+      <div className="mb-4 flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row @3xl/workspace:flex-wrap @3xl/workspace:items-center @4xl/workspace:mb-7">
         <div className="flex items-center gap-3 min-w-0">
           <Button
             type="button"
@@ -233,7 +239,7 @@ export function TrackDetail({
             &larr; {m.common_back()}
           </Button>
           <div className="min-w-0">
-            <div className="text-app-heading font-semibold text-app-text">
+            <div className="text-app-visualization-emphasis font-medium leading-tight tracking-logbook-figure text-app-text">
               {track.name}{track.variant ? ` - ${track.variant}` : ""}
             </div>
           </div>
@@ -248,16 +254,16 @@ export function TrackDetail({
           />
         )}
         {/* View mode tabs */}
-        <Tabs value={activeTab} onValueChange={onTabChange}>
-          <TabsList>
+        <Tabs value={activeTab} onValueChange={onTabChange} className="w-fit max-w-full rounded-app-card bg-app-card p-1">
+          <TabsList variant="pills" className="bg-transparent p-0">
             {validTabs.map((tab) => (
-              <TabsTrigger key={tab} value={tab}>
+              <TabsTrigger key={tab} value={tab} variant="pills" className="px-2.5 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-selected @3xl/workspace:px-4">
                 {tab === "laps"
                   ? trackLaps.length > 0 ? `${m.label_laps()} (${trackLaps.length})` : m.label_laps()
                   : tab === "info"
                     ? m.track_detail_info_tab()
-                    : tab === "guide"
-                      ? m.track_detail_guides_tab()
+                    : tab === "leaderboard"
+                      ? m.leaderboard_title()
                       : tab === "setups"
                         ? m.track_detail_setup_tab()
                         : m.trackdetail_debug_tab()}
@@ -313,13 +319,17 @@ export function TrackDetail({
             setEditS2={setEditS2}
           />
         </div>
+      ) : activeTab === "leaderboard" && gameId ? (
+        <div className="@3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-auto">
+          <Leaderboard key={track.id} gameId={gameId} trackId={track.id} />
+        </div>
       ) : (
         <div className="flex shrink-0 flex-col gap-4 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:overflow-hidden">
           <div className="flex flex-col gap-4 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-hidden">
             {/* Track map — reference views only; laps and setups use the full workspace. */}
             {activeTab !== "setups" && activeTab !== "laps" && (
               <div className={activeTab === "info"
-                ? "grid shrink-0 grid-cols-1 gap-3 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl/workspace:grid-rows-[minmax(0,1fr)] @3xl/workspace:overflow-hidden"
+                ? "grid shrink-0 grid-cols-1 content-start gap-3.5 *:first:h-[380px] *:first:overflow-hidden *:first:rounded-app-card *:first:border-0 *:first:bg-app-card @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:overflow-y-auto @4xl/workspace:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl/workspace:grid-rows-[minmax(0,1fr)] @4xl/workspace:content-stretch @4xl/workspace:overflow-hidden @4xl/workspace:*:first:h-auto"
                 : `flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row ${isF125 ? "@3xl/workspace:h-[min(160px,35%)]" : "@3xl/workspace:h-[min(320px,45%)]"}`}>
                 <TrackCanvasPanel
                   track={track}
@@ -343,7 +353,7 @@ export function TrackDetail({
                   hasRacingLineChoice={hasRacingLineChoice}
                 />
                 {activeTab === "info" && (
-                  <div className="min-w-0 @3xl/workspace:min-h-0 @3xl/workspace:overflow-auto">
+                  <div className="min-w-0 @4xl/workspace:min-h-0 @4xl/workspace:overflow-y-auto">
                     <TrackInfoPanel track={track} sectors={displaySectors} sectorBounds={sectorBounds} segSource={segSource} gameId={gameId} onSegmentHover={outline ? setHoveredSegments : undefined} onSectorHover={outline ? setHoveredSector : undefined} />
                   </div>
                 )}
@@ -355,26 +365,15 @@ export function TrackDetail({
               {/* Setups tab — no outer scroll, component handles its own */}
               {activeTab === "setups" && (
                 <div className="flex-1 min-h-0">
-                  {isF125 && <F125SetupsWithGuide trackId={track.id} trackName={track.name} />}
+                  {isF125 && <F125SetupsWithGuide trackId={track.id} />}
                   {isAcc && <AccTrackSetups trackId={track.id} />}
-                  {hasCatalogSetups && gameId && <CatalogTrackSetups gameId={gameId} trackName={track.name} trackVariant={track.variant} trackId={track.id} />}
+                  {hasCatalogSetups && gameId && <CatalogTrackSetups gameId={gameId} trackName={track.name} trackVariant={track.variant} trackId={track.id} SetupSettingsPanel={SetupSettingsPanel} />}
                 </div>
               )}
 
-              {activeTab === "guide" && isAcc && (
-                <div className="flex-1 min-h-0">
-                  <AccTrackGuide trackId={track.id} trackName={track.name} />
-                </div>
-              )}
-              {activeTab === "guide" && isF125 && (
-                <div className="flex-1 min-h-0 p-2">
-                  <F125TrackGuide trackId={track.id} />
-                </div>
-              )}
+              <div className={`@3xl/workspace:min-h-0 @3xl/workspace:flex-1 ${activeTab === "laps" ? "@3xl/workspace:overflow-hidden" : "@3xl/workspace:overflow-auto"} ${activeTab === "setups" ? "hidden" : ""}`}>
 
-              <div className={`@3xl/workspace:min-h-0 @3xl/workspace:flex-1 ${activeTab === "laps" ? "@3xl/workspace:overflow-hidden" : "@3xl/workspace:overflow-auto"} ${activeTab === "setups" || activeTab === "guide" ? "hidden" : ""}`}>
-
-                {activeTab === "laps" && <TrackLaps track={track} laps={trackLaps} onRefresh={() => void refetchLaps()} title={m.label_laps()} showCommunity />}
+                {activeTab === "laps" && <TrackLaps track={track} laps={trackLaps} onRefresh={() => void refetchLaps()} title={m.label_laps()} />}
               </div>
             </div>
           </div>

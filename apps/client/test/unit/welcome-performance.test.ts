@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_TOGGLES } from "@raceiq/scene-3d/wireframe-data"
-import { buildDemoFixture } from "@raceiq/tooling-data/telemetry/generate-demo-fixture";
+import { buildDemoFixture, cutDemoLap } from "@raceiq/tooling-data/telemetry/generate-demo-fixture";
 import { buildLoadTrail } from "@raceiq/scene-3d/wireframe/CarScene"
 import { canonicalModelYawAlignment } from "@raceiq/scene-3d/wireframe/CarBody"
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
-import { DEMO_CAR, F1_CAR } from "../../src/data/car-models";
+import { DEMO_CAR, F1_CAR } from "@raceiq/client-platform/models/car-models";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 function frame(index: number): SemanticAnalysisFrame {
@@ -83,4 +83,20 @@ test("generates canonical pedal and tire channels for demo packets", () => {
   expect(values["tires.tire-slip-ratio"]).toEqual([expect.closeTo(0.109, 2), 0, 0, 0]);
   expect(values["tires.normalized-tire-slip-angle"]).toEqual([0.2, 0.1, 0.05, 0.02]);
   expect(values["tire.temperature.surface.representative"]).toEqual([180, 181, 182, 183].map((fahrenheit) => expect.closeTo((fahrenheit - 32) * 5 / 9, 6)));
+});
+
+test("cuts the demo lap to one full turn of the car at 60 frames a second", () => {
+  const seconds = 40, turnSeconds = 20, recordedHz = 100;
+  const recorded = Array.from({ length: seconds * recordedHz }, (_, index) => {
+    const time = index / recordedHz, heading = (time / turnSeconds) * 2 * Math.PI;
+    return { values: { "timing.current-lap": time, "motion.position-x": time * 30, "motion.yaw": Math.atan2(Math.sin(heading), Math.cos(heading)) }, states: {}, freshness: {} };
+  });
+  const { hz, frames } = cutDemoLap(recorded);
+  const read = (index: number, id: string) => frames.at(index)!.values[id] as number;
+
+  expect(hz).toBe(60);
+  expect(Math.abs(frames.length - turnSeconds * hz)).toBeLessThanOrEqual(2);
+  expect(read(0, "timing.current-lap")).toBeCloseTo(6.5, 3);
+  expect(read(1, "motion.position-x") - read(0, "motion.position-x")).toBeCloseTo(30 / hz, 3);
+  expect(Math.cos(read(-1, "motion.yaw") - read(0, "motion.yaw"))).toBeCloseTo(1, 3);
 });

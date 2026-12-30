@@ -12,17 +12,11 @@ import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
 import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
 import { IRACING_LAP_DETECTOR_POLICY } from "@raceiq/game-iracing/lap-policy";
 import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
+import { RACE_ROOM_LAP_POLICY } from "@raceiq/game-raceroom/lap-policy";
 import { DEFAULT_LAP_DETECTOR_POLICY, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
 
-export type {
-  TelemetryBatchBootstrap,
-  TelemetryBatchFrame,
-  TelemetryBatchInput,
-  TelemetryBatchLap,
-  TelemetryBatchResult,
-  TelemetryBatchSession,
-} from "@raceiq/telemetry-core/processor/batch";
-export type TelemetryBatchOptions = Omit<CoreBatchOptions, "parser">;
+export type { TelemetryBatchFrame, TelemetryBatchInput } from "@raceiq/telemetry-core/processor/batch";
+type TelemetryBatchOptions = Omit<CoreBatchOptions, "parser">;
 
 const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
   "f1-2025": F1_2025_LAP_DETECTOR_POLICY,
@@ -31,6 +25,7 @@ const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
   iracing: IRACING_LAP_DETECTOR_POLICY,
   ams2: AMS2_LAP_DETECTOR_POLICY,
   lmu: LMU_LAP_DETECTOR_POLICY,
+  raceroom: RACE_ROOM_LAP_POLICY,
 };
 
 export function batchLapPolicy(gameId: GameId): LapDetectorPolicy {

@@ -1,39 +1,32 @@
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { assertHealthySeededRoute } from "@raceiq/e2e-support/support/route-health";
 
-import { card, expectTraits, settledOverview } from "./helpers";
-
-const integer = (value: number) => Math.round(value).toLocaleString("en-US");
-
-for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supportedFeatures.includes("driver"))) {
-  test(`E1 ${game.name} Driver profile matches the overview API`, async ({ page, request }) => {
-    const browserErrors = collectBrowserErrors(page);
-    const overview = await settledOverview(request, game.gameId);
-    const settings = (await (await request.get("/api/settings")).json()) as { unit: "metric" | "imperial" };
-
-    await page.goto(`/${game.prefix}/driver`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Driver Profile" })).toBeVisible();
-
-    const career = page.getByRole("region", { name: "Career record" });
-    const total = (label: string) => career.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
-    await expect(total("laps recorded")).toHaveText(integer(overview.career.laps));
-    await expect(total("circuits learned")).toHaveText(integer(overview.career.circuits));
-    const minutes = Math.round(overview.career.drivenSeconds / 60);
-    await expect(total("wheel time")).toHaveText(`${integer(Math.floor(minutes / 60))} h ${minutes % 60} min`);
-    const { distanceMeters } = overview.career;
-    await expect(total("distance driven")).toHaveText(
-      distanceMeters === null ? "Unavailable" : settings.unit === "metric" ? `${integer(distanceMeters / 1000)} km` : `${integer(distanceMeters / 1609.34)} mi`,
-    );
-    await expectTraits(page, overview);
-
-    await expect(card(page, "AI summary")).toContainText(/Last 90 days|Latest 30 laps/);
-    await page.getByRole("button", { name: "Details" }).click();
-    await expect(page.getByRole("heading", { name: "Run history" })).toBeVisible();
-
-    await page.getByRole("button", { name: /^All .+ laps$/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions(?:\\?.*)?$`));
-
-    expect(browserErrors.errors, `unexpected ${game.gameId} Driver browser errors`).toEqual([]);
-  });
+async function fetchOverview(request: APIRequestContext): Promise<DriverProfileOverview> {
+  const response = await request.get("/api/drivers/profile/overview", { headers: { "X-Game-Id": "fm-2023" } });
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as DriverProfileOverview;
 }
+
+test("a driver reads their profile and opens their laps", async ({ page, request }) => {
+  const browserErrors = collectBrowserErrors(page);
+  await expect.poll(async () => (await fetchOverview(request)).career.pendingSessions, { timeout: 30_000 }).toBe(0);
+  const { career } = await fetchOverview(request);
+
+  await page.goto("/fm23/driver", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Driver Profile" })).toBeVisible();
+  await assertHealthySeededRoute(page);
+  const lapsRecorded = page.getByRole("region", { name: "Career record" }).locator("dl > div").filter({ has: page.getByText("laps recorded", { exact: true }) });
+  await expect(lapsRecorded.locator("dd")).toHaveText(career.laps.toLocaleString("en-US"));
+  await expect(page.getByRole("heading", { name: "Style fingerprint" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Details" }).click();
+  const details = page.getByRole("dialog", { name: "Details" });
+  await expect(details.getByRole("heading", { name: "Run history" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await page.getByRole("button", { name: /^All .+ laps$/ }).click();
+  await expect(page).toHaveURL(/\/fm23\/sessions(?:\?.*)?$/);
+  expect(browserErrors.errors, "unexpected Driver browser errors").toEqual([]);
+});

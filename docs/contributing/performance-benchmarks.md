@@ -182,6 +182,36 @@ Two fault probes identified correctness risks separate from the timing compariso
 
 These are stage measurements, not Windows full-session results, production memory forecasts, or release benchmarks.
 
+## Opening a replay and reading many laps
+
+Measured 2026-12-26 on an AMD Ryzen 9 7950X (32 threads), Windows, headless Chromium 160. `main` is `6734ac97b`; the branch is `a5b836e88`, with replays loaded in parts and laps stored in slices.
+
+`bun run bench:replay-page` records one lap per game through the live recorder, compresses it, and opens it in the built app. Every opening starts a new app and a new browser, and visits the home page first. The table shows medians of 12 openings per build, taken in alternating blocks of 4 because other programs were running.
+
+| Game | Timeline usable, `main` | Timeline usable, branch | Faster | Whole lap loaded, branch | 3D scene ready, `main` → branch | Lap data, `main` → branch |
+|---|---:|---:|---:|---:|---:|---:|
+| F1 25 | 1,872 ms | 767 ms | 2.4x | 987 ms | 2,850 → 1,348 ms | 40.5 → 3.1 MB |
+| Le Mans Ultimate | 2,260 ms | 890 ms | 2.5x | 1,178 ms | 2,867 → 1,372 ms | 29.7 → 9.9 MB |
+| iRacing | 1,304 ms | 602 ms | 2.2x | 892 ms | 1,809 → 1,100 ms | 11.1 → 2.6 MB |
+| ACC | 1,036 ms | 687 ms | 1.5x | 826 ms | 1,470 → 1,196 ms | 10.6 → 3.1 MB |
+| Forza Motorsport | 818 ms | 638 ms | 1.3x | 715 ms | 1,876 → 1,726 ms | 5.0 → 1.6 MB |
+
+- Times start when the replay page is requested, so they include loading the page. Usable means that the timeline shows and the lap data under the cursor is loaded. On `main` that needs the whole lap.
+- The longest browser stall while opening had a median of 104–362 ms on `main`. On the branch it was 60 ms for iRacing, and under the 50 ms reporting limit for the other games.
+- Single openings vary: the slowest took 2.1–7.1 s on `main` and 1.8–5.7 s on the branch.
+
+`bun run bench:lap-range --runs 3` reads 100 F1 laps of about 27,000 packets that are in no app cache. Medians:
+
+| Question | Whole laps, 1 worker (before) | Slices, 4 workers (now) | Faster |
+|---|---:|---:|---:|
+| One corner in 100 laps | 11.7 s | 0.93 s | 12.5x |
+| 5 s of replay from 100 laps | 12.3 s | 0.98 s | 12.5x |
+| 300 m zoom of 3 laps | 518 ms | 98 ms | 5.3x |
+
+Laps that cannot be sliced, such as imported ones, keep reading whole laps. The four workers alone still help them: 5.1 s for one corner in 100 laps.
+
+To compare another build, copy the benchmark and the two recording helpers it imports into that checkout, build it, and alternate short runs with `--json`.
+
 ## Benchmark tools and profiling
 
 Follow [Bun's benchmarking recommendations](https://bun.com/docs/project/benchmarking): Mitata for parser/pipeline microbenchmarks; Hyperfine for complete script/CLI timings. CLI measurements include startup, fixture preparation, reporting and shutdown, so do not compare them directly with stage-only timings. The recorder scenarios keep explicit acquisition/import/finalization boundaries rather than treating paced replay duration as throughput.
@@ -281,7 +311,19 @@ Timing and retained-heap sampling are independent:
 
 The replay process suite performs adapter initialization and packet/envelope preflight before timing. Benchmark aliases must remain stable because comparator keys and CI reports consume them.
 
+## Pull request comparison
+
+`packages/tooling/quality/run-bench-ci.ts` runs eight replay rounds, then four pipeline-stage rounds, alternating the base and the pull request. Each report lists its results under `metrics`, with a name, a unit and samples. `bench-compare.ts` builds `comparison.md`, which becomes the pull request comment, from those lists, so a metric added to a benchmark's `metrics` appears without a workflow change.
+
+- `NEW`: the base ran and does not have this metric.
+- `NO BASE`: the base failed to collect the metric, so there is nothing to compare with.
+- `MISSING`: the pull request did not collect the metric. A warning above the table gives the reason and names any suite that is missing completely.
+
+A pipeline round that fails or runs longer than 4.5 minutes does not stop the run; its metrics are reported as missing.
+
 ## Commands
+
+`bun run bench:lap-range [--runs N] [--smoke] [--json file]` times one corner and one replay window across 100 F1 laps, and a zoomed comparison, with and without lap slices.
 
 Run focused contract coverage:
 

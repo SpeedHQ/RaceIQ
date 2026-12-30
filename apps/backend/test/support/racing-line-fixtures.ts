@@ -19,13 +19,19 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../src/games/init";
 import { convertedRacingLineFixture, RACING_LINE_FIXTURES, type RacingLineFixtureName } from "./racing-line-captures";
-import { attributeSessionToSelf } from "./self-attribution";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 
 initGameAdapters();
 initServerGameAdapters();
-setRacingLineBuildRunner(buildRacingLineOnPool);
-beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
-afterAll(() => runWorkerJobsInline(null));
+
+/** Each test file calls this itself: hooks at the top of a shared module only run for the first file that imports it. */
+export function runRacingLineBuildsInline(): void {
+  beforeAll(() => {
+    setRacingLineBuildRunner(buildRacingLineOnPool);
+    runWorkerJobsInline(lapWorkerJobs);
+  });
+  afterAll(() => runWorkerJobsInline(null));
+}
 
 interface ImportedLap {
   lapId: number;

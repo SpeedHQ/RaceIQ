@@ -1,4 +1,4 @@
-import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineLeaderboard, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions, RaceIqOnlinePort } from "@raceiq/online/contracts";
 
 export type { RaceIqOnlinePort };
 
@@ -62,9 +62,6 @@ export function isOnlineState(v: unknown): v is OnlineState {
 }
 export function isOnlineCommandResult(v: unknown): v is OnlineCommandResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state"] : ["ok", "error", "state"]) && isOnlineState(v.state) && (v.ok ? !("error" in v) : isError(v.error)); }
 export function isConnect(v: unknown): v is ConnectResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state", "authorizationUrl", "flowId"] : ["ok", "state", "error"]) && isOnlineState(v.state) && (v.ok ? isString(v.authorizationUrl) && isString(v.flowId) : isError(v.error)); }
-export function isOnlineLeaderboard(v: unknown): v is OnlineLeaderboard {
-  return isRecord(v) && hasExactKeys(v, ["key", "status", "rows", "fetchedAt", "stale", "error"]) && isRecord(v.key) && hasExactKeys(v.key, ["gameId", "trackId", "carId"]) && isString(v.key.gameId) && isString(v.key.trackId) && isString(v.key.carId) && isEnum(v.status, ["ready", "empty", "unavailable"] as const) && Array.isArray(v.rows) && v.rows.every((row: unknown) => isRecord(row) && hasExactKeys(row, ["rank", "lapId", "lapGuid", "driver", "lapTimeMs", "importAvailable"]) && Number.isSafeInteger(row.rank) && Number(row.rank) > 0 && isString(row.lapId) && typeof row.lapGuid === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.lapGuid) && typeof row.importAvailable === "boolean" && isRecord(row.driver) && hasExactKeys(row.driver, ["userId", "displayName", "avatarUrl"]) && isString(row.driver.userId) && isString(row.driver.displayName) && isNullableString(row.driver.avatarUrl) && Number.isSafeInteger(row.lapTimeMs) && Number(row.lapTimeMs) > 0) && (v.fetchedAt === null || isIso(v.fetchedAt)) && typeof v.stale === "boolean" && (v.error === null || isError(v.error)) && (v.status === "ready" ? v.rows.length > 0 : v.status === "empty" ? v.rows.length === 0 : true);
-}
 type OnlineResponse = Pick<Response, "status" | "json">;
 export async function receiveOnlineResponse<T>(response: OnlineResponse, validate: (value: unknown) => value is T, expected: readonly number[]): Promise<T> {
   let value: unknown;

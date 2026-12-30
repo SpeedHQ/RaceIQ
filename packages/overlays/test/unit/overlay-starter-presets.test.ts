@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { OVERLAY_MIN_HEIGHT, OVERLAY_MIN_WIDTH, parseOverlayLayoutStrict } from "../../contracts/layout";
-import { RACE_LAYOUTS } from "../../ui/lib/overlay-race-layouts";
-import { OVERLAY_STARTER_KINDS, starterPresetLayout } from "../../ui/lib/overlay-starter-presets";
-import { isWidgetAvailableForGame } from "../../ui/lib/overlay-widget-availability";
+import { RACE_LAYOUTS } from "../../contracts/overlay-race-layouts";
+import { OVERLAY_STARTER_KINDS, starterPresetLayout } from "../../contracts/overlay-starter-presets";
+import { isWidgetAvailableForGame } from "../../contracts/overlay-widget-availability";
 
 const SCREENS = [
   { width: 1920, height: 1080 },
@@ -123,5 +123,24 @@ describe("Race starter layout", () => {
 
   test("has no placements for an unknown game", () => {
     expect(starterPresetLayout("race", "unknown-game", "metric", { width: 1920, height: 1080 }).placements).toEqual([]);
+  });
+});
+
+describe("Practice starter layout", () => {
+  test.each(Object.keys(RACE_LAYOUTS).flatMap((gameId) => SCREENS.map((screen) => [gameId, `${screen.width}x${screen.height}`, screen] as const)))("%s fits %s without overlaps", (gameId, _size, screen) => {
+    const layout = starterPresetLayout("practice", gameId, "metric", screen);
+    const { placements } = layout;
+    expect(placements.length).toBeGreaterThan(0);
+    expect(parseOverlayLayoutStrict(layout)).toEqual(layout);
+    expect(placements.filter(({ x, y, width, height }) => x < 0 || y < 0 || x + width > screen.width || y + height > screen.height).map(({ widget }) => widget)).toEqual([]);
+    expect(placements.flatMap((a, index) => placements.slice(index + 1).filter((b) => overlaps(a, b)).map((b) => `${a.widget}/${b.widget}`))).toEqual([]);
+    expect(new Set(placements.map(({ id }) => id)).size).toBe(placements.length);
+  });
+
+  test("leaves out widgets whose channels the game does not report", () => {
+    const widgets = starterPresetLayout("practice", "unknown-game", "metric", { width: 1920, height: 1080 }).placements.map(({ widget }) => widget);
+    expect(widgets).toContain("delta");
+    expect(widgets).not.toContain("brakepoints");
+    expect(widgets).not.toContain("throttlepoints");
   });
 });

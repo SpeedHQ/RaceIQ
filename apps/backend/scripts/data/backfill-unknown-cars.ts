@@ -16,7 +16,7 @@ import { sessions } from "@raceiq/db/schema";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerAcEvoCar } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { gunzipIfNeeded } from "@raceiq/tooling-data/lib/compression";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 const GAME_ID = "ac-evo";
@@ -37,7 +37,7 @@ function* iterateFrames(buf: Buffer): Generator<Buffer> {
 
 async function resolveCarModelFromRawFile(rawFile: string): Promise<string | undefined> {
   const raw = Buffer.from(await Bun.file(rawFile).arrayBuffer());
-  const buf = gunzipIfNeeded(raw);
+  const buf = decodeStoredBytes(raw);
 
   const serverGame = getServerGame(GAME_ID);
   const state = serverGame.createParserState?.() ?? null;

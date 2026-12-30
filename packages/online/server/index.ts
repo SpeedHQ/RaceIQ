@@ -11,7 +11,6 @@ export * from "./payload";
 export * from "./local";
 export * from "./routes";
 export * from "./runtime";
-export * from "./selection";
 export * from "./service";
 export * from "./state-storage";
 export * from "./sync-events";

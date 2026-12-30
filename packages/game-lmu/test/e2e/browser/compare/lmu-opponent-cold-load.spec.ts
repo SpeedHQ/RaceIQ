@@ -10,7 +10,6 @@ import {
   seedLmuOpponentColdLoadData,
   startOpponentColdLoadServer,
   type ColdLoadMetrics,
-  type OpponentColdLoadServer,
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
 
@@ -172,7 +171,7 @@ async function measuredCatalog(browser: Browser, dataDir: string, identity: Seed
     expect(responseEvidence.backend.index.sourceFramesScanned, "catalog must not scan native source frames").toBe(0);
     expect(responseEvidence.backend.index.playerPacketsDecoded, "catalog must not decode player telemetry packets").toBe(0);
     expect(responseEvidence.backend.index.fullPacketsMaterialized).toBe(0);
-    expect(responseEvidence.backend.index.blocksRead, "catalog reads summary metadata, not interval blocks").toBe(0);
+    expect(responseEvidence.backend.index.artifactsRead, "catalog reads summary metadata, not lap files").toBe(0);
     expect(errors).toEqual([]);
     evidence.catalog = {
       thresholdMs: CATALOG_LIMIT_MS,
@@ -203,7 +202,7 @@ async function measuredComparison(
   identity: SeededLmuOpponentIdentity,
   opponentLapId: string,
   sourceRevision: string,
-  seedMetrics: { blocksWritten: number; observations: number },
+  seedMetrics: { artifactsWritten: number; observations: number },
   evidence: Record<string, unknown>,
 ) {
   const server = await startOpponentColdLoadServer({ dataDir });
@@ -238,8 +237,8 @@ async function measuredComparison(
     expect(body.traces.map((trace) => trace.semanticId)).toContain("motion.position-x");
     expect(result.requestToPlayableUiMs).toBeLessThanOrEqual(COMPARISON_LIMIT_MS);
     expect(result.backend.index.sourceFramesScanned, "comparison uses prepared index, not native full scan").toBe(0);
-    expect(result.backend.index.blocksRead).toBeGreaterThan(0);
-    expect(result.backend.index.blocksRead).toBeLessThan(seedMetrics.blocksWritten);
+    expect(result.backend.index.artifactsRead).toBe(1);
+    expect(result.backend.index.artifactsRead).toBeLessThan(seedMetrics.artifactsWritten);
     expect(result.backend.index.bytesRead).toBeGreaterThan(0);
     expect(result.backend.index.framesDecoded).toBeGreaterThan(0);
     expect(result.backend.index.framesDecoded).toBeLessThan(seedMetrics.observations);
@@ -249,7 +248,7 @@ async function measuredComparison(
       startupMetrics,
       ...result,
       response: undefined,
-      selectedBlocksOnly: true,
+      selectedFileOnly: true,
       browserErrors: errors,
     };
     return evidence.comparison;
@@ -267,7 +266,7 @@ async function measuredOpponentReplay(
   identity: SeededLmuOpponentIdentity,
   opponentLapId: string,
   sourceRevision: string,
-  seedMetrics: { blocksWritten: number; observations: number },
+  seedMetrics: { artifactsWritten: number; observations: number },
   evidence: Record<string, unknown>,
 ) {
   const server = await startOpponentColdLoadServer({ dataDir });
@@ -320,8 +319,8 @@ async function measuredOpponentReplay(
     expect(opponentResult.response.ok(), "real selected opponent semantic telemetry response").toBe(true);
     expect(opponentEvidence.requestToPlayableUiMs).toBeLessThanOrEqual(COMPARISON_LIMIT_MS);
     expect(backend.index.sourceFramesScanned).toBe(0);
-    expect(backend.index.blocksRead).toBeGreaterThan(0);
-    expect(backend.index.blocksRead).toBeLessThan(seedMetrics.blocksWritten);
+    expect(backend.index.artifactsRead).toBe(1);
+    expect(backend.index.artifactsRead).toBeLessThan(seedMetrics.artifactsWritten);
     expect(backend.index.bytesRead).toBeGreaterThan(0);
     expect(backend.index.framesDecoded).toBeGreaterThan(0);
     expect(backend.index.framesDecoded).toBeLessThan(seedMetrics.observations);
@@ -359,7 +358,7 @@ async function measuredOwnLapReplay(browser: Browser, dataDir: string, identity:
   await capturePageErrors(page, errors);
   const startupMetrics = await server.snapshotMetrics();
   const cdp = await newCdpSession(page);
-  const watch = watchResponse(page, (request) => request.method() === "GET" && routePath(request) === `/api/laps/${identity.lapId}/semantic-telemetry`);
+  const watch = watchResponse(page, (request) => request.method() === "GET" && routePath(request).startsWith(`/api/laps/${identity.lapId}/replay-parts/`));
   try {
     await server.resetMetrics();
     const browserBefore = await cdpSnapshot(cdp);
@@ -379,7 +378,7 @@ async function measuredOwnLapReplay(browser: Browser, dataDir: string, identity:
     const readyAt = performance.now();
     const backend = await server.snapshotMetrics();
     const result = await finishEvidence(watch, readyAt, backend, cdp, browserBefore);
-    expect(result.response.ok(), "real player semantic telemetry response").toBe(true);
+    expect(result.response.ok(), "real player replay part response").toBe(true);
     expect(errors).toEqual([]);
     evidence.ownLapReplay = {
       startupMetrics,
@@ -430,7 +429,7 @@ test("[E2] cold-load real LMU opponent catalog, comparison, and playable replay"
     };
 
     const catalog = await measuredCatalog(browser, dataDir, identity.target, evidence);
-    const seedMetrics = { blocksWritten: seed.instrumentation.blocksWritten, observations: seed.instrumentation.indexSamplesMaterialized };
+    const seedMetrics = { artifactsWritten: seed.instrumentation.artifactsWritten, observations: seed.instrumentation.indexSamplesMaterialized };
     await measuredComparison(browser, dataDir, identity.target, catalog.candidate.opponentLapId, catalog.sourceRevision, seedMetrics, evidence);
     const replay = await measuredOpponentReplay(browser, dataDir, identity.target, catalog.candidate.opponentLapId, catalog.sourceRevision, seedMetrics, evidence);
     const ownLap = await measuredOwnLapReplay(browser, dataDir, identity.target, evidence) as PhaseEvidence & { response?: unknown };

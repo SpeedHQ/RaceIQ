@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import type { CommunityEntitlement } from "../contracts/index";
 import { IDLE_CLOUD_LAP_IMPORT,type CloudLapImportState,type CloudLapImportAccessContext,type CloudLapImportSelection } from "@raceiq/shared/integrations/cloud-lap-import";
-import type { BoardIdentifierResolver } from "./adapter";
+import type { BoardIdentifierResolver } from "./identifiers";
 import { cloudImportStart,cloudImportQuery,cloudImportActivation } from "./import-contract";
 type AllowedCommunity=Extract<CommunityEntitlement,{allowed:true}>;
 type Selection=CloudLapImportSelection&{lapGuid:string};

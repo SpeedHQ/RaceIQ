@@ -1,7 +1,7 @@
 export const COACHING_SURFACES = ["laps", "experiments"] as const;
 export const OPEN_COACHING_PROMPTS = ["where can i improve?", "how to go faster?"] as const;
 
-export interface SegmentTimingCase {
+interface SegmentTimingCase {
   surface: (typeof COACHING_SURFACES)[number];
   target: "lap10" | "lap13" | "lap14" | "branch" | "solo";
   /** Omitted when the lap number comes from the parsed fixture. */

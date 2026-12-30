@@ -6,14 +6,14 @@ import { spokenText } from "./spoken-text";
 import { stretchWavTempo } from "./wav-time-stretch";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
 
-export type LiveEngineerTtsUnavailableReason = "executable-missing" | "start-failed" | "crashed";
+type LiveEngineerTtsUnavailableReason = "executable-missing" | "start-failed" | "crashed";
 
-export type LiveEngineerTtsStatus =
+type LiveEngineerTtsStatus =
   | { state: "starting" }
   | { state: "ready" }
   | { state: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
-export type LiveEngineerTtsSynthesis =
+type LiveEngineerTtsSynthesis =
   | { ok: true; wav: ArrayBuffer }
   | { ok: false; error: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
@@ -22,7 +22,7 @@ type LiveEngineerTtsStream =
   | { ok: false; error: "preempted" }
   | { ok: false; error: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
-export interface LiveEngineerTtsEngineOptions {
+interface LiveEngineerTtsEngineOptions {
   loadSettings?: () => { pocketTtsPath: string; liveEngineerCalloutLanguage?: LiveEngineerCalloutLanguageSetting; language?: string };
   resolveInstalledVoice?: (language: LiveEngineerCalloutLanguage) => string | null;
   resolveOnPath?: (name: string) => string | null;

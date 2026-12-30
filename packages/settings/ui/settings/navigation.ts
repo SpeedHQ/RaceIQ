@@ -1,27 +1,47 @@
-import type { SettingsMessages } from "../../contracts";
-export const NAV_ITEMS = [
-  { id: "general", label: "General" },
-  { id: "upload", label: "Upload" },
-  { id: "games", label: "Games" },
-  { id: "connection", label: "Connection" },
-  { id: "access", label: "Access & security" },
-  { id: "wheel", label: "Wheel" },
-  { id: "speed", label: "Units" },
-  { id: "sound", label: "Sound" },
-  { id: "live-engineer", label: "Race Engineer" },
-  { id: "storage", label: "Recording" },
-  { id: "ai", label: "AI Analysis" },
-  { id: "diagnostics", label: "Diagnostics" },
-  { id: "updates", label: "Updates" },
-  { id: "about", label: "About" },
-] as const;
+import { Activity, CircleDot, Download, Gamepad2, Headphones, Info, LockKeyhole, type LucideIcon, Plug, Ruler, ShipWheel, SlidersHorizontal, Sparkles, Trophy, Volume2 } from "lucide-react";
+import { m } from "@raceiq/client-platform/messages";
 
-export type SectionId = (typeof NAV_ITEMS)[number]["id"];
+export type SectionId = "general" | "online" | "speed" | "sound" | "wheel" | "games" | "connection" | "storage" | "live-engineer" | "ai" | "access" | "diagnostics" | "updates" | "about";
 
-export function navLabels(m: SettingsMessages): Record<SectionId, () => string> {
+export const NAV_GROUPS: readonly { id: string; label: () => string; sections: readonly { id: SectionId; icon: LucideIcon }[] }[] = [
+  {
+    id: "app",
+    label: m.settings_group_app,
+    sections: [
+      { id: "general", icon: SlidersHorizontal },
+      { id: "speed", icon: Ruler },
+      { id: "sound", icon: Volume2 },
+      { id: "wheel", icon: ShipWheel },
+    ],
+  },
+  {
+    id: "racing",
+    label: m.settings_group_racing,
+    sections: [
+      { id: "games", icon: Gamepad2 },
+      { id: "connection", icon: Plug },
+      { id: "storage", icon: CircleDot },
+      { id: "online", icon: Trophy },
+      { id: "live-engineer", icon: Headphones },
+      { id: "ai", icon: Sparkles },
+    ],
+  },
+  {
+    id: "pc",
+    label: m.settings_group_pc,
+    sections: [
+      { id: "access", icon: LockKeyhole },
+      { id: "diagnostics", icon: Activity },
+      { id: "updates", icon: Download },
+      { id: "about", icon: Info },
+    ],
+  },
+];
+
+export function navLabels(): Record<SectionId, () => string> {
   return {
     general: m.label_general,
-    upload: m.online_upload_title,
+    online: m.online_settings_title,
     games: m.label_games,
     connection: m.label_connection,
     access: m.access_title,

@@ -36,11 +36,12 @@ function nativePackets(sessionId = "1") {
   const feed = (packetId: number, data: Buffer, atSeconds: number) => {
     const header: F1Header = { packetFormat: 2025, gameYear: 25, gameMajorVersion: 1, gameMinorVersion: 0,
       packetVersion: 1, packetId, sessionUID: BigInt(sessionId), sessionTime: atSeconds,
-      frameIdentifier: sequence, overallFrameIdentifier: sequence++, playerCarIndex: 0, secondaryPlayerCarIndex: 255 };
+      frameIdentifier: sequence, overallFrameIdentifier: sequence, playerCarIndex: 0, secondaryPlayerCarIndex: 255 };
     return parser.feed(header, Buffer.concat([Buffer.alloc(F1_HEADER_SIZE), data]));
   };
   return (atSeconds: number, lapSeconds: number, lapNumber: number, networkId: number | null = 7,
     control?: { skipSession?: boolean; paused?: boolean; spectating?: boolean }): TelemetryPacket => {
+    sequence++;
     const participants = Buffer.alloc(58);
     participants[0] = 1;
     participants[1] = 0;
@@ -69,7 +70,8 @@ function nativePackets(sessionId = "1") {
     feed(F1_PACKET_IDS.CAR_STATUS, status, atSeconds);
     const telemetry = Buffer.alloc(60);
     telemetry.writeUInt16LE(180, 0);
-    const packet = feed(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, atSeconds);
+    feed(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, atSeconds);
+    const packet = parser.openFrameSnapshot();
     if (!packet) throw new Error("Native F1 fixture did not produce telemetry");
     return packet;
   };
@@ -110,7 +112,7 @@ describe("native source -> live pipeline -> detector -> attribution persistence"
     expect(stints.map((stint) => stint.attribution)).toEqual(["Self"]);
     expect(stints[0]!.endMs! - stints[0]!.startMs).toBe(20_000);
   });
-  test.each(["running", "snapshot", "finalize"] as const)("detector overload contains a native gap and recovers during %s", async (barrier) => {
+  test.each(["running", "snapshot", "finalize"] as const)("detector overload keeps every accepted packet and breaks proof at the native gap during %s", async (barrier) => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const db = new class extends CapturingDbAdapter {
@@ -125,13 +127,7 @@ describe("native source -> live pipeline -> detector -> attribution persistence"
       }
     }();
     db.driverBindings = { revision: 1, bindings: [binding()] };
-    const failures: unknown[] = [];
-    const ws = new class extends NullWsAdapter {
-      override broadcastNotification(event: Record<string, unknown>) {
-        if (event.type === "recording-failed") failures.push(event.error);
-      }
-    }();
-    const pipeline = new LiveTelemetryPipeline(db, ws, {
+    const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
       bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
       enqueueSessionCaptureSplits: false, recorder: new NullSessionRecorderAdapter(),
     });
@@ -140,8 +136,9 @@ describe("native source -> live pipeline -> detector -> attribution persistence"
     await entered.promise;
     const snapshot = barrier === "snapshot" ? pipeline.snapshotIncompleteLap()
       : barrier === "finalize" ? pipeline.finalizeCurrentSession() : Promise.resolve();
+    const capacity = LIVE_INGRESS_QUEUE_BYTES / LIVE_INGRESS_PACKET_OVERHEAD_BYTES;
     let settled = 0;
-    for (let index = 1; index <= LIVE_INGRESS_QUEUE_BYTES / LIVE_INGRESS_PACKET_OVERHEAD_BYTES + 128; index++) {
+    for (let index = 1; index < capacity + 128; index++) {
       pending.push(pipeline.processPacket(next(100.00025 + index * 0.03, index * 0.03, 1))
         .finally(() => { settled++; }));
     }
@@ -149,24 +146,26 @@ describe("native source -> live pipeline -> detector -> attribution persistence"
     try {
       // Ingress behind a lifecycle barrier must have the same finite budget.
       await new Promise<void>((resolve) => setImmediate(resolve));
-      if (barrier !== "running") expect(settled).toBeGreaterThanOrEqual(128);
+      expect(settled).toBe(128);
       release.resolve();
-      expect((await outcomes).every((outcome) => outcome.status === "fulfilled")).toBe(true);
+      expect((await outcomes).map((outcome) => outcome.status)).toEqual([
+        ...Array(capacity).fill("fulfilled"), ...Array(128).fill("rejected"),
+      ]);
       await snapshot;
-      expect(failures).toEqual(["Recording detector queue capacity exhausted"]);
+      expect(pipeline.lapDetector?.session).toBeTruthy();
+      expect(pipeline["_attributionTracker"].sourceComplete).toBe(false);
+      await pipeline.finalizeCurrentSession();
       expect(db.finalizedOriginalActivities).toEqual([]);
-      expect(db.laps.map((lap) => [lap.sessionId, lap.isValid, lap.invalidReason]))
-        .toEqual(barrier === "running" ? [[1, false, "incomplete"]] : []);
-      expect(pipeline.lapDetector?.session ?? null).toBeNull();
 
-      // A subsequent genuine complete native lap is not poisoned by recovery.
+      // A later complete native lap is not poisoned by the overflow.
       for (let index = 0; index <= 40; index++) {
-        await pipeline.processPacket(next(200.00025 + index * 0.5,
+        await pipeline.processPacket(next(1000.00025 + index * 0.5,
           index === 40 ? 0 : index * 0.5, index === 40 ? 2 : 1));
       }
+      const healthy = pipeline.lapDetector!.session!.sessionId;
       await pipeline.finalizeCurrentSession();
-      expect(db.finalizedOriginalActivities).toEqual([2]);
-      expect(db.laps.find((lap) => lap.sessionId === 2 && lap.lapNumber === 1)?.driverAttribution?.attribution).toBe("Self");
+      expect(db.finalizedOriginalActivities).toEqual([healthy]);
+      expect(db.laps.find((lap) => lap.sessionId === healthy && lap.lapNumber === 1)?.driverAttribution?.attribution).toBe("Self");
     } finally {
       release.resolve();
       await outcomes;

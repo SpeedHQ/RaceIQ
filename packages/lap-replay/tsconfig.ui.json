@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["bun"] },
-  "include": ["ui/**/*", "contracts/**/*"]
+  "include": ["ui/**/*", "contracts/**/*", "dev/evo-indy/client*.ts"]
 }

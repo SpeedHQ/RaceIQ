@@ -45,7 +45,7 @@ interface LapRow {
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
-export interface FileImportLapOutcome {
+interface FileImportLapOutcome {
   session: {
     gameId: string;
     ownership: string;
@@ -70,7 +70,7 @@ export interface FileImportLapOutcome {
   replayPacketCount: number;
 }
 
-export interface FileImportValidation {
+interface FileImportValidation {
   persistedSessionCount: number;
   persistedLapCount: number;
   finalizedLapCount: number;

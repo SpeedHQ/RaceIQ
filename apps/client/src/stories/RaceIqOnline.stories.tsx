@@ -2,33 +2,53 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { OnlineErrorCode, OnlineLeaderboard, OnlineState } from "@raceiq/online/contracts";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
+import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
+import type { OnlineErrorCode, OnlineState } from "@raceiq/online/contracts";
 import type { CloudLapImportState } from "@raceiq/shared/integrations/cloud-lap-import";
 import { OnlineHostProvider as RaceIqOnlineProvider } from "../features/online-host"
-import { OnlineSection, CloudLapImportActivation, CloudLapImportRequestFailure, useRaceIqOnline } from "@raceiq/online/ui"
+import { OnlineSection, OnlineStep, CloudLapImportActivation, CloudLapImportRequestFailure, startCloudLapImport, useOnlineHost, useRaceIqOnline } from "@raceiq/online/ui"
 import { Settings } from "@raceiq/settings/ui";
-import { OnlineCommunityLaps } from "@raceiq/online/ui"
-import { setLocale, locales, type Locale } from "../paraglide/runtime";
-import { m } from "../paraglide/messages";
-import { connectedConsentRequiredUnavailableFixture, connectedServiceUnavailableFixture, consentRequiredFixture, createOnlineFixtureHost, fixtureBoard, preferencesFailedFixture, preferencesWithoutProfileFixture, privateFixture, publicFixture, signedOutFixture, unavailableFixture } from "./raceiq-online-fixtures";
+import { setLocale, locales, type Locale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { connectedConsentRequiredUnavailableFixture, connectedServiceUnavailableFixture, consentRequiredFixture, createOnlineFixtureHost, preferencesFailedFixture, preferencesWithoutProfileFixture, privateFixture, publicFixture, signedOutFixture, unavailableFixture } from "./raceiq-online-fixtures";
 
-type PreviewProps = { state: OnlineState; onboarding?: boolean; onboardingStage?: "auth" | "permissions"; settingsShell?: boolean; board?: OnlineLeaderboard; transportFailure?: boolean; pending?: boolean; stateDelayMs?: number; commandError?: OnlineErrorCode; locale?: Locale };
-export function OnlinePreview({ state, onboarding = false, onboardingStage, settingsShell = false, board, transportFailure = false, pending = false, stateDelayMs, commandError, locale = "en" }: PreviewProps) {
+function SettingsRoute() {
+  const { section } = useParams({ strict: false }) as { section?: string };
+  return <ResponsiveWorkspace><Settings section={section} /></ResponsiveWorkspace>;
+}
+function SettingsShell() {
+  const [router] = useState(() => {
+    const root = createRootRoute({ beforeLoad: () => ({ auth: authStatus() }) });
+    const section = createRoute({ getParentRoute: () => root, path: "/settings/$section", component: SettingsRoute });
+    return createRouter({ routeTree: root.addChildren([section]), history: createMemoryHistory({ initialEntries: ["/settings/online"] }) });
+  });
+  return <RouterProvider router={router as never} />;
+}
+
+type PreviewProps = { state: OnlineState; onboarding?: boolean; settingsShell?: boolean; transportFailure?: boolean; pending?: boolean; stateDelayMs?: number; commandError?: OnlineErrorCode; locale?: Locale };
+export function OnlinePreview({ state, onboarding = false, settingsShell = false, transportFailure = false, pending = false, stateDelayMs, commandError, locale = "en" }: PreviewProps) {
   setLocale(locale, { reload: false });
   useEffect(() => {
     const previous = document.documentElement.lang;
     document.documentElement.lang = locale;
     return () => { document.documentElement.lang = previous; };
   }, [locale]);
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
+    return client;
+  });
   const [calls, setCalls] = useState<{ method: string; input?: unknown }[]>([]);
-  const [host] = useState(() => createOnlineFixtureHost(state, { board, transportFailure, pending, stateDelayMs, commandFailure: commandError ? { code: commandError, retryable: true, retryAfter: null } : undefined, onCall: (method, input) => setCalls((previous) => [...previous, { method, input }]) }));
+  const [host] = useState(() => createOnlineFixtureHost(state, { transportFailure, pending, stateDelayMs, commandFailure: commandError ? { code: commandError, retryable: true, retryAfter: null } : undefined, onCall: (method, input) => setCalls((previous) => [...previous, { method, input }]) }));
   const [skipped, setSkipped] = useState(false);
   return <QueryClientProvider client={queryClient}><RaceIqOnlineProvider host={host}>
     <main data-online-calls={JSON.stringify(calls)} className="min-h-screen bg-app-bg p-4 text-app-text sm:p-6">
       <h1 className="sr-only">{m.online_onboarding_title()}</h1>
-      {skipped ? <p role="status">Offline onboarding continued. No Online command was sent.</p> : settingsShell ? <div className="h-[calc(100vh-3rem)]"><Settings initialSection="general" /></div> : <OnlineSection onboarding={onboarding} stage={onboardingStage ?? (onboarding ? "auth" : undefined)} onSkip={() => setSkipped(true)} />}
-      {!onboarding && !settingsShell && <div className="mt-8 border-t border-app-border pt-4"><OnlineCommunityLaps {...fixtureBoard.key} /></div>}
+      {skipped ? <p role="status">Offline onboarding continued. No Online command was sent.</p> : settingsShell ? <div className="h-[calc(100vh-3rem)]"><SettingsShell /></div> : onboarding ? <OnlineStep onSkip={() => setSkipped(true)} /> : <OnlineSection />}
     </main>
   </RaceIqOnlineProvider></QueryClientProvider>;
 }
@@ -48,17 +68,30 @@ export const IsolatedFixtureNoBackendRequests: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: m.online_upload_title() }));
-    await expect(await canvas.findByRole("heading", { name: m.online_upload_title() })).toBeVisible();
-    await expect(await canvas.findByText(m.online_profile_sync_counts({ pending: 0, held: 0 }))).toBeVisible();
-    await expect(await canvas.findByRole("button", { name: m.online_upload_history() })).toBeVisible();
+    await expect(await canvas.findByRole("heading", { name: m.online_settings_title() })).toBeVisible();
+    await expect(await canvas.findByRole("heading", { name: m.online_laps_title() })).toBeVisible();
+    await expect(await canvas.findByText(m.online_laps_empty())).toBeVisible();
     await waitFor(async () => { await expect(fixtureFetchCalls).toBe(0); });
     restoreFixtureFetch?.();
   },
 };
+const previewImport = {
+  lapId: "preview-lap-1", lapGuid: "019b0000-0000-7000-8000-000000000001",
+  selection: { gameId: "f1-2025", trackId: "preview-track", carId: "preview-car" },
+};
+function ImportSelectionProbe() {
+  const host = useOnlineHost();
+  const online = useRaceIqOnline();
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const { state } = online;
+  return <button disabled={!state || !online.communityAllowed} onClick={() => {
+    if (state) void startCloudLapImport(host, { ...previewImport.selection, lapId: previewImport.lapId, lapGuid: previewImport.lapGuid, accountEpoch: state.accountEpoch, expectedRevision: state.revision }, () => mounted.current);
+  }}>Import preview lap</button>;
+}
 function CloudImportRacePreview() {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
-  const [communityMounted, setCommunityMounted] = useState(true);
+  const [selectionMounted, setSelectionMounted] = useState(true);
   const [navigations, setNavigations] = useState(0);
   const [ackIds, setAckIds] = useState<number[]>([]);
   const [releaseAck, setReleaseAck] = useState<(() => void) | null>(null);
@@ -71,7 +104,7 @@ function CloudImportRacePreview() {
       cacheOnlineState: false,
       async getCloudLapImport() {
         return started
-          ? { status: "complete", lapId: "preview-lap-1", lapGuid: fixtureBoard.rows[0].lapGuid, activationId: activationIdRef.current, access: { accountEpoch: publicFixture.accountEpoch, expectedRevision: publicFixture.revision }, selection: fixtureBoard.key, localLap: { id: 91, gameId: fixtureBoard.key.gameId, sessionId: 92 }, error: null } satisfies CloudLapImportState
+          ? { status: "complete", lapId: previewImport.lapId, lapGuid: previewImport.lapGuid, activationId: activationIdRef.current, access: { accountEpoch: publicFixture.accountEpoch, expectedRevision: publicFixture.revision }, selection: previewImport.selection, localLap: { id: 91, gameId: previewImport.selection.gameId, sessionId: 92 }, error: null } satisfies CloudLapImportState
           : { status: "idle", lapId: null, lapGuid: null, activationId: null, access: null, selection: null, localLap: null, error: null } satisfies CloudLapImportState;
       },
       async startCloudLapImport() { started = true; return { ok: true, json: async () => ({ activationId: activationIdRef.current }) } as Response; },
@@ -84,23 +117,24 @@ function CloudImportRacePreview() {
     };
   });
   return <QueryClientProvider client={queryClient}><RaceIqOnlineProvider host={host}>
-    <button onClick={() => setCommunityMounted(false)}>Unmount Community selection</button>
+    <button onClick={() => setSelectionMounted(false)}>Unmount import selection</button>
     <button onClick={() => { activationIdRef.current = 72; queryClient.invalidateQueries({ queryKey: ["cloud-lap-import"] }); }}>Trigger native same-lap activation</button>
     <button onClick={() => releaseAck?.()}>Release acknowledgement</button>
     <output data-testid="replay-navigation-count">{navigations}</output>
     <output data-testid="cloud-import-ack-count">{ackIds.length}</output>
     <output data-testid="cloud-import-ack-ids">{ackIds.join(",")}</output>
-    {communityMounted && <OnlineCommunityLaps {...fixtureBoard.key} />}
+    {selectionMounted && <ImportSelectionProbe />}
     <CloudLapImportActivation />
   </RaceIqOnlineProvider></QueryClientProvider>;
 }
-export const StaleCommunityCompletionDoesNotNavigate: Story = {
+export const StaleImportCompletionDoesNotNavigate: Story = {
   render: () => <CloudImportRacePreview />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const openLapButtons = await canvas.findAllByRole("button", { name: m.online_community_laps_open_lap() });
-    await userEvent.click(openLapButtons[0]);
-    await userEvent.click(canvas.getByRole("button", { name: "Unmount Community selection" }));
+    const importLap = await canvas.findByRole("button", { name: "Import preview lap" });
+    await waitFor(async () => { await expect(importLap).toBeEnabled(); });
+    await userEvent.click(importLap);
+    await userEvent.click(canvas.getByRole("button", { name: "Unmount import selection" }));
     await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-count")).toHaveTextContent("1"); });
     await userEvent.click(canvas.getByRole("button", { name: "Release acknowledgement" }));
     await waitFor(async () => { await expect(canvas.getByTestId("cloud-import-ack-count")).toHaveTextContent("1"); });
@@ -168,9 +202,8 @@ export const IneligibleImportDoesNotNotify: Story = {
     canvasElement.setAttribute("data-scenario", "passed");
   },
 };
-export const OptionalOnboarding: Story = { args: { state: signedOutFixture, onboarding: true } };
 export const AcceptedOnboardingPermissions: Story = {
-  args: { state: publicFixture, onboarding: true, onboardingStage: "permissions" },
+  args: { state: publicFixture, onboarding: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const next = await canvas.findByRole("button", { name: m.common_next() });
@@ -185,17 +218,12 @@ export const AcceptedOnboardingPermissions: Story = {
   },
 };
 export const FirstConsentOnboarding: Story = {
-  args: { state: consentRequiredFixture, onboarding: true, onboardingStage: "permissions" },
+  args: { state: consentRequiredFixture, onboarding: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const confirm = await canvas.findByRole("checkbox", { name: m.online_confirm_policy() });
-    const accept = canvas.getByRole("button", { name: m.online_connect_accept() });
-    await expect(accept).toBeDisabled();
-    await userEvent.click(confirm);
-    await userEvent.click(accept);
-    await waitFor(async () => {
-      await expect(JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!).some((call: { method: string }) => call.method === "acceptConsent")).toBe(true);
-    });
+    await expect(await canvas.findByRole("button", { name: m.online_connect_accept() })).toBeEnabled();
+    await expect(canvas.getByText(m.online_confirm_policy())).toBeVisible();
+    await expect(canvas.getByRole("link", { name: m.online_terms() })).toBeVisible();
     await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeInTheDocument();
   },
 };
@@ -209,10 +237,10 @@ export const SaveSettings: Story = {
     await expect(save).toBeDisabled();
     await userEvent.click(setup);
     await expect(save).toBeEnabled();
-    await expect(canvas.getByText(m.online_preferences_effective({ visibility: m.online_visibility_public(), setup: m.common_off() }))).toBeVisible();
+    await expect(canvas.getByText(m.online_draft_only())).toBeVisible();
     await expect(JSON.parse(canvasElement.querySelector("main")!.getAttribute("data-online-calls")!).some((call: { method: string }) => call.method === "setPreferences")).toBe(false);
     await userEvent.click(save);
-    await expect(await canvas.findByText(m.online_preferences_persisted_values({ visibility: m.online_visibility_public(), setup: m.common_on() }))).toBeVisible();
+    await waitFor(async () => { await expect(canvas.queryByText(m.online_draft_only())).not.toBeInTheDocument(); });
     await waitFor(async () => { await expect(save).toBeDisabled(); });
     await expect(setup).toBeChecked();
   },
@@ -235,14 +263,14 @@ export const SaveLeaderboardName: Story = {
     await expect(calls().some((call) => call.method === "setPreferences")).toBe(false);
   },
 };
-export const PrivateLockedBoard: Story = { args: { state: privateFixture } };
+export const Private: Story = { args: { state: privateFixture } };
 export const PreferencesFailed: Story = { args: { state: preferencesFailedFixture } };
 export const CloudUnavailableWithAccount: Story = {
   args: { state: connectedServiceUnavailableFixture, settingsShell: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(m.online_connected_as({ name: "Preview Driver" }))).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_public_title() })).toBeDisabled();
+    await expect(await canvas.findByText("Preview Driver")).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
     await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeDisabled();
   },
 };
@@ -250,10 +278,10 @@ export const ConsentRequiredDuringOutage: Story = {
   args: { state: connectedConsentRequiredUnavailableFixture, settingsShell: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(m.online_connected_as({ name: "Preview Driver" }))).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_public_title() })).toBeDisabled();
+    await expect(await canvas.findByText("Preview Driver")).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
     await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeDisabled();
-    await expect(canvas.getByRole("checkbox", { name: m.online_confirm_policy() })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: m.online_connect_accept() })).toBeDisabled();
   },
 };
 export const SignedOutDuringOutage: Story = {
@@ -268,8 +296,8 @@ export const LegacyPreferencesWithoutProfile: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("button", { name: m.online_connect() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_public_title() })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: m.online_public_title() })).not.toBeChecked();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).not.toBeChecked();
     await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).toBeChecked();
   },
 };
@@ -278,17 +306,10 @@ export const ConsentWithUnconfirmedPreferences: Story = {
   args: { state: { ...consentRequiredFixture, preferencePersistence: "unconfirmed" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const confirm = await canvas.findByRole("checkbox", { name: m.online_confirm_policy() });
-    const submit = canvas.getByRole("button", { name: m.online_connect_accept() });
-    await expect(submit).toBeDisabled();
-    await userEvent.click(confirm);
-    await userEvent.click(submit);
-    await expect(await canvas.findByText(m.online_preferences_effective({ visibility: m.online_visibility_public(), setup: m.common_off() }))).toBeVisible();
-    await waitFor(async () => {
-      await expect(canvas.getByRole("switch", { name: m.online_public_title() })).toBeEnabled();
-      await expect(canvas.queryByText(m.online_preferences_unconfirmed())).not.toBeInTheDocument();
-    });
-    await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).not.toBeChecked();
+    await expect(await canvas.findByRole("button", { name: m.online_connect_accept() })).toBeEnabled();
+    await expect(canvas.getByText(m.online_preferences_unconfirmed())).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
+    await expect(canvas.queryByRole("button", { name: m.online_retry_preferences() })).not.toBeInTheDocument();
   },
 };
 export const ConsentWithoutPreferences: Story = {
@@ -303,7 +324,7 @@ export const AcceptedWithoutPreferences: Story = {
     await waitFor(async () => {
       await expect(canvas.queryByText(m.online_preferences_unconfirmed())).not.toBeInTheDocument();
     });
-    await expect(canvas.getByRole("switch", { name: m.online_public_title() })).toBeChecked();
+    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).not.toBeChecked();
     await expect(canvas.getByRole("switch", { name: m.online_setup_title() })).not.toBeChecked();
   },
 };
@@ -321,10 +342,6 @@ export const Loading: Story = { args: { state: signedOutFixture, pending: true }
 export const SigningIn: Story = { args: { state: { ...signedOutFixture, connection: { status: "signing_in", flowId: "preview-flow-id" } } } };
 export const AuthFailed: Story = { args: { state: { ...signedOutFixture, connection: { status: "error", error: { code: "auth_failed", retryable: true, retryAfter: null } } } } };
 export const SignOutFailed: Story = { args: { state: publicFixture, commandError: "service_unavailable" } };
-export const StaleBoard: Story = { args: { state: publicFixture, board: { ...fixtureBoard, stale: true, error: { code: "offline", retryable: true, retryAfter: null } } } };
-export const EmptyBoard: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "empty", rows: [] } } };
-export const UnavailableBoard: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "unavailable", rows: [], fetchedAt: null, error: { code: "service_unavailable", retryable: true, retryAfter: null } } } };
-export const UnsupportedBoard: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "unavailable", rows: [], fetchedAt: null, error: { code: "unsupported_game", retryable: false, retryAfter: null } } } };
 export const ValidationRejected: Story = { args: { state: { ...publicFixture, sync: { ...publicFixture.sync, rejected: 1, lastError: { code: "validation_rejected", retryable: false, retryAfter: null } } } } };
 export const SanitizationFailed: Story = { args: { state: { ...publicFixture, sync: { ...publicFixture.sync, rejected: 1, lastError: { code: "f1_sanitization_failed", retryable: false, retryAfter: null } } } } };
 export const WithdrawalPending: Story = { args: { state: { ...privateFixture, publicationWithdrawal: { status: "pending", error: null } } } };
@@ -332,9 +349,6 @@ export const WithdrawalFailed: Story = { args: { state: { ...privateFixture, pub
 export const Offline: Story = { args: { state: { ...privateFixture, service: "offline", sync: { ...privateFixture.sync, blockedBy: "offline" } } } };
 export const PreferencesPending: Story = { args: { state: { ...preferencesFailedFixture, preferencePersistence: "pending" } } };
 export const SetupOptIn: Story = { args: { state: { ...publicFixture, preferences: { visibility: "public", setupUploads: true }, persistedPreferences: { visibility: "public", setupUploads: true } } } };
-export const UnknownTrack: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "unavailable", rows: [], fetchedAt: null, error: { code: "unknown_track", retryable: false, retryAfter: null } } } };
-export const UnknownCar: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "unavailable", rows: [], fetchedAt: null, error: { code: "unknown_car", retryable: false, retryAfter: null } } } };
-export const RateLimited: Story = { args: { state: publicFixture, board: { ...fixtureBoard, status: "unavailable", rows: [], fetchedAt: null, error: { code: "rate_limited", retryable: true, retryAfter: "2099-01-01T00:00:00Z" } } } };
 export const SettingsNavigation: Story = { args: { state: unavailableFixture, settingsShell: true } };
 export const LateStateResponse: Story = { args: { state: publicFixture, stateDelayMs: 700 } };
 export const ConnectionPersistenceFailed: Story = { args: { state: { ...publicFixture, connection: { status: "error", error: { code: "preferences_failed", retryable: true, retryAfter: null } }, preferences: null, persistedPreferences: null, preferencePersistence: "failed", uploadAllowed: false, sync: { ...publicFixture.sync, status: "blocked", blockedBy: "preferences_unconfirmed" } } } };

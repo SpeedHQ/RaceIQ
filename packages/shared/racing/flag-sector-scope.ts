@@ -1,6 +1,6 @@
 import type { GameId } from "../games/ids";
 
-export const FLAG_SECTOR_SCOPES = ["all", "current-and-next", "current"] as const;
+const FLAG_SECTOR_SCOPES = ["all", "current-and-next", "current"] as const;
 export type FlagSectorScope = (typeof FLAG_SECTOR_SCOPES)[number];
 
 export const FLAG_CALLOUT_MODES = [...FLAG_SECTOR_SCOPES, "off"] as const;

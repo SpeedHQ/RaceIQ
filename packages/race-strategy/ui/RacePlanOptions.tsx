@@ -1,8 +1,9 @@
 import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { PitTimeTotal } from "./PlanSummary";
 import { plannerMessages, conditionLabel } from "./planner-messages";
-import { compoundLabel } from "./strategy-format";
 
 const COMPOUND_COLORS: Readonly<Record<string, string>> = {
   soft: "var(--brand-f1-compound-soft)",
@@ -25,20 +26,19 @@ function compoundColor(compound: string | null, gameId: string) {
 
 function pad2(value: number) { return String(value).padStart(2, "0"); }
 
-export function formatRaceTime(seconds: number): string {
+function formatRaceTime(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
   return `${hours}:${pad2(minutes)}:${pad2(whole % 60)}`;
 }
 
-export function formatDelta(seconds: number): string {
+function formatDelta(seconds: number): string {
   if (!Number.isFinite(seconds) || Math.abs(seconds) < 0.0005) return "0.000 s";
   return `${seconds > 0 ? "+" : "-"}${Math.abs(seconds).toFixed(3)} s`;
 }
 
 function OptionTimeline({ plan, gameId, totalLaps }: { plan: RankedPlan; gameId: string; totalLaps: number }) {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const stints = plan.stints;
   let previousEnd = 0;
@@ -77,7 +77,6 @@ function OptionTimeline({ plan, gameId, totalLaps }: { plan: RankedPlan; gameId:
 }
 
 function OptionBadges({ plan }: { plan: RankedPlan }) {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const badges: { key: string; label: string; tone: string }[] = [];
   if (plan.tags.includes("recommended")) badges.push({ key: "recommended", label: pm.race_plan_option_recommended(), tone: "border-app-accent text-app-accent" });
@@ -90,10 +89,10 @@ function OptionBadges({ plan }: { plan: RankedPlan }) {
   </ul>;
 }
 
-export function RacePlanOptionRow({ plan, selected, onSelect, gameId, timed, pitTimeSource, single }: {
+// fallow-ignore-next-line complexity -- one row of conditional markup
+function RacePlanOptionRow({ plan, selected, onSelect, gameId, timed, pitTimeSource, single }: {
   plan: RankedPlan; selected: boolean; onSelect(): void; gameId: string; timed: boolean; pitTimeSource: "measured" | "settings"; single: boolean;
 }) {
-  const { m, Button } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const { projection, deltaSeconds } = plan;
   const raceSeconds = projection.raceSeconds;
@@ -137,7 +136,6 @@ export function RacePlanOptions({ options, selectedIndex, onSelect, gameId, time
   options: readonly RankedPlan[]; selectedIndex: number; onSelect(index: number): void; gameId: string; timed: boolean;
   pitTimeSource: "measured" | "settings"; backfillPending?: number;
 }) {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   if (options.length === 0) return null;
   const single = options.length === 1;

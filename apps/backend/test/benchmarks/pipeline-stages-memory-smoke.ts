@@ -1,6 +1,7 @@
 import { beginMemoryWindow } from "./pipeline-stages-memory-sampler";
 
 /** Callable fixture-exclusion and in-window allocation smoke check. */
+// fallow-ignore-next-line unused-export -- benchmark smoke check called by hand
 export function smokePipelineStageMemorySampler(): { fixtureExcludedBytes: number; emptyWindowBytes: number; workloadGrowthBytes: number } {
   const heldFixture = Buffer.alloc(64 * 1024 * 1024, 1);
   const emptyWindow = beginMemoryWindow();

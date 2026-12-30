@@ -31,17 +31,19 @@ import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { changeWarnings } from "@raceiq/assistant/ai/cause-report";
 import { formatSymptoms } from "@raceiq/assistant/ai/tune-chat-prompt";
 import { buildAppliedChangesMarkdown } from "@raceiq/backend-core/setups/applied-change-markdown";
 import {
   computeSessionSymptoms,
   computeSessionTrackConditions,
+  representativeLapCauseReport,
 } from "../../experiments/representative-lap";
 import { formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
+import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-context";
 import { gameHasSetupFile } from "../../experiments/setup-lineage";
-import { readActiveSetup, writeAppliedSetup } from "../../setups/io";
+import { readActiveSetup, writeAppliedSetup, type SetupWriteResult } from "../../setups/io";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";
-import { consultLapAnalystForSession } from "../../ai/consult-lap-analyst";
 import { loadCleanLapAggregate } from "../../experiments/lap-evidence/load";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -67,13 +69,21 @@ async function branchHeadIsCurrent(sessionId: number, headVersionId: number | nu
   return session != null && session.headVersionId === headVersionId;
 }
 const NoInput = z.object({});
+const NoteWriteResult = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+  version: z.number().optional(),
+});
 
 const AppliedChangeShape = z.object({
   component: z.string(),
   from: z.number(),
   to: z.number(),
   direction: DirectionEnum,
+  min: z.number().nullable(),
+  max: z.number().nullable(),
 });
+const ChangeScale = z.enum(["native", "clicks"]).describe("Unit of from/to: the game's own value, or Le Mans Ultimate click positions.");
 
 const CornerSnapShape = z.object({
   tempC: z.number(),
@@ -102,13 +112,43 @@ function tireSnapshot(pkts: TelemetryPacket[]): Record<"FL" | "FR" | "RL" | "RR"
   };
 }
 
+/** An applied change with the range the rules engine clamped it to. */
+function withKnobRange<Change extends { component: string }>(change: Change, knobs: ReturnType<typeof describeKnobs>) {
+  const knob = knobs.find((candidate) => candidate.component === change.component);
+  return { ...change, min: knob?.min ?? null, max: knob?.max ?? null };
+}
+
+function changeScale(gameId: string): z.infer<typeof ChangeScale> {
+  return gameId === "lmu" ? "clicks" : "native";
+}
+
+/** Remove only the file this invocation wrote; the source and user files stay. */
+function discardArtifact(gameId: string, written: SetupWriteResult): void {
+  if (!written.artifactPath) return;
+  try { unlinkSync(written.artifactPath); } catch { return; }
+  if (gameId === "lmu") wsManager.broadcastNotification({ type: "lmu-setups-updated" });
+}
+
+function resolveNoteTarget(
+  branch: ExperimentChatBranchContext,
+  version: number | undefined,
+): { id: number; version: number } | { error: string } {
+  if (version != null) {
+    const match = branch.versions.find((candidate) => candidate.version === version);
+    if (!match) return { error: `No version ${version} in this session.` };
+    return { id: match.id, version: match.version };
+  }
+  if (branch.activeVersion) return { id: branch.activeVersion.id, version: branch.activeVersion.version };
+  return { error: "No version exists yet to attach a note to." };
+}
+
 function buildSetupEngineerTools() {
 
   const getSetupTool = createTool({
     id: "get-setup",
     description:
       "Get the active setup version's tunable knobs: current value, min/max clamp range, and the " +
-      "per-magnitude (small/medium/large) step size. This is the COMPLETE list of knobs you may ever " +
+      "per-magnitude (small/medium/large) step size. A null min/max means the range is unknown. This is the COMPLETE list of knobs you may ever " +
       "recommend or move — never suggest a change to anything not in this list.",
     inputSchema: NoInput,
     outputSchema: z.object({
@@ -118,8 +158,8 @@ function buildSetupEngineerTools() {
       knobs: z.array(z.object({
         component: z.string(),
         current: z.number().nullable(),
-        min: z.number(),
-        max: z.number(),
+        min: z.number().nullable(),
+        max: z.number().nullable(),
         step: z.object({ small: z.number(), medium: z.number(), large: z.number() }),
       })).default([]),
     }),
@@ -139,7 +179,8 @@ function buildSetupEngineerTools() {
     id: "get-symptoms",
     description:
       "Get the deterministic symptom report (balance per corner phase, lockups, bottoming) computed from " +
-      "the session's fastest valid lap. Call this before diagnosing handling problems or proposing setup " +
+      "the session's fastest valid lap, with the competing causes that fit each symptom, the evidence still " +
+      "missing, and what each change makes worse. Call this before diagnosing handling problems or proposing setup " +
       "changes, so recommendations target measured symptoms rather than guesses. Returns 'available: false' " +
       "when no lap has been driven yet — in that case, discuss the setup from the driver's description of " +
       "how the car feels.",
@@ -152,7 +193,8 @@ function buildSetupEngineerTools() {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
       const symptoms = await computeSessionSymptoms(sessionId, { lapIds: branch.lapIds });
       if (!symptoms) return { available: false, summary: "No analysable lap yet for this session." };
-      return { available: true, summary: formatSymptoms(symptoms) };
+      const causes = await representativeLapCauseReport(sessionId, { lapIds: branch.lapIds, signal: execCtx?.abortSignal });
+      return { available: true, summary: [formatSymptoms(symptoms), ...(causes ? [causes] : [])].join("\n\n") };
     },
   });
 
@@ -195,26 +237,6 @@ function buildSetupEngineerTools() {
         startingGrip: tc.startingGrip,
         staticWeather: tc.staticWeather,
       };
-    },
-  });
-
-  const consultLapAnalystTool = createTool({
-    id: "consult-lap-analyst",
-    description:
-      "Delegate a full corner-by-corner driving/telemetry analysis of the session's representative lap to the " +
-      "Lap Analyst — a separate expert agent. Use this when the driver asks something that needs telemetry " +
-      "insight beyond the setup itself (e.g. where they're losing time, braking/throttle habits, which corners " +
-      "cost the most), or to decide whether a slow lap is a driving issue rather than a setup one. Returns " +
-      "'available: false' when no lap has been driven yet. This is a heavier call than get_symptoms — reach for " +
-      "it when the setup signals aren't enough.",
-    inputSchema: NoInput,
-    outputSchema: z.object({
-      available: z.boolean(),
-      summary: z.string(),
-    }),
-    execute: async (_input, execCtx) => {
-      const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
-      return consultLapAnalystForSession(sessionId, { lapIds: branch.lapIds });
     },
   });
 
@@ -271,7 +293,7 @@ function buildSetupEngineerTools() {
       "Read-only. Run the deterministic rules engine for ONE candidate change against the active setup and " +
       "return the real resulting value (already clamped to the knob's range) WITHOUT saving anything. Use " +
       "this to state the actual effect of a suggestion before the driver confirms it, or to check whether a " +
-      "knob is already at its limit (noop: true).",
+      "knob is already at its limit (noop: true). `warnings` says what the change makes worse.",
     inputSchema: z.object({
       component: z.string(),
       direction: DirectionEnum,
@@ -282,25 +304,37 @@ function buildSetupEngineerTools() {
       error: z.string().optional(),
       noop: z.boolean().optional(),
       reason: z.string().optional(),
+      component: z.string().optional(),
       from: z.number().optional(),
       to: z.number().optional(),
+      min: z.number().nullable().optional().describe("Lowest value this knob allows; null when the game exposes no range."),
+      max: z.number().nullable().optional().describe("Highest value this knob allows; null when the game exposes no range."),
+      scale: ChangeScale.optional(),
+      warnings: z.array(z.string()),
     }),
     execute: async (inputData, execCtx) => {
       const { branch } = readSetupEngineerContext(execCtx?.requestContext);
       const ctx = branch.setupContext;
-      if (!ctx.ok) return { ok: false, error: ctx.error };
-      const { setup, applied, skipped } = applyIntents(ctx.gameId, ctx.setup, [{
+      const warnings = changeWarnings(inputData.component, inputData.direction);
+      if (!ctx.ok) return { ok: false, error: ctx.error, warnings };
+      const { applied, skipped } = applyIntents(ctx.gameId, ctx.setup, [{
         component: inputData.component,
         direction: inputData.direction as TuneDirection,
         magnitude: inputData.magnitude as TuneMagnitude,
         reason: "preview",
       }]);
-      void setup;
-      if (applied.length > 0) {
-        const c = applied[0]!;
-        return { ok: true, noop: false, from: c.from, to: c.to };
+      const change = applied[0];
+      if (change) {
+        const { component, from, to } = change;
+        return {
+          ok: true,
+          noop: false,
+          ...withKnobRange({ component, from, to }, describeKnobs(ctx.gameId, ctx.setup)),
+          scale: changeScale(ctx.gameId),
+          warnings,
+        };
       }
-      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect" };
+      return { ok: true, noop: true, reason: skipped[0]?.reason ?? "No effect", warnings };
     },
   });
 
@@ -329,7 +363,10 @@ function buildSetupEngineerTools() {
       ok: z.boolean(),
       error: z.string().optional(),
       version: z.number().optional(),
+      label: z.string().optional(),
       fileName: z.string().optional(),
+      fileWritten: z.boolean().optional().describe("true only when this call created a setup file; false means the driver enters the values in the game."),
+      scale: ChangeScale.optional(),
       applied: z.array(AppliedChangeShape).default([]),
       skipped: z.array(z.object({ component: z.string(), reason: z.string() })).default([]),
     }),
@@ -433,9 +470,9 @@ function buildSetupEngineerTools() {
       const descriptive = slug ? `${label}-${slug}` : label;
       const stem = gameHasSetupFile(ctx.gameId) ? `${ctx.session.name}-${descriptive}` : descriptive;
 
-      let written: ReturnType<typeof writeAppliedSetup>;
+      let written: SetupWriteResult;
       try {
-        written = writeAppliedSetup(ctx.gameId, { baseDir, realPath: baseRealPath, setup, stem });
+        written = await writeAppliedSetup(ctx.gameId, { baseDir, realPath: baseRealPath, setup, sourceSetup: baseSetup, stem });
       } catch (err: any) {
         return { ok: false, error: `Write failed: ${err.message}`, applied: [], skipped: [] };
       }
@@ -453,15 +490,11 @@ function buildSetupEngineerTools() {
           kind: "apply-changes", inversePayload: { versionId: "INSERTED_ID", prevHeadTestId },
         });
       } catch (error) {
-        if (written.setupPath) {
-          try { unlinkSync(written.setupPath); } catch { /* remove only this invocation's artifact */ }
-        }
+        discardArtifact(ctx.gameId, written);
         throw error;
       }
       if (newTestId == null) {
-        if (written.setupPath) {
-          try { unlinkSync(written.setupPath); } catch { /* remove only this invocation's artifact */ }
-        }
+        discardArtifact(ctx.gameId, written);
         return { ok: false, applied: [], skipped, error: "Experiment version changed during this update. Refresh before trying again." };
       }
       mutations.expectedHeadVersionId = newTestId;
@@ -479,11 +512,15 @@ function buildSetupEngineerTools() {
         console.error("[SetupEngineer] Failed to post applied-tweaks message:", err?.message);
       }
 
+      const knobs = describeKnobs(ctx.gameId, baseSetup);
       return {
         ok: true,
         version: nextVer,
+        label,
         fileName: written.fileName,
-        applied: applied.map((a) => ({ component: a.component, from: a.from, to: a.to, direction: a.direction })),
+        fileWritten: written.artifactPath !== null,
+        scale: changeScale(ctx.gameId),
+        applied: applied.map(({ component, from, to, direction }) => withKnobRange({ component, from, to, direction }, knobs)),
         skipped,
       };
     },
@@ -538,24 +575,12 @@ function buildSetupEngineerTools() {
         .describe("Version number to annotate. Omit to note the current (head) version."),
       note: z.string().max(4000).describe("The note text. Empty string clears the note."),
     }),
-    outputSchema: z.object({
-      ok: z.boolean(),
-      error: z.string().optional(),
-      version: z.number().optional(),
-    }),
+    outputSchema: NoteWriteResult,
     execute: async (inputData, execCtx) => {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
 
-      let target: { id: number; version: number } | undefined;
-      if (inputData.version != null) {
-        const t = branch.versions.find((candidate) => candidate.version === inputData.version);
-        if (!t) return { ok: false, error: `No version ${inputData.version} in this session.` };
-        target = { id: t.id, version: t.version };
-      } else if (branch.activeVersion) {
-        target = { id: branch.activeVersion.id, version: branch.activeVersion.version };
-      } else {
-        return { ok: false, error: "No version exists yet to attach a note to." };
-      }
+      const target = resolveNoteTarget(branch, inputData.version);
+      if ("error" in target) return { ok: false, error: target.error };
       const note = inputData.note.trim() === "" ? null : inputData.note;
       const saved = await setExperimentVersionNotesGuarded(target.id, note, sessionId, branch.headVersionId, {
         kind: "edit-test-notes", inversePayload: { versionId: target.id },
@@ -594,11 +619,7 @@ function buildSetupEngineerTools() {
           "true ONLY if the driver explicitly approved this exact note text in a message AFTER you read it back to them. false if you have not yet shown them the wording.",
         ),
     }),
-    outputSchema: z.object({
-      ok: z.boolean(),
-      error: z.string().optional(),
-      version: z.number().optional(),
-    }),
+    outputSchema: NoteWriteResult,
     execute: async (inputData, execCtx) => {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
 
@@ -612,16 +633,8 @@ function buildSetupEngineerTools() {
         };
       }
 
-      let target: { id: number; version: number } | undefined;
-      if (inputData.version != null) {
-        const t = branch.versions.find((candidate) => candidate.version === inputData.version);
-        if (!t) return { ok: false, error: `No version ${inputData.version} in this session.` };
-        target = { id: t.id, version: t.version };
-      } else if (branch.activeVersion) {
-        target = { id: branch.activeVersion.id, version: branch.activeVersion.version };
-      } else {
-        return { ok: false, error: "No version exists yet to attach a note to." };
-      }
+      const target = resolveNoteTarget(branch, inputData.version);
+      if ("error" in target) return { ok: false, error: target.error };
       const note = inputData.note.trim() === "" ? null : inputData.note;
       const saved = await setExperimentVersionNoteGuarded(target.id, note, sessionId, branch.headVersionId, {
         kind: "edit-test-note", inversePayload: { versionId: target.id },
@@ -762,16 +775,19 @@ function buildSetupEngineerTools() {
       if (!lap) return { ok: false, error: `Lap ${inputData.lapId} not found.` };
 
       const telemetry = lap.telemetry;
+      const lapSummary = {
+        ok: true,
+        lapNumber: meta.lapNumber,
+        lapTime: meta.lapTime,
+        isValid: meta.isValid,
+        excluded: Boolean(meta.experimentExcluded),
+        s1Time: meta.sectorTimes?.[0] ?? null,
+        s2Time: meta.sectorTimes?.[1] ?? null,
+        s3Time: meta.sectorTimes?.[2] ?? null,
+      };
       if (telemetry.length === 0) {
         return {
-          ok: true,
-          lapNumber: meta.lapNumber,
-          lapTime: meta.lapTime,
-          isValid: meta.isValid,
-          excluded: Boolean(meta.experimentExcluded),
-          s1Time: meta.sectorTimes?.[0] ?? null,
-          s2Time: meta.sectorTimes?.[1] ?? null,
-          s3Time: meta.sectorTimes?.[2] ?? null,
+          ...lapSummary,
           corners: [],
           tires: null,
           metrics: null,
@@ -783,14 +799,7 @@ function buildSetupEngineerTools() {
       const avg = (sel: (p: TelemetryPacket) => number) => telemetry.reduce((s, p) => s + sel(p), 0) / telemetry.length;
 
       return {
-        ok: true,
-        lapNumber: meta.lapNumber,
-        lapTime: meta.lapTime,
-        isValid: meta.isValid,
-        excluded: Boolean(meta.experimentExcluded),
-        s1Time: meta.sectorTimes?.[0] ?? null,
-        s2Time: meta.sectorTimes?.[1] ?? null,
-        s3Time: meta.sectorTimes?.[2] ?? null,
+        ...lapSummary,
         corners,
         tires: tireSnapshot(telemetry),
         metrics: {
@@ -822,7 +831,7 @@ function buildSetupEngineerTools() {
       timeDeltaSec: z.number().optional().describe("Final cumulative delta: positive = lap A slower overall."),
       corners: z.array(z.object({
         label: z.string(),
-        deltaSeconds: z.number(),
+        deltaSeconds: z.number().describe("Lap A minus lap B in seconds; negative means lap A was faster."),
         timeA: z.number(),
         timeB: z.number(),
       })).optional(),
@@ -935,7 +944,6 @@ function buildSetupEngineerTools() {
     getSetupTool,
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     previewChangeTool,
     applyChangesTool,

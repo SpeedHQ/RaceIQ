@@ -7,6 +7,7 @@ import type { OnlineWorkerPort } from "./worker-protocol";
 import { onlineAuthPage } from "./auth-page";
 import { createOnlineDataRoutes } from "./data-routes";
 import { onlineErrorStatus } from "./errors";
+import { createLeaderboardRoutes } from "./leaderboards";
 
 const id = z.string().min(1).max(512);
 const context = z.object({ expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), accountEpoch: id }).strict();
@@ -23,8 +24,6 @@ const displayName = context.extend({ displayName: z.string().refine((value) => {
   return true;
 }) });
 const cancel = context.extend({ flowId: id });
-const board = z.object({ trackId: id, carId: id }).strict();
-
 
 const trustedHosts: Record<string, true> = { localhost: true, "127.0.0.1": true, "[::1]": true, "raceiq.localhost": true };
 function trustedUrl(value: string): boolean {
@@ -114,18 +113,6 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
     .post("/api/online/sign-out", validate(context), async (c) => {
       const result = await port.signOut(c.req.valid("json"));
       return c.json(result, result.ok ? 200 : onlineErrorStatus(result.error.code));
-    })
-    .get("/api/online/leaderboard", zValidator("query", board, (result, c) => {
-      if (!result.success) return c.json({
-        key: { gameId: c.req.header("X-Game-Id") ?? "", trackId: c.req.query("trackId") ?? "", carId: c.req.query("carId") ?? "" },
-        status: "unavailable" as const, rows: [], fetchedAt: null, stale: false,
-        error: { code: "invalid_request" as const, retryable: false, retryAfter: null },
-      }, 400);
-    }), async (c) => {
-      const gameId = c.req.header("X-Game-Id");
-      const key = { gameId: gameId ?? "", ...c.req.valid("query") };
-      if (!gameId || !id.safeParse(gameId).success) return c.json({ key, status: "unavailable" as const, rows: [], fetchedAt: null, stale: false, error: { code: "invalid_request" as const, retryable: false, retryAfter: null } }, 400);
-      return c.json(await port.getLeaderboard(key));
     });
 }
 export function createOnlineApplicationRoutes(
@@ -133,5 +120,5 @@ export function createOnlineApplicationRoutes(
   dataPort: OnlineWorkerPort,
   options?: { isDev: boolean; serverPort: number },
 ) {
-  return createOnlineRoutes(port, options).route("/", createOnlineDataRoutes(dataPort));
+  return createOnlineRoutes(port, options).route("/", createOnlineDataRoutes(dataPort)).route("/", createLeaderboardRoutes());
 }

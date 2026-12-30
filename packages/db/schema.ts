@@ -17,6 +17,7 @@ import type { LapRejectReason, RunEndReason, RunPauseReason, RunState, RunVerdic
 import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import type { DashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
 export const profiles = sqliteTable("profiles", {
@@ -222,6 +223,8 @@ export const sessions = sqliteTable(
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
 		isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
 		lapDetectorVersion: text("lap_detector_version"),
+		// Null while the session has no parked frames to calibrate suspension colors from (migration v105).
+		suspensionIdle: text("suspension_idle", { mode: "json" }).$type<SuspensionIdle>(),
 		// Runtime telemetry identity snapshot attached at first persisted capture (migration v54).
 		// Null for rows inserted before that migration.
 		catalogVersion: text("catalog_version"),
@@ -255,7 +258,7 @@ export const sessions = sqliteTable(
 		captureArchiveFile: text("capture_archive_file"),
 		// How this session's telemetry was obtained (migration v43). NULL = recorded
 		// live from the game. 'motec' = transcoded from a MoTeC .ld export, where the
-		// racing line is dead-reckoned rather than logged — see MOTEC_IMPORT_LIMITATIONS.
+		// racing line is dead-reckoned rather than logged — see packages/backend-core/motec/.
 		source: text("source"),
 		ownership: text("ownership").$type<SessionOwnership>().notNull().default("mine"),
 		ownerUserId: text("owner_user_id"),
@@ -344,6 +347,7 @@ export const laps = sqliteTable(
 			.references(() => sessions.id, { onDelete: "cascade" }),
 		lapNumber: integer("lap_number").notNull(),
 		lapTime: real("lap_time").notNull(),
+        timingSource: text("timing_source").$type<"native" | "derived-boundary" | null>(),
 		isValid: integer("is_valid", { mode: "boolean" }).notNull().default(true),
 		isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
 		classification: text("classification").$type<LapClassification | null>(),
@@ -389,6 +393,7 @@ export const laps = sqliteTable(
 		experimentVersionId: integer("experiment_version_id"),
 		/** Run that collected this lap. Set with a null version while the setup is unconfirmed. */
 		experimentRunId: integer("experiment_run_id"),
+		experimentOuting: integer("experiment_outing"),
 		// User flag (migration v30): 1 = manually excluded from the tuning
 		// aggregate (beyond the auto-outlier rule). Nullable; null/0 = included.
 		experimentExcluded: integer("experiment_excluded"),
@@ -817,6 +822,7 @@ export const experimentRuns = sqliteTable(
 		pauseReason: text("pause_reason").$type<RunPauseReason>(),
 		endReason: text("end_reason").$type<RunEndReason>(),
 		targetLaps: integer("target_laps").notNull(),
+		outing: integer("outing").notNull().default(1),
 		revision: integer("revision").notNull().default(1),
 		setupConfirmedAt: text("setup_confirmed_at"),
 		allowUnknownSession: integer("allow_unknown_session", { mode: "boolean" }).notNull().default(false),
@@ -1360,6 +1366,28 @@ export const racePlanExecutions = sqliteTable("race_plan_executions", {
 	state: text("state").notNull(),
 	updatedAt: text("updated_at").notNull(),
 }, (table) => [index("race_plan_executions_plan_idx").on(table.planId)]);
+
+/** Disposable: a missing or outdated row only means the lap is loaded whole. */
+export const lapSliceIndexes = sqliteTable("lap_slice_indexes", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	fileIdentity: text("file_identity").notNull(),
+	formatVersion: integer("format_version").notNull(),
+	parserVersion: text("parser_version").notNull(),
+	frameWindow: text("frame_window").notNull(),
+	/** Null when the lap cannot be indexed; `failure` says why. */
+	payload: blob("payload", { mode: "buffer" }),
+	failure: text("failure"),
+});
+
+/** The last storage pass of a session and the recording it read, so an unchanged session is not read again. */
+export const recordingPasses = sqliteTable("recording_passes", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	version: text("version").notNull(),
+	sourceSignature: text("source_signature").notNull(),
+	outcome: text("outcome", { enum: ["compact", "kept", "failed", "missing"] }).notNull(),
+	message: text("message"),
+	finishedAt: text("finished_at").notNull(),
+});
 
 export const pitLaneEntries = sqliteTable("pit_lane_entries", {
 	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),

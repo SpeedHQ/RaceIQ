@@ -8,11 +8,10 @@ const args = process.argv.slice(2);
 const compareLuna = args.includes("--compare-luna");
 const coachingLuna = args.includes("--coaching-luna");
 if ((compareLuna || coachingLuna) && args.length !== 1) throw Error("Luna evaluation modes take no other flags");
-const subscription = args.includes("--provider=chatgpt-subscription");
-const directory = subscription ? undefined : await mkdtemp(`${tmpdir()}/raceiq-model-eval-`);
+const directory = await mkdtemp(`${tmpdir()}/raceiq-model-eval-`);
 let observations: string | undefined;
 try {
-  const env = directory ? {
+  const env = {
     ...process.env,
     DATA_DIR: directory,
     MASTRA_STORAGE_URL: evalStorageUrl(),
@@ -23,13 +22,13 @@ try {
       MASTRA_STORAGE_URL: `file:${resolve(directory, "mastra.db")}`,
       MASTRA_OBSERVABILITY_PATH: resolve(directory, "observability.duckdb"),
     } : {}),
-  } : process.env;
-  const script = coachingLuna ? "coaching-luna-eval.ts" : compareLuna ? "compare-luna-eval.ts" : subscription ? "subscription-model-eval.ts" : "run-model-eval.ts";
+  };
+  const script = coachingLuna ? "coaching-luna-eval.ts" : compareLuna ? "compare-luna-eval.ts" : "run-model-eval.ts";
   const child = Bun.spawn([process.execPath, resolve(import.meta.dir, script), ...args], { env, stdout: "inherit", stderr: "inherit" });
   process.exitCode = await child.exited;
-  if (coachingLuna && directory) observations = await Bun.file(resolve(directory, "coaching.jsonl")).text();
+  if (coachingLuna) observations = await Bun.file(resolve(directory, "coaching.jsonl")).text();
 } finally {
-  if (directory) await rm(directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true });
 }
 if (observations) {
   const store = evalStorageUrl();

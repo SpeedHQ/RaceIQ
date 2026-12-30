@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createRaceIqOnlineAdapter } from "../../server/adapter";
-import { createBoardIdentifierResolver, createNativeBoardIdentifierResolver } from "../../server/identifiers";
+import { createNativeBoardIdentifierResolver } from "../../server/identifiers";
 import { getAllAccCars } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
-import { lapIdentity } from "../lap-identity.fixture";
+import { lapIdentity } from "../fixtures/lap-identity";
 import { uploadPayloadFingerprint } from "../../server/payload";
 import type { api } from "@speedhq/live-client";
 const payloadFingerprint=await uploadPayloadFingerprint(new Uint8Array([1,2,3,4]),null);
@@ -16,6 +16,7 @@ describe("native leaderboard identifier resolution", () => {
     const key = { gameId: "acc", trackId, carId };
     expect(resolver.resolve(key)).toEqual({ status: "mapped", key });
     expect(resolver.resolve({ ...key, gameId: "not-a-game" })).toEqual({ status: "unsupported_game" });
+    expect(resolver.resolve({ ...key, gameId: "toString" })).toEqual({ status: "unsupported_game" });
     expect(resolver.resolve({ ...key, trackId: "not-a-track" })).toEqual({ status: "unknown_track" });
     expect(resolver.resolve({ ...key, carId: "not-a-car" })).toEqual({ status: "unknown_car" });
   });
@@ -25,7 +26,6 @@ describe("Online adapter transfer boundary", () => {
   test("only exact first-time consent rejection becomes consent_required", async () => {
     const createAdapter = (code: string) => createRaceIqOnlineAdapter({
       baseUrl: "https://example.test", credentials: async () => null,
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => Response.json({ error: { code } }, { status: 403 }), { preconnect: globalThis.fetch.preconnect }),
     });
     await expect(createAdapter("CONSENT_REQUIRED").getMe("test-token")).rejects.toMatchObject({ code: "consent_required", responseStatus: 403 });
@@ -34,7 +34,6 @@ describe("Online adapter transfer boundary", () => {
   test("preserves permanent lap ownership conflict before generic 409 mapping", async () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://example.test", credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => Response.json({ error: { code: "LAP_OWNER_CONFLICT", message: "Lap belongs to another account" } }, { status: 409 }), { preconnect: globalThis.fetch.preconnect }),
     });
     await expect(adapter.getPolicy()).rejects.toMatchObject({ code: "lap_owner_conflict", retryable: false, responseStatus: 409 });
@@ -42,7 +41,6 @@ describe("Online adapter transfer boundary", () => {
   test("HTML service outage remains sanitized service_unavailable rather than offline", async () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://example.test", credentials: async () => null,
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => new Response("<html>private upstream diagnostic</html>", { status: 502, headers: { "Content-Type": "text/html" } }), { preconnect: globalThis.fetch.preconnect }),
     });
     await expect(adapter.getPolicy()).rejects.toMatchObject({ code: "service_unavailable", retryable: true });
@@ -52,7 +50,6 @@ describe("Online adapter transfer boundary", () => {
     let requests = 0;
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://example.test", credentials: async () => ({ accessToken: "test-only", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => { requests++; throw new Error("unexpected transfer"); }, { preconnect: globalThis.fetch.preconnect }),
     });
     const recording = new Uint8Array([1, 2, 3, 4]);
@@ -67,7 +64,6 @@ describe("Online adapter transfer boundary", () => {
     const createAdapter = (discordAccountName: string | null) => createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: async () => ({ accessToken: "test-token", consentAccepted: true, discordAccountName }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = new Request(input, init);
         if (new URL(request.url).pathname.endsWith("/me")) {
@@ -81,39 +77,10 @@ describe("Online adapter transfer boundary", () => {
     expect(await connected.setDisplayName("Chosen Name Updated")).toEqual({ userId: "account-1", displayName: "Chosen Name Updated", avatarUrl: "https://cdn.example/avatar.png", discordUsername: "Discord Account Name" });
     expect((await createAdapter(null).getMe()).discordUsername).toBeNull();
   });
-  test("maps published flat ranked laps without copying private identity fields", async () => {
-    const key = { gameId: "acc", trackId: "local-track", carId: "local-car" };
-    const adapter = createRaceIqOnlineAdapter({
-      baseUrl: "https://example.test", credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([{ local: key, canonical: { gameId: "acc", trackId: "canonical-track", carId: "canonical-car" } }]),
-      fetch: Object.assign(async () => Response.json({
-        items: [{ id: "public-lap",lapGuid:"018f0000-0000-7000-8000-000000000001",rank: 2, totalTimeMs: 91_234, importAvailable: true, driver: { userId: "public-driver", displayName: "Driver", avatarUrl: null, email: "private@example.test", discordId: "private-discord-id" } }],
-        limit: 50, offset: 0, total: 1,
-      }), { preconnect: globalThis.fetch.preconnect }),
-    });
-    const board = await adapter.getLeaderboard(key,()=>true);
-    expect(board.rows).toEqual([{ lapId: "public-lap",lapGuid:"018f0000-0000-7000-8000-000000000001",rank: 2, lapTimeMs: 91_234, importAvailable: true, driver: { userId: "public-driver", displayName: "Driver", avatarUrl: null } }]);
-    expect(board.status).toBe("ready");
-    expect(board.stale).toBe(false);
-  });
-
-  test("rejects missing mappings and malformed ranked laps rather than guessing a board", async () => {
-    const key = { gameId: "acc", trackId: "local-track", carId: "local-car" };
-    const resolver = createBoardIdentifierResolver([{ local: key, canonical: key }]);
-    expect(resolver.resolve({ ...key, gameId: "toString" })).toEqual({ status: "unsupported_game" });
-    expect(resolver.resolve({ ...key, trackId: "missing-track" })).toEqual({ status: "unknown_track" });
-    expect(resolver.resolve({ ...key, carId: "missing-car" })).toEqual({ status: "unknown_car" });
-    const adapter = createRaceIqOnlineAdapter({
-      baseUrl: "https://example.test", credentials: async () => ({ accessToken: "test-token", consentAccepted: true }), identifiers: resolver,
-      fetch: Object.assign(async () => Response.json({ items: [{ rank: 1, id: "lap", totalTimeMs: 90_000, importAvailable: false, driver: null }], limit: 50, offset: 0, total: 1 }), { preconnect: globalThis.fetch.preconnect }),
-    });
-    await expect(adapter.getLeaderboard(key,()=>true)).rejects.toMatchObject({ code: "invalid_response", retryable: false });
-  });
   test("recovers an already accepted upload from reservation conflict", async () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => Response.json(
         { error: { code: "UPLOAD_ALREADY_ACCEPTED", message: "Upload already accepted" }, jobId: "accepted-job" },
         { status: 409 },
@@ -133,7 +100,6 @@ describe("Online adapter transfer boundary", () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: () => credentialsGate.promise,
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => { requests++; throw new Error("unexpected transport"); }, { preconnect: globalThis.fetch.preconnect }),
     });
     const reservation = adapter.reserveLapUpload({ ...lapIdentity("test-owner"), gameId: "acc", idempotencyKey: "018f0f4e-7b00-7000-8000-000000000001",
@@ -150,7 +116,6 @@ describe("Online adapter transfer boundary", () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: () => credentialsGate.promise,
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => { requests++; throw new Error("unexpected transport"); }, { preconnect: globalThis.fetch.preconnect }),
     });
     const upload = adapter.uploadLap({ carId: "1", payloadFingerprint, ...lapIdentity("test-owner"), gameId: "acc", filename: "recording.bin", recording: new Uint8Array([1, 2, 3, 4]),
@@ -175,7 +140,6 @@ describe("Online adapter transfer boundary", () => {
         entered.resolve();
         return credentialsGate.promise;
       },
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async () => { requests++; throw new Error("unexpected binary transport"); }, { preconnect: globalThis.fetch.preconnect }),
     });
     const upload = adapter.uploadLap({
@@ -196,7 +160,6 @@ describe("Online adapter transfer boundary", () => {
     const createAdapter = (response: (request: Request) => Response) => createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => response(new Request(input, init)), { preconnect: globalThis.fetch.preconnect }),
     });
     const reservationAdapter = createAdapter(() => Response.json({ error: { code: "LOCKED" } }, { status: 423, headers: { "Retry-After": "120" } }));
@@ -214,7 +177,6 @@ describe("Online adapter transfer boundary", () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://raceiq.example",
       credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
       fetch: Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = new Request(input, init);
         seen.push({
@@ -256,7 +218,6 @@ describe("Online adapter transfer boundary", () => {
     let requests=0,compatible=false;
     const adapter=createRaceIqOnlineAdapter({
       baseUrl:"https://raceiq.example",credentials:async()=>({accessToken:"test-token",consentAccepted:true}),
-      identifiers:createBoardIdentifierResolver([]),
       fetch:Object.assign(async()=>{requests++;return Response.json({id:"unexpected-transfer"},{status:202});},{preconnect:globalThis.fetch.preconnect}),
     });
     const recording=new Uint8Array([1,2,3,4]);
@@ -274,21 +235,17 @@ describe("Online adapter transfer boundary", () => {
     expect(requests).toBe(0);
   });
 
-  test("F1 World remains readable while non-41 competition and recording requests are rejected",async()=>{
-    const world={gameId:"f1-2025",trackId:"1",carId:"41"},other={...world,carId:"44"};
+  test("F1 recordings outside the World car are rejected before transfer",async()=>{
     let requests=0;
     const adapter=createRaceIqOnlineAdapter({
       baseUrl:"https://raceiq.example",credentials:async()=>({accessToken:"test-token",consentAccepted:true}),
-      identifiers:createBoardIdentifierResolver([{local:world,canonical:world},{local:other,canonical:other}]),
       fetch:Object.assign(async()=>{requests++;return Response.json({items:[]});},{preconnect:globalThis.fetch.preconnect}),
     });
-    expect((await adapter.getLeaderboard(world,()=>true)).status).toBe("empty");
-    await expect(adapter.getLeaderboard(other,()=>true)).rejects.toMatchObject({code:"unsupported_game"});
     await expect(adapter.uploadLap({...lapIdentity("test-owner"),gameId:"f1-2025",carId:"44",filename:"recording.bin",
       recording:new Uint8Array([1,2,3,4]),payloadFingerprint,idempotencyKey:"018f0f4e-7b00-7000-8000-000000000001",
       reservationToken:"persisted-reservation",consentAccepted:true,visibility:"public",setupUploads:false,isAuthorized:()=>true,isSourceCurrent:async()=>true,
       codec:{recordingFormatId:"verified-fixture",supportsSetupAttachment:()=>false,isServiceCompatible:()=>true,stripF1SetupTelemetry:()=>null,hasF1SetupTelemetry:()=>false},
     })).rejects.toMatchObject({code:"unsupported_game"});
-    expect(requests).toBe(1);
+    expect(requests).toBe(0);
   });
 });

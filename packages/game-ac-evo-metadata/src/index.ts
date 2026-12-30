@@ -69,7 +69,7 @@ export const acEvoAdapter: GameAdapter = {
     default: { min: 75, max: 100 },
     compounds: { dry_compound: { min: 75, max: 100 }, wet_compound: { min: 50, max: 70 } },
   },
-  suspensionThresholds: { values: [25, 65, 85], millimeterMode: "centered" },
+  suspensionThresholds: { values: [25, 65, 85], millimeterMode: "centered", calibrateFromIdle: true },
   suspensionTravelRangeMm: { min: 0, max: 50 },
   brakeTempThresholds: {
     front: { warm: 650, hot: 700 },

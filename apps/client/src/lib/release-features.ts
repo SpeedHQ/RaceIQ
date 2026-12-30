@@ -10,8 +10,10 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
     typeof flags.f1Experiments === "boolean" &&
     typeof flags.gameOverlays === "boolean" &&
     typeof flags.gt7 === "boolean" &&
+    typeof flags.leaderboard === "boolean" &&
     typeof flags.liveSpotterEngineer === "boolean" &&
-    typeof flags.racePlanner === "boolean"
+    typeof flags.racePlanner === "boolean" &&
+    typeof flags.raceRoom === "boolean"
   );
 }
 
@@ -28,8 +30,10 @@ export async function loadClientReleaseFeatures(
     f1Experiments: value.f1Experiments,
     gameOverlays: value.gameOverlays,
     gt7: value.gt7,
+    leaderboard: value.leaderboard,
     liveSpotterEngineer: value.liveSpotterEngineer,
     racePlanner: value.racePlanner,
+    raceRoom: value.raceRoom,
   };
   setFeatureFlags(flags);
   return flags;

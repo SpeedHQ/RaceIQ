@@ -8,7 +8,7 @@ import {
 } from "@raceiq/shared/racing/tracks/catalogs/kunos";
 import { acEvoTrackId, parseAcEvoTrackId } from "../../../identity";
 
-export interface AcEvoTrack extends Omit<KunosTrack, "id"> {
+interface AcEvoTrack extends Omit<KunosTrack, "id"> {
   id: string;
 }
 

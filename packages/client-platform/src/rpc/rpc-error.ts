@@ -42,3 +42,8 @@ export async function errorFromResponse(res: ErrorResponse): Promise<ResponseErr
   const detail = body.trim().slice(0, 200);
   return Object.assign(new Error(detail ? `${res.status} ${res.statusText}: ${detail}` : `${res.status} ${res.statusText}`), { status: res.status });
 }
+
+export function errorWithBodyCode(message: string, body: unknown): Error & { code: string | undefined } {
+  const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : undefined;
+  return Object.assign(new Error(message), { code });
+}

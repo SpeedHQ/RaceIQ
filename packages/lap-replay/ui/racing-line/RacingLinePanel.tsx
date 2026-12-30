@@ -2,7 +2,8 @@ import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useMemo, useState } from "react";
 import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
-import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { CornerTargetsPanel } from "./CornerTargetsPanel";
 import { GripEnvelopePanel } from "./GripEnvelopePanel";
 
@@ -19,7 +20,6 @@ function segmentLabels(segments: readonly SpectateSegment[]): Map<string, string
 }
 
 export function RacingLinePanel({ pair, controller, segments }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[] }) {
-  const m = useMessages();
   const [tab, setTab] = useState<RacingLineTab>("corners");
   const labels = useMemo(() => segmentLabels(segments), [segments]);
   const lap = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -28,9 +28,9 @@ export function RacingLinePanel({ pair, controller, segments }: { pair: ReplaySe
   return (
     <div data-testid="racing-line-panel" className="h-full overflow-y-auto p-2">
       <Tabs value={tab} onValueChange={(value) => { if (value === "corners" || value === "grip") setTab(value); }}>
-        <TabsList>
-          <TabsTrigger value="corners">{m.racing_line_tab_corners()}</TabsTrigger>
-          <TabsTrigger value="grip">{m.racing_line_tab_grip()}</TabsTrigger>
+        <TabsList variant="round" className="mb-2 ml-1">
+          <TabsTrigger variant="round" value="corners">{m.racing_line_tab_corners()}</TabsTrigger>
+          <TabsTrigger variant="round" value="grip">{m.racing_line_tab_grip()}</TabsTrigger>
         </TabsList>
         <TabsContent value="corners">
           <CornerTargetsPanel gameId={pair.gameId} lapId={lap?.id} trackId={trackId} carId={carId}

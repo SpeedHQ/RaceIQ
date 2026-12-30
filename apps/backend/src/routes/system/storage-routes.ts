@@ -1,5 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { getLayoutMigrationStatus, startLayoutMigration } from "@raceiq/backend-core/session-capture/layout-migration";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, startRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
@@ -19,13 +20,28 @@ import type { OpponentRemovalRequest } from "@raceiq/shared/racing/sessions/oppo
 import { getSessionOpponentRemovalStatus, previewSessionOpponentRemoval, startSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
 
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { consentToStartupSplitMigration, getStartupSplitMigrationStatus } from "../../session-capture/split-migration";
+import { consentToStartupSplitMigration, getStartupSplitMigrationStatus } from "@raceiq/backend-core/session-capture/split-migration";
 
 interface GameStorageStats {
   binCount: number;
   gzCount: number;
   binBytes: number;
   gzBytes: number;
+}
+
+interface StorageEntry {
+  gameId: string;
+  name: string;
+  path: string;
+}
+
+const STORAGE_SCAN_CONCURRENCY = 32;
+
+async function forEachBounded<T>(items: readonly T[], visit: (item: T) => Promise<void>): Promise<void> {
+  const pending = items.values();
+  await Promise.all(Array.from({ length: STORAGE_SCAN_CONCURRENCY }, async () => {
+    for (const item of pending) await visit(item);
+  }));
 }
 
 const sessionCleanupRequestSchema: z.ZodType<SessionCleanupRequest> = z.union([
@@ -40,6 +56,17 @@ const sessionDownsampleRequestSchema: z.ZodType<SessionDownsampleRequest> = z.un
 const opponentRemovalRequestSchema: z.ZodType<OpponentRemovalRequest> = z.object({
   sessionIds: z.array(z.number().int().safe().positive()).min(1).max(1_000),
 }).strict().refine(({ sessionIds }) => new Set(sessionIds).size === sessionIds.length);
+
+async function readValidBody<T>(request: { json(): Promise<unknown> }, schema: z.ZodType<T>): Promise<T | null> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return null;
+  }
+  const parsed = schema.safeParse(body);
+  return parsed.success ? parsed.data : null;
+}
 
 
 export const storageRoutes = new Hono()
@@ -125,18 +152,18 @@ export const storageRoutes = new Hono()
       binBytes = 0,
       gzBytes = 0;
 
-    function tally(gameId: string, file: string, size: number) {
+    function tally(gameId: string, compressed: boolean, size: number) {
       let g = byGame[gameId];
       if (!g) {
         g = { binCount: 0, gzCount: 0, binBytes: 0, gzBytes: 0 };
         byGame[gameId] = g;
       }
-      if (file.endsWith(".bin.gz")) {
+      if (compressed) {
         gzCount++;
         gzBytes += size;
         g.gzCount++;
         g.gzBytes += size;
-      } else if (file.endsWith(".bin")) {
+      } else {
         binCount++;
         binBytes += size;
         g.binCount++;
@@ -150,36 +177,38 @@ export const storageRoutes = new Hono()
     } catch {
       games = [];
     }
-    await Promise.all(games.map(async (game) => {
-      if (!game.isDirectory() || game.name === "own" || game.name === "others") return;
-      const gameId = game.name;
-      const gamePath = join(sessionsDir, gameId);
-      let entries;
+    const captureFiles: StorageEntry[] = [];
+    const scan = async (directories: StorageEntry[]): Promise<StorageEntry[]> => {
+      const children: StorageEntry[] = [];
+      await forEachBounded(directories, async ({ gameId, path }) => {
+        let entries: Dirent[];
+        try {
+          entries = await readdir(path, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          const child = { gameId, name: entry.name, path: join(path, entry.name) };
+          if (entry.isDirectory()) children.push(child);
+          else if (entry.isFile() && (entry.name.endsWith(".bin") || entry.name.endsWith(".bin.gz"))) captureFiles.push(child);
+        }
+      });
+      return children;
+    };
+    const gameDirectories = games
+      .filter((game) => game.isDirectory() && game.name !== "own" && game.name !== "others")
+      .map((game) => ({ gameId: game.name, name: game.name, path: join(sessionsDir, game.name) }));
+    const ownershipDirectories = (await scan(gameDirectories)).filter(({ name }) => name === "own" || name === "others");
+    const bundleDirectories = (await scan(ownershipDirectories)).filter(({ name }) => !name.endsWith(".opponent-index"));
+    await scan(bundleDirectories);
+    await forEachBounded(captureFiles, async ({ gameId, name, path }) => {
       try {
-        entries = await readdir(gamePath, { withFileTypes: true });
+        const { size } = await lstat(path);
+        tally(gameId, name.endsWith(".bin.gz") || ["gzip", "zstd"].includes(await readStoredEncoding(path)), size);
       } catch {
-        return;
+        /* skip */
       }
-      const captureDirectories = [{ path: gamePath, files: entries.filter((entry) => entry.isFile()) }];
-      for (const ownership of entries) {
-        if (!ownership.isDirectory() || (ownership.name !== "own" && ownership.name !== "others")) continue;
-        const ownershipPath = join(gamePath, ownership.name);
-        try {
-          const files = await readdir(ownershipPath, { withFileTypes: true });
-          captureDirectories.push({ path: ownershipPath, files: files.filter((file) => file.isFile()) });
-        } catch {
-          /* skip */
-        }
-      }
-      await Promise.all(captureDirectories.flatMap(({ path, files }) => files.map(async (file) => {
-        try {
-          const { size } = await lstat(join(path, file.name));
-          tally(gameId, file.name, size);
-        } catch {
-          /* skip */
-        }
-      })));
-    }));
+    });
 
     let diskTotal = 0,
       diskFree = 0;
@@ -214,16 +243,10 @@ export const storageRoutes = new Hono()
     }
   })
   .post("/api/storage/session-downsample/preview", async (c) => {
-    let body: unknown;
+    const request = await readValidBody(c.req, sessionDownsampleRequestSchema);
+    if (!request) return c.json({ error: "Invalid downsample request" }, 400);
     try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "Invalid downsample request" }, 400);
-    }
-    const parsed = sessionDownsampleRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
-    try {
-      return c.json(await previewSessionDownsample(parsed.data));
+      return c.json(await previewSessionDownsample(request));
     } catch (error) {
       if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
@@ -231,16 +254,10 @@ export const storageRoutes = new Hono()
     }
   })
   .post("/api/storage/session-downsample", async (c) => {
-    let body: unknown;
+    const request = await readValidBody(c.req, sessionDownsampleRequestSchema);
+    if (!request) return c.json({ error: "Invalid downsample request" }, 400);
     try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "Invalid downsample request" }, 400);
-    }
-    const parsed = sessionDownsampleRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
-    try {
-      await startSessionDownsample(parsed.data);
+      await startSessionDownsample(request);
       return c.json({ accepted: true }, 202);
     } catch (error) {
       if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
@@ -250,23 +267,19 @@ export const storageRoutes = new Hono()
   })
   .get("/api/storage/session-downsample", (c) => c.json(getSessionDownsampleStatus()))
   .post("/api/storage/session-opponents/preview", async (c) => {
-    let body: unknown;
-    try { body = await c.req.json(); } catch { body = null; }
-    const parsed = opponentRemovalRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
-    try { return c.json(await previewSessionOpponentRemoval(parsed.data)); }
+    const request = await readValidBody(c.req, opponentRemovalRequestSchema);
+    if (!request) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    try { return c.json(await previewSessionOpponentRemoval(request)); }
     catch (error) {
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);
       return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Opponent removal preview failed" }, 500);
     }
   })
   .post("/api/storage/session-opponents", async (c) => {
-    let body: unknown;
-    try { body = await c.req.json(); } catch { body = null; }
-    const parsed = opponentRemovalRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    const request = await readValidBody(c.req, opponentRemovalRequestSchema);
+    if (!request) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
     try {
-      await startSessionOpponentRemoval(parsed.data);
+      await startSessionOpponentRemoval(request);
       return c.json({ accepted: true }, 202);
     } catch (error) {
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);

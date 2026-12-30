@@ -7,7 +7,7 @@ import { setDataDirShutdownHandler } from "./data-dir-lock";
 import { udpListener } from "./udp-listener";
 import type { NativeSourceSupervisor } from "./native-sources";
 import type { StartupWorkerHandle } from "./startup-worker";
-import { stopSessionCaptureSplitManager } from "../session-capture/split-manager";
+import { stopSessionCaptureSplitManager } from "@raceiq/backend-core/session-capture/split-manager";
 import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/backend-core/session-capture/layout-migration";
 
 interface ShutdownOptions {
@@ -19,6 +19,7 @@ interface ShutdownOptions {
   stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
   stopLiveEngineerVoicePackChecks?(): void;
+  stopAssetPacks?(): Promise<void>;
 }
 
 export function installShutdown({
@@ -29,6 +30,7 @@ export function installShutdown({
   stopWorkerPool,
   stopLiveEngineerVoicePackChecks,
   stopEventLoopMonitor,
+  stopAssetPacks,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): (signal: NodeJS.Signals) => void {
   let shutdownPromise: Promise<void> | null = null;
@@ -37,6 +39,7 @@ export function installShutdown({
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
     stopMaintenanceTasks();
     stopLiveEngineerVoicePackChecks?.();
+    const assetPacksStop = stopAssetPacks?.();
     stopLayoutMigrationAdmission();
     void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
@@ -62,6 +65,7 @@ export function installShutdown({
       for (const result of ingress) if (result.status === "rejected") { failed = true; console.error("[Server] Ingress shutdown failed:", result.reason); }
       await settle("Recorder", flushSessionRecorder);
       await settle("Capture splitting", stopSessionCaptureSplitManager);
+      await settle("Asset packs", async () => assetPacksStop);
       const startup = await startupSettled;
       if (!startup.ok) { failed = true; console.error("[Server] Startup worker shutdown failed:", startup.error); }
       const classification = await classificationSettled;

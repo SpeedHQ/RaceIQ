@@ -1,5 +1,6 @@
+import { m } from "@raceiq/client-platform/messages";
 import { AccSetupJsonSchema, setupFileFormat, setupFileRejectReason } from "@raceiq/shared/racing/setups/file-formats";
-import type { InspectedCarSetup, SetupsMessages } from "../../../contracts";
+import type { InspectedCarSetup } from "../../../contracts";
 import type { StartGameId } from "../../../contracts/start";
 
 type SetupPayload = { fileName: string } & ({ contentBase64: string; content?: never } | { content: string; contentBase64?: never });
@@ -20,7 +21,6 @@ async function fileToBase64(file: File): Promise<string> {
 
 /** Validates a dropped or browsed setup file; throws an Error whose message is ready to show. */
 export async function readSetupFile(
-  m: SetupsMessages,
   gameId: StartGameId,
   file: File,
   inspect: (contentBase64: string) => Promise<InspectedCarSetup>,

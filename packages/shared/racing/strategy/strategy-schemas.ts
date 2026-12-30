@@ -14,7 +14,7 @@ export const CompatibilityContextSchema: z.ZodType<CompatibilityContext> = z.obj
   setupKey: nullableText,
   conditions: z.object({ weather: nullableText, airTemperatureC: nullableNumber, trackTemperatureC: nullableNumber }),
 });
-export const SourceOrderSchema: z.ZodType<SourceOrder> = z.object({ epochOrdinal: count, sequence: count });
+const SourceOrderSchema: z.ZodType<SourceOrder> = z.object({ epochOrdinal: count, sequence: count });
 const RateStatisticsSchema = z.object({ p50: nullableNumber, p95: nullableNumber });
 export const MetricRateSchema: z.ZodType<MetricRate> = z.object({
   value: nullableNumber,
@@ -24,7 +24,7 @@ export const MetricRateSchema: z.ZodType<MetricRate> = z.object({
   provisional: z.boolean(),
   unavailableReason: nullableText,
 });
-export const HistoricalBaselineSchema: z.ZodType<HistoricalBaseline> = z.object({
+const HistoricalBaselineSchema: z.ZodType<HistoricalBaseline> = z.object({
   fuel: MetricRateSchema,
   tires: four(MetricRateSchema),
   evidence: z.array(z.object({ metric: z.enum(["fuel", "fl", "fr", "rl", "rr"]), sessionId: count, stintId: z.string(), eligibleLaps: count, endedAt: z.string() })),
@@ -83,7 +83,7 @@ const StrategyLapTireMetricSchema: z.ZodType<StrategyLapTireMetric> = z.object({
   unavailableReason: nullableText,
   compound: nullableText,
 });
-export const StrategyLapMetricSchema: z.ZodType<StrategyLapMetric> = z.object({
+const StrategyLapMetricSchema: z.ZodType<StrategyLapMetric> = z.object({
   lapId: count,
   lapNumber: count,
   driverKey: z.string().min(1),

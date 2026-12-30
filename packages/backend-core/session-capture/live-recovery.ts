@@ -6,7 +6,7 @@ import { liveCaptures } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 
 /** Host-bound replay implementation must be registered before live-capture restart replay begins. */
-export type LiveCaptureRecoveryReplay = (captureEpoch: string) => Promise<void>;
+type LiveCaptureRecoveryReplay = (captureEpoch: string) => Promise<void>;
 let replayUnpublished: LiveCaptureRecoveryReplay | null = null;
 // Process-local fencing only. Deployment must ensure one recovery owner per DB; DB status is not a cross-process file lease.
 const activeCaptureEpochs = new Map<string, number>();
@@ -31,7 +31,6 @@ export function registerLiveCaptureRecoveryReplay(replay: LiveCaptureRecoveryRep
 /** Reconcile physical live files against durable DB watermarks before offline job recovery. */
 export async function recoverLiveCaptureStorage(): Promise<void> {
   await withSessionCaptureMaintenanceLock(async () => {
-    
     const captures = await readDb.select().from(liveCaptures)
       .where(inArray(liveCaptures.status, ["recording", "finalizing", "recovering"])).all();
     for (const capture of captures) {
@@ -82,4 +81,3 @@ export async function recoverLiveCaptureStorage(): Promise<void> {
     }
   });
 }
-

@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { RACING_LINE_SEMANTIC_ID, TRACK_BOUNDARY_SEMANTIC_ID, type LapAnalysisContext, type RacingLineReference, type TrackBoundaryReference } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { generatedRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
 import { getBundledTrackName, loadBundledPointCsvByName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
-import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
+import { loadTrackSegments } from "@raceiq/game-sdk/tracks/segments";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -36,7 +36,7 @@ export function resolveTrackBoundaryReference(gameId: GameId, trackId: string | 
 export function resolveLapSegments(gameId: GameId, trackId: string | null | undefined): NamedSegment[] {
   if (!trackId) return [];
   const name = tryGetServerGame(gameId)?.getSharedTrackName?.(trackId) ?? trackId;
-  return name && /^[a-z0-9_-]+$/i.test(name) ? loadLabelledSegments(name, gameId) : [];
+  return name && /^[a-z0-9_-]+$/i.test(name) ? loadTrackSegments(name, gameId, trackId) : [];
 }
 
 export async function loadGeneratedRacingLineReference(gameId: GameId, trackId: string | null | undefined, carId: string | null | undefined): Promise<GeneratedRacingLineReference | undefined> {

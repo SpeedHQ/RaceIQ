@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
-import { readRecordedTelemetry } from "@raceiq/backend/test-support/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { LMU_DUMP_HEADER_SIZE, LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, iterateLMURawMemory, readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import {

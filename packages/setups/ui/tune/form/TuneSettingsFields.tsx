@@ -4,7 +4,8 @@ import { NumberField } from "./NumberField";
 import { unitLabel } from "./units";
 import type { TuneFormCar } from "../../../contracts";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
 
 type UpdateSettings = <K extends keyof TuneSettings>(group: K, field: string, value: number) => void;
 
@@ -25,7 +26,6 @@ export function TuneSettingsFields({
   updateSettings: UpdateSettings;
   setSettings: Dispatch<SetStateAction<TuneSettings>>;
 }) {
-  const { AppInput, m } = useSetupsHost();
   return (
     <div className="grid grid-cols-1 gap-4 @3xl/workspace:grid-cols-2">
       <div className="rounded-lg bg-app-surface ring-1 ring-app-border p-3 space-y-1">

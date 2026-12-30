@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
+import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
+import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
-export type IRacingTrackMapPitLineKind = "pit-road" | "merge-line";
+type IRacingTrackMapPitLineKind = "pit-road" | "merge-line";
 
 export interface IRacingTrackMapFile {
   version: number;
@@ -25,6 +27,11 @@ const STYLE = ".center-line{fill:none;stroke:#e5e7eb;stroke-width:2;vector-effec
 
 export function iRacingTrackMapPath(dir: string, ordinal: number): string {
   return resolve(dir, `${ordinal}.track.svg`);
+}
+
+/** The outline RaceIQ ships for a track, or null when it has none installed. */
+export function bundledIRacingTrackMapFile(ordinal: number): string | null {
+  return gamePackFile("iracing", `track-maps/${ordinal}.track.svg`, gameCatalogDir("iracing"));
 }
 
 function num(value: number): string {

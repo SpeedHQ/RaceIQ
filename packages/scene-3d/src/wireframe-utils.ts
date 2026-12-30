@@ -155,15 +155,15 @@ export function trailColorFromState(wheelStateLabel: string, slipRatio: number, 
   return threeColor(tireStateFromUtilization(wheelStateLabel, slipRatio, lateralUtilization).color);
 }
 
-export function suspensionColor(suspTravel: number, thresholds: number[]): string {
+export function suspensionColor(suspTravel: number, thresholds: readonly number[]): string {
   return operatingRangeColor(suspTravel * 100, thresholds);
 }
 
 // ── Geometry filtering ────────────────────────────────────────────────
 
 export const DIST_AHEAD = 80; // meters ahead of car
-export const DIST_BEHIND = 20; // meters behind car
-export const DIST_LATERAL = 30; // meters to the side
+const DIST_BEHIND = 20; // meters behind car
+const DIST_LATERAL = 30; // meters to the side
 
 /**
  * Filter world-space points by directional distance from car — shows more
@@ -307,7 +307,7 @@ interface TrackChunk {
   maxZ: number;
 }
 
-export interface TrackPoint3D { x: number; z: number; y?: number }
+interface TrackPoint3D { x: number; z: number; y?: number }
 export interface TrackIndex {
   pts: ReadonlyArray<TrackPoint3D>;
   chunks: ReadonlyArray<TrackChunk>;

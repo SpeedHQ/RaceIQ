@@ -1,5 +1,7 @@
 import type { ProcessingMetadata, SessionCaptureSplitStatus as CaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 type Props = {
   status?: CaptureSplitStatus;
@@ -9,7 +11,6 @@ type Props = {
 };
 
 export function SessionProcessingStatus({ processing, onRefresh }: { processing: ProcessingMetadata; onRefresh: () => void }) {
-  const { m, Button } = useSessionsPageHost();
   if (processing.state === "ready") return null;
   const pending = processing.state === "queued" || processing.state === "processing";
   return (
@@ -42,8 +43,7 @@ export function SessionProcessingStatus({ processing, onRefresh }: { processing:
 }
 
 export function SessionCaptureSplitStatus({ status, sessionId, processing, onRefreshProcessing }: Props) {
-  const { m, useLiveCaptureLifecycle } = useSessionsPageHost();
-  const live = useLiveCaptureLifecycle(sessionId);
+  const live = useTelemetryStore((state) => state.liveCaptureLifecycles[sessionId ?? -1] ?? null);
   const processingPending = processing?.state === "queued" || processing?.state === "processing";
   const processingStatus = processing && onRefreshProcessing && !(processingPending && status && status.phase !== "ready")
     ? <SessionProcessingStatus processing={processing} onRefresh={onRefreshProcessing} />
@@ -66,7 +66,7 @@ export function SessionCaptureSplitStatus({ status, sessionId, processing, onRef
   };
   if (!status) {
     if (!live) return processingStatus;
-    const label = live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed";
+    const label = live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed();
     return (
       <>
         {processingStatus}
@@ -108,8 +108,8 @@ export function SessionCaptureSplitStatus({ status, sessionId, processing, onRef
         {phase === "failed" && <p className="text-app-danger">{status.errorCode ? errorMessages[status.errorCode]() : m.sessions_capture_split_error_worker_failed()}</p>}
       </div>}
       {live && <div className="mt-1 text-xs text-app-text/90" data-phase={live.phase}>
-        <span className="sr-only" role={live.phase === "failed" ? "alert" : "status"} aria-live={live.phase === "failed" ? "assertive" : "polite"}>{live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed"}{live.error ? `: ${live.error}` : ""}</span>
-        <span aria-hidden="true">{live.phase === "recording" ? "Recording" : live.phase === "finalizing" ? "Finalizing recording" : live.phase === "sealed" ? "Recording saved" : "Recording failed"}</span>
+        <span className="sr-only" role={live.phase === "failed" ? "alert" : "status"} aria-live={live.phase === "failed" ? "assertive" : "polite"}>{live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed()}{live.error ? `: ${live.error}` : ""}</span>
+        <span aria-hidden="true">{live.phase === "recording" ? m.capture_recording() : live.phase === "finalizing" ? m.capture_finalizing() : live.phase === "sealed" ? m.capture_saved() : m.capture_failed()}</span>
         {live.phase === "failed" && live.error && <p className="text-app-danger">{live.error}</p>}
       </div>}
     </>

@@ -433,6 +433,28 @@ describe("buildLapsZip", () => {
     await expect(buildLapsZip([lapId])).rejects.toThrow(/raw capture/);
   });
 
+  test.each([
+    [{ captureLayoutVersion: 9 }, "Unsupported capture layout version 9 for lap"],
+    [{ captureLayoutVersion: 1 }, "has incomplete capture references"],
+    [{ captureLayoutVersion: 2, captureManifestFile: "capture-manifest.json" }, "has incomplete capture references"],
+  ])("a session with an unusable capture layout is rejected: %o", async (layout, message) => {
+    const { sid, lapIds } = await fixture();
+    await db.update(sessions).set(layout).where(eq(sessions.id, sid)).run();
+    if (layout.captureLayoutVersion === 2) {
+      await db.update(laps).set({ captureChunkId: "lap-1" }).where(eq(laps.id, lapIds[0]!)).run();
+    }
+    await expect(buildLapsZip([lapIds[0]!])).rejects.toThrow(message);
+  });
+
+  test.each([
+    ["recording.IBT", "IBT source archives require original iRacing recordings without published BIN layouts"],
+    ["gone.motec.zip", "MoTeC source archive is missing on disk"],
+  ])("an original source that cannot be exported is rejected: %s", async (rawFile, message) => {
+    const sid = await insertSession(`${process.env.DATA_DIR ?? "."}/${rawFile}`);
+    const lapId = await insertLap(sid, 1, null, null);
+    await expect(buildLapsZip([lapId])).rejects.toThrow(message);
+  });
+
   test("a capture missing from disk is skipped", async () => {
     const path = `${process.env.DATA_DIR ?? "."}/zip-test-gone-${Date.now()}.bin`;
     const sid = await insertSession(path); // never written

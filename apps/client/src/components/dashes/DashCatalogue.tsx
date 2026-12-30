@@ -7,14 +7,12 @@ import { Label } from "@raceiq/client-ui/label";
 import { useSettings, useSaveSettings } from "@raceiq/client-platform/hooks/settings";
 import { normalizeHudHostname, hudUrl } from "@raceiq/shared/platform/network/hud-hostname";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { dashboardPort } from "@/components/security/dashboard-port";
-import { dashboardShareTargets } from "@/components/security/dashboard-share";
+import { dashboardPort, dashboardShareTargets } from "@raceiq/client-platform/routes/dashboard-share";
 import { m } from "@raceiq/client-platform/messages";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { ComboDash } from "./ComboDash";
 import { ComboDash2 } from "./ComboDash2";
-import { fakeF1SemanticFixture, fakePit, fakeSectors, generateFakeSessionLaps } from "@/stories/fakeData";
+import { fakeF1SemanticFixture, fakePit, fakeSectors, generateFakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 
 const PREVIEW_LAPS = generateFakeSessionLaps(10);
 
@@ -124,9 +122,9 @@ export function DashCatalogue() {
               </div>
             )}
             {!lanTarget && <p className="text-xs text-app-text-muted">{m.access_interfaces_help()}</p>}
-            <Button variant="app-outline" size="app-sm" onClick={() => uiStore.actions.openSettings("access")}>
+            <Link to="/settings/$section" params={{ section: "access" }} className="inline-flex rounded border border-app-border-input px-2 py-0.5 text-app-label font-medium text-app-text-secondary outline-none transition-colors hover:text-app-text focus-visible:ring-2 focus-visible:ring-app-accent">
               {m.access_open_settings()}
-            </Button>
+            </Link>
           </div>
         )}
         <ul className="grid grid-cols-1 gap-6 @5xl/workspace:grid-cols-2">

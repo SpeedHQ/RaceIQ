@@ -3,13 +3,14 @@ import * as lapReads from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { STATIC_LAP_ANALYSIS_VERSION } from "@raceiq/backend-core/lap-analysis/insights";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
-import { db } from "@raceiq/db";
+import { client, db, readClient } from "@raceiq/db";
 import { lapMetrics, laps, sessionResults, sessions } from "@raceiq/db/schema";
+import { and, eq } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { driverRoutes } from "../../../src/routes/driver-routes";
-import { attributeSessionToSelf } from "../../support/self-attribution";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 
 const ids: number[] = [];
 afterEach(async () => {
@@ -82,6 +83,14 @@ test("overview reports selected-game career, windowed traits and faults from cac
     expect(body.traits[0]).toMatchObject({ current: { score: 83, samples: 12 }, previous: { score: 100, samples: 10 }, delta: -17 });
     expect(body.traits[5]).toMatchObject({ current: { score: null }, unavailableReason: "unsupported-by-game" });
     expect(body.faults).toEqual([{ id: "driving-coasting", trait: "braking", lapsAffected: 6, lapsChecked: 12, medianTimeLossS: null }]);
+    expect(body.traits[0]!.weeks.at(-1)).toEqual({ from: body.pace.weeks.at(-1)!.from, score: 83, samples: 12 });
+    const coastingLaps = await db.select({ id: laps.id }).from(laps).where(and(eq(laps.sessionId, current), eq(laps.lapNumber, 6))).all();
+    expect(body.traits[0]!.findings).toEqual([{
+      id: "driving-coasting", affectsScore: true, judged: true, kind: "count", unit: "laps",
+      current: { affected: 6, checked: 12 }, previous: { affected: 0, checked: 10 },
+      medianTimeLossS: null, stint: null, example: { sessionId: current, lapId: coastingLaps[0]!.id },
+    }]);
+    expect(body.traits[5]).toMatchObject({ samplesNeeded: null, findings: [] });
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   } finally {
     for (const spy of spies) spy.mockRestore();
@@ -91,9 +100,44 @@ test("overview reports selected-game career, windowed traits and faults from cac
 
 test("racecraft comes from F1 25 race results only", async () => {
   initServerGameAdapters();
+  const sessionByPosition = new Map<number, number>();
   for (const [finishingPosition, sessionType] of [[1, "race"], [3, "race"], [4, "race"], [2, "race"], [9, "race"], [20, "qualifying"]] as const) {
     const sessionId = await seedSession("f1-2025", 3, sessionType);
+    sessionByPosition.set(finishingPosition, sessionId);
     await db.insert(sessionResults).values({ sessionId, sessionType, finishingPosition, qualifyingPosition: 3 }).run();
   }
-  expect((await overview("f1-2025")).traits[5]!.current).toEqual({ score: 60, samples: 5 });
+  const racecraft = (await overview("f1-2025")).traits[5]!;
+  expect(racecraft.current).toEqual({ score: 60, samples: 5 });
+  expect(racecraft.findings).toMatchObject([
+    { id: "score-racecraft", unit: "races", current: { affected: 2, checked: 5 }, example: { sessionId: sessionByPosition.get(9), lapId: null } },
+  ]);
+});
+
+test("the number of database reads grows only with batches of 500 laps", async () => {
+  initServerGameAdapters();
+  const sessionId = await seedSession("ams2", 5);
+  const addLaps = async (from: number, to: number) => {
+    for (let start = from; start < to; start += 500) {
+      const rows = await db.insert(laps).values(Array.from({ length: Math.min(500, to - start) }, (_, index) => ({
+        sessionId, lapNumber: start + index + 1, lapTime: 90, isValid: true, createdAt: daysAgo(5),
+      }))).returning({ id: laps.id }).all();
+      await db.insert(lapMetrics).values(rows.map(({ id }) => ({
+        lapId: id, insightVersion: STATIC_LAP_ANALYSIS_VERSION, insights: "[]", unavailableDetectors: "[]", segmentStats: "[]",
+      }))).run();
+    }
+  };
+  const readsFor = async (analysedLaps: number) => {
+    const spies = [...new Set([client, readClient])].map((connection) => spyOn(connection, "execute"));
+    try {
+      expect((await overview("ams2")).coverage.analysedLaps).toBe(analysedLaps);
+      return spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  };
+  await addLaps(0, 50);
+  const small = await readsFor(50);
+  await addLaps(50, 5_000);
+  expect(small).toBeGreaterThan(0);
+  expect(await readsFor(5_000)).toBe(small + 9);
 });

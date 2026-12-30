@@ -1,27 +1,37 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 import { createElement, type ComponentProps } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { host, m } from "../fixtures/host";
-import type { SessionsPageHost } from "../../contracts";
+import * as router from "@tanstack/react-router";
+import * as buttonModule from "@raceiq/client-ui/button";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 
 mock.module("@tanstack/react-router", () => ({
+  ...router,
   Link: () => null,
   useNavigate: () => () => undefined,
   useLocation: () => ({ state: {} }),
   useSearch: () => ({}),
 }));
 
-type CapturedButtonProps = ComponentProps<SessionsPageHost["Button"]>;
+type CapturedButtonProps = ComponentProps<typeof buttonModule.Button>;
 const capturedButtons: CapturedButtonProps[] = [];
-const Button: SessionsPageHost["Button"] = (props) => {
-  capturedButtons.push(props);
-  return <button disabled={props.disabled}>{props.children}</button>;
-};
+const realButtonModule = { ...buttonModule };
+mock.module("@raceiq/client-ui/button", () => ({
+  ...realButtonModule,
+  Button: (props: CapturedButtonProps) => {
+    capturedButtons.push(props);
+    return <button disabled={props.disabled}>{props.children}</button>;
+  },
+}));
+afterAll(() => {
+  mock.module("@raceiq/client-ui/button", () => realButtonModule);
+});
 
 // Load after mocking the router so the unit test needs no application router.
-const { SessionLapTable, SessionToolbar, SessionsPageProvider } = await import("@raceiq/sessions-page/ui");
+const { SessionLapTable, SessionToolbar } = await import("@raceiq/sessions-page/ui");
 
 const session: SessionMeta = { id: 1, trackId: "10", carId: "20", createdAt: "", processing: { state: "ready", stage: null, error: null } };
 const sessions = [session];
@@ -33,7 +43,7 @@ type ToolbarOverrides = Partial<Pick<ComponentProps<typeof SessionToolbar>, "exp
 function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarSessions: SessionMeta[] = sessions, overrides: ToolbarOverrides = {}) {
   capturedButtons.length = 0;
   return renderToStaticMarkup(
-    createElement(SessionsPageProvider, { host: { ...host, Button, getLocale: () => "en", useGameRoute: () => "/fm23" }, children: createElement(SessionToolbar, {
+    createElement(SessionToolbar, {
       sessions: toolbarSessions,
       allLaps,
       trackNames: {},
@@ -65,7 +75,7 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       isDeleting: false,
       deleteError: null,
       selectAll: null,
-    }) }),
+    }),
   );
 }
 
@@ -126,16 +136,9 @@ describe("Sessions toolbar controls", () => {
 });
 
 test("AMS2 race shows unavailable cooldown timing and preserves equal measured durations", () => {
-  const children = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
-  const tableHost = {
-    ...host, Table: children, TableHeader: children, TableBody: children,
-    TableRow: children, TableCell: children, TableHead: children,
-    bestSectorLapIds: () => [], formatLapTime: (time: number) => time === 0 ? "--:--.---" : `lap-time-${time}`,
-  };
   const race: SessionMeta = { ...session, gameId: "ams2", sessionType: "race" };
   const markup = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <SessionsPageProvider host={tableHost}>
         <SessionLapTable session={race} laps={[
           { ...lap, isValid: false, invalidReason: "game-invalidated" },
           { ...secondLap, isValid: false, invalidReason: "incomplete" },
@@ -144,10 +147,9 @@ test("AMS2 race shows unavailable cooldown timing and preserves equal measured d
           { ...lap, id: 105, lapNumber: 5, lapTime: 0, isValid: false, invalidReason: "incomplete", classification: "in_lap" },
         ]} sectorCount={0} lapSortKey="lap" lapSortDir="asc" toggleLapSort={() => {}}
           selectedLaps={new Set()} toggleLapSelection={() => {}} refreshProcessingStatus={() => {}} />
-      </SessionsPageProvider>
     </QueryClientProvider>,
   );
-  expect(markup.match(/lap-time-90/g)).toHaveLength(3);
-  expect(markup).toContain("lap-time-91");
-  expect(markup).not.toContain("--:--.---");
+  expect(markup.split(formatLapTime(90))).toHaveLength(4);
+  expect(markup).toContain(formatLapTime(91));
+  expect(markup).not.toContain(formatLapTime(0));
 });

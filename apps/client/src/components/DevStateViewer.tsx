@@ -5,7 +5,7 @@ import { useTelemetryStore, telemetryStore } from "@raceiq/client-platform/store
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { Switch } from "@raceiq/client-ui/switch";
 
-export type DevStateContentProps = {
+type DevStateContentProps = {
   server: unknown | null;
   stores: { telemetry: unknown; game: unknown; ui: unknown; devTelemetry?: unknown };
   paused: boolean;
@@ -38,6 +38,7 @@ export function DevStateContent({ server, stores, paused, onTogglePause }: DevSt
 
 export function DevStateViewer() {
   useEffect(() => telemetryStore.actions.acquireDevState(), []);
+  useEffect(() => telemetryStore.actions.acquireLmuLiveContext(), []);
   const devState = useTelemetryStore((s) => s.devState);
   const devStatePaused = useTelemetryStore((s) => s.devStatePaused);
   const telemetry = useTelemetryStore((s) => s);

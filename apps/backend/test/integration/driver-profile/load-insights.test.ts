@@ -15,7 +15,7 @@ import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { recordFmSession } from "../../support/driver-profile/fm-recording";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { attributeSessionToSelf } from "../../support/self-attribution";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 
 const workerPool = createBackendWorkerPool({ size: 1 });
 beforeAll(() => installWorkerPool(workerPool));

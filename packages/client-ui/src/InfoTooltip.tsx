@@ -1,73 +1,59 @@
-import { useControlLabels } from "./control-labels";
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { Info } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Button } from "./button";
+import { type ReactNode, useState } from "react";
+import { useControlLabels } from "./control-labels";
 
-export function Tooltip({ children, content, position = "top" }: { children: ReactNode; content: ReactNode; position?: "top" | "bottom" }) {
-  const posClass = position === "top" ? "bottom-full mb-2" : "top-full mt-2";
+interface TooltipProps {
+  children: ReactNode;
+  content: ReactNode;
+  position?: "top" | "bottom";
+  /** Accessible name of the trigger when its content does not say enough. */
+  label?: string;
+  className?: string;
+  contentClassName?: string;
+}
+
+/** Shows `content` on hover, focus or tap, above every panel so that no scroll edge cuts it off. */
+export function Tooltip({ children, content, position = "top", label, className, contentClassName }: TooltipProps) {
+  const [open, setOpen] = useState(false);
   return (
-    <span className="group/tip relative inline-flex items-center">
-      {children}
-      <span
-        className={`absolute left-0 ${posClass} w-max max-w-[280px] hidden group-hover/tip:block bg-app-surface-alt border border-app-border-input rounded px-2 py-1.5 text-app-caption text-app-text-secondary z-50 pointer-events-none leading-relaxed whitespace-normal`}
+    <TooltipPrimitive.Root open={open && content != null} onOpenChange={setOpen}>
+      <TooltipPrimitive.Trigger
+        type="button"
+        delay={0}
+        closeOnClick={false}
+        aria-label={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(true);
+        }}
+        className={cn("inline-flex cursor-help items-center gap-1 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-app-accent", className)}
       >
-        {content}
-      </span>
-    </span>
+        {children}
+      </TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Positioner side={position} align="start" sideOffset={8} collisionPadding={8} className="isolate z-50">
+          <TooltipPrimitive.Popup
+            role="tooltip"
+            className={cn("w-max max-w-[280px] rounded border border-app-border-input bg-app-surface-alt px-2 py-1.5 text-app-caption leading-relaxed text-app-text-secondary", contentClassName)}
+          >
+            {content}
+          </TooltipPrimitive.Popup>
+        </TooltipPrimitive.Positioner>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
   );
 }
 
-/**
- * Small info icon that shows a tooltip on hover.
- * Wrap in a flex container alongside a label for best alignment.
- */
-export function InfoTooltip({
-  children,
-  position = "top",
-  width = "max",
-}: {
-  children: ReactNode;
-  /** Whether tooltip pops above or below the icon */
-  position?: "top" | "bottom";
-  /** Tailwind max-w class token or "max" for w-max */
-  width?: "max" | "xs" | "sm" | "md";
-}) {
-  const labels = useControlLabels();
-  const posClass = position === "top" ? "bottom-full mb-2" : "top-full mt-2";
-  const widthClass = width === "max" ? "w-max max-w-[240px]" : width === "xs" ? "w-[180px]" : width === "sm" ? "w-[220px]" : "w-[280px]";
-  const [tapOpen, setTapOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!tapOpen) return;
-    const handler = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setTapOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    document.addEventListener("touchstart", handler);
-    return () => {
-      document.removeEventListener("mousedown", handler);
-      document.removeEventListener("touchstart", handler);
-    };
-  }, [tapOpen]);
+const WIDTHS = { max: "max-w-[240px]", xs: "w-[180px]", sm: "w-[220px]", md: "w-[280px]" } as const;
 
+/** A small info icon with a tooltip. Put it in a flex container beside its label. */
+export function InfoTooltip({ children, position, width = "max" }: { children: ReactNode; position?: "top" | "bottom"; width?: keyof typeof WIDTHS }) {
+  const labels = useControlLabels();
   return (
-    <span ref={ref} className="group/tip relative inline-flex items-center shrink-0">
-      <Button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setTapOpen((o) => !o);
-        }}
-        aria-label={labels.moreInfo()}
-        className="inline-flex items-center p-0 m-0 bg-transparent border-0 cursor-help"
-      >
-        <Info className="w-3 h-3 text-app-text-dim" />
-      </Button>
-      <span
-        className={`absolute left-0 ${posClass} ${widthClass} ${tapOpen ? "block" : "hidden group-hover/tip:block"} bg-app-surface-alt border border-app-border-input rounded px-2 py-1.5 text-app-caption text-app-text-secondary z-50 pointer-events-none normal-case tracking-normal leading-relaxed`}
-      >
-        {children}
-      </span>
-    </span>
+    <Tooltip content={children} position={position} label={labels.moreInfo()} className="shrink-0" contentClassName={WIDTHS[width]}>
+      <Info aria-hidden="true" className="size-3 text-app-text-dim" />
+    </Tooltip>
   );
 }

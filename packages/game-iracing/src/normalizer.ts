@@ -51,7 +51,7 @@ export function createIRacingParserState(): IRacingParserState {
   };
 }
 
-export interface IRacingParserCheckpointV1 {
+interface IRacingParserCheckpointV1 {
   format: "raceiq:iracing-parser";
   version: 1;
   state: IRacingParserState;

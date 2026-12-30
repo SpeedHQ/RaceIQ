@@ -1,18 +1,18 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo } from "react";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { ChartTooltip } from "./ChartTooltip";
-import { nearestCornerLabel } from "./detect-corners";
 import { Lane, type LaneSegment, type LaneSeries } from "./Lane";
-import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
+import { laneIssueMarkers } from "./issue-markers";
+import { LINE_SPREAD_THRESHOLD_M, spreadAt, spreadColor } from "./line-spread";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { consistencyAt, sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
 interface ConsistencyLanesProps {
   traces: LapTrace[];
   primaryLapId: number | null;
   cornerFracs: number[];
-  corners?: TrackCorner[];
   issues: TuneIssue[];
   cursorFrac: number | null;
   onCursorFrac: (f: number | null) => void;
@@ -25,13 +25,6 @@ interface ConsistencyLanesProps {
   onRangeSelect?: (startFrac: number, endFrac: number) => void;
   onZoomOut?: () => void;
 }
-// Same threshold as packages/backend-core/lap-analysis/consistency.ts LINE_SPREAD_THRESHOLD_M.
-const LINE_SPREAD_THRESHOLD_M = 1.5;
-
-function spreadColor(spreadM: number): string {
-  return spreadM < LINE_SPREAD_THRESHOLD_M ? severityColor(0) : spreadM < LINE_SPREAD_THRESHOLD_M * 2 ? severityColor(1) : severityColor(3);
-}
-
 /** Same theme-owned severity banding as the lap-time consistency readout. */
 function scoreColor(score: number): string {
   return severityRangeColor(100 - score, [20, 40]);
@@ -64,26 +57,6 @@ function spreadSegments(trace: LineSpreadTrace): LaneSegment[] {
   return segments;
 }
 
-/** Linear-interpolate `spreadM` at fraction `f` along the trace's own fracs array. */
-function spreadValueAt(trace: LineSpreadTrace, f: number): number {
-  const { fracs, spreadM } = trace;
-  const n = fracs.length;
-  if (n === 0) return 0;
-  if (n === 1 || f <= fracs[0]) return spreadM[0];
-  if (f >= fracs[n - 1]) return spreadM[n - 1];
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fracs[mid] <= f) lo = mid;
-    else hi = mid;
-  }
-  const span = fracs[hi] - fracs[lo];
-  if (span <= 0) return spreadM[lo];
-  const t = (f - fracs[lo]) / span;
-  return spreadM[lo] + (spreadM[hi] - spreadM[lo]) * t;
-}
-
 const CHANNELS = [
   { key: "steer" as const, label: "Steering", domain: [-1.05, 1.05] as [number, number], color: "var(--ch-steer)", issueKinds: new Set(["oversteer", "understeer"]) },
   { key: "brake" as const, label: "Brake", domain: [0, 1.05] as [number, number], color: "var(--ch-brake)", issueKinds: new Set(["brake-lockup", "bottoming"]) },
@@ -101,7 +74,6 @@ export function ConsistencyLanes({
   traces,
   primaryLapId,
   cornerFracs,
-  corners = [],
   issues,
   cursorFrac,
   onCursorFrac,
@@ -159,15 +131,7 @@ export function ConsistencyLanes({
     const max = Math.max(...lineSpread!.spreadM, LINE_SPREAD_THRESHOLD_M);
     return [0, max * 1.15];
   }, [hasLineSpread, lineSpread]);
-  const issueMarkers = useMemo(() => {
-    const seen = new Set<number>();
-    return issues.flatMap((issue) => {
-      if (issue.distanceFrac == null || seen.has(issue.distanceFrac)) return [];
-      seen.add(issue.distanceFrac);
-      const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";
-      return [{ frac: issue.distanceFrac, color }];
-    });
-  }, [issues]);
+  const issueMarkers = useMemo(() => laneIssueMarkers(issues), [issues]);
   const channelSeries = useMemo(
     () =>
       Object.fromEntries(
@@ -236,7 +200,6 @@ export function ConsistencyLanes({
               tooltip={(f) => {
                 const score = consistencyAt(traces, f, ch.key);
                 const scoreColorValue = score == null ? "var(--app-text-dim)" : scoreColor(score);
-                const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
                 // themselves already show every lap's trace). Aggregate the
                 // valid laps at this fraction instead.
                 const valid = traces.filter((t) => t.isValid);
@@ -258,19 +221,19 @@ export function ConsistencyLanes({
                 const hasSpeed = Number.isFinite(minSpeed) && Number.isFinite(maxSpeed);
                 return (
                   <div className="space-y-1">
-                    <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                    <ChartTooltip rows={[]} />
                     <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                       <div>
-                        consistency: <span style={{ color: scoreColorValue }}>{score == null ? "—" : score.toFixed(0)}</span>
+                        {m.trackfocus_consistency_score()}: <span style={{ color: scoreColorValue }}>{score == null ? "—" : score.toFixed(0)}</span>
                       </div>
                       <div>
-                        Δ worst:{" "}
+                        Δ {m.trackfocus_worst()}:{" "}
                         <span style={{ color: worstDelta != null && worstDelta > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>
                           {worstDelta != null ? `${worstDelta >= 0 ? "+" : ""}${worstDelta.toFixed(3)}s` : "—"}
                         </span>
                       </div>
                       <div>
-                        speed: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
+                        {m.trackfocus_speed()}: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
                       </div>
                     </div>
                   </div>
@@ -281,7 +244,7 @@ export function ConsistencyLanes({
         );
       })}
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Speed (km/h)</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_speed_title()}</div>
         <Lane
           bgFill="transparent"
           height={120}
@@ -298,7 +261,6 @@ export function ConsistencyLanes({
           tooltip={
             traces.length > 0
               ? (f) => {
-                  const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
                   const valid = traces.filter((t) => t.isValid);
                   let minSpeed = Number.POSITIVE_INFINITY;
                   let maxSpeed = Number.NEGATIVE_INFINITY;
@@ -311,13 +273,13 @@ export function ConsistencyLanes({
                   const bestSpeed = bestTrace ? sampleAt(bestTrace, "speedKmh", f) : null;
                   return (
                     <div className="space-y-1">
-                      <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                      <ChartTooltip rows={[]} />
                       <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                         <div>
-                          primary: <span className="text-app-accent">{bestSpeed != null ? `${bestSpeed.toFixed(0)}km/h` : "—"}</span>
+                          {m.trackfocus_primary()}: <span className="text-app-accent">{bestSpeed != null ? `${bestSpeed.toFixed(0)}km/h` : "—"}</span>
                         </div>
                         <div>
-                          spread: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
+                          {m.trackfocus_spread()}: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
                         </div>
                       </div>
                     </div>
@@ -328,7 +290,7 @@ export function ConsistencyLanes({
         />
       </div>
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Δ time vs primary (s, cumulative)</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_time_delta()}</div>
         <Lane
           bgFill="transparent"
           height={100}
@@ -345,7 +307,6 @@ export function ConsistencyLanes({
           tooltip={(f) => {
             const withDelta = traces.filter((t) => deltas.has(t.lapId) && t.isValid);
             if (withDelta.length === 0 || !bestTrace) return null;
-            const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
             const bestT = sampleAt(bestTrace, "timeS", f);
             let worst: number | null = null;
             let sum = 0;
@@ -357,14 +318,14 @@ export function ConsistencyLanes({
             const avg = sum / withDelta.length;
             return (
               <div className="space-y-1">
-                <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                <ChartTooltip rows={[]} />
                 <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                   <div>
-                    Δ worst:{" "}
+                    Δ {m.trackfocus_worst()}:{" "}
                     <span style={{ color: worst != null && worst > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{worst != null ? `${worst >= 0 ? "+" : ""}${worst.toFixed(3)}s` : "—"}</span>
                   </div>
                   <div>
-                    Δ avg: <span style={{ color: avg > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{`${avg >= 0 ? "+" : ""}${avg.toFixed(3)}s`}</span>
+                    Δ {m.trackfocus_average()}: <span style={{ color: avg > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{`${avg >= 0 ? "+" : ""}${avg.toFixed(3)}s`}</span>
                   </div>
                 </div>
               </div>
@@ -374,22 +335,22 @@ export function ConsistencyLanes({
       </div>
       <div>
         <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          Race line spread (m)
+          {m.trackfocus_line_spread()}
           {hasLineSpread && (
             <span
               className="font-mono tabular-nums normal-case tracking-normal"
               style={{ color: scoreColor(lineSpread!.consistencyScore) }}
-              title={`Racing-line consistency — 100 = laps trace the same line. Mean spread ${lineSpread!.overallSpreadM.toFixed(2)}m over ${lineSpread!.lapCount} clean laps.`}
+              title={m.trackfocus_line_help({ spread: lineSpread!.overallSpreadM.toFixed(2), laps: lineSpread!.lapCount })}
             >
-              {lineSpread!.consistencyScore}% consistent
+              {m.trackfocus_line_score({ score: lineSpread!.consistencyScore })}
             </span>
           )}
           {hasLineSpread && lineSpread!.lowTrust && (
             <span
               className="px-1 py-px rounded text-app-micro font-normal normal-case tracking-normal bg-app-surface-alt border border-app-border text-app-text-dim"
-              title={`Average racing-line spread exceeds ${LINE_SPREAD_THRESHOLD_M}m — the line varies notably lap-to-lap.`}
+              title={m.trackfocus_line_unsteady_help({ limit: LINE_SPREAD_THRESHOLD_M })}
             >
-              inconsistent line
+              {m.trackfocus_line_unsteady()}
             </span>
           )}
         </div>
@@ -413,21 +374,21 @@ export function ConsistencyLanes({
               { value: LINE_SPREAD_THRESHOLD_M * 2, color: severityColor(3), opacity: 0.6, dash: [4, 3] },
             ]}
             tooltip={(f) => {
-              const spreadM = spreadValueAt(lineSpread!, f);
+              const spreadM = spreadAt(lineSpread!, f);
               return (
                 <div className="space-y-1">
                   <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                     <div>
-                      spread: <span style={{ color: spreadColor(spreadM) }}>{spreadM.toFixed(2)}m</span>
+                      {m.trackfocus_spread()}: <span style={{ color: spreadColor(spreadM) }}>{spreadM.toFixed(2)}m</span>
                     </div>
-                    <div className="text-app-text-dim">over {lineSpread!.lapCount} clean laps</div>
+                    <div className="text-app-text-dim">{m.trackfocus_over_laps({ count: lineSpread!.lapCount })}</div>
                   </div>
                 </div>
               );
             }}
           />
         ) : (
-          <div className="h-[90px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No race line data</div>
+          <div className="h-[90px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_line()}</div>
         )}
       </div>
     </div>

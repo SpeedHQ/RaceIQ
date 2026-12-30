@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { cornerLabelsAt } from "../debrief-model";
 import { groupIssuesBySector } from "../issue-groups";
+import { IssueCauses, UnmeasurableSymptoms } from "../causes/IssueCauses";
 import type { FocusLapDetail } from "../useFocusLapDetail";
 import { issueKey, PANEL_CLASS, PanelHeader, type Priority, SECTOR_COLORS, SectionStatus, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
 import { m } from "@raceiq/client-platform/messages";
@@ -35,43 +36,41 @@ interface FindingsPanelProps extends Linking {
   issuesLap: number | null;
   pinnedIssue: TuneIssue | undefined;
   onTogglePin: (issue: TuneIssue) => void;
-  className: string;
 }
 
-export function FindingsPanel({ workOnNext, detail, corners, issuesLap, activeFraction, pinnedIssue, onHover, onTogglePin, className }: FindingsPanelProps) {
+export function FindingsPanel({ workOnNext, detail, corners, issuesLap, activeFraction, pinnedIssue, onHover, onTogglePin }: FindingsPanelProps) {
   const { issues, issuesQuery } = detail;
   return (
-    <div className={`${PANEL_CLASS} ${className}`}>
-      <div className="min-h-0 flex-1 @4xl/workspace:overflow-y-auto">
-        <section aria-label={m.review_debrief_work_on_next()}>
-          <PanelHeader title={m.review_debrief_work_on_next()}>
-            <span className="text-app-compact text-app-text-muted">{m.review_debrief_work_on_next_hint()}</span>
-          </PanelHeader>
-          <div className="px-3">{workOnNext}</div>
-        </section>
-        <section aria-label={m.review_issues()} data-testid="debrief-issues" className="border-t border-app-border">
-          <PanelHeader title={m.review_issues()}>
-            <span className="flex gap-2 text-app-compact text-app-text-muted">
-              {issuesLap != null && <span>{m.analyse_lap_number({ lap: issuesLap })}</span>}
-              {issues && <span className="font-mono tabular-nums">{issues.length}</span>}
-            </span>
-          </PanelHeader>
-          {!issues && issuesQuery.isError ? (
-            <div className="px-3 py-2"><SectionStatus isError onRetry={() => void issuesQuery.refetch()} /></div>
-          ) : !issues ? (
-            <p role="status" className="px-3 py-2 text-app-subtext text-app-text-muted">{m.review_loading_issues()}</p>
-          ) : issues.length === 0 ? (
-            <p className="px-3 py-2 text-app-subtext text-app-text-muted">{m.review_no_issues_detected()}</p>
-          ) : (
-            <IssueGroups detail={detail} corners={corners} activeFraction={activeFraction} pinnedIssue={pinnedIssue} onHover={onHover} onTogglePin={onTogglePin} />
-          )}
-        </section>
-      </div>
+    <div className={PANEL_CLASS}>
+      <section aria-label={m.review_debrief_work_on_next()}>
+        <PanelHeader title={m.review_debrief_work_on_next()}>
+          <span className="text-app-compact text-app-text-muted">{m.review_debrief_work_on_next_hint()}</span>
+        </PanelHeader>
+        {workOnNext}
+      </section>
+      <section aria-label={m.review_issues()} data-testid="debrief-issues" className="mt-6 border-t border-app-border pt-4">
+        <PanelHeader title={m.review_issues()}>
+          <span className="flex gap-2 text-app-compact text-app-text-muted">
+            {issuesLap != null && <span>{m.analyse_lap_number({ lap: issuesLap })}</span>}
+            {issues && <span className="font-mono tabular-nums">{issues.length}</span>}
+          </span>
+        </PanelHeader>
+        {!issues && issuesQuery.isError ? (
+          <div className="py-2"><SectionStatus isError onRetry={() => void issuesQuery.refetch()} /></div>
+        ) : !issues ? (
+          <p role="status" className="py-2 text-app-subtext text-app-text-muted">{m.review_loading_issues()}</p>
+        ) : issues.length === 0 ? (
+          <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_issues_detected()}</p>
+        ) : (
+          <IssueGroups detail={detail} corners={corners} activeFraction={activeFraction} pinnedIssue={pinnedIssue} onHover={onHover} onTogglePin={onTogglePin} />
+        )}
+        {issues && detail.lapId != null && <UnmeasurableSymptoms lapId={detail.lapId} issueCount={issues.length} className="border-t border-app-border pt-2" />}
+      </section>
     </div>
   );
 }
 
-function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, activeFraction, pinnedIssue, onHover, onTogglePin }: Linking & Pick<FindingsPanelProps, "detail" | "corners" | "pinnedIssue" | "onTogglePin">) {
+function IssueGroups({ detail: { gameId, lapId, issues, sectorTimes, telemetry }, corners, activeFraction, pinnedIssue, onHover, onTogglePin }: Linking & Pick<FindingsPanelProps, "detail" | "corners" | "pinnedIssue" | "onTogglePin">) {
   const kindLabels: Record<TuneIssueKind, () => string> = {
     understeer: m.dynamics_state_understeer,
     oversteer: m.dynamics_state_oversteer,
@@ -79,16 +78,19 @@ function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, acti
     bottoming: m.review_issue_bottoming,
     "tyre-pressure": m.review_issue_tyre_pressure,
     "tyre-temp": m.review_issue_tyre_temp,
+    wheelspin: m.review_issue_wheelspin,
+    "energy-shortfall": m.review_issue_energy_shortfall,
   };
   const sectorOf = new Map(groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector.flatMap((sector, index) => sector.map((issue) => [issue, `S${index + 1}`] as const)));
   const groups = groupBy(issues ?? [], (issue) => issue.kind);
+  if (lapId == null) return null;
   return (
     <ul className="divide-y divide-app-border">
       {[...groups].map(([kind, group]) => {
         const worst = group.reduce((a, b) => (SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity] ? b : a));
         const located = group.filter((issue): issue is TuneIssue & { distanceFrac: number } => issue.distanceFrac != null).sort((a, b) => a.distanceFrac - b.distanceFrac);
         return (
-          <li key={kind} className="flex items-start gap-2 px-3 py-2">
+          <li key={kind} className="flex items-start gap-2 py-2.5">
             <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full" style={{ backgroundColor: SEVERITY_COLORS[worst.severity] }} />
             <div className="min-w-0 flex-1">
               <div className="text-app-subtext font-medium text-app-text">{kindLabels[kind]()}</div>
@@ -105,10 +107,12 @@ function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, acti
                   })}
                 </div>
               )}
-              {group.filter((issue) => issue.distanceFrac == null).map((issue) => (
-                <div key={`${issue.corner ?? ""}-${issue.detail}`} className="mt-1 text-app-detail text-app-text-muted">
-                  {issue.corner && !issue.detail.startsWith(issue.corner) ? `${issue.corner} · ${issue.detail}` : issue.detail}
-                </div>
+              {group.filter((issue) => issue.distanceFrac == null || (issue === pinnedIssue && issue.symptomId)).map((issue) => (
+                <IssueCauses key={`${issue.corner ?? ""}-${issue.detail}`} issue={issue} lapId={lapId} gameId={gameId}>
+                  <div className="mt-1 text-app-detail text-app-text-muted">
+                    {issue.corner && !issue.detail.startsWith(issue.corner) ? `${issue.corner} · ${issue.detail}` : issue.detail}
+                  </div>
+                </IssueCauses>
               ))}
             </div>
           </li>
@@ -130,7 +134,7 @@ export function PriorityList({ gameId, sessionId, lapId, priorities, analysePath
   return (
     <ol data-testid="debrief-priorities" className="divide-y divide-app-border">
       {priorities.map(({ insight, frame, fraction, corners }, index) => (
-        <li key={insight.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 py-2" onPointerEnter={() => onHover(fraction)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(fraction)} onBlur={() => onHover(null)}>
+        <li key={insight.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 py-2.5" onPointerEnter={() => onHover(fraction)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(fraction)} onBlur={() => onHover(null)}>
           <span className={`flex size-6 items-center justify-center rounded-full border font-mono text-app-compact ${fraction != null && fraction === activeFraction ? "border-app-accent text-app-accent" : "border-app-border text-app-text-muted"}`}>{index + 1}</span>
           <div className="min-w-0">
             <div className="text-app-subtext font-semibold text-app-text">{insight.label}</div>

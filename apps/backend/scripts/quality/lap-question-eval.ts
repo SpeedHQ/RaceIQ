@@ -1,7 +1,4 @@
 import { parseArgs } from "node:util";
-import { getAnalysis } from "@raceiq/db/analysis-queries";
-import { analysisRoutes } from "../../src/routes/laps/analysis-routes";
-import { freshLapReport } from "./fresh-lap-report";
 import { initDb } from "@raceiq/db/init";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -28,16 +25,13 @@ const cases = {
 };
 const settings = loadSettings();
 if (settings.chatProvider !== "chatgpt-subscription" || settings.chatModel !== "gpt-6-luna" || process.env.SERVER_HOST !== "127.0.0.1") throw Error("Configure loopback RaceIQ chat with gpt-6-luna subscription first");
-if (!process.env.DATA_DIR || settings.aiProvider !== "chatgpt-subscription" || settings.aiModel !== settings.chatModel) {
-  throw Error("Use a disposable fixture DATA_DIR and configure gpt-6-luna for both analysis and chat");
-}
+if (!process.env.DATA_DIR) throw Error("Use a disposable fixture DATA_DIR");
 await initDb(); initGameAdapters(); initServerGameAdapters();
 let thread = "";
-const app = createChatRoutes({ resolveActiveThread: async () => thread }).route("/", analysisRoutes);
+const app = createChatRoutes({ resolveActiveThread: async () => thread });
 const server = startHttpServer({ port: 0, staticDir: null, devPublicDir: null, app });
 const origin = `http://127.0.0.1:${server.port}`;
 async function ask(id: number, question: string) {
-  if (await getAnalysis(id)) throw Error("Chat requires a report-free LMU eval fixture");
   const started = performance.now();
   const response = await fetch(`${origin}/api/laps/${id}/chat`, { method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", id: crypto.randomUUID(), parts: [{ type: "text", text: question }] }] }), signal: AbortSignal.timeout(180000) });
   const raw = await response.text();
@@ -49,7 +43,6 @@ async function ask(id: number, question: string) {
   const calls = events.filter(e => e.type === "tool-input-available").map(e => ({ name: String(e.toolName), args: e.input }));
   const steps: { model: string; inputTokens: number; outputTokens: number }[] = finish?.messageMetadata?.subscriptionUsage ?? [];
   if (!answer || events.some(e => e.type === "error") || !steps.length || steps.some(s => s.model !== settings.chatModel)) throw Error(`Incomplete or unverified response: ${events.find(e => e.type === "error")?.errorText ?? finish?.finishReason}`);
-  if (calls.some(call => call.name === "generate_lap_analysis")) throw Error("Chat attempted report generation");
   const input = steps.reduce((a,s) => a + s.inputTokens,0), output = steps.reduce((a,s) => a + s.outputTokens,0);
   return { answer, calls, ms, turns: steps.length, input, output };
 }
@@ -68,14 +61,6 @@ try {
         console.log(JSON.stringify({ phase: "chat", status: "failed", test, lap: f.id, repeat, pass: false, error: String(e) }));
         process.exitCode = 1;
       }
-    }
-    try {
-      if (await getAnalysis(f.id)) throw Error("Expected a report-free LMU fixture before the report trial");
-      const result = await freshLapReport(new URL(origin), f.id, "gpt-6-luna");
-      console.log(JSON.stringify({ phase: "analysis", status: "completed", lap: f.id, ...result }));
-    } catch (error) {
-      console.log(JSON.stringify({ phase: "analysis", status: "failed", lap: f.id, error: String(error) }));
-      process.exitCode = 1;
     }
   }
 } finally { server.stop(true); }

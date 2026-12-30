@@ -10,7 +10,7 @@ function layoutToDrivetrain(layout: string): string {
   return "RWD";
 }
 
-export function parsePage(content: string, pageName: string): WikiCar | null {
+function parsePage(content: string, pageName: string): WikiCar | null {
   const car: WikiCar = { pageName };
   const infoboxMatch = content.match(/\{\{CarInfobox([\s\S]*?)\n\}\}/);
   if (infoboxMatch) {

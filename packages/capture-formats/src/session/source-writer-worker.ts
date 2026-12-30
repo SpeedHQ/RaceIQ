@@ -9,7 +9,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { dirname } from "node:path";
-import { syncDirectoryTree } from "./durable-directory";
+import { syncCreatedDirectories } from "./durable-directory";
 if (!parentPort) throw new Error("Source writer requires worker thread");
 const port = parentPort;
 let handle: FileHandle | null = null;
@@ -27,6 +27,7 @@ let bytesWritten = 0;
 let fileDev = "";
 let fileIno = "";
 let directoryDurable = false;
+let firstCreatedDirectory: string | undefined;
 const failSequence = (workerData as { failSequence?: number } | undefined)?.failSequence;
 const syncIntervalMs = Number((workerData as { syncIntervalMs?: number } | undefined)?.syncIntervalMs ?? 1000);
 let syncTimer: ReturnType<typeof setInterval> | null = null;
@@ -37,7 +38,7 @@ let slowFlushLabel = "";
 async function ensureOpen(): Promise<void> {
   if (handle) return;
   if (!filePath) throw new Error("Writer path missing");
-  await mkdir(dirname(filePath), { recursive: true });
+  firstCreatedDirectory = await mkdir(dirname(filePath), { recursive: true });
   handle = await open(filePath, fileExclusive ? "wx" : "w");
   const stats = await handle.stat({ bigint: true });
   fileDev = stats.dev.toString();
@@ -83,7 +84,7 @@ async function syncFile(announce = true): Promise<void> {
   if (!handle || terminal) return;
   await handle.sync();
   if (filePath && !directoryDurable) {
-    await syncDirectoryTree(dirname(filePath));
+    await syncCreatedDirectories(dirname(filePath), firstCreatedDirectory);
     directoryDurable = true;
   }
   latestDurableSequence = latestSequence;
@@ -164,7 +165,7 @@ port.on("message", (message: { type: string; path?: string; exclusiveFile?: bool
         handle = null;
         if (slowFlushLabel && syncMs + closeMs > SLOW_FLUSH_REPORT_MS) console.warn(`[CaptureWriter] Flushed ${slowFlushLabel} (${(bytesWritten / 1048576).toFixed(1)} MB): sync ${Math.round(syncMs)}ms, close ${Math.round(closeMs)}ms`);
         if (!directoryDurable) {
-          await syncDirectoryTree(dirname(filePath));
+          await syncCreatedDirectories(dirname(filePath), firstCreatedDirectory);
           directoryDurable = true;
         }
         if (message.removeEmpty && bytesWritten === 0) await unlink(filePath).catch((error) => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; });

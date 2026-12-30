@@ -6,12 +6,13 @@
     "transit": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/*.md",
         "!test/**"
       ]
     },
-    "e2e:impact": {
-      "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:ui-shared:impact"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/client/src/features/online-host.tsx"]
+    "test:e2e": {
+      "dependsOn": ["transit", "raceiq-e2e#browser:harness"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/unit/**", "!test/integration/**"]
     },
     "test": {
       "dependsOn": ["transit"]

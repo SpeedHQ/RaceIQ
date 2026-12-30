@@ -6,10 +6,6 @@ import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
-
-import { db } from "@raceiq/db";
-import { lapAnalyses } from "@raceiq/db/schema";
 
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -24,7 +20,6 @@ import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
-import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -250,122 +245,6 @@ describe("POST /api/laps/aligned-telemetry", () => {
     expect(missing.status).toBe(404);
 
   });
-
-describe("POST /api/laps/:id/analyse", () => {
-  test.each(["f1-2025", "fm-2023"] as const)("sends evidence without source rows and reuses the generated %s report", async game => {
-    const session = await insertSession("10", "20", game);
-    const id = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
-    const original = loadSettings();
-    const requests: string[] = [];
-    const report = { verdict: "Recorded 61 seconds [lap]", pace: [], handling: [], corners: [], technique: [], setup: [] };
-    const upstream = Bun.serve({
-      hostname: "127.0.0.1", port: 0,
-      async fetch(request) {
-        requests.push(await request.text());
-        return Response.json({ id: "fixture", object: "chat.completion", created: 1, model: "fixture", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(report) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
-      },
-    });
-    try {
-      saveSettings({ ...original, aiProvider: "openai-compatible", aiModel: "fixture", localEndpoint: `${upstream.url}v1` });
-      cacheSet(id, [packet(game, { DistanceTraveled: 987654321, CurrentLap: 0, TimestampMS: 1000 })]);
-      const generate = () => lapRoutes.request(`/api/laps/${id}/analyse`, { method: "POST" });
-      const first = await (await generate()).text();
-      expect(first).toContain("Recorded 61 seconds");
-      expect(first).not.toContain("[lap]");
-      expect(requests.some(text => text.includes("detectorStatus"))).toBe(true);
-      for (const request of requests) expect(request).not.toMatch(/987654321|DistanceTraveled|TimestampMS|get_corner_metrics/);
-      const count = requests.length;
-      expect(await (await generate()).text()).toContain("Recorded 61 seconds");
-      expect(requests).toHaveLength(count);
-    } finally {
-      upstream.stop(true);
-      saveSettings(original);
-      cacheDelete(id);
-      await deleteSession(session);
-    }
-  });
-  test("serves an outdated saved report to cache-only reads until a successful regeneration replaces it", async () => {
-    const session = await insertSession("10", "20", "fm-2023");
-    const id = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
-    const original = loadSettings();
-    let requests = 0;
-    let failUpstream = false;
-    let verdict = "Recorded 61 seconds originally [lap]";
-    const upstream = Bun.serve({
-      hostname: "127.0.0.1", port: 0,
-      async fetch(request) {
-        await request.text();
-        requests++;
-        if (failUpstream) return Response.json({ error: { message: "fixture upstream rejected" } }, { status: 400 });
-        const report = { verdict, pace: [], handling: [], corners: [], technique: [], setup: [] };
-        return Response.json({ id: "fixture", object: "chat.completion", created: 1, model: "fixture", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(report) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
-      },
-    });
-    const post = (query = "") => lapRoutes.request(`/api/laps/${id}/analyse${query}`, { method: "POST" });
-    const readCacheOnly = async () => (await post("?cacheOnly=true")).json() as Promise<{ analysis: string | null; cached: boolean; outdated?: boolean; usage?: { model: string } }>;
-    const rewriteStored = async (rewrite: (report: Record<string, unknown>) => Record<string, unknown>) => {
-      const row = await db.select({ analysis: lapAnalyses.analysis }).from(lapAnalyses).where(eq(lapAnalyses.lapId, id)).get();
-      await db.update(lapAnalyses).set({ analysis: JSON.stringify(rewrite(JSON.parse(row!.analysis))) }).where(eq(lapAnalyses.lapId, id));
-    };
-    try {
-      saveSettings({ ...original, aiProvider: "openai-compatible", aiModel: "fixture", localEndpoint: `${upstream.url}v1` });
-      cacheSet(id, [packet("fm-2023", { DistanceTraveled: 100, CurrentLap: 0, TimestampMS: 1000 })]);
-      expect(await (await post()).text()).toContain("Recorded 61 seconds originally");
-      const generated = requests;
-      expect(generated).toBeGreaterThan(0);
-
-      await rewriteStored(report => ({ ...report, evidenceVersion: "0:older" }));
-      const outdated = await readCacheOnly();
-      expect(outdated).toMatchObject({ cached: true, outdated: true, usage: { model: "fixture" } });
-      expect(JSON.parse(outdated.analysis!)).toMatchObject({ verdict: "Recorded 61 seconds originally", evidenceVersion: "0:older" });
-
-      await rewriteStored(({ evidenceVersion: _version, ...report }) => report);
-      expect(await readCacheOnly()).toMatchObject({ cached: true, outdated: true });
-      expect(requests).toBe(generated);
-
-      failUpstream = true;
-      const failed = await (await post("?regenerate=true")).text();
-      expect(failed).toContain("\"type\":\"error\"");
-      const retained = await readCacheOnly();
-      expect(retained).toMatchObject({ cached: true, outdated: true });
-      expect(JSON.parse(retained.analysis!).verdict).toBe("Recorded 61 seconds originally");
-
-      failUpstream = false;
-      verdict = "Recorded 61 seconds again [lap]";
-      const beforeReplace = requests;
-      const replaced = await (await post()).text();
-      expect(replaced).toContain("Recorded 61 seconds again");
-      expect(replaced).not.toContain("outdated");
-      expect(requests).toBe(beforeReplace + generated);
-      const current = await readCacheOnly();
-      expect(current.cached).toBe(true);
-      expect(current).not.toHaveProperty("outdated");
-      expect(JSON.parse(current.analysis!).verdict).toBe("Recorded 61 seconds again");
-
-      const afterReplace = requests;
-      expect(await (await post()).json()).not.toHaveProperty("outdated");
-      expect(requests).toBe(afterReplace);
-
-      await db.update(lapAnalyses).set({ analysis: "{not json" }).where(eq(lapAnalyses.lapId, id));
-      expect(await readCacheOnly()).toMatchObject({ analysis: null, cached: false });
-      expect(requests).toBe(afterReplace);
-    } finally {
-      upstream.stop(true);
-      saveSettings(original);
-      cacheDelete(id);
-      await deleteSession(session);
-    }
-  });
-  test("keeps missing-lap HTTP error before regenerate stream", async () => {
-    const response = await lapRoutes.request(
-      "/api/laps/999999/analyse?regenerate=true",
-      { method: "POST" },
-    );
-
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: "Lap not found" });
-  });
-});
 
 test.each(["acc", "ac-evo", "fm-2023", "f1-2025", "iracing", "lmu", "ams2"] as const)("%s alignment preserves completed references, valid selection and partial tails", async (gameId) => {
   const sessionId = await insertSession("10", "20", gameId);

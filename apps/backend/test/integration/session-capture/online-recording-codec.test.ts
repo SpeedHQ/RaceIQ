@@ -51,10 +51,12 @@ describe("Online native recording privacy boundary", () => {
       participants[2] = 8;
       participants[3] = 255;
       participants[4] = teamId;
+      const nextFrame = nativeFrame(0, Buffer.alloc(60));
+      nextFrame.writeUInt32LE(1, 23);
       const frames = [
         nativeFrame(0, Buffer.alloc(60)), nativeFrame(1, Buffer.alloc(9)),
         nativeFrame(2, Buffer.alloc(57)), nativeFrame(4, participants),
-        nativeFrame(6, Buffer.alloc(60)),
+        nativeFrame(6, Buffer.alloc(60)), nextFrame,
       ];
       const bytes = Buffer.concat([encodeMetaFrame(frames.length), encodeSessionClockAnchor(20_000, 1_700_000_000_000),
         ...frames.flatMap(frame => [encodeFrameLength(frame.length, 20_000), frame])]);
@@ -110,7 +112,7 @@ describe("Online native recording privacy boundary", () => {
   });
 
   test("rejects unknown checkpoint fields and versions rather than claiming sanitation", async () => {
-    for (const change of [{ version: 2 }, { futureSetupCache: { setup: "private" } }]) {
+    for (const change of [{ version: 3 }, { futureSetupCache: { setup: "private" } }]) {
       const source = recording(Buffer.from(JSON.stringify({ ...checkpointWithSetup(), ...change })), [nativeFrame(4)]);
       expect(await codec.stripF1SetupTelemetry(source)).toBeNull();
       expect(await codec.hasF1SetupTelemetry(source)).toBe(true);

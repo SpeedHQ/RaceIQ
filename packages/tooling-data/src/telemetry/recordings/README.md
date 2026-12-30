@@ -18,4 +18,4 @@ Cross-game tools for inspecting, replaying, compressing, and auditing recorded t
 
 ## Boundaries and verification
 
-`inspect-bin.ts` uses gzip magic-byte detection and `gunzipIfNeeded`; `check-mid-session-lap.ts` remains unconditionally gzip-decompressing, while `diag-status.ts` owns extension-based policy. Database tools require initialized RaceIQ DB and session raw files. Replay tools send only to localhost and require a compatible UDP listener for end-to-end verification.
+`inspect-bin.ts` detects plain, gzip and zstd recordings from their leading bytes; `check-mid-session-lap.ts` remains unconditionally gzip-decompressing, while `diag-status.ts` owns extension-based policy. Database tools require initialized RaceIQ DB and session raw files. Replay tools send only to localhost and require a compatible UDP listener for end-to-end verification.

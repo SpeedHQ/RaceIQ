@@ -1,7 +1,7 @@
 
 import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { CancelledError, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput, LeaderboardInput, OnlineCommandResult, OnlineError, OnlineLeaderboard, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "../../contracts/ui-host";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "../lib/raceiq-online-state-cache";
 import { isCurrentOnlineGeneration, isOnlineStateRevisionCurrent, OnlineTransportFailure } from "../lib/raceiq-online";
@@ -80,7 +80,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       update(session, { generation: current.generation + 1, state: next, isCachedState: false, signOutPending: false, transportError: null, privacyBarrier: false, privateAckRevision: undefined });
       void qc.cancelQueries({ queryKey: ["raceiq-online"] });
       void qc.removeQueries({ queryKey: ["raceiq-online", "state"] });
-      void qc.removeQueries({ queryKey: ["raceiq-online", "leaderboard"] });
       syncLeaderboardAccess(session, next);
       return true;
     }
@@ -255,7 +254,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
     if (host.cacheOnlineState) clearOnlineStateCache();
     update(session, { generation, signOutPending: true, accountHidden: true, isCachedState: false, commandError: null, transportError: null, leaderboardAccess: false, leaderboardGeneration: session.snapshot.leaderboardGeneration + 1, privacyBarrier: false, privateAckRevision: undefined });
     await qc.cancelQueries({ queryKey: ["raceiq-online"] });
-    await qc.removeQueries({ queryKey: ["raceiq-online", "leaderboard"] });
     await qc.removeQueries({ queryKey: ["raceiq-online", "state"] });
     try {
       const response = await port.signOut(ctx);
@@ -264,7 +262,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
         if (host.cacheOnlineState) writeOnlineStateCache(response.state);
         update(session, { state: response.state, isCachedState: false, signOutPending: false, accountHidden: false, commandError: null, transportError: null });
         qc.setQueryData(queryKeys.raceIqOnlineState(response.state.accountEpoch), response.state);
-        await qc.removeQueries({ queryKey: ["raceiq-online", "leaderboard"] });
       } else {
         const current = session.snapshot.state;
         const acceptResponse = isOnlineStateRevisionCurrent(current, response.state);
@@ -282,41 +279,4 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   const isCurrentContext = () => session.snapshot.generation === snapshot.generation && session.snapshot.leaderboardGeneration === snapshot.leaderboardGeneration && session.snapshot.state?.accountEpoch === state?.accountEpoch && session.snapshot.state?.revision === state?.revision && !session.snapshot.accountHidden && !session.snapshot.signOutPending;
   const isCurrentCommunityContext = () => isCurrentContext() && session.snapshot.leaderboardGeneration === snapshot.leaderboardGeneration && !session.snapshot.isCachedState && !session.snapshot.transportError && !session.snapshot.privacyBarrier && session.snapshot.leaderboardAccess && leaderboardAllowed(session.snapshot.state);
   return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, communityAllowed, communityGeneration: snapshot.leaderboardGeneration, isCurrentContext, isCurrentCommunityContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, signOut };
-}
-
-export function useOnlineLeaderboard(input: LeaderboardInput | null) {
-  const host = useOnlineContext();
-  const port = host.port;
-  const online = useRaceIqOnline({ enabled: true });
-  const qc = useQueryClient();
-  const session = getSession(qc, host);
-  const epoch = online.state?.accountEpoch ?? null;
-  const generation = session.snapshot.generation;
-  const allowed = online.communityAllowed;
-  const key = [...queryKeys.raceIqOnlineLeaderboard(input?.gameId ?? "", input?.trackId ?? "", input?.carId ?? "", epoch), online.state?.revision, online.communityGeneration] as const;
-  const query = useQuery<OnlineLeaderboard>({
-    queryKey: key,
-    queryFn: async () => {
-      if (!input || !allowed || !session.snapshot.leaderboardAccess) throw new CancelledError({ silent: true });
-      const startedAtGeneration = session.snapshot.generation;
-      const startedLeaderboardGeneration = session.snapshot.leaderboardGeneration;
-      const board = await port.getLeaderboard(input);
-      if (!online.isCurrentCommunityContext() || !session.snapshot.leaderboardAccess || !isCurrentOnlineGeneration(startedLeaderboardGeneration, session.snapshot.leaderboardGeneration) || !isCurrentOnlineGeneration(startedAtGeneration, session.snapshot.generation) || !isCurrentOnlineGeneration(generation, startedAtGeneration) || session.snapshot.signOutPending || session.snapshot.accountHidden) throw new CancelledError({ silent: true });
-      if (board.key.gameId !== input.gameId || board.key.trackId !== input.trackId || board.key.carId !== input.carId) throw new OnlineTransportFailure("invalid_response");
-      return board;
-    },
-    enabled: input !== null && allowed,
-    retry: (count, error) => count < 1 && error instanceof OnlineTransportFailure && error.retryable,
-    refetchOnWindowFocus: true,
-    refetchIntervalInBackground: false,
-  });
-  useEffect(() => {
-    if (allowed) return;
-    void qc.cancelQueries({ queryKey: key });
-    void qc.removeQueries({ queryKey: key });
-  }, [allowed, qc, key[2], key[3], key[4], epoch, online.state?.revision, online.communityGeneration]);
-  if (!allowed) {
-    return { ...query, accessAllowed: false, data: undefined, isPending: false, refetch: async () => ({ ...query, data: undefined }) };
-  }
-  return { ...query, accessAllowed: true };
 }

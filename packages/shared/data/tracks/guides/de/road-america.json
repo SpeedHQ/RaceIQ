@@ -1,0 +1,47 @@
+{
+  "id": "road-america",
+  "locale": "de",
+  "character": "4,048 Meilen (6,52 km) lange, schnelle und flüssige Strecke in Wisconsin mit nur wenigen Barrieren und riesigen Bremszonen nach langen Geraden. Schwung durch die lang gezogenen Kurven und ein starker Ausgang aus Kurve 14 auf die Start-Ziel-Gerade bestimmen die Rundenzeit.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Rechtskurve mit hartem Bremsen nach der Start-Ziel-Geraden",
+      "technique": "Brems hart aus Höchstgeschwindigkeit, später Scheitelpunkt, um den Weg zu Kurve 3 vorzubereiten",
+      "trap": "Zu starkes Bremsen und dadurch Schwungverlust für den folgenden Abschnitt"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "numbers": [5],
+      "type": "90-Grad-Linkskurve mit hartem Anbremsen (berühmter Aussichtspunkt)",
+      "technique": "Brems hart aus Höchstgeschwindigkeit, später Scheitelpunkt, starker Ausgang den Hügel hinauf",
+      "trap": "Zu spätes Bremsen und dadurch ein verlorener Bergauf-Ausgang"
+    },
+    {
+      "key": "kink",
+      "name": "Kink",
+      "numbers": [11],
+      "type": "voll (oder fast voll) gefahrener Hochgeschwindigkeitsknick",
+      "technique": "Minimaler Lenkeinschlag, vertrau dem Auto bei hohem Tempo",
+      "trap": "Jede Korrektur bei diesem Tempo kostet enorm viel — gilt als anspruchsvollste Kurve der Strecke"
+    },
+    {
+      "key": "canada-corner",
+      "name": "Canada Corner",
+      "numbers": [12],
+      "type": "Rechtskurve mit hartem Anbremsen nach langer Bergabpassage",
+      "technique": "Brems hart und spät, geduldig am Gas am Ausgang",
+      "trap": "Blockierende Räder bei der langen Bergab-Anfahrt"
+    },
+    {
+      "key": "turn-14",
+      "name": "Turn 14",
+      "numbers": [14],
+      "type": "letzte Kurve vor der Start-Ziel-Geraden",
+      "technique": "Später Scheitelpunkt, ein sauberer Ausgang ist entscheidend — er führt auf die Start-Ziel-Gerade",
+      "trap": "Ein verpatzter Ausgang kostet auf der gesamten Geraden Zeit"
+    }
+  ]
+}

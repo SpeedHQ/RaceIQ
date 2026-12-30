@@ -9,12 +9,14 @@ import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/frami
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { createHash } from "node:crypto";
 import type { Hash } from "node:crypto";
-import { closeSync, createReadStream, existsSync, fsyncSync, linkSync, openSync, readSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, fsyncSync, linkSync, openSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { createWriteStream } from "node:fs";
-import { createGunzip, createGzip } from "node:zlib";
+import { createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame, encodeSessionClockAnchor, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
+import { readStoredFile } from "@raceiq/capture-formats/session/stored-file";
+import { cutStreamedPieces, writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 
 export type DownsampleLapIndex = { lapId: number; rawByteOffset: number | null; rawFrameCount: number | null };
 export type DownsampleRecordingInput = {
@@ -24,7 +26,7 @@ export type DownsampleRecordingInput = {
   lapIndexes: readonly DownsampleLapIndex[];
   appendsDelayedFinishFrame?: boolean;
 };
-export type DownsampleRecordingErrorReason = "unsupported-format" | "unreliable-time";
+type DownsampleRecordingErrorReason = "unsupported-format" | "unreliable-time";
 export class DownsampleRecordingError extends Error {
   readonly reason: DownsampleRecordingErrorReason;
   constructor(reason: DownsampleRecordingErrorReason, message: string) {
@@ -34,7 +36,7 @@ export class DownsampleRecordingError extends Error {
   }
 }
 type TelemetryPoint = { ordinal: number; timeMs: number };
-export type DownsampleLapWindow = {
+type DownsampleLapWindow = {
   lapId: number;
   startOrdinal: number;
   endOrdinal: number;
@@ -46,7 +48,7 @@ export type DownsampleLapWindow = {
   lastTelemetry: TelemetryPoint;
   f1EndpointTelemetry: readonly { first: TelemetryPoint; last: TelemetryPoint }[];
 };
-export type DownsampleStreamPlan = { segment: number; stream: string; clock: "recorder" | "fm-timestamp" | "f1-session-time"; firstTelemetry: TelemetryPoint; lastTelemetry: TelemetryPoint; sampleRateHz: number | null };
+type DownsampleStreamPlan = { segment: number; stream: string; clock: "recorder" | "fm-timestamp" | "f1-session-time"; firstTelemetry: TelemetryPoint; lastTelemetry: TelemetryPoint; sampleRateHz: number | null };
 export type DownsampleRecordingInspection = {
   gameId: GameId;
   frameCount: number;
@@ -73,251 +75,373 @@ type StreamState = {
   rateLast: TelemetryPoint | null;
   rateRecorderFirst: TelemetryPoint | null;
   rateRecorderLast: TelemetryPoint | null;
-  previousTime: number | null;
+  previousRaw: number | null;
   fmWrap: number;
 };
 type LapState = { start: number; end: number; first: TelemetryPoint | null; last: TelemetryPoint | null; f1EndpointTelemetry: Map<string, { first: TelemetryPoint; last: TelemetryPoint }> };
 
-/** Strictly inspects streamed canonical records; retained planning data is O(laps + streams). */
-export async function inspectDownsampleRecording(input: DownsampleRecordingInput): Promise<DownsampleRecordingInspection> {
-  const parser = input.createTelemetryParser(),
-    starts = new Map<number, DownsampleLapIndex[]>(),
-    lapIds = new Set<number>();
-  for (const index of input.lapIndexes) {
-    if (
-      !Number.isSafeInteger(index.lapId) ||
-      index.lapId <= 0 ||
-      lapIds.has(index.lapId) ||
-      (index.rawByteOffset !== null && (!Number.isSafeInteger(index.rawByteOffset) || index.rawByteOffset < 0)) ||
-      (index.rawByteOffset !== null && (!Number.isSafeInteger(index.rawFrameCount) || index.rawFrameCount! <= 0))
-    )
-      throw new DownsampleRecordingError("unsupported-format", `Invalid lap index ${index.lapId}`);
+type SourceFrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
+/** Stream identity of the current frame; one instance is reused for the whole recording. */
+type FrameStream = { name: string; eligible: boolean; gameTimeMs: number; packetId: number };
+
+function createFrameStream(): FrameStream {
+  return { name: "default", eligible: true, gameTimeMs: Number.NaN, packetId: -1 };
+}
+
+/** Games without their own case keep the single default stream. */
+function readFrameStream(stream: FrameStream, gameId: GameId, frame: Buffer): void {
+  if (gameId === "fm-2023") {
+    stream.name = "fm";
+    stream.gameTimeMs = frame.readUInt32LE(4);
+  } else if (gameId === "f1-2025") {
+    const header = parseF1Header(frame);
+    stream.eligible = F1_THROTTLED[header.packetId] === true;
+    stream.name = stream.eligible ? `f1:${header.sessionUID}:${header.packetId}` : `f1-ancillary:${header.sessionUID}`;
+    stream.gameTimeMs = header.sessionTime * 1000;
+    stream.packetId = header.packetId;
+  }
+}
+
+function appendTo<T>(lists: Map<number, T[]>, key: number, value: T): void {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
+}
+
+function isPositiveInteger(value: number | null): boolean {
+  return Number.isSafeInteger(value) && value! > 0;
+}
+
+function isValidLapIndex(index: DownsampleLapIndex): boolean {
+  if (!isPositiveInteger(index.lapId)) return false;
+  if (index.rawByteOffset === null) return true;
+  return Number.isSafeInteger(index.rawByteOffset) && index.rawByteOffset >= 0 && isPositiveInteger(index.rawFrameCount);
+}
+
+function indexLapStarts(lapIndexes: readonly DownsampleLapIndex[]): Map<number, DownsampleLapIndex[]> {
+  const starts = new Map<number, DownsampleLapIndex[]>();
+  const lapIds = new Set<number>();
+  for (const index of lapIndexes) {
+    if (!isValidLapIndex(index) || lapIds.has(index.lapId)) throw new DownsampleRecordingError("unsupported-format", `Invalid lap index ${index.lapId}`);
     lapIds.add(index.lapId);
-    if (index.rawByteOffset !== null) {
-      const list = starts.get(index.rawByteOffset) ?? [];
-      list.push(index);
-      starts.set(index.rawByteOffset, list);
+    if (index.rawByteOffset !== null) appendTo(starts, index.rawByteOffset, index);
+  }
+  return starts;
+}
+
+const INVALID_SOURCE_FRAME: Partial<Record<GameId, string>> = {
+  iracing: "Invalid iRacing source delta chain",
+  "fm-2023": "Invalid FM packet framing",
+  acc: "Invalid Kunos packed frame",
+  "ac-evo": "Invalid Kunos packed frame",
+  lmu: "Invalid LMU source frame",
+};
+
+/** F1 packets are checked separately, before lap windows open. */
+function isValidSourceFrame(gameId: GameId, frame: Buffer, iracing: ReturnType<typeof createIRacingSourceDecoderState>): boolean {
+  switch (gameId) {
+    case "iracing":
+      return decodeIRacingSourceFrame(frame, iracing) !== null;
+    case "fm-2023":
+      return genericFrameIdentity(frame)?.startsWith("fm:") === true;
+    case "acc":
+      return kunosSourceMagic(frame) === ACC_PACKED_MAGIC;
+    case "ac-evo":
+      return kunosSourceMagic(frame) === ACEVO_PACKED_MAGIC;
+    case "lmu":
+      return canHandleLMUSourceFrame(frame);
+    default:
+      return true;
+  }
+}
+
+function createStreamState(segment: number, stream: string): StreamState {
+  return { segment, stream, allRecorder: true, fallbackValid: true, first: null, last: null, recorderFirst: null, recorderLast: null, rateSampleCount: 0, rateFirst: null, rateLast: null, rateRecorderFirst: null, rateRecorderLast: null, previousRaw: null, fmWrap: 0 };
+}
+
+function sampleRecorderClock(state: StreamState, ordinal: number, frameTimeMs: number | undefined): void {
+  if (frameTimeMs === undefined || !Number.isFinite(frameTimeMs)) {
+    state.allRecorder = false;
+    return;
+  }
+  const point = { ordinal, timeMs: frameTimeMs };
+  state.recorderFirst ??= point;
+  state.recorderLast = point;
+  if (state.rateSampleCount < RATE_SAMPLE_FRAME_LIMIT) {
+    state.rateRecorderFirst ??= point;
+    state.rateRecorderLast = point;
+  }
+}
+
+/** FM timestamps are unsigned 32-bit milliseconds that roll over. */
+function unwrapFmTime(clock: { fmWrap: number; previousRaw: number | null }, rawTime: number): number {
+  if (clock.previousRaw !== null && clock.previousRaw - rawTime > 0x80000000) clock.fmWrap += 0x100000000;
+  clock.previousRaw = rawTime;
+  return rawTime + clock.fmWrap;
+}
+
+/** Time on the stream's own clock, used when recorder timestamps are incomplete. */
+function fallbackTime(state: StreamState, gameId: GameId, gameTimeMs: number, frameTimeMs: number | undefined): number {
+  if (gameId === "fm-2023") return unwrapFmTime(state, gameTimeMs);
+  if (gameId === "f1-2025") {
+    if (!Number.isFinite(gameTimeMs) || gameTimeMs < 0) state.fallbackValid = false;
+    return gameTimeMs;
+  }
+  if (frameTimeMs === undefined || !Number.isFinite(frameTimeMs)) state.fallbackValid = false;
+  return frameTimeMs ?? 0;
+}
+
+function sampleFallbackClock(state: StreamState, ordinal: number, timeMs: number): TelemetryPoint {
+  const point = { ordinal, timeMs };
+  state.first ??= point;
+  state.last = point;
+  if (state.rateSampleCount < RATE_SAMPLE_FRAME_LIMIT) {
+    state.rateFirst ??= point;
+    state.rateLast = point;
+    state.rateSampleCount++;
+  }
+  return point;
+}
+
+function sampleRate(sampleCount: number, first: TelemetryPoint, last: TelemetryPoint): number | null {
+  const elapsedMs = last.timeMs - first.timeMs;
+  return sampleCount > 1 && elapsedMs > 0 ? (sampleCount - 1) * 1000 / elapsedMs : null;
+}
+
+function planStream(state: StreamState, gameId: GameId): DownsampleStreamPlan {
+  if (state.allRecorder) {
+    return {
+      segment: state.segment,
+      stream: state.stream,
+      clock: "recorder",
+      firstTelemetry: state.recorderFirst!,
+      lastTelemetry: state.recorderLast!,
+      sampleRateHz: sampleRate(state.rateSampleCount, state.rateRecorderFirst!, state.rateRecorderLast!),
+    };
+  }
+  if (!state.fallbackValid) throw new DownsampleRecordingError("unreliable-time", "Selected stream clock contains invalid timestamps");
+  if (gameId !== "fm-2023" && gameId !== "f1-2025") throw new DownsampleRecordingError("unreliable-time", "Native stream lacks complete recorder timestamps");
+  return {
+    segment: state.segment,
+    stream: state.stream,
+    clock: gameId === "fm-2023" ? "fm-timestamp" : "f1-session-time",
+    firstTelemetry: state.first!,
+    lastTelemetry: state.last!,
+    sampleRateHz: sampleRate(state.rateSampleCount, state.rateFirst!, state.rateLast!),
+  };
+}
+
+class DownsampleInspector {
+  private readonly input: DownsampleRecordingInput;
+  private readonly parser: ReturnType<DownsampleRecordingInput["createTelemetryParser"]>;
+  private readonly lapStarts: Map<number, DownsampleLapIndex[]>;
+  private readonly lapEnds = new Map<number, LapState[]>();
+  private readonly lapStates = new Map<number, LapState>();
+  private readonly activeLaps = new Set<LapState>();
+  private readonly lapsAwaitingTelemetry = new Set<LapState>();
+  private readonly streams = new Map<string, StreamState>();
+  private readonly contexts: { startOrdinal: number; endOrdinal: number }[] = [];
+  private readonly markers: { kind: "segment-boundary" | "segment-context" | "segment-context-end"; ordinal: number }[] = [];
+  private readonly f1TelemetryCounts: Record<number, number> = {};
+  private readonly latestF1Telemetry = new Map<string, TelemetryPoint>();
+  private readonly stream = createFrameStream();
+  private currentF1UID: bigint | null = null;
+  private latest: TelemetryPoint | null = null;
+  private ordinal = 0;
+  private segment = 0;
+  private inContext = false;
+  private contextStart = 0;
+  private iracing = createIRacingSourceDecoderState();
+
+  constructor(input: DownsampleRecordingInput) {
+    this.input = input;
+    this.parser = input.createTelemetryParser();
+    this.lapStarts = indexLapStarts(input.lapIndexes);
+  }
+
+  accept(record: SessionCaptureRecord): void {
+    switch (record.kind) {
+      case "frame":
+        this.acceptFrame(record);
+        return;
+      case "parser-bootstrap":
+        throw new DownsampleRecordingError("unsupported-format", "Checkpoint-initialized recordings cannot be downsampled");
+      case "segment-boundary":
+        this.markers.push({ kind: record.kind, ordinal: this.ordinal });
+        this.closeContext();
+        this.startSegment();
+        return;
+      case "segment-context-end":
+        this.markers.push({ kind: record.kind, ordinal: this.ordinal });
+        this.closeContext();
+        return;
+      case "segment-context":
+        this.markers.push({ kind: record.kind, ordinal: this.ordinal });
+        this.openContext();
     }
   }
-  const streams = new Map<string, StreamState>(),
-    lapStates = new Map<number, LapState>(),
-    active = new Set<LapState>(),
-    pending = new Set<LapState>(),
-    ends = new Map<number, LapState[]>();
-  const contexts: { startOrdinal: number; endOrdinal: number }[] = [],
-    markers: { kind: "segment-boundary" | "segment-context" | "segment-context-end"; ordinal: number }[] = [],
-    f1TelemetryCounts: Record<number, number> = {};
-  const latestF1Telemetry = new Map<string, TelemetryPoint>();
-  let currentF1UID: bigint | null = null;
-  let latest: TelemetryPoint | null = null,
-    ordinal = 0,
-    segment = 0,
-    inContext = false,
-    contextStart = 0,
-    recordsSeen = 0,
-    iracing = createIRacingSourceDecoderState(),
-    telemetryFound = false;
-  for await (const record of input.records()) {
-    recordsSeen++;
-    if (record.kind === "frame" && input.gameId === "f1-2025") {
-      if (record.frame.length < 29) throw new DownsampleRecordingError("unsupported-format", "Truncated F1 packet");
-      const h = parseF1Header(record.frame);
-      if (!isF1PacketFormat(h.packetFormat)) throw new DownsampleRecordingError("unsupported-format", "Invalid F1 packet header");
-      if (currentF1UID !== h.sessionUID) {
-        latestF1Telemetry.clear();
-        currentF1UID = h.sessionUID;
-      }
+
+  finish(): DownsampleRecordingInspection {
+    const latest = this.latest;
+    for (const lap of this.activeLaps) if (latest && latest.ordinal >= lap.start && latest.ordinal < lap.end) lap.last = latest;
+    this.closeContext();
+    if (!this.ordinal) throw new DownsampleRecordingError("unsupported-format", "Empty recording");
+    if (!latest) throw new DownsampleRecordingError("unsupported-format", "Recording has no replayable telemetry");
+    const laps = this.planLaps();
+    const streams: DownsampleStreamPlan[] = [];
+    for (const state of this.streams.values()) streams.push(planStream(state, this.input.gameId));
+    return { gameId: this.input.gameId, frameCount: this.ordinal, segmentCount: this.segment + 1, contextRanges: this.contexts, markers: this.markers, streams, laps, f1TelemetryCounts: this.f1TelemetryCounts };
+  }
+
+  private openContext(): void {
+    if (this.inContext) return;
+    this.contextStart = this.ordinal;
+    this.inContext = true;
+  }
+
+  private closeContext(): void {
+    if (!this.inContext) return;
+    this.contexts.push({ startOrdinal: this.contextStart, endOrdinal: this.ordinal });
+    this.inContext = false;
+  }
+
+  private startSegment(): void {
+    this.latestF1Telemetry.clear();
+    this.currentF1UID = null;
+    this.segment++;
+    this.parser.reset();
+    this.iracing = createIRacingSourceDecoderState();
+  }
+
+  private acceptFrame(record: SourceFrameRecord): void {
+    const { gameId } = this.input;
+    const { frame } = record;
+    if (gameId === "f1-2025") this.checkF1Packet(frame);
+    const current = this.ordinal++;
+    this.finishLapsAt(current);
+    this.startLapsAt(record.offset, current);
+    if (!isValidSourceFrame(gameId, frame, this.iracing)) throw new DownsampleRecordingError("unsupported-format", INVALID_SOURCE_FRAME[gameId]!);
+    readFrameStream(this.stream, gameId, frame);
+    if (gameId === "f1-2025" && this.stream.eligible) this.countF1Telemetry(this.stream.packetId);
+    const replayable = this.parser.parse(frame);
+    if (!replayable || this.inContext || !this.stream.eligible) return;
+    this.sampleTelemetry(current, record.frameTimeMs);
+  }
+
+  private checkF1Packet(frame: Buffer): void {
+    if (frame.length < 29) throw new DownsampleRecordingError("unsupported-format", "Truncated F1 packet");
+    const header = parseF1Header(frame);
+    if (!isF1PacketFormat(header.packetFormat)) throw new DownsampleRecordingError("unsupported-format", "Invalid F1 packet header");
+    if (this.currentF1UID === header.sessionUID) return;
+    this.latestF1Telemetry.clear();
+    this.currentF1UID = header.sessionUID;
+  }
+
+  private countF1Telemetry(packetId: number): void {
+    this.f1TelemetryCounts[packetId] = (this.f1TelemetryCounts[packetId] ?? 0) + 1;
+  }
+
+  private finishLapsAt(current: number): void {
+    const ending = this.lapEnds.get(current);
+    if (!ending) return;
+    for (const lap of ending) {
+      if (this.latest && this.latest.ordinal >= lap.start) lap.last = this.latest;
+      this.lapsAwaitingTelemetry.delete(lap);
+      this.activeLaps.delete(lap);
     }
-    if (record.kind === "parser-bootstrap") {
-      throw new DownsampleRecordingError("unsupported-format", "Checkpoint-initialized recordings cannot be downsampled");
-    }
-    if (record.kind === "segment-boundary") {
-      markers.push({ kind: record.kind, ordinal });
-      if (inContext) {
-        contexts.push({ startOrdinal: contextStart, endOrdinal: ordinal });
-        inContext = false;
-      }
-      latestF1Telemetry.clear();
-      currentF1UID = null;
-      segment++;
-      parser.reset();
-      iracing = createIRacingSourceDecoderState();
-      continue;
-    }
-    if (record.kind === "segment-context-end") {
-      markers.push({ kind: record.kind, ordinal });
-      if (inContext) {
-        contexts.push({ startOrdinal: contextStart, endOrdinal: ordinal });
-        inContext = false;
-      }
-      continue;
-    }
-    if (record.kind === "segment-context") {
-      markers.push({ kind: record.kind, ordinal });
-      if (!inContext) {
-        contextStart = ordinal;
-        inContext = true;
-      }
-      continue;
-    }
-    if (record.kind !== "frame") continue;
-    const current = ordinal++;
-    for (const lap of ends.get(current) ?? []) {
-      if (latest && latest.ordinal >= lap.start) lap.last = latest;
-      pending.delete(lap);
-      active.delete(lap);
-    }
-    for (const index of starts.get(record.offset) ?? []) {
+  }
+
+  private startLapsAt(offset: number, current: number): void {
+    const starting = this.lapStarts.get(offset);
+    if (!starting) return;
+    for (const index of starting) {
       const state: LapState = {
         start: current,
         end: current + index.rawFrameCount!,
         first: null,
         last: null,
         f1EndpointTelemetry: new Map(
-          [...latestF1Telemetry].map(([family, point]) => [family, { first: point, last: point }]),
+          [...this.latestF1Telemetry].map(([family, point]) => [family, { first: point, last: point }]),
         ),
       };
       if (!Number.isSafeInteger(state.end)) throw new DownsampleRecordingError("unsupported-format", `Lap ${index.lapId} frame window is invalid`);
-      lapStates.set(index.lapId, state);
-      active.add(state);
-      pending.add(state);
-      const ending = ends.get(state.end) ?? [];
-      ending.push(state);
-      ends.set(state.end, ending);
+      this.lapStates.set(index.lapId, state);
+      this.activeLaps.add(state);
+      this.lapsAwaitingTelemetry.add(state);
+      appendTo(this.lapEnds, state.end, state);
     }
-    let stream = "default",
-      eligible = true,
-      gameTime = Number.NaN;
-    if (input.gameId === "iracing") {
-      if (!decodeIRacingSourceFrame(record.frame, iracing)) throw new DownsampleRecordingError("unsupported-format", "Invalid iRacing source delta chain");
-    } else if (input.gameId === "f1-2025") {
-      if (record.frame.length < 29) throw new DownsampleRecordingError("unsupported-format", "Truncated F1 packet");
-      const h = parseF1Header(record.frame);
-      if (!isF1PacketFormat(h.packetFormat)) throw new DownsampleRecordingError("unsupported-format", "Invalid F1 packet header");
-      gameTime = h.sessionTime * 1000;
-      eligible = F1_THROTTLED[h.packetId] === true;
-      stream = eligible ? `f1:${h.sessionUID}:${h.packetId}` : `f1-ancillary:${h.sessionUID}`;
-      if (eligible) f1TelemetryCounts[h.packetId] = (f1TelemetryCounts[h.packetId] ?? 0) + 1;
-    } else if (input.gameId === "fm-2023") {
-      if (!genericFrameIdentity(record.frame)?.startsWith("fm:")) throw new DownsampleRecordingError("unsupported-format", "Invalid FM packet framing");
-      gameTime = record.frame.readUInt32LE(4);
-      stream = "fm";
-    } else if (input.gameId === "acc" || input.gameId === "ac-evo") {
-      if (kunosSourceMagic(record.frame) !== (input.gameId === "acc" ? ACC_PACKED_MAGIC : ACEVO_PACKED_MAGIC)) throw new DownsampleRecordingError("unsupported-format", "Invalid Kunos packed frame");
-    } else if (input.gameId === "lmu" && !canHandleLMUSourceFrame(record.frame)) throw new DownsampleRecordingError("unsupported-format", "Invalid LMU source frame");
-    const replayable = parser.parse(record.frame);
-    if (!replayable) continue;
-    if (inContext) continue;
-    if (!eligible) continue;
-    if (input.gameId === "f1-2025") {
-      const packetId = parseF1Header(record.frame).packetId;
-      if (F1_THROTTLED[packetId]) {
-        const endpoint = { ordinal: current, timeMs: gameTime };
-        const familyKey = `${currentF1UID}:${packetId}`;
-        latestF1Telemetry.set(familyKey, endpoint);
-        for (const lap of active) {
-          const family = lap.f1EndpointTelemetry.get(familyKey);
-          if (family) family.last = endpoint;
-          else lap.f1EndpointTelemetry.set(familyKey, { first: endpoint, last: endpoint });
-        }
-      }
+  }
+
+  private sampleTelemetry(current: number, frameTimeMs: number | undefined): void {
+    const { gameId } = this.input;
+    const { gameTimeMs } = this.stream;
+    if (gameId === "f1-2025") this.recordF1Endpoint(current, gameTimeMs);
+    const state = this.currentStreamState();
+    sampleRecorderClock(state, current, frameTimeMs);
+    const point = sampleFallbackClock(state, current, fallbackTime(state, gameId, gameTimeMs, frameTimeMs));
+    this.latest = point;
+    for (const lap of this.lapsAwaitingTelemetry) lap.first = point;
+    this.lapsAwaitingTelemetry.clear();
+  }
+
+  private recordF1Endpoint(ordinal: number, timeMs: number): void {
+    const endpoint = { ordinal, timeMs };
+    const familyKey = `${this.currentF1UID}:${this.stream.packetId}`;
+    this.latestF1Telemetry.set(familyKey, endpoint);
+    for (const lap of this.activeLaps) {
+      const family = lap.f1EndpointTelemetry.get(familyKey);
+      if (family) family.last = endpoint;
+      else lap.f1EndpointTelemetry.set(familyKey, { first: endpoint, last: endpoint });
     }
-    telemetryFound = true;
-    const key = `${segment}:${stream}`;
-    let state = streams.get(key);
+  }
+
+  private currentStreamState(): StreamState {
+    const key = `${this.segment}:${this.stream.name}`;
+    let state = this.streams.get(key);
     if (!state) {
-      state = { segment, stream, allRecorder: true, fallbackValid: true, first: null, last: null, recorderFirst: null, recorderLast: null, rateSampleCount: 0, rateFirst: null, rateLast: null, rateRecorderFirst: null, rateRecorderLast: null, previousTime: null, fmWrap: 0 };
-      streams.set(key, state);
+      state = createStreamState(this.segment, this.stream.name);
+      this.streams.set(key, state);
     }
-    if (record.frameTimeMs === undefined || !Number.isFinite(record.frameTimeMs)) state.allRecorder = false;
-    else {
-      const p = { ordinal: current, timeMs: record.frameTimeMs };
-      state.recorderFirst ??= p;
-      state.recorderLast = p;
-    }
-    let time: number;
-    if (input.gameId === "fm-2023") {
-      if (!Number.isFinite(gameTime)) state.fallbackValid = false;
-      if (Number.isFinite(gameTime) && state.previousTime !== null && gameTime < state.previousTime - state.fmWrap && state.previousTime - state.fmWrap - gameTime > 0x80000000)
-        state.fmWrap += 0x100000000;
-      time = gameTime + state.fmWrap;
-    } else if (input.gameId === "f1-2025") {
-      if (!Number.isFinite(gameTime) || gameTime < 0) state.fallbackValid = false;
-      time = gameTime;
-    } else {
-      if (record.frameTimeMs === undefined || !Number.isFinite(record.frameTimeMs)) state.fallbackValid = false;
-      time = record.frameTimeMs ?? 0;
-    }
-    if (Number.isFinite(time)) state.previousTime = time;
-    const point = { ordinal: current, timeMs: time };
-    state.first ??= point;
-    state.last = point;
-    if (state.rateSampleCount < RATE_SAMPLE_FRAME_LIMIT) {
-      state.rateFirst ??= point;
-      state.rateLast = point;
-      if (record.frameTimeMs !== undefined && Number.isFinite(record.frameTimeMs)) {
-        const recorderPoint = { ordinal: current, timeMs: record.frameTimeMs };
-        state.rateRecorderFirst ??= recorderPoint;
-        state.rateRecorderLast = recorderPoint;
-      }
-      state.rateSampleCount++;
-    }
-    latest = point;
-    for (const lap of pending) lap.first = point;
-    pending.clear();
+    return state;
   }
-  for (const lap of active) if (latest && latest.ordinal >= lap.start && latest.ordinal < lap.end) lap.last = latest;
-  if (inContext) contexts.push({ startOrdinal: contextStart, endOrdinal: ordinal });
-  if (!recordsSeen || !ordinal) throw new DownsampleRecordingError("unsupported-format", "Empty recording");
-  if (!telemetryFound) throw new DownsampleRecordingError("unsupported-format", "Recording has no replayable telemetry");
-  const laps: DownsampleLapWindow[] = [];
-  for (const index of input.lapIndexes) {
-    if (index.rawByteOffset === null) continue;
-    const state = lapStates.get(index.lapId);
-    if (!state || state.end > ordinal || !state.first || !state.last)
-      throw new DownsampleRecordingError("unsupported-format", `Lap ${index.lapId} index has invalid window or no replayable telemetry`);
-    laps.push({
-      lapId: index.lapId,
-      startOrdinal: state.start,
-      endOrdinal: state.end,
-      expectedRawByteOffset: index.rawByteOffset,
-      expectedRawFrameCount: index.rawFrameCount!,
-      firstFrameOrdinal: state.start,
-      lastFrameOrdinal: state.end - 1,
-      firstTelemetry: state.first,
-      lastTelemetry: state.last,
-      f1EndpointTelemetry: [...state.f1EndpointTelemetry.values()],
-    });
+
+  private planLaps(): DownsampleLapWindow[] {
+    const laps: DownsampleLapWindow[] = [];
+    for (const index of this.input.lapIndexes) {
+      if (index.rawByteOffset === null) continue;
+      const state = this.lapStates.get(index.lapId);
+      if (!state || state.end > this.ordinal || !state.first || !state.last)
+        throw new DownsampleRecordingError("unsupported-format", `Lap ${index.lapId} index has invalid window or no replayable telemetry`);
+      laps.push({
+        lapId: index.lapId,
+        startOrdinal: state.start,
+        endOrdinal: state.end,
+        expectedRawByteOffset: index.rawByteOffset,
+        expectedRawFrameCount: index.rawFrameCount!,
+        firstFrameOrdinal: state.start,
+        lastFrameOrdinal: state.end - 1,
+        firstTelemetry: state.first,
+        lastTelemetry: state.last,
+        f1EndpointTelemetry: [...state.f1EndpointTelemetry.values()],
+      });
+    }
+    return laps;
   }
-  const streamPlans: DownsampleStreamPlan[] = [];
-  for (const state of streams.values()) {
-    if (!state.first || !state.last) continue;
-    if (!state.allRecorder && !state.fallbackValid) throw new DownsampleRecordingError("unreliable-time", "Selected stream clock contains invalid timestamps");
-    if (!state.allRecorder && input.gameId !== "fm-2023" && input.gameId !== "f1-2025") throw new DownsampleRecordingError("unreliable-time", "Native stream lacks complete recorder timestamps");
-    const firstTelemetry = state.allRecorder ? state.recorderFirst! : state.first;
-    const lastTelemetry = state.allRecorder ? state.recorderLast! : state.last;
-    const rateFirst = state.allRecorder ? state.rateRecorderFirst! : state.rateFirst!;
-    const rateLast = state.allRecorder ? state.rateRecorderLast! : state.rateLast!;
-    const rateElapsedMs = rateLast.timeMs - rateFirst.timeMs;
-    streamPlans.push({
-      segment: state.segment,
-      stream: state.stream,
-      clock: state.allRecorder ? "recorder" : input.gameId === "fm-2023" ? "fm-timestamp" : "f1-session-time",
-      firstTelemetry,
-      lastTelemetry,
-      sampleRateHz: state.rateSampleCount > 1 && rateElapsedMs > 0
-        ? (state.rateSampleCount - 1) * 1000 / rateElapsedMs
-        : null,
-    });
-  }
-  return { gameId: input.gameId, frameCount: ordinal, segmentCount: segment + 1, contextRanges: contexts, markers, streams: streamPlans, laps, f1TelemetryCounts };
 }
 
+/** Strictly inspects streamed canonical records; retained planning data is O(laps + streams). */
+export async function inspectDownsampleRecording(input: DownsampleRecordingInput): Promise<DownsampleRecordingInspection> {
+  const inspector = new DownsampleInspector(input);
+  for await (const record of input.records()) inspector.accept(record);
+  return inspector.finish();
+}
+
+type DownsampleOutputEncoding = "identity" | "gzip" | "zstd";
 export type DownsampleRecordingRewrite = {
   outputPath: string;
   sourceFrameCount: number;
   frameCount: number;
-  gzip: boolean;
+  encoding: DownsampleOutputEncoding;
   lapIndexes: {
     lapId: number;
     expectedRawByteOffset: number;
@@ -327,7 +451,7 @@ export type DownsampleRecordingRewrite = {
   }[];
   validationDigest: string;
 };
-export type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; gzip: boolean };
+type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; encoding: DownsampleOutputEncoding };
 function writeAll(fd: number, buf: Buffer, position?: number): void {
   let offset = 0;
   while (offset < buf.length) {
@@ -393,6 +517,228 @@ function updateDigest(hash: Hash, record: SessionCaptureRecord, decoded?: IRacin
     hash.update(record.frame);
   }
 }
+type LapProgress = {
+  lap: DownsampleLapWindow;
+  rawByteOffset: number;
+  rawFrameStartCount: number;
+  rawFrameCount: number;
+};
+type ThrottleClock = { deadline: number; previous: number; initialized: boolean; fmWrap: number; previousRaw: number | null };
+
+function collectForcedOrdinals(inspection: DownsampleRecordingInspection, appendsDelayedFinishFrame: boolean | undefined): Set<number> {
+  const forced = new Set<number>();
+  for (const marker of inspection.markers) forced.add(marker.ordinal);
+  for (const stream of inspection.streams) {
+    forced.add(stream.firstTelemetry.ordinal);
+    forced.add(stream.lastTelemetry.ordinal);
+  }
+  for (const lap of inspection.laps) {
+    forced.add(lap.firstFrameOrdinal);
+    forced.add(lap.lastFrameOrdinal);
+    forced.add(lap.firstTelemetry.ordinal);
+    forced.add(lap.lastTelemetry.ordinal);
+    for (const endpoints of lap.f1EndpointTelemetry) {
+      forced.add(endpoints.first.ordinal);
+      forced.add(endpoints.last.ordinal);
+    }
+    const finishOrdinal = lap.lastFrameOrdinal + 1;
+    if (appendsDelayedFinishFrame && isInSameSegment(inspection, finishOrdinal)) forced.add(finishOrdinal);
+  }
+  return forced;
+}
+
+/** Whether a frame exists at `ordinal` that continues the segment of the frame before it. */
+function isInSameSegment(inspection: DownsampleRecordingInspection, ordinal: number): boolean {
+  return ordinal < inspection.frameCount && !inspection.markers.some((marker) => marker.kind === "segment-boundary" && marker.ordinal === ordinal);
+}
+
+class DownsampleRewriter {
+  readonly lapProgress: LapProgress[];
+  readonly hash: Hash;
+  ordinal = 0;
+  outputFrameCount = 0;
+  private readonly gameId: GameId;
+  private readonly fd: number;
+  private readonly periodMs: number;
+  private readonly parser: ReturnType<DownsampleRecordingInput["createTelemetryParser"]>;
+  private readonly outputEncoder = new IRacingSourceFrameEncoder();
+  private readonly sparseEncoder: SparseCaptureEncoder;
+  private readonly clocks = new Map<string, ThrottleClock>();
+  private readonly streamPlans: Map<string, DownsampleStreamPlan>;
+  private readonly forcedOrdinals: Set<number>;
+  private readonly lapStarts = new Map<number, LapProgress[]>();
+  private readonly lapEnds = new Map<number, LapProgress[]>();
+  private readonly stream = createFrameStream();
+  private sourceDecoder = createIRacingSourceDecoderState();
+  private outputOffset: number;
+  private segment = 0;
+  private inContext = false;
+
+  constructor(input: DownsampleRecordingInput, inspection: DownsampleRecordingInspection, targetHz: RecordingFrequencyHz, fd: number, outputOffset: number) {
+    this.gameId = input.gameId;
+    this.fd = fd;
+    this.outputOffset = outputOffset;
+    this.periodMs = 1000 / targetHz;
+    this.parser = input.createTelemetryParser();
+    this.sparseEncoder = new SparseCaptureEncoder(input.gameId);
+    this.streamPlans = new Map(inspection.streams.map((plan) => [`${plan.segment}:${plan.stream}`, plan]));
+    this.forcedOrdinals = collectForcedOrdinals(inspection, input.appendsDelayedFinishFrame);
+    this.lapProgress = inspection.laps.map((lap) => ({ lap, rawByteOffset: -1, rawFrameStartCount: 0, rawFrameCount: 0 }));
+    for (const state of this.lapProgress) {
+      appendTo(this.lapStarts, state.lap.startOrdinal, state);
+      appendTo(this.lapEnds, state.lap.endOrdinal, state);
+    }
+    this.hash = createHash("sha256");
+  }
+
+  accept(record: SessionCaptureRecord): void {
+    switch (record.kind) {
+      case "frame":
+        this.acceptFrame(record);
+        return;
+      case "parser-bootstrap":
+        throw new DownsampleRecordingError("unsupported-format", "Checkpoint-initialized recordings cannot be downsampled");
+      case "clock-anchor":
+        this.writeMarker(record, encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs));
+        return;
+      case "segment-boundary":
+        this.writeMarker(record, encodeSegmentBoundaryFrame());
+        this.startSegment();
+        return;
+      case "segment-context":
+        this.writeMarker(record, encodeSegmentContextFrame());
+        this.inContext = true;
+        return;
+      case "segment-context-end":
+        this.writeMarker(record, encodeSegmentContextEndFrame());
+        this.inContext = false;
+        this.resetEncoders();
+    }
+  }
+
+  private writeMarker(record: SessionCaptureRecord, marker: Buffer): void {
+    updateDigest(this.hash, record);
+    writeAll(this.fd, marker);
+    this.outputOffset += marker.length;
+  }
+
+  private startSegment(): void {
+    this.segment++;
+    this.parser.reset();
+    this.sourceDecoder = createIRacingSourceDecoderState();
+    this.resetEncoders();
+    this.clocks.clear();
+    this.inContext = false;
+  }
+
+  private resetEncoders(): void {
+    this.outputEncoder.reset();
+    this.sparseEncoder.reset();
+  }
+
+  private acceptFrame(record: SourceFrameRecord): void {
+    const frameOrdinal = this.ordinal++;
+    const decoded = this.gameId === "iracing" ? decodeIRacingSourceFrame(record.frame, this.sourceDecoder) : null;
+    if (this.gameId === "iracing" && !decoded) {
+      throw new DownsampleRecordingError("unsupported-format", "Invalid iRacing source delta chain");
+    }
+    const replayable = this.parser.parse(record.frame);
+    readFrameStream(this.stream, this.gameId, record.frame);
+    if (this.shouldKeep(record, frameOrdinal, replayable)) this.writeFrame(record, frameOrdinal, decoded);
+  }
+
+  private shouldKeep(record: SourceFrameRecord, frameOrdinal: number, replayable: boolean): boolean {
+    if (!replayable || this.inContext || !this.stream.eligible) return true;
+    // Forced frames still advance the throttle clock.
+    const admitted = this.admitFrame(record);
+    return admitted || this.forcedOrdinals.has(frameOrdinal);
+  }
+
+  private admitFrame(record: SourceFrameRecord): boolean {
+    const key = `${this.segment}:${this.stream.name}`;
+    const plan = this.streamPlans.get(key);
+    if (!plan) throw new DownsampleRecordingError("unreliable-time", `Missing inspected clock: ${key}`);
+    let clock = this.clocks.get(key);
+    if (!clock) {
+      clock = { deadline: 0, previous: 0, initialized: false, fmWrap: 0, previousRaw: null };
+      this.clocks.set(key, clock);
+    }
+    let time = this.stream.gameTimeMs;
+    if (plan.clock === "recorder") time = record.frameTimeMs ?? Number.NaN;
+    else if (plan.clock === "fm-timestamp") time = unwrapFmTime(clock, time);
+    return admit(time, this.periodMs, clock);
+  }
+
+  private writeFrame(record: SourceFrameRecord, frameOrdinal: number, decoded: IRacingSourceFrame | null): void {
+    const offset = this.outputOffset;
+    const starting = this.lapStarts.get(frameOrdinal);
+    if (starting) {
+      for (const state of starting) {
+        state.rawByteOffset = offset;
+        state.rawFrameStartCount = this.outputFrameCount;
+      }
+    }
+    const frame = decoded ? this.outputEncoder.encode(decoded) : record.frame;
+    const sparseFrame = this.sparseEncoder.encode(frame, offset);
+    const prefix = encodeFrameLength(sparseFrame.length, record.frameTimeMs);
+    writeAll(this.fd, prefix);
+    writeAll(this.fd, sparseFrame);
+    this.outputOffset += prefix.length + sparseFrame.length;
+    this.outputFrameCount++;
+    updateDigest(this.hash, record, decoded ?? undefined);
+    const ending = this.lapEnds.get(frameOrdinal + 1);
+    if (ending) for (const state of ending) state.rawFrameCount = this.outputFrameCount - state.rawFrameStartCount;
+  }
+}
+
+function remapLapIndex({ lap, rawByteOffset, rawFrameCount }: LapProgress): DownsampleRecordingRewrite["lapIndexes"][number] {
+  if (rawByteOffset < 0 || rawFrameCount <= 0) {
+    throw new DownsampleRecordingError("unsupported-format", `Lap ${lap.lapId} boundary not retained`);
+  }
+  return {
+    lapId: lap.lapId,
+    expectedRawByteOffset: lap.expectedRawByteOffset,
+    expectedRawFrameCount: lap.expectedRawFrameCount,
+    rawByteOffset,
+    rawFrameCount,
+  };
+}
+
+/** Paths this rewrite created and must remove if it fails. */
+type CreatedOutputs = { raw: string | null; temp: string | null; target: string | null };
+
+async function writeGzip(created: CreatedOutputs, rawPath: string, tempPath: string): Promise<void> {
+  const compressedFd = openSync(tempPath, "wx");
+  created.temp = tempPath;
+  try {
+    await pipeline(createReadStream(rawPath), createGzip(), createWriteStream(tempPath, { fd: compressedFd, autoClose: false }));
+    fsyncSync(compressedFd);
+  } finally {
+    closeSync(compressedFd);
+  }
+}
+
+async function publishCompressed(created: CreatedOutputs, rawPath: string, tempPath: string, { encoding, outputPath }: DownsampleRecordingRewriteOptions): Promise<void> {
+  if (encoding === "gzip") await writeGzip(created, rawPath, tempPath);
+  else {
+    created.temp = tempPath;
+    await writeVerifiedZstd(tempPath, statSync(rawPath).size, cutStreamedPieces(createReadStream(rawPath)));
+  }
+  linkSync(tempPath, outputPath);
+  created.target = outputPath;
+  unlinkSync(tempPath);
+  created.temp = null;
+  unlinkSync(rawPath);
+  created.raw = null;
+}
+
+function removeCreated(path: string | null): void {
+  if (path === null) return;
+  try {
+    unlinkSync(path);
+  } catch {}
+}
+
 /** Rewrites inspected records through bounded streaming state; temp suffixes are cleanup-contract names. */
 export async function rewriteDownsampleRecording(
   input: DownsampleRecordingInput,
@@ -403,315 +749,63 @@ export async function rewriteDownsampleRecording(
     throw new DownsampleRecordingError("unsupported-format", "Inspection game does not match source");
   }
 
-  const rawPath = options.gzip ? `${options.outputPath}.raw.tmp` : options.outputPath;
+  const compresses = options.encoding !== "identity";
+  const rawPath = compresses ? `${options.outputPath}.raw.tmp` : options.outputPath;
   const tempPath = `${options.outputPath}.tmp`;
-  if (existsSync(options.outputPath) || existsSync(tempPath) || (options.gzip && existsSync(rawPath))) {
+  if (existsSync(options.outputPath) || existsSync(tempPath) || (compresses && existsSync(rawPath))) {
     throw new Error(`Downsample output already exists: ${options.outputPath}`);
   }
 
   let fd: number | null = null;
-  let rawCreated = false;
-  let tempCreated = false;
-  let targetCreated = false;
+  const created: CreatedOutputs = { raw: null, temp: null, target: null };
   try {
     fd = openSync(rawPath, "wx");
-    rawCreated = true;
-    writeAll(fd, encodeMetaFrame(0));
-    writeAll(fd, encodeSparseCaptureFormatFrame());
+    created.raw = rawPath;
+    const header = encodeMetaFrame(0);
+    const formatMarker = encodeSparseCaptureFormatFrame();
+    writeAll(fd, header);
+    writeAll(fd, formatMarker);
 
-    let outputOffset = 28;
-    let ordinal = 0;
-    let segment = 0;
-    let inContext = false;
-    let sourceDecoder = createIRacingSourceDecoderState();
-    const parser = input.createTelemetryParser();
-    const outputEncoder = new IRacingSourceFrameEncoder();
-    const sparseEncoder = new SparseCaptureEncoder(input.gameId);
-    const clocks = new Map<
-      string,
-      {
-        deadline: number;
-        previous: number;
-        initialized: boolean;
-        fmWrap: number;
-        previousRaw: number | null;
-      }
-    >();
-    const streamPlans = new Map(inspection.streams.map((plan) => [`${plan.segment}:${plan.stream}`, plan]));
-    const forcedOrdinals = new Set<number>();
+    const rewriter = new DownsampleRewriter(input, inspection, options.targetHz, fd, header.length + formatMarker.length);
+    for await (const record of input.records()) rewriter.accept(record);
 
-    for (const marker of inspection.markers) forcedOrdinals.add(marker.ordinal);
-    for (const stream of inspection.streams) {
-      forcedOrdinals.add(stream.firstTelemetry.ordinal);
-      forcedOrdinals.add(stream.lastTelemetry.ordinal);
-    }
-    for (const lap of inspection.laps) {
-      forcedOrdinals.add(lap.firstFrameOrdinal);
-      forcedOrdinals.add(lap.lastFrameOrdinal);
-      forcedOrdinals.add(lap.firstTelemetry.ordinal);
-      forcedOrdinals.add(lap.lastTelemetry.ordinal);
-      for (const endpoints of lap.f1EndpointTelemetry) {
-        forcedOrdinals.add(endpoints.first.ordinal);
-        forcedOrdinals.add(endpoints.last.ordinal);
-      }
-      const finishOrdinal = lap.lastFrameOrdinal + 1;
-      if (
-        input.appendsDelayedFinishFrame &&
-        finishOrdinal < inspection.frameCount &&
-        !inspection.markers.some((marker) => marker.kind === "segment-boundary" && marker.ordinal === finishOrdinal)
-      ) {
-        forcedOrdinals.add(finishOrdinal);
-      }
-    }
-
-    type LapProgress = {
-      lap: DownsampleLapWindow;
-      rawByteOffset: number;
-      rawFrameStartCount: number;
-      rawFrameCount: number;
-    };
-    const lapProgress: LapProgress[] = inspection.laps.map((lap) => ({
-      lap,
-      rawByteOffset: -1,
-      rawFrameStartCount: 0,
-      rawFrameCount: 0,
-    }));
-    const lapStarts = new Map<number, LapProgress[]>();
-    const lapEnds = new Map<number, LapProgress[]>();
-    for (const state of lapProgress) {
-      const startsAtOrdinal = lapStarts.get(state.lap.startOrdinal) ?? [];
-      startsAtOrdinal.push(state);
-      lapStarts.set(state.lap.startOrdinal, startsAtOrdinal);
-      const endsAtOrdinal = lapEnds.get(state.lap.endOrdinal) ?? [];
-      endsAtOrdinal.push(state);
-      lapEnds.set(state.lap.endOrdinal, endsAtOrdinal);
-    }
-    const hash = createHash("sha256");
-    let outputFrameCount = 0;
-
-    for await (const record of input.records()) {
-      if (record.kind === "parser-bootstrap") {
-        throw new DownsampleRecordingError("unsupported-format", "Checkpoint-initialized recordings cannot be downsampled");
-      }
-      if (record.kind === "clock-anchor") {
-        const anchor = encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
-        updateDigest(hash, record);
-        writeAll(fd, anchor);
-        outputOffset += anchor.length;
-        continue;
-      }
-      if (record.kind === "segment-boundary") {
-        updateDigest(hash, record);
-        writeAll(fd, encodeSegmentBoundaryFrame());
-        outputOffset += 16;
-        segment++;
-        parser.reset();
-        sourceDecoder = createIRacingSourceDecoderState();
-        outputEncoder.reset();
-        sparseEncoder.reset();
-        clocks.clear();
-        inContext = false;
-        continue;
-      }
-      if (record.kind === "segment-context") {
-        updateDigest(hash, record);
-        writeAll(fd, encodeSegmentContextFrame());
-        outputOffset += 16;
-        inContext = true;
-        continue;
-      }
-      if (record.kind === "segment-context-end") {
-        updateDigest(hash, record);
-        writeAll(fd, encodeSegmentContextEndFrame());
-        outputOffset += 16;
-        inContext = false;
-        outputEncoder.reset();
-        sparseEncoder.reset();
-        continue;
-      }
-
-      if (record.kind !== "frame") continue;
-      const frameOrdinal = ordinal++;
-      const decoded = input.gameId === "iracing" ? decodeIRacingSourceFrame(record.frame, sourceDecoder) : null;
-      if (input.gameId === "iracing" && !decoded) {
-        throw new DownsampleRecordingError("unsupported-format", "Invalid iRacing source delta chain");
-      }
-      const replayableTelemetry = parser.parse(record.frame);
-      let streamName = "default";
-      let eligibleStream = true;
-      let gameTime = Number.NaN;
-      if (input.gameId === "fm-2023") {
-        streamName = "fm";
-        gameTime = record.frame.readUInt32LE(4);
-      } else if (input.gameId === "f1-2025") {
-        const header = parseF1Header(record.frame);
-        eligibleStream = F1_THROTTLED[header.packetId] === true;
-        streamName = eligibleStream ? `f1:${header.sessionUID}:${header.packetId}` : `f1-ancillary:${header.sessionUID}`;
-        gameTime = header.sessionTime * 1000;
-      }
-
-      const mustKeep = !replayableTelemetry || inContext || forcedOrdinals.has(frameOrdinal) || !eligibleStream;
-      let shouldKeep = mustKeep;
-      if (replayableTelemetry && !inContext && eligibleStream) {
-        const key = `${segment}:${streamName}`;
-        const plan = streamPlans.get(key);
-        if (!plan) {
-          throw new DownsampleRecordingError("unreliable-time", `Missing inspected clock: ${key}`);
-        }
-        const time = plan.clock === "recorder" ? (record.frameTimeMs ?? Number.NaN) : input.gameId === "fm-2023" ? gameTime : parseF1Header(record.frame).sessionTime * 1000;
-        let clock = clocks.get(key);
-        if (!clock) {
-          clock = { deadline: 0, previous: 0, initialized: false, fmWrap: 0, previousRaw: null };
-          clocks.set(key, clock);
-        }
-        let sampleTime = time;
-        if (input.gameId === "fm-2023" && plan.clock === "fm-timestamp") {
-          const rawTime = record.frame.readUInt32LE(4);
-          if (clock.previousRaw !== null && rawTime < clock.previousRaw && clock.previousRaw - rawTime > 0x80000000) {
-            clock.fmWrap += 0x100000000;
-          }
-          clock.previousRaw = rawTime;
-          sampleTime += clock.fmWrap;
-        }
-        const admitted = admit(sampleTime, 1000 / options.targetHz, clock);
-        shouldKeep = mustKeep || admitted;
-      }
-      if (!shouldKeep) continue;
-
-      const offset = outputOffset;
-      for (const state of lapStarts.get(frameOrdinal) ?? []) {
-        state.rawByteOffset = offset;
-        state.rawFrameStartCount = outputFrameCount;
-      }
-      const frame = decoded ? outputEncoder.encode(decoded) : record.frame;
-      const sparseFrame = sparseEncoder.encode(frame, offset);
-      const prefix = encodeFrameLength(sparseFrame.length, record.frameTimeMs);
-      writeAll(fd, prefix);
-      writeAll(fd, sparseFrame);
-      outputOffset += prefix.length + sparseFrame.length;
-      outputFrameCount++;
-      updateDigest(hash, record, decoded ?? undefined);
-      for (const state of lapEnds.get(frameOrdinal + 1) ?? []) {
-        state.rawFrameCount = outputFrameCount - state.rawFrameStartCount;
-      }
-    }
-
-    if (ordinal !== inspection.frameCount) {
+    if (rewriter.ordinal !== inspection.frameCount) {
       throw new DownsampleRecordingError("unsupported-format", "Source changed after inspection");
     }
-    writeAll(fd, encodeMetaFrame(outputFrameCount), 0);
+    writeAll(fd, encodeMetaFrame(rewriter.outputFrameCount), 0);
     fsyncSync(fd);
     closeSync(fd);
     fd = null;
 
-    if (options.gzip) {
-      const compressedFd = openSync(tempPath, "wx");
-      tempCreated = true;
-      try {
-        await pipeline(createReadStream(rawPath), createGzip(), createWriteStream(tempPath, { fd: compressedFd, autoClose: false }));
-        fsyncSync(compressedFd);
-      } finally {
-        closeSync(compressedFd);
-      }
-      linkSync(tempPath, options.outputPath);
-      targetCreated = true;
-      unlinkSync(tempPath);
-      tempCreated = false;
-      unlinkSync(rawPath);
-      rawCreated = false;
-    } else {
-      targetCreated = true;
-    }
+    if (compresses) await publishCompressed(created, rawPath, tempPath, options);
 
-    const lapIndexes = lapProgress.map(({ lap, rawByteOffset, rawFrameCount }) => {
-      if (rawByteOffset < 0 || rawFrameCount <= 0) {
-        throw new DownsampleRecordingError("unsupported-format", `Lap ${lap.lapId} boundary not retained`);
-      }
-      return {
-        lapId: lap.lapId,
-        expectedRawByteOffset: lap.expectedRawByteOffset,
-        expectedRawFrameCount: lap.expectedRawFrameCount,
-        rawByteOffset,
-        rawFrameCount,
-      };
-    });
     return {
       outputPath: options.outputPath,
       sourceFrameCount: inspection.frameCount,
-      frameCount: outputFrameCount,
-      gzip: options.gzip,
-      lapIndexes,
-      validationDigest: hash.digest("hex"),
+      frameCount: rewriter.outputFrameCount,
+      encoding: options.encoding,
+      lapIndexes: rewriter.lapProgress.map(remapLapIndex),
+      validationDigest: rewriter.hash.digest("hex"),
     };
   } catch (error) {
     if (fd !== null) closeSync(fd);
-    if (rawCreated) {
-      try {
-        unlinkSync(rawPath);
-      } catch {}
-    }
-    if (tempCreated) {
-      try {
-        unlinkSync(tempPath);
-      } catch {}
-    }
-    if (targetCreated) {
-      try {
-        unlinkSync(options.outputPath);
-      } catch {}
-    }
+    removeCreated(created.raw);
+    removeCreated(created.temp);
+    removeCreated(created.target);
     throw error;
   }
 }
 
 async function validateOutputHeader(result: DownsampleRecordingRewrite): Promise<void> {
   const header = Buffer.alloc(12);
-  if (!result.gzip) {
-    const fd = openSync(result.outputPath, "r");
-    try {
-      if (readSync(fd, header, 0, header.length, 0) !== header.length) {
-        throw new DownsampleRecordingError("unsupported-format", "Output header is truncated");
-      }
-    } finally {
-      closeSync(fd);
-    }
-  } else {
-    let received = 0;
-    let stopping = false;
-    let iterationFailure: unknown;
-    let streamFailure: unknown;
-    const source = createReadStream(result.outputPath);
-    const gunzip = createGunzip();
-    source.on("error", (error) => {
-      if (!stopping) streamFailure = error;
-    });
-    gunzip.on("error", (error) => {
-      if (!stopping) streamFailure = error;
-    });
-    const completion = pipeline(source, gunzip).catch((error: unknown) => {
-      if (!stopping) streamFailure = error;
-    });
-    try {
-      for await (const chunk of gunzip) {
-        const take = Math.min(header.length - received, chunk.length);
-        chunk.copy(header, received, 0, take);
-        received += take;
-        if (received === header.length) break;
-      }
-    } catch (error) {
-      iterationFailure = error;
-    } finally {
-      stopping = true;
-      source.destroy();
-      gunzip.destroy();
-    }
-    await completion;
-    if (streamFailure) throw streamFailure;
-    if (iterationFailure) throw iterationFailure;
-    if (received !== header.length) {
-      throw new DownsampleRecordingError("unsupported-format", "Gzipped output header is truncated");
-    }
+  let received = 0;
+  for await (const chunk of readStoredFile(result.outputPath)) {
+    const part = chunk.subarray(0, header.length - received);
+    header.set(part, received);
+    received += part.length;
+    if (received === header.length) break;
   }
+  if (received !== header.length) throw new DownsampleRecordingError("unsupported-format", "Output header is truncated");
   if (header.readUInt32LE(0) !== 0xffffffff || header.readUInt32LE(4) !== 4 || header.readUInt32LE(8) !== result.frameCount) {
     throw new DownsampleRecordingError("unsupported-format", "Output header frame count is invalid");
   }

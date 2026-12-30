@@ -1,21 +1,24 @@
 import { raceIqAuthConfig } from "@speedhq/live-client";
 import { useCallback, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { CancelSignInInput, ConnectInput, ConsentInput, DisplayNameInput, LeaderboardInput, OnlineMutationContext, PreferencesInput, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectInput, ConsentInput, DisplayNameInput, OnlineMutationContext, PreferencesInput, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "@raceiq/online/ui";
-import { CloudLapImportRequestFailure, DriverSummaryBuilding, RaceIqOnlineProvider, requireCloudImportResponse, OnlineTransportFailure, isConnect, isOnlineCommandResult, isOnlineLeaderboard, isOnlineState, receiveOnlineResponse } from "@raceiq/online/ui";
+import { CloudLapImportRequestFailure, DriverSummaryBuilding, RaceIqOnlineProvider, requireCloudImportResponse, OnlineTransportFailure, isConnect, isOnlineCommandResult, isOnlineState, receiveOnlineResponse } from "@raceiq/online/ui";
 import { client } from "@/lib/rpc";
-import { m } from "../paraglide/messages";
-import { getLocale } from "../paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { dashboardQueryKeys } from "@raceiq/client-platform/hooks/dashboard";
 import { Avatar, AvatarFallback, AvatarImage } from "@raceiq/client-ui/avatar";
 import { Button } from "@raceiq/client-ui/button";
 import { Switch } from "@raceiq/client-ui/switch";
 import { Input } from "@raceiq/client-ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
+import { SessionTrackOutline } from "@raceiq/sessions-page/ui";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
 
 function call<T>(request: Promise<Pick<Response, "status" | "json">>, validate: (value: unknown) => value is T, expected: readonly number[]): Promise<T> {
   return request.then((response) => receiveOnlineResponse(response, validate, expected), () => { throw new OnlineTransportFailure("backend_unreachable"); });
@@ -30,14 +33,21 @@ export const raceIqOnlinePort: RaceIqOnlinePort = {
   setPreferences: (input: PreferencesInput) => call(client.api.online.preferences.$put({ json: input }), isOnlineCommandResult, commandStatuses),
   signOut: (input: OnlineMutationContext) => call(client.api.online["sign-out"].$post({ json: input }), isOnlineCommandResult, commandStatuses),
   setDisplayName: (input: DisplayNameInput) => call(client.api.online.profile.$put({ json: input }), isOnlineCommandResult, commandStatuses),
-  getLeaderboard: (input: LeaderboardInput) => call(client.api.online.leaderboard.$get({ query: { trackId: input.trackId, carId: input.carId } }, { headers: { "X-Game-Id": input.gameId } }), isOnlineLeaderboard, [200]),
 };
+
+/** Settings has no game of its own, so each lap brings the game its track belongs to. */
+function TrackGame({ gameId, children }: { gameId: string; children: ReactNode }) {
+  return <GameRouteProvider value={GameIdSchema.safeParse(gameId).data ?? null}>{children}</GameRouteProvider>;
+}
+function LoadedTrackName({ trackId }: { trackId: string }) {
+  const { data, isLoading } = useTrackName(trackId);
+  return isLoading ? "…" : data || trackId;
+}
 
 export const onlineUiHost: OnlineUiHost = {
   port: raceIqOnlinePort, cacheOnlineState: true,
   authHost: new URL(raceIqAuthConfig.supabaseUrl).hostname,
   m, getLocale, routePrefixForGameId,
-  openSettings: (section) => uiStore.actions.openSettings(section),
   invalidateDashboard: (queryClient) => { void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all }); },
   invalidateCaptureQueries: (queryClient) => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -88,7 +98,9 @@ export const onlineUiHost: OnlineUiHost = {
   },
   retryCloudLapImport: (input) => client.api.online["lap-import"].retry.$post({ json: input }),
   acknowledgeCloudLapImport: (input) => client.api.online["lap-import"].ack.$post({ json: input }),
-  Avatar, AvatarFallback, AvatarImage, Button, Switch, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  TrackName: ({ gameId, trackId }) => <TrackGame gameId={gameId}><LoadedTrackName trackId={trackId} /></TrackGame>,
+  TrackOutline: ({ gameId, trackId, className }) => <TrackGame gameId={gameId}><SessionTrackOutline trackId={trackId} className={className} /></TrackGame>,
+  Avatar, AvatarFallback, AvatarImage, Button, SettingGroup, SettingRow, Switch, Input,
 };
 
 export function OnlineHostProvider({ children, host = onlineUiHost }: { children: ReactNode; host?: OnlineUiHost }) {

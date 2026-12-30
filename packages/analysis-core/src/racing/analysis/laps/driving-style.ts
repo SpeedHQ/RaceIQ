@@ -183,7 +183,7 @@ export interface LapStyleSummary {
 // ---------------------------------------------------------------------------
 
 /** Median of an already-populated array. Returns undefined for an empty one. */
-export function median(values: number[]): number | undefined {
+function median(values: number[]): number | undefined {
   if (values.length === 0) return undefined;
   const s = [...values].sort((a, b) => a - b);
   const mid = s.length >> 1;
@@ -254,7 +254,7 @@ export function isCornering(pkt: TelemetryPacket): boolean {
  * Returns undefined when the adapter is not registered: an unknown steering
  * scale cannot support a reliable smoothness measurement.
  */
-function normalisedSteer(telemetry: TelemetryPacket[], gameId: GameId): number[] | undefined {
+export function normalisedSteer(telemetry: readonly TelemetryPacket[], gameId: GameId): number[] | undefined {
   const adapter = tryGetGame(gameId);
   if (!adapter) return undefined;
   const centre = adapter.steeringCenter;
@@ -416,7 +416,7 @@ export function summariseLapStyle(telemetry: TelemetryPacket[], gameId: GameId):
  * lets the other fourteen laps outvote it. Each field is medianed independently
  * so one lap missing (say) steering never removes it from the grip statistics.
  */
-export interface StyleAggregate extends Omit<LapStyleSummary, "frames" | "corneringFrames" | "corneringSeconds" | "usable"> {
+interface StyleAggregate extends Omit<LapStyleSummary, "frames" | "corneringFrames" | "corneringSeconds" | "usable"> {
   /** Laps that contributed (i.e. were `usable`). */
   lapsUsable: number;
   /** Laps offered, including unusable ones. */

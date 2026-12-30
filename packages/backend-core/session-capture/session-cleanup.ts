@@ -120,6 +120,17 @@ async function fileState(rawFile: string): Promise<{ path: string; missing: bool
   }
 }
 
+/** Null when the path is missing or is not a regular file. */
+async function regularFileSize(path: string): Promise<number | null> {
+  try {
+    const info = await stat(path);
+    return info.isFile() ? info.size : null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return null;
+  }
+}
+
 async function unsharedBundleFiles(rows: SessionRow[]): Promise<{
   files: string[];
   bytes: number;
@@ -175,14 +186,10 @@ async function unsharedBundleFiles(rows: SessionRow[]): Promise<{
   let bytes = 0;
   for (const path of candidates) {
     if (externallyReferenced.has(path) || !isOwnedSessionRawFile(path)) continue;
-    try {
-      const info = await stat(path);
-      if (!info.isFile()) continue;
-      files.push(path);
-      bytes += info.size;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
+    const size = await regularFileSize(path);
+    if (size === null) continue;
+    files.push(path);
+    bytes += size;
   }
   const opponentIndexRoots = new Set<string>();
   let opponentIndexFiles = 0;
@@ -256,8 +263,7 @@ async function buildGameSummaries(groups: CleanupGroup[]): Promise<SessionCleanu
     .sort((left, right) => left.gameName.localeCompare(right.gameName));
 }
 
-async function buildPlan(request: SessionCleanupRequest): Promise<CleanupPlan> {
-  const { requested, all, favoriteSessions } = await loadRows(request);
+async function loadActiveCaptureSessionIds(): Promise<Set<number>> {
   const activeJobs = await readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId })
     .from(sessionCaptureSplitJobs)
     .where(inArray(sessionCaptureSplitJobs.status, ["queued", "splitting", "verifying", "publishing"]))
@@ -266,6 +272,124 @@ async function buildPlan(request: SessionCleanupRequest): Promise<CleanupPlan> {
   const liveJobs = await readDb.select({ sessionId: liveCaptures.sessionId }).from(liveCaptures)
     .where(sql`${liveCaptures.status} IN ('recording', 'finalizing', 'recovering') OR (${liveCaptures.status} = 'failed' AND ${liveCaptures.committedArchiveLength} > 0)`).all();
   for (const { sessionId } of liveJobs) activeJobIds.add(sessionId);
+  return activeJobIds;
+}
+
+/** Sessions that share a primary capture file share a key, so they are cleaned together or not at all. */
+function captureGroupKey(row: SessionRow): string | null {
+  if (row.rawFile) return resolve(row.rawFile);
+  if (row.captureManifestFile) return `bundle:${resolve(row.captureManifestFile)}`;
+  if (row.captureArchiveFile) return `archive:${resolve(row.captureArchiveFile)}`;
+  return null;
+}
+
+function groupSessionsByCapture(all: SessionRow[], requested: SessionRow[]): Map<string, { all: SessionRow[]; requested: SessionRow[] }> {
+  const requestedIds = new Set(requested.map((row) => row.id));
+  const groupsByPath = new Map<string, { all: SessionRow[]; requested: SessionRow[] }>();
+  for (const row of all) {
+    const key = captureGroupKey(row);
+    if (key === null) continue;
+    let group = groupsByPath.get(key);
+    if (!group) {
+      group = { all: [], requested: [] };
+      groupsByPath.set(key, group);
+    }
+    group.all.push(row);
+    if (requestedIds.has(row.id)) group.requested.push(row);
+  }
+  return groupsByPath;
+}
+
+function sessionsByBundleFile(rows: SessionRow[]): Map<string, SessionRow[]> {
+  const sessionsByPath = new Map<string, SessionRow[]>();
+  for (const row of rows) {
+    for (const path of [row.captureManifestFile, row.captureArchiveFile]) {
+      if (!path) continue;
+      const normalized = resolve(path);
+      const refs = sessionsByPath.get(normalized) ?? [];
+      refs.push(row);
+      sessionsByPath.set(normalized, refs);
+    }
+  }
+  return sessionsByPath;
+}
+
+function referencesBundleFile(row: SessionRow, bundlePath: string): boolean {
+  return [row.captureManifestFile, row.captureArchiveFile].some((path) => path && resolve(path) === bundlePath);
+}
+
+function isPlannedForRemoval(groups: CleanupGroup[], path: string): boolean {
+  return groups.some((group) => group.bundleFiles.includes(path) || (!group.missing && group.path === path));
+}
+
+/** Adds bundle files that several sessions reference when every one of those sessions is being cleaned. */
+async function assignSharedBundleFiles(groups: CleanupGroup[], all: SessionRow[]): Promise<void> {
+  const candidateIds = new Set(groups.flatMap((group) => group.rows.map((row) => row.id)));
+  for (const [bundlePath, refs] of sessionsByBundleFile(all)) {
+    if (refs.length < 2 || refs.some((row) => !candidateIds.has(row.id)) || !isOwnedSessionRawFile(bundlePath)) continue;
+    const targetGroup = groups.findLast((group) => group.rows.some((row) => referencesBundleFile(row, bundlePath)));
+    if (!targetGroup || isPlannedForRemoval(groups, bundlePath)) continue;
+    const size = await regularFileSize(bundlePath);
+    if (size === null) continue;
+    targetGroup.bundleFiles.push(bundlePath);
+    targetGroup.bundleBytes += size;
+  }
+}
+
+/** The files no earlier group counted, and their size; files that are gone stay listed at 0 bytes. */
+async function claimBundleFiles(paths: string[], counted: Set<string>): Promise<{ files: string[]; bytes: number }> {
+  const files: string[] = [];
+  let bytes = 0;
+  for (const path of paths) {
+    const normalized = resolve(path);
+    if (counted.has(normalized)) continue;
+    counted.add(normalized);
+    files.push(path);
+    try {
+      bytes += (await stat(path)).size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return { files, bytes };
+}
+
+/** The non-empty opponent indexes no earlier group counted, with their file count and size. */
+async function claimOpponentIndexes(paths: string[], counted: Set<string>): Promise<{ roots: string[]; files: number; bytes: number }> {
+  const roots: string[] = [];
+  let files = 0;
+  let bytes = 0;
+  for (const path of paths) {
+    const root = resolve(path);
+    if (counted.has(root)) continue;
+    counted.add(root);
+    const inventory = await inventoryLmuOpponentIndex(root);
+    if (!inventory.artifacts.length) continue;
+    roots.push(root);
+    files += inventory.artifacts.length;
+    bytes += inventory.totalBytes;
+  }
+  return { roots, files, bytes };
+}
+
+/** Keeps each bundle file and opponent index in the first group that lists it, so sizes are not counted twice. */
+async function removeDuplicateBundleFiles(groups: CleanupGroup[]): Promise<void> {
+  const countedBundleFiles = new Set<string>();
+  const countedOpponentIndexRoots = new Set<string>();
+  for (const group of groups) {
+    const bundle = await claimBundleFiles(group.bundleFiles, countedBundleFiles);
+    const opponentIndexes = await claimOpponentIndexes(group.opponentIndexRoots, countedOpponentIndexRoots);
+    group.bundleFiles = bundle.files;
+    group.bundleBytes = bundle.bytes + opponentIndexes.bytes;
+    group.opponentIndexRoots = opponentIndexes.roots;
+    group.opponentIndexFiles = opponentIndexes.files;
+    group.opponentIndexBytes = opponentIndexes.bytes;
+  }
+}
+
+async function buildPlan(request: SessionCleanupRequest): Promise<CleanupPlan> {
+  const { requested, all, favoriteSessions } = await loadRows(request);
+  const activeJobIds = await loadActiveCaptureSessionIds();
   const protectedIds = new Set<number>(requested.filter((row) =>
     favoriteSessions.has(row.id) || activeJobIds.has(row.id),
   ).map((row) => row.id));
@@ -276,140 +400,55 @@ async function buildPlan(request: SessionCleanupRequest): Promise<CleanupPlan> {
       if (!existingIds.has(id)) unavailableIds.add(id);
     }
   }
-  const groupsByPath = new Map<string, { all: SessionRow[]; requested: SessionRow[] }>();
-  const requestedIds = new Set(requested.map((row) => row.id));
-
-  for (const row of all) {
-    const key = row.rawFile
-      ? resolve(row.rawFile)
-      : row.captureManifestFile
-        ? `bundle:${resolve(row.captureManifestFile)}`
-        : row.captureArchiveFile
-          ? `archive:${resolve(row.captureArchiveFile)}`
-          : null;
-    if (key === null) continue;
-    let group = groupsByPath.get(key);
-    if (!group) {
-      group = { all: [], requested: [] };
-      groupsByPath.set(key, group);
-    }
-    group.all.push(row);
-    if (requestedIds.has(row.id)) group.requested.push(row);
-  }
+  const groupsByPath = groupSessionsByCapture(all, requested);
 
   const groups: CleanupGroup[] = [];
   const plannedKeys = new Set<string>();
   for (const row of requested) {
-    const isProtected = protectedIds.has(row.id);
     const rawState = row.rawFile ? await fileState(row.rawFile) : null;
-    const usedBundleFallback = Boolean((!rawState || rawState.missing) && (row.captureManifestFile || row.captureArchiveFile));
-    const state = rawState && !rawState.missing
-      ? rawState
-      : row.captureManifestFile
-        ? await fileState(row.captureManifestFile)
-        : row.captureArchiveFile
-          ? await fileState(row.captureArchiveFile)
-          : rawState;
+    const rawAvailable = rawState !== null && !rawState.missing;
+    const fallbackFile = rawAvailable ? null : row.captureManifestFile || row.captureArchiveFile;
+    const usesBundleFallback = Boolean(fallbackFile);
+    const state = fallbackFile ? await fileState(fallbackFile) : rawState;
     if (!state) {
       unavailableIds.add(row.id);
       continue;
     }
-    if (isProtected) continue;
-    const key = row.rawFile ? resolve(row.rawFile)
-      : row.captureManifestFile ? `bundle:${resolve(row.captureManifestFile)}`
-        : `archive:${state.path}`;
+    if (protectedIds.has(row.id)) continue;
+    const key = captureGroupKey(row)!;
     const group = groupsByPath.get(key);
     if (!group || group.requested.length !== group.all.length ||
       group.all.some((ref) => favoriteSessions.has(ref.id) || activeJobIds.has(ref.id))) {
       unavailableIds.add(row.id);
       continue;
     }
-    if (!plannedKeys.has(key)) {
-      const lapRefs = await readDb.select({
-        id: laps.id,
-        captureChunkId: laps.captureChunkId,
-        sourceFrameStart: laps.sourceFrameStart,
-        sourceFrameCount: laps.sourceFrameCount,
-      }).from(laps).where(inArray(laps.sessionId, group.all.map((session) => session.id))).all();
-      const jobRefs = await readDb.select().from(sessionCaptureSplitJobs)
-        .where(inArray(sessionCaptureSplitJobs.sessionId, group.all.map((session) => session.id))).all();
-      const bundle = await unsharedBundleFiles(group.all);
-      const primaryIsBundleFile = group.all.some((session) =>
-        session.captureManifestFile && resolve(session.captureManifestFile) === state.path ||
-        session.captureArchiveFile && resolve(session.captureArchiveFile) === state.path);
-      const primaryIsCountedAsBundle = !usedBundleFallback && !state.missing && primaryIsBundleFile && bundle.files.some((path) => resolve(path) === state.path);
-      const bundleFiles = primaryIsCountedAsBundle ? bundle.files.filter((path) => resolve(path) !== state.path) : bundle.files;
-      const bundleBytes = (primaryIsCountedAsBundle ? Math.max(0, bundle.bytes - state.size) : bundle.bytes) + bundle.opponentIndexBytes;
-      groups.push({
-        path: state.path, rows: group.all, missing: state.missing || usedBundleFallback, size: state.size, lapRefs, jobRefs,
-        bundleFiles, bundleBytes,
-        opponentIndexRoots: bundle.opponentIndexRoots,
-        opponentIndexFiles: bundle.opponentIndexFiles,
-        opponentIndexBytes: bundle.opponentIndexBytes,
-      });
-      plannedKeys.add(key);
-    }
+    if (plannedKeys.has(key)) continue;
+    const lapRefs = await readDb.select({
+      id: laps.id,
+      captureChunkId: laps.captureChunkId,
+      sourceFrameStart: laps.sourceFrameStart,
+      sourceFrameCount: laps.sourceFrameCount,
+    }).from(laps).where(inArray(laps.sessionId, group.all.map((session) => session.id))).all();
+    const jobRefs = await readDb.select().from(sessionCaptureSplitJobs)
+      .where(inArray(sessionCaptureSplitJobs.sessionId, group.all.map((session) => session.id))).all();
+    const bundle = await unsharedBundleFiles(group.all);
+    const primaryIsBundleFile = group.all.some((session) =>
+      session.captureManifestFile && resolve(session.captureManifestFile) === state.path ||
+      session.captureArchiveFile && resolve(session.captureArchiveFile) === state.path);
+    const primaryIsCountedAsBundle = !usesBundleFallback && !state.missing && primaryIsBundleFile && bundle.files.some((path) => resolve(path) === state.path);
+    const bundleFiles = primaryIsCountedAsBundle ? bundle.files.filter((path) => resolve(path) !== state.path) : bundle.files;
+    const bundleBytes = (primaryIsCountedAsBundle ? Math.max(0, bundle.bytes - state.size) : bundle.bytes) + bundle.opponentIndexBytes;
+    groups.push({
+      path: state.path, rows: group.all, missing: state.missing || usesBundleFallback, size: state.size, lapRefs, jobRefs,
+      bundleFiles, bundleBytes,
+      opponentIndexRoots: bundle.opponentIndexRoots,
+      opponentIndexFiles: bundle.opponentIndexFiles,
+      opponentIndexBytes: bundle.opponentIndexBytes,
+    });
+    plannedKeys.add(key);
   }
-  const candidateIds = new Set(groups.flatMap((group) => group.rows.map((row) => row.id)));
-  const sharedBundlePaths = new Map<string, SessionRow[]>();
-  for (const row of all) {
-    for (const path of [row.captureManifestFile, row.captureArchiveFile]) {
-      if (!path) continue;
-      const normalized = resolve(path);
-      const refs = sharedBundlePaths.get(normalized) ?? [];
-      refs.push(row);
-      sharedBundlePaths.set(normalized, refs);
-    }
-  }
-  for (const [archivePath, refs] of sharedBundlePaths) {
-    if (refs.length < 2 || refs.some((row) => !candidateIds.has(row.id)) || !isOwnedSessionRawFile(archivePath)) continue;
-    const targetGroup = [...groups].reverse().find((group) => group.rows.some((row) =>
-      [row.captureManifestFile, row.captureArchiveFile].some((path) => path && resolve(path) === archivePath)));
-    if (!targetGroup || groups.some((group) => group.bundleFiles.includes(archivePath) || (!group.missing && group.path === archivePath))) continue;
-    try {
-      const info = await stat(archivePath);
-      if (!info.isFile()) continue;
-      targetGroup.bundleFiles.push(archivePath);
-      targetGroup.bundleBytes += info.size;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
-  const countedBundleFiles = new Set<string>();
-  const countedOpponentIndexRoots = new Set<string>();
-  for (const group of groups) {
-    const uniqueFiles: string[] = [];
-    let uniqueBytes = 0;
-    for (const path of group.bundleFiles) {
-      const normalized = resolve(path);
-      if (countedBundleFiles.has(normalized)) continue;
-      countedBundleFiles.add(normalized);
-      uniqueFiles.push(path);
-      try {
-        uniqueBytes += (await stat(path)).size;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
-    }
-    const uniqueOpponentIndexRoots: string[] = [];
-    let uniqueOpponentIndexFiles = 0;
-    let uniqueOpponentIndexBytes = 0;
-    for (const root of group.opponentIndexRoots) {
-      const normalized = resolve(root);
-      if (countedOpponentIndexRoots.has(normalized)) continue;
-      countedOpponentIndexRoots.add(normalized);
-      const inventory = await inventoryLmuOpponentIndex(normalized);
-      if (!inventory.artifacts.length) continue;
-      uniqueOpponentIndexRoots.push(normalized);
-      uniqueOpponentIndexFiles += inventory.artifacts.length;
-      uniqueOpponentIndexBytes += inventory.totalBytes;
-    }
-    group.bundleFiles = uniqueFiles;
-    group.bundleBytes = uniqueBytes + uniqueOpponentIndexBytes;
-    group.opponentIndexRoots = uniqueOpponentIndexRoots;
-    group.opponentIndexFiles = uniqueOpponentIndexFiles;
-    group.opponentIndexBytes = uniqueOpponentIndexBytes;
-  }
+  await assignSharedBundleFiles(groups, all);
+  await removeDuplicateBundleFiles(groups);
   const candidateSessionIds = groups.flatMap((group) => group.rows.map((row) => row.id));
   return {
     candidateSessionIds: candidateSessionIds.sort((a, b) => a - b),
@@ -521,6 +560,21 @@ async function deleteUnreferencedBundles(group: CleanupGroup): Promise<{ files: 
 
 type CleanupGroupResult = { deleted: boolean; files: number; bytes: number; residualError?: string };
 
+async function deleteGroupBundles(group: CleanupGroup): Promise<Omit<CleanupGroupResult, "deleted">> {
+  try {
+    return await deleteUnreferencedBundles(group);
+  } catch (error) {
+    if (!(error instanceof BundleDeletionError)) throw error;
+    return { files: error.files, bytes: error.bytes, ...(error.message ? { residualError: error.message } : {}) };
+  } finally {
+    try {
+      await evictGroupCaches(group);
+    } catch (error) {
+      console.warn("[Cleanup] Failed to evict capture caches:", error);
+    }
+  }
+}
+
 async function executeGroup(group: CleanupGroup): Promise<CleanupGroupResult> {
   const releases: Array<() => void> = [];
   try {
@@ -543,22 +597,7 @@ async function executeGroupAdmitted(group: CleanupGroup): Promise<CleanupGroupRe
       await restoreGroup(group);
       throw error;
     }
-    let bundles = { files: 0, bytes: 0 };
-    let residualError: string | undefined;
-    try {
-      bundles = await deleteUnreferencedBundles(group);
-    } catch (error) {
-      if (!(error instanceof BundleDeletionError)) throw error;
-      bundles = { files: error.files, bytes: error.bytes };
-      residualError = error.message;
-    } finally {
-      try {
-        await evictGroupCaches(group);
-      } catch (error) {
-        console.warn("[Cleanup] Failed to evict capture caches:", error);
-      }
-    }
-    return { deleted: false, ...bundles, ...(residualError ? { residualError } : {}) };
+    return { deleted: false, ...await deleteGroupBundles(group) };
   }
 
   const staged = `${group.path}.cleanup-${randomUUID()}`;
@@ -576,22 +615,8 @@ async function executeGroupAdmitted(group: CleanupGroup): Promise<CleanupGroupRe
       throw error;
     }
     stagedReady = false;
-    let bundles = { files: 0, bytes: 0 };
-    let residualError: string | undefined;
-    try {
-      bundles = await deleteUnreferencedBundles(group);
-    } catch (error) {
-      if (!(error instanceof BundleDeletionError)) throw error;
-      bundles = { files: error.files, bytes: error.bytes };
-      residualError = error.message;
-    } finally {
-      try {
-        await evictGroupCaches(group);
-      } catch (error) {
-        console.warn("[Cleanup] Failed to evict capture caches:", error);
-      }
-    }
-    return { deleted: true, files: 1 + bundles.files, bytes: group.size + bundles.bytes, ...(residualError ? { residualError } : {}) };
+    const { files, bytes, ...residual } = await deleteGroupBundles(group);
+    return { deleted: true, files: 1 + files, bytes: group.size + bytes, ...residual };
   } catch (error) {
     if (stagedReady) {
       try {

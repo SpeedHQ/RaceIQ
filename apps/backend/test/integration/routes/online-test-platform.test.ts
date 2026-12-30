@@ -1,5 +1,4 @@
 import { createRaceIqOnlineAdapter } from "@raceiq/online/server/adapter";
-import { createNativeBoardIdentifierResolver } from "@raceiq/online/server/identifiers";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -121,7 +120,6 @@ test("real SDK bootstrap profile verification never waits on the credentials bei
   try {
     const platform = readOnlineTestPlatform({ ...environment, RACEIQ_E2E_ONLINE_ORIGIN: `http://127.0.0.1:${provider.port}` })!;
     const adapter = createRaceIqOnlineAdapter({ baseUrl: platform.baseUrl, fetch: createOnlineTestFetch(platform),
-      identifiers: createNativeBoardIdentifierResolver(),
       credentials: async () => { throw new Error("Bootstrap must not re-enter unresolved credential restoration"); },
     });
     expect(await adapter.getMe("fixture-bootstrap-token", "Discord identity")).toEqual({

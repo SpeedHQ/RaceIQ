@@ -13,7 +13,7 @@ import { MetricsPanel } from "./AnalyseMetricsPanel";
 import { AnalyseSuspensionPanel } from "./AnalyseSuspensionPanel";
 import { AnalyseTireWheelsPanel } from "./AnalyseTireWheelsPanel";
 import { unavailableAnalyseFeatures } from "@raceiq/shared/games/metric-contracts";
-import { MotecMetricInfoModal } from "./MotecImportModal";
+import { MotecMetricInfoModal } from "@raceiq/sessions-page/ui";
 
 interface WearRate {
   FL: number;
@@ -50,15 +50,15 @@ function UnavailableFeaturesTooltip({ frame, gameId }: { frame: SemanticAnalysis
         <Info className="size-3 cursor-pointer" aria-hidden="true" />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="lg" layout="scrollable" overlayClassName="bg-app-bg/60">
+        <DialogContent size="lg" layout="scrollable">
           <DialogHeader>
-            <DialogTitle className="text-app-heading font-semibold">{m.analyse_unavailable_title()}</DialogTitle>
+            <DialogTitle>{m.analyse_unavailable_title()}</DialogTitle>
           </DialogHeader>
           <ul className="space-y-3 text-app-detail text-app-text-secondary">
             {features.map(({ feature, label, missingSemanticIds }) => (
               <li key={feature}>
                 <span className="font-medium">{label}</span>
-                {missingSemanticIds.length > 0 && <span className="mt-0.5 block break-words font-mono text-app-caption text-app-text-muted">Missing {missingSemanticIds.join(", ")}</span>}
+                {missingSemanticIds.length > 0 && <span className="mt-0.5 block break-words font-mono text-app-caption text-app-text-muted">{m.analyse_missing_channels({ channels: missingSemanticIds.join(", ") })}</span>}
               </li>
             ))}
           </ul>

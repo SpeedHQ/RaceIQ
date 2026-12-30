@@ -5,6 +5,7 @@ import { Effect, Schedule } from "effect";
 import type { Worker } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import {
   currentTelemetryVersionIdentity,
@@ -15,7 +16,7 @@ import {
   type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId, type SessionSourceOrigin } from "../db/session-queries";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId, saveSessionSuspensionIdle, type SessionSourceOrigin } from "../db/session-queries";
 import { deleteLapOnly, insertLap, updateCapturedLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
@@ -37,6 +38,32 @@ import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native
 
 const AC_EVO_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "ac-evo-control:local-player", bindingScope: "installation" });
 const LMU_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "lmu-control:0", bindingScope: "installation" });
+
+/** What the recorder knows about one lap file at one instant. Plain data, so it can cross a thread boundary. */
+export interface LiveLapSnapshot {
+  readonly path: string;
+  readonly gameId: GameId;
+  readonly sessionId: number;
+  readonly lapNumber: number;
+  /** File position of the lap's first own frame. */
+  readonly ownedByteOffset: number;
+  /** Bytes the writer has confirmed; queued bytes are not included. */
+  readonly writtenBytes: number;
+  /** File position of the first frame that belongs, or may belong, to the next lap. */
+  readonly candidateStartLocalOffset: number | null;
+  /** Frames the lap owns; null until the detector has ended it. */
+  readonly ownedFrameCount: number | null;
+  /** True once the detector has confirmed a finished lap. */
+  readonly complete: boolean;
+}
+
+export interface LiveLapSnapshots {
+  readonly active: LiveLapSnapshot | null;
+  /** The last lap that ended, until its published recording can be read instead. */
+  readonly closed: LiveLapSnapshot | null;
+}
+
+export const NO_LAP_SNAPSHOTS: LiveLapSnapshots = { active: null, closed: null };
 
 function isConstraintViolation(error: unknown): boolean {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
@@ -267,6 +294,9 @@ export class RealDbAdapter implements DbAdapter {
   async fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     await fillSessionSourceEventId(sessionId, sourceEventId);
   }
+  async saveSuspensionIdle(sessionId: number, idle: SuspensionIdle): Promise<void> {
+    await saveSessionSuspensionIdle(sessionId, idle);
+  }
 
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
@@ -325,6 +355,9 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
     const count = this.inner?.recordCount;
     return count === undefined || count === 0 ? undefined : count - 1;
   }
+  /** The lap being recorded and the last one that ended; only per-lap recordings have them. */
+  lapSnapshots(): LiveLapSnapshots { return NO_LAP_SNAPSHOTS; }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   get supportsLiveSplitting(): boolean { return this.mode === "live" && liveCaptureWorkerFactory !== null; }
 
   start(gameId: GameId): void {
@@ -348,6 +381,7 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
   writeRawCaptureBytes(bytes: Buffer): void { this.inner?.writeRawCaptureBytes(bytes); }
   getCurrentByteOffset(): number { return this.inner?.getCurrentByteOffset() ?? 0; }
   flush(): void { this.inner?.flush(); }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   detachRecorder(): WorkerSessionRecorder | null {
     const recorder = this.inner;
     if (recorder && !(recorder instanceof WorkerSessionRecorder)) throw new Error("Cannot detach an offline recorder as a live worker");

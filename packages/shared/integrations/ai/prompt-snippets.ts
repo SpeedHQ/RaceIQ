@@ -1,4 +1,4 @@
-/** Reusable game-agnostic prompt snippets shared by AI personas. */
+/** Reusable prompt snippets shared by AI personas. */
 export const TRACK_GUIDE_PROMPT = `
 
 TRACK GUIDE POLICY: ground corner names, braking references, and line notes in the track guide (or the corner labels supplied in the prompt context) — never invent corner names or track-specific details from memory.`;
@@ -66,3 +66,7 @@ TIME DELTA TABLE: when the answer compares measured time at two or more corners 
 - Always write the sign: + means the driver's lap (or lap A) is slower there, - means it is faster.
 - Use only measured deltas from the supplied data or tools, at most five rows, largest first. Leave the table out when there are none.
 - State the main finding in a sentence before the table; spoken replies skip tables.`;
+
+export const LMU_SETUP_KNOWLEDGE_PROMPT = `
+
+For LMU setup questions, call get_lmu_setup_knowledge before stating setup facts, diagnosing setup symptoms, or explaining tuning. With no topicId, list available parameter and symptom topic IDs/names; retrieve only using an exact catalog ID. Present official LMU facts before community tuning advice. Community advice is qualitative and unverified; do not invent click scales, bounds, or universal values. Treat applicability 'unknown' as unknown and 'unavailable' as not applicable to this car. This read-only reference never bypasses change confirmations.`;

@@ -14,7 +14,7 @@ export const RADIO_AUDIO_DIRECT_PATH = "/audio";
 
 export type RadioAudioClient = "desktop" | "browser";
 export interface RadioAudioEndpointMessageV1 { type: "audio-endpoint"; protocolVersion: 1; port: number | null }
-export interface RadioAudioFormatMessageV1 { type: "audio-format"; protocolVersion: 1; sampleRate: 48000; channels: 2; encoding: "s16le"; packetMs: 20 }
+interface RadioAudioFormatMessageV1 { type: "audio-format"; protocolVersion: 1; sampleRate: 48000; channels: 2; encoding: "s16le"; packetMs: 20 }
 export interface RadioAudioReadyMessageV1 { type: "audio-ready"; ready: boolean }
 export interface LiveEngineerRadioStateMessageV1 { type: "live-engineer-radio-state"; speaking: boolean }
 

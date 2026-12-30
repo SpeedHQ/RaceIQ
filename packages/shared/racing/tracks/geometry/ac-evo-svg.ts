@@ -1,21 +1,17 @@
-import { resolve } from "node:path";
-import { gameAssetsDir } from "../../../platform/runtime/data-paths";
+import { gameTrackSvgFile } from "../../../platform/runtime/asset-packs";
 import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
 /** AC Evo world position in metres: X/Z plan, Y up. */
-export interface Point3 extends Point {
+interface Point3 extends Point {
   y: number;
 }
 
-export interface AcEvoWorldBoundary extends TrackBoundary {
+interface AcEvoWorldBoundary extends TrackBoundary {
   leftEdge: Point3[];
   rightEdge: Point3[];
   centerLine: Point3[];
 }
-
-/** Directory of extracted AC Evo `<slug>.track.svg` files. */
-export const AC_EVO_TRACK_DIR = resolve(gameAssetsDir("ac-evo"), "tracks");
 
 interface AcEvoTrackLines {
   boundary: AcEvoWorldBoundary;
@@ -23,6 +19,7 @@ interface AcEvoTrackLines {
   raceLine: Point3[];
 }
 
+/** Keyed by file, so an updated pack is read again. */
 const cache = new Map<string, AcEvoTrackLines | null>();
 
 /**
@@ -103,11 +100,13 @@ function spacingCount(...lines: readonly Point3[][]): number {
 
 function load(slug: string): AcEvoTrackLines | null {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
-  const cached = cache.get(slug);
+  const file = gameTrackSvgFile("ac-evo", slug);
+  if (!file) return null;
+  const cached = cache.get(file);
   if (cached !== undefined) return cached;
-  const svg = readDataFile(resolve(AC_EVO_TRACK_DIR, `${slug}.track.svg`));
+  const svg = readDataFile(file);
   if (!svg) {
-    cache.set(slug, null);
+    cache.set(file, null);
     return null;
   }
   const left = polyline(svgLine(svg, "track-limit left", slug));
@@ -128,7 +127,7 @@ function load(slug: string): AcEvoTrackLines | null {
     centerLine: loop(center, raceLine, spacingCount(center)),
     raceLine,
   };
-  cache.set(slug, result);
+  cache.set(file, result);
   return result;
 }
 

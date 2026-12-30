@@ -1,18 +1,33 @@
-import { Input, Label, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
-import { useEffect, useRef, useState } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { OnlineCommandResult, OnlineState } from "@raceiq/online/contracts";
+import { PreviewText } from "../PreviewText";
+import { SectorTimes } from "../SectorTimes";
+import { StepFrame } from "../StepFrame";
 
+function SharedLapPreview({ name }: { name: string }) {
+  return (
+    <div>
+      <PreviewText title={name || m.ob_preview_no_name()} detail="Brands Hatch, GT3" />
+      <SectorTimes lapTime="1:24.318" />
+    </div>
+  );
+}
+
+/** Saves the name; false keeps the wizard on this step. */
 export type ProfileStepHandle = { save(): Promise<boolean> };
+
 export function ProfileStep({ onlineIntent, onlineState, canMutate = true, setDisplayName, handleRef, onSavingChange }: {
   onlineIntent: boolean;
   onlineState?: OnlineState;
   canMutate?: boolean;
   setDisplayName?: (name: string) => Promise<OnlineCommandResult | undefined>;
-  handleRef: (handle: ProfileStepHandle | null) => void;
+  handleRef: RefObject<ProfileStepHandle | null>;
   onSavingChange: (saving: boolean) => void;
 }) {
-  const { m } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const account = onlineIntent && onlineState?.connection.status === "connected" ? onlineState.connection.account : undefined;
@@ -79,20 +94,25 @@ export function ProfileStep({ onlineIntent, onlineState, canMutate = true, setDi
     }
   };
   useEffect(() => {
-    handleRef({ save });
-    return () => handleRef(null);
+    handleRef.current = { save };
+    return () => { handleRef.current = null; };
   }, [handleRef, accountKey]);
   return (
-    <div>
-      <h2 className="text-sm font-semibold text-app-text mb-1">{m.ob_profile_title()}</h2>
-      <p className="text-sm text-app-text-muted mb-4">{onlineIntent ? m.ob_profile_online_desc() : m.ob_profile_desc()}</p>
-      {onlineIntent && !canMutate && <p role="status" className="mb-3 text-sm text-app-text-muted">{m.online_transport_error()}</p>}
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="driver-name" className="text-xs text-app-text-muted">{m.ob_profile_name_label()}</Label>
-        <Input id="driver-name" value={name} disabled={saving || (onlineIntent && !canMutate)} onChange={(e) => { dirty.current = true; setName(e.target.value); setError(false); }} placeholder={account?.displayName ?? m.ob_profile_name_placeholder()} className="max-w-xs" autoFocus />
-        {error && <p role="alert" className="text-sm text-status-danger">{error === "invalid" ? m.ob_profile_name_invalid() : m.ob_profile_save_failed()}</p>}
-        {saving && <p role="status" className="text-sm text-app-text-muted">{m.ob_profile_saving()}</p>}
+    <StepFrame title={m.ob_profile_title()} help={onlineIntent ? m.ob_profile_online_desc() : m.ob_profile_desc()} previewTitle={m.ob_preview_profile()} example preview={<SharedLapPreview name={name.trim() || account?.displayName || ""} />}>
+      {onlineIntent && !canMutate && <p role="status" className="text-app-subtext text-app-text-secondary">{m.online_transport_error()}</p>}
+      <div className="grid max-w-105 gap-2">
+        <Label htmlFor="driver-name" className="text-app-subtext text-app-text">{m.ob_profile_name_label()}</Label>
+        <Input
+          id="driver-name"
+          value={name}
+          disabled={saving || (onlineIntent && !canMutate)}
+          onChange={(e) => { dirty.current = true; setName(e.target.value); setError(false); }}
+          placeholder={account?.displayName ?? m.ob_profile_name_placeholder()}
+          className="h-11.5 !rounded-xl border-transparent bg-app-surface px-4 text-app-body dark:bg-app-surface"
+        />
+        {error && <p role="alert" className="text-app-subtext text-status-danger">{error === "invalid" ? m.ob_profile_name_invalid() : m.ob_profile_save_failed()}</p>}
+        {saving && <p role="status" className="text-app-subtext text-app-text-secondary">{m.ob_profile_saving()}</p>}
       </div>
-    </div>
+    </StepFrame>
   );
 }

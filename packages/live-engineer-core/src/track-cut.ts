@@ -5,9 +5,9 @@ const CUT_MAX_MS = 4000;
 
 export const CUT_INSIDE = 0;
 export const CUT_ACTIVE = 1;
-export const CUT_SPOILED = 2;
+const CUT_SPOILED = 2;
 
-export interface CutSample { beyondM: number; speedMps: number; eligible: boolean; timeMs: number }
+interface CutSample { beyondM: number; speedMps: number; eligible: boolean; timeMs: number }
 
 /** A cut is an excursion fully past a track edge that keeps racing speed and rejoins: `CUT_ACTIVE` followed by `CUT_INSIDE`. */
 export function nextCutState(state: number, startMs: number, { beyondM, speedMps, eligible, timeMs }: CutSample): number {

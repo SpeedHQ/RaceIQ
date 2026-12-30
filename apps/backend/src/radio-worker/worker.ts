@@ -1,9 +1,8 @@
-import { format } from "node:util";
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import { RADIO_AUDIO_PACKET_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { createRadioStation } from "@raceiq/live-engineer/server/radio";
-import type { LogLevel } from "../live-worker/protocol";
+import { forwardConsole } from "../live-worker/forward-console";
 import { RadioClients, type RadioClient } from "./clients";
 import type { MainToRadio, RadioAccessRequest, RadioProducerMessage, RadioStatusMessage, RadioToMain, RadioWorkerData } from "./protocol";
 import { startRadioSocket, type RadioSocket } from "./socket";
@@ -23,10 +22,7 @@ export async function runRadioWorker(): Promise<void> {
   const data = workerData as RadioWorkerData;
   const send = (message: RadioToMain): void => port.postMessage(message);
 
-  for (const level of ["debug", "info", "warn", "error"] satisfies LogLevel[]) {
-    console[level] = (...args: unknown[]) => send({ type: "log", level, text: format(...args) });
-  }
-  console.log = console.info;
+  forwardConsole(send);
 
   const speech = new RadioSpeech(send);
   /** Who sent each line, so its statuses return there. */
@@ -50,6 +46,8 @@ export async function runRadioWorker(): Promise<void> {
       receive?.(status);
     },
     onSpeakingChange: (speaking) => send({ type: "speaking", speaking }),
+    onCalloutChange: (text) => send({ type: "callout", text }),
+    onAnswerEnd: (id, status) => send({ type: "answer-end", id, status }),
   });
 
   const produce = (message: RadioProducerMessage, receive: StatusReceiver): void => {
@@ -113,6 +111,8 @@ export async function runRadioWorker(): Promise<void> {
     "live-port": (message) => connectLiveWorker(message.port),
     settings: (message) => station.applySettings(message.settings),
     announcement: (message) => station.playAnnouncement(message.text, message.volume),
+    answer: (message) => station.playAnswer(message.id, message.wav),
+    "answer-stop": (message) => station.stopAnswer(message.id),
     speech: (message) => speech.resolve(message.id, message.wav),
     "speech-failed": (message) => speech.reject(message.id, message.error),
     prewarmed: (message) => speech.addPrewarmed(message.text, message.wav),

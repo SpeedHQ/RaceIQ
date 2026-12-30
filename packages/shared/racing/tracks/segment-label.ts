@@ -24,7 +24,7 @@ type LabelSegment = {
   group?: string;
 };
 
-export interface LapWrappedSegmentGroup {
+interface LapWrappedSegmentGroup {
   group: string;
   firstIndex: number;
   lastIndex: number;
@@ -50,6 +50,11 @@ export function turnNumbers(seg: Pick<LabelSegment, "number" | "covers">): numbe
   return seg.number === undefined ? [] : [seg.number, ...(seg.covers ?? [])];
 }
 
+/** How many official turns a lap has. Not the highest number: a short layout can skip some of its venue's turns. */
+export function countTurns(segments: readonly Pick<LabelSegment, "type" | "number" | "covers">[]): number {
+  return new Set(segments.flatMap((segment) => (segment.type === "corner" ? turnNumbers(segment) : []))).size;
+}
+
 /** "2-4" for a contiguous run, "1" for one, "2,4" when there's a gap. */
 export function formatTurnNumbers(numbers: number[]): string {
   const nums = [...numbers].sort((a, b) => a - b);
@@ -70,7 +75,7 @@ const UNNAMED_CORNER = /^T\??$/;
  * to `T<cornerNum>` only when it has neither an official number nor a name,
  * a straight always renumbers to `S<straightNum>` unless it has a real name.
  */
-export function segmentDisplayName(seg: LabelSegment, straightNum: number, cornerNum = 0): string {
+function segmentDisplayName(seg: LabelSegment, straightNum: number, cornerNum = 0): string {
   if (seg.type === "straight") {
     return !seg.name || AUTO_STRAIGHT_NAME.test(seg.name) ? `S${straightNum}` : seg.name;
   }

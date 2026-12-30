@@ -1,8 +1,7 @@
-import type { GameId } from "@raceiq/shared/games/ids";
-import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "@raceiq/client-platform/messages";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
 import { Button } from "@raceiq/client-ui/button";
@@ -10,30 +9,18 @@ import { Switch } from "@raceiq/client-ui/switch";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import { DEFAULT_TRACK_OVERLAYS, type TrackOverlayKey, type TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
 import {
-  DEFAULT_TRACK_OVERLAYS,
-  type Point,
-  type SectorBoundaries,
-  type TrackMapBoundaries,
+  type TrackCompetitor,
   type TrackMapHandle,
-  type TrackMapLabel,
-  type TrackOverlayKey,
-  type TrackOverlays,
+  type TrackMapSource,
   type TrackZoomBehavior,
 } from "./track-map/types";
 import { WeatherWidget } from "./WeatherWidget";
 
-interface AnalyseTrackPanelProps {
-  gameId?: GameId;
-  telemetry: SemanticAnalysisFrame[];
+interface AnalyseTrackPanelProps extends TrackMapSource {
   cursorIdx: number;
-  outline: Point[] | null;
-  closed?: boolean;
-  mapLabels?: TrackMapLabel[] | null;
-  boundaries: TrackMapBoundaries | null;
-  pitLines?: PitLine[] | null;
-  sectors: SectorBoundaries | null;
-  segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
+  competitors?: readonly TrackCompetitor[];
   currentFrame: SemanticAnalysisFrame | null;
 
   aiPanelOpen?: boolean;
@@ -56,6 +43,7 @@ interface AnalyseTrackPanelProps {
   hideSteeringOverlay?: boolean;
   /** Live dashboard passes true to move the weather widget to the bottom-right instead of bottom-left. */
   weatherBottomRight?: boolean;
+  className?: string;
 }
 
 /**
@@ -68,6 +56,7 @@ export function AnalyseTrackPanel({
   telemetry,
   closed = true,
   cursorIdx,
+  competitors,
   outline,
   mapLabels,
   pitLines,
@@ -89,6 +78,7 @@ export function AnalyseTrackPanel({
   trackMapRef,
   hideSteeringOverlay,
   weatherBottomRight,
+  className,
 }: AnalyseTrackPanelProps) {
   const weatherValues = telemetry[cursorIdx]?.values ?? {};
   const weatherData = {
@@ -113,7 +103,7 @@ export function AnalyseTrackPanel({
   return (
     <div
       data-testid="analyse-track-map-panel"
-      className="@container/trackpanel relative h-full min-w-0 bg-app-bg p-2"
+      className={cn("@container/trackpanel relative h-full min-w-0 bg-app-bg p-2", className)}
       onWheel={(e) => {
         if (zoomBehavior === "disabled") return;
         e.preventDefault();
@@ -125,6 +115,7 @@ export function AnalyseTrackPanel({
         gameId={gameId}
         telemetry={telemetry}
         cursorIdx={cursorIdx}
+        competitors={competitors}
         outline={outline}
         closed={closed}
         mapLabels={trackOverlays.segments ? mapLabels : null}

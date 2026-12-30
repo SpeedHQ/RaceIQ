@@ -3,6 +3,7 @@ import type { GameId } from "../../games/ids";
 import type { FlagCalloutMode } from "../../racing/flag-sector-scope";
 import type { RadioGameCallouts } from "../../racing/radio-callouts";
 import type { AiProvider } from "../../integrations/ai/providers";
+import type { LocalReasoningSelection } from "../../integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "../../integrations/ai/openai-reasoning";
 import type { RecordingFrequencyHz } from "./recording-frequency";
 import type { VoiceChatMode } from "../voice-chat/protocol";
@@ -18,7 +19,22 @@ export interface ReplayPanelLayout {
   stacks?: string[][];
   /** Relative heights of stacked panels within their column. */
   heights?: Record<string, number>;
+  /** Panels in the dock, docked or collapsed to a tab. Absent on layouts saved before the dock was editable. */
+  docked?: string[];
+  /** Built-in page this page shows; such a page is read-only and takes its preset's panels. User pages have none. */
+  preset?: string;
+  /** Legacy: a built-in page rearranged before built-in pages became read-only; it is read as a user page. */
+  edited?: boolean;
+  /** The driver's name for a page of their own; unnamed pages read "Page n". */
+  name?: string;
+  /** Pages 2…n; the top-level fields are always page 1. */
+  pages?: ReplayPanelPage[];
+  /** 0 is page 1, 1 is `pages[0]`; out of range means page 1. */
+  activePage?: number;
+  /** Premade pages this layout has already been offered, so a deleted one is not added back. */
+  knownPresets?: string[];
 }
+export type ReplayPanelPage = Omit<ReplayPanelLayout, "pages" | "activePage" | "knownPresets">;
 
 /** Persisted user settings as returned by `GET /api/settings`. */
 export interface DisplaySettings {
@@ -31,15 +47,25 @@ export interface DisplaySettings {
   aiModel: string;
   aiThinkingBudget: number | null;
   aiReasoningLevel: OpenAiReasoningLevel;
+  /** LM Studio thinking choice for lap and Compare analysis; null is the model default. */
+  aiLocalReasoning: LocalReasoningSelection | null;
   chatProvider: AiProvider | "";
   chatModel: string;
   chatThinkingBudget: number | null;
   chatReasoningLevel: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
+  /** LM Studio thinking choice for AI chats; null is the model default. */
+  chatLocalReasoning: LocalReasoningSelection | null;
   /** Voice mode of the in-app AI chats: the last one the user chose. Not for Race Engineer radio. */
   aiChatVoiceMode: VoiceChatMode;
   autoTuneProvider: AiProvider | "";
   autoTuneModel: string;
+  /** Empty uses the AI Chat provider and model. */
+  raceEngineerProvider: AiProvider | "";
+  raceEngineerModel: string;
+  raceEngineerTalkKey: string;
+  /** Applies while the voice mode is hands-free. */
+  raceEngineerWakeWord: boolean;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */
@@ -68,6 +94,8 @@ export interface DisplaySettings {
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
+  opponentRemovalEnabled: boolean;
+  opponentRemovalAgeDays: 7 | 30 | 90 | 180 | 365;
   sessionDownsampleEnabled: boolean;
   sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
   sessionDownsampleFrequencyHz: RecordingFrequencyHz;

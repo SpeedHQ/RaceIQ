@@ -4,6 +4,7 @@ import type { F1ExtendedData } from "./f1-2025";
 import type { KunosExtendedData } from "./kunos";
 import type { IRacingExtendedData } from "./iracing";
 import type { LMUExtendedData, LmuLiveContext } from "./lmu";
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lmuLapPacket in the backend
 export interface GT7ExtendedData {
   /** Packet-derived coarse session type. GT7 does not expose event identity. */
   sessionType: "race" | "time-trial";
@@ -14,6 +15,7 @@ export interface GT7ExtendedData {
   /** Stable remapped aids: TCS=1, ASM=2, handbrake=4, rev limiter=8. */
   driverAids: number;
 }
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lmuLapPacket in the backend
 export interface RaceIQExtendedData {
   /** UTC epoch milliseconds when source frame was acquired; absent in historical captures. */
   frameTimeMs?: number;
@@ -38,7 +40,22 @@ export interface TelemetryPacket {
   lmu?: LMUExtendedData;
   /** Source-native actor token; absent when source cannot establish one. */
   driverActor?: NativeDriverActor | null;
-  ams2?: { carName: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; finishStatus?: number; currentSectorTimes?: [number, number, number]; aeroDamage?: number; engineDamage?: number; suspensionDamage?: [number, number, number, number]; brakeDamage?: [number, number, number, number] };
+  raceroom?: {
+    /** Parser-local continuity generation, rebuilt from native lifecycle frames. */
+    timingContinuity?: number;
+    trackName: string;
+    sessionType: string;
+    trackLengthM: number;
+    lapFraction: number;
+    sectorStarts: number[];
+    sector: number;
+    previousSectorTimes: number[];
+    lapInvalidated: boolean;
+    previousLapValid?: boolean;
+    deltaToBestSeconds?: number;
+    inPits: boolean;
+  };
+  ams2?: { carName: string; carClassName?: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; finishStatus?: number; currentSectorTimes?: [number, number, number]; aeroDamage?: number; engineDamage?: number; suspensionDamage?: [number, number, number, number]; brakeDamage?: [number, number, number, number] };
   gt7?: GT7ExtendedData;
   lmuContext?: LmuLiveContext;
   extendedRaceIQ?: RaceIQExtendedData;
@@ -57,7 +74,7 @@ export interface TelemetryPacket {
   EngineIdleRpm: number;
   CurrentEngineRpm: number;
 
-  // Acceleration (g-force)
+  // Acceleration (m/s²)
   AccelerationX: number;
   AccelerationY: number;
   AccelerationZ: number;

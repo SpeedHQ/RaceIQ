@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import type { SetupsServerServices } from "../services";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { setExperimentIdentity } from "@raceiq/db/experiment-run-queries";
@@ -10,6 +11,7 @@ import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { otherAcEvoCarIn } from "../tunes/setup-folder";
+import { lmuSetupFailure } from "./lmu-setup-guard";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { suggestLapTarget } from "@raceiq/shared/racing/experiments/stint-target";
 import { ExperimentFocusSchema } from "@raceiq/shared/racing/experiments/focus";
@@ -49,7 +51,7 @@ const UpdateExperimentSchema = z.object({
   trackId: z.string().min(1).optional(),
 });
 
-export const experimentLifecycleRoutes = new Hono()
+export const createExperimentLifecycleRoutes = ({ resolveGuardedSetupFile }: Pick<SetupsServerServices, "resolveGuardedSetupFile">) => new Hono()
   .get("/api/experiments",
     zValidator("query", ExperimentQuerySchema),
     async (c) => {
@@ -70,6 +72,8 @@ export const experimentLifecycleRoutes = new Hono()
         const otherCar = body.baseSetupPath ? otherAcEvoCarIn(body.baseSetupPath, body.carId) : null;
         if (otherCar) return c.json({ error: `This setup belongs to ${otherCar}`, code: "wrong-car" }, 400);
       }
+      const setupFailure = await lmuSetupFailure(resolveGuardedSetupFile, body.gameId, body.baseSetupPath);
+      if (setupFailure) return c.json({ error: setupFailure.error }, setupFailure.status);
       const id = await createExperiment(body);
       // Seed v1 "base" only when the session was created from a base setup —
       // an ID-seeded session has no setup file to version yet.
@@ -131,7 +135,19 @@ export const experimentLifecycleRoutes = new Hono()
     }
   );
 
-export const experimentDetailRoutes = new Hono()
+async function fillMissingIdentity(
+  id: number,
+  before: { carId: string | null; trackId: string | null },
+  { carId, trackId }: z.infer<typeof UpdateExperimentSchema>,
+): Promise<void> {
+  const identity = {
+    ...(!before.carId && carId ? { carId } : {}),
+    ...(!before.trackId && trackId ? { trackId } : {}),
+  };
+  if (identity.carId || identity.trackId) await setExperimentIdentity(id, identity);
+}
+
+export const createExperimentDetailRoutes = ({ resolveGuardedSetupFile }: Pick<SetupsServerServices, "resolveGuardedSetupFile">) => new Hono()
   .get("/api/experiments/:id",
     zValidator("param", IdParamSchema),
     async (c) => {
@@ -161,13 +177,12 @@ export const experimentDetailRoutes = new Hono()
       const before = await getExperiment(id);
       if (!before) return c.json({ error: "Tuning session not found" }, 404);
 
+      const setupFailure = await lmuSetupFailure(resolveGuardedSetupFile, before.gameId, body.baseSetupPath);
+      if (setupFailure) return c.json({ error: setupFailure.error }, setupFailure.status);
+
       const updated = await updateExperiment(id, body);
       if (!updated) return c.json({ error: "Tuning session not found" }, 404);
-      const identity = {
-        ...(!before.carId && body.carId ? { carId: body.carId } : {}),
-        ...(!before.trackId && body.trackId ? { trackId: body.trackId } : {}),
-      };
-      if (identity.carId || identity.trackId) await setExperimentIdentity(id, identity);
+      await fillMissingIdentity(id, before, body);
 
       // Only record the prior value of fields this PATCH actually touched, so
       // undo restores exactly what changed rather than clobbering untouched

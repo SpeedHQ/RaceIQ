@@ -33,7 +33,7 @@ async function lap(time: number, origin: "native_capture" | "portable_import" | 
     const stints: DriverAttributionStint[] = [{ gameId, source, sessionId: String(sessionId), clockDomain, startMs: 0, endMs: 10_000,
       evidenceValidUntilMs: 10_000, actor, attribution: "Self", bindingRevision: 1, bindingSnapshot }];
     const attribution = origin === "native_capture" ? { stints, attribution: "Self" as const, source: { domain: clockDomain, startMs: 0, endMs: 10_000 } } : undefined;
-    const lapId = await insertLap(sessionId, 1, time, true, null, 10, null, null, null, [time / 3, time / 3, time / 3], undefined, undefined, null, attribution);
+    const lapId = await insertLap(sessionId, 1, time, true, null, 10, null, null, null, [time / 3, time / 3, time / 3], undefined, undefined, null, null, attribution);
     return { sessionId, lapId, gameId, token };
   } catch (error) {
     await deleteSession(sessionId);

@@ -36,8 +36,8 @@ function lmuPacket(elapsedTime: number): TelemetryPacket {
 
 test("paired observations measure wrapper-clock Self seconds without equating SDK clocks", () => {
   const observer = new DashboardCaptureObservation("f1-2025", null);
-  observer.observe(packet, undefined, 1_000, source(10));
-  observer.observe(packet, undefined, 5_000, source(20));
+  observer.observe(packet, 1_000, source(10));
+  observer.observe(packet, 5_000, source(20));
   assert.deepEqual(observer.toFacts().duration, { status: "available", elapsedSeconds: 4,
     attribution: { selfSeconds: 4, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" } });
 });
@@ -45,48 +45,48 @@ test("paired observations measure wrapper-clock Self seconds without equating SD
 test("observed driver boundary separates Self and Other without personal whole-mixed time", () => {
   const observer = new DashboardCaptureObservation("f1-2025", null);
   const stints = [stint("Self", 0, 20), stint("Other", 20, 40)];
-  observer.observe(packet, undefined, 1_000, source(10, stints));
-  observer.observe(packet, undefined, 4_000, source(20, stints));
-  observer.observe(packet, undefined, 5_000, source(30, stints));
+  observer.observe(packet, 1_000, source(10, stints));
+  observer.observe(packet, 4_000, source(20, stints));
+  observer.observe(packet, 5_000, source(30, stints));
   assert.deepEqual(observer.toFacts().duration.attribution,
     { selfSeconds: 3, otherSeconds: 1, unknownSeconds: 0, selfObserved: true, coverage: "complete" });
   const unsampledSwap = new DashboardCaptureObservation("f1-2025", null);
-  unsampledSwap.observe(packet, undefined, 1_000, source(10, stints));
-  unsampledSwap.observe(packet, undefined, 5_000, source(30, stints));
+  unsampledSwap.observe(packet, 1_000, source(10, stints));
+  unsampledSwap.observe(packet, 5_000, source(30, stints));
   assert.deepEqual(unsampledSwap.toFacts().duration.attribution,
     { selfSeconds: 0, otherSeconds: 0, unknownSeconds: 4, selfObserved: false, coverage: "unavailable" });
 });
 
 test("missing source observations preserve measured Self sums with partial coverage", () => {
   const observer = new DashboardCaptureObservation("f1-2025", null);
-  observer.observe(packet, undefined, 1_000, source(10));
-  observer.observe(packet, undefined, 4_000, source(20));
-  observer.observe(packet, undefined, 6_000);
-  observer.observe(packet, undefined, 7_000, source(40));
-  observer.observe(packet, undefined, 9_000, source(50));
+  observer.observe(packet, 1_000, source(10));
+  observer.observe(packet, 4_000, source(20));
+  observer.observe(packet, 6_000);
+  observer.observe(packet, 7_000, source(40));
+  observer.observe(packet, 9_000, source(50));
   assert.deepEqual(observer.toFacts().duration.attribution,
     { selfSeconds: 5, otherSeconds: 0, unknownSeconds: 3, selfObserved: true, coverage: "partial" });
 });
 
 test("source-session changes and clock rollback cannot bridge measured intervals", () => {
   const observer = new DashboardCaptureObservation("f1-2025", null);
-  observer.observe(packet, undefined, 1_000, source(10));
-  observer.observe(packet, undefined, 2_000, source(20));
-  observer.observe(packet, undefined, 3_000, { ...source(30), sessionId: "different-source" });
-  observer.observe(packet, undefined, 2_500, source(40));
+  observer.observe(packet, 1_000, source(10));
+  observer.observe(packet, 2_000, source(20));
+  observer.observe(packet, 3_000, { ...source(30), sessionId: "different-source" });
+  observer.observe(packet, 2_500, source(40));
   assert.deepEqual(observer.toFacts().duration.attribution,
     { selfSeconds: 1, otherSeconds: 0, unknownSeconds: 1, selfObserved: true, coverage: "partial" });
 });
 
 test("measured zero remains distinguishable from unavailable empty sum", () => {
   const observer = new DashboardCaptureObservation("f1-2025", null);
-  observer.observe(packet, undefined, 1_000, source(10));
-  observer.observe(packet, undefined, 1_000, source(20));
+  observer.observe(packet, 1_000, source(10));
+  observer.observe(packet, 1_000, source(20));
   assert.deepEqual(observer.toFacts().duration.attribution,
     { selfSeconds: 0, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" });
   const unproven = new DashboardCaptureObservation("f1-2025", null);
-  unproven.observe(packet, undefined, 1_000);
-  unproven.observe(packet, undefined, 2_000);
+  unproven.observe(packet, 1_000);
+  unproven.observe(packet, 2_000);
   assert.deepEqual(unproven.toFacts().duration.attribution,
     { selfSeconds: 0, otherSeconds: 0, unknownSeconds: 1, selfObserved: false, coverage: "unavailable" });
 });
@@ -103,7 +103,7 @@ test("LMU zero capture UTC uses advancing SDK time and paired source evidence in
     tracker.observe(current, bindings);
     const clock = getNativeSourceClock(current);
     assert.ok(clock);
-    observer.observe(current, undefined, undefined,
+    observer.observe(current, undefined,
       { sessionId: clock.sessionId, clockDomain: clock.domain, sourceTimeMs: clock.atMs, stints: tracker.stints });
   }
   assert.deepEqual(observer.toFacts().duration, { status: "available", elapsedSeconds: 0.5,

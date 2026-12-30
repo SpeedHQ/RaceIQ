@@ -33,7 +33,7 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000;
 const PROGRESS_BROADCAST_MS = 250;
 
 type Candidate = LiveEngineerVoicePackageRelease & { metadataUrl: string; archiveUrl: string };
-export interface LiveEngineerVoicePackServiceOptions {
+interface LiveEngineerVoicePackServiceOptions {
   fetchImpl?: VoicePackFetch;
   now?: () => Date;
   root?: string;

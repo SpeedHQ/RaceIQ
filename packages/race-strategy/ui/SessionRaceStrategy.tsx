@@ -5,7 +5,8 @@ import type { FourWheels, LiveStrategy } from "@raceiq/shared/racing/live/strate
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { useRaceStrategyHost } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { useSessionRaceStrategy } from "./race-plans";
 import { useRaceStrategySnapshot } from "./live-strategy-queries";
 import { RacePlanExecutionReview } from "./RacePlanExecutionReview";
@@ -23,7 +24,6 @@ function wearSnapshot(wear: FourWheels<number | null> | undefined): FourWheels<n
 }
 
 export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameId; sessionId: number; laps: readonly LapMeta[] }) {
-  const { m, useSettings } = useRaceStrategyHost();
   const titleId = useId();
   const { displaySettings } = useSettings();
   const query = useSessionRaceStrategy(gameId, sessionId);

@@ -1,4 +1,4 @@
-export interface SupervisedTelemetrySource {
+interface SupervisedTelemetrySource {
   start(): void;
   stop(): Promise<void>;
 }

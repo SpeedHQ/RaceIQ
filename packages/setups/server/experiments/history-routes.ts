@@ -10,6 +10,7 @@ export const experimentHistoryRoutes = new Hono()
   // GET /api/experiments/:id/actions — session action log, newest-first
   // (design Phase 9), for the History panel. Tiny rows (refs only), so the
   // whole session depth is returned unpaginated.
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/experiments/:id/actions",
     zValidator("param", IdParamSchema),
     async (c) => {
@@ -24,6 +25,7 @@ export const experimentHistoryRoutes = new Hono()
   // action (design Phase 9). Applies the kind-specific inverse via
   // `undoLastAction` (shared with the AI's `undo_last_action` tool),
   // idempotent — a second call with nothing left pending is a no-op ok:true.
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .post("/api/experiments/:id/undo",
     zValidator("param", IdParamSchema),
     async (c) => {

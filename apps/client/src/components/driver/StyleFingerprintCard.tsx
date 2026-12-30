@@ -1,9 +1,10 @@
 import * as m from "@raceiq/client-platform/messages";
-import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
-import { Button } from "@raceiq/client-ui/button";
-import { formatDate, formatNumber, reasonText, traitName, traitSpoken } from "./format";
+import type { DriverProfileOverview, DriverTrait, DriverTraitId } from "@raceiq/shared/racing/driver-profile/overview";
+import { PILL } from "../chats/styles";
+import { findingLine } from "./finding-text";
+import { changeText, formatNumber, traitName } from "./format";
 import { ProfileCard } from "./ProfileCard";
-import { SectionError } from "./SectionError";
+import { SizeOf } from "./SizeOf";
 import { TraitRadar } from "./TraitRadar";
 
 export interface DriverBackfillState {
@@ -13,42 +14,68 @@ export interface DriverBackfillState {
   onStart: () => void;
 }
 
-export function StyleFingerprintCard({ overview, backfill }: { overview: DriverProfileOverview; backfill: DriverBackfillState }) {
-  const { traits, coverage, windows } = overview;
-  const measured = traits.filter((trait) => trait.current.score !== null);
-  const unmeasured = traits.filter((trait) => trait.current.score === null);
-  const showGraph = measured.length >= 3;
-  const remaining = coverage.analysedLaps < coverage.eligibleLaps;
+function nextLine(trait: DriverTrait): string {
+  const cause = trait.findings.find((finding) => finding.affectsScore);
+  return cause ? findingLine(cause) : changeText(trait.delta);
+}
+
+function Focus({ title, trait, line, empty }: { title: string; trait: DriverTrait | undefined; line: (trait: DriverTrait) => string; empty: string }) {
   return (
-    <ProfileCard title={m.driver_style_fingerprint()}>
-      {coverage.analysedLaps === 0 && coverage.eligibleLaps > 0 && <p className="mt-3 text-sm text-app-text">{m.driver_analyse_prompt()}</p>}
-      {showGraph && <TraitRadar traits={measured} />}
-      <ul className={showGraph ? "sr-only" : "mt-3 space-y-2 text-sm text-app-text"}>
-        {traits.map((trait) => (
-          <li key={trait.id}>{traitSpoken(trait)}</li>
-        ))}
-      </ul>
-      {showGraph && unmeasured.length > 0 && (
-        <ul className="mt-2 space-y-1 text-center text-xs text-app-text-muted" aria-hidden="true">
-          {unmeasured.map((trait) => (
-            <li key={trait.id}>{m.driver_trait_summary_unmeasured({ trait: traitName(trait.id), reason: reasonText(trait) })}</li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 text-xs text-app-text-muted">
-        {m.driver_comparison_caption({ from: formatDate(windows.current.from), analysed: formatNumber(coverage.analysedLaps), eligible: formatNumber(coverage.eligibleLaps) })}
+    <div className="min-w-0">
+      <h3 className="text-app-detail text-app-text-muted">{title}</h3>
+      <p className="flex items-baseline justify-between gap-3 text-app-heading font-semibold text-app-text">
+        <span className="min-w-0 hyphens-auto [overflow-wrap:anywhere]">{trait ? traitName(trait.id) : "—"}</span>
+        {trait?.current.score != null && <span className="tabular-nums">{formatNumber(trait.current.score)}</span>}
       </p>
-      {(remaining || backfill.running || backfill.failed) && (
-        <div className="mt-3 flex flex-col items-start gap-2">
-          {backfill.failed && <SectionError message={m.driver_backfill_failed()} />}
-          <Button type="button" variant="app-outline" size="app-sm" onClick={backfill.onStart} disabled={backfill.running}>
-            {m.driver_analyse_remaining()}
-          </Button>
-        </div>
+      <p className="mt-0.5 text-app-detail text-app-text-muted">{trait ? line(trait) : empty}</p>
+    </div>
+  );
+}
+
+function Coverage({ coverage, backfill }: { coverage: DriverProfileOverview["coverage"]; backfill: DriverBackfillState }) {
+  const counted = coverage.eligibleLaps === 0 ? m.driver_coverage_none() : m.driver_coverage({ analysed: formatNumber(coverage.analysedLaps), eligible: formatNumber(coverage.eligibleLaps) });
+  const progress = m.driver_backfill_progress({ count: formatNumber(backfill.processed) });
+  const failure = m.driver_backfill_failed();
+  const waiting = coverage.analysedLaps < coverage.eligibleLaps || backfill.running || backfill.failed;
+  const action = m.driver_analyse_remaining();
+  return (
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3.5 text-app-detail text-app-text-muted">
+      <div className="grid min-w-40 flex-1 items-center">
+        {backfill.failed && !backfill.running ? (
+          <p role="alert" className="text-status-danger [grid-area:1/1]">{failure}</p>
+        ) : (
+          <p role="status" className="tabular-nums [grid-area:1/1]">{backfill.running ? progress : counted}</p>
+        )}
+        <SizeOf texts={[counted, progress, failure]} />
+      </div>
+      {waiting ? (
+        <button type="button" className={`${PILL} disabled:cursor-default disabled:text-app-text-muted disabled:hover:bg-app-selected`} onClick={backfill.onStart} disabled={backfill.running}>
+          {action}
+        </button>
+      ) : (
+        <span aria-hidden="true" data-text={action} className={`invisible before:content-[attr(data-text)] ${PILL}`} />
       )}
-      <p role="status" aria-live="polite" className="mt-2 text-xs text-app-text-muted empty:mt-0">
-        {backfill.running ? m.driver_backfill_progress({ count: formatNumber(backfill.processed) }) : ""}
-      </p>
+    </div>
+  );
+}
+
+/** Without `overview` the card keeps its frame while the profile loads. */
+export function StyleFingerprintCard({ overview, chosen, onChoose, backfill }: { overview: DriverProfileOverview | null; chosen: DriverTraitId | null; onChoose: (id: DriverTraitId) => void; backfill: DriverBackfillState }) {
+  const find = (id: DriverTraitId | null | undefined) => overview?.traits.find((trait) => trait.id === id);
+  return (
+    <ProfileCard title={m.driver_style_fingerprint()} className="@min-[768px]/workspace:col-start-1 @min-[768px]/workspace:row-start-1">
+      <TraitRadar traits={overview?.traits ?? null} chosen={chosen} onChoose={onChoose} />
+      {overview ? (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-x-[22px]">
+            <Focus title={m.driver_strength()} trait={find(overview.strength)} line={(trait) => changeText(trait.delta)} empty={m.driver_strength_empty()} />
+            <Focus title={m.driver_next_focus()} trait={find(overview.next)} line={nextLine} empty={m.driver_next_empty()} />
+          </div>
+          <Coverage coverage={overview.coverage} backfill={backfill} />
+        </>
+      ) : (
+        <div className="min-h-[138px]" />
+      )}
     </ProfileCard>
   );
 }

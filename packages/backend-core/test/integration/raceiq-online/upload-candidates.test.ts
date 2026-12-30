@@ -12,7 +12,6 @@ import {
   setOnlineLapRetryAfter, settleOnlineLapUpload,
 } from "@raceiq/db/online-upload-queries";
 import { createRaceIqOnlineAdapter } from "@raceiq/online/server/adapter";
-import { createBoardIdentifierResolver } from "@raceiq/online/server/identifiers";
 import { createOnlineUploadDispatcher, type OnlineUploadDispatchPort, type OnlineUploadStorage } from "@raceiq/online/server/upload-dispatch";
 import type { PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
@@ -66,7 +65,7 @@ async function addLap(input: {
     const attribution = input.attribution ? selfAttribution(sessionId, gameId, input.attribution) : undefined;
     const lapId = await insertLap(sessionId, 1, input.provisional ? 0 : input.time, !input.provisional,
       null, 10, null, null, input.provisional ? "incomplete" : null,
-      input.provisional ? null : [input.time / 3, input.time / 3, input.time / 3], undefined, undefined, null, attribution);
+      input.provisional ? null : [input.time / 3, input.time / 3, input.time / 3], undefined, undefined, null, null, attribution);
     return { sessionId, lapId, gameId, trackId, carId, attribution };
   } catch (error) {
     await deleteSession(sessionId);
@@ -131,6 +130,12 @@ test("only locally recorded whole-lap Self winners are selected; strict faster u
     expect(page.items.some((item) => [tie.lapId, slower.lapId, other.lapId, imported.lapId, historical.lapId, foreign.lapId].includes(item.lapId))).toBe(false);
     expect((await readOnlineLapUpload(fastest.lapId))?.accountId).toBe(accountId);
 
+    const isDue = async (recordedBefore: Date) => (await getOnlineUploadWinnerPage(null, 250, recordedBefore)).items.some((item) => item.lapId === fastest.lapId);
+    const setAt = new Date("2026-05-01T12:00:00Z");
+    await db.update(laps).set({ createdAt: "2026-05-01 12:00:00" }).where(eq(laps.id, fastest.lapId));
+    expect(await isDue(new Date(setAt.getTime() - 1000))).toBe(false);
+    expect(await isDue(setAt)).toBe(true);
+
     const faster = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 89 });
     created.push(faster.sessionId);
     expect((await readOnlineLapUpload(faster.lapId))?.lapTimeMs).toBe(89_000);
@@ -149,7 +154,7 @@ test("provisional completion finalizes attribution and winner atomically; invali
     expect(before?.evaluatedAt).toBeNull();
     expect(before?.lapGuid).toMatch(/^[0-9a-f-]{36}$/i);
     await updateCapturedLap(created.lapId, created.sessionId, 1, 92, true, null, 11, null, null, null,
-      [92 / 3, 92 / 3, 92 / 3], null, undefined, null, created.attribution);
+      [92 / 3, 92 / 3, 92 / 3], null, undefined, null, null, created.attribution);
     const after = await db.select({ evaluatedAt: laps.onlineEvaluatedAt, attribution: laps.driverAttribution })
       .from(laps).where(eq(laps.id, created.lapId)).get();
     expect(after?.evaluatedAt).toBeTruthy();
@@ -205,7 +210,7 @@ test("bounded winner initialization resumes from durable cursor and request CAS 
 });
 test("adapter and SQLite dispatcher settle permanent lap-owner rejection once", async () => {
   const accountId = await ensureOwner();
-  const created = await addLap({ origin: "native_capture", attribution: "Self", time: 89 });
+  const created = await addLap({ gameId: "ac-evo", origin: "native_capture", attribution: "Self", time: 89 });
   let transportCount = 0;
   const rejectionServer = Bun.serve({
     hostname: "127.0.0.1",
@@ -222,14 +227,13 @@ test("adapter and SQLite dispatcher settle permanent lap-owner rejection once", 
     const prepared = {
       lapGuid: row.lapGuid, originalActivityId: row.originalActivityId, sourceRevision: "fixture-source-revision",
       sourceKind: "native_capture" as const, ownerUserId: accountId, driverBindingId: "fixture-binding",
-      driverBindingRevision: 1, gameId: row.gameId as "acc", trackId: row.trackId, carId: row.carId,
+      driverBindingRevision: 1, gameId: row.gameId as "ac-evo", trackId: row.trackId, carId: row.carId,
       lapId: row.lapId, lapTimeMs: row.lapTimeMs, recording: new Uint8Array([1]), setup: null, filename: "lap.bin",
       fingerprint: "fixture-fingerprint", codec: null, isSourceCurrent: async () => true,
     } as unknown as PreparedOnlineLapUpload;
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: rejectionServer.url.href,
       credentials: async () => ({ accessToken: "fixture-token", consentAccepted: true }),
-      identifiers: createBoardIdentifierResolver([]),
     });
     const context = { accountId, accountEpoch: "fixture-epoch", revision: 1, setupUploads: false };
     const port: OnlineUploadDispatchPort = {
@@ -278,7 +282,7 @@ test("finalized completion is idempotent and rejects changed source window", asy
   const created = await addLap({ origin: "native_capture", provisional: true, time: 92, attribution: "Self" });
   const complete = (frames: number, time: number, domain: string) => updateCapturedLap(
     created.lapId, created.sessionId, 1, time, true, null, frames, null, null, null,
-    [time / 3, time / 3, time / 3], null, undefined, null,
+    [time / 3, time / 3, time / 3], null, undefined, null, null,
     { ...created.attribution!, source: { domain, startMs: 0, endMs: 10_000 } },
   );
   try {
@@ -304,7 +308,7 @@ test("initialization processes below-cursor provisional rows once and leaves sta
     await db.update(onlineFastestLapInitialization).set({ lastCheckedLapId: created.lapId, complete: false })
       .where(eq(onlineFastestLapInitialization.id, 1)).run();
     const complete = () => updateCapturedLap(created.lapId, created.sessionId, 1, 92, true, null, 11, null, null, null,
-      [92 / 3, 92 / 3, 92 / 3], null, undefined, null, created.attribution);
+      [92 / 3, 92 / 3, 92 / 3], null, undefined, null, null, created.attribution);
     await complete();
     const evaluatedAt = (await db.select({ evaluatedAt: laps.onlineEvaluatedAt }).from(laps).where(eq(laps.id, created.lapId)).get())?.evaluatedAt;
     await complete();

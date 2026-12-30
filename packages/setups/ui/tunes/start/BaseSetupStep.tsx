@@ -1,19 +1,21 @@
 import { setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { StartCar, StartGameId, StartTrackOption } from "../../../contracts/start";
 import { setupFolderPath } from "./matching";
 import { type BaseChoice, type BaseSetup, type BaseSource, hasGameSource } from "./useBaseSetup";
+import { CARD_PILL } from "../../tune/browser/styles";
 
 function SourceOption({ source, title, note, base, onPick, children }: { source: BaseSource; title: string; note: string; base: BaseSetup; onPick: () => void; children?: ReactNode }) {
   const selected = base.choice.source === source;
   return (
-    <div className={`rounded-lg border p-3 ${selected ? "border-app-accent bg-app-accent/5" : "border-app-border"}`}>
+    <div className={`rounded-2xl p-3.5 ${selected ? "bg-app-selected" : "bg-app-card-raised"}`}>
       <label className="flex cursor-pointer items-start gap-2">
         <input type="radio" name="base-setup-source" className="mt-0.5" checked={selected} onChange={onPick} />
         <span className="min-w-0">
-          <span className="block text-xs font-medium text-app-text">{title}</span>
-          <span className="block break-words text-app-compact text-app-text-dim">{note}</span>
+          <span className="block text-app-detail font-medium text-app-text">{title}</span>
+          <span className="block break-words text-app-detail text-app-text-muted">{note}</span>
         </span>
       </label>
       {children && <div className="mt-2 min-w-0 pl-6">{children}</div>}
@@ -21,21 +23,18 @@ function SourceOption({ source, title, note, base, onPick, children }: { source:
   );
 }
 
-type Messages = ReturnType<typeof useSetupsHost>["m"];
-
-function gameSourceNote(m: Messages, car: StartCar | undefined, track: StartTrackOption | undefined, matchCount: number, gameLabel: string): string {
+function gameSourceNote(car: StartCar | undefined, track: StartTrackOption | undefined, matchCount: number, gameLabel: string): string {
   if (!car) return m.experiment_missing_car();
   if (!track) return m.experiment_missing_track();
   return matchCount ? m.experiment_base_game_count({ count: String(matchCount) }) : m.experiment_base_game_empty({ game: gameLabel });
 }
 
-function librarySourceNote(m: Messages, car: StartCar | undefined, tuneCount: number): string {
+function librarySourceNote(car: StartCar | undefined, tuneCount: number): string {
   if (!car) return m.experiment_missing_car();
   return tuneCount ? m.experiment_base_library_hint({ count: String(tuneCount) }) : m.experiment_base_library_empty();
 }
 
 function LibrarySource({ gameId, base, note, trackOptions, onPick }: { gameId: StartGameId; base: BaseSetup; note: string; trackOptions: StartTrackOption[]; onPick: () => void }) {
-  const { SearchSelect, m } = useSetupsHost();
   const { choice } = base;
   return (
     <SourceOption source="library" title={m.experiment_base_library()} note={note} base={base} onPick={onPick}>
@@ -52,13 +51,12 @@ function LibrarySource({ gameId, base, note, trackOptions, onPick }: { gameId: S
           })}
         />
       )}
-      {choice.source === "library" && base.tune && !hasGameSource(gameId, base.tune) && <p className="mt-1 text-app-compact text-status-warning">{m.experiment_no_game_file()}</p>}
+      {choice.source === "library" && base.tune && !hasGameSource(gameId, base.tune) && <p className="mt-1 text-app-detail text-status-warning">{m.experiment_no_game_file()}</p>}
     </SourceOption>
   );
 }
 
 function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseSetup; onPick: () => void }) {
-  const { Button, m } = useSetupsHost();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const { extension, accept } = setupFileFormat(gameId);
@@ -77,7 +75,7 @@ function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseS
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={drop}
-      className={dragging ? "rounded-lg ring-2 ring-app-accent" : undefined}
+      className={dragging ? "rounded-2xl ring-2 ring-app-accent" : undefined}
     >
       <SourceOption source="file" title={m.experiment_base_file()} note={m.experiment_base_file_drop({ extension })} base={base} onPick={onPick}>
         <div className="flex flex-wrap items-center gap-2">
@@ -91,10 +89,10 @@ function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseS
               event.target.value = "";
             }}
           />
-          <Button type="button" variant="app-outline" size="app-sm" onClick={() => inputRef.current?.click()}>
+          <button type="button" className={CARD_PILL} onClick={() => inputRef.current?.click()}>
             {m.experiment_browse()}
-          </Button>
-          {choice.source === "file" && choice.file && <span className="min-w-0 break-all font-mono text-app-compact text-app-text">{choice.file.payload.fileName}</span>}
+          </button>
+          {choice.source === "file" && choice.file && <span className="min-w-0 break-all text-app-detail text-app-text">{choice.file.payload.fileName}</span>}
         </div>
       </SourceOption>
     </div>
@@ -102,24 +100,23 @@ function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseS
 }
 
 function BaseNotices({ base, submitLabel, onUseOriginal }: { base: BaseSetup; submitLabel: string; onUseOriginal: () => void }) {
-  const { Button, m } = useSetupsHost();
   return (
     <>
       {base.savedAs && (
-        <p role="status" className="break-all text-app-compact text-status-warning">
+        <p role="status" className="break-all text-app-detail text-status-warning">
           {m.experiment_saved_as({ file: base.savedAs.fileName, action: submitLabel })}
         </p>
       )}
       {base.blockedFields && (
-        <div role="alert" className="flex flex-col items-start gap-2 text-app-compact text-status-warning">
+        <div role="alert" className="flex flex-col items-start gap-2 text-app-detail text-status-warning">
           <span>{m.experiment_edits_blocked({ fields: base.blockedFields.join(", ") })}</span>
-          <Button type="button" variant="app-outline" size="app-sm" disabled={base.pending} onClick={onUseOriginal}>
+          <button type="button" className={CARD_PILL} disabled={base.pending} onClick={onUseOriginal}>
             {m.experiment_use_original()}
-          </Button>
+          </button>
         </div>
       )}
       {base.error && (
-        <p role="alert" className="text-app-compact text-status-danger">
+        <p role="alert" className="text-app-detail text-status-danger">
           {base.error}
         </p>
       )}
@@ -146,13 +143,12 @@ export function BaseSetupStep({
   submitLabel: string;
   onUseOriginal: () => void;
 }) {
-  const { SearchSelect, m } = useSetupsHost();
   const { gameLabel } = setupFileFormat(gameId);
   const { choice } = base;
   const expectedDir = base.setupFiles.data?.expectedDir;
 
-  const gameNote = gameSourceNote(m, car, track, base.matches.length, gameLabel);
-  const libraryNote = librarySourceNote(m, car, base.tunes.length);
+  const gameNote = gameSourceNote(car, track, base.matches.length, gameLabel);
+  const libraryNote = librarySourceNote(car, base.tunes.length);
 
   const layoutsFor = (folder: string) => trackOptions.filter((option) => option.folder === folder).map((option) => option.name).join(", ");
 
@@ -161,7 +157,7 @@ export function BaseSetupStep({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {base.setupFiles.data && !base.setupFiles.data.baseDir && expectedDir && (
-        <p className="break-all text-app-compact text-status-warning">{m.experiment_game_folder_missing({ path: setupFolderPath(expectedDir) })}</p>
+        <p className="break-all text-app-detail text-status-warning">{m.experiment_game_folder_missing({ path: setupFolderPath(expectedDir) })}</p>
       )}
       <SourceOption source="game" title={m.experiment_base_game()} note={gameNote} base={base} onPick={pick({ source: "game", path: base.matches.find((file) => !file.shared)?.absolutePath ?? null })}>
         {base.matches.length > 0 && (

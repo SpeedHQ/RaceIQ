@@ -19,7 +19,6 @@ import { gunzipSync } from "node:zlib";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../../src/lap-detector"
-import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import {
@@ -33,6 +32,7 @@ import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { parsePacket, resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
+import { sessionBinFrames } from "../support/session-frames";
 
 registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
@@ -311,40 +311,29 @@ describe("AC Evo lap detector — session lifecycle", () => {
 const MENU_EXIT_FIXTURE =
   "packages/test-fixtures/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz";
 
+function countParsedByStatus(raw: Buffer) {
+  const serverGame = getServerGame("ac-evo");
+  const parserState = serverGame.createParserState?.() ?? null;
+  const statusCounts: Record<number, { total: number; parsed: number }> = {};
+  let totalFrames = 0;
+  let totalParsed = 0;
+  for (const { frame } of sessionBinFrames(raw)) {
+    const triplet = unpackTriplet(frame);
+    if (!triplet) continue;
+    const parsed = serverGame.tryParse(frame, parserState) ? 1 : 0;
+    const counts = statusCounts[triplet.graphics.readInt32LE(GRAPHICS_EVO.status.offset)] ??= { total: 0, parsed: 0 };
+    counts.total++;
+    counts.parsed += parsed;
+    totalFrames++;
+    totalParsed += parsed;
+  }
+  return { statusCounts, totalFrames, totalParsed };
+}
+
 describe("AC Evo menu-exit recording — e2e", () => {
   test("parser gates all AC_OFF frames, keeps LIVE/PAUSE", async () => {
     const raw = Buffer.from(gunzipSync(readFileSync(MENU_EXIT_FIXTURE)));
-    let off = 8 + raw.readUInt32LE(4);
-
-    const serverGame = getServerGame("ac-evo");
-    const parserState = serverGame.createParserState?.() ?? null;
-
-    const statusCounts: Record<number, { total: number; parsed: number }> = {};
-    let totalFrames = 0;
-    let totalParsed = 0;
-
-    while (off < raw.length) {
-      if (off + 4 > raw.length) break;
-      const frameLen = raw.readUInt32LE(off);
-      if (frameLen === META_FRAME_MAGIC) {
-        off += 8 + raw.readUInt32LE(off + 4);
-        continue;
-      }
-      off += 4;
-      if (off + frameLen > raw.length) break;
-      const frame = raw.subarray(off, off + frameLen);
-      off += frameLen;
-
-      const triplet = unpackTriplet(frame);
-      if (!triplet) continue;
-      const status = triplet.graphics.readInt32LE(GRAPHICS_EVO.status.offset);
-      const packet = serverGame.tryParse(frame, parserState);
-      if (!statusCounts[status]) statusCounts[status] = { total: 0, parsed: 0 };
-      statusCounts[status].total++;
-      if (packet) statusCounts[status].parsed++;
-      totalFrames++;
-      if (packet) totalParsed++;
-    }
+    const { statusCounts, totalFrames, totalParsed } = countParsedByStatus(raw);
 
     // Fixture should contain all three states
     expect(statusCounts[ACEVO_STATUS.AC_LIVE]?.total).toBeGreaterThan(0);
@@ -364,7 +353,6 @@ describe("AC Evo menu-exit recording — e2e", () => {
 
   test("detector creates a session during LIVE and finalises after menu exit", async () => {
     const raw = Buffer.from(gunzipSync(readFileSync(MENU_EXIT_FIXTURE)));
-    let off = 8 + raw.readUInt32LE(4);
 
     const serverGame = getServerGame("ac-evo");
     const parserState = serverGame.createParserState?.() ?? null;
@@ -374,18 +362,7 @@ describe("AC Evo menu-exit recording — e2e", () => {
 
     let liveSeen = false;
     let firstSessionId: number | null = null;
-    while (off < raw.length) {
-      if (off + 4 > raw.length) break;
-      const frameLen = raw.readUInt32LE(off);
-      if (frameLen === META_FRAME_MAGIC) {
-        off += 8 + raw.readUInt32LE(off + 4);
-        continue;
-      }
-      off += 4;
-      if (off + frameLen > raw.length) break;
-      const frame = raw.subarray(off, off + frameLen);
-      off += frameLen;
-
+    for (const { frame } of sessionBinFrames(raw)) {
       const packet = serverGame.tryParse(frame, parserState);
       if (!packet) continue; // AC_OFF / AC_REPLAY → gated
       liveSeen = true;

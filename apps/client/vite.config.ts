@@ -1,3 +1,4 @@
+import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { gameImagesPlugin } from "./game-images.ts";
 import { paraglideAlias } from "./paraglide-alias.ts";
 import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
@@ -7,7 +8,7 @@ import type { ClientRequest, IncomingMessage } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
-import { TanStackRouterVite } from "@tanstack/router-vite-plugin";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { createLogger, defineConfig, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
 
@@ -33,7 +34,7 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
       && incoming.headers.host === portlessUrl.host;
     const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
-    const scene = /^\/api\/replay\/(?:(?:evo|f1|fm)-scene|game-installs)\//.test(incoming.url ?? "");
+    const scene = LOCAL_SCENE_PATH.test(incoming.url ?? "");
     const trustedRoute = scene ? throughPortless || directVite
       : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
     if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
@@ -150,7 +151,7 @@ const appPlugins = (isBuild: boolean, productionReactServe: boolean) => [
   dashboardPortPlugin(),
   paraglideFullReloadPlugin(),
   ...(productionReactServe ? [] : [devtools()]),
-  TanStackRouterVite({ autoCodeSplitting: isBuild }),
+  tanstackRouter({ autoCodeSplitting: isBuild }),
   react(),
   tailwindcss(),
   gameImagesPlugin(),

@@ -1,9 +1,11 @@
+import type { Stats } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, type Hash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TrackConditions } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { client, readClient } from "@raceiq/db";
 import {
   DASHBOARD_PROCESSOR_VERSION,
@@ -14,14 +16,16 @@ import {
   type DashboardPublicationHooks,
 } from "../db/dashboard-summary-queries";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, loadSessionSource, type SessionCaptureSource } from "./source-loader";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { checksum } from "@raceiq/shared/platform/runtime/checksum";
 import { DashboardCaptureObservation } from "./dashboard-observation";
 import { dashboardStints, dashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 import { getNativeSourceClock } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import { readVerifiedPortableOriginalDuration } from "@raceiq/db/original-activity-queries";
 import { hasTerminalMigrationCaptureFailure } from "./classification-migration";
+import { captureRevisionWithPackState, requeueCapturesOfInstalledPacks, requeueIfPackArrived } from "./missing-pack-length";
 
 const BATCH_SIZE = 25;
 const checkpointYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -41,7 +45,7 @@ export async function publishObservedDashboardCaptureFacts(
 ): Promise<boolean> {
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
   if (!candidate || candidate.deleted || !candidate.captureDirty) return false;
-  return publishDashboardSession(candidate, await withVerifiedOriginalDuration(sessionId, { ...facts, sourceRevision: candidate.sourceRevision }));
+  return publishCaptureFacts(candidate, await withVerifiedOriginalDuration(sessionId, { ...facts, sourceRevision: candidate.sourceRevision }));
 }
 
 async function withVerifiedOriginalDuration(sessionId: number, facts: DashboardCaptureFacts): Promise<DashboardCaptureFacts> {
@@ -49,6 +53,11 @@ async function withVerifiedOriginalDuration(sessionId: number, facts: DashboardC
   return duration ? { ...facts, duration } : facts;
 }
 
+async function publishCaptureFacts(candidate: DashboardPublicationCandidate, facts: DashboardCaptureFacts, hooks: DashboardPublicationHooks = {}): Promise<boolean> {
+  const published = await publishDashboardSession(candidate, facts, {}, hooks);
+  if (published && candidate.session) await requeueIfPackArrived(facts.captureRevision, candidate.session.game_id as GameId, hooks.signal);
+  return published;
+}
 function persistedTrackConditions(value: unknown): value is TrackConditions {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
@@ -139,6 +148,31 @@ export async function republishPersistedDashboardCaptureFacts(sessionIds: readon
   return true;
 }
 
+/** Feeds the capture fingerprint; frames enter as a 64-bit content hash, because SHA-256 over every frame byte dominated large captures. */
+function hashCaptureRecord(hasher: Hash, frameHash: Buffer, record: SessionCaptureRecord): void {
+  hasher.update(record.kind);
+  if (record.kind === "frame") {
+    frameHash.writeBigUInt64LE(checksum(record.frame));
+    hasher.update(frameHash);
+    hasher.update(String(record.frameTimeMs ?? ""));
+  } else if (record.kind === "parser-bootstrap") {
+    hasher.update(record.gameId);
+    hasher.update(String(record.formatVersion));
+    hasher.update(record.payload);
+  }
+}
+
+function restoreDashboardParser(game: ServerGameAdapter, gameId: GameId, state: unknown, record: Extract<SessionCaptureRecord, { kind: "parser-bootstrap" }>): unknown {
+  if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
+    throw new Error("Parser bootstrap does not match dashboard source");
+  }
+  if (!game.restoreParserCheckpoint) {
+    throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+  }
+  return game.restoreParserCheckpoint(state, record.payload);
+}
+
+/** Original IBT and MoTeC recordings hold decoded packets, not BIN frame streams. */
 async function openImportedPackets(source: SessionCaptureSource): Promise<{ format: string; packets: AsyncIterable<TelemetryPacket> | Iterable<TelemetryPacket> } | null> {
   const rawFile = source.rawFile.toLowerCase();
   if (rawFile.endsWith(".ibt")) return { format: "ibt", packets: iterateImportedPackets(source) };
@@ -148,74 +182,72 @@ async function openImportedPackets(source: SessionCaptureSource): Promise<{ form
   return { format: "motec", packets: loaded.packets };
 }
 
+async function readCaptureRecords(source: SessionCaptureSource, session: SessionInfo, observation: DashboardCaptureObservation, hasher: Hash): Promise<void> {
+  const game = getServerGame(source.gameId);
+  const stints = dashboardStints(session.driver_attribution_stints);
+  const frameHash = Buffer.alloc(8);
+  let parserState = game.createParserState();
+  let inContext = false;
+  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
+    hashCaptureRecord(hasher, frameHash, record);
+    if (record.kind === "segment-boundary") {
+      observation.finishSegment();
+      parserState = game.createParserState();
+    } else if (record.kind === "segment-context" || record.kind === "segment-context-end") {
+      inContext = record.kind === "segment-context";
+      observation.finishSegment();
+    } else if (record.kind === "parser-bootstrap") {
+      parserState = restoreDashboardParser(game, source.gameId, parserState, record);
+    } else if (record.kind === "frame") {
+      const packet = game.tryParse(record.frame, parserState);
+      if (!packet || inContext) continue;
+      const clock = getNativeSourceClock(packet, record.frameTimeMs);
+      observation.observe(packet, record.frameTimeMs,
+        clock ? { sessionId: clock.sessionId, clockDomain: clock.domain, sourceTimeMs: clock.atMs, stints } : undefined);
+    }
+  }
+}
+
+function captureSourceOf(session: SessionInfo, rawFile: string): SessionCaptureSource {
+  return { rawFile, source: session.source, gameId: session.game_id as GameId, carId: session.car_id ?? "", trackId: session.track_id ?? "", captureFormatVersion: session.capture_format_version };
+}
+
+function readCaptureStat(rawFile: string): Promise<Stats | null> {
+  return stat(rawFile).catch(() => null);
+}
+
+function isSameCapture(before: Stats, after: Stats | null): boolean {
+  return after !== null && after.size === before.size && after.mtimeMs === before.mtimeMs;
+}
+
 async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promise<DashboardCaptureFacts> {
   const session = candidate.session as SessionInfo | null;
   if (!session?.raw_file) return unavailableCapture(candidate);
-  const source: SessionCaptureSource = { rawFile: session.raw_file, source: session.source, gameId: session.game_id as GameId, carId: session.car_id ?? "", trackId: session.track_id ?? "", captureFormatVersion: session.capture_format_version };
-  const initialStat = await stat(source.rawFile).catch(() => null);
+  const source = captureSourceOf(session, session.raw_file);
+  const initialStat = await readCaptureStat(source.rawFile);
   if (!initialStat) return unavailableCapture(candidate);
-  const game = getServerGame(source.gameId);
-  let parserState = game.createParserState();
-  const observation = new DashboardCaptureObservation(source.gameId, source.trackId);
-  const stints = dashboardStints(session.driver_attribution_stints);
-  const captureHasher = createHash("sha256");
-  let inContext = false;
-  // Frames enter the fingerprint as a 64-bit content hash; SHA-256 over every frame byte dominated large captures.
-  const frameHash = Buffer.alloc(8);
+  const observation = new DashboardCaptureObservation(source.gameId, session.track_id);
+  const hasher = createHash("sha256");
   try {
-  const importedPackets = await openImportedPackets(source);
-  if (importedPackets) {
-    captureHasher.update(`${importedPackets.format}:${initialStat.size}`);
-    for await (const packet of importedPackets.packets) {
-      captureHasher.update(String(packet.CurrentRaceTime));
-      observation.observe(packet, frameHash);
-    }
-  } else {
-  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
-    captureHasher.update(record.kind);
-    if (record.kind === "frame") {
-      frameHash.writeBigUInt64LE(Bun.hash.xxHash3(record.frame));
-      captureHasher.update(frameHash);
-      captureHasher.update(String(record.frameTimeMs ?? ""));
-    }
-    if (record.kind === "parser-bootstrap") {
-      captureHasher.update(record.gameId);
-      captureHasher.update(String(record.formatVersion));
-      captureHasher.update(record.payload);
-    }
-    if (record.kind === "segment-boundary") {
-      observation.finishSegment(); parserState = game.createParserState(); continue;
-    }
-    if (record.kind === "segment-context") { inContext = true; observation.finishSegment(); continue; }
-    if (record.kind === "segment-context-end") { inContext = false; observation.finishSegment(); continue; }
-    if (record.kind === "parser-bootstrap") {
-      if (record.gameId !== source.gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-        throw new Error("Parser bootstrap does not match dashboard source");
+    const imported = await openImportedPackets(source);
+    if (imported) {
+      hasher.update(`${imported.format}:${initialStat.size}`);
+      for await (const packet of imported.packets) {
+        hasher.update(String(packet.CurrentRaceTime));
+        observation.observe(packet);
       }
-      if (!game.restoreParserCheckpoint) {
-        throw new Error(`Parser checkpoint restore unavailable for ${source.gameId}`);
-      }
-      parserState = game.restoreParserCheckpoint(parserState, record.payload);
-      continue;
-    }
-    if (record.kind !== "frame") continue;
-    const packet = game.tryParse(record.frame, parserState);
-    if (!packet) continue;
-    if (inContext) continue;
-    const clock = getNativeSourceClock(packet, record.frameTimeMs);
-    observation.observe(packet, frameHash, record.frameTimeMs,
-      clock ? { sessionId: clock.sessionId, clockDomain: clock.domain, sourceTimeMs: clock.atMs, stints } : undefined);
-  }
-  }
+    } else await readCaptureRecords(source, session, observation, hasher);
   } catch (error) {
     if (await hasTerminalMigrationCaptureFailure(candidate.sessionId)) return unavailableCapture(candidate);
     throw error;
   }
-  const fingerprint = captureHasher.digest("hex");
-  const finalStat = await stat(source.rawFile).catch(() => null);
-  if (!finalStat || finalStat.size !== initialStat.size || finalStat.mtimeMs !== initialStat.mtimeMs) throw new Error("Capture changed during dashboard processing");
-  return { ...observation.toFacts(), sourceRevision: candidate.sourceRevision,
-    captureRevision: `${fingerprint}:${DASHBOARD_PROCESSOR_VERSION}` };
+  if (!isSameCapture(initialStat, await readCaptureStat(source.rawFile))) throw new Error("Capture changed during dashboard processing");
+  const facts = observation.toFacts();
+  return {
+    ...facts,
+    sourceRevision: candidate.sourceRevision,
+    captureRevision: captureRevisionWithPackState(`${hasher.digest("hex")}:${DASHBOARD_PROCESSOR_VERSION}`, source.gameId, facts.trackLengthMeters),
+  };
 }
 
 async function selectNextSession(lastSessionId: number): Promise<number | null> {
@@ -248,10 +280,10 @@ export async function processDashboardSession(id: number, hooks: DashboardPublic
   const afterRead = await prepareDashboardPublicationCandidate(id);
   if (!afterRead || afterRead.sourceRevision !== evidence.sourceRevision || !afterRead.captureReady
     || afterRead.publicationBaseline !== candidate.publicationBaseline) return false;
-  return publishDashboardSession(afterRead, evidence, {}, hooks);
+  return publishCaptureFacts(afterRead, evidence, hooks);
 }
 
-export type DashboardCheckpointExecutor = Pick<typeof client, "execute">;
+type DashboardCheckpointExecutor = Pick<typeof client, "execute">;
 
 export async function markDashboardCaptureCheckpoint(
   sessionId: number,
@@ -302,6 +334,7 @@ export function startDashboardProcessor(options: { signal?: AbortSignal; idleMs?
     signal.addEventListener("abort", finish, { once: true });
   });
   const run = async () => {
+    await requeueCapturesOfInstalledPacks(signal).catch((error) => { if (!signal.aborted) console.error("[DashboardProcessor] Could not requeue sessions of installed asset packs:", error); });
     const cursorRow = await readClient.execute({ sql: "SELECT last_session_id FROM dashboard_backfill_cursor WHERE id=1" });
     let cursor = Number((cursorRow.rows[0] as Record<string, unknown> | undefined)?.last_session_id ?? 0);
     let visited = 0;

@@ -38,6 +38,7 @@ function setup(options: Partial<WorkerPoolOptions> = {}) {
 
 const TYPE_BY_LETTER: Record<string, WorkerJobType> = {
   s: "scene-asset", a: "lap-replay", l: "line-spread", c: "ai-coaching", e: "lap-evidence", r: "racing-line", p: "driver-profile",
+  q: "engineer-query",
 };
 const typeOf = (label: string) => TYPE_BY_LETTER[label[0]!.toLowerCase()]!;
 

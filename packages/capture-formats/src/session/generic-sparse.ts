@@ -3,7 +3,7 @@ import { isF1PacketFormat } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
 // RQSD v1: [magic 4][version 1][checkpoint distance 4][source length 4]
 // [32-byte block bitmap][changed blocks]. Checkpoints are unmodified source frames.
-export const GENERIC_SPARSE_MAGIC = Buffer.from("RQSD", "ascii");
+const GENERIC_SPARSE_MAGIC = Buffer.from("RQSD", "ascii");
 const BLOCK_BYTES = 32;
 const HEADER_BYTES = 13;
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
@@ -14,6 +14,9 @@ export function isGenericSparseFrame(payload: Buffer): boolean {
 
 /** Stable packet identity; dynamic timestamps, counters and values are not identity. */
 export function genericFrameIdentity(frame: Buffer): string | null {
+  if (frame.length === 44_048 && frame.toString("ascii", 0, 8) === "RQR3E001" &&
+      frame.readUInt32LE(20) === 44_024 && frame.readUInt32LE(24) === 3 && frame.readUInt32LE(28) === 6 &&
+      frame.readUInt32LE(32) === 2008 && frame.readUInt32LE(36) === 328) return "raceroom:v1:3.6";
   if (frame.length >= 7412 && frame.length <= 1024 * 1024 + 24 && frame.subarray(0, 8).toString("ascii") === "RQAMS201" && frame.readUInt32LE(20) === frame.length - 24) return `ams2:v1:${frame.readUInt32LE(24)}:${frame.length}`;
   if (frame.length >= SOURCE_FRAME_HEADER_SIZE && frame.readUInt32LE(0) === SOURCE_FRAME_MAGIC) {
     const header = readSourceFrameHeader(frame);
