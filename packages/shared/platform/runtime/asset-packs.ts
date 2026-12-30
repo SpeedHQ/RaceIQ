@@ -84,7 +84,7 @@ interface AssetPackResolver {
   /** Every installed version, newest first. An open page can still need a file that only the version before has. */
   gamePackRoots(gameId: string): string[];
   gamePackRoot(gameId: string): string | null;
-  /** Folders with the game's `maps/` and `images/`, in the order to look: every installed version, or the one beside the app. */
+  /** Folders with the game's `tracks/` and `images/`, in the order to look: every installed version, or the one beside the app. */
   gameFileRoots(gameId: string, bundledDir?: string): string[];
   gamePackFile(gameId: string, relative: string, bundledDir?: string): string | null;
   gameTrackSvgFile(gameId: string, slug: string): string | null;
@@ -131,7 +131,7 @@ export function createAssetPackResolver(descriptor: () => GamePackDescriptor | n
     isGamePackReady,
     gamePackFile: (gameId, relative, bundledDir) => firstExisting(gameFileRoots(gameId, bundledDir), relative),
     gameTrackSvgFile(gameId, slug) {
-      const relative = join("maps", `${slug}.track.svg`);
+      const relative = join("tracks", `${slug}.track.svg`);
       return firstExisting(gameFileRoots(gameId), relative) ?? (descriptor() ? borrowedFile(gameId, relative) : null);
     },
     createPackCache<Key, Value>(gameId: string): PackCache<Key, Value> {

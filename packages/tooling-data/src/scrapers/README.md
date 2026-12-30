@@ -5,7 +5,7 @@ Network-backed seed and guide collectors. Entry points under `packages/tooling-d
 | Entry point | Sources | Output |
 |---|---|---|
 | `scrape-acc-setups.ts` | accsetups.com; YouTube metadata | `packages/shared/data/tunes/acc/accsetups-com/` |
-| `scrape-car-specs.ts` | Forza Fandom Wiki API and image CDN | `packages/game-fm-2023-metadata/assets/data/car-specs.csv`, `packages/game-fm-2023/assets/images/cars/` |
+| `scrape-car-specs.ts` | Forza Fandom Wiki API and image CDN | `packages/game-fm-2023-metadata/assets/car-specs.csv`, `packages/game-fm-2023/assets/images/cars/` |
 | `scrape-f1-leaderboards.ts` | f1laps.com | `packages/shared/data/tunes/f1-25/f1laps/` |
 | `scrape-f1-setups.ts` | f1laps.com, simracingsetup.com, overtake.gg | `packages/shared/data/tunes/f1-25/{f1laps,simracingsetup,overtake}/` |
 

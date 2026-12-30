@@ -15,11 +15,11 @@ export const SHARED_DIR = IS_COMPILED
 /** The built-in car and track data. Read through `activeCatalogDir`, which prefers an installed pack's. */
 export function gameCatalogDir(gameId: string): string {
   return IS_COMPILED
-    ? resolve(gameAssetsDir(gameId), "data")
-    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "assets", "data");
+    ? gameAssetsDir(gameId)
+    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "assets");
 }
 
-/** The built-in `maps/` and `images/` of a game. */
+/** The built-in track maps and `images/` of a game. */
 export function gameAssetsDir(gameId: string): string {
   return IS_COMPILED
     ? resolve(dirname(process.execPath), "data", "games", gameId)

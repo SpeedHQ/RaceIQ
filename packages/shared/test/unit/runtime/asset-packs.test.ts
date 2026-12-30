@@ -46,20 +46,20 @@ describe("asset pack files", () => {
   });
 
   test("a map the newest installed version dropped comes from the older one", () => {
-    const { resolver } = resolverWith(["lmu/0.9.0/maps/old.track.svg", "lmu/0.9.0/maps/both.track.svg", "lmu/0.10.0/maps/both.track.svg"]);
-    expect(resolver.gameTrackSvgFile("lmu", "old")).toBe(join("packs", "lmu/0.9.0/maps/old.track.svg"));
-    expect(resolver.gamePackFile("lmu", "maps/both.track.svg")).toBe(join("packs", "lmu/0.10.0/maps/both.track.svg"));
+    const { resolver } = resolverWith(["lmu/0.9.0/tracks/old.track.svg", "lmu/0.9.0/tracks/both.track.svg", "lmu/0.10.0/tracks/both.track.svg"]);
+    expect(resolver.gameTrackSvgFile("lmu", "old")).toBe(join("packs", "lmu/0.9.0/tracks/old.track.svg"));
+    expect(resolver.gamePackFile("lmu", "tracks/both.track.svg")).toBe(join("packs", "lmu/0.10.0/tracks/both.track.svg"));
   });
 
   test("a track that only another game's pack borrowed is found there", () => {
-    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/maps/spa.track.svg"]);
-    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "lmu/0.10.0/borrowed/acc/maps/spa.track.svg"));
+    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/tracks/spa.track.svg"]);
+    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "lmu/0.10.0/borrowed/acc/tracks/spa.track.svg"));
     expect(resolver.gameTrackSvgFile("acc", "monza")).toBeNull();
   });
 
   test("the game's own track file wins over a borrowed copy", () => {
-    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/maps/spa.track.svg", "acc/0.10.0/maps/spa.track.svg"]);
-    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "acc/0.10.0/maps/spa.track.svg"));
+    const { resolver } = resolverWith(["lmu/0.10.0/borrowed/acc/tracks/spa.track.svg", "acc/0.10.0/tracks/spa.track.svg"]);
+    expect(resolver.gameTrackSvgFile("acc", "spa")).toBe(join("packs", "acc/0.10.0/tracks/spa.track.svg"));
   });
 
   test("a bundled build reads the files beside the app", () => {

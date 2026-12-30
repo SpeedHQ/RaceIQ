@@ -167,7 +167,6 @@
     "./racing/tuning/issues": "./racing/tuning/issues.ts",
     "./racing/tuning/types": "./racing/tuning/types.ts",
     "./data/game-packs.json": "./data/game-packs.json",
-    "./data/tracks/birds-eye.json": "./data/tracks/birds-eye.json",
     "./data/tunes/f1-25/f1laps/*/setups.json": "./data/tunes/f1-25/f1laps/*/setups.json",
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
     "./integrations/ai/tool-widgets": "./integrations/ai/tool-widgets.ts",

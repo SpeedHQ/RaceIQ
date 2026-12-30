@@ -107,7 +107,7 @@ interface GlbJson {
 
 function carDimensionsByOrdinal(): Map<number, number> {
   const map = new Map<number, number>();
-  const path = join(import.meta.dir, "../../game-fm-2023-metadata/assets/data/car-dimensions.csv");
+  const path = join(import.meta.dir, "../../game-fm-2023-metadata/assets/car-dimensions.csv");
   if (!existsSync(path)) return map;
   const lines = readFileSync(path, "utf8").trim().split(/\r?\n/);
   const header = lines.shift()?.split(",") ?? [];

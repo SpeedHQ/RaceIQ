@@ -272,7 +272,7 @@ describe("iRacing official SVG track maps", () => {
   test("bundles offline maps matched to each exact layout URL", () => {
     const tracks = getAllIRacingTracks();
     for (const track of tracks) {
-      const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "maps"), track.ordinal);
+      const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "tracks"), track.ordinal);
       const cached = parseIRacingTrackMap(readFileSync(path, "utf8"));
       expect(cached?.version).toBe(IRACING_MAP_CACHE_VERSION);
       expect(cached?.mapUrl).toBe(track.mapUrl);

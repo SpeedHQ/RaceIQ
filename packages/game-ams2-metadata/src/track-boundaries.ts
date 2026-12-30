@@ -51,7 +51,7 @@ export function parseAMS2TrackSvg(svg: string): TrackBoundary | null {
 function layoutCatalog(): LayoutEntry[] | null {
   if (catalog) return catalog;
   const data = readCatalogJson<{ schemaVersion: number; tracks: LayoutEntry[] }>("ams2", "geometry.json");
-  if (data.schemaVersion !== 1 || !Array.isArray(data.tracks) || !data.tracks.every((entry: LayoutEntry) => typeof entry.layout === "string" && typeof entry.trackSvg === "string" && /^maps\/[a-z0-9-]+\.track\.svg$/.test(entry.trackSvg) && Number.isFinite(entry.lengthM) && entry.lengthM > 0)) return null;
+  if (data.schemaVersion !== 1 || !Array.isArray(data.tracks) || !data.tracks.every((entry: LayoutEntry) => typeof entry.layout === "string" && typeof entry.trackSvg === "string" && /^tracks\/[a-z0-9-]+\.track\.svg$/.test(entry.trackSvg) && Number.isFinite(entry.lengthM) && entry.lengthM > 0)) return null;
   catalog = data.tracks as LayoutEntry[];
   return catalog;
 }

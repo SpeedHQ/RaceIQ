@@ -31,9 +31,9 @@ async function writeAll(file: FileHandle, chunk: Uint8Array): Promise<void> {
 
 const archiveName = (pack: GamePackInfo) => gamePackArchiveName(pack.gameId, pack.packageVersion);
 
-/** Only relative paths below the pack folders may be written. */
+/** Only lists at the top and relative paths below the pack folders may be written. */
 function isPackEntryPath(name: string): boolean {
-  return /^(data|maps|images|shared|borrowed)\//.test(name)
+  return /^(?:[\w-]+\.(?:csv|json|md)$|(?:tracks|images|shared|borrowed)\/)/.test(name)
     && !/[\\:]/.test(name)
     && name.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 }

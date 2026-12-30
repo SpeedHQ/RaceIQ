@@ -53,10 +53,10 @@ function copiedDataFiles(root: string): string[] {
   for (const name of readdirSync(join(root, "packages")).filter((entry) => entry.startsWith("game-"))) {
     if (name.endsWith("-metadata")) {
       files.push(...directoryFiles(root, `packages/${name}/src`).filter((file) => dataExtension.test(file)));
-      files.push(...directoryFiles(root, `packages/${name}/assets/data`));
+      files.push(...directoryFiles(root, `packages/${name}/assets`));
     } else {
       // The client build owns images/.
-      files.push(...directoryFiles(root, `packages/${name}/assets/maps`));
+      files.push(...directoryFiles(root, `packages/${name}/assets/tracks`));
     }
   }
   return files;

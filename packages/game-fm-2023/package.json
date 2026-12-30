@@ -9,7 +9,7 @@
     "./game-parser": "./src/game-parser.ts",
     "./lap-policy": "./src/lap-policy.ts",
     "./test-support/recordings": "./test/support/recordings.ts",
-    "./assets/maps/*": "./assets/maps/*"
+    "./assets/tracks/*": "./assets/tracks/*"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",

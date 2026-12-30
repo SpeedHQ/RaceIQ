@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { createZip } from "../../../archive/bounded-unzip";
 import { createAssetPackService } from "../../../runtime/asset-packs/service";
 
-const zip = await createZip({ "maps/a.track.svg": "<svg/>" });
+const zip = await createZip({ "tracks/a.track.svg": "<svg/>" });
 const manifest = { packageVersion: "1.0.0", sourceCommit: "0".repeat(40) };
-const info = { gameId: "lmu", packageVersion: "1.0.0", contentVersion: "1.0.0", bytes: zip.byteLength, unpackedBytes: 6, entries: 1, sha256: createHash("sha256").update(zip).digest("hex") };
+const describePack = (pack: Uint8Array) => ({ gameId: "lmu", packageVersion: "1.0.0", contentVersion: "1.0.0", bytes: pack.byteLength, unpackedBytes: 6, entries: 1, sha256: createHash("sha256").update(pack).digest("hex") });
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), "raceiq-pack-install-")); });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function createService(respond: () => Response = () => new Response(zip), onInstalled: (gameId: string) => void = () => {}) {
+function createService(respond: () => Response = () => new Response(zip), onInstalled: (gameId: string) => void = () => {}, info = describePack(zip)) {
   const requests: string[] = [];
   let installed = 0;
   const service = createAssetPackService({
@@ -49,7 +49,7 @@ test("a folder that cannot be written reports a disk error, leaves no stage fold
   rmSync(join(root, "lmu"));
   await service.reconcile();
   expect(service.statuses()[0]!.state).toBe("ready");
-  expect(readFileSync(join(root, "lmu", "1.0.0", "maps", "a.track.svg"), "utf8")).toBe("<svg/>");
+  expect(readFileSync(join(root, "lmu", "1.0.0", "tracks", "a.track.svg"), "utf8")).toBe("<svg/>");
   expect(installed()).toBe(1);
 });
 
@@ -83,4 +83,15 @@ test("a server error is retried twice before the download fails", async () => {
 
   expect(requests).toHaveLength(3);
   expect(service.statuses()[0]).toMatchObject({ state: "failed", error: "network" });
+});
+
+test.each(["data/cars.csv", "data/tracks/spa-segments.json", "maps/a.track.svg", "cars.svg"])("a pack with %s, outside the pack folders, is refused", async (path) => {
+  const pack = await createZip({ [path]: "<svg/>" });
+  const { service, installed } = createService(() => new Response(pack), undefined, describePack(pack));
+
+  await service.reconcile();
+
+  expect(service.statuses()[0]).toMatchObject({ state: "failed", error: "invalid-archive" });
+  expect(installed()).toBe(0);
+  expect(readdirSync(root)).not.toContain("lmu");
 });

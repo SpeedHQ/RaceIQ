@@ -21,7 +21,7 @@ Existing boundaries:
 
 ## Route data (shared prerequisite; owner: backend)
 
-The extractions repo ships `free-roam/<map>.time-attacks.json` (`ta_*` routes) and `free-roam/<map>.sprint-races.json` (`sr_*` routes, dev-only scenes skipped) at `packages/game-ac-evo/assets/maps/`, both in this shape:
+The extractions repo ships `free-roam/<map>.time-attacks.json` (`ta_*` routes) and `free-roam/<map>.sprint-races.json` (`sr_*` routes, dev-only scenes skipped) at `packages/game-ac-evo/assets/tracks/`, both in this shape:
 
 ```json
 {

@@ -29,7 +29,7 @@ const ANGLE_TOLERANCE_DEG = 5;
 const MAX_MATCH_RMS_M = 20;
 
 function trackSlugs(gameId: string): string[] {
-  return readdirSync(resolve(gameAssetsDir(gameId), "maps"))
+  return readdirSync(resolve(gameAssetsDir(gameId), "tracks"))
     .filter((file) => file.endsWith(".track.svg"))
     .map((file) => file.slice(0, -".track.svg".length));
 }

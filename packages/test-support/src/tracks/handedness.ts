@@ -197,7 +197,7 @@ function readJson<T>(path: string): T | null {
 export function findGuideSlug(gameId: string, candidates: readonly string[]): string | null {
   for (const slug of candidates) {
     if (
-      existsSync(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/data/tracks`, `${slug}-segments.json`))
+      existsSync(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/tracks`, `${slug}-segments.json`))
       && existsSync(resolve(PACKAGES_DIR, "shared/data/tracks/meta", `${slug}.json`))
     ) return slug;
   }
@@ -206,7 +206,7 @@ export function findGuideSlug(gameId: string, candidates: readonly string[]): st
 
 /** Corners whose guide text states left or right. Straights, chicane groups without a direction, and unnumbered segments are dropped. */
 export function labelledCorners(gameId: string, slug: string): LabelledCorner[] {
-  const segments = readJson<{ segments?: GuideSegment[] }>(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/data/tracks`, `${slug}-segments.json`))?.segments ?? [];
+  const segments = readJson<{ segments?: GuideSegment[] }>(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/tracks`, `${slug}-segments.json`))?.segments ?? [];
   const meta = readJson<{ corners?: GuideCorner[] }>(resolve(PACKAGES_DIR, "shared/data/tracks/meta", `${slug}.json`));
   const sides = new Map<number, TurnSide>();
   for (const corner of meta?.corners ?? []) {

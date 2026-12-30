@@ -39,8 +39,8 @@ function pull(root: string, patterns: string[] = [], env: Record<string, string>
   return runPull("pullRemoteFixtures", patterns, { root }, env);
 }
 
-const TRACK = "acc/maps/monza.track.svg";
-const PLACED_TRACK = "packages/game-acc/assets/maps/monza.track.svg";
+const TRACK = "acc/tracks/monza.track.svg";
+const PLACED_TRACK = "packages/game-acc/assets/tracks/monza.track.svg";
 
 function publishGameFile(path: string, content: string): string {
   write(remote, path, content);
@@ -212,23 +212,23 @@ test("an unknown fixture name fails instead of pulling nothing", async () => {
 });
 
 test("game files go to their game package, shared track data to the shared package, and both follow the pinned commit, including removed files", async () => {
-  const oldTrack = "acc/maps/old.track.svg";
+  const oldTrack = "acc/tracks/old.track.svg";
   write(remote, oldTrack, "old");
   write(remote, "shared/tracks/meta/monza.json", "corners");
-  write(remote, "gt7/data/cars.json", "cars");
+  write(remote, "gt7/cars.json", "cars");
   const first = publishGameFile(TRACK, "first");
   const root = join(sandbox, "game-files");
   expect(await pullGames(root, first)).toMatchObject({ exitCode: 0, result: { downloaded: 5 } });
   expect(readFileSync(join(root, "packages/shared/data/tracks/meta/monza.json"), "utf8")).toBe("corners");
-  expect(readFileSync(join(root, "packages/game-gt7-metadata/assets/data/cars.json"), "utf8")).toBe("cars");
+  expect(readFileSync(join(root, "packages/game-gt7-metadata/assets/cars.json"), "utf8")).toBe("cars");
   expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("first");
-  expect(existsSync(join(root, "packages/game-acc/assets/maps/old.track.svg"))).toBe(true);
+  expect(existsSync(join(root, "packages/game-acc/assets/tracks/old.track.svg"))).toBe(true);
 
   rmSync(join(remote, oldTrack));
   const second = publishGameFile(TRACK, "second");
   expect(await pullGames(root, second)).toMatchObject({ exitCode: 0, result: { downloaded: 1 } });
   expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("second");
-  expect(existsSync(join(root, "packages/game-acc/assets/maps/old.track.svg"))).toBe(false);
+  expect(existsSync(join(root, "packages/game-acc/assets/tracks/old.track.svg"))).toBe(false);
 
   rmSync(remote, { recursive: true, force: true });
   expect(await pullGames(root, second)).toMatchObject({ exitCode: 0, result: { downloaded: 0 } });
@@ -239,13 +239,13 @@ test("a developer's own game files survive a pull, and replacing a pulled file l
   const [first, second] = [join(sandbox, "game-first"), join(sandbox, "game-second")];
   await pullGames(first, commit);
   replaceGameFile(join(first, PLACED_TRACK), "my edit");
-  write(first, "packages/game-acc/assets/maps/mine.track.svg", "new");
+  write(first, "packages/game-acc/assets/tracks/mine.track.svg", "new");
 
   const again = await pullGames(first, publishGameFile(TRACK, "published again"));
   expect(again).toMatchObject({ exitCode: 0, result: { kept: [PLACED_TRACK] } });
   expect(again.stderr).toContain(PLACED_TRACK);
   expect(readFileSync(join(first, PLACED_TRACK), "utf8")).toBe("my edit");
-  expect(readFileSync(join(first, "packages/game-acc/assets/maps/mine.track.svg"), "utf8")).toBe("new");
+  expect(readFileSync(join(first, "packages/game-acc/assets/tracks/mine.track.svg"), "utf8")).toBe("new");
 
   await pullGames(second, commit);
   expect(readFileSync(join(second, PLACED_TRACK), "utf8")).toBe("published");

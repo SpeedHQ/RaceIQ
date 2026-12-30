@@ -23,7 +23,7 @@ Set `SERVER_PORT` to override automatic backend port selection or `DATA_DIR` to 
 
 ## Track maps, images and data
 
-Track maps, car images, birds-eye pictures, and the car and track data are in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs): one folder per game, and `shared/` for corner names and guides. RaceIQ keeps copies in `packages/game-<id>/assets` and `packages/shared/data/tracks`, which Git ignores. `bun run dev`, tests and builds download it when it is missing or outdated; the first download needs Git and a connection. To do it yourself:
+Track maps, car images, birds-eye pictures, and the car and track data are in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs): one folder per game, and `shared/` for corner names and guides. RaceIQ keeps copies in `packages/game-<id>/assets` (maps and pictures), `packages/game-<id>-metadata/assets` (car and track data) and `packages/shared/data/tracks`, which Git ignores. `bun run dev`, tests and builds download it when it is missing or outdated; the first download needs Git and a connection. To do it yourself:
 
 ```bash
 bun run assets:pull                         # every game

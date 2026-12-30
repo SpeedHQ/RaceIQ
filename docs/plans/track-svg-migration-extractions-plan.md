@@ -23,7 +23,7 @@ Owned files:
 - `src/games/fm-2023/lib/lzx.ts` — XMem LZX decoder (port of the validated prototype).
 - `src/games/fm-2023/lib/zip.ts` — central-directory reader returning raw member bytes; method 21 → LZX, 8 → inflate, 0 → stored; detects stub members (payload overruns file) and reports them.
 - `src/games/fm-2023/lib/mlp.ts` — `MLPDataStart` table parser.
-- `src/games/fm-2023/export-raceiq.ts` — enumerate ribbons, map to ordinals, build edges/center/pit/start-finish, write `output/fm-2023/tracks/<slug>.track.svg` and copy into RaceIQ `packages/game-fm-2023/assets/maps/`; summary `written / unmapped / stub / failed`.
+- `src/games/fm-2023/export-raceiq.ts` — enumerate ribbons, map to ordinals, build edges/center/pit/start-finish, write `output/fm-2023/tracks/<slug>.track.svg` and copy into RaceIQ `packages/game-fm-2023/assets/tracks/`; summary `written / unmapped / stub / failed`.
 - `src/games/shared/native-svg.ts` — contract serializer (shared with F1).
 - `src/games/f1-2025/export-raceiq.ts` — converts RaceIQ F1 native JSON (no F1 asset extractor in scope).
 - `package.json` scripts `export:fm-2023`, `export:f1-2025`; `README.md` usage; `test/fm-2023-extract.test.ts`.
@@ -48,4 +48,4 @@ Non-goals: racing line (until D5 validated); FM layouts absent from `tracks.csv`
 
 ## Verification (extractions owner)
 
-`bun test test/fm-2023-extract.test.ts`; both export commands against the RaceIQ checkout; `git -C <raceiq> status packages/game-*/assets/maps` shows only new SVGs.
+`bun test test/fm-2023-extract.test.ts`; both export commands against the RaceIQ checkout; `git -C <raceiq> status packages/game-*/assets/tracks` shows only new SVGs.

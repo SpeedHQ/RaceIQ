@@ -65,13 +65,13 @@ bun run iracing:tracks:seed -- --tracks-source C:\path\to\get_tracks.json --asse
 ```
 
 The official SVG maps are bundled under
-`packages/game-iracing/assets/maps/source` and served from RaceIQ's
+`packages/game-iracing/assets/tracks/source` and served from RaceIQ's
 same-origin asset route. Layouts without compatible shared centerlines therefore
 do not depend on browser access to iRacing's static CDN. The map URLs in
 `tracks.csv` remain source references; runtime responses use bundled asset paths.
 
 Parsed centerlines, turn labels, pit-road lines, and merge lines are bundled in
-`packages/game-iracing/assets/maps` as `<ordinal>.track.svg` files
+`packages/game-iracing/assets/tracks` as `<ordinal>.track.svg` files
 (`center-line`, optional `track-limit left`/`right`, `pit-lines` group, and
 `turn-labels` group; version and map URL on the root `data-*` attributes).
 Runtime prefers these versioned files before network fetches and upgrades

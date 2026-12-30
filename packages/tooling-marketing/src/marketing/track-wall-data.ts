@@ -93,7 +93,7 @@ function record(gameId: GameId, trackId: string, info: { name: string; location:
   const meta = GAME_META[gameId];
   const key = `${gameId}:${trackId}`;
   const outline = OUTLINE_PROVIDERS[gameId]?.outline(trackId, { sharedName: info.commonTrackName }) ?? null;
-  const iracingMap = gameId === "iracing" && info.mapUrl ? resolve(ROOT_DIR, "packages/game-iracing/assets/maps/source", `${trackId}.svg`) : null;
+  const iracingMap = gameId === "iracing" && info.mapUrl ? resolve(ROOT_DIR, "packages/game-iracing/assets/tracks/source", `${trackId}.svg`) : null;
   const mapSrc = outline ? outlineDataUrl(outline)
     : iracingMap && existsSync(iracingMap)
       ? `data:image/svg+xml;base64,${readFileSync(iracingMap).toString("base64")}`

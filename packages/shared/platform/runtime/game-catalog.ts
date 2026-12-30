@@ -41,8 +41,9 @@ function folderFiles(root: string): CatalogFiles {
 
 function usablePack(gameId: GameId): string | null {
   const root = gamePackRoot(gameId);
-  if (!root || !existsSync(join(root, "data"))) return null;
-  const [problem, ...others] = checkGameCatalog(gameId, folderFiles(root));
+  const files = root && folderFiles(root);
+  if (!files || files.list("").length === 0) return null;
+  const [problem, ...others] = checkGameCatalog(gameId, files);
   if (!problem) return root;
   const more = others.length > 0 ? ` (and ${others.length} more)` : "";
   console.error(`[Game data] ${gameId} uses the built-in cars and tracks, because pack ${basename(root)} has unusable data: ${problem.file} ${problem.reason}${more}`);
@@ -67,14 +68,9 @@ export function chooseGameCatalogs(): void {
   installedCatalogs();
 }
 
-function installedCatalogDir(gameId: string): string | null {
-  const root = installedCatalogs()[gameId];
-  return root ? join(root, "data") : null;
-}
-
 /** The folder with the car and track data in use for a game. */
 export function activeCatalogDir(gameId: string): string {
-  return installedCatalogDir(gameId) ?? gameCatalogDir(gameId);
+  return installedCatalogs()[gameId] ?? gameCatalogDir(gameId);
 }
 
 /** Reads one file of the car and track data in use. Call it once at start and keep the parsed result. */
@@ -100,7 +96,7 @@ export function activeCatalogVersion(gameId: string): string | null {
 /** The track files `gameId` uses from another game. A pack carries its own copy, so versions never mix. */
 export function borrowedTracksDir(gameId: string, owner: string): string {
   const root = installedCatalogs()[gameId];
-  return root ? join(root, "borrowed", owner, "data", "tracks") : resolve(gameCatalogDir(owner), "tracks");
+  return root ? join(root, "borrowed", owner, "tracks") : resolve(gameCatalogDir(owner), "tracks");
 }
 
 /**

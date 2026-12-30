@@ -20,7 +20,7 @@ import { recordEifelVisit } from "../../support/ac-evo-eifel-replay";
 import { recordFmSession } from "../../support/driver-profile/fm-recording";
 
 const MAP = "/api/lmu-assets/tracks/spa_2023.track.svg";
-const MAP_FILE = "maps/spa_2023.track.svg";
+const MAP_FILE = "tracks/spa_2023.track.svg";
 const NEW_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>new</title></svg>';
 const OLD_MAP = '<svg xmlns="http://www.w3.org/2000/svg"><title>old</title></svg>';
 const IMAGE = "/game-images/acc/cars/acc-1.webp";
@@ -329,8 +329,8 @@ function pathOffTrack(trackId: string, frames: number): Point[] {
 
 test("a lap driven before its pack arrives keeps no incomplete analysis and is analysed once the pack is there", async () => {
   initServerGameAdapters();
-  const track = "maps/daytona-840.track.svg";
-  const svg = await Bun.file(join(import.meta.dir, "../../../../../packages/game-fm-2023/assets/maps/daytona-840.track.svg")).text();
+  const track = "tracks/daytona-840.track.svg";
+  const svg = await Bun.file(join(import.meta.dir, "../../../../../packages/game-fm-2023/assets/tracks/daytona-840.track.svg")).text();
   const fixture = await release({ "fm-2023": { [track]: svg } });
   const server = await start(fixture.env);
   const path = pathOffTrack("840", 60);
@@ -382,7 +382,7 @@ test("a lap driven before its pack arrives keeps no incomplete analysis and is a
 
 test("a free-roam run is matched to its route while the game's pack is missing", async () => {
   initServerGameAdapters();
-  const fixture = await release({ "ac-evo": { "maps/fixture.track.svg": "<svg/>" } });
+  const fixture = await release({ "ac-evo": { "tracks/fixture.track.svg": "<svg/>" } });
   const server = await start(fixture.env);
   const latest = await db.select({ id: max(sessions.id) }).from(sessions).get();
   const recordedSessions = () => db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, latest?.id ?? 0))).all();
@@ -408,8 +408,8 @@ test("a free-roam run is matched to its route while the game's pack is missing",
 }, 180_000);
 
 test("an iRacing map follows the installed pack and is not hidden by a worse copy in the user's folder", async () => {
-  const file = "maps/352.track.svg";
-  const current = await Bun.file(join(import.meta.dir, "../../../../../packages/game-iracing/assets/maps/352.track.svg")).text();
+  const file = "tracks/352.track.svg";
+  const current = await Bun.file(join(import.meta.dir, "../../../../../packages/game-iracing/assets/tracks/352.track.svg")).text();
   const fixture = await release({ iracing: { [file]: current } });
   const finishDownload = fixture.hold("iracing");
   const dataDir = temporaryFolder();
@@ -468,11 +468,11 @@ async function accData(server: IsolatedServer) {
 
 function editedAccCatalog(suffix: string, cornerStart: number): Record<string, string> {
   const files = builtInCatalogFiles("acc");
-  files["data/cars.csv"] = files["data/cars.csv"]!.replace("Mercedes-AMG GT3 2015", `Mercedes ${suffix}`);
-  files["data/tracks.csv"] = files["data/tracks.csv"]!.replace("6,Spa-Francorchamps,", `6,Spa ${suffix},`);
-  const geometry = JSON.parse(files["data/tracks/spa-segments.json"]!) as { segments: { key: string; startFrac: number }[] };
+  files["cars.csv"] = files["cars.csv"]!.replace("Mercedes-AMG GT3 2015", `Mercedes ${suffix}`);
+  files["tracks.csv"] = files["tracks.csv"]!.replace("6,Spa-Francorchamps,", `6,Spa ${suffix},`);
+  const geometry = JSON.parse(files["tracks/spa-segments.json"]!) as { segments: { key: string; startFrac: number }[] };
   geometry.segments.find(({ key }) => key === SPA_CORNER)!.startFrac = cornerStart;
-  files["data/tracks/spa-segments.json"] = JSON.stringify(geometry);
+  files["tracks/spa-segments.json"] = JSON.stringify(geometry);
   return files;
 }
 
@@ -495,7 +495,7 @@ test("a renamed car, a renamed track and a moved corner apply after a restart, a
   expect(renamed.corner).toContain(0.031);
 
   const broken = editedAccCatalog("Broken", 0.032);
-  broken["data/tracks/spa-segments.json"] = "{";
+  broken["tracks/spa-segments.json"] = "{";
   fixture.publish("1.0.1", { acc: broken });
   await checkForUpdates(server);
   await installed(server, "1.0.1");

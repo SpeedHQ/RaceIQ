@@ -13,6 +13,8 @@ import { STAMP_FILE } from "../../src/build/build-stamp";
 const VERSION = descriptor.packageVersion;
 
 let root: string;
+let sourceImages: string[];
+const listSourceImages = () => GAMES_WITH_PACKS.flatMap((gameId) => filesBelow(join(gameAssetsDir(gameId), "images")).map((path) => `${gameId}${path}`)).sort();
 const readPack = (release: string, gameId: GameId, version: string) => readFileSync(join(root, release, gamePackArchiveName(gameId, version)));
 const readInfo = (release: string, gameId: GameId, version: string): GamePackInfo =>
   GamePackInfoSchema.parse(JSON.parse(readFileSync(join(root, release, gamePackArchiveName(gameId, version).replace(".zip", ".json")), "utf8")));
@@ -29,16 +31,25 @@ beforeAll(async () => {
   const source = join(root, "source");
   mkdirSync(source);
   for (const gameId of KNOWN_GAME_IDS) {
-    mkdirSync(join(source, gameId));
-    symlinkSync(gameCatalogDir(gameId), join(source, gameId, "data"), "junction");
+    cpSync(gameCatalogDir(gameId), join(source, gameId), { recursive: true });
     if (!existsSync(gameAssetsDir(gameId))) continue;
-    for (const name of readdirSync(gameAssetsDir(gameId))) symlinkSync(join(gameAssetsDir(gameId), name), join(source, gameId, name));
+    for (const name of readdirSync(gameAssetsDir(gameId))) {
+      const [from, to] = [join(gameAssetsDir(gameId), name), join(source, gameId, name)];
+      if (name === "tracks") cpSync(from, to, { recursive: true });
+      else symlinkSync(from, to);
+    }
   }
   symlinkSync(SHARED_DIR, join(source, "shared"), "junction");
+  sourceImages = listSourceImages();
   await buildAssetPacks({ source, version: VERSION, out: join(root, "release") });
 }, 300_000);
 
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+
+test("building packs leaves the source pictures alone", () => {
+  expect(sourceImages.some((path) => /\.(png|jpg)$/.test(path))).toBe(true);
+  expect(listSourceImages()).toEqual(sourceImages);
+});
 
 test("a release has a zip and a matching description for each game with heavy files", () => {
   const archives = GAMES_WITH_PACKS.map((gameId) => gamePackArchiveName(gameId, VERSION));
@@ -61,11 +72,11 @@ async function createSmallSource() {
   };
   for (const gameId of GAMES_WITH_PACKS) {
     for (const path of Object.keys(await packContent(gameId))) {
-      if (path.startsWith("maps/")) put(join(gameId, path), `${gameId} ${path}`);
+      if (path.startsWith("tracks/")) put(join(gameId, path), `${gameId} ${path}`);
     }
     put(join(gameId, "images/cars/file.txt"), `${gameId} image`);
   }
-  for (const gameId of KNOWN_GAME_IDS) cpSync(gameCatalogDir(gameId), join(source, gameId, "data"), { recursive: true });
+  for (const gameId of KNOWN_GAME_IDS) cpSync(gameCatalogDir(gameId), join(source, gameId), { recursive: true });
   cpSync(join(SHARED_DIR, "tracks"), join(source, "shared/tracks"), { recursive: true });
   const build = (version: string, previous?: string) =>
     buildAssetPacks({ source, version, out: join(root, version), previous: previous && join(root, previous) });
@@ -76,7 +87,7 @@ test("a new release repeats the packs of unchanged games byte for byte and rebui
   const { source, put, build } = await createSmallSource();
 
   await build("1.0.0");
-  put("lmu/maps/new.track.svg", "<svg/>");
+  put("lmu/tracks/new.track.svg", "<svg/>");
   await build("1.1.0", "1.0.0");
   await build("1.2.0", "1.1.0");
 
@@ -87,7 +98,7 @@ test("a new release repeats the packs of unchanged games byte for byte and rebui
     expect(readInfo("1.2.0", gameId, "1.2.0").contentVersion).toBe(changed ? "1.1.0" : "1.0.0");
     expect(readPack("1.2.0", gameId, "1.2.0").equals(readPack("1.1.0", gameId, "1.1.0")), gameId).toBe(true);
   }
-  expect(Object.keys(await readZip(readPack("1.1.0", "lmu", "1.1.0")))).toContain("maps/new.track.svg");
+  expect(Object.keys(await readZip(readPack("1.1.0", "lmu", "1.1.0")))).toContain("tracks/new.track.svg");
   await expect(build("1.2.0", "1.2.0")).rejects.toThrow("not newer");
 
   const facts = "shared/tracks/meta/monaco.json";
@@ -114,11 +125,11 @@ test("the Automobilista 2 pack contains every car image", async () => {
 test("trimming removes every track map and picture, keeps the car and track data and can run twice", async () => {
   const dist = join(root, "dist");
   for (const gameId of GAMES_WITH_PACKS) {
-    cpSync(join(gameAssetsDir(gameId), "maps"), join(dist, "data", "games", gameId, "maps"), { recursive: true });
-    cpSync(gameCatalogDir(gameId), join(dist, "data", "games", gameId, "data"), { recursive: true });
+    cpSync(join(gameAssetsDir(gameId), "tracks"), join(dist, "data", "games", gameId, "tracks"), { recursive: true });
+    cpSync(gameCatalogDir(gameId), join(dist, "data", "games", gameId), { recursive: true });
     cpSync(join(gameAssetsDir(gameId), "images"), join(dist, "public", "game-images", gameId), { recursive: true });
   }
-  const routes = join(dist, "data", "games", "ac-evo", "maps", "eifel.time-attacks.json");
+  const routes = join(dist, "data", "games", "ac-evo", "tracks", "eifel.time-attacks.json");
   const page = join(dist, "public", "index.html");
   writeFileSync(page, "<html></html>");
   writeFileSync(join(dist, STAMP_FILE), "stamp");
@@ -130,7 +141,7 @@ test("trimming removes every track map and picture, keeps the car and track data
   trimPackedAssets(dist);
 
   for (const gameId of GAMES_WITH_PACKS) {
-    expect(readdirSync(join(dist, "data", "games", gameId, "data")).sort(), gameId).toEqual(readdirSync(gameCatalogDir(gameId)).sort());
+    expect(filesBelow(join(dist, "data", "games", gameId)), gameId).toEqual(expect.arrayContaining(filesBelow(gameCatalogDir(gameId))));
   }
   expect([...filesBelow(dist)].filter((path) => /\.(?:svg|png|jpe?g|webp)$/.test(path))).toEqual([]);
   expect(existsSync(routes)).toBe(true);

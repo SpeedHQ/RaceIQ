@@ -187,7 +187,7 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
 export function numberedTrackSlug(gameId: string, slug: string): string | null {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
   const name = new RegExp(`^(${slug}-\\d+)\\.track\\.svg$`);
-  for (const directory of gameFileRoots(gameId).map((root) => join(root, "maps")).filter((path) => existsSync(path))) {
+  for (const directory of gameFileRoots(gameId).map((root) => join(root, "tracks")).filter((path) => existsSync(path))) {
     for (const file of readdirSync(directory)) {
       const match = name.exec(file);
       if (match) return match[1]!;

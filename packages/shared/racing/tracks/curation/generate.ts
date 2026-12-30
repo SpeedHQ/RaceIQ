@@ -32,10 +32,10 @@ import { loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
 const NO_CENTERLINE_DIR = null;
 const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
-  "f1-2025": resolve(gameAssetsDir("f1-2025"), "maps"),
-  acc: resolve(gameAssetsDir("acc"), "maps"),
-  "fm-2023": resolve(gameAssetsDir("fm-2023"), "maps"),
-  "ac-evo": resolve(gameAssetsDir("ac-evo"), "maps"),
+  "f1-2025": resolve(gameAssetsDir("f1-2025"), "tracks"),
+  acc: resolve(gameAssetsDir("acc"), "tracks"),
+  "fm-2023": resolve(gameAssetsDir("fm-2023"), "tracks"),
+  "ac-evo": resolve(gameAssetsDir("ac-evo"), "tracks"),
   iracing: NO_CENTERLINE_DIR,
   lmu: NO_CENTERLINE_DIR,
   raceroom: NO_CENTERLINE_DIR,

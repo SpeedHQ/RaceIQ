@@ -59,12 +59,12 @@ for (const gameId of KNOWN_GAME_IDS) {
     gameDist,
     (name) => /\.(?:csv|json|svg)$/.test(name),
   );
-  const data = path.join(ROOT, "packages", `game-${gameId}-metadata`, "assets", "data");
+  const data = path.join(ROOT, "packages", `game-${gameId}-metadata`, "assets");
   if (!existsSync(data)) throw new Error(`The car and track data of ${gameId} is missing. Run: bun run assets:pull`);
-  cpSync(data, path.join(gameDist, "data"), { recursive: true });
+  cpSync(data, gameDist, { recursive: true });
   // The client build copies images/.
-  const maps = path.join(ROOT, "packages", `game-${gameId}`, "assets", "maps");
-  if (existsSync(maps)) cpSync(maps, path.join(gameDist, "maps"), { recursive: true });
+  const maps = path.join(ROOT, "packages", `game-${gameId}`, "assets", "tracks");
+  if (existsSync(maps)) cpSync(maps, path.join(gameDist, "tracks"), { recursive: true });
 }
 
 console.log(`Copied ${count} data files → ${DIST}`);

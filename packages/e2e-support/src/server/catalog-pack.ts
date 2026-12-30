@@ -8,14 +8,14 @@ function addFolder(files: Record<string, string>, folder: string, prefix: string
   for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const file = join(entry.parentPath, entry.name);
-    files[`${prefix}/${file.slice(folder.length + 1).replaceAll("\\", "/")}`] = readFileSync(file, "utf8");
+    files[`${prefix}${file.slice(folder.length + 1).replaceAll("\\", "/")}`] = readFileSync(file, "utf8");
   }
 }
 
 /** Pack files with the car and track data built into RaceIQ, for tests that change some of it. */
 export function builtInCatalogFiles(gameId: GameId): Record<string, string> {
   const files: Record<string, string> = {};
-  addFolder(files, join(PACKAGES_DIR, `game-${gameId}-metadata/assets/data`), "data");
-  addFolder(files, join(PACKAGES_DIR, "shared/data/tracks/meta"), "shared/tracks/meta");
+  addFolder(files, join(PACKAGES_DIR, `game-${gameId}-metadata/assets`), "");
+  addFolder(files, join(PACKAGES_DIR, "shared/data/tracks/meta"), "shared/tracks/meta/");
   return files;
 }

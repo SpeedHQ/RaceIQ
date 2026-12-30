@@ -28,12 +28,12 @@ const DESCRIPTOR_FILE = join(ROOT_DIR, "packages/shared/data/game-packs.json");
 function stagePack(gameId: GameId, sourceDir: string, stage: string): void {
   const copy = (from: string, to: string) => {
     mkdirSync(dirname(join(stage, to)), { recursive: true });
-    cpSync(join(sourceDir, from), join(stage, to), { recursive: true });
+    cpSync(join(sourceDir, from), join(stage, to), { recursive: true, dereference: true });
   };
-  for (const folder of ["maps", "images"]) {
+  for (const folder of ["tracks", "images"]) {
     if (!existsSync(join(sourceDir, gameId, folder))) throw new Error(`${gameId} has no ${folder} to pack`);
-    copy(`${gameId}/${folder}`, folder);
   }
+  copy(`${gameId}/images`, "images");
   const catalog = packCatalog(sourceDir, gameId);
   const problems = checkGameCatalog(gameId, catalogView(sourceDir, catalog));
   if (problems.length > 0) throw new Error(`The app would refuse the data of ${gameId}:\n${problems.map(({ file, reason }) => `${file}: ${reason}`).join("\n")}`);
@@ -94,7 +94,7 @@ async function buildPack(gameId: GameId, { source, version, out, previous }: Bui
   const stage = mkdtempSync(join(tmpdir(), `raceiq-pack-${gameId}-`));
   try {
     stagePack(gameId, source, stage);
-    await optimizeClientImages({ publicDir: join(stage, "images"), dataDir: join(stage, "data") });
+    await optimizeClientImages({ publicDir: join(stage, "images"), dataDir: stage });
     const entries = readTree(stage);
     const unchanged = previous ? await findUnchangedPack(gameId, version, previous, entries) : null;
     const zip = unchanged?.zip ?? await createStableZip(entries);

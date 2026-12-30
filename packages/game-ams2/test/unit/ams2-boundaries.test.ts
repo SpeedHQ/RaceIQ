@@ -10,7 +10,7 @@ import { encodeAMS2Frame } from "@raceiq/game-ams2/frame";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE } from "@raceiq/game-ams2/layout";
 
 const assets = resolve(import.meta.dir, "../../assets");
-const catalog = JSON.parse(readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/assets/data/geometry.json"), "utf8")) as {
+const catalog = JSON.parse(readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/assets/geometry.json"), "utf8")) as {
   tracks: { layout: string; trackSvg: string; lengthM: number }[];
 };
 const svgGeometry = (layout: string) => {
@@ -541,7 +541,7 @@ test.each([
 });
 
 test("AMS2 catalog coverage and CSV mirror remain consistent", () => {
-  const csv = readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/assets/data/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
+  const csv = readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/assets/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
   const fields = ["id", "serverId", "layout", "telemetryName", "name", "variant", "nativeLengthM", "lengthM", "geometryLayout", "commonTrackName", "gridSize"] as const;
   const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
   expect(ams2TrackCatalog).toHaveLength(223);

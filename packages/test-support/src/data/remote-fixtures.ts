@@ -140,12 +140,23 @@ async function hashFile(path: string): Promise<string> {
 
 const samePath: Target = (path) => path;
 
-const gameFileTarget: Target = (path) => {
+/** Pictures and track maps, which a build may leave to the packs. Lists and corner data go to the metadata package. */
+const HEAVY_FILE = /^[^/]+\/(?:images\/|tracks\/(?:source\/|[^/]+\.svg$))|^ac-evo\/tracks\/eifel\./;
+
+/** Where a file of raceiq-game-packs goes in this repository. */
+export const gameFilePlacement: Target = (path) => {
   if (path.startsWith("shared/")) return `packages/shared/data/${path.slice("shared/".length)}`;
-  const [gameId, ...rest] = path.split("/");
-  const owner = rest[0] === "data" ? `game-${gameId}-metadata` : `game-${gameId}`;
-  return `packages/${owner}/assets/${rest.join("/")}`;
+  const slash = path.indexOf("/");
+  return `packages/game-${path.slice(0, slash)}${HEAVY_FILE.test(path) ? "" : "-metadata"}/assets/${path.slice(slash + 1)}`;
 };
+
+/** A pattern can cover files of both packages of a game, for example `acc/**`. */
+function gameFilePattern(pattern: string): string {
+  if (pattern.startsWith("packages/") || pattern.startsWith("shared/")) return pattern.replace(/^shared\//, "packages/shared/data/");
+  const slash = pattern.indexOf("/");
+  const game = `game-${pattern.slice(0, slash)}`;
+  return `packages/{${game},${game}-metadata}/assets/${pattern.slice(slash + 1)}`;
+}
 
 function parseTree(listing: string, target: Target = samePath): Map<string, string> {
   const blobs = new Map<string, string>();
@@ -356,7 +367,7 @@ function pullOptions(options: RemoteFixtureOptions): Pick<PullOptions, "root" | 
 async function wasPlaced(cacheDir: string, path: string, oid: string): Promise<boolean> {
   const trees = join(cacheDir, "trees");
   for (const commit of await readdir(trees).catch(() => [])) {
-    if (parseTree(await readFile(join(trees, commit), "utf8"), gameFileTarget).get(path) === oid) return true;
+    if (parseTree(await readFile(join(trees, commit), "utf8"), gameFilePlacement).get(path) === oid) return true;
   }
   return false;
 }
@@ -372,10 +383,10 @@ async function removeDroppedFiles(root: string, cacheDir: string, tree: Map<stri
 /** Downloads the game files of the pinned pack repository commit into `packages/game-<gameId>/assets` and `packages/shared/data/tracks`. */
 export async function pullGameFiles(patterns: string[] = [], options: GameFileOptions = {}): Promise<GameFilePullResult> {
   const base = pullOptions(options);
-  const { matched, downloaded, kept, tree } = await pull(patterns.map((pattern) => pattern.startsWith("packages/") ? pattern : gameFileTarget(pattern)), {
+  const { matched, downloaded, kept, tree } = await pull(patterns.map(gameFilePattern), {
     ...base,
     overrideDir: options.overrideDir ?? process.env.RACEIQ_GAME_PACKS_DIR,
-    target: gameFileTarget,
+    target: gameFilePlacement,
     readPin: () => ({
       repository: options.repository ?? GAME_PACKS_REPOSITORY,
       commit: (JSON.parse(readFileSync(join(base.root, GAME_PACKS_PIN_PATH), "utf8")) as { sourceCommit: string }).sourceCommit,

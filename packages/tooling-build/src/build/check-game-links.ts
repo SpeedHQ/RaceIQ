@@ -79,8 +79,8 @@ function entryLinks(source: string, gameId: GameId, entry: CatalogEntry & { file
   }
   if (entry.kind === "track") {
     const map = trackMapName(gameId, entry);
-    if (map && GAMES_WITH_TRACK_MAPS.includes(gameId)) links.push(link(`maps/${map}.track.svg`, true));
-    if (gameId === "iracing") links.push(link(`maps/source/${entry.id}.svg`, true), link(`maps/${entry.id}.track.svg`, true));
+    if (map && GAMES_WITH_TRACK_MAPS.includes(gameId)) links.push(link(`tracks/${map}.track.svg`, true));
+    if (gameId === "iracing") links.push(link(`tracks/source/${entry.id}.svg`, true), link(`tracks/${entry.id}.track.svg`, true));
   }
   return links;
 }
@@ -100,11 +100,11 @@ function readJson<Data>(source: string, path: string, schema: z.ZodType<Data>): 
 /** Files that code or another list names. */
 function extraLinks(source: string, gameId: GameId): FileLink[] {
   const link = (file: string, from: string, entry: string): FileLink => ({ file: `${gameId}/${file}`, from, entry, optional: false });
-  if (gameId === "f1-2025") return f1Teams.map((team) => link(team.image.replace(gameImagesPath("f1-2025"), "images/"), "f1-2025/data/teams.csv", `team ${team.name}`));
+  if (gameId === "f1-2025") return f1Teams.map((team) => link(team.image.replace(gameImagesPath("f1-2025"), "images/"), "f1-2025/teams.csv", `team ${team.name}`));
   if (gameId === "ac-evo") return AC_EVO_FREE_ROAM_MAPS.flatMap((map) => [map.mapSvg, map.timeAttacks, map.sprintRaces].map((file) => link(file, "RaceIQ", `free roam map ${map.name}`)));
   if (gameId === "ams2") {
-    const maps = Ams2MapsSchema.parse(JSON.parse(readFileSync(join(source, "ams2/data/geometry.json"), "utf8")));
-    return maps.tracks.map((map) => link(map.trackSvg, "ams2/data/geometry.json", `track ${map.slug}`));
+    const maps = Ams2MapsSchema.parse(JSON.parse(readFileSync(join(source, "ams2/geometry.json"), "utf8")));
+    return maps.tracks.map((map) => link(map.trackSvg, "ams2/geometry.json", `track ${map.slug}`));
   }
   return [];
 }
@@ -162,7 +162,7 @@ function unknownLayouts(source: string, gameId: GameId, { entries, catalog, know
   for (const entry of entries) {
     const { slug } = entry;
     if (!slug || sharedFiles.has(slug) || GAMES_WITH_TRACK_MAPS.some((owner) => trackMapFile(source, owner, slug))) continue;
-    const warning = `${gameId}/maps/${trackMapName(gameId, entry)}.track.svg` in known;
+    const warning = `${gameId}/tracks/${trackMapName(gameId, entry)}.track.svg` in known;
     problems.push({ path: entry.file, problem: `track ${entry.id} (${entry.name}) uses the layout name ${slug}, but no track map, corner names or guide has that name`, ...(warning ? { warning } : {}) });
   }
   return problems;
@@ -173,8 +173,8 @@ function unusedFiles(source: string, gameId: GameId, { entries, links, known }: 
   const used = new Set([
     ...links.map((link) => link.file),
     ...entries.map((entry) => entry.file),
-    ...(OTHER_CATALOG_FILES[gameId] ?? []).map((file) => `${gameId}/data/${file}`),
-    ...[...trackSlugs(source, gameId)].flatMap((slug) => [SEGMENTS_SUFFIX, RACELINE_SUFFIX].map((suffix) => `${gameId}/data/tracks/${slug}${suffix}`)),
+    ...(OTHER_CATALOG_FILES[gameId] ?? []).map((file) => `${gameId}/${file}`),
+    ...[...trackSlugs(source, gameId)].flatMap((slug) => [SEGMENTS_SUFFIX, RACELINE_SUFFIX].map((suffix) => `${gameId}/tracks/${slug}${suffix}`)),
   ]);
   for (const relative of listFiles(join(source, gameId))) {
     const path = `${gameId}/${relative}`;
@@ -190,12 +190,11 @@ function unusedFiles(source: string, gameId: GameId, { entries, links, known }: 
 
 /** Every link between a game's data and its files, in both directions. */
 export function checkGameLinks(source: string, gameId: GameId, removed: ReadonlySet<string>): FileProblem[] {
-  const dataPath = `${gameId}/data`;
   let contents: GameContents;
   try {
     contents = readGameContents(source, gameId);
   } catch (error) {
-    return [{ path: dataPath, problem: `cannot be read: ${error instanceof Error ? error.message : String(error)}` }];
+    return [{ path: gameId, problem: `cannot be read: ${error instanceof Error ? error.message : String(error)}` }];
   }
   const { entries, catalog } = contents;
   return [
@@ -213,7 +212,7 @@ export function checkSharedTracks(source: string, games: readonly GameId[]): Fil
   for (const gameId of games) {
     try {
       for (const slug of trackSlugs(source, gameId)) slugs.add(slug);
-      for (const path of listFiles(join(source, gameId, "data/tracks"))) if (path.endsWith(SEGMENTS_SUFFIX)) slugs.add(path.slice(0, -SEGMENTS_SUFFIX.length));
+      for (const path of listFiles(join(source, gameId, "tracks"))) if (path.endsWith(SEGMENTS_SUFFIX)) slugs.add(path.slice(0, -SEGMENTS_SUFFIX.length));
     } catch {
       // checkGameLinks reports the unreadable list; without it, every layout of that game would look unused.
       return [];

@@ -9,7 +9,7 @@
  *
  * Entries are keyed by the **path of the file signed** in the pack repository:
  *   - `shared/tracks/meta/<slug>.json`                  — the shared roster.
- *   - `<gameId>/data/tracks/<slug>-segments.json` — that game's geometry.
+ *   - `<gameId>/tracks/<slug>-segments.json` — that game's geometry.
  *
  * The key *is* the record of what was checked; nothing else needs to encode kind.
  *
@@ -56,7 +56,7 @@ function saveVerified(ledger: VerifiedLedger): void {
 function verifiedKey(kind: "meta" | "segments", slug: string, gameId?: GameId): string {
   return kind === "meta"
     ? `shared/tracks/meta/${slug}.json`
-    : `${gameId ?? ""}/data/tracks/${slug}-segments.json`;
+    : `${gameId ?? ""}/tracks/${slug}-segments.json`;
 }
 
 /** Absolute path of the file a signature covers, or null if it doesn't exist. */

@@ -6,7 +6,7 @@ Track curation, migration, and coverage commands. These scripts write track fact
 
 | Command | Purpose | Main output |
 |---|---|---|
-| `bun run tracks:segments --track <slug> [--game <id>] [--write]` | Detect and align curated corner segments | `packages/game-<id>-metadata/assets/data/tracks/<slug>-segments.json` and track meta when `--write` |
+| `bun run tracks:segments --track <slug> [--game <id>] [--write]` | Detect and align curated corner segments | `packages/game-<id>-metadata/assets/tracks/<slug>-segments.json` and track meta when `--write` |
 | `bun run tracks:birds-eye --game <id> [--track <picture name>] [--out <raceiq-game-packs checkout>] [--url <dev client>]` | Photograph each track of an installed game from above. Needs the game installed and `bun run dev` running | `<id>/images/tracks/*.webp` and `index.json` in the `--out` checkout; without `--out`, the same files below `packages/game-<id>/assets` |
 | `bun run tracks:coverage [--write]` | Render curation ledger; `--verify` records human verification | `docs/contributing/track-curation.md` when `--write` |
 | `bun run packages/tooling-data/src/tracks/migrate-track-meta.ts [--track <slug>] [--write]` | Convert legacy per-game meta into facts and geometry | `packages/shared/data/tracks/meta/*.json`, per-game `*-segments.json` |
