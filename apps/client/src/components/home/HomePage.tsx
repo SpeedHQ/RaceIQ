@@ -3,6 +3,7 @@ import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties } from "react";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
@@ -47,7 +48,8 @@ export function HomePage() {
 }
 
 function GameStrip({ response, state, hiddenGames }: { response: DashboardResponse | null; state: DashboardState; hiddenGames: readonly string[] }) {
-  const brands = GAME_BRANDS.filter((brand) => !hiddenGames.includes(brand.gameId));
+  const raceRoom = useFeatureFlag("raceRoom");
+  const brands = GAME_BRANDS.filter(({ gameId }) => !hiddenGames.includes(gameId) && (raceRoom || gameId !== "raceroom"));
   if (brands.length === 0) return null;
   const columns = {
     "--dash-games": brands.length,

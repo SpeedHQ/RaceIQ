@@ -9,7 +9,7 @@ interface SettingIndexEntry {
   section: SectionId;
   label: () => string;
   help?: () => string;
-  available?: "desktop" | "windows" | "liveEngineer" | "gt7";
+  available?: "desktop" | "windows" | "liveEngineer" | "gt7" | "raceRoom";
   /** The row to go to while this one is not shown, because it depends on another choice or on the state of the server. */
   within?: string;
 }
@@ -31,7 +31,7 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "keep-running-when-closed", section: "general", label: m.settings_keep_running_when_closed, help: m.settings_keep_running_when_closed_desc, available: "desktop" },
 
   ...KNOWN_GAME_IDS.map((game): SettingIndexEntry => ({
-    id: `game-${game}`, section: "games", label: () => tryGetGame(game)?.displayName ?? game, help: m.games_desc, available: game === "gt7" ? "gt7" : undefined,
+    id: `game-${game}`, section: "games", label: () => tryGetGame(game)?.displayName ?? game, help: m.games_desc, available: game === "gt7" ? "gt7" : game === "raceroom" ? "raceRoom" : undefined,
   })),
   { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description },
   { id: "tire-game", section: "games", label: inGroup(m.threshold_games_title, m.threshold_game_label) },
