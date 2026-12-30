@@ -169,5 +169,5 @@ export function assetPackManifest(): GamePackDescriptor | null {
 }
 
 /** Heavy game files, wherever this build keeps them. Paths are null when the file is not installed. */
-export const { gamePackRoots, gamePackRoot, gameFileRoots, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
+export const { gamePackRoot, gameFileRoots, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
   createAssetPackResolver(assetPackManifest, ASSET_PACKS_DIR);
