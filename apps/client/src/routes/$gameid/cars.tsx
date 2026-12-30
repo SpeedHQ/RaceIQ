@@ -5,7 +5,7 @@ import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 function CarsRoute() {
   const gameId = useRequiredGameId();
   return (
-    <div className="px-5 pt-[18px] pb-[60px]">
+    <div className="px-7 pt-6 pb-[14px] @max-[585px]/workspace:px-4">
       <CarsLogbook key={gameId} gameId={gameId} />
     </div>
   );

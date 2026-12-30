@@ -18,7 +18,7 @@ function AiSettingsStory({ settings, models }: { settings: Record<string, unknow
   };
   return (
     <SignedInPage createAnswers={createAnswers}>
-      <main className="h-screen bg-app-bg text-app-text"><Settings initialSection="ai" /></main>
+      <main className="h-screen bg-app-bg text-app-text"><Settings section="ai" /></main>
     </SignedInPage>
   );
 }

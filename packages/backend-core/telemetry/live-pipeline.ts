@@ -1281,11 +1281,11 @@ export class LiveTelemetryPipeline {
     if (detector.shouldCheckpointBeforeWrite(packet)) this.recorder.requestFullCheckpoint?.();
   }
 
-  private _observeExperimentRun(detector: ILapDetector): Promise<void> | undefined {
+  private _observeExperimentRun(detector: ILapDetector, packet: TelemetryPacket): Promise<void> | undefined {
     if (!this._experimentRuns) return undefined;
     this._lastRunPacketAt = performance.now();
     const session = detector.session;
-    return session ? observeLiveSession(session) : undefined;
+    return session ? observeLiveSession(session, packet) : undefined;
   }
 
   private _failOverflowedSource(): void {
@@ -1333,7 +1333,7 @@ export class LiveTelemetryPipeline {
     this.strategy?.beginFrame(packet);
     await detector.feed(packet, rawByteOffset, rawOrdinal);
     if (adapter.suspensionThresholds.calibrateFromIdle) await this._observeSuspensionIdle(detector.session?.sessionId, packet);
-    const observing = this._observeExperimentRun(detector);
+    const observing = this._observeExperimentRun(detector, packet);
     if (observing) await observing;
     this._failOverflowedSource();
     this._recordSourceInNewEpoch(source, epochBefore, detector);

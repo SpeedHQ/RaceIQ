@@ -50,4 +50,6 @@ export interface ReplayHost {
   DataContent: ComponentType<ReplayDataProps>;
   CompareAiPanel: ComponentType<ReplayComparisonAiProps>;
   TimeLossPanel: ComponentType<ReplayTimeLossProps>;
+  /** Whether the driver can add, change and reorder the pages beside the replay. */
+  customPages: boolean;
 }

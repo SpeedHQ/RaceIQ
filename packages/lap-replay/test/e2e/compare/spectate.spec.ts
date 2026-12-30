@@ -18,9 +18,12 @@ test("Spectate draws two recorded laps in 3D and plays them", async ({ page, req
   await expect(scene).toHaveAttribute("data-scene-error", "");
   const canvas = scene.locator("canvas").first();
   // Hides the buttons and the map above the canvas, which would make a blank picture pass.
-  const picture = await canvas.screenshot({ style: "body * { visibility: hidden !important; } [data-spectate-scene] canvas:first-of-type { visibility: visible !important; }" });
-  const { channels } = await sharp(picture).stats();
-  expect(Math.max(...channels.map(({ stdev }) => stdev)), "the 3D picture is not one flat color").toBeGreaterThan(3);
+  const spread = async () => {
+    const picture = await canvas.screenshot({ style: "body * { visibility: hidden !important; } [data-spectate-scene] canvas:first-of-type { visibility: visible !important; }" });
+    return Math.max(...(await sharp(picture).stats()).channels.map(({ stdev }) => stdev));
+  };
+  // The scene reports ready from its worker, before the browser has put the first frame on screen.
+  await expect.poll(spread, { message: "the 3D picture is not one flat color" }).toBeGreaterThan(3);
 
   const clock = page.locator("[data-spectate-playback]");
   const before = Number(await clock.getAttribute("data-time"));

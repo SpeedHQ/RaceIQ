@@ -3,11 +3,11 @@ import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
-import { Field, FieldGroup, FieldLabel, FieldDescription, FieldSet, FieldLegend } from "@raceiq/client-ui/field";
+import { Label } from "@raceiq/client-ui/label";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
 import { Textarea } from "@raceiq/client-ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from "@raceiq/client-ui/alert";
-import { Separator } from "@raceiq/client-ui/separator";
 import { AccessSetupForm, accessErrorMessage, accessFailure } from "./AccessSetupForm";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { DashboardShareLinks } from "./DashboardShareLinks";
@@ -39,9 +39,7 @@ export function AccessSection() {
     ]),
   ];
   return (
-    <div className="flex w-full max-w-xl flex-col gap-6">
-      <h2>{m.access_title()}</h2>
-      <p>{status.protected ? m.access_protected() : m.access_unprotected()}</p>
+    <div className="space-y-9">
       {status.overrides.length > 0 && (
         <Alert>
           <AlertTitle>{m.access_override_title()}</AlertTitle>
@@ -51,25 +49,27 @@ export function AccessSection() {
           </AlertDescription>
         </Alert>
       )}
-      <AccessSetupForm protectedAccess={status.protected} overridden={status.overrides.includes("SERVER_PASSWORD")} onComplete={refresh} />
-      {status.protected && (
-        <Button
-          variant="outline"
-          onClick={async () => {
-            const response = await client.api.auth.logout.$post();
-            if (response.ok) {
-              queryClient.clear();
-              await refresh();
-            } else setError(m.access_request_failed());
-          }}
-        >
-          {m.access_logout()}
-        </Button>
-      )}
-      <Separator />
+      <div className="space-y-4">
+        <AccessSetupForm protectedAccess={status.protected} overridden={status.overrides.includes("SERVER_PASSWORD")} onComplete={refresh} />
+        {status.protected && (
+          <Button
+            variant="outline"
+            className="!rounded-full"
+            onClick={async () => {
+              const response = await client.api.auth.logout.$post();
+              if (response.ok) {
+                queryClient.clear();
+                await refresh();
+              } else setError(m.access_request_failed());
+            }}
+          >
+            {m.access_logout()}
+          </Button>
+        )}
+      </div>
       <DashboardShareLinks status={status} />
       <form
-        className="flex flex-col gap-4"
+        className="space-y-6"
         onSubmit={async (event) => {
           event.preventDefault();
           setSaving(true);
@@ -98,90 +98,85 @@ export function AccessSection() {
           }
         }}
       >
-        <FieldSet>
-          <FieldLegend>{m.access_interfaces()}</FieldLegend>
-          <FieldDescription>{m.access_interfaces_help()}</FieldDescription>
-          <FieldGroup>
-            {hosts.includes("0.0.0.0") && (
-              <Alert>
-                <AlertTitle>{m.access_legacy_title()}</AlertTitle>
-                <AlertDescription>{m.access_legacy()}</AlertDescription>
-              </Alert>
-            )}
-            {selectableAddresses.map((value) => (
-              <Field key={value.address} orientation="horizontal">
-                <Switch
-                  id={`bind-${value.address}`}
-                  disabled={status.overrides.includes("SERVER_HOST")}
-                  checked={hosts.includes(value.address)}
-                  onCheckedChange={(checked) =>
-                    setHosts((current) => (checked ? [...current.filter((host) => host !== "0.0.0.0" && host !== "::"), value.address] : current.filter((host) => host !== value.address)))
-                  }
-                />
-                <FieldLabel htmlFor={`bind-${value.address}`}>
-                  {value.name} · {value.address}
-                  {value.address !== "127.0.0.1" && !("unavailable" in value) && (value.tailnet ? ` (${m.access_tailnet()})` : ` (${m.access_lan()})`)}
-                </FieldLabel>
-              </Field>
-            ))}
-            <Field orientation="horizontal">
+        <SettingGroup id="network-interfaces" title={m.access_interfaces()} description={m.access_interfaces_help()}>
+          {hosts.includes("0.0.0.0") && (
+            <Alert>
+              <AlertTitle>{m.access_legacy_title()}</AlertTitle>
+              <AlertDescription>{m.access_legacy()}</AlertDescription>
+            </Alert>
+          )}
+          {selectableAddresses.map((value) => (
+            <div key={value.address} className="flex items-center justify-between gap-7">
+              <Label htmlFor={`bind-${value.address}`} className="min-w-0 break-words text-app-subtext leading-snug text-app-text">
+                {value.name} · {value.address}
+                {value.address !== "127.0.0.1" && !("unavailable" in value) && (value.tailnet ? ` (${m.access_tailnet()})` : ` (${m.access_lan()})`)}
+              </Label>
               <Switch
-                id="access-origins-enabled"
-                disabled={Boolean(status.allowedOriginsOverride)}
-                checked={Boolean(status.allowedOriginsOverride) || originsEnabled}
-                onCheckedChange={setOriginsEnabled}
+                id={`bind-${value.address}`}
+                disabled={status.overrides.includes("SERVER_HOST")}
+                checked={hosts.includes(value.address)}
+                onCheckedChange={(checked) =>
+                  setHosts((current) => (checked ? [...current.filter((host) => host !== "0.0.0.0" && host !== "::"), value.address] : current.filter((host) => host !== value.address)))
+                }
               />
-              <div>
-                <FieldLabel htmlFor="access-origins-enabled">{m.access_origins_enabled()}</FieldLabel>
-                <FieldDescription>{status.allowedOriginsOverride ? m.access_origins_managed() : m.access_origins_enabled_help()}</FieldDescription>
-              </div>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="access-origins">{m.access_domains()}</FieldLabel>
-              <Textarea
-                id="access-origins"
-                disabled={Boolean(status.allowedOriginsOverride) || !originsEnabled}
-                value={origins}
-                onChange={(event) => setOrigins(event.target.value)}
-                placeholder="http://raceiq.example-tailnet.ts.net:3117"
-              />
-              <FieldDescription>{m.access_domains_help()}</FieldDescription>
-            </Field>
-            <p className="text-sm">{m.access_origins_safety()}</p>
-          </FieldGroup>
-        </FieldSet>
+            </div>
+          ))}
+        </SettingGroup>
+        <SettingRow
+          id="access-origins-enabled"
+          htmlFor="access-origins-enabled"
+          label={m.access_origins_enabled()}
+          help={status.allowedOriginsOverride ? m.access_origins_managed() : m.access_origins_enabled_help()}
+        >
+          <Switch
+            id="access-origins-enabled"
+            disabled={Boolean(status.allowedOriginsOverride)}
+            checked={Boolean(status.allowedOriginsOverride) || originsEnabled}
+            onCheckedChange={setOriginsEnabled}
+          />
+        </SettingRow>
+        <SettingRow id="access-origins" htmlFor="access-origins" label={m.access_domains()} help={m.access_domains_help()} stacked>
+          <Textarea
+            id="access-origins"
+            disabled={Boolean(status.allowedOriginsOverride) || !originsEnabled}
+            value={origins}
+            onChange={(event) => setOrigins(event.target.value)}
+            placeholder="http://raceiq.example-tailnet.ts.net:3117"
+          />
+        </SettingRow>
+        <p className="text-app-detail text-app-text-secondary">{m.access_origins_safety()}</p>
         {!status.protected && (
           <Alert>
             <AlertTitle>{m.access_warning_title()}</AlertTitle>
             <AlertDescription>{m.access_warning()}</AlertDescription>
           </Alert>
         )}
-        <p>{m.access_tunnel_help()}</p>
-        <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/" target="_blank" rel="noreferrer">
-          {m.access_tunnel_instructions()}
-        </a>
-        <Button type="submit" disabled={saving || hosts.length === 0}>
+        <div className="space-y-1 text-app-detail text-app-text-secondary">
+          <p>{m.access_tunnel_help()}</p>
+          <a className="underline underline-offset-2" href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/" target="_blank" rel="noreferrer">
+            {m.access_tunnel_instructions()}
+          </a>
+        </div>
+        <Button type="submit" className="!rounded-full" disabled={saving || hosts.length === 0}>
           {m.access_save_network()}
         </Button>
+        {message && <p role="status" className="text-app-detail text-app-text-secondary">{message}</p>}
+        {error && <p role="alert" className="text-app-detail text-status-danger">{error}</p>}
       </form>
-      <FieldSet>
-        <FieldLegend>{m.access_urls()}</FieldLegend>
-        <FieldDescription>{m.access_urls_help()}</FieldDescription>
-        <ul>
+      <SettingGroup id="dashboard-urls" title={m.access_urls()} description={m.access_urls_help()}>
+        <ul className="space-y-1.5 text-app-subtext">
           {urls.map((url) => (
             <li key={url}>
-              <a href={url} target="_blank" rel="noreferrer">
+              <a className="break-all underline underline-offset-2" href={url} target="_blank" rel="noreferrer">
                 {url}
               </a>
             </li>
           ))}
         </ul>
-        <p>
+        <p className="text-app-detail text-app-text-secondary">
           {m.access_active_interfaces()} <code>{status.activeHosts.join(", ")}</code>
         </p>
-      </FieldSet>
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
+      </SettingGroup>
     </div>
   );
 }

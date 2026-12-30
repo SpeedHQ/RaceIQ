@@ -139,6 +139,7 @@ const experimentLapSelection = {
   source: sessions.source,
   experimentId: laps.experimentId,
   experimentVersionId: laps.experimentVersionId,
+  experimentOuting: laps.experimentOuting,
   experimentExcluded: laps.experimentExcluded,
   experimentExcludedSource: laps.experimentExcludedSource,
   fuelPerLap: laps.fuelPerLap,
@@ -222,7 +223,7 @@ export async function importLapsToExperiment(
   if (lapIds.length === 0) return [];
   const result = await withDatabaseWrite(() => db
     .update(laps)
-    .set({ experimentId, experimentVersionId })
+    .set({ experimentId, experimentVersionId, experimentOuting: null })
     .where(and(inArray(laps.id, lapIds), isNull(laps.experimentId)))
     .returning({ id: laps.id })
     .all());

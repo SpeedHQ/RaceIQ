@@ -18,7 +18,7 @@ export function TuneViewModal({ tuneId, onClose }: { tuneId: number; onClose: ()
         if (!open) onClose();
       }}
     >
-      <DialogContent size="lg" showCloseButton={false} layout="scrollable" overlayClassName="bg-app-bg/60" className="@container/tune-view max-h-[80vh] max-w-[600px] gap-0 @sm/tune-view:p-5">
+      <DialogContent size="lg" showCloseButton={false} layout="scrollable" className="@container/tune-view max-h-[80vh] max-w-[600px] gap-0 @sm/tune-view:p-5">
         {isLoading ? (
           <>
             <DialogHeader className="sr-only">
@@ -37,7 +37,7 @@ export function TuneViewModal({ tuneId, onClose }: { tuneId: number; onClose: ()
           <>
             <DialogHeader className="mb-4 flex flex-row items-center justify-between gap-0">
               <div>
-                <DialogTitle className="text-lg font-semibold text-app-text">{tune.name}</DialogTitle>
+                <DialogTitle>{tune.name}</DialogTitle>
                 {tune.author && (
                   <p className="text-xs text-app-text-muted">
                     {m.tuneview_by_author()} {tune.author}

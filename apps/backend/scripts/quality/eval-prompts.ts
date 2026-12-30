@@ -1,21 +1,4 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LapFixture } from "@raceiq/assistant/mastra/evals/fixtures";
-
-/**
- * Derive minimal CornerDef[] for the analyst prompt from the fixture's
- * trackCorners list. Distances are synthetic (evenly spaced) — good enough
- * for labeling; the real distances come from the per-track corner index
- * which is out of scope for Phase 1 evals.
- */
-export function deriveCornerDefs(fx: LapFixture) {
-  const corners = fx.expected.trackCorners;
-  return corners.map((label, i) => ({
-    index: i,
-    label,
-    distanceStart: (i / corners.length) * 1000,
-    distanceEnd: ((i + 1) / corners.length) * 1000,
-  }));
-}
 
 function summariseInputs(packets: TelemetryPacket[], label: string): string {
   const avgThrottle = packets.reduce((s, p) => s + (p.Accel ?? 0), 0) / packets.length;

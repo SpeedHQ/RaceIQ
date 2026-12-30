@@ -60,6 +60,7 @@ export function SpectateSession({
   onAiOpenChange,
   onOpponentStatusRefresh,
   chatKeyTerms,
+  aiControlsTarget,
 }: {
   gameId: GameId;
   comparison: ComparisonData | OpponentReplayComparison;
@@ -82,6 +83,7 @@ export function SpectateSession({
   onAiOpenChange: (open: boolean) => void;
   onOpponentStatusRefresh?: () => void;
   chatKeyTerms?: string[];
+  aiControlsTarget?: HTMLDivElement | null;
 }) { const { displaySettings } = useSettings();
 const fpsCap = useRef(displaySettings.renderFpsCap);
 fpsCap.current = displaySettings.renderFpsCap;
@@ -287,4 +289,4 @@ if (pair.a.samples.length < 2 || pair.b.samples.length < 2)
       {m.spectate_replay_unavailable()}
     </div>
   );
-return <SpectateView field={field} cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} />; }
+return <SpectateView field={field} cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} aiControlsTarget={aiControlsTarget} />; }

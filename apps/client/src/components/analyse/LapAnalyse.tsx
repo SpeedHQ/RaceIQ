@@ -3,7 +3,6 @@ import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
-import type { AiPanelHandle } from "@raceiq/assistant-ui/ui";
 import { useCookieState } from "../../hooks/useCookieState";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { client } from "../../lib/rpc";
@@ -108,7 +107,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     if (search.ai === 1) setAiPanelOpen(true);
   }, [search.ai, setAiPanelOpen]);
   const [setup, setSetup] = useState<F1CarSetup | null>(null);
-  const aiPanelRef = useRef<AiPanelHandle>(null);
   const [viewingTuneId, setViewingTuneId] = useState<number | null>(null);
   const replayController = useRef<SpectateController | null>(null);
   const [panelHeaderTarget, setPanelHeaderTarget] = useState<HTMLDivElement | null>(null);
@@ -274,6 +272,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
 
       {replay && selectedLap && (
         <DockActionsContext.Provider value={setDockActions}>
+        <div className="flex min-w-0 flex-1 flex-col px-4 pb-4 @4xl/workspace:px-7 @5xl/workspace:min-h-0 @5xl/workspace:pb-7">
         <SingleReplaySession
           key={selectedLap.id}
           gameId={gameId}
@@ -288,20 +287,16 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
           panelHeaderTarget={panelHeaderTarget}
           aiOpen={aiPanelOpen}
           onAiOpenChange={setAiPanelOpen}
-          ai={(headerTarget) => aiPanelOpen && selectedLapId ? (
+          ai={() => aiPanelOpen && selectedLapId ? (
             <AnalyseAiSidebar
-              headerTarget={headerTarget}
               lapId={selectedLapId}
               trackName={trackName}
               carName={carName}
               segments={segments}
-              aiPanelRef={aiPanelRef}
-              onJumpToFrac={(frac) => {
-                replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
-              }}
             />
           ) : null}
         />
+        </div>
         </DockActionsContext.Provider>
       )}
       <AnalyseWorkspaceModals

@@ -13,6 +13,7 @@
     "./relative": "./ui/lib/overlay-widgets/relative.ts",
     "./race-info": "./ui/race-info/RaceInfo.tsx",
     "./lap-pace-panel": "./ui/race-info/LapPacePanel.tsx",
+    "./live-track-map": "./ui/live-track/LiveTrackMap.tsx",
     "./lap-times": "./ui/race-info/LapTimes.tsx",
     "./sample-telemetry": "./ui/lib/sample-telemetry.ts",
     "./contracts/layout": "./contracts/layout.ts",

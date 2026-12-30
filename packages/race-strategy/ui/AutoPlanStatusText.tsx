@@ -1,6 +1,6 @@
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { m as rawM } from "@raceiq/client-platform/messages";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { Link } from "@tanstack/react-router";
 import { liveMessages, type LiveStrategyMessages } from "./live-messages";
 
 function failedText(reason: AutoRacePlanStatus["reason"], m: LiveStrategyMessages): string {
@@ -22,7 +22,7 @@ export function AutoPlanStatusText({ autoPlan }: { autoPlan: AutoRacePlanStatus 
     return <span data-testid="live-plan-auto-disabled" className={className}>
       · {m.race_plan_auto_disabled()}
       {" "}
-      <button type="button" className="underline hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" onClick={() => uiStore.actions.openSettings("games")}>{m.race_plan_auto_open_settings()}</button>
+      <Link to="/settings/$section" params={{ section: "games" }} className="underline hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent">{m.race_plan_auto_open_settings()}</Link>
     </span>;
   }
   if (autoPlan.state === "unavailable") {

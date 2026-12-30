@@ -1,5 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
-import { Label } from "@raceiq/client-ui/label";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { LOCAL_REASONING_OPTIONS, type LocalModelReasoning, type LocalReasoningOption } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { useEffect, useRef } from "react";
@@ -39,32 +39,33 @@ export function LocalReasoningLevel({ id, reasoning, value, onChange, loading = 
   const status = checking ? m.ai_local_reasoning_checking()
     : !problem && allowed.some(isUnavailable) ? m.ai_local_reasoning_unavailable() : null;
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="block text-xs text-app-text-muted">{label}</Label>
-      <SearchSelect
-        id={id}
-        value={value ?? DEFAULT_OPTION}
-        onChange={(selected) => {
-          const option = LOCAL_REASONING_OPTIONS.find((candidate) => candidate === selected) ?? null;
-          if (option !== value) onChange(option);
-        }}
-        options={[
-          {
-            value: DEFAULT_OPTION,
-            label: reasoning?.default
-              ? m.ai_local_reasoning_default({ option: localReasoningLabels[reasoning.default]() })
-              : m.ai_chat_model_default_effort(),
-          },
-          ...allowed.map((option) => ({ value: option, label: localReasoningLabels[option](), disabled: isUnavailable(option) })),
-        ]}
-        ariaLabel={label}
-        aria-describedby={status || problem ? messageId : undefined}
-        disabled={loading || checking}
-        clearOnOpen
-      />
-      {status && <p id={messageId} role="status" className="text-xs text-app-text-muted">{status}</p>}
-      {!checking && problem && <p id={messageId} role="alert" className="text-xs text-status-danger">{problem}</p>}
-    </div>
+    <SettingRow id={id} htmlFor={id} label={label}>
+      <div className="w-65 max-w-full space-y-1">
+        <SearchSelect
+          id={id}
+          value={value ?? DEFAULT_OPTION}
+          onChange={(selected) => {
+            const option = LOCAL_REASONING_OPTIONS.find((candidate) => candidate === selected) ?? null;
+            if (option !== value) onChange(option);
+          }}
+          options={[
+            {
+              value: DEFAULT_OPTION,
+              label: reasoning?.default
+                ? m.ai_local_reasoning_default({ option: localReasoningLabels[reasoning.default]() })
+                : m.ai_chat_model_default_effort(),
+            },
+            ...allowed.map((option) => ({ value: option, label: localReasoningLabels[option](), disabled: isUnavailable(option) })),
+          ]}
+          ariaLabel={label}
+          aria-describedby={status || problem ? messageId : undefined}
+          disabled={loading || checking}
+          clearOnOpen
+        />
+        {status && <p id={messageId} role="status" className="text-app-detail text-app-text-muted">{status}</p>}
+        {!checking && problem && <p id={messageId} role="alert" className="text-app-detail text-status-danger">{problem}</p>}
+      </div>
+    </SettingRow>
   );
 }
 

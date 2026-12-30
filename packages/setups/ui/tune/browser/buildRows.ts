@@ -2,6 +2,7 @@ import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 
 import { parseLapTime } from "@raceiq/frontend-pure/parse-lap-time";
+import type { TuneLapStats } from "@raceiq/shared/racing/tuning/types";
 import type { TuneRow } from "./types";
 import type { CatalogTune } from "../../../contracts";
 
@@ -15,7 +16,10 @@ export interface RawUserTune {
   description: string;
   settings: unknown;
   bestLapTime: number | null;
+  lapStats: TuneLapStats;
 }
+
+const NO_LAPS: TuneLapStats = { lapCount: 0, tracks: [] };
 
 function lapFields(description: string) {
   const p = parseLapTime(description);
@@ -39,6 +43,7 @@ export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): Tun
     trackId: t.trackId ?? null,
     description: t.description ?? "",
     settings: t.settings,
+    lapStats: NO_LAPS,
     ...lapFields(t.description ?? ""),
   }));
   const usr: TuneRow[] = userTunes.map((t) => ({
@@ -53,6 +58,7 @@ export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): Tun
     trackId: t.trackId ?? null,
     description: t.description ?? "",
     settings: t.settings,
+    lapStats: t.lapStats,
     lapTimeSec: t.bestLapTime != null && t.bestLapTime > 0 ? t.bestLapTime : null,
     lapTimeRaw: t.bestLapTime != null && t.bestLapTime > 0 ? formatLapTime(t.bestLapTime) : null,
     lapTimeTrack: null,
@@ -60,3 +66,7 @@ export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): Tun
   return [...cat, ...usr];
 }
 
+/** Every track the rows name, including those their laps were driven on. */
+export function rowTrackIds(rows: readonly TuneRow[]): string[] {
+  return [...new Set(rows.flatMap((row) => [...(row.trackId == null ? [] : [row.trackId]), ...(row.lapStats?.tracks.map(({ trackId }) => trackId) ?? [])]))];
+}

@@ -100,6 +100,7 @@
     "./runtime/source-supervisor": "./runtime/source-supervisor.ts",
     "./runtime/stdout": "./runtime/stdout.ts",
     "./runtime/update/check": "./runtime/update/check.ts",
+    "./runtime/update/whats-new": "./runtime/update/whats-new.ts",
     "./runtime/asset-packs/service": "./runtime/asset-packs/service.ts",
     "./runtime/update/desktop-channel": "./runtime/update/desktop-channel.ts",
     "./session-capture/relocate-recordings": "./session-capture/relocate-recordings.ts",
@@ -168,8 +169,10 @@
     "./session-capture/recording-owner": "./session-capture/recording-owner.ts",
     "./session-capture/recording-pass": "./session-capture/recording-pass.ts",
     "./session-capture/replaced-files": "./session-capture/replaced-files.ts",
+    "./experiments/live-drive": "./experiments/live-drive.ts",
     "./experiments/run-events": "./experiments/run-events.ts",
-    "./experiments/run-service": "./experiments/run-service.ts"
+    "./experiments/run-service": "./experiments/run-service.ts",
+    "./experiments/version-summary": "./experiments/version-summary.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

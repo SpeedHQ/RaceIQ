@@ -51,41 +51,72 @@ const comparison: LapRacingLineComparison = {
 
 const laps = [lapMeta(101, { lapTime: 93 }), lapMeta(102, { lapTime: 91 }), lapMeta(103, { lapTime: 92 })];
 
-test("coaching compares every review lap with the personal line, corner by corner, and follows the chart cursor", async () => {
+const openCoaching = (compared: LapRacingLineComparison = comparison, extra: Record<string, object> = {}) => {
   answerRequests(sessionRoutes(laps, {
     "GET /api/racing-line": personal,
-    ...Object.fromEntries(laps.map(({ id }) => [`GET /api/laps/${id}/racing-line`, comparison])),
+    ...Object.fromEntries(laps.map(({ id }) => [`GET /api/laps/${id}/racing-line`, compared])),
+    ...extra,
   }));
-  const { user } = await openReview("/acc/sessions/7/analyse/coaching", { coaching: CoachingWithDouble });
-  await screen.findByTestId("racing-line-trend", {}, { timeout: 4_000 });
-  expect(screen.queryByRole("button", { name: /^Laps: / })).toBeNull();
-  const rows = screen.getAllByTestId("racing-line-trend-corner");
-  expect(rows).toHaveLength(2);
-  for (const row of rows) {
-    expect(within(row).getByTestId("racing-line-trend-target")).toBeDefined();
-    expect(within(row).getAllByTestId("racing-line-trend-lap-row").map((lap) => lap.getAttribute("data-lap-id"))).toEqual(["101", "102", "103"]);
-  }
+  return openReview("/acc/sessions/7/analyse/coaching", { coaching: CoachingWithDouble });
+};
+const cornerButton = (container: HTMLElement, label: string) => within(container).getByRole("button", { name: `Select corner ${label}` });
 
+test("the most costly corner is selected first and picking another one moves the advice and the map", async () => {
+  const slowSecond = { ...comparison, corners: comparison.corners.map((entry) => (entry.index === 2 ? { ...entry, brakeDelta: 0, brakeAt: 60, fullThrottleDelta: 0, fullThrottleAt: 80, timeDelta: 0.4 } : entry)) };
+  const { user } = await openCoaching(slowSecond);
+  const cards = await screen.findAllByTestId("coaching-habit");
+  expect(cards.map((card) => [card.getAttribute("data-habit"), card.hasAttribute("data-selected")])).toEqual([["over-slow", true], ["brake-early", false]]);
+  const advice = screen.getByTestId("coaching-advice");
+  expect(within(advice).getByRole("heading", { name: "T2" })).toBeDefined();
+  expect([...advice.querySelectorAll("[data-step]")].map((step) => [step.getAttribute("data-step"), step.hasAttribute("data-right")])).toEqual([["brake", true], ["speed", false], ["throttle", true]]);
+
+  const map = screen.getByTestId("coaching-track-map");
+  const labels = () => [...map.querySelectorAll("[data-label]")].map((label) => label.getAttribute("data-label"));
+  expect(labels()).toEqual(["brake", "apex", "full-throttle"]);
+
+  await user.click(cornerButton(cards[1]!, "T1"));
+  expect(within(screen.getByTestId("coaching-advice")).getByRole("heading", { name: "T1" })).toBeDefined();
+  expect(labels()).toEqual(["brake", "lap-brake", "apex", "full-throttle", "lap-full-throttle"]);
+
+  await user.click(within(map).getByRole("button", { name: "Whole lap" }));
+  expect(labels()).toEqual(["corner-0", "corner-1"]);
+  await user.click(map.querySelector<HTMLElement>('[data-label="corner-1"]')!);
+  expect(within(screen.getByTestId("coaching-advice")).getByRole("heading", { name: "T2" })).toBeDefined();
+  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Lap 2", "Lap 3", "Target"]);
+});
+
+test("the map draws the road, the start line and the chart cursor, and the 3D switch leads there and back", async () => {
+  const { user } = await openCoaching(comparison, {
+    "GET /api/track-boundaries/2": { leftEdge: [{ x: 0, z: -5 }, { x: 100, z: 5 }], rightEdge: [{ x: 0, z: 5 }, { x: 100, z: 15 }] },
+  });
   const map = await screen.findByTestId("racing-line-map");
-  for (const { index } of corners) {
-    const kinds = [...map.querySelectorAll(`[data-corner="${index}"][data-kind]`)].map((marker) => marker.getAttribute("data-kind")).sort();
-    expect(kinds).toEqual(["apex", "brake", "full-throttle", "lap-brake", "lap-full-throttle"]);
-  }
-  const selected = () => [...map.querySelectorAll("[data-selected]")].map((group) => group.getAttribute("data-corner"));
-  const header = within(rows[1]!).getByTestId("racing-line-trend-corner-header");
-  expect(selected()).toEqual([]);
-  await user.click(header);
-  expect(selected()).toEqual(["2"]);
-  await user.click(header);
-  expect(selected()).toEqual([]);
-
-  const width = () => Number(map.closest("svg")!.getAttribute("viewBox")!.split(" ")[2]);
-  const whole = width();
+  await waitFor(() => expect(within(map).getAllByTestId("track-edge")).toHaveLength(2));
+  expect(within(map).getByTestId("start-line").children.length).toBeGreaterThan(0);
   expect(screen.queryByTestId("track-map-cursor")).toBeNull();
-  act(() => ChartDouble.drawn[0]!.hover(50));
+  await screen.findByTestId("coaching-trace-chart");
+  act(() => ChartDouble.drawn.at(-1)!.hover(50));
   expect(await screen.findByTestId("track-map-cursor")).toBeDefined();
-  expect(screen.getByTestId("coaching-trace-readout").textContent).toContain("50 m · 50%");
-  expect(width()).toBeLessThan(whole);
+
+  await user.click(screen.getByRole("button", { name: "3D" }));
+  const scene = await screen.findByTestId("coaching-3d-scene");
+  expect(screen.queryByTestId("coaching-track-map")).toBeNull();
+  await user.click(within(scene).getByRole("button", { name: "2D" }));
+  expect(screen.getByTestId("coaching-track-map")).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "2D" }));
+});
+
+test("a lap on target shows one card and keeps the map and corners", async () => {
+  await openCoaching({ ...comparison, corners: corners.map(({ index, brakeAt, apexSpeed, fullThrottleAt }) => ({ index, brakeAt, apexSpeed, fullThrottleAt, brakeDelta: 0, apexSpeedDelta: 0, fullThrottleDelta: 0, timeDelta: 0, wheelsOut: 0 })) });
+  expect(await screen.findByTestId("coaching-no-habits")).toBeDefined();
+  expect(screen.queryByTestId("coaching-habit")).toBeNull();
+  expect(screen.getByTestId("coaching-track-map")).toBeDefined();
+  expect(within(screen.getByTestId("coaching-advice")).getByRole("heading", { name: "T1" })).toBeDefined();
+});
+
+test("a missing or loading suggested line says so instead of the page", async () => {
+  await openCoaching(comparison, { "GET /api/racing-line": { status: "insufficient-data", reason: "too-few-laps" } });
+  expect((await screen.findByTestId("coaching-status")).getAttribute("data-status")).toBe("insufficient-data");
+  expect(screen.queryByTestId("coaching-track-map")).toBeNull();
 });
 
 test("zooming a telemetry lane reads only that part of the same laps in detail", async () => {

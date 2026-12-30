@@ -5,7 +5,7 @@ import type { ComponentType } from "react";
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/derivations/builtins";
 import { QueryClient } from "@tanstack/react-query";
-import { F1LiveDashboard } from "../components/f1/F1LiveDashboard";
+import { LivePage } from "../components/live/LivePage";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeF1SemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
@@ -22,9 +22,9 @@ queryClient.setQueryData(["car-name", "42", "f1-2025"], "F1 2025");
 queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
 
 
-const meta: Meta<typeof F1LiveDashboard> = {
+const meta: Meta<typeof LivePage> = {
   title: "Dashboards/F1LiveDashboard",
-  component: F1LiveDashboard,
+  component: LivePage,
   decorators: [(Story, context) => <AdherenceStoryDecorator story={Story} scenario={context.parameters.raceStrategyScenario as string | undefined} />],
   parameters: {
     layout: "fullscreen",
@@ -32,7 +32,7 @@ const meta: Meta<typeof F1LiveDashboard> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof F1LiveDashboard>;
+type Story = StoryObj<typeof LivePage>;
 
 export const VisualContract: Story = {};
 const fixtureTimestamp = "2026-01-01T00:00:00.000Z";
@@ -149,7 +149,7 @@ function AdherenceStoryDecorator({ story, scenario }: { story: ComponentType; sc
   telemetryStore.setState((prev) => ({
     ...prev,
     connected: true, telemetrySchema: schema, telemetryFrame: frame, telemetryView: storyView,
-    sectors: fakeSectors, pit: fixture ? { ...fakePit, strategy: fixture.strategy } : fakePit, sessionLaps: storyLaps,
+    sectors: { ...fakeSectors, deltaReference: "best" }, pit: fixture ? { ...fakePit, strategy: fixture.strategy } : fakePit, sessionLaps: storyLaps,
     isRaceOn: true, udpPps: 60, packetsPerSec: 60,
     serverStatus: {
       udpPps: 60, telemetryPps: 60, isRaceOn: true, droppedPackets: 0, udpPort: 5300,

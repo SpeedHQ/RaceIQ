@@ -46,7 +46,7 @@ export function SteeringWheel({ steer, rpm, maxRpm, size = 160 }: Props) {
       <div className="relative flex items-center justify-center" style={{ width: size, height: size, transform: `rotate(${degrees}deg)` }}>
         <img
           src={imgSrc}
-          alt="steering wheel"
+          alt={m.steering_wheel_image()}
           className="w-full h-full object-contain"
           onError={(e) => {
             (e.target as HTMLImageElement).src = "/wheels/Simple.svg";

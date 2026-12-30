@@ -2,7 +2,7 @@ import type { AiFeature, AiProvider } from "./ai-features";
 
 export type { AiFeature, AiProvider } from "./ai-features";
 
-export type AiUsage = {
+type AiUsage = {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;

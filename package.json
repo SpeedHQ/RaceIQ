@@ -87,7 +87,6 @@
     "fixtures:raw": "bun packages/test-support/src/data/materialize-recording-fixtures.ts",
     "fixtures:create": "bun packages/test-support/src/data/create-recording-fixture.ts",
     "fixtures:iracing": "bun packages/tooling-data/src/iracing/generate-recording-fixture.ts",
-    "build:installer": "bun packages/tooling-build/src/build/build-installer.ts",
     "packs:build": "bun packages/tooling-build/src/build/asset-packs.ts build",
     "packs:trim": "bun packages/tooling-build/src/build/asset-packs.ts trim",
     "mastra:studio": "portless run --name raceiq-studio bun packages/tooling/dev/mastra-studio.ts",

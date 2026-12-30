@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, testQueryClient, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { decodeAlignedLapSet, encodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { chartIn, chartsOnPage } from "../support/chart-double";
 import { compareLap, compareRoutes, openCompare } from "../support/compare-page";
 import { drawnTexts, drawnTurns, withLayoutWidth, withoutGraphics } from "../support/replay-lap";
@@ -9,14 +11,17 @@ const PAIR = { track: "2", carA: "1", carB: "1", lapA: 7, lapB: 8 };
 const FOCUS = { ...PAIR, view: "compare" as const };
 const LAP_7 = "Lap 7 — 1:27.000 — Mine · #7";
 const LAP_8 = "Lap 8 — 1:28.000 — Mine · #8";
-const lapSelect = (name: "Lap A" | "Lap B") => screen.getByRole<HTMLInputElement>("combobox", { name });
+const lapPill = (name: "Lap A" | "Lap B") => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+/** The lap a pill of the Focus View names, such as "Lap 7 · 1:27.000". */
+const shownLap = (name: "Lap A" | "Lap B") => /Lap \d+ · [\d:.]+/.exec(lapPill(name).getAttribute("aria-label")!)?.[0] ?? null;
 const channels = () => screen.findByTestId("compare-telemetry-channels");
 const shownRanges = () => new Set(chartsOnPage().map((chart) => chart.range && `${chart.range.min}-${chart.range.max}`));
 
 type Page = Awaited<ReturnType<typeof openCompare>>;
 const comparedPairs = ({ calls }: Page) => calls.filter((call) => call.path.endsWith("/aligned-telemetry") && call.body.step === 1).map((call) => call.body.ids);
 async function pickLap({ user }: Page, name: "Lap A" | "Lap B", label: string) {
-  await user.click(lapSelect(name));
+  await user.click(lapPill(name));
+  await user.click(await screen.findByRole("combobox", { name }));
   await user.click(await screen.findByRole("option", { name: label }));
 }
 const search = (page: Page) => new URL(page.address(), "http://localhost").searchParams;
@@ -42,7 +47,6 @@ test("a comparison says it is loading, then shows the time delta, both maps and 
   expect(await screen.findByText("Time Delta")).toBeDefined();
   expect(screen.queryByRole("status", { name: "Loading comparison data..." })).toBeNull();
   const focusView = within(screen.getByRole("tabpanel", { name: "Focus View" }));
-  expect(focusView.getByText("Overview")).toBeDefined();
   expect(focusView.getByText("Zoomed")).toBeDefined();
   await channels();
   const delta = chartIn(screen.getByTestId("compare-time-delta"));
@@ -71,14 +75,15 @@ test("the same lap twice asks for another one, and swapped laps are compared in 
   await channels();
   expect(comparedPairs(page)).toEqual([[7, 8], [8, 7]]);
   expect([search(page).get("lapA"), search(page).get("lapB")]).toEqual(["8", "7"]);
-  expect([lapSelect("Lap A").value, lapSelect("Lap B").value]).toEqual([LAP_8, LAP_7]);
+  expect([shownLap("Lap A"), shownLap("Lap B")]).toEqual(["Lap 8 · 1:28.000", "Lap 7 · 1:27.000"]);
 });
 
 test("the lap list tells laps with the same number and time apart", async () => {
   const laps = [7, 8, 9].map((id) => compareLap(id, { lapNumber: 1, lapTime: 90 }));
   const page = await openCompare(FOCUS, { laps });
   await channels();
-  await page.user.click(lapSelect("Lap B"));
+  await page.user.click(lapPill("Lap B"));
+  await page.user.click(await screen.findByRole("combobox", { name: "Lap B" }));
   const names = (await screen.findAllByRole("option")).map((option) => option.textContent);
   expect(new Set(names).size).toBe(3);
 });
@@ -112,9 +117,9 @@ test("the map width set with the keyboard and an open AI panel are still there o
   act(() => separator().focus());
   await first.user.keyboard("{ArrowRight}");
   expect(width()).toBe(before + 16);
-  expect(screen.queryByRole("region", { name: "AI Analysis" })).toBeNull();
-  await first.user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  expect(screen.queryByRole("region", { name: "AI chat" })).toBeNull();
+  await first.user.click(screen.getByRole("button", { name: "AI chat" }));
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
   first.unmount();
   mock.restore();
   withoutGraphics();
@@ -123,7 +128,7 @@ test("the map width set with the keyboard and an open AI panel are still there o
   await openCompare(FOCUS);
   await channels();
   await waitFor(() => expect(width()).toBe(before + 16));
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
 });
 
 test("a failed comparison shows the error without charts, and the next visit loads it", async () => {
@@ -196,7 +201,7 @@ test("moving the chart cursor or the replay position does not render the page ag
 test("a link with only two laps fills in their track and cars and compares them", async () => {
   const page = await openCompare({ lapA: 7, lapB: 8, view: "compare" });
   await channels();
-  expect([lapSelect("Lap A").value, lapSelect("Lap B").value]).toEqual([LAP_7, LAP_8]);
+  expect([shownLap("Lap A"), shownLap("Lap B")]).toEqual(["Lap 7 · 1:27.000", "Lap 8 · 1:28.000"]);
   expect([search(page).get("lapA"), search(page).get("lapB")]).toEqual(["7", "8"]);
   expect(comparedPairs(page)).toEqual([[7, 8]]);
 });
@@ -211,24 +216,68 @@ test("straights without a name of their own are numbered in the segment table", 
   expect(names).toEqual(["S1", "Hairpin", "Kemmel", "S3"]);
 });
 
-test("the overview opens for two chosen laps, and says what is missing before that", async () => {
-  const missing = await openCompare({ track: "2", carA: "1", carB: "1", lapA: 7, view: "compare" });
-  await waitFor(() => expect(lapSelect("Lap A").value).toBe(LAP_7));
-  const disabled = screen.getByRole<HTMLButtonElement>("button", { name: "Overview" });
-  expect(disabled.disabled).toBe(true);
-  expect(disabled.title).toBe("Select two laps to open the overview");
-  missing.unmount();
-  mock.restore();
-  withoutGraphics();
-  withLayoutWidth(1600);
+/** The two laps' answer with some channels replaced, one value per meter. */
+function withChannels(laps: LapMeta[], channels: (lapId: number) => Partial<Record<"brake" | "latG" | "longG" | "elapsedTimeS", (meter: number) => number>>) {
+  const routes = compareRoutes(laps);
+  const answer = routes["POST /api/laps/aligned-telemetry"] as (call: unknown) => EncodedAlignedLapSet;
+  return {
+    ...routes,
+    "GET /api/tracks/2/corners": [{ index: 0, label: "Hairpin", distanceStart: 0.1, distanceEnd: 0.4 }, { index: 1, label: "Chicane", distanceStart: 0.5, distanceEnd: 0.9 }],
+    "POST /api/laps/aligned-telemetry": (call: unknown) => {
+      const set = decodeAlignedLapSet(answer(call));
+      return encodeAlignedLapSet({ ...set, laps: set.laps.map((lap) => ({
+        ...lap, ...Object.fromEntries(Object.entries(channels(lap.lapId)).map(([name, value]) => [name, set.distanceMeters.map(value)])),
+      })) });
+    },
+  };
+}
+const mapMode = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name: new RegExp(`^${name}`) });
 
-  const { user } = await openCompare(FOCUS);
-  await channels();
-  await user.click(screen.getByRole("button", { name: "Overview" }));
-  const overview = within(await screen.findByRole("dialog", { name: "Overview" }));
-  expect(overview.getByRole<HTMLInputElement>("combobox", { name: "Lap A" }).value).toBe(LAP_7);
-  expect(overview.getByRole<HTMLInputElement>("combobox", { name: "Lap B" }).value).toBe(LAP_8);
-  expect(overview.queryByText("Select two laps above to compare")).toBeNull();
+test("a link without a view opens the Summary: the gap, both laps, the sectors, the corners that decided it and the lap totals", async () => {
+  const laps = [compareLap(7, { sectorTimes: [28.5, 29, 29.5] }), compareLap(8, { sectorTimes: [28, 30, 30] })];
+  const page = await openCompare(PAIR, { laps, routes: withChannels(laps, (id) => ({
+    elapsedTimeS: (meter) => meter / 60 + (id === 7 ? (meter < 30 ? 0 : meter < 40 ? (meter - 30) / 20 : meter < 70 ? 0.5 : meter < 100 ? 0.5 - (meter - 70) / 20 : -1) : 0),
+  })) });
+  expect(await screen.findByText("Lap A is faster by")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Overview" })).toBeNull();
+  const summary = within(screen.getByRole("tabpanel", { name: "Summary" }));
+  await waitFor(() => expect(summary.getByTestId("compare-summary-gap").textContent).toContain("Lap A gained most at Chicane. Lap A lost most at Hairpin."));
+  expect(summary.getByTestId("compare-summary-gap").textContent).toContain("1.000 s");
+  expect([shownLap("Lap A"), shownLap("Lap B")]).toEqual(["Lap 7 · 1:27.000", "Lap 8 · 1:28.000"]);
+  const sectors = within(summary.getByRole("list", { name: "Sectors" })).getAllByRole("listitem").map((sector) => sector.textContent);
+  expect(sectors.map((text) => /[+−]\d\.\d{3}/.exec(text!)?.[0])).toEqual(["+0.500", "−1.000", "−0.500"]);
+  for (const name of ["How the gap built", "Speed over the lap", "Where the time went", "Biggest loss: Hairpin", "Lap totals"]) expect(summary.getByRole("heading", { name })).toBeDefined();
+  expect(summary.getByText("Line similarity")).toBeDefined();
+
+  await pickLap(page, "Lap A", LAP_8);
+  expect(await screen.findByText("Select two different laps to compare")).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "Lap totals" })).toBeNull();
+});
+
+test("laps of the same time have no winner", async () => {
+  await openCompare(PAIR, { laps: [compareLap(7, { lapTime: 90 }), compareLap(8, { lapTime: 90 })] });
+  expect(await screen.findByText("Both laps took the same time")).toBeDefined();
+  expect(screen.queryByText("Better")).toBeNull();
+});
+
+test("the map is colored by what both laps recorded, and goes back to Time for a lap that lacks the chosen channel", async () => {
+  const laps = [compareLap(7), compareLap(8), compareLap(9)];
+  const page = await openCompare(PAIR, { laps, routes: withChannels(laps, (id) => (id === 9 ? {} : {
+    latG: (meter) => (id === 7 && meter > 60 ? 0.5 : 1), longG: () => 0.1,
+  })) });
+  await waitFor(() => expect(mapMode("Time").getAttribute("aria-pressed")).toBe("true"));
+  expect(["Result", "Driving", "Car"].map((name) => within(screen.getByRole("group", { name })).getAllByRole("button").length)).toEqual([2, 3, 4]);
+  expect([mapMode("Brake"), mapMode("Balance"), mapMode("Tire wear")].map(({ disabled, textContent }) => [disabled, textContent!.includes("Not sent by ")])).toEqual([[true, true], [true, true], [true, true]]);
+
+  await page.user.click(mapMode("Grip"));
+  expect(mapMode("Grip").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("A uses less")).toBeDefined();
+  expect(screen.getByRole("img", { name: "Track map colored by Grip" })).toBeDefined();
+
+  await pickLap(page, "Lap B", "Lap 9 — 1:29.000 — Mine · #9");
+  await waitFor(() => expect(mapMode("Grip").disabled).toBe(true));
+  expect(mapMode("Time").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText("A uses less")).toBeNull();
 });
 
 test("channels come in categories, one chart per wheel with both laps, and the keyboard moves between categories", async () => {
@@ -251,16 +300,16 @@ test("channels come in categories, one chart per wheel with both laps, and the k
   expect(document.activeElement).toBe(tabs.getByRole("tab", { name: names.at(-1)! }));
 });
 
-test("the views are Spectate, Focus View and Time loss, and the keyboard opens and focuses them", async () => {
+test("the views are Summary, Spectate, Focus View and Time loss, and the keyboard opens and focuses them", async () => {
   const page = await openCompare(FOCUS);
   await channels();
-  const tabs = within(screen.getByRole("tablist", { name: "Comparison views" }));
-  expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Spectate", "Focus View", "Time loss"]);
-  act(() => tabs.getByRole("tab", { name: "Focus View" }).focus());
-  for (const [key, name, view] of [["{Home}", "Spectate", "spectate"], ["{ArrowLeft}", "Time loss", "time-loss"], ["{ArrowRight}", "Spectate", "spectate"], ["{End}", "Time loss", "time-loss"]] as const) {
+  const tabs = () => within(screen.getByRole("tablist", { name: "Comparison views" }));
+  expect(tabs().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Summary", "Spectate", "Focus View", "Time loss"]);
+  act(() => tabs().getByRole("tab", { name: "Focus View" }).focus());
+  for (const [key, name, view] of [["{Home}", "Summary", "summary"], ["{ArrowLeft}", "Time loss", "time-loss"], ["{ArrowRight}", "Summary", "summary"], ["{End}", "Time loss", "time-loss"]] as const) {
     await page.user.keyboard(key);
-    await waitFor(() => expect(tabs.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true"));
-    expect(document.activeElement).toBe(tabs.getByRole("tab", { name }));
+    await waitFor(() => expect(tabs().getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true"));
+    expect(document.activeElement).toBe(tabs().getByRole("tab", { name }));
     expect(search(page).get("view")).toBe(view);
   }
 });
@@ -298,18 +347,23 @@ test.each(["acc", "ac-evo", "f1-2025", "iracing", "fm-2023"] satisfies GameId[])
   const laps = [compareLap(7, { gameId }), compareLap(8, { gameId })];
   const { user } = await openCompare(FOCUS, { laps, gameId });
   await channels();
-  for (const [view, content] of [["Spectate", "Circuit overview"], ["Time loss", "against Lap 8 · 1:28.000"]]) {
-    await user.click(screen.getByRole("tab", { name: view }));
-    expect(await within(screen.getByRole("tabpanel", { name: view })).findByText(content!)).toBeDefined();
+  const contents = {
+    Summary: (view) => view.findByText("Lap A is faster by"),
+    Spectate: (view) => view.findByText("Circuit overview"),
+    "Time loss": (view) => view.findByTestId("time-loss-charts"),
+  } satisfies Record<string, (view: ReturnType<typeof within>) => Promise<HTMLElement>>;
+  for (const [name, content] of Object.entries(contents)) {
+    await user.click(screen.getByRole("tab", { name }));
+    expect(await content(within(screen.getByRole("tabpanel", { name })))).toBeDefined();
     expect(screen.queryByText("Something went wrong!")).toBeNull();
   }
 });
 
 test("a linked lap the game does not have leaves Lap A empty, and choosing one compares", async () => {
   const page = await openCompare({ ...FOCUS, lapA: 99 });
-  await waitFor(() => expect(lapSelect("Lap B").value).toBe(LAP_8));
+  await waitFor(() => expect(shownLap("Lap B")).toBe("Lap 8 · 1:28.000"));
   expect(screen.getByText("Select two laps above to compare")).toBeDefined();
-  expect(lapSelect("Lap A").value).toBe("");
+  expect(shownLap("Lap A")).toBeNull();
   expect(comparedPairs(page)).toEqual([]);
   await pickLap(page, "Lap A", LAP_7);
   await channels();
@@ -319,21 +373,20 @@ test("a linked lap the game does not have leaves Lap A empty, and choosing one c
 test("the AI panel keeps its controls in the header, stays open across the views, and closes from its button", async () => {
   const { user } = await openCompare(FOCUS);
   await channels();
-  await user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  await user.click(screen.getByRole("button", { name: "Collapse AI Analysis" }));
-  expect(screen.getByRole("button", { name: "Expand AI Analysis" }).getAttribute("aria-expanded")).toBe("false");
+  await user.click(screen.getByRole("button", { name: "AI chat" }));
   expect(screen.getByRole("button", { name: "Clear chat" })).toBeDefined();
 
   await user.click(screen.getByRole("tab", { name: "Spectate" }));
   const spectate = screen.getByRole("tabpanel", { name: "Spectate" });
-  expect(await within(spectate).findByRole("button", { name: "Collapse AI Analysis" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "AI Analysis" }).getAttribute("aria-pressed")).toBe("true");
+  expect(await within(spectate).findByRole("region", { name: "AI chat" })).toBeDefined();
+  expect(screen.getAllByRole("button", { name: "Clear chat" })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "AI chat" }).getAttribute("aria-pressed")).toBe("true");
 
   await user.click(screen.getByRole("tab", { name: "Focus View" }));
-  const toggle = await screen.findByRole("button", { name: "AI Analysis" });
-  expect(screen.getByRole("region", { name: "AI Analysis" })).toBeDefined();
+  const toggle = await screen.findByRole("button", { name: "AI chat" });
+  expect(screen.getByRole("region", { name: "AI chat" })).toBeDefined();
   await user.click(toggle);
-  expect(screen.queryByRole("region", { name: "AI Analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "AI chat" })).toBeNull();
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
@@ -360,7 +413,7 @@ test("an outdated comparison report says the lap was detected again, and regener
   const report = { segments: [], coaching: [] };
   let regenerated = 0;
   const path = "/api/laps/7/compare/8/inputs-analyse";
-  const { user } = await openCompare({ ...FOCUS, ai: 1 }, { laps, settings: { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true }, routes: {
+  const { user } = await openCompare({ ...PAIR, view: "summary" }, { laps, settings: { aiProvider: "openai", aiModel: "fixture", openaiApiKeySet: true }, routes: {
     ...compareRoutes(laps),
     [`GET ${path}/status`]: { status: "none" },
     [`POST ${path}`]: ({ search }: { search: URLSearchParams }) => {
@@ -374,4 +427,80 @@ test("an outdated comparison report says the lap was detected again, and regener
   await user.click(within(shown.parentElement!).getByRole("button", { name: "Regenerate" }));
   await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
   expect(regenerated).toBe(1);
+});
+
+/** The laps of the start page as "Lap 7, 1:27.000", in the order shown. */
+const listedLaps = () => within(screen.getByTestId("compare-start-laps")).getAllByRole("button", { name: /^Lap / }).map((button) => button.getAttribute("aria-label")!);
+const listedLap = (number: number) => screen.findByRole("button", { name: new RegExp(`^Lap ${number},`) });
+const pairInUrl = (page: Page) => [search(page).get("lapA"), search(page).get("lapB")];
+
+test("Compare starts with the newest track and makes the faster of two picked laps the target", async () => {
+  const laps = [compareLap(7), compareLap(8), compareLap(9, { trackId: "3", createdAt: "2026-11-01T12:00:00Z" })];
+  const page = await openCompare({}, { laps });
+  const { user } = page;
+  await listedLap(7);
+  expect(listedLaps()).toEqual(["Lap 7, 1:27.000", "Lap 8, 1:28.000"]);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Compare laps" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "AI chat" })).toBeNull();
+
+  await user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["7", null]));
+  expect(screen.getByRole("heading", { name: "Now pick a second lap" })).toBeDefined();
+  await user.click(await listedLap(8));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["8", "7"]));
+  expect(screen.getByText("Target lap is faster by")).toBeDefined();
+  expect(screen.getByTestId("compare-start-laps")).toBeDefined();
+
+  await user.click(screen.getByRole("button", { name: "Compare laps" }));
+  expect(await screen.findByRole("tab", { name: "Summary" })).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect((await listedLap(7)).getAttribute("aria-pressed")).toBe("true");
+  await user.click(await listedLap(8));
+  await waitFor(() => expect(pairInUrl(page)).toEqual([null, "7"]));
+});
+
+test("a lap without usable telemetry cannot be picked, and an invalid lap never becomes the target by itself", async () => {
+  const laps = [compareLap(6, { isValid: false }), compareLap(7), compareLap(8, { telemetryAvailable: false }), compareLap(9, { processing: { state: "queued", stage: "capture", error: null } })];
+  const page = await openCompare({}, { laps });
+  await listedLap(7);
+  expect((await listedLap(8)).matches(":disabled")).toBe(true);
+  expect((await listedLap(9)).matches(":disabled")).toBe(true);
+  await page.user.click(await listedLap(6));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["6", null]));
+  await page.user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["6", "7"]));
+});
+
+test("the start page narrows the laps by owner, favorites and notes, keeps the picks, and shows a whole note", async () => {
+  const note = "Softer rear, two degrees less wing";
+  const laps = [compareLap(7), compareLap(8, { notes: note }), compareLap(9, { isFavorite: true }), compareLap(10, { ownership: "others" })];
+  const page = await openCompare({}, { laps });
+  const { user } = page;
+  await user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["7", null]));
+
+  await user.click(screen.getByRole("button", { name: "With notes" }));
+  expect(listedLaps()).toEqual(["Lap 8, 1:28.000"]);
+  expect(screen.getByText("1 of 3 laps")).toBeDefined();
+  await user.hover(screen.getByRole("button", { name: `Note: ${note}` }));
+  expect(await screen.findByText(note)).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(listedLaps()).toHaveLength(3);
+
+  await user.click(screen.getByRole("button", { name: "Favorites" }));
+  expect(listedLaps()).toEqual(["Lap 9, 1:29.000, Favorites"]);
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  await user.click(screen.getByRole("button", { name: "Others" }));
+  expect(listedLaps()).toEqual(["Lap 10, 1:30.000"]);
+  await user.click(await listedLap(10));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["10", "7"]));
+
+  await user.click(screen.getByRole("button", { name: "All" }));
+  await user.click(screen.getByRole("button", { name: "Fastest" }));
+  expect(listedLaps().map((name) => name.split(",")[0])).toEqual(["Lap 7", "Lap 8", "Lap 9", "Lap 10"]);
+});
+
+test("Compare without laps offers to import some", async () => {
+  await openCompare({}, { laps: [] });
+  expect((await screen.findByRole("link", { name: "Import laps" })).getAttribute("href")).toBe("/acc/sessions");
 });

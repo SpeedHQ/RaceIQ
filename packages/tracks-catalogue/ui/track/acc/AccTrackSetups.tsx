@@ -157,7 +157,7 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
       <div className="flex min-h-0 w-full shrink-0 flex-col @3xl/workspace:w-[420px]">
         {/* Filters */}
         <div className="mb-1.5 flex flex-wrap items-center gap-2">
-          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">Setups ({filteredSetups.length})</div>
+          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">{m.setups_listed({ count: filteredSetups.length })}</div>
           {uniqueCars.length > 1 && (
             <SearchSelect
               className="w-full @3xl/workspace:ml-auto @3xl/workspace:w-48"
@@ -303,7 +303,7 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
                   disabled={installMutation.isPending}
                   className="px-3 py-1.5 text-app-compact font-semibold bg-status-success/15 text-status-success rounded hover:bg-status-success/25 transition-colors disabled:opacity-50"
                 >
-                  {installMutation.isPending ? "Installing..." : installMutation.isSuccess ? "Installed" : "Install to ACC"}
+                  {installMutation.isPending ? m.acctrack_installing() : installMutation.isSuccess ? m.acctrack_installed() : m.acctrack_install_to_acc()}
                 </Button>
               )}
               {setup.videoUrl && setup.videoUrl !== setup.downloadUrl && (
@@ -335,34 +335,6 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
           <div className="w-full shrink-0 overflow-hidden @5xl/workspace:w-1/2">{setup.videoUrl && <SetupVideo url={setup.videoUrl} />}</div>
         </div>
       )}
-    </div>
-  );
-}
-
-/* ── Track guide videos keyed by native track ID ── */
-
-const ACC_GUIDE_VIDEOS: Record<string, string> = {
-  "6": "https://www.youtube.com/embed/8eNe6VacNbQ", // Spa-Francorchamps
-};
-
-export function AccTrackGuide({ trackId, trackName }: { trackId: string; trackName: string }) {
-  const embedUrl = ACC_GUIDE_VIDEOS[trackId];
-
-  if (!embedUrl) {
-    return <div className="text-app-text-dim text-sm py-4 text-center">{m.f1setup_no_guide()}</div>;
-  }
-
-  return (
-    <div className="flex items-start justify-center h-full p-4">
-      <Card className="w-full max-w-4xl rounded-lg border-0 bg-transparent p-0 ring-app-border/20">
-        <iframe
-          src={embedUrl}
-          title={`${trackName} ${m.f1setup_track_guide()}`}
-          className="w-full aspect-video"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
-      </Card>
     </div>
   );
 }

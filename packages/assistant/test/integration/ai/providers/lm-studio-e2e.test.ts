@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 
 import { getOpenAiCompatibleModelsDetailed, runOpenAiCompatible } from "@raceiq/assistant/ai/providers";
-import { buildCompareEngineerRunOptions, buildLapAnalysisRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
+import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { LM_STUDIO_REASONING_WIRE } from "@raceiq/assistant/ai/lm-studio-metadata";
@@ -88,7 +88,7 @@ async function findWorkingValue(option: LocalReasoningOption, model: string, api
   return working;
 }
 
-/** One streamed chat with a tool call, one lap analysis and one comparison; each must end with a usable answer. */
+/** One streamed chat with a tool call and one comparison; each must end with a usable answer. */
 async function runEveryFeature(model: string, selection: LocalReasoningSelection | null, wire: typeof LM_STUDIO_REASONING_WIRE) {
   const settings = {
     ...loadSettings(), localEndpoint: endpoint,
@@ -118,15 +118,8 @@ async function runEveryFeature(model: string, selection: LocalReasoningSelection
   expect((await stream.text).trim()).not.toBe("");
   expect(toolRuns).toBeGreaterThan(0);
 
-  const requestContext = await contextFor("analysis");
-  const analyst = agentFor("analysis");
-  const lap = await analyst.generate("Lap time 91.2 s. The driver braked 12 m early into turn 1 and lost 0.3 s. Write the report.", {
-    requestContext,
-    ...buildLapAnalysisRunOptions({ provider: "openai-compatible", model, structuringModel: await getModel("analysis", requestContext) }),
-  });
-  expect(lap.object).toHaveProperty("verdict");
-  const comparison = await analyst.generate("Lap A brakes 12 m later than lap B into turn 1 and is 0.3 s faster. Give a one-sentence verdict.", {
-    requestContext,
+  const comparison = await agentFor("analysis").generate("Lap A brakes 12 m later than lap B into turn 1 and is 0.3 s faster. Give a one-sentence verdict.", {
+    requestContext: await contextFor("analysis"),
     ...buildCompareEngineerRunOptions({ provider: "openai-compatible", model, schema: z.object({ verdict: z.string().min(1) }) }),
   });
   expect(comparison.object).toHaveProperty("verdict");

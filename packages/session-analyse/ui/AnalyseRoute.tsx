@@ -3,6 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { MAX_ANALYSE_LAPS, parseAnalyseLapIds, type AnalyseSearch } from "../contracts/search";
 import { SessionAnalysePage } from "./SessionAnalysePage";
+import type { SessionAiChatProps } from "./SessionChat";
 import { m } from "@raceiq/client-platform/messages";
 import { getGameRoute } from "@raceiq/client-platform/stores/game";
 import { Button } from "@raceiq/client-ui/button";
@@ -24,7 +25,12 @@ function InvalidAnalyseSelection({ message, gameId }: { message: string; gameId:
   );
 }
 
-export function AnalyseRoute({ gameId, sessionId, LapAnalyse }: { gameId: GameId; sessionId?: number; LapAnalyse: ComponentType<{ sessionId?: number }> }) {
+export function AnalyseRoute({ gameId, sessionId, LapAnalyse, AiChat }: {
+  gameId: GameId;
+  sessionId?: number;
+  LapAnalyse: ComponentType<{ sessionId?: number }>;
+  AiChat?: ComponentType<SessionAiChatProps>;
+}) {
   const search = useSearch({ strict: false }) as AnalyseSearch;
   const hasTrack = search.track != null;
   const hasCar = search.car != null;
@@ -51,7 +57,7 @@ export function AnalyseRoute({ gameId, sessionId, LapAnalyse }: { gameId: GameId
     if (search.session != null) {
       return <Navigate to={`${getGameRoute(gameId)}/sessions/${selectedSessionId}/analyse/${hasComparison ? "track" : "debrief"}` as never} search={{ laps: search.laps, primary: search.primary } as never} replace />;
     }
-    return <SessionAnalysePage gameId={gameId} sessionId={selectedSessionId} />;
+    return <SessionAnalysePage gameId={gameId} sessionId={selectedSessionId} AiChat={AiChat} />;
   }
   if (hasPrimary) return <InvalidAnalyseSelection gameId={gameId} message={m.review_invalid_primary_session_only()} />;
   if (hasComparison && (comparisonLapIds == null || comparisonLapIds.length === 0))

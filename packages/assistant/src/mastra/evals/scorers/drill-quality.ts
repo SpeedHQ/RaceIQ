@@ -1,7 +1,7 @@
 import { createScorer } from "@mastra/core/evals";
 
 /**
- * Drill quality — the Driver Coach's counterpart to `numeric-grounding`.
+ * Drill quality for the Driver Coach.
  *
  * Coaching output is MORE prone to vibes than setup output. A setup
  * recommendation is anchored by the deterministic rules engine (the model picks

@@ -1630,21 +1630,6 @@
           "count": 1
         }
       },
-      "apps/client/src/components/ChatsPage.tsx\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/ChatsPage.tsx\u0000canOpenRow": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/ChatsPage.tsx\u0000handleOpen": {
-        "crap_high": {
-          "count": 1
-        }
-      },
       "apps/client/src/components/DesktopUpdateDialog.tsx\u0000DesktopUpdateDialog": {
         "crap_critical": {
           "count": 1
@@ -1652,44 +1637,6 @@
       },
       "apps/client/src/components/DesktopUpdateDialog.tsx\u0000StepIndicator": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/ForzaLiveDashboard.tsx\u0000ForzaLiveDashboard": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/ForzaLiveDashboard.tsx\u0000PageHeader": {
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000LiveDashboardPage": {
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000SavedStrategyHistory": {
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000dashboard": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000games": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/LiveTelemetry.tsx\u0000LiveTelemetry": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
           "count": 1
         }
       },
@@ -1753,11 +1700,6 @@
       },
       "apps/client/src/components/UpdateModal.tsx\u0000UpdateModal": {
         "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/acc/AccLiveDashboard.tsx\u0000AccLiveDashboard": {
-        "crap_high": {
           "count": 1
         }
       },
@@ -1898,11 +1840,6 @@
           "count": 1
         }
       },
-      "apps/client/src/components/comparison/CompareOverview.tsx\u0000CompareOverview": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
       "apps/client/src/components/comparison/CompareSegmentTable.tsx\u0000<arrow>": {
         "crap_moderate": {
           "count": 1
@@ -1934,14 +1871,6 @@
       },
       "apps/client/src/components/comparison/ComparisonSelectors.tsx\u0000OpponentLapSelector": {
         "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/comparison/compare-ai-modals.tsx\u0000<arrow>": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
           "count": 1
         }
       },
@@ -2016,22 +1945,6 @@
           "count": 1
         }
       },
-      "apps/client/src/components/f1/F1LiveDashboard.tsx\u0000<arrow>": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/f1/F1LiveDashboard.tsx\u0000F1LiveErsSection": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "apps/client/src/components/home/HomePage.tsx\u0000SessionLapsPanel": {
         "crap_moderate": {
           "count": 1
@@ -2053,14 +1966,6 @@
         }
       },
       "apps/client/src/components/home/use-home-dashboard.ts\u0000useLatestActivity": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/iracing/IRacingLiveDashboard.tsx\u0000IRacingLiveDashboard": {
         "complexity_critical": {
           "count": 1
         },
@@ -2113,55 +2018,6 @@
         }
       },
       "apps/client/src/components/telemetry/GForceCircle.tsx\u0000number": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/Gauges.tsx\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/Gauges.tsx\u0000FuelGauge": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/GripHistory.tsx\u0000<arrow>": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/GripSparkline.tsx\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/MiniCharts.tsx\u0000<arrow>": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 2
-        }
-      },
-      "apps/client/src/components/telemetry/SurfaceConditions.tsx\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/TelemetryCharts.tsx\u0000<arrow>": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "apps/client/src/components/telemetry/TelemetryCharts.tsx\u0000metricValues": {
-        "complexity_moderate": {
-          "count": 1
-        },
         "crap_moderate": {
           "count": 1
         }
@@ -9505,22 +9361,6 @@
           "count": 1
         }
       },
-      "packages/setups/ui/tune/TuneSettingsPanel.tsx\u0000TuneSettingsPanel": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/setups/ui/tune/browser/TuneBrowserRow.tsx\u0000TuneBrowserRow": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/setups/ui/tune/fm23/Fm23TuneBrowser.tsx\u0000handleImportFile": {
         "crap_moderate": {
           "count": 1
@@ -11096,11 +10936,6 @@
           "count": 1
         }
       },
-      "packages/tracks-catalogue/ui/track/f1/F125TrackGuide.tsx\u0000<arrow>": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "packages/tracks-catalogue/ui/track/f1/F125TrackSetups.tsx\u0000F125TrackSetups": {
         "complexity_high": {
           "count": 1
@@ -12446,21 +12281,6 @@
         "cognitive": 26,
         "lines": 131
       },
-      "apps/client/src/components/ChatsPage.tsx\u0000<arrow>": {
-        "cyclomatic": 13,
-        "cognitive": 13,
-        "lines": 48
-      },
-      "apps/client/src/components/ChatsPage.tsx\u0000canOpenRow": {
-        "cyclomatic": 10,
-        "cognitive": 9,
-        "lines": 6
-      },
-      "apps/client/src/components/ChatsPage.tsx\u0000handleOpen": {
-        "cyclomatic": 15,
-        "cognitive": 13,
-        "lines": 32
-      },
       "apps/client/src/components/DesktopUpdateDialog.tsx\u0000DesktopUpdateDialog": {
         "cyclomatic": 13,
         "cognitive": 9,
@@ -12470,41 +12290,6 @@
         "cyclomatic": 6,
         "cognitive": 7,
         "lines": 21
-      },
-      "apps/client/src/components/ForzaLiveDashboard.tsx\u0000ForzaLiveDashboard": {
-        "cyclomatic": 8,
-        "cognitive": 3,
-        "lines": 53
-      },
-      "apps/client/src/components/ForzaLiveDashboard.tsx\u0000PageHeader": {
-        "cyclomatic": 11,
-        "cognitive": 12,
-        "lines": 35
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000LiveDashboardPage": {
-        "cyclomatic": 13,
-        "cognitive": 10,
-        "lines": 27
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000SavedStrategyHistory": {
-        "cyclomatic": 10,
-        "cognitive": 8,
-        "lines": 23
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000dashboard": {
-        "cyclomatic": 6,
-        "cognitive": 1,
-        "lines": 9
-      },
-      "apps/client/src/components/LiveDashboardPage.tsx\u0000games": {
-        "cyclomatic": 5,
-        "cognitive": 5,
-        "lines": 9
-      },
-      "apps/client/src/components/LiveTelemetry.tsx\u0000LiveTelemetry": {
-        "cyclomatic": 45,
-        "cognitive": 37,
-        "lines": 168
       },
       "apps/client/src/components/RawTelemetry.tsx\u0000<arrow>": {
         "cyclomatic": 18,
@@ -12550,11 +12335,6 @@
         "cyclomatic": 25,
         "cognitive": 23,
         "lines": 186
-      },
-      "apps/client/src/components/acc/AccLiveDashboard.tsx\u0000AccLiveDashboard": {
-        "cyclomatic": 8,
-        "cognitive": 5,
-        "lines": 40
       },
       "apps/client/src/components/acc/AccOpponentStandings.tsx\u0000<arrow>": {
         "cyclomatic": 19,
@@ -12666,11 +12446,6 @@
         "cognitive": 31,
         "lines": 188
       },
-      "apps/client/src/components/comparison/CompareOverview.tsx\u0000CompareOverview": {
-        "cyclomatic": 26,
-        "cognitive": 14,
-        "lines": 128
-      },
       "apps/client/src/components/comparison/CompareSegmentTable.tsx\u0000<arrow>": {
         "cyclomatic": 10,
         "cognitive": 10,
@@ -12695,11 +12470,6 @@
         "cyclomatic": 25,
         "cognitive": 20,
         "lines": 104
-      },
-      "apps/client/src/components/comparison/compare-ai-modals.tsx\u0000<arrow>": {
-        "cyclomatic": 19,
-        "cognitive": 17,
-        "lines": 69
       },
       "apps/client/src/components/comparison/iracing-map-path.ts\u0000geographicOrigin": {
         "cyclomatic": 10,
@@ -12766,16 +12536,6 @@
         "cognitive": 3,
         "lines": 6
       },
-      "apps/client/src/components/f1/F1LiveDashboard.tsx\u0000<arrow>": {
-        "cyclomatic": 20,
-        "cognitive": 23,
-        "lines": 44
-      },
-      "apps/client/src/components/f1/F1LiveDashboard.tsx\u0000F1LiveErsSection": {
-        "cyclomatic": 36,
-        "cognitive": 44,
-        "lines": 54
-      },
       "apps/client/src/components/home/HomePage.tsx\u0000SessionLapsPanel": {
         "cyclomatic": 13,
         "cognitive": 8,
@@ -12800,11 +12560,6 @@
         "cyclomatic": 23,
         "cognitive": 8,
         "lines": 17
-      },
-      "apps/client/src/components/iracing/IRacingLiveDashboard.tsx\u0000IRacingLiveDashboard": {
-        "cyclomatic": 44,
-        "cognitive": 51,
-        "lines": 86
       },
       "apps/client/src/components/lmu/LmuPlayerData.tsx\u0000<arrow>": {
         "cyclomatic": 23,
@@ -12845,46 +12600,6 @@
         "cyclomatic": 10,
         "cognitive": 5,
         "lines": 5
-      },
-      "apps/client/src/components/telemetry/Gauges.tsx\u0000<arrow>": {
-        "cyclomatic": 12,
-        "cognitive": 13,
-        "lines": 28
-      },
-      "apps/client/src/components/telemetry/Gauges.tsx\u0000FuelGauge": {
-        "cyclomatic": 20,
-        "cognitive": 20,
-        "lines": 103
-      },
-      "apps/client/src/components/telemetry/GripHistory.tsx\u0000<arrow>": {
-        "cyclomatic": 15,
-        "cognitive": 12,
-        "lines": 41
-      },
-      "apps/client/src/components/telemetry/GripSparkline.tsx\u0000<arrow>": {
-        "cyclomatic": 10,
-        "cognitive": 12,
-        "lines": 53
-      },
-      "apps/client/src/components/telemetry/MiniCharts.tsx\u0000<arrow>": {
-        "cyclomatic": 13,
-        "cognitive": 17,
-        "lines": 38
-      },
-      "apps/client/src/components/telemetry/SurfaceConditions.tsx\u0000<arrow>": {
-        "cyclomatic": 10,
-        "cognitive": 12,
-        "lines": 17
-      },
-      "apps/client/src/components/telemetry/TelemetryCharts.tsx\u0000<arrow>": {
-        "cyclomatic": 18,
-        "cognitive": 18,
-        "lines": 80
-      },
-      "apps/client/src/components/telemetry/TelemetryCharts.tsx\u0000metricValues": {
-        "cyclomatic": 10,
-        "cognitive": 19,
-        "lines": 16
       },
       "apps/client/src/components/telemetry/TireGrid.tsx\u0000<arrow>": {
         "cyclomatic": 54,
@@ -18941,16 +18656,6 @@
         "cognitive": 6,
         "lines": 10
       },
-      "packages/setups/ui/tune/TuneSettingsPanel.tsx\u0000TuneSettingsPanel": {
-        "cyclomatic": 36,
-        "cognitive": 4,
-        "lines": 131
-      },
-      "packages/setups/ui/tune/browser/TuneBrowserRow.tsx\u0000TuneBrowserRow": {
-        "cyclomatic": 50,
-        "cognitive": 58,
-        "lines": 141
-      },
       "packages/setups/ui/tune/fm23/Fm23TuneBrowser.tsx\u0000handleImportFile": {
         "cyclomatic": 10,
         "cognitive": 8,
@@ -20271,11 +19976,6 @@
         "cognitive": 16,
         "lines": 389
       },
-      "packages/tracks-catalogue/ui/track/f1/F125TrackGuide.tsx\u0000<arrow>": {
-        "cyclomatic": 10,
-        "cognitive": 7,
-        "lines": 44
-      },
       "packages/tracks-catalogue/ui/track/f1/F125TrackSetups.tsx\u0000F125TrackSetups": {
         "cyclomatic": 19,
         "cognitive": 16,
@@ -20311,7 +20011,6 @@
       "packages/live-engineer-core/src/callout-locales/shared.ts:high impact",
       "apps/client/src/components/SparseSplitMigration.tsx:complexity",
       "packages/live-engineer-core/src/race-events/frame.ts:high impact",
-      "apps/client/src/components/LiveDashboardPage.tsx:untested risk",
       "packages/lap-replay/server/index.ts:high impact",
       "packages/live-engineer-core/contracts/engineer-contracts.ts:high impact",
       "packages/tooling-data/src/scrapers/car-specs/catalog.ts:complexity",
@@ -20365,7 +20064,6 @@
       "apps/backend/scripts/quality/grounded-compare-audit.ts:complexity",
       "packages/assistant/src/ai/compare-corner-cues.ts:high impact",
       "packages/tooling-data/src/scrapers/car-specs/performance.ts:untested risk",
-      "apps/client/src/components/iracing/IRacingLiveDashboard.tsx:high impact",
       "packages/shared/racing/tracks/curation/generate.ts:high impact",
       "packages/lap-replay/server/evo-scene-routes.ts:untested risk",
       "packages/race-strategy/ui/strategy-format.ts:high impact",
@@ -20515,7 +20213,6 @@
       "packages/race-strategy/ui/race-plan-projection.ts:high impact",
       "packages/sessions-page/ui/SessionType.tsx:high impact",
       "apps/backend/src/runtime/race-engineer.ts:high impact",
-      "apps/client/src/components/f1/F1LiveDashboard.tsx:high impact",
       "apps/client/src/components/logbook/use-logbook.ts:high impact",
       "packages/analysis-core/src/racing/laps/trace/sample.ts:high impact",
       "packages/sessions-page/server/session-routes.ts:untested risk",
@@ -20597,7 +20294,6 @@
       "packages/game-kunos/src/motec-synthesis.ts:high impact",
       "packages/race-strategy-core/contracts/planning-rate.ts:high impact",
       "packages/session-analyse/ui/useLapReview.ts:high impact",
-      "apps/client/src/components/ChatsPage.tsx:untested risk",
       "packages/backend-core/racing-line/service.ts:high impact",
       "packages/setups/ui/lmu/lmu-setup-file.ts:high impact",
       "apps/client/src/components/analyse/AnalyseLapHeader.tsx:complexity",
@@ -20611,7 +20307,6 @@
       "packages/live-engineer/ui/radio/RadioModal.tsx:high impact",
       "packages/shared/racing/live/tire-thresholds.ts:high impact",
       "apps/backend/src/runtime/startup-worker.ts:high impact",
-      "apps/client/src/components/LiveTelemetry.tsx:complexity",
       "apps/client/src/components/home/dashboard-format.ts:high impact",
       "apps/client/src/hooks/driver-profile.ts:high impact",
       "packages/backend-core/db/lap-range-fan-out.ts:high impact",
@@ -20746,11 +20441,9 @@
       "packages/backend-core/runtime/logger.ts:high impact",
       "packages/telemetry-core/src/processor/lap-policy.ts:high impact",
       "packages/telemetry-core/src/processor/ordinal-engine.ts:high impact",
-      "apps/client/src/components/telemetry/TelemetryCharts.tsx:untested risk",
       "packages/assistant-ui/ui/ai-chat/voice/voice-session.ts:high impact",
       "packages/lap-replay/server/lmu-scene/install.ts:high impact",
       "packages/lap-replay/server/scene-host.ts:high impact",
-      "packages/setups/ui/tune/browser/TuneBrowserRow.tsx:complexity",
       "apps/backend/test/benchmarks/dashboard-read-model-process.ts:untested risk",
       "apps/backend/test/benchmarks/direct-lap-recording.bench.ts:untested risk",
       "apps/client/src/components/home/dashboard-track.ts:high impact",

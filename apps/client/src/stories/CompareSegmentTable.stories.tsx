@@ -15,12 +15,22 @@ const segments: SegmentTiming[] = [
 const meta = {
   component: CompareSegmentTable,
   args: { segments, tableRef },
-  decorators: [(Story) => <div className="h-72 w-96 border border-app-border bg-app-bg"><Story /></div>],
+  decorators: [(Story) => <div className="flex h-72 w-96 flex-col bg-app-bg text-app-text"><Story /></div>],
 } satisfies Meta<typeof CompareSegmentTable>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const ManySegments: Story = {
+  args: { segments: Array.from({ length: 20 }, (_, index) => ({ ...segments[0]!, name: `T${index + 1}`, startFrac: index / 20, endFrac: (index + 1) / 20 })) },
+  play: async ({ canvas }) => {
+    const header = canvas.getByRole("columnheader", { name: "Segment" });
+    const top = header.getBoundingClientRect().top;
+    canvas.getByRole("cell", { name: "T20" }).scrollIntoView({ block: "nearest" });
+    await expect(header.getBoundingClientRect().top).toBe(top);
+  },
+};
 
 export const MissingTime: Story = {
   args: { segments: [segments[0]!, { ...segments[1]!, timeB: 0 }] },

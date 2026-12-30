@@ -174,26 +174,6 @@ export function getSetupCapabilities(gameId: GameId, carModel?: string): SetupCa
   return Object.entries(ranges).map(([control, range]) => capabilityFor(control, range));
 }
 
-/** Prompt-ready capability contract from the same rule/range catalog. */
-export function renderSetupCapabilityBlock(gameId: GameId, carModel?: string): string {
-  const capabilities = getSetupCapabilities(gameId, carModel);
-  const lines = capabilities.map((capability) => {
-    const labels = Object.entries(RULES[gameId] ?? {})
-      .filter(([, def]) => (def.rangeKey ?? def.paths[0]) === capability.control)
-      .map(([label]) => label);
-    const label = labels.length ? labels.join(" / ") : capability.control;
-    const values = capability.status === "adjustable"
-      ? `; ${capability.min}–${capability.max}; step ${capability.step}; unit ${capability.unit ?? "unknown"}`
-      : "";
-    return `  - ${label}: ${capability.status}${values}`;
-  });
-  return [
-    "=== SETUP CAPABILITIES (authoritative; omit fixed/unavailable controls and numeric targets without known units) ===",
-    "Game version: unknown; car version: unknown; track constraints: none established.",
-    ...lines,
-  ].join("\n");
-}
-
 /** Per-game rule table narrowed by extracted AC Evo per-car capabilities. */
 export function getRuleTable(gameId: GameId, carModel?: string): Record<string, FieldDef> | null {
   const base = RULES[gameId] ?? null;

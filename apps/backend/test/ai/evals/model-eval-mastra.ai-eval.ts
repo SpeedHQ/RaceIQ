@@ -10,7 +10,7 @@ import { LibSQLStore } from "@mastra/libsql";
 import { Observability, DefaultExporter } from "@mastra/observability";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
-import { lapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
+import { compareEngineerAgent } from "../../../src/mastra/agents/compare-engineer";
 
 const mockText = "persistence test passed.";
 const usage = {
@@ -30,9 +30,9 @@ const deterministicModel = new MockLanguageModelV3({
     ]),
   }),
 });
-const originalLapAnalystModel = (lapAnalystAgent as unknown as { model: unknown }).model;
+const originalCompareEngineerModel = (compareEngineerAgent as unknown as { model: unknown }).model;
 // Keep transport deterministic while exercising production agent registration.
-(lapAnalystAgent as unknown as { model: unknown }).model = () => deterministicModel;
+(compareEngineerAgent as unknown as { model: unknown }).model = () => deterministicModel;
 
 /**
  * Owns every store and closes it before returning. LibSQL stays in memory:
@@ -51,7 +51,7 @@ async function runPersistedExperiment(directory: string): Promise<void> {
       .generateScore(() => 1)
       .generateReason(() => "deterministic pass");
     mastra = new Mastra({
-      agents: { "lap-analyst": lapAnalystAgent },
+      agents: { "compare-engineer": compareEngineerAgent },
       scorers: { [scorer.id]: scorer },
       storage: new MastraCompositeStore({
         id: "native-test-composite",
@@ -65,10 +65,10 @@ async function runPersistedExperiment(directory: string): Promise<void> {
       }),
     });
     const dataset = await mastra.datasets.create({
-      id: "native-lap-analyst-test",
-      name: "Native lap analyst persistence test",
+      id: "native-compare-engineer-test",
+      name: "Native compare engineer persistence test",
       targetType: "agent",
-      targetIds: ["lap-analyst"],
+      targetIds: ["compare-engineer"],
       scorerIds: [scorer.id],
     });
     const item = await dataset.addItem({
@@ -81,7 +81,7 @@ async function runPersistedExperiment(directory: string): Promise<void> {
     };
     const summary = await dataset.startExperiment({
       targetType: "agent",
-      targetId: "lap-analyst",
+      targetId: "compare-engineer",
       scorers: [scorer.id],
       requestContext,
       maxConcurrency: 1,
@@ -122,7 +122,7 @@ describe("Mastra native evaluation targets", () => {
     try {
       await runPersistedExperiment(directory);
     } finally {
-      (lapAnalystAgent as unknown as { model: unknown }).model = originalLapAnalystModel;
+      (compareEngineerAgent as unknown as { model: unknown }).model = originalCompareEngineerModel;
       await rm(directory, { recursive: true, force: true });
     }
   });

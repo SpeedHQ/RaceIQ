@@ -9,7 +9,7 @@ import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
  * packages/backend-core/runtime/platform/keystore.ts resolves it relative to process.execPath when compiled,
  * and it can't be embedded in the binary because PowerShell needs a real file
  * on disk for `-File`. This script is the one choke point every build path
- * (packages/tooling-build/src/build/build.ts, build-installer.ts, release.yml) runs through.
+ * (packages/tooling-build/src/build/build.ts) runs through.
  */
 import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";

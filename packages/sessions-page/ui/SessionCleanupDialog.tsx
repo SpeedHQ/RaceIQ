@@ -159,9 +159,9 @@ export function SessionCleanupDialog({ request, onClose, onCompleted }: Props) {
   const failed = result?.failed ?? [];
   return (
     <Dialog open onOpenChange={(open) => !open && !executing && onClose()}>
-      <DialogContent size="wide" showCloseButton={!executing} overlayClassName="bg-app-bg/60">
+      <DialogContent size="wide" showCloseButton={!executing}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.sessions_cleanup_title()}</DialogTitle>
+          <DialogTitle>{m.sessions_cleanup_title()}</DialogTitle>
         </DialogHeader>
         {request.mode !== "older-than" && <p className="text-sm text-app-text-muted">{m.sessions_cleanup_manual_explanation()}</p>}
         {request.mode === "older-than" && (
@@ -235,7 +235,7 @@ export function SessionCleanupDialog({ request, onClose, onCompleted }: Props) {
             </ul>
           </div>
         )}
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <Button variant="app-ghost" size="app-sm" disabled={executing} onClick={onClose}>
             {m.common_cancel()}
           </Button>

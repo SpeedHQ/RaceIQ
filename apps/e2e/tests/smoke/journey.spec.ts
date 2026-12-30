@@ -93,18 +93,23 @@ test("a session exports and imports again", async () => {
   expect((await getSeededLaps(api, "f1-2025")).length, "imported laps join the original ones").toBeGreaterThan(laps.length);
 });
 
+async function openUnitSettings() {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // The sidebar stays open over the page while the pointer is on it.
+  await page.mouse.move(900, 400);
+  await page.getByRole("link", { name: "Units", exact: true }).click();
+}
+
 test("settings survive a restart", async () => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await openUnitSettings();
   await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
 
   await server.restart();
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await openUnitSettings();
   await expect(page.getByRole("button", { name: "Imperial" })).toHaveAttribute("aria-pressed", "true");
 });
 

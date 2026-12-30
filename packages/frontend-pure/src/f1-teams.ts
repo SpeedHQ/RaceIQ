@@ -18,3 +18,11 @@ export const f1Teams: F1Team[] = [
   { id: 3, name: "Williams", fullName: "Williams Racing", chassis: "FW47", image: "/car-images/f1/williams.png" },
   { id: 9, name: "Sauber", fullName: "Stake F1 Team Kick Sauber", chassis: "C45", image: "/car-images/f1/sauber.png" },
 ];
+
+/** F1 World and MyTeam have the driver's own livery, so no photo of them exists. */
+const OWN_LIVERY_IDS = new Set(["41", "42"]);
+export const F1_STAND_IN_IMAGE = "/car-images/f1/mclaren.png";
+
+export function f1CarImage(carId: string | null | undefined): string | undefined {
+  return f1Teams.find((team) => String(team.id) === carId)?.image ?? (carId && OWN_LIVERY_IDS.has(carId) ? F1_STAND_IN_IMAGE : undefined);
+}

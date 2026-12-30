@@ -22,7 +22,7 @@ function render(raceEngineerProvider: "" | "gemini", raceEngineerModel: string) 
   queryClient.setQueryData(["ai-models", "gemini"], { gemini: [{ id: "gemini-flash-latest", name: "Flash" }] });
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
-      <ControlLabelsProvider labels={controlLabels}><EngineerModelSetting title="Model" titleClassName="" /></ControlLabelsProvider>
+      <ControlLabelsProvider labels={controlLabels}><EngineerModelSetting title="Model" /></ControlLabelsProvider>
     </QueryClientProvider>,
   );
 }

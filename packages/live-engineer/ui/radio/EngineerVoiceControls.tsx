@@ -37,7 +37,7 @@ function useWakePhrase(): string | null {
 
 export function EngineerWakeHint() {
   const language = useLiveEngineerCalloutLanguage();
-  return <p className="text-xs text-app-text-muted">{m.race_engineer_voice_wake_hint({ phrase: WAKE_PHRASES[language][0]! })}</p>;
+  return <p>{m.race_engineer_voice_wake_hint({ phrase: WAKE_PHRASES[language][0]! })}</p>;
 }
 
 /** Hands-free and push to talk are shared with AI Chat; a running microphone follows the saved value. */

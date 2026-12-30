@@ -28,7 +28,7 @@ Audit route families, not only home pages:
 - Global: `/`, `/overlays/dashboards`, `/overlays/streaming`, `/overlays/combo-1`, `/overlays/combo-2`, `/dev`.
 - Shared game routes: `/:gameid`, `/:gameid/analyse`, `/:gameid/cars`, `/:gameid/chats`, `/:gameid/compare`, `/:gameid/sessions`, `/:gameid/tracks`, `/:gameid/tracks/:trackOrdinal/info`, and each track detail tab.
 - Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `packages/client-platform/src/routes/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
-- Live surfaces: `/live` for Driver dashboards and `/live/pit` for Forza Motorsport/iRacing Pit Crew; detected telemetry selects dashboard game.
+- Live surfaces: `/live`; detected telemetry selects dashboard game.
 - Explicit raw/setup surfaces: `/fm23/raw`, `/fm23/setups` (catalog/new/edit/import and car ordinal); `/f125/raw`, `/f125/setups`, `/f125/tunes`; `/acc/raw`, `/acc/setups` (new/edit/import); `/ac-evo/raw`, `/ac-evo/setups` (new/edit/import); `/iracing/raw`.
 - Route reachability checks must include navigation into and back out of each family. A page that renders shell only is not functional coverage.
 
@@ -224,7 +224,7 @@ Local selection evidence does not establish that GitHub provisioned fewer jobs.
 
 
 CI reality: non-draft pull requests and release/manual workflows each invoke
-one compiled Playwright job with `raceiq-dist-windows`. Local workflow
+one compiled Playwright job. Local workflow
 inspection confirms project selection and artifact paths, but only an observed
 GitHub run confirms runner behavior. Mobile/tablet projects use real Playwright
 touch/user-agent emulation in Chromium; they are not physical-device tests.

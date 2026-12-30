@@ -22,7 +22,6 @@ const lapId = z.number().int().positive().optional();
 const fraction = z.number().min(0).max(1);
 const packet = z.number().int().nonnegative();
 const range = z.object({ start: fraction, end: fraction });
-const channels = ["motion.speed", "inputs.brake", "inputs.accel", "inputs.steer", "inputs.gear"] as const;
 const contains = (value: number, start: number, end: number) => start <= end ? value >= start && value <= end : value >= start || value <= end;
 type Lap = NonNullable<Awaited<ReturnType<typeof getLapById>>>;
 
@@ -49,53 +48,6 @@ function packetChannelReader(gameId: NonNullable<Lap["gameId"]>, carried: Carrie
     return { frame, fraction: value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null };
   } };
 }
-
-type ReportAlert = { id: string; frameIndices: readonly number[]; occurrencePackets: readonly number[] };
-const reportLaps = new WeakMap<object, { lap: Lap; alerts: readonly ReportAlert[] }>();
-
-export function bindReportLap<T extends object>(context: T, lap: Lap, alerts: readonly ReportAlert[]): T {
-  reportLaps.set(context, { lap, alerts });
-  return context;
-}
-
-export const reportWindowsTool = createTool({
-  id: "read-report-windows",
-  description: "Optional batch: inclusive fraction ranges (start>end wraps), or specific alert occurrences by alert key and one-based ordinal. Returns original packet, fraction and selected channels. Speed m/s; pedals 0–255. Set racingLine for signed lateral evidence at occurrences, or excursion summaries if no occurrence requested.",
-  inputSchema: z.object({ ranges: z.array(range).max(4).optional(), occurrences: z.array(z.object({ alert: z.string(), ordinal: z.number().int().positive() })).max(4).optional(), racingLine: z.boolean().optional(), channels: z.array(z.enum(channels)).max(channels.length) }),
-  execute: async (input, ctx) => {
-    const context = ctx?.requestContext;
-    const report = context && reportLaps.get(context);
-    if (!report || resolveScopedLap(context, undefined) !== report.lap.id) throw new Error("No report lap in this request.");
-    const { lap, alerts } = report;
-    const lineReference = input.racingLine ? resolveRacingLineReference(lap.gameId!, lap.trackId, await loadGeneratedRacingLineReference(lap.gameId!, lap.trackId, lap.carId)) : undefined;
-    const ranges = input.ranges ?? [];
-    const read = lapChannelReader(lap, input.channels);
-    const occurrences = input.occurrences?.map(({ alert, ordinal }) => {
-      const finding = alerts.find(item => `alert-${item.id}` === alert);
-      const index = finding?.occurrencePackets[ordinal - 1];
-      if (index === undefined || !lap.telemetry[index]) return { alert, ordinal, available: false };
-      const row = read.read(index);
-      return { alert, ordinal, available: true, packet: index, fraction: row.fraction, inputs: driverInputs(lap.telemetry[index]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }, lineReference!) : undefined };
-    });
-    const bins = ranges.map(() => Array.from({ length: 4 }, () => ({ first: -1, last: -1 })));
-    for (let i = 0; ranges.length && i < lap.telemetry.length; i++) {
-      const f = read.read(i).fraction;
-      if (f === null) continue;
-      for (const [j, { start, end }] of ranges.entries()) {
-        if (!contains(f, start, end)) continue;
-        const width = end >= start ? end - start : end + 1 - start;
-        const offset = f >= start ? f - start : f + 1 - start;
-        const bin = bins[j][width ? Math.min(3, Math.floor(4 * offset / width)) : 0];
-        if (bin.first < 0) bin.first = i;
-        bin.last = i;
-      }
-    }
-    return { channels: input.channels, occurrences, line: input.racingLine && !occurrences?.length ? racingLineEvidence(lap, {}, lineReference!) : undefined, windows: bins.map(group => [...new Set(group.flatMap(b => [b.first, b.last]))].filter(i => i >= 0).sort((a, b) => a - b).map(i => {
-      const row = read.read(i);
-      return { packet: i, fraction: row.fraction, inputs: driverInputs(lap.telemetry[i]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) };
-    })) };
-  },
-});
 
 const metreRange = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
 const windowInput = z.object({ lapId, referenceLapId: lapId, range: range.optional(), metres: metreRange.optional(), packet: packet.optional(), channels: channelIds.default([]), fromPacket: packet.default(0) });

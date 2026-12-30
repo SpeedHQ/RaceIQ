@@ -56,6 +56,7 @@ export const CarWireframe = React.memo(function CarWireframe({
   source,
   onRuntime,
   protectedDataEnabled = true,
+  decorative = false,
   suspensionIdle,
 }: {
   gameId?: GameId;
@@ -73,6 +74,8 @@ export const CarWireframe = React.memo(function CarWireframe({
   source: SceneSource;
   onRuntime?: (runtime: SceneRuntime | null) => void;
   protectedDataEnabled?: boolean;
+  /** Background art: shows no frame rate, and a failed scene leaves an empty box instead of a message. */
+  decorative?: boolean;
   suspensionIdle?: SuspensionIdle | null;
   showDimensions?: boolean;
   minimal?: boolean;
@@ -190,8 +193,8 @@ export const CarWireframe = React.memo(function CarWireframe({
 
   return (
     <div className="w-full h-full relative flex-1">
-      <div ref={canvasHostRef} className="w-full h-full" role="img" aria-label={tireTemperatureSummary(frame, temperatureSemanticId, fmtTemp)} />
-      {renderError && <div role="alert" className="absolute inset-0 flex items-center justify-center bg-app-bg text-status-danger p-4">{renderError}</div>}
+      <div ref={canvasHostRef} hidden={decorative && renderError !== null} className="w-full h-full" role="img" aria-label={tireTemperatureSummary(frame, temperatureSemanticId, fmtTemp)} />
+      {renderError && !decorative && <div role="alert" className="absolute inset-0 flex items-center justify-center bg-app-bg text-status-danger p-4">{renderError}</div>}
       <TrackPlacementNotice
         shown={gameId === "iracing" && toggles.track}
         loading={trackGeometryLoading}
@@ -199,7 +202,7 @@ export const CarWireframe = React.memo(function CarWireframe({
         placementSource={placementSource}
         hasBoundaries={!!sceneBoundaries}
       />
-      <span ref={fpsRef} data-visual-test-hidden className="absolute bottom-1 right-24 text-sm font-mono text-app-text-dim/50 px-1 py-0.5" />
+      {!decorative && <span ref={fpsRef} data-visual-test-hidden className="absolute bottom-1 right-24 text-sm font-mono text-app-text-dim/50 px-1 py-0.5" />}
       {!hideControls && (
         <>
           <ViewControls
@@ -469,7 +472,7 @@ function ModelOffsetEditor({ carId, carModel, setEditMode, modelOffsetX, setMode
               saveStatus === "saved" ? "bg-status-success text-app-on-filled border-status-success" : "bg-status-success/80 hover:bg-status-success text-app-on-filled border-status-success/30"
             }`}
           >
-            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : "Save"}
+            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : m.carwire_save()}
           </Button>
           <Button
             onClick={() => {

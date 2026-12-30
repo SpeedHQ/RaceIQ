@@ -11,7 +11,7 @@ export function LmuBaseSetupField({ files, listing, value, onChange }: { files: 
   const error = listing.error?.message ?? listing.data?.error;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-app-compact text-app-text-muted">{m.experiment_base_setup()}</span>
+      <span className="text-app-detail text-app-text-muted">{m.experiment_base_setup()}</span>
       <SearchSelect
         value={value}
         onChange={onChange}
@@ -19,8 +19,8 @@ export function LmuBaseSetupField({ files, listing, value, onChange }: { files: 
         ariaLabel={m.experiment_base_setup()}
         placeholder={m.experiment_search_setups()}
       />
-      {error && <p role="alert" className="text-xs text-status-danger">{error}</p>}
-      {!error && listing.data && files.length === 0 && <p className="text-app-compact text-app-text-dim">{m.import_no_files()}</p>}
+      {error && <p role="alert" className="text-app-detail text-status-danger">{error}</p>}
+      {!error && listing.data && files.length === 0 && <p className="text-app-detail text-app-text-muted">{m.import_no_files()}</p>}
     </div>
   );
 }

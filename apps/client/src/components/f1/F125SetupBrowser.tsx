@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { F125SetupValues } from "@raceiq/tracks-catalogue/ui";
-import { SetupBrowser, type TuneRow } from "@raceiq/setups/ui";
+import { SETUP_GROUPS } from "@raceiq/tracks-catalogue/ui";
+import { SetupBrowser, type SetupSettingGroup, type TuneRow, withRows } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
-import { carFilterOptions, catalogueSources, parseSetupLap, trackFilterOptions } from "@/lib/setup-catalogue";
+import { carFilterOptions, catalogueSources, f1TeamId, parseSetupLap, trackFilterOptions } from "@/lib/setup-catalogue";
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 
 interface F125Setup {
@@ -22,6 +22,18 @@ interface F125TrackSetups {
   trackName: string;
   trackId: string;
   setups: F125Setup[];
+}
+
+function f1SettingGroups({ settings }: TuneRow): SetupSettingGroup[] {
+  const values = settings as Record<string, number | null>;
+  return withRows(SETUP_GROUPS.map(({ title, fields }) => ({
+    title,
+    rows: fields.flatMap(([key, label, unit = ""]) => {
+      const value = values[key];
+      if (value == null) return [];
+      return [unit.startsWith(" ") ? { label, value: String(value), unit: unit.trim() } : { label, value: `${value}${unit}` }];
+    }),
+  })));
 }
 
 export function F125SetupBrowser() {
@@ -49,12 +61,14 @@ export function F125SetupBrowser() {
           source: "community",
           category: (s.weather || "").toLowerCase() === "wet" ? "wet" : "dry",
           carId: team,
+          carImageId: f1TeamId(team),
           trackId: t.trackId,
           lapTimeSec: parseSetupLap(s.lapTime),
           lapTimeRaw: s.lapTime || null,
           lapTimeTrack: t.trackName,
-          description: [s.inputDevice, s.provider].filter(Boolean).join(" · "),
-          sessionType: s.sessionType,
+          lapStats: null,
+          description: "",
+          facts: [s.sessionType, s.inputDevice, s.provider],
           settings: s.setup,
         });
       });
@@ -70,14 +84,14 @@ export function F125SetupBrowser() {
 
   return (
     <SetupBrowser
+      gameId="f1-2025"
       rows={rows}
       carNames={carNames}
       trackNames={trackNames}
       trackOptions={trackOptions}
       carOptions={carOptions}
       sources={sources}
-      renderSettings={(row: TuneRow) => <F125SetupValues setup={row.settings as Record<string, number | null>} />}
-      readOnly
+      settings={f1SettingGroups}
     />
   );
 }

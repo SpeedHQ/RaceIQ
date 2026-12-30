@@ -16,17 +16,13 @@
  * decoding is grammar-constrained (response_format: json_schema) + temp 0 to
  * keep the verdict stable. Do NOT ask this judge for fine-grained gradients.
  *
- * Works for BOTH:
- *   - lap-analyst  (structured JSON output — stringified before judging)
- *   - setup-engineer (freeform conversational text)
+ * Structured output is stringified before judging; freeform text is judged as is.
  *
  * `groundTruth.sourceContext` must carry the exact input the agent saw
  * (telemetry summary, prompt, prior turns). Without it the scorer returns 1
  * (nothing to contradict) so it never blocks a run it can't actually grade.
  */
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
-import type { AnalystOutput } from "@raceiq/game-sdk/ai/output-schema";
 import { getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 
 const JUDGE_BASE_URL = process.env.EVAL_JUDGE_BASE_URL ?? "http://localhost:1234/v1";
@@ -68,27 +64,6 @@ const SYSTEM_PROMPT =
   `General coaching advice, tone, and reasonable inference are fine and should NOT be flagged. ` +
   `Reply with JSON only.`;
 
-/** Flatten any agent output (analyst JSON or freeform string) into text. */
-function outputToText(output: unknown): string {
-  if (typeof output === "string") {
-    const parsed = parseAnalystOutput(output);
-    if (parsed.success) return stringifyAnalyst(parsed.data);
-    return output;
-  }
-  const parsed = parseAnalystOutput(output);
-  if (parsed.success) return stringifyAnalyst(parsed.data);
-  return JSON.stringify(output ?? "");
-}
-
-function stringifyAnalyst(a: AnalystOutput): string {
-  const parts: string[] = [a.verdict];
-  for (const m of a.pace) parts.push(`${m.label}: ${m.value} — ${m.detail}`);
-  for (const m of a.handling) parts.push(`${m.label}: ${m.value} — ${m.detail}`);
-  for (const c of a.corners) parts.push(`${c.name}: ${c.issue} → ${c.fix}`);
-  for (const t of a.technique) parts.push(`${t.tip}: ${t.detail}`);
-  return parts.join("\n");
-}
-
 async function judge(source: string, answer: string): Promise<JudgeVerdict> {
   const apiKey = await getLocalApiKey();
   const res = await fetch(`${JUDGE_BASE_URL}/chat/completions`, {
@@ -124,6 +99,14 @@ async function judge(source: string, answer: string): Promise<JudgeVerdict> {
 // Cache the verdict between generateScore/generateReason for the same run.
 const verdictCache = new WeakMap<object, JudgeVerdict>();
 
+function sourceContextOf(groundTruth: { sourceContext?: string } | null | undefined): string {
+  return groundTruth?.sourceContext ?? "";
+}
+
+function answerText(output: unknown): string {
+  return typeof output === "string" ? output : JSON.stringify(output ?? "");
+}
+
 /**
  * LLM-as-judge faithfulness scorer. Score is binary: 1.0 faithful, 0.0 not.
  * Requires `groundTruth.sourceContext` (the input the agent saw).
@@ -133,10 +116,10 @@ export const llmFaithfulnessScorer = createScorer({
   description: "Local LLM judge: is the agent answer grounded in the source context it was given?",
 })
   .generateScore(async ({ run }) => {
-    const source: string = run.groundTruth?.sourceContext ?? "";
+    const source = sourceContextOf(run.groundTruth);
     if (!source.trim()) return 1; // nothing to contradict — don't block
 
-    const answer = outputToText(run.output);
+    const answer = answerText(run.output);
     if (!answer.trim()) return 0;
 
     const verdict = await judge(source, answer);
@@ -146,7 +129,7 @@ export const llmFaithfulnessScorer = createScorer({
     return verdict.faithful ? 1 : 0;
   })
   .generateReason(({ run, score }) => {
-    const source: string = run.groundTruth?.sourceContext ?? "";
+    const source = sourceContextOf(run.groundTruth);
     if (!source.trim()) return "no sourceContext supplied — faithfulness not graded (default pass)";
 
     const cached =

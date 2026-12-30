@@ -3,6 +3,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { formatBytes } from "@raceiq/client-platform/format/format-bytes";
 import { Button } from "@raceiq/client-ui/button";
+import { SettingGroup } from "@raceiq/client-ui/setting-row";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 import { useRef, useState } from "react";
@@ -59,9 +60,7 @@ export function OpponentRemovalControls({ disabled = false }: { disabled?: boole
     }
   };
 
-  return <section className="mt-5 min-w-0 space-y-3 border-t border-app-border pt-5" aria-label={m.storage_opponents_remove()}>
-    <h3 className="text-sm font-semibold text-app-text">{m.storage_opponents_remove()}</h3>
-    <p className="text-sm text-app-text-secondary">{m.storage_opponents_scope()}</p>
+  return <SettingGroup id="opponent-removal" title={m.storage_opponents_remove()} description={m.storage_opponents_scope()}>
     <fieldset disabled={locked} className="min-w-0">
       <legend className="mb-2 text-sm font-medium text-app-text">{m.storage_opponents_select()}</legend>
       {sessions.isLoading && <p role="status">{m.common_loading()}</p>}
@@ -79,7 +78,7 @@ export function OpponentRemovalControls({ disabled = false }: { disabled?: boole
         </label>)}
       </div>
     </fieldset>
-    <Button variant="app-outline" size="app-sm" disabled={locked || sessions.isError || !selected.length} onClick={() => void loadPreview()}>
+    <Button variant="destructive-outline" className="!rounded-full" disabled={locked || sessions.isError || !selected.length} onClick={() => void loadPreview()}>
       {previewing ? m.common_loading() : m.storage_opponents_preview()}
     </Button>
     {statusQuery.isError && <p role="alert" className="text-sm text-status-danger">{statusQuery.error.message}</p>}
@@ -108,5 +107,5 @@ export function OpponentRemovalControls({ disabled = false }: { disabled?: boole
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </section>;
+  </SettingGroup>;
 }

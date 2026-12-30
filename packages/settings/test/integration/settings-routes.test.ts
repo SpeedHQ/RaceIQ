@@ -742,6 +742,11 @@ describe("recording frequency settings", () => {
   });
 });
 
+test("steering wheels are named after their image files", async () => {
+  const wheels = await (await settingsRoutes.request("/api/wheels")).json() as { id: string; name: string }[];
+  expect(wheels[0]).toMatchObject({ id: "Simple.svg", name: "Simple" });
+});
+
 describe("LM Studio thinking choice", () => {
   const MODEL = "qwen/qwen3.5-9b";
   const OTHER = "gemma-3";

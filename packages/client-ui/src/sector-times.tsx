@@ -7,11 +7,8 @@ import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
 
-/**
- * SectorTimes — Display-only component for server-computed sector splits.
- * All timing computation happens server-side in SectorTracker.
- */
-export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorData | null; compact?: boolean }) {
+/** Mount once per page: every mounted copy plays its own blips. */
+export function useSectorSounds(sectors: LiveSectorData | null) {
   const prevSectorRef = useRef<number>(-1);
   const prevLapTimeRef = useRef<number>(0);
 
@@ -36,11 +33,39 @@ export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorD
       prevLapTimeRef.current = sectors.lastLapTime;
     }
   }, [sectors]);
+}
 
+export function sectorNames(count: number): string[] {
+  const translated = [m.sectortimes_s1(), m.sectortimes_s2(), m.sectortimes_s3()];
+  return Array.from({ length: count }, (_, index) => translated[index] ?? `S${index + 1}`);
+}
+
+export function sectorSplit(sectors: LiveSectorData, index: number) {
+  const best = sectors.bestTimes[index];
+  const isActive = index === sectors.currentSector;
+  const isDone = index < sectors.currentSector && sectors.currentTimes[index] > 0;
+  const delta = isDone && best > 0 ? sectors.currentTimes[index] - best : undefined;
+  return {
+    current: isActive ? sectors.currentSectorTime : sectors.currentTimes[index],
+    last: sectors.lastTimes[index],
+    best,
+    isActive,
+    delta,
+    deltaText: delta === undefined ? "" : `${delta <= 0 ? "" : "+"}${delta.toFixed(3)}`,
+    deltaColor: delta !== undefined && delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)",
+    timeColor: sectorTimeColor(sectors.currentTimes[index], best, isDone),
+    color: SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length],
+  };
+}
+
+/**
+ * SectorTimes — Display-only component for server-computed sector splits.
+ * All timing computation happens server-side in SectorTracker.
+ */
+export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorData | null; compact?: boolean }) {
+  useSectorSounds(sectors);
   if (!sectors) return null;
 
-  const translatedNames = [m.sectortimes_s1(), m.sectortimes_s2(), m.sectortimes_s3()];
-  const sectorNames = Array.from({ length: sectors.sectorCount }, (_, index) => translatedNames[index] ?? `S${index + 1}`);
   return (
     <div className="border-t border-app-border/50 pt-3">
       <div
@@ -49,7 +74,7 @@ export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorD
           gridTemplateColumns: `repeat(auto-fit, minmax(${compact ? 135 : 170}px, 1fr))`,
         }}
       >
-        {sectorNames.map((name, i) => <SectorCell key={name} name={name} index={i} sectors={sectors} compact={compact} />)}
+        {sectorNames(sectors.sectorCount).map((name, i) => <SectorCell key={name} name={name} index={i} sectors={sectors} compact={compact} />)}
       </div>
     </div>
   );
@@ -63,14 +88,7 @@ function sectorTimeColor(current: number, best: number, isDone: boolean): string
 }
 
 function SectorCell({ name, index, sectors, compact }: { name: string; index: number; sectors: LiveSectorData; compact: boolean }) {
-  const current = index === sectors.currentSector ? sectors.currentSectorTime : sectors.currentTimes[index];
-  const best = sectors.bestTimes[index];
-  const last = sectors.lastTimes[index];
-  const isActive = index === sectors.currentSector;
-  const isDone = index < sectors.currentSector && sectors.currentTimes[index] > 0;
-  const showDelta = isDone && best > 0;
-  const delta = showDelta ? sectors.currentTimes[index] - best : 0;
-  const color = SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length];
+  const { current, last, best, isActive, delta, deltaText, deltaColor, timeColor, color } = sectorSplit(sectors, index);
   return (
     <div
       className={`rounded ${compact ? "p-2" : "p-2.5"} ${isActive ? "ring-1" : ""}`}
@@ -79,13 +97,12 @@ function SectorCell({ name, index, sectors, compact }: { name: string; index: nu
       <div className={`flex items-center gap-1.5 mb-1.5 ${compact ? "flex-wrap" : ""}`}>
         <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
         <span className="text-xs font-bold text-app-text-secondary">{name}</span>
-        <span className={`text-xl font-mono font-bold tabular-nums leading-none ${compact ? "order-last w-full text-right" : "ml-auto"}`} style={{ color: sectorTimeColor(sectors.currentTimes[index], best, isDone) }}>
+        <span className={`text-xl font-mono font-bold tabular-nums leading-none ${compact ? "order-last w-full text-right" : "ml-auto"}`} style={{ color: timeColor }}>
           {current > 0 ? formatLapTime(current) : "--:--.---"}
         </span>
-        {showDelta && (
-          <span className={`text-xs font-mono font-bold ${compact ? "ml-auto" : ""}`} style={{ color: delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)" }}>
-            {delta <= 0 ? "" : "+"}
-            {delta.toFixed(3)}
+        {delta !== undefined && (
+          <span className={`text-xs font-mono font-bold ${compact ? "ml-auto" : ""}`} style={{ color: deltaColor }}>
+            {deltaText}
           </span>
         )}
       </div>

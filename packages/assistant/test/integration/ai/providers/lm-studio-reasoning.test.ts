@@ -1,6 +1,6 @@
 import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
-import { buildCompareEngineerRunOptions, buildLapAnalysisRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
+import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import type { AiFeature } from "@raceiq/assistant/ai/ai-features";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
@@ -17,9 +17,9 @@ afterAll(() => getSecret.mockRestore());
 
 const MODEL = "qwen/qwen3.5-9b";
 const WIRE = { on: "wire-on", off: "wire-off" };
-const REPORT = JSON.stringify({ verdict: "Brake later", pace: [], handling: [], corners: [], technique: [], setup: [] });
+const REPORT = JSON.stringify({ verdict: "Brake later" });
 
-type ChatBody = { reasoning_effort?: string; max_tokens?: number; stream?: boolean; tools?: unknown[]; response_format?: unknown; messages: { role: string }[] };
+type ChatBody = { reasoning_effort?: string; max_tokens?: number; stream?: boolean; tools?: unknown[]; messages: { role: string }[] };
 
 function streamed(deltas: object[], finish: string) {
   const chunk = (delta: object, finish_reason: string | null) =>
@@ -119,14 +119,6 @@ function agentFor(feature: AiFeature) {
 const contextFor = async (feature: AiFeature, settings: AppSettings) =>
   createModelContext(await resolveAi(feature, settings, undefined, undefined, WIRE))!;
 
-async function analyseLap(settings: AppSettings) {
-  const requestContext = await contextFor("analysis", settings);
-  const structuringModel = await getModel("analysis", requestContext);
-  return agentFor("analysis").generate("Review the lap", {
-    requestContext, ...buildLapAnalysisRunOptions({ provider: "openai-compatible", model: MODEL, structuringModel }),
-  });
-}
-
 async function compareLaps(settings: AppSettings) {
   return agentFor("analysis").generate("Compare the laps", {
     requestContext: await contextFor("analysis", settings),
@@ -150,14 +142,9 @@ async function chat(settings: AppSettings) {
 const driverText = (error: unknown) => formatClientAiErrorMessage(toClientAiError(error));
 const efforts = () => bodies.map((body) => body.reasoning_effort);
 
-test("each section sends its own thinking choice, and the structuring pass sends none", async () => {
+test("each section sends its own thinking choice", async () => {
   const settings = settingsWith({ aiLocalReasoning: choose("on"), chatLocalReasoning: choose("off") });
 
-  expect((await analyseLap(settings)).object).toMatchObject({ verdict: "Brake later" });
-  expect(bodies.filter((body) => body.response_format).map((body) => body.reasoning_effort)).toEqual([undefined]);
-  expect(bodies.filter((body) => !body.response_format).map((body) => body.reasoning_effort)).toEqual(["wire-on"]);
-
-  bodies = [];
   expect((await compareLaps(settings)).object).toMatchObject({ verdict: "Brake later" });
   expect(efforts()).toEqual(["wire-on"]);
 
@@ -168,10 +155,9 @@ test("each section sends its own thinking choice, and the structuring pass sends
 
 test("model default sends no thinking value to a model that names its options", async () => {
   const settings = settingsWith();
-  expect((await analyseLap(settings)).object).toMatchObject({ verdict: "Brake later" });
   expect((await compareLaps(settings)).object).toMatchObject({ verdict: "Brake later" });
   expect((await chat(settings)).text).toContain("Tyres are fine.");
-  expect(bodies.length).toBeGreaterThan(3);
+  expect(bodies).toHaveLength(3);
   for (const body of bodies) expect(body).not.toHaveProperty("reasoning_effort");
 });
 
@@ -182,11 +168,10 @@ test.each([
 ])("%s gets the same requests as before", async (_name, metadata) => {
   native = metadata();
   const settings = settingsWith();
-  await analyseLap(settings);
   await compareLaps(settings);
   await chat(settings);
-  expect(bodies.filter((body) => !body.response_format).map((body) => [body.reasoning_effort, body.max_tokens])).toEqual([
-    ["none", 8192], ["medium", 8192], ["none", 4096], ["none", 4096],
+  expect(bodies.map((body) => [body.reasoning_effort, body.max_tokens])).toEqual([
+    ["medium", 8192], ["none", 4096], ["none", 4096],
   ]);
 });
 
@@ -222,12 +207,9 @@ test("a rejected thinking value names the setting to change and is not retried",
   const message = "LM Studio rejected Thinking: On. Choose Model default in Settings → AI and retry.";
   const settings = settingsWith({ aiLocalReasoning: choose("on"), chatLocalReasoning: choose("on") });
   reject = Response.json({ error: "Invalid value for 'reasoning_effort'" }, { status: 400 });
-  for (const analyse of [analyseLap, compareLaps]) {
-    bodies = [];
-    const error = await analyse(settings).catch((failure: unknown) => failure);
-    expect(driverText(error)).toBe(message);
-    expect(efforts()).toEqual(["wire-on"]);
-  }
+  const error = await compareLaps(settings).catch((failure: unknown) => failure);
+  expect(driverText(error)).toBe(message);
+  expect(efforts()).toEqual(["wire-on"]);
   bodies = [];
   expect(driverText((await chat(settings)).error)).toBe(message);
   expect(efforts()).toEqual(["wire-on"]);

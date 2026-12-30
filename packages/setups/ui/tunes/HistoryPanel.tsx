@@ -2,10 +2,10 @@ import { FocusTimeline } from "./FocusTimeline";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { ExperimentActionRow } from "../../contracts";
 import { m } from "@raceiq/client-platform/messages";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useExperimentHistory, useUndo } from "../queries/experiment-history";
 import { useExperimentVersions } from "../queries/experiments";
+import { PRIMARY_PILL } from "../tune/browser/styles";
 /**
  * History panel (design Phase 9) — session-scoped, newest-first action log
  * with a single top-level Undo button that reverses exactly the newest
@@ -22,37 +22,37 @@ export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable">
+      <DialogContent size="md" showCloseButton={false} layout="scrollable">
         <DialogHeader>
-          <DialogTitle className="text-sm font-semibold text-app-text">{m.tunes_history()}</DialogTitle>
+          <DialogTitle>{m.tunes_history()}</DialogTitle>
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-app-text-dim">{nextPending ? m.tunes_undo_reverses({ action: describeAction(nextPending) }) : m.tunes_nothing_to_undo()}</p>
-          <Button variant="app-primary" size="app-sm" onClick={() => undo.mutate({ sessionId })} disabled={!nextPending || undo.isPending} className="shrink-0">
+          <p className="text-app-detail text-app-text-muted">{nextPending ? m.tunes_undo_reverses({ action: describeAction(nextPending) }) : m.tunes_nothing_to_undo()}</p>
+          <button type="button" className={PRIMARY_PILL} onClick={() => undo.mutate({ sessionId })} disabled={!nextPending || undo.isPending}>
             {undo.isPending ? m.tunes_undoing() : m.tunes_undo_last()}
-          </Button>
+          </button>
         </div>
 
-        <div className="rounded border border-app-border p-3">
-          <div className="text-app-caption uppercase tracking-wider text-app-text-muted mb-1.5">{m.tunes_focus()}</div>
+        <div className="rounded-2xl bg-app-card-raised p-3.5">
+          <div className="text-app-detail text-app-text-muted mb-1.5">{m.tunes_focus()}</div>
           <FocusTimeline experimentId={sessionId} versions={versions} />
         </div>
 
-        {undo.data?.warning && <div className="text-xs text-status-warning">{undo.data.warning}</div>}
-        {undo.isError && <div className="text-xs text-status-danger">{(undo.error as Error)?.message ?? m.tunes_undo_failed()}</div>}
+        {undo.data?.warning && <div className="text-app-detail text-status-warning">{undo.data.warning}</div>}
+        {undo.isError && <div className="text-app-detail text-status-danger">{(undo.error as Error)?.message ?? m.tunes_undo_failed()}</div>}
 
-        <div className="min-h-[120px] max-h-[45vh] overflow-y-auto border border-app-border rounded">
+        <div className="min-h-[120px] max-h-[45vh] overflow-y-auto rounded-2xl bg-app-card-raised">
           {isLoading ? (
-            <div className="p-3 text-xs text-app-text-dim">{m.common_loading()}</div>
+            <div className="p-3 text-app-detail text-app-text-muted">{m.common_loading()}</div>
           ) : actions.length === 0 ? (
-            <div className="p-3 text-xs text-app-text-dim">{m.tunes_no_actions_recorded()}</div>
+            <div className="p-3 text-app-detail text-app-text-muted">{m.tunes_no_actions_recorded()}</div>
           ) : (
             <ul className="divide-y divide-app-border">
               {actions.map((a) => (
-                <li key={a.id} className={`px-3 py-2 text-xs flex items-center justify-between gap-2 ${a.undone ? "opacity-40 line-through" : ""}`}>
+                <li key={a.id} className={`px-3 py-2 text-app-detail flex items-center justify-between gap-2 ${a.undone ? "opacity-40 line-through" : ""}`}>
                   <span className="text-app-text">{describeAction(a)}</span>
-                  <span className="text-app-text-muted font-mono shrink-0">{parseUtcTimestamp(a.createdAt).toLocaleTimeString()}</span>
+                  <span className="text-app-text-muted shrink-0">{parseUtcTimestamp(a.createdAt).toLocaleTimeString()}</span>
                 </li>
               ))}
             </ul>

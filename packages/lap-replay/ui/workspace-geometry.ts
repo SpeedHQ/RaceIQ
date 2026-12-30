@@ -43,6 +43,13 @@ function stackedColumns(panelTabs: readonly SizedPanel[], stacks: ReplayPanelPag
   return columns;
 }
 
+function narrowColumnsToRail(columns: readonly PanelColumn[], contentWidth: number, railWidth: number) {
+  const spare = contentWidth - columns.length * MIN_WIDTH;
+  if (contentWidth <= railWidth || railWidth < columns.length * MIN_WIDTH || spare <= 0) return;
+  const share = (railWidth - columns.length * MIN_WIDTH) / spare;
+  for (const column of columns) column.width = Math.floor(MIN_WIDTH + Math.max(0, column.width - MIN_WIDTH) * share);
+}
+
 /** Widget columns the user never sized share the rail before it scrolls sideways. */
 function fitWidgetColumns(columns: readonly PanelColumn[], widths: ReplayPanelPage["widths"], contentWidth: number, railWidth: number) {
   if (columns.length <= 1 || contentWidth <= railWidth || columns.some((column) => widths[column.id] !== undefined)) return;
@@ -50,13 +57,14 @@ function fitWidgetColumns(columns: readonly PanelColumn[], widths: ReplayPanelPa
   for (const column of columns) column.width = Math.min(column.width, fitted);
 }
 
-export function workspaceGeometry({ panels, dockedIds, layout, pinnedWidths, narrow, available }: {
+export function workspaceGeometry({ panels, dockedIds, layout, pinnedWidths, narrow, available, fitsRail = false }: {
   panels: readonly SpectateWorkspacePanel[];
   dockedIds: ReadonlySet<string>;
   layout: ReplayPanelPage;
   pinnedWidths: ReplayPanelPage["widths"];
   narrow: boolean;
   available: number;
+  fitsRail?: boolean;
 }): WorkspaceGeometry {
   const panelTabs = dockedTabs(panels, dockedIds, layout, narrow, available);
   if (narrow) {
@@ -71,6 +79,7 @@ export function workspaceGeometry({ panels, dockedIds, layout, pinnedWidths, nar
   const railMaximum = Math.max(0, available - Math.min(MIN_SCENE_WIDTH, available * 0.5));
   const railMinimum = Math.min(MIN_WIDTH, railMaximum);
   const railWidth = sizeRail(columns, layout, available, railMinimum, railMaximum);
+  if (fitsRail) narrowColumnsToRail(columns, columns.reduce((total, column) => total + column.width, 0), railWidth);
   return { narrow, available, pinnedColumns, pinnedScale, panelTabs, columns, railMinimum, railMaximum, railWidth, shownRailWidth: Math.round(railWidth * pinnedScale) };
 }
 

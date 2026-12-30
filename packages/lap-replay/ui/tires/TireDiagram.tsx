@@ -125,8 +125,8 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
           {wheel(3, "right")}
         </div>
       </div>
-      {/* Wheel centers sit at SVG y=55; exclude the readouts below each axle. */}
-      {readable && <div className="absolute top-[calc(25%+55px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 justify-center">
+      {/* Wheel centers sit at SVG y=55; exclude the readouts below each axle, and clear the front suspension values. */}
+      {readable && <div className="absolute top-[calc(25%+61px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 justify-center">
         <WeightShiftRadar frame={frame} gameId={gameId} compact />
       </div>}
     </div>

@@ -5,6 +5,7 @@
   "exports": {
     "./AppInput": "./src/AppInput.tsx",
     "./DropdownMenu": "./src/DropdownMenu.tsx",
+    "./FitToViewport": "./src/FitToViewport.tsx",
     "./InfoTooltip": "./src/InfoTooltip.tsx",
     "./NoteModal": "./src/NoteModal.tsx",
     "./ProcessingStatus": "./src/ProcessingStatus.tsx",
@@ -22,6 +23,7 @@
     "./combobox-02": "./src/combobox-02.tsx",
     "./control-labels": "./src/control-labels.tsx",
     "./dialog": "./src/dialog.tsx",
+    "./dot-number": "./src/dot-number.tsx",
     "./empty-state-overlay": "./src/empty-state-overlay.tsx",
     "./field": "./src/field.tsx",
     "./input": "./src/input.tsx",
@@ -32,8 +34,8 @@
     "./native-select": "./src/native-select.tsx",
     "./panel-section-header": "./src/panel-section-header.tsx",
     "./sector-times": "./src/sector-times.tsx",
-    "./separator": "./src/separator.tsx",
     "./session-type-badge": "./src/session-type-badge.tsx",
+    "./setting-row": "./src/setting-row.tsx",
     "./setup-range-bar": "./src/setup-range-bar.tsx",
     "./skeleton": "./src/skeleton.tsx",
     "./sortable-table-head": "./src/sortable-table-head.tsx",
@@ -51,7 +53,8 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/client-ui"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
@@ -64,6 +67,7 @@
     "lucide-react": "^1.96.0"
   },
   "devDependencies": {
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0"
   },

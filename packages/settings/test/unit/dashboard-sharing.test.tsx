@@ -20,7 +20,7 @@ test("only an active address on the local network is shared", async () => {
   const { user } = await openAccess();
   expect(codes()).toEqual([`QR code for ${URL_15}`]);
   expect(screen.getByText("Connect to the same network, then scan the QR code or open the link.")).toBeDefined();
-  const urls = within(screen.getByRole("group", { name: "Dashboard URLs" }));
+  const urls = within(screen.getByRole("region", { name: "Dashboard URLs" }));
   for (const host of HOSTS) expect(urls.getByRole("link", { name: `http://${host}:3117` })).toBeDefined();
   await user.click(screen.getByRole("switch", { name: /Inactive LAN/ }));
   expect(urls.getByRole("link", { name: "http://192.0.2.16:3117" })).toBeDefined();

@@ -42,7 +42,7 @@ describe("get_compare_analysis tool", () => {
             severity: "major",
           },
         ],
-        coaching: [{ tip: "Brake later", detail: "At T1", targetLap: "B" }],
+        coaching: [{ tip: "Brake later", detail: "At T1", targetLap: "A" }],
       };
       return lo === 3 && hi === 7
         ? ({ analysis: JSON.stringify(analysis), model: "test-model" } as never)

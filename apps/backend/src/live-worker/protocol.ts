@@ -103,6 +103,7 @@ export type WorkerToMain =
   | { type: "maintenance-lock-release"; lockId: number }
   | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }
   | { type: "experiment-live-session"; session: LiveSessionIdentity | null }
+  | { type: "experiment-in-pits"; inPits: boolean | null }
   | { type: "udp-counters"; counters: UdpCounters }
   | { type: "iracing-logging"; values: Record<string, unknown>; frameTimeMs: number }
   | { type: "iracing-identity"; identity: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName"> }

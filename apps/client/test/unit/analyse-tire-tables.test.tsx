@@ -1,4 +1,4 @@
-import { renderWithQueries, screen, within } from "@raceiq/test-dom";
+import { fireEvent, renderWithQueries, screen, within } from "@raceiq/test-dom";
 import { expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -32,17 +32,18 @@ function wheelsTable(gameId: ComponentProps<typeof AnalyseTireWheelsPanel>["game
 
 function dynamics(gameId: ComponentProps<typeof AnalyseDynamicsPanel>["gameId"], frame: SemanticAnalysisFrame) {
   const { unmount } = renderWithQueries(<AnalyseDynamicsPanel frame={frame} gameId={gameId} units={units} />);
-  const balanceButton = screen.getByRole("button", { name: /Balance tooltip/ });
+  const balanceButton = screen.getByRole("button", { name: /Balance: show explanation/ });
   const valueOf = (label: string) => screen.queryByText(label)?.nextElementSibling?.textContent;
   const seen = {
     rows: screen.queryAllByRole("row").length ? wheelRows() : {},
     balance: balanceButton.nextElementSibling!.textContent,
-    balanceNote: balanceButton.textContent!,
     brakeBias: valueOf("Brake Bias"),
     migration: valueOf("Brake migration"),
   };
+  fireEvent.click(balanceButton);
+  const balanceNote = screen.queryByRole("tooltip")?.textContent;
   unmount();
-  return seen;
+  return { ...seen, balanceNote };
 }
 
 test("the wheel table shows each wheel's own reading and a dash where one is missing", () => {

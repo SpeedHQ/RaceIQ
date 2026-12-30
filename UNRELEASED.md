@@ -1,33 +1,50 @@
 ### Breaking
 
+- The generated lap report (**Analyse Lap**) is gone. Ask **AI chat** about the lap instead.
 - Recordings compressed by this version cannot be opened by older versions of RaceIQ.
 - F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
+- RaceIQ now comes as a desktop app on Windows, macOS and Linux; the version that runs in your browser is only available as a Docker image. On Windows, installing the update replaces the browser version with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
 
 ### Features
 
+- After an update, RaceIQ shows once what changed since your last version.
 - RaceRoom drivers can capture sessions and review saved lap timing and 3D replay in RaceIQ.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
-- Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay.
-- Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
-- Spectate and Replay: select **Reset panel layout** in the **Actions** menu to return panel sizes and order to their defaults; your pages and the widgets on them stay.
+- Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
-- See where a lap loses time against another: the new **Time loss** view in session analysis, Experiments review, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
+- See where a lap loses time against another: the new **Time loss** view in Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
+- Session **Consistency**: see how far your laps are from your best lap or your theoretical best, corner by corner, for all laps or one. Also in Experiments review.
+- Session **Coaching**: see what to change on your next lap. Your driving is grouped into habits such as braking too early, and each corner shows where to brake, how slow to go and where to be back on full throttle, on the real road in 2D or by driving through it in **3D** beside the suggested lap.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
+- Experiments are redesigned: the list shows what each experiment gained, and every version has its own page with average lap, sectors, fuel, tire wear, top speed, laps and what changed.
+- Experiments: every run uses the same test screen. Drive out again and the next run starts by itself, laps past your target keep counting, and **I changed the setup** adds a new version. In Assetto Corsa Competizione the map shows the other cars and says **Clear** or **Wait** for the pit exit.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
 - Experiments: search and filter past laps by lap time, tune, date or validity in **Add laps from history**; laps you selected stay selected while hidden.
 - Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it, or keep the change as a new version and the tested setup gets its own file again.
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
-- The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
+- The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page. On wide screens the selected event stays on the left with its track, best laps, best sectors and stints.
 - Sessions: your search and the **Favourites** filter now stay when you reload or go back, and you can bookmark a filtered list.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
-- Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
-- Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
-- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
-- AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
-- The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
+- The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
+- Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
+- A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
+- **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.
+- **Compare** starts with your laps: pick a track, then two laps from one list, and see the gap and the time difference per corner before you open them. Filter by whose laps, favorites, notes, car or setup.
+- Compare shows a new **Summary** for two laps: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
+- Compare: **Spectate**, **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
+- The setup wizard is redesigned: each step previews your choice, you can turn on the Race Engineer and Spotter and pick a voice, and the last step shows whether your game is sending data. It also explains that RaceIQ records in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
+- The **Chat Sessions** page now shows your whole conversation beside the list, so you can read it and carry on without leaving. Search chats by question, filter by laps, comparisons or experiments, and still read chats about deleted laps.
+- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use with its progress shown.
+- AI chats: larger, clearer text, a roomier message box, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
+- AI chats: watch each lookup run and finish, and see your voice and the reply as a live wave in place of the message box.
+- Compare: select **Compare both laps with AI** on **Summary** to read the verdict, corner cards and coaching for lap A in the page. Reports saved before this update need to be run again.
+- The home page and each game's home are redesigned: your latest session fills the top of the page with its track, car and map, and below it they show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
 - Overlays: each game keeps its own active on-screen layout and RaceIQ switches to it automatically when you start the game, with Race starter as the default.
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
@@ -46,18 +63,26 @@
 - AI chats: ask about any channel recorded for your car, or how it differs between two laps, such as tire and brake temperature, wheel slip, suspension or DRS, over a corner, a straight or the whole lap.
 - AI chats in F1 25: ask how much battery each lap used on a straight and in which mode, so a speed gap caused by battery use is not blamed on your driving.
 - AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so reading 100 F1 25 laps takes about 1 second instead of 12 in our tests.
+- Home, Sessions, session Debrief, Cars, Tracks and track Info and Laps pages: read your key figures and lap times in dot-matrix numbers on larger, rounded cards. On wide screens your key figures or the selected car or track stay in view beside the rest of your data on every one of these pages except Home.
+- Session and single-lap Analyse: the map and findings stay in view beside the charts on wide screens, and **AI chat** opens beside every session page.
+- The sidebar is now a slim bar of new icons that leaves more room for your data; point at it to see the page names.
 - Le Mans Ultimate: RaceIQ can remove other cars' data from recordings older than 7 days to a year, and keeps your own laps; turn it on in **Settings → Storage**. It is off by default and skips favorites.
 - Recordings take less disk space, most of all in Le Mans Ultimate: about 1.9 GB instead of 4.1 GB in a sample of our recordings. RaceIQ converts recordings it compressed earlier in the background and pauses while you drive; see the space used in **Settings → Storage**.
 - F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
 - On the Driver page, Details can now show which turns you drive least consistently across sessions.
 - AI chats: lap comparisons, setup changes, brake-point and line advice, drills and F1 25 community setups now show as small charts and cards inside the reply.
-- LM Studio models that can think now use the model's own thinking setting for lap analysis, Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
+- LM Studio models that can think now use the model's own thinking setting for Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
 - Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
 - Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
 - AMS2: car catalogue cards now show a thumbnail for each car.
 
 ### Fixes
 
+- Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
+- A new installation opens on the welcome page and is reachable only from your own PC until you allow other devices. It was treated as an update, which skipped the welcome page and accepted connections from your network.
+- The track analysis charts, recording imports, setup lists and game start instructions now follow your chosen language instead of always showing English.
+- Steering wheels show their names again.
+- Forza setups show tire pressures entered in psi as psi instead of bar.
 - iRacing: the 3D replay now shows your car on tracks RaceIQ has no 3D map for, and its track message no longer covers the circuit overview.
 - Tire pressure warnings no longer judge other games by Assetto Corsa Competizione's 27.5 psi target.
 - Setup advice moves brake bias forward, not rearward, when only the rear wheels lock.
@@ -73,8 +98,8 @@
 - Changing the track of a recorded session now updates its distance on the home page.
 - Lap insights no longer miss a late throttle pickup when you briefly steered the other way before the corner.
 - Race strategy now explains clearly when the race is too short for the minimum number of pit stops.
+- AI chat and the Compare report now work when an AI provider is set to its **Default** model, instead of asking you to set up AI again.
 - The back button in an experiment and the track and car names in Analyse now follow your language.
-- A damaged setup no longer stops the AI analysis of a lap.
 - Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
 - AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
 - Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.
@@ -90,6 +115,7 @@
 - Race strategy no longer shows too low fuel use after a lap whose end was not received; saved sessions are recalculated when RaceIQ starts.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
 - Compare still draws the track map when the track edges cannot be loaded.
+- Compare: the map in **Focus View** is no longer mirrored left to right, and the small overview map above it is gone.
 - The lap classification notice no longer takes the keyboard away from a replay.
 - The last segment stays highlighted at the end of the lap.
 - Deleting laps on a track page now tells you when it failed, and why.
@@ -119,7 +145,8 @@
 - Corner guides for Forza's Eaglerock, Grand Oak, Hakone, Maple Valley and Sunset Peninsula now cover every turn on the map. Some notes described turns those circuits do not have.
 - Alternate layouts, such as the Homestead and Indianapolis ovals, no longer show corner notes written for the venue's main circuit, and AI chats no longer quote them.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
-- The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
+- The update card now shows RaceIQ finishing up before it installs the update and restarts.
+- The desktop app no longer shows features that are still in development: race strategy planning, F1 25 experiments and on-screen game overlays.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
@@ -151,6 +178,7 @@
 
 ### Internal
 
+- Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.

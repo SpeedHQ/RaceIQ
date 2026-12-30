@@ -75,10 +75,10 @@ export function SessionLapSelectionDialog({ open, onOpenChange, laps, selectedLa
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60" className="@container/session-lap flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden bg-app-bg p-0">
+      <DialogContent size="wide" showCloseButton={false} className="@container/session-lap flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="flex shrink-0 flex-row items-start justify-between gap-3 px-4 pb-3 pt-4">
           <div className="min-w-0">
-            <DialogTitle className="text-app-title font-semibold text-app-text">{m.review_choose_laps_title()}</DialogTitle>
+            <DialogTitle>{m.review_choose_laps_title()}</DialogTitle>
             <DialogDescription className="mt-1 text-app-subtext text-app-text-muted">{m.review_choose_laps_description()}</DialogDescription>
           </div>
           <Button variant="close-action" size="icon-sm" onClick={() => onOpenChange(false)} className="shrink-0" aria-label={m.review_close()}><X className="size-4" /></Button>
@@ -91,7 +91,7 @@ export function SessionLapSelectionDialog({ open, onOpenChange, laps, selectedLa
           )}
         </div>
         <LapTable query={query} laps={laps} draftIds={draftIds} draftPrimary={draftPrimary} onToggle={toggleLap} onPrimary={(id) => select(draftIds.includes(id) ? draftIds : [...draftIds, id], id)} />
-        <DialogFooter className="-mx-0 -mb-0 shrink-0 flex-row flex-wrap items-center justify-between gap-2 rounded-none border-t border-app-border bg-transparent px-4 py-3">
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-app-border px-4 py-3">
           <p role="status" className={`text-app-subtext ${draftIds.length === 0 ? "text-status-danger" : "text-app-text-muted"}`}>
             {draftIds.length === 0 ? m.review_choose_at_least_one_lap() : m.review_laps_selected({ count: draftIds.length, max: MAX_ANALYSE_LAPS })}
             {draftIds.length > 0 && <span className="block text-app-label">{m.review_lap()} {selectedLaps.map((lap) => lap.lapNumber).join(", ")}</span>}

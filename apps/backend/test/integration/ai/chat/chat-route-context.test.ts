@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { RequestContext } from "@mastra/core/request-context";
 import { db } from "@raceiq/db";
 import { lapAnalyses, laps, sessions, tunes } from "@raceiq/db/schema";
-import { getAnalysis, saveAnalysis } from "@raceiq/db/analysis-queries";
 import { chatThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { LOCAL_CHAT_MAX_OUTPUT_TOKENS } from "@raceiq/assistant/ai/chat-stream-options";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
@@ -12,11 +11,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../../src/games/init";
 import { createChatRoutes } from "../../../../src/routes/laps/chat-routes";
 import { buildLapChatInstructions, lapChatPrepareStep } from "../../../../src/mastra/agents/lap-chat";
-import { assertLapInBoundScope, assertPrimaryLapInScope, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { assertLapInBoundScope, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { listSessionLapsTool } from "@raceiq/assistant/mastra/tools/session-laps";
 import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/mastra/tools/segment-gaps";
-import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
-import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { tuneChatRoutes } from "../../../../src/routes/tune-chat-routes";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import * as lapQueries from "@raceiq/backend-core/db/lap-read-queries";
@@ -78,36 +75,6 @@ async function makeLapFixture(lapNumber: number, label: string) {
     sessionId: session!.id, tuneId: tune!.id, lapNumber, lapTime: 91.234, isValid: true,
   }).returning({ id: laps.id }).get();
   fixtures.push({ id: lapRow!.id, sessionId: session!.id, tuneId: tune!.id });
-  const setupContext = setupContextForLap({
-    id: lapRow!.id,
-    gameId: "fm-2023",
-    carId: "1",
-    trackId: "19",
-    carSetup: null,
-    telemetry: [telemetry] as never,
-  }, undefined, {
-    id: tune!.id, gameId: "fm-2023", carId: "1", trackId: "19", settings: { setupLabel: label },
-  });
-  await saveAnalysis(lapRow!.id, JSON.stringify({
-    verdict: `analysis-${label}`,
-    evidenceVersion: lapEvidenceVersion,
-    pace: [],
-    handling: [],
-    corners: [],
-    technique: [],
-    setup: [],
-    setupProvenance: {
-      gameId: setupContext.gameId ?? null,
-      gameVersion: null,
-      carModel: setupContext.carModel ?? null,
-      carVersion: null,
-      trackName: setupContext.trackName ?? null,
-      setupVersion: setupContext.setupVersion ?? null,
-      lapId: setupContext.lapId ?? null,
-    },
-  }), {
-    inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "fixture",
-  });
   return { id: lapRow!.id, sessionId: session!.id, lapNumber, tuneId: tune!.id };
 }
 
@@ -144,7 +111,7 @@ function lap(fixture: { id: number; lapNumber: number; tuneId: number }) {
 }
 
 describe("lap chat route context and targeted removal", () => {
-  test("session roster unlocks sibling laps read-only and leaves other sessions out", async () => {
+  test("session roster unlocks sibling laps and leaves other sessions out", async () => {
     const current = await makeLapFixture(2, "CURRENT");
     const sibling = await makeLapFixture(1, "SIBLING");
     const outsider = await makeLapFixture(3, "OUTSIDER");
@@ -156,7 +123,6 @@ describe("lap chat route context and targeted removal", () => {
       { lapId: current.id, lapNumber: 2, current: true },
     ] });
     expect(() => assertLapInBoundScope(requestContext, sibling.id)).not.toThrow();
-    expect(() => assertPrimaryLapInScope(requestContext, sibling.id)).toThrow();
     expect(() => assertLapInBoundScope(requestContext, outsider.id)).toThrow();
   });
 
@@ -176,7 +142,7 @@ describe("lap chat route context and targeted removal", () => {
     expect(await response.json()).toMatchObject({ messages: [{ id: "answer", role: "assistant", parts }] });
   });
 
-  test("passes current lap, analysis and setup into real lap-chat instructions on each turn", async () => {
+  test("passes current lap and setup into real lap-chat instructions on each turn", async () => {
     const firstLap = await makeLapFixture(51, "SETUP-41");
     const secondLap = await makeLapFixture(62, "SETUP-52");
     const fixturesById = new Map([[firstLap.id, firstLap], [secondLap.id, secondLap]]);
@@ -213,27 +179,12 @@ describe("lap chat route context and targeted removal", () => {
     expect(turns).toHaveLength(2);
     expect(turns[0].context).toContain("Current lap: Lap #51 — 91.234s");
     expect(turns[0].context).toContain(`Internal lap reference (for RaceIQ tools only; never ask the driver to look it up): ${firstLap.id}`);
-    expect(turns[0].context).toContain("Verdict: analysis-SETUP-41");
     expect(turns[0].context).toContain("Game-specific setup: setupLabel: SETUP-41");
     expect(turns[1].context).toContain("Current lap: Lap #62 — 91.234s");
     expect(turns[1].context).toContain(`Internal lap reference (for RaceIQ tools only; never ask the driver to look it up): ${secondLap.id}`);
-    expect(turns[1].context).toContain("Verdict: analysis-SETUP-52");
     expect(turns[1].context).toContain("Game-specific setup: setupLabel: SETUP-52");
     expect(JSON.stringify(turns[0].messages)).toContain("follow up");
     expect(JSON.stringify(turns[1].messages)).toContain("follow up");
-
-    const stored = await getAnalysis(firstLap.id);
-    await db.update(lapAnalyses)
-      .set({ analysis: JSON.stringify({ ...JSON.parse(stored!.analysis), evidenceVersion: "0:outdated" }) })
-      .where(eq(lapAnalyses.lapId, firstLap.id));
-    const outdatedResponse = await app.request(`/api/laps/${firstLap.id}/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: [{ id: "turn-outdated", role: "user", parts: [{ type: "text", text: "follow up" }] }] }),
-    });
-    expect(outdatedResponse.status).toBe(200);
-    expect(turns[2].context).toContain("Current lap: Lap #51 — 91.234s");
-    expect(turns[2].context).not.toContain("analysis-SETUP-41");
   });
 
   test.each([
@@ -341,7 +292,7 @@ describe("lap chat route context and targeted removal", () => {
     }
   });
 
-  test("excludes mismatched and unreadable linked setups without losing lap or analysis context", async () => {
+  test("excludes mismatched and unreadable linked setups without losing lap context", async () => {
     const fixture = await makeLapFixture(55, "ASSOCIATION");
     const prompts: string[] = [];
     const app = createChatRoutes({
@@ -381,7 +332,6 @@ describe("lap chat route context and targeted removal", () => {
       const instructions = prompts.at(-1)!;
       expect(instructions).not.toContain("UNRELATED-SETUP");
       expect(instructions).toContain("Lap #55");
-      expect(instructions).toContain("analysis-ASSOCIATION");
     }
   });
 
@@ -431,12 +381,14 @@ describe("lap chat route context and targeted removal", () => {
     expect(JSON.stringify(receivedMessages)).not.toContain("data:image/png");
     const reloaded = await app.request(`/api/laps/${fixture.id}/chat`);
     expect(JSON.stringify(await reloaded.json())).not.toContain("data:image/png");
-    const analysisBeforeClear = await getAnalysis(fixture.id);
-    expect(analysisBeforeClear).not.toBeNull();
+    const savedReports = () => db.select().from(lapAnalyses).where(eq(lapAnalyses.lapId, fixture.id)).all();
+    await db.insert(lapAnalyses).values({ lapId: fixture.id, analysis: "{}" }).run();
+    const reportsBeforeClear = await savedReports();
+    expect(reportsBeforeClear).toHaveLength(1);
     const cleared = await app.request(`/api/laps/${fixture.id}/chat`, { method: "DELETE" });
     expect(cleared.status).toBe(200);
     expect((await memory.recall({ threadId })).messages).toEqual([]);
-    expect(await getAnalysis(fixture.id)).toEqual(analysisBeforeClear);
+    expect(await savedReports()).toEqual(reportsBeforeClear);
   });
   test("adds the spoken-style instruction only for voice turns", async () => {
     const systems: unknown[] = [];
@@ -593,10 +545,9 @@ test("comparison chat adds the spoken-style instruction only for voice turns and
   }
 });
 
-test("a message to the comparison chat gets the model's reply, both are kept, and no report of one lap is made", async () => {
+test("a message to the comparison chat gets the model's reply and both are kept", async () => {
   const first = await makeLapFixture(73, "PLAIN-A");
   const second = await makeLapFixture(74, "PLAIN-B");
-  for (const { id } of [first, second]) await db.delete(lapAnalyses).where(eq(lapAnalyses.lapId, id)).run();
   const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
     ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
   });
@@ -615,7 +566,6 @@ test("a message to the comparison chat gets the model's reply, both are kept, an
     const history = await (await comparisonRoutes.request(path)).json() as { messages: { role: string }[] };
     expect(history.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
     expect(JSON.stringify(history)).toContain("Brake later.");
-    expect(await Promise.all([first, second].map(({ id }) => getAnalysis(id)))).toEqual([null, null]);
   } finally {
     await comparisonRoutes.request(path, { method: "DELETE" });
     model.spy.mockRestore();

@@ -1,5 +1,6 @@
 .game-brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.game-brand img { height: 38px; max-width: 128px; object-fit: contain; }
+.game-brand img { height: 30px; max-width: 128px; object-fit: contain; }
+.game-brand h1:not(.sr-only) { font-size: var(--text-app-title); }
 .game-error { margin-top: 14px; color: var(--status-danger); font-size: var(--text-app-detail); }
 
 .game-grid .dash-table { margin-top: 10px; }
@@ -30,13 +31,7 @@
 .game-dash .game-empty > b { display: block; margin-bottom: 4px; color: var(--app-text); font-size: var(--text-app-heading); font-weight: var(--font-weight-bold); }
 .game-empty .dash-button { margin-top: 14px; }
 
-@container workspace (max-width: 1280px) and (min-width: 981px) {
-  .game-dash .dash-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .game-dash .dash-totals > div:nth-child(n + 6) { border-top: 1px solid var(--dash-line); }
-  .game-dash .dash-totals > div:nth-child(6) { border-left: 0; }
-}
 @container workspace (max-width: 700px) {
-  .game-brand h1 { font-size: var(--text-app-title); }
   .game-brand img { height: 28px; max-width: 84px; }
   .game-dash .dash-bars li > span:nth-of-type(n) { white-space: normal; }
   .game-cars { --frame-width: 96px; --frame-height: 52px; }

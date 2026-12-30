@@ -1,6 +1,7 @@
 import { cacheDelete } from "./telemetry-replay-storage";
 import { Effect, Schedule } from "effect";
-import { linkLapToRun, type LapRunLink } from "../experiments/run-service";
+import type { Trip } from "../experiments/live-drive";
+import { linkLapToRun, liveTripOf, type LapRunLink } from "../experiments/run-service";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -52,7 +53,8 @@ export function insertLap(
   nativeSectors: number[] | null = null,
   timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource), undefined, "lap.insert")
+  const trip = liveTripOf(sessionId);
+  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource), undefined, "lap.insert")
     .then(async ({ lapId, publishRun }) => {
       await publishRun?.().catch(reportRunFailure);
       return lapId;
@@ -72,6 +74,7 @@ function recordLapInRun(runLink: LapRunLink, lapId: number): Promise<(() => Prom
 }
 
 async function doInsertLap(
+  trip: Trip | undefined,
   sessionId: number,
   lapNumber: number,
   lapTime: number,
@@ -87,7 +90,7 @@ async function doInsertLap(
   nativeSectors: number[] | null = null,
   timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
-  const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+  const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
   const result = await db
     .insert(laps)
     .values({

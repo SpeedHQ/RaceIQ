@@ -51,6 +51,7 @@ function SceneButton({ label, tooltip = label, active, ...buttonProps }: SceneBu
       type="button"
       {...buttonProps}
       aria-label={label}
+      data-active={active || undefined}
       tooltip={tooltip}
       className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent${disabledStyle} sm:size-7 ${active ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
     />

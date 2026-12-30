@@ -166,9 +166,9 @@
     "./integrations/ai/tool-widgets": "./integrations/ai/tool-widgets.ts",
     "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
     "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts",
-    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts",
     "./test-support/dashboard-reducer": "./test-support/dashboard-reducer.ts",
-    "./racing/experiments/run": "./racing/experiments/run.ts"
+    "./racing/experiments/run": "./racing/experiments/run.ts",
+    "./racing/experiments/summary": "./racing/experiments/summary.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

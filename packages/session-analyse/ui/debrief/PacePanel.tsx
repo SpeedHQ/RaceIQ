@@ -15,12 +15,12 @@ export function PacePanel({ laps, statLaps }: { laps: LapMeta[]; statLaps: LapMe
   ];
   return (
     <section aria-label={m.recap_pace()} className={PANEL_CLASS}>
-      <div className="relative min-h-60 flex-1 overflow-hidden rounded-t-lg">
-        <div className="absolute inset-0">
+      <div className="relative -mx-2 h-64 [&_h2]:text-app-heading [&_h2]:font-medium [&_h2]:tracking-normal [&_h2]:text-app-text [&_h2]:normal-case">
+        <div className="absolute inset-0 [&>div]:border-b-0 [&>div>div:first-child]:border-b-0">
           <LapTimeChart sessionLaps={laps} />
         </div>
       </div>
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 border-t border-app-border px-3 py-1.5">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 border-t border-app-border pt-3">
         {stats.map((stat) => (
           <div key={stat.label} className="flex items-baseline gap-1.5">
             <dt className="text-app-compact text-app-text-muted">{stat.label}</dt>
