@@ -1,4 +1,4 @@
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapIdentitiesByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
@@ -27,8 +27,8 @@ export const listChannelsTool = createTool({
   description: "List every channel recorded for the driver's own car in this lap's game, with its unit and per-wheel order. Pass the ids to get_lap_window to read samples, or to compare_channels where offered.",
   inputSchema: z.object({ lapId: z.number().int().positive().optional() }),
   execute: async (input, ctx) => {
-    const lap = await getLapById(resolveScopedLap(ctx?.requestContext, input.lapId));
-    if (!lap?.gameId) throw new Error("Recorded lap telemetry unavailable.");
+    const [lap] = await getLapIdentitiesByIds([resolveScopedLap(ctx?.requestContext, input.lapId)]);
+    if (!lap) throw new Error("Recorded lap telemetry unavailable.");
     return {
       channels: Object.fromEntries(lapChannels(lap.gameId).map((variable) => [variable.id, variable.shape === "per-wheel" && variable.ordering ? `${variable.canonicalUnit}, ${variable.ordering.join("/")}` : variable.canonicalUnit])),
     };

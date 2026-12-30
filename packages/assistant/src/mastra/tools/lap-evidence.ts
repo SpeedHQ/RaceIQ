@@ -137,7 +137,7 @@ function readWindow({ lap, packets, runs, firstDistance: origin, carried, packet
 
 const windowTool = createTool({
   id: "get-lap-window",
-  description: "Read exact packet, track fraction range (start>end wraps), or metres from first recorded packet. Every sample includes simultaneous native signed steering with unit, throttle and brake percentages; null means unavailable. Optional channels take any ids from list_channels, up to 12; motion.speed, inputs.brake, inputs.accel, inputs.steer and inputs.gear work in every game. For two laps use referenceLapId and the same track fraction window; compare by fraction, never by packet index. Each lap paginates independently: continue with its lapId and nextPacket as fromPacket.",
+  description: "Read exact packet, track fraction range (start>end wraps), or metres from first recorded packet. Every sample includes simultaneous native signed steering with unit, throttle and brake percentages; null means unavailable. Optional channels take any ids from list_channels, up to 12; motion.speed, inputs.brake, inputs.accel and inputs.gear work in every game. For two laps use referenceLapId and the same track fraction window; compare by fraction, never by packet index. Each lap paginates independently: continue with its lapId and nextPacket as fromPacket.",
   inputSchema: windowInput,
   execute: async (input, ctx) => {
     if ([input.packet, input.range, input.metres].filter(s => s !== undefined).length !== 1) throw new Error("Specify exactly one packet, fraction range or metre range.");

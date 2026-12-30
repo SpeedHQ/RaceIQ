@@ -41,6 +41,26 @@ test("compared channels match the recorded packets of both laps", async () => {
   expect(drs.reference!.shareOfPacketsOn as number).toBeGreaterThan(0.05);
 });
 
+test("gears and codes report time at each value, never a mean", async () => {
+  const [lapId, referenceLapId] = ids;
+  const result = await run({ lapId, referenceLapId, channels: ["inputs.gear", "tires.actual-tyre-compound"] });
+  const packets = (await getLapById(lapId!))!.telemetry;
+  const gear = channel(result, "inputs.gear") as unknown as { target: { shareOfPacketsByValue: Record<string, number> } };
+  expect(gear.target.shareOfPacketsByValue["8"]).toBeCloseTo(mean(packets, (p) => Number(p.Gear === 8)), 3);
+  for (const { target, reference, meanDifference } of result.channels) {
+    expect(target).not.toHaveProperty("mean");
+    expect(reference).not.toHaveProperty("mean");
+    expect(meanDifference).toBeUndefined();
+  }
+});
+
+test("a count channel with fractional readings keeps its mean", async () => {
+  const [lapId, referenceLapId] = ids;
+  const fuel = channel(await run({ lapId, referenceLapId, channels: ["fuel.laps-remaining"] }), "fuel.laps-remaining");
+  expect(fuel.target).toHaveProperty("mean");
+  expect(typeof fuel.meanDifference).toBe("number");
+});
+
 test("a range that crosses the line covers the rest of the lap", async () => {
   const lapId = ids[0], channels = ["motion.speed"];
   const range = async (start: number, end: number) => channel(await run({ lapId, channels, range: { start, end } }), "motion.speed").target as { min: number; max: number };

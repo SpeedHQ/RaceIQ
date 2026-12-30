@@ -1,6 +1,5 @@
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
-import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/query";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { channelIds, selectChannels } from "./lap-channels";
@@ -11,13 +10,18 @@ const lapId = z.number().int().positive().optional();
 const fraction = z.number().min(0).max(1);
 
 type Lap = NonNullable<Awaited<ReturnType<typeof getLapById>>>;
-interface Total { sum: number; count: number; min: number; max: number }
+interface Total { sum: number; count: number; min: number; max: number; packetsByValue?: Map<number, number> }
+
+const DISCRETE_UNITS = new Set(["count", "unitless", "level", "configuration", "1", "index", "id", "flags", "bitfield", "irsdk_PaceMode", "irsdk_EngineWarnings", "irsdk_TrkSurf"]);
+const MAX_LISTED_VALUES = 8;
+const isDiscreteChannel = (definition: TelemetryVariableDefinition) => definition.valueType === "number" && DISCRETE_UNITS.has(definition.canonicalUnit);
 
 const round = (value: number) => Number(value.toPrecision(4));
 
-function measureChannels(lap: Lap, channels: readonly TelemetryVariableId[], range: { start: number; end: number } | undefined) {
-  const reader = lapChannelReader(lap, channels);
-  const totals: Total[][] = channels.map(() => []);
+function measureChannels(lap: Lap, definitions: readonly TelemetryVariableDefinition[], range: { start: number; end: number } | undefined) {
+  const reader = lapChannelReader(lap, definitions.map((definition) => definition.id));
+  const discreteUnits = definitions.map(isDiscreteChannel);
+  const totals: Total[][] = definitions.map(() => []);
   let packets = 0;
   for (let index = 0; index < lap.telemetry.length; index++) {
     const { frame, fraction: at } = reader.read(index);
@@ -32,25 +36,35 @@ function measureChannels(lap: Lap, channels: readonly TelemetryVariableId[], ran
       for (const [element, raw] of elements.entries()) {
         const measured = typeof raw === "boolean" ? Number(raw) : raw;
         if (typeof measured !== "number" || !Number.isFinite(measured)) continue;
-        const total = totals[channel]![element] ??= { sum: 0, count: 0, min: Infinity, max: -Infinity };
+        const total = totals[channel]![element] ??= { sum: 0, count: 0, min: Infinity, max: -Infinity, packetsByValue: discreteUnits[channel] ? new Map() : undefined };
         total.sum += measured;
         total.count++;
         total.min = Math.min(total.min, measured);
         total.max = Math.max(total.max, measured);
+        if (!Number.isInteger(measured)) total.packetsByValue = undefined;
+        else total.packetsByValue?.set(measured, (total.packetsByValue.get(measured) ?? 0) + 1);
       }
     }
   }
   return { packets, totals };
 }
 
-function summary(totals: readonly Total[], definition: TelemetryVariableDefinition) {
+const isDiscrete = (totals: readonly Total[]) => totals.every((total) => total.packetsByValue !== undefined);
+
+function valueShares({ packetsByValue, count }: Total) {
+  const common = [...packetsByValue!].sort((a, b) => b[1] - a[1]).slice(0, MAX_LISTED_VALUES);
+  return Object.fromEntries(common.map(([value, packets]) => [value, round(packets / count)]));
+}
+
+function summary(totals: readonly Total[], definition: TelemetryVariableDefinition, discrete: boolean) {
   if (!totals.some(Boolean)) return null;
-  const pick = (read: (total: Total) => number) => {
-    const values = Array.from(totals, (total) => total ? round(read(total)) : null);
+  const pick = <T>(read: (total: Total) => T) => {
+    const values = Array.from(totals, (total) => total ? read(total) : null);
     return definition.shape === "scalar" ? values[0]! : values;
   };
-  const mean = pick((total) => total.sum / total.count);
-  return definition.valueType === "boolean" ? { shareOfPacketsOn: mean } : { mean, min: pick((total) => total.min), max: pick((total) => total.max) };
+  if (discrete) return { shareOfPacketsByValue: pick(valueShares), distinctValues: pick((total) => total.packetsByValue!.size) };
+  const mean = pick((total) => round(total.sum / total.count));
+  return definition.valueType === "boolean" ? { shareOfPacketsOn: mean } : { mean, min: pick((total) => round(total.min)), max: pick((total) => round(total.max)) };
 }
 
 function meanDifference(target: readonly Total[], reference: readonly Total[], definition: TelemetryVariableDefinition) {
@@ -69,7 +83,7 @@ async function loadLap(context: object | undefined, id: number | undefined) {
 
 export const compareChannelsTool = createTool({
   id: "compare-channels",
-  description: "Mean, min and max of up to 12 channels from list_channels, over a track fraction range (start>end wraps) or the whole lap. With referenceLapId, also the same range of that lap and the difference in means (target minus reference). Useful for tyre and brake temperature, wheel slip, suspension, acceleration, DRS and fuel. Slip and acceleration are signed, so read min and max too. null means not measured. A difference is an observation, not proof of the time it cost.",
+  description: "Mean, min and max of up to 12 channels from list_channels, over a track fraction range (start>end wraps) or the whole lap. With referenceLapId, also the same range of that lap and the difference in means (target minus reference). Useful for tyre and brake temperature, wheel slip, suspension, acceleration, DRS and fuel. Slip and acceleration are signed, so read min and max too. Gears, counts, codes and flags give the share of packets at each value (8 most common) instead, with no difference. null means not measured. A difference is an observation, not proof of the time it cost.",
   inputSchema: z.object({
     lapId,
     referenceLapId: lapId,
@@ -79,13 +93,12 @@ export const compareChannelsTool = createTool({
   execute: async (input, ctx) => {
     const lap = await loadLap(ctx?.requestContext, input.lapId);
     const definitions = selectChannels(lap.gameId!, input.channels);
-    const ids = definitions.map((definition) => definition.id);
-    const target = measureChannels(lap, ids, input.range);
+    const target = measureChannels(lap, definitions, input.range);
     let reference: ReturnType<typeof measureChannels> | undefined;
     if (input.referenceLapId !== undefined) {
       const referenceLap = await loadLap(ctx?.requestContext, input.referenceLapId);
       if (!lap.trackId || lap.trackId !== referenceLap.trackId || lap.gameId !== referenceLap.gameId) throw new Error("Paired laps must share game and track.");
-      reference = measureChannels(referenceLap, ids, input.range);
+      reference = measureChannels(referenceLap, definitions, input.range);
     }
     if (!target.packets || reference?.packets === 0) return { available: false, reason: "No measured positions in this part of the lap" };
     return {
@@ -95,13 +108,15 @@ export const compareChannelsTool = createTool({
       channels: definitions.map((definition, index) => {
         const link = definition.games[lap.gameId!];
         const limitations = [...definition.limitations, ...(link.kind === "unavailable" ? [] : link.limitations)];
+        const targetTotals = target.totals[index]!, referenceTotals = reference?.totals[index];
+        const discrete = isDiscreteChannel(definition) && isDiscrete(targetTotals) && isDiscrete(referenceTotals ?? []);
         return {
           id: definition.id,
           unit: definition.canonicalUnit,
           order: definition.shape === "scalar" ? undefined : definition.ordering,
-          target: summary(target.totals[index]!, definition),
-          reference: reference && summary(reference.totals[index]!, definition),
-          meanDifference: reference && meanDifference(target.totals[index]!, reference.totals[index]!, definition),
+          target: summary(targetTotals, definition, discrete),
+          reference: referenceTotals && summary(referenceTotals, definition, discrete),
+          meanDifference: referenceTotals && !discrete ? meanDifference(targetTotals, referenceTotals, definition) : undefined,
           limitations: limitations.length ? limitations : undefined,
         };
       }),
