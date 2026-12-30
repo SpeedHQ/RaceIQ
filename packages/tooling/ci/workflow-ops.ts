@@ -1,4 +1,3 @@
-import { tmpdir } from "node:os";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { verifyPackedAssets } from "./smoke-packed-assets";
@@ -146,31 +145,6 @@ switch (operation) {
     run(["bun", "packages/tooling-ui/src/ui/merge-screenshot-renders.ts", "--input", join(env.RUNNER_TEMP!, "screenshot-renders"), "--output", preview]);
     break;
   }
-  case "release-client":
-    run(["bun", "install"], "apps/client");
-    run(["bun", "run", "build"], "apps/client");
-    // `client` build no longer typechecks; releases keep the gate.
-    run(["bun", "check", "--build"], "apps/client");
-    break;
-  case "prepare-dist":
-    mkdirSync("dist", { recursive: true });
-    break;
-  case "copy-client":
-    cpSync("apps/client/dist", "dist/public", { recursive: true });
-    break;
-  case "copy-addon": {
-    run(["bun", "packages/tooling-build/src/build/copy-libsql-addon.ts"]);
-    run(["bun", "packages/tooling-build/src/build/copy-duckdb-runtime.ts"]);
-    break;
-  }
-  case "patch-pe": {
-    const rcedit = join(env.TEMP ?? env.RUNNER_TEMP ?? tmpdir(), "rcedit.exe");
-    const response = await fetch("https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe");
-    if (!response.ok) throw new Error(`rcedit download failed: ${response.status}`);
-    await Bun.write(rcedit, response);
-    run([rcedit, "dist/raceiq.exe", "--set-version-string", "ProductName", "RaceIQ", "--set-version-string", "InternalName", "RaceIQ"]);
-    break;
-  }
   case "smoke-server": {
     const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     // Fails the job when the packaged binary cannot download and load the native speech library.
@@ -202,15 +176,6 @@ switch (operation) {
     } finally {
       server.kill();
     }
-    break;
-  }
-  case "install-inno": {
-    const installer = join(env.TEMP ?? env.RUNNER_TEMP ?? tmpdir(), "innosetup.exe");
-    const response = await fetch("https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe");
-    if (!response.ok) throw new Error(`Inno Setup download failed: ${response.status}`);
-    await Bun.write(installer, response);
-    run([installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=C:\\InnoSetup"]);
-    if (env.GITHUB_PATH) appendFileSync(env.GITHUB_PATH, "C:\\InnoSetup\n");
     break;
   }
   case "safe-git":

@@ -9,14 +9,14 @@ const release = { version: "99.0.0", currentVersion: "1.0.0", newReleases: [], f
 const label = () => "";
 const labels: ControlLabels = { cancel: label, clear: label, close: label, moreInfo: label, noData: label, noResults: label, notePlaceholder: label, noteTitle: label, save: label, search: label };
 
-test("the update dialog links to the release when the server cannot install it", () => {
-  render(<ControlLabelsProvider labels={labels}><UpdateModal {...release} updatesDisabled externalUpdateUrl={RELEASES} /></ControlLabelsProvider>);
+test("the update dialog links to the release for a server outside Docker", () => {
+  render(<ControlLabelsProvider labels={labels}><UpdateModal {...release} externalUpdateUrl={RELEASES} /></ControlLabelsProvider>);
   expect(screen.getByRole("link", { name: m.updates_external_download() }).getAttribute("href")).toBe(RELEASES);
   expect(screen.queryByRole("button", { name: m.label_install_update() })).toBeNull();
 });
 
-test("the update dialog offers to install when the server can", () => {
-  render(<ControlLabelsProvider labels={labels}><UpdateModal {...release} /></ControlLabelsProvider>);
-  expect(screen.getByRole("button", { name: m.label_install_update() })).toBeDefined();
+test("the update dialog names Docker when there is nothing to download", () => {
+  render(<ControlLabelsProvider labels={labels}><UpdateModal {...release} externalUpdateUrl={null} /></ControlLabelsProvider>);
+  expect(screen.getByText(m.updates_docker_managed())).toBeDefined();
   expect(screen.queryByRole("link")).toBeNull();
 });
