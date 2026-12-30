@@ -35,6 +35,8 @@ interface OnlineE2ESwitches {
 export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
   /** Ends every session the server handed out so far. */
   signedOut?: boolean;
+  /** Turns lap sharing off for every driver, as they can on the website. */
+  sharingOff?: boolean;
 };
 
 type Platform = "youtube" | "twitch" | "kick";
@@ -71,8 +73,9 @@ export async function startOnlineE2EPlatform() {
   const uploads = new Map<string, Upload>();
   let origin = "";
 
-  const control = ({ signedOut, ...patch }: OnlineE2EControl) => {
+  const control = ({ signedOut, sharingOff, ...patch }: OnlineE2EControl) => {
     Object.assign(switches, patch);
+    if (sharingOff) for (const driver of drivers.values()) driver.sharing = false;
     if (signedOut) sessions.clear();
   };
   const currentConsent = () => ({ termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion, acceptedAt: ACCEPTED_AT });

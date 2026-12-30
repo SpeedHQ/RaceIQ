@@ -33,7 +33,7 @@
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
-- Assetto Corsa EVO: in **Settings → Online**, sign in to share your best laps on the **Leaderboard**, choose your display name, connect your YouTube, Twitch or Kick channel, and download your data or remove a lap or your account at any time.
+- Assetto Corsa EVO: in **Settings → Online**, sign in to share your best laps on the **Leaderboard**, choose your display name, connect your YouTube, Twitch or Kick channel, and download your data or remove a lap or your account at any time. You can also change these at online.getraceiq.com; RaceIQ picks up a change to lap sharing the next time it sends a lap.
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.

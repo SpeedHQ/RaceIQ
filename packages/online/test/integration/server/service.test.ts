@@ -470,6 +470,18 @@ describe("laps", () => {
     await expect(service.removeLap("any", uploads)).rejects.toMatchObject({ code: "not_connected" });
   });
 
+  test("sharing turned off on the website shows here as soon as a lap is refused", async () => {
+    const { start, server } = await setup();
+    const service = start();
+    await signIn(service);
+    await share(service);
+    const uploads = (await service.getUploadContext())!;
+    server.control({ sharingOff: true });
+    await expect(service.sendLap(lap(), uploads, () => true)).rejects.toMatchObject({ code: "not_connected", retryable: true });
+    expect(await service.getUploadContext()).toBeNull();
+    expect(await service.getState()).toMatchObject({ preferences: { visibility: "private" }, uploadAllowed: false, sync: { blockedBy: "private" } });
+  });
+
   test("an ended session found while sending signs out", async () => {
     const { start, server, secrets } = await setup();
     const service = start();

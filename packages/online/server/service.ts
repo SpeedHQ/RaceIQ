@@ -17,6 +17,7 @@ import { createWorkerApi, type WorkerApi, type WorkerProfile, type WorkerUpload 
 import { OLD_ONLINE_SESSION_SECRET, ONLINE_SESSION_SECRET, type DashboardSignInAttempt, type DashboardSignInCompletion } from "./worker-protocol";
 
 const POLICY_MAX_AGE_MS = 60 * 60_000;
+const ACCOUNT_REFUSALS: ReadonlySet<string> = new Set(["sharing_required", "not_invited", "account_unavailable"]);
 const POLICY_RETRY_MS = 30_000;
 const ACCOUNT_MAX_AGE_MS = 10 * 60_000;
 const SIGN_IN_TTL_MS = 10 * 60_000;
@@ -504,6 +505,8 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       try {
         return await withSession(token, sendLap(api, token, { ...input, isCurrent: async () => isAuthorized() && await input.isCurrent() && isAuthorized() }));
       } catch (cause) {
+        // The driver can change sharing on the website, so a refusal means this PC's settings are old.
+        if (cause instanceof OnlineAdapterError && ACCOUNT_REFUSALS.has(cause.code)) await readAccount();
         // Sharing that stopped halfway says nothing about the lap, so it must stay sendable.
         throw isAuthorized() ? cause : new OnlineAdapterError("not_connected", true);
       }
