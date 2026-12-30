@@ -3,7 +3,6 @@ import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
-import { type AiPanelHandle, LapReport, useLapReport } from "@raceiq/assistant-ui/ui";
 import { useCookieState } from "../../hooks/useCookieState";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { client } from "../../lib/rpc";
@@ -108,8 +107,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     if (search.ai === 1) setAiPanelOpen(true);
   }, [search.ai, setAiPanelOpen]);
   const [setup, setSetup] = useState<F1CarSetup | null>(null);
-  const aiPanelRef = useRef<AiPanelHandle>(null);
-  const lapReport = useLapReport(selectedLapReady ? selectedLapId : null);
   const [viewingTuneId, setViewingTuneId] = useState<number | null>(null);
   const replayController = useRef<SpectateController | null>(null);
   const [panelHeaderTarget, setPanelHeaderTarget] = useState<HTMLDivElement | null>(null);
@@ -232,18 +229,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         onBack={handleBackToSessions}
         sessionFocused={sessionId != null}
         panelHeaderRef={setPanelHeaderTarget}
-        report={replay && selectedLap && (
-          <LapReport
-            report={lapReport}
-            lapId={selectedLap.id}
-            carName={carName}
-            trackName={trackName}
-            segments={segments}
-            onJumpToFrac={(frac) => {
-              replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
-            }}
-          />
-        )}
         dockActions={replay && selectedLap ? dockActions : []}
         onAnalyseSession={analyseSessionProcessing?.state === "ready" ? handleAnalyseSession : undefined}
         onExport={() => {
@@ -303,16 +288,12 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
           panelHeaderTarget={panelHeaderTarget}
           aiOpen={aiPanelOpen}
           onAiOpenChange={setAiPanelOpen}
-          ai={(headerTarget) => aiPanelOpen && selectedLapId ? (
+          ai={() => aiPanelOpen && selectedLapId ? (
             <AnalyseAiSidebar
-              headerTarget={headerTarget}
               lapId={selectedLapId}
               trackName={trackName}
               carName={carName}
               segments={segments}
-              aiPanelRef={aiPanelRef}
-              onClearReport={() => void lapReport.remove()}
-              onReportCleared={lapReport.forget}
             />
           ) : null}
         />

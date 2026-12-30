@@ -98,7 +98,7 @@ export async function resolveAi(
     });
   }
 
-  const model = selected.model.trim();
+  const model = selected.model.trim() || AI_PROVIDERS[provider].defaultModel;
   if (!model) {
     throw new AiProviderError(`No AI model selected. Choose one in Settings → AI ${section}.`, {
       code: "missing-model",

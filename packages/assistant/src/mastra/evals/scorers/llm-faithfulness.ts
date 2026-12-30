@@ -16,17 +16,13 @@
  * decoding is grammar-constrained (response_format: json_schema) + temp 0 to
  * keep the verdict stable. Do NOT ask this judge for fine-grained gradients.
  *
- * Works for BOTH:
- *   - lap-analyst  (structured JSON output — stringified before judging)
- *   - setup-engineer (freeform conversational text)
+ * Structured output is stringified before judging; freeform text is judged as is.
  *
  * `groundTruth.sourceContext` must carry the exact input the agent saw
  * (telemetry summary, prompt, prior turns). Without it the scorer returns 1
  * (nothing to contradict) so it never blocks a run it can't actually grade.
  */
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
-import type { AnalystOutput } from "@raceiq/game-sdk/ai/output-schema";
 import { getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 
 const JUDGE_BASE_URL = process.env.EVAL_JUDGE_BASE_URL ?? "http://localhost:1234/v1";
@@ -67,27 +63,6 @@ const SYSTEM_PROMPT =
   `Flag a claim ONLY when it clearly contradicts the SOURCE or states a specific number/corner/fact the SOURCE does not support. ` +
   `General coaching advice, tone, and reasonable inference are fine and should NOT be flagged. ` +
   `Reply with JSON only.`;
-
-/** Flatten any agent output (analyst JSON or freeform string) into text. */
-function outputToText(output: unknown): string {
-  if (typeof output === "string") {
-    const parsed = parseAnalystOutput(output);
-    if (parsed.success) return stringifyAnalyst(parsed.data);
-    return output;
-  }
-  const parsed = parseAnalystOutput(output);
-  if (parsed.success) return stringifyAnalyst(parsed.data);
-  return JSON.stringify(output ?? "");
-}
-
-function stringifyAnalyst(a: AnalystOutput): string {
-  const parts: string[] = [a.verdict];
-  for (const m of a.pace) parts.push(`${m.label}: ${m.value} — ${m.detail}`);
-  for (const m of a.handling) parts.push(`${m.label}: ${m.value} — ${m.detail}`);
-  for (const c of a.corners) parts.push(`${c.name}: ${c.issue} → ${c.fix}`);
-  for (const t of a.technique) parts.push(`${t.tip}: ${t.detail}`);
-  return parts.join("\n");
-}
 
 async function judge(source: string, answer: string): Promise<JudgeVerdict> {
   const apiKey = await getLocalApiKey();
@@ -136,7 +111,7 @@ export const llmFaithfulnessScorer = createScorer({
     const source: string = run.groundTruth?.sourceContext ?? "";
     if (!source.trim()) return 1; // nothing to contradict — don't block
 
-    const answer = outputToText(run.output);
+    const answer = typeof run.output === "string" ? run.output : JSON.stringify(run.output ?? "");
     if (!answer.trim()) return 0;
 
     const verdict = await judge(source, answer);

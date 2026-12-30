@@ -21,6 +21,7 @@ export interface SpectateWorkspacePanel {
   defaultDocked?: boolean;
   /** Shown on every dock page, never offered by the catalog, and not removable. */
   pinned?: boolean;
+  ownTitle?: boolean;
   /** Share of its column's height against the panels stacked with it; 1 when absent. The user's own resize overrides it. */
   grow?: number;
   /** Least height the panel body needs, in px. A column shorter than its panels' minimums scrolls as one. */

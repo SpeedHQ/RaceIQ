@@ -79,11 +79,3 @@ export interface Segment {
   number?: number;
   covers?: number[];
 }
-
-export interface AnalysisUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
-}

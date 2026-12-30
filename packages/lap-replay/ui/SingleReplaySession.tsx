@@ -30,7 +30,7 @@ export interface SingleReplaySessionProps {
   segments: readonly SpectateSegment[];
   trackLengthM?: number;
   initialFrame?: number;
-  ai: (headerTarget: HTMLDivElement | null) => ReactNode;
+  ai: () => ReactNode;
   aiOpen: boolean;
   onAiOpenChange: (open: boolean) => void;
   onController?: (controller: SpectateController | null) => void;

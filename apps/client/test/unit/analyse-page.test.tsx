@@ -74,13 +74,11 @@ test("the panel views switch beside the scene and Overview brings the data panel
   await metrics();
 });
 
-test("without an AI provider the chat and the lap report lead to the AI settings", async () => {
-  const { user, address } = await openAnalyse();
+test("without an AI provider the chat leads to the AI settings", async () => {
+  const { user } = await openAnalyse();
   await metrics();
   await user.click(screen.getByRole("button", { name: "AI chat" }));
   expect((await screen.findByRole("link", { name: "Set up AI" })).getAttribute("href")).toBe("/settings/ai");
-  await user.click(screen.getByRole("button", { name: "Analyse Lap" }));
-  await waitFor(() => expect(address()).toBe("/settings/ai"));
 });
 
 test("the balance row explains the decision it shows", async () => {

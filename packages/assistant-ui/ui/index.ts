@@ -1,14 +1,11 @@
-export { AiPanel, type AiPanelHandle } from "./ai/AiPanel";
-export { AnalysisModalShell } from "./ai/analysis-summary";
-export { LapReport } from "./ai/LapReport";
+export { AiPanel } from "./ai/AiPanel";
 export { OutdatedReportNotice } from "./ai/outdated-report-notice";
 export { ReportButton } from "./ai/ReportButton";
-export { useLapReport } from "./ai/useLapReport";
 export { type Report, type ReportSource, type SavedReport, useReport, useReportLaunch } from "./ai/useReport";
 export { AnalysisDisplay } from "./ai/analysis-display";
-export { SetupList } from "./ai/analysis-primitives";
 export type { AnalysisData, AnalysisHighlight, Segment } from "./ai/analysis-types";
 export { ChatPanel } from "./ai-chat/ChatPanel";
+export { ChatSetupNote } from "./ai-chat/ChatSetup";
 export { Thread } from "./assistant-ui/thread";
 export { VoiceContext, type VoiceControls } from "./ai-chat/voice/voice-context";
 export { ThreadMessage } from "./assistant-ui/thread-message";

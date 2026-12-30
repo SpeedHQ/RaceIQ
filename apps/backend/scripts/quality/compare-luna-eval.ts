@@ -16,7 +16,7 @@ import { createChatGptMacAccounts } from "../../src/runtime/chatgpt-subscription
 import { initServerGameAdapters } from "../../src/games/init";
 import { setupEngineerTools } from "../../src/mastra/tools/setup-engineer";
 import { resolveLapCorners, resolveLapSegments } from "../../src/tracks/corner-resolution";
-import { ACC_MODEL_EVAL_CONFIG, buildModelEvalDatasetDefinitions, loadParsedModelEvalFixture } from "./model-eval-datasets";
+import { ACC_MODEL_EVAL_CONFIG, buildModelEvalDatasetDefinition, loadParsedModelEvalFixture } from "./model-eval-datasets";
 import { auditCompareClaims } from "./compare-claim-audit";
 import { auditGroundedCompare } from "./grounded-compare-audit";
 
@@ -31,11 +31,11 @@ const session = await db.insert(sessions).values({ carId: fixture.carId, trackId
 for (const lap of fixture.compareLaps) {
   await db.insert(laps).values({ id: lap.id, sessionId: session.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, rawByteOffset: lap.rawByteOffset, rawFrameCount: lap.rawFrameCount, profileId: lap.profileId, tuneId: lap.tuneId, invalidReason: lap.invalidReason, sectorTimes: lap.sectors }).run();
 }
-const agent = createCompareEngineerAgent(resolveLapCorners, async () => ({ analysis: null, cached: false, error: "Fixture-backed evaluation: report generation unavailable" }), setupEngineerTools);
+const agent = createCompareEngineerAgent(resolveLapCorners, setupEngineerTools);
 const accounts = createChatGptMacAccounts(EVAL_RACEIQ_ACCOUNT_DIR);
 const [first, second] = fixture.compareLaps;
 for (const [a, b] of [[first, second], [second, first]] as const) {
-  const [, dataset] = await buildModelEvalDatasetDefinitions({ ...fixture, compareLaps: [a, b] }, 1);
+  const dataset = await buildModelEvalDatasetDefinition({ ...fixture, compareLaps: [a, b] }, 1);
   const prompt = dataset.items[0].input;
   if (typeof prompt !== "string" || !a.id || !b.id) throw Error("Invalid comparison fixture");
   const evidence = compareEvidence({ ...a, id: a.id, telemetry: a.packets, gameId: fixture.config.gameId }, { ...b, id: b.id, telemetry: b.packets, gameId: fixture.config.gameId }, await resolveLapSegments(fixture.trackId, fixture.config.gameId), false);

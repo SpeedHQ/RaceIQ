@@ -2,8 +2,8 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Fixture loader for AI quality evals.
  *
- * A fixture is a small JSON file in `packages/test-fixtures/ai-fixtures/laps/` (solo laps) or
- * `packages/test-fixtures/ai-fixtures/compare-pairs/` (paired laps) describing a real lap
+ * A fixture is a small JSON file in
+ * `packages/test-fixtures/ai-fixtures/compare-pairs/` describing two real laps
  * exported via `bun run laps:export`, plus an `expected` signal bundle that
  * scorers use as ground truth.
  *
@@ -21,44 +21,26 @@ import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
 
 const FIXTURES_ROOT = resolve(ROOT_DIR, "packages/test-fixtures/ai-fixtures");
 
-export interface LapFixture {
-  id: string;
-  game: GameId;
-  units: "metric" | "imperial";
-  lap: {
-    lapNumber: number;
-    lapTime: number;
-    isValid: boolean;
-    carId: string;
-    trackId: string;
-  };
+interface FixtureLap {
+  lapNumber: number;
+  lapTime: number;
+  isValid: boolean;
+  carId: string;
+  trackId: string;
   /** Relative to fixture file: zip produced via `laps:export --ids X`. */
   packetsPath: string;
   /** Which entry inside the zip is this lap (default: first `lap_*.csv.gz`). */
   packetsEntry?: string;
-  expected: LapExpected;
-  /** Absolute path of the fixture JSON itself — the loader sets this. */
-  __file: string;
-}
-
-interface LapExpected {
-  /** Top-N slowest corners the analyst should flag. */
-  slowestCorners: string[];
-  /** All corner names on the track (superset of slowestCorners). */
-  trackCorners: string[];
-  /** Dominant issue in one phrase (e.g. "rear tire overheat"). */
-  dominantIssue?: string;
-  /** Direction of the recommended setup fix, for later scorers. */
-  setupDirection?: { component: string; direction: "increase" | "decrease" | "adjust" };
 }
 
 export interface ComparePairFixture {
   id: string;
   game: GameId;
   units: "metric" | "imperial";
-  lapA: LapFixture["lap"] & { packetsPath: string; packetsEntry?: string };
-  lapB: LapFixture["lap"] & { packetsPath: string; packetsEntry?: string };
+  lapA: FixtureLap;
+  lapB: FixtureLap;
   expected: CompareExpected;
+  /** Absolute path of the fixture JSON itself — the loader sets this. */
   __file: string;
 }
 
@@ -69,24 +51,16 @@ interface CompareExpected {
   gainingSector?: number;
 }
 
-function listFixtures<T extends object>(subdir: string): (T & { __file: string })[] {
-  const dir = join(FIXTURES_ROOT, subdir);
+export function listComparePairFixtures(): ComparePairFixture[] {
+  const dir = join(FIXTURES_ROOT, "compare-pairs");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .map((f) => {
       const full = join(dir, f);
-      const raw = JSON.parse(readFileSync(full, "utf-8")) as T;
+      const raw = JSON.parse(readFileSync(full, "utf-8")) as Omit<ComparePairFixture, "__file">;
       return { ...raw, __file: full };
     });
-}
-
-export function listLapFixtures(): LapFixture[] {
-  return listFixtures<Omit<LapFixture, "__file">>("laps");
-}
-
-export function listComparePairFixtures(): ComparePairFixture[] {
-  return listFixtures<Omit<ComparePairFixture, "__file">>("compare-pairs");
 }
 
 /**

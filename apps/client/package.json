@@ -77,7 +77,6 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "hono": "5.0.6",
-    "html-to-image": "^1.11.13",
     "lucide-react": "^1.96.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

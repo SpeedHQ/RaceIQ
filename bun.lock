@@ -140,7 +140,6 @@
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
         "hono": "5.0.6",
-        "html-to-image": "^1.11.13",
         "lucide-react": "^1.96.0",
         "qrcode.react": "^4.2.0",
         "react": "^19.3.1",
@@ -255,7 +254,6 @@
         "@raceiq/db": "workspace:*",
         "@raceiq/experiments": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
-        "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -287,7 +285,6 @@
         "ai": "7.1.21",
         "class-variance-authority": "^0.7.1",
         "hono": "5.0.6",
-        "html-to-image": "^1.11.13",
         "lucide-react": "^1.96.0",
         "react": "^19.3.1",
         "react-markdown": "^10.1.0",
@@ -3012,8 +3009,6 @@
     "help-me": ["help-me@5.0.0", "", {}, "sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg=="],
 
     "hono": ["hono@5.0.6", "", {}, "sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ=="],
-
-    "html-to-image": ["html-to-image@1.11.13", "", {}, "sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg=="],
 
     "html-url-attributes": ["html-url-attributes@3.0.1", "", {}, "sha512-ol6UPyBWqsrO6EJySPz2O7ZSr856WDrEzM5zMqp+FJJLGMW35cLYmmZnl0vztAZxRUoNZJFTCohfjuIJ8I4QBQ=="],
 

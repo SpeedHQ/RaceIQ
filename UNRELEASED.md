@@ -1,5 +1,6 @@
 ### Breaking
 
+- The generated lap report (**Analyse Lap**) is gone. Ask **AI chat** about the lap instead.
 - Recordings compressed by this version cannot be opened by older versions of RaceIQ.
 - F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
 
@@ -40,7 +41,7 @@
 - The setup wizard is redesigned: each step previews your choice, you can turn on the Race Engineer and Spotter and pick a voice, and the last step shows whether your game is sending data. It also explains that RaceIQ records in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 - The **Chat Sessions** page now shows your whole conversation beside the list, so you can read it and carry on without leaving. Search chats by question, filter by laps, comparisons or experiments, and still read chats about deleted laps.
 - AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
-- AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
+- AI chats: larger, clearer text, a roomier message box, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - AI chats: watch each lookup run and finish, and see your voice and the reply as a live wave in place of the message box.
 - Compare: select **Compare both laps with AI** on **Summary** to read the verdict, corner cards and coaching for lap A in the page. Reports saved before this update need to be run again.
 - The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
@@ -68,7 +69,7 @@
 - F1 25: stored sessions take 27 to 29 percent less space than one compressed file per session in our tests, and about 64 percent less where separate lap files existed too. RaceIQ converts them in the background and pauses while you drive.
 - On the Driver page, Details can now show which turns you drive least consistently across sessions.
 - AI chats: lap comparisons, setup changes, brake-point and line advice, drills and F1 25 community setups now show as small charts and cards inside the reply.
-- LM Studio models that can think now use the model's own thinking setting for lap analysis, Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
+- LM Studio models that can think now use the model's own thinking setting for Compare and AI chats, instead of RaceIQ asking them not to think; answers can take longer. **Settings → AI** shows each model's default.
 - Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
 - Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
 - AMS2: car catalogue cards now show a thumbnail for each car.
@@ -94,8 +95,8 @@
 - Changing the track of a recorded session now updates its distance on the home page.
 - Lap insights no longer miss a late throttle pickup when you briefly steered the other way before the corner.
 - Race strategy now explains clearly when the race is too short for the minimum number of pit stops.
+- AI chat and the Compare report now work when an AI provider is set to its **Default** model, instead of asking you to set up AI again.
 - The back button in an experiment and the track and car names in Analyse now follow your language.
-- A damaged setup no longer stops the AI analysis of a lap.
 - Compare keeps the laps of a chat link when your lap list is already loaded, and clears the cars and laps when you go back to an earlier track.
 - AI settings no longer erase a Gemini thinking budget by themselves, lose a key you type during a save, or repeat a refused save every half second.
 - Lap insights no longer say a check was unavailable when it ran, and now say so for suspension balance and throttle lifts when the game lacks the data.

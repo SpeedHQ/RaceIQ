@@ -1,6 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type AiPanelHandle, useLapReport } from "@raceiq/assistant-ui/ui";
-import { useRef } from "react";
 import { AnalyseAiSidebar } from "@/components/analyse/AnalyseAiSidebar";
 import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { AnalyseRoute, type SessionAiChatProps, SessionProcessingShell } from "@raceiq/session-analyse/ui";
@@ -10,13 +8,10 @@ import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes
 import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 import { useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
 
-function SessionAiChat({ lapId, trackId, trackName, carName, headerTarget }: SessionAiChatProps) {
-  const aiPanelRef = useRef<AiPanelHandle>(null);
-  const report = useLapReport(lapId);
+function SessionAiChat({ lapId, trackId, trackName, carName }: SessionAiChatProps) {
   const track = useTrackSectors(trackId).data as { segments?: { name: string }[] } | undefined;
   return (
-    <AnalyseAiSidebar lapId={lapId} trackName={trackName} carName={carName} segments={track?.segments ?? null} headerTarget={headerTarget}
-      aiPanelRef={aiPanelRef} onClearReport={() => void report.remove()} onReportCleared={report.forget} />
+    <AnalyseAiSidebar lapId={lapId} trackName={trackName} carName={carName} segments={track?.segments ?? null} />
   );
 }
 

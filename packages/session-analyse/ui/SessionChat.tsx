@@ -10,8 +10,6 @@ export interface SessionAiChatProps {
   trackId: string | undefined;
   trackName: string;
   carName: string;
-  /** Where the chat puts its own menu. */
-  headerTarget: HTMLDivElement | null;
 }
 
 export const SESSION_CHAT_ID = "session-ai-chat";
@@ -78,9 +76,8 @@ function ResizeHandle({ width, preview, commit }: ReturnType<typeof useChatWidth
 }
 
 /** The chat about the focus lap: beside the page when it is wide, over it when it is narrow. */
-export function SessionChat({ AiChat, onClose, ...lap }: Omit<SessionAiChatProps, "headerTarget"> & { AiChat: ComponentType<SessionAiChatProps>; onClose: () => void }) {
+export function SessionChat({ AiChat, onClose, ...lap }: SessionAiChatProps & { AiChat: ComponentType<SessionAiChatProps>; onClose: () => void }) {
   const panelRef = useRef<HTMLElement>(null);
-  const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const chatWidth = useChatWidth();
   useEffect(() => { panelRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
@@ -98,12 +95,11 @@ export function SessionChat({ AiChat, onClose, ...lap }: Omit<SessionAiChatProps
         className="absolute inset-y-0 right-0 flex w-[min(380px,100cqw)] flex-col bg-app-bg pt-2.5 pb-2 outline-none @6xl/workspace:w-full @6xl/workspace:pr-5 @6xl/workspace:pb-5">
         <ResizeHandle {...chatWidth} />
         <div className="mb-3.5 flex h-[38px] shrink-0 items-center justify-end gap-1 px-2">
-          <div ref={setHeaderTarget} />
           <Button variant="app-ghost" size="icon-lg" className="!rounded-full bg-app-card text-app-text hover:bg-app-card-raised pointer-coarse:size-11" aria-label={m.ai_chat_close()} title={m.ai_chat_close()} onClick={onClose}>
             <X aria-hidden="true" />
           </Button>
         </div>
-        <AiChat {...lap} headerTarget={headerTarget} />
+        <AiChat {...lap} />
       </aside>
     </div>
   );

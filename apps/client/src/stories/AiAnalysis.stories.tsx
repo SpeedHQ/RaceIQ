@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
-import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, ReportButton, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
+import { AnalysisDisplay, CornerActionMarkdown, ReportButton, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
 import { InputsReport, InputsReportRunning } from "@/components/comparison/InputsReport";
 import type { InputsAnalysis } from "@/components/comparison/compare-ai-types";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
@@ -8,8 +8,7 @@ import { cornerReferences, type CornerAction, type TurnIdentity } from "@raceiq/
 
 // Fixed, deterministic analysis for a Forza lap at Spa. Covers every section
 // AnalysisDisplay renders (pace, handling, problem corners, braking, throttle,
-// coaching, setup) plus the usage/actions bar, so the stories exercise the
-// full card rather than a happy-path subset.
+// coaching), so the stories exercise the full card rather than a happy-path subset.
 const analysis: AnalysisData = {
   verdict: "Strong sector 1, but you're losing roughly 0.9s through the middle sector — mostly late throttle out of the slow corners and an over-slow entry into T4 (Les Combes).",
   pace: [
@@ -58,8 +57,6 @@ const segments: Segment[] = [
   { type: "corner", name: "Bus Stop", startFrac: 0.93, endFrac: 0.97 },
 ];
 
-const usage = { inputTokens: 18432, outputTokens: 1204, costUsd: 0.0631, durationMs: 8420, model: "claude-sonnet-5" };
-
 const meta: Meta = {
   title: "AI/Analysis",
   parameters: { layout: "centered" },
@@ -76,8 +73,8 @@ export default meta;
 
 const idleReport = { report: null, outdated: null, loading: false, deleting: false, error: null, remove: async () => {} };
 const reportButton = {
-  report: idleReport, configured: true, runLabel: "Analyse Lap", runningLabel: "Generating analysis…", onRun: () => {},
-  finished: { openLabel: "Lap analysis", deleteLabel: "Delete lap analysis", deleteConfirmation: "Delete this analysis?", onOpen: () => {} },
+  report: idleReport, configured: true, runLabel: "Generate report", runningLabel: "Generating report…", onRun: () => {},
+  finished: { openLabel: "View report", deleteLabel: "Delete report", deleteConfirmation: "Delete this report?", onOpen: () => {} },
 };
 
 export const ReportReady: StoryObj = { render: () => <ReportButton {...reportButton} /> };
@@ -114,62 +111,13 @@ export const CompareReport: StoryObj = {
 
 export const CompareReportRunning: StoryObj = { render: () => <div className="w-[600px]"><InputsReportRunning /></div> };
 
-/** The analysis tab body, as rendered inside the modal. */
+/** A structured answer in the chat. */
 export const Display: StoryObj = {
   render: () => (
     <div className="w-[600px]">
-      <AnalysisDisplay analysis={analysis} segments={segments} usage={usage} onJumpToFrac={() => {}} onExport={() => {}} onRegenerate={() => {}} onClear={() => {}} />
+      <AnalysisDisplay analysis={analysis} segments={segments} onJumpToFrac={() => {}} />
     </div>
   ),
-};
-
-/** The setup tab body, with a linked tune. */
-export const SetupTab: StoryObj = {
-  render: () => (
-    <div className="w-[600px]">
-      <SetupList setup={analysis.setup} hasTune lookupSegs={segments} onJumpToFrac={() => {}} />
-    </div>
-  ),
-};
-
-/** Setup with no linked tune — values are estimated, so the note shows. */
-export const SetupTabWithoutTune: StoryObj = {
-  render: () => (
-    <div className="w-[600px]">
-      <SetupList setup={analysis.setup} lookupSegs={segments} onJumpToFrac={() => {}} />
-    </div>
-  ),
-};
-
-/** The report button plus the tabbed report it opens. */
-export const ReportOpens: StoryObj = {
-  render: () => {
-    const [open, setOpen] = useState(true);
-    const [tab, setTab] = useState("analysis");
-    return (
-      <>
-        <ReportButton {...reportButton} report={{ ...idleReport, report: analysis }} finished={{ ...reportButton.finished, onOpen: () => setOpen(true) }} />
-        {open && (
-          <AnalysisModalShell
-            subtitle="Porsche 911 GT3 R · Spa-Francorchamps"
-            onClose={() => setOpen(false)}
-            tabs={[
-              { key: "analysis", label: "AI Analysis" },
-              { key: "setup", label: "Setup", badge: analysis.setup.length },
-            ]}
-            activeTab={tab}
-            onTabChange={setTab}
-          >
-            {tab === "setup" ? (
-              <SetupList setup={analysis.setup} hasTune lookupSegs={segments} onJumpToFrac={() => {}} />
-            ) : (
-              <AnalysisDisplay analysis={analysis} segments={segments} usage={usage} onJumpToFrac={() => {}} onExport={() => {}} onRegenerate={() => {}} onClear={() => setOpen(false)} />
-            )}
-          </AnalysisModalShell>
-        )}
-      </>
-    );
-  },
 };
 
 function spanOf(text: string, phrase: string) {
@@ -218,7 +166,7 @@ export const ActionableCornerReferences: StoryObj = {
   render: () => (
     <div className="w-[600px]">
       <FocusRecorder>
-        <AnalysisDisplay analysis={{ ...analysis, actions: cornerActions }} segments={segments} usage={usage} onJumpToFrac={() => {}} />
+        <AnalysisDisplay analysis={{ ...analysis, actions: cornerActions }} segments={segments} onJumpToFrac={() => {}} />
       </FocusRecorder>
     </div>
   ),

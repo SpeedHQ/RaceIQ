@@ -1,5 +1,5 @@
 import { CompareAiPanel } from "@/components/comparison/CompareAiPanel";
-import { AiPanel } from "@raceiq/assistant-ui/ui";
+import { AiPanel, ChatSetupNote } from "@raceiq/assistant-ui/ui";
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
@@ -7,7 +7,6 @@ import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-confi
 import { TuneSetupChat, useExperiment } from "@raceiq/setups/ui";
 import type { ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { chatCars } from "./chat-rows";
 import { PILL } from "./styles";
@@ -31,12 +30,7 @@ function Note({ alert = false, children }: { alert?: boolean; children: ReactNod
 function useSetupNote(): ReactNode {
   const { displaySettings } = useSettings();
   if (isAiChatConfigured(displaySettings)) return undefined;
-  return (
-    <Note>
-      <p>{m.ai_chat_add_provider_key()}</p>
-      <Link to="/settings/$section" params={{ section: "ai" }} className={PILL}>{m.ai_chat_setup_ai()}</Link>
-    </Note>
-  );
+  return <ChatSetupNote />;
 }
 
 function deletedLapText({ type, lapIds, laps }: ChatRow): string | undefined {

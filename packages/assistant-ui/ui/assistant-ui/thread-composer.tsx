@@ -44,7 +44,7 @@ export const Composer: FC = () => {
       {!voiceActive && imageNotice && <p role="status" className="px-1 text-app-compact text-app-text-muted">{imageNotice}</p>}
       {!voiceActive && (
         <ComposerPrimitive.AttachmentDropzone
-          render={<div data-slot="aui_composer-shell" className="flex w-full flex-col gap-1.5 rounded-(--composer-radius) bg-(--composer-bg) p-1.5 ring-app-text-dim transition-shadow focus-within:ring-1 data-[dragging=true]:bg-app-selected data-[dragging=true]:ring-2" />}
+          render={<div data-slot="aui_composer-shell" className="flex w-full flex-col gap-1.5 rounded-(--composer-radius) bg-(--composer-bg) p-1.5 ring-inset ring-app-text-dim transition-shadow focus-within:ring-1 data-[dragging=true]:bg-app-selected data-[dragging=true]:ring-2" />}
         >
           <ComposerAttachments />
           <div className="flex min-w-0 items-end gap-0.5">

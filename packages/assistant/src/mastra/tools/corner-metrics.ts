@@ -2,7 +2,7 @@ import { assertLapInBoundScope } from "./lap-scope";
 /**
  * Mastra tool: getCornerMetrics
  *
- * Lets the Lap Analyst agent pull structured, per-corner telemetry metrics for
+ * Lets an agent pull structured, per-corner telemetry metrics for
  * a lap — entry/min/exit speed, gear, braking distance, time in corner, throttle
  * and brake averages, throttle-on distance, and a rough balance verdict
  * (oversteer / understeer / neutral). Backed by the same pure

@@ -32,7 +32,7 @@ function PanelTitleBar({ look, panel, inline, controls: { editActive, dockDrag, 
 
 export function WorkspacePanelSection({ look, panel, className, inline = false, controls }: { look: WorkspaceLookClasses; panel: SpectateWorkspacePanel; className: string; inline?: boolean; controls: TitleBarControls }) {
   return <section id={panel.id} aria-label={panel.label} className={className}>
-    <PanelTitleBar key={`${panel.id}-titlebar`} look={look} panel={panel} inline={inline} controls={controls} />
+    {!panel.ownTitle && <PanelTitleBar key={`${panel.id}-titlebar`} look={look} panel={panel} inline={inline} controls={controls} />}
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">{panel.content}</div>
   </section>;
 }

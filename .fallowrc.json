@@ -48,7 +48,7 @@
     "packages/tooling-data/src/telemetry/{ac-evo,acc,recordings}/*.ts",
     "packages/tooling-data/src/tracks/{migrate-track-guides,migrate-track-meta,migrate-variant-corner-names,snapshot-track-guides}.ts",
     // model-eval.ts spawns these by file name; docs/research documents lap-question-eval.
-    "apps/backend/scripts/quality/{coaching-luna-eval,compare-luna-eval,run-model-eval,subscription-model-eval,lap-question-eval}.ts",
+    "apps/backend/scripts/quality/{coaching-luna-eval,compare-luna-eval,run-model-eval,lap-question-eval}.ts",
     // run-bench-ci.ts, a documented bench command, spawns the comparator and process bench by path.
     "apps/backend/scripts/quality/bench-compare.ts",
     // Benchmarks are run by path or spawned as child processes and workers by the bench that owns them.

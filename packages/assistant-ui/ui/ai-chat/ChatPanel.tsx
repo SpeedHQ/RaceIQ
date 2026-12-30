@@ -8,10 +8,10 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
-import { Link } from "@tanstack/react-router";
 import { deleteLapChatMessage } from "../rpc";
 
 import { ChatCard } from "./chat-card";
+import { ChatSetup } from "./ChatSetup";
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
 import { ChatPanelThread, type ComposerText } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
@@ -29,7 +29,6 @@ interface ChatPanelProps {
   onHeadChecked?: (stale: boolean) => void;
   kind: ThreadProps["kind"];
   api: string;
-  clearChatApi?: string;
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
   historyQueryKey: unknown[];
   remountKey?: string;
@@ -37,7 +36,6 @@ interface ChatPanelProps {
   onRunningChange?: (running: boolean) => void;
   components?: ThreadProps["components"];
   inputDisabled?: boolean;
-  emptyState?: React.ReactNode;
   className?: string;
   /** A function is read at send time, for bodies that track live editor state. */
   extraBody?: Record<string, unknown> | (() => Record<string, unknown>);
@@ -50,7 +48,7 @@ interface ChatPanelProps {
   onComposerTextUsed?: () => void;
 }
 
-export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed, closed, headerActions, onChanged, onHeadChecked }: ChatPanelProps) {
+export function ChatPanel({ kind, api, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed, closed, headerActions, onChanged, onHeadChecked }: ChatPanelProps) {
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
   const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
@@ -60,7 +58,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
   const [regenerateMessageId, setRegenerateMessageId] = useState<string>();
   const clearChat = async () => {
     try {
-      const response = await authenticatedFetch(clearChatApi ?? api, { method: "DELETE" });
+      const response = await authenticatedFetch(api, { method: "DELETE" });
       if (!response.ok) throw new Error(m.ai_chat_regenerate_failed());
       await queryClient.invalidateQueries({ queryKey: historyQueryKey });
       onChanged?.();
@@ -130,18 +128,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
   };
 
   if (!aiConfigured && closed === undefined) {
-    return (
-      <ChatCard className={className}>
-        {emptyState ?? (
-          <>
-            <p>{m.ai_chat_add_provider_key()}</p>
-            <Link to="/settings/$section" params={{ section: "ai" }} className="inline-flex h-10 items-center self-start rounded-full bg-app-selected px-[18px] text-app-subtext font-medium text-app-text outline-none transition-colors hover:bg-app-border focus-visible:ring-2 focus-visible:ring-app-accent">
-              {m.ai_chat_setup_ai()}
-            </Link>
-          </>
-        )}
-      </ChatCard>
-    );
+    return <ChatSetup kind={kind} className={className} />;
   }
   if (isError) {
     return (

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
@@ -35,7 +35,6 @@ interface Props {
   sessionFocused?: boolean;
   onAnalyseSession?: () => void;
   panelHeaderRef: Ref<HTMLDivElement>;
-  report: ReactNode;
   /** Spectate dock page actions, listed in this header's Actions menu. */
   dockActions: readonly DockAction[];
   // Selection state
@@ -83,7 +82,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   sessionFocused,
   onAnalyseSession,
   panelHeaderRef,
-  report,
   dockActions,
   selectedTrack,
   selectedCar,
@@ -236,9 +234,8 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             )}
           </div>
         )}
-        <div className="order-1 flex w-full min-w-0 flex-wrap items-center justify-between gap-2.5">
+        <div className="order-1 flex w-full min-w-0 items-center justify-end">
           <div ref={panelHeaderRef} data-replay-panel-header="" className="flex min-w-0 max-w-full empty:hidden" />
-          {report}
         </div>
 
         {noteOpen && (

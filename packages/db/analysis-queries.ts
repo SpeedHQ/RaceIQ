@@ -1,6 +1,6 @@
 import { eq, and, sql } from "drizzle-orm";
 import { db, readDb } from "./index"
-import { lapAnalyses, compareAnalyses } from "./schema";
+import { compareAnalyses } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
 
@@ -14,9 +14,6 @@ interface AnalysisRow {
   model: string;
 }
 
-/**
- * Get cached AI analysis for a lap. Returns analysis + usage stats or null.
- */
 
 export interface AnalysisUsage {
   inputTokens: number;
@@ -25,27 +22,6 @@ export interface AnalysisUsage {
   durationMs: number;
   model: string;
 }
-
-/**
- * Save or replace AI analysis for a lap.
- */
-
-export async function getAnalysis(lapId: number): Promise<AnalysisRow | null> {
-  const row = await readDb.select({
-    analysis: lapAnalyses.analysis,
-    inputTokens: lapAnalyses.inputTokens,
-    outputTokens: lapAnalyses.outputTokens,
-    costUsd: lapAnalyses.costUsd,
-    durationMs: lapAnalyses.durationMs,
-    model: lapAnalyses.model,
-    staleReason: lapAnalyses.staleReason,
-  })
-    .from(lapAnalyses)
-    .where(eq(lapAnalyses.lapId, lapId))
-    .get();
-  return row ? { ...row, staleReason: row.staleReason as AnalysisStaleReason | null } : null;
-}
-
 
 function analysisValues(analysis: string, usage: AnalysisUsage) {
   return {
@@ -58,34 +34,6 @@ function analysisValues(analysis: string, usage: AnalysisUsage) {
     staleReason: null,
     createdAt: sql`(datetime('now'))`,
   };
-}
-
-export async function saveAnalysis(lapId: number, analysis: string, usage: AnalysisUsage): Promise<void> {
-  const existing = await readDb.select({ id: lapAnalyses.id })
-    .from(lapAnalyses)
-    .where(eq(lapAnalyses.lapId, lapId))
-    .get();
-
-  const values = analysisValues(analysis, usage);
-
-  if (existing) {
-    await withDatabaseWrite(() => db.update(lapAnalyses)
-      .set(values)
-      .where(eq(lapAnalyses.lapId, lapId))
-      .run());
-  } else {
-    await withDatabaseWrite(() => db.insert(lapAnalyses)
-      .values({ lapId, ...values })
-      .run());
-  }
-}
-
-/**
- * Delete cached AI analysis for a lap.
- */
-
-export async function deleteAnalysis(lapId: number): Promise<void> {
-  await withDatabaseWrite(() => db.delete(lapAnalyses).where(eq(lapAnalyses.lapId, lapId)).run());
 }
 
 /**

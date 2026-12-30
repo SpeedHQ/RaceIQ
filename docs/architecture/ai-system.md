@@ -3,9 +3,8 @@
 The AI system uses Mastra agents backed by configured Gemini, OpenAI, or local-compatible providers with streaming and prompt caching.
 
 **Agents** (`apps/backend/src/ai/agents.ts`):
-- Lap Analyst — single-lap breakdown with corner-by-corner analysis
 - Compare Engineer — head-to-head lap comparison (inputs-focused)
-- Chat Agent — interactive Q&A about laps and comparisons
+- Chat Agent — interactive Q&A about laps and comparisons, answered from measured lap analysis
 - Race Engineer (`packages/assistant/src/mastra/agents/setup-engineer.ts`, id `setup-engineer`) — owns the CAR in an experiment; the only agent with `apply_changes`
 - Driver Coach (`packages/assistant/src/mastra/agents/driver-coach.ts`, id `driver-coach`) — owns the DRIVER in an experiment; the only agent with `record_drill`
 
@@ -17,7 +16,7 @@ and neither can do the other's job because the tool is simply not on it.
 There is deliberately no agent-to-agent consult: handover is the driver
 flipping focus. See [Experiment focus](#experiment-focus).
 
-**Prompt files** (`packages/backend-core/ai/`): `analyst-prompt.ts`, `chat-prompt.ts`, `compare-engineer.ts`, `compare-chat-prompt.ts`, `inputs-compare-prompt.ts`, `corner-data.ts`, `format-tune.ts`
+**Prompt files** (`packages/assistant/src/ai/`): `chat-prompt.ts`, `compare-engineer.ts`, `compare-chat-prompt.ts`, `inputs-compare-prompt.ts`, `corner-data.ts`, `format-tune.ts`
 
 **Mastra directories** (`packages/assistant/src/mastra/` agent definitions and evals; `apps/backend/src/mastra/` tool wiring + the `mastra` instance) (LibSQL default store + DuckDB observability). In dev it is mounted **in-process** onto the RaceIQ Hono app under `/studio-api` (see `apps/backend/src/runtime/dev-studio.ts`), so the server is the sole DuckDB writer and `bun run mastra:studio` reads its real traces over HTTP — no second `mastra dev` process, no DuckDB file lock. Excluded from the prod binary via `NODE_ENV` gating.
 
@@ -49,22 +48,19 @@ Surfaced by `FocusTimeline` in the History panel.
 Migrations: **v39** adds the column + ledger, **v40** normalises databases that
 ran v39 before the `car`/`driver` rename.
 
-**Caching**: Analysis results cached in DB (`lapAnalyses` for single laps, `compareAnalyses` for lap pairs with a `kind` discriminator).
+**Caching**: Comparison reports are cached in the `compare_analyses` table, one row per lap pair and `kind`. The `lap_analyses` table keeps reports saved by older versions; nothing reads or adds to it.
 
 ## Evaluators
 
-Lap Analyst and Compare Engineer outputs are gated by deterministic scorers under `packages/assistant/src/mastra/evals/scorers/`. The eval harness runs real fixture laps through an eval-only agent (pinned to `google/gemini-3-flash`), scores the output, and fails the build if any score drops below its threshold in `packages/assistant/src/mastra/evals/index.ts::SCORER_THRESHOLDS`.
+Compare Engineer outputs are gated by deterministic scorers under `packages/assistant/src/mastra/evals/scorers/`. The eval harness runs real fixture lap pairs through an eval-only agent (pinned to `google/gemini-3-flash`), scores the output, and fails the build if any score drops below its threshold in `packages/assistant/src/mastra/evals/index.ts::SCORER_THRESHOLDS`.
 
 **Scorers (all deterministic, no LLM judge):**
-- `output-shape` — analyst output parses against `AnalystOutputSchema` (`packages/game-sdk/src/ai/schemas.ts`). Threshold 1.0.
-- `corner-coverage` — fraction of the fixture's expected slowest corners mentioned. Threshold 0.7.
-- `numeric-grounding` — fraction of `tuning[]` entries citing a concrete number-with-unit. Threshold 0.8.
 - `unit-consistency` — metric fixtures must not leak imperial units, and vice versa. Threshold 1.0.
 - `compare-directionality` — compare output correctly names the faster lap. Threshold 0.9.
 - `chat-freeform-shape` — chat output is non-empty, cites real corners, no hallucinated corner names. Threshold 0.8.
 - `drill-quality` — a Driver Coach drill is LOCATED (0.3), ACTIONABLE (0.3), SINGULAR (0.3), and CONCRETE (0.1). Threshold 0.75.
 
-**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `packages/game-sdk/src/ai/schemas.ts`, so the scorer and the model's instructions stay in lockstep. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
+**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `packages/game-sdk/src/ai/schemas.ts`, so the shape stays the same across games. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
 
 **Running evals:**
 ```
@@ -74,6 +70,6 @@ bun run ai:baseline              # snapshots scores to packages/test-fixtures/ai
 
 Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they skip cleanly when absent so forks and fresh clones don't flake.
 
-**Adding a fixture:** see `packages/test-fixtures/ai-fixtures/README.md`. In short: export a real lap via `bun run laps:export --ids <id> -o packages/test-fixtures/ai-fixtures/packets/<id>.zip`, then add a matching JSON under `packages/test-fixtures/ai-fixtures/laps/` with an `expected` block pinning _signals_ (corner names, faster lap, setup direction) — not a reference answer. Signals survive prompt iteration; reference answers do not.
+**Adding a fixture:** see `packages/test-fixtures/ai-fixtures/README.md`. In short: export two real laps via `bun run laps:export --ids <id> -o packages/test-fixtures/ai-fixtures/packets/<id>.zip`, then add a matching JSON under `packages/test-fixtures/ai-fixtures/compare-pairs/` with an `expected` block pinning _signals_ (corner names, faster lap) — not a reference answer. Signals survive prompt iteration; reference answers do not.
 
 **CI:** AI evals are local-dev only. Not gated in CI and not required before shipping.

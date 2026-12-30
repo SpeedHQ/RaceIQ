@@ -64,7 +64,7 @@ export function SpectateView({
   onCarPanelOpenChange: (open: boolean) => void;
   panelHeaderTarget: HTMLDivElement | null;
   onAiOpenChange: (open: boolean) => void;
-  ai?: (headerTarget: HTMLDivElement | null) => ReactNode;
+  ai?: () => ReactNode;
   onSceneSettled?: () => void;
   cornerFocus: CornerFocusController;
   chatKeyTerms?: string[];
@@ -144,12 +144,12 @@ return (
       content: <TimeLossPanel gameId={pair.gameId} lap={timeLossLap} reference={playerLapB} playback={playback} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, toggle: setInsightsOpen,
       content: <SpectateInsightsPanel pair={pair} controller={controller} loading={loading} /> }] : []),
-    ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: single ? m.ai_chat_title() : m.label_ai_analysis(), open: aiOpen, ...(single && { width: 380 }), toggle: onAiOpenChange, pinned: true,
-      headerControls: <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
+    ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: single ? m.ai_chat_title() : m.label_ai_analysis(), open: aiOpen, ...(single && { width: 380, ownTitle: true }), toggle: onAiOpenChange, pinned: true,
+      headerControls: single ? undefined : <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
       content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen keyTerms={chatKeyTerms} headerTarget={aiHeaderControls}
         lapA={{ id: playerLapA.id, label: `${m.compare_lap_label()} ${playerLapA.lapNumber} (${formatLapTime(playerLapA.lapTime)})`, lapTime: playerLapA.lapTime }}
         lapB={{ id: playerLapB.id, label: `${m.compare_lap_label()} ${playerLapB.lapNumber} (${formatLapTime(playerLapB.lapTime)})`, lapTime: playerLapB.lapTime }}
-        segments={segments.map(({ name, startFrac, endFrac }) => ({ name, startFrac, endFrac }))} /> : ai?.(aiHeaderControls)}</div> }] : []),
+        segments={segments.map(({ name, startFrac, endFrac }) => ({ name, startFrac, endFrac }))} /> : ai?.()}</div> }] : []),
   ]}>
     <div ref={view} className={WORKSPACE_LOOK[look].scene}>
       <div className="relative min-h-0 flex-1 overflow-hidden">

@@ -95,7 +95,6 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/import-ibt/commit": { $post: Endpoint<{ json: { token: string; ownership: SessionOwnership } }> };
   "/api/laps/replay-window": { $post: Endpoint<{ json: ReplayWindowRequest }, ReplayWindowResponse> };
   "/api/laps/:id": { $delete: Endpoint<Id> };
-  "/api/laps/:id/analyse": { $post: Endpoint<Id & { query: { regenerate?: "true" | "false"; cacheOnly?: "true" | "false" } }> };
   "/api/laps/:id/chat/messages/:messageId": { $delete: Endpoint<{ param: { id: string; messageId: string } }> };
   "/api/laps/:id/experiment-excluded": { $post: Endpoint<Id & { json: { excluded: boolean } }> };
   "/api/laps/:id/favorite": { $patch: Endpoint<Id & { json: { favorite: boolean } }> };
