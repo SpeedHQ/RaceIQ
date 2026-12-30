@@ -73,6 +73,7 @@
   --dashboard-text-30: 1.875rem;
   --dashboard-text-34: 2.125rem;
   --dashboard-text-42: 2.625rem;
+  --dashboard-text-54: 3.375rem;
 
   /* Tracks and Cars logbook pages */
   --logbook-line: #8a8a8a;
@@ -425,6 +426,7 @@
   --text-logbook-title: 2.125rem;
   --text-logbook-title-compact: 1.625rem;
   --text-logbook-figure: 2.75rem;
+  --text-compare-gap: 4rem;
   --tracking-logbook-heading: -0.01em;
   --tracking-logbook-title: -0.02em;
   --tracking-logbook-figure: -0.03em;

@@ -15,30 +15,33 @@ import type { HomeDashboardProps, LatestActivity } from "./types";
 import "./latest-activity.css";
 
 const SECTORS_PER_ROW = 3;
+/** Track names longer than this get a smaller size, so they stay on two lines. */
+const LONG_NAME = 26;
 /** Room around the outline for the road's edge and the sector labels, in drawing units. */
 const MAP_MARGIN = 80;
 const LABEL_OFFSET = 58;
 const TICK_REACH = 24;
 const START_REACH = 34;
-/** More sectors than this drop their times to keep the gaps panel as tall as the card beside it. */
+/** More sectors than this drop their times to keep the gaps short. */
 const DETAILED_SECTORS_UP_TO = 4;
 
 type LatestActivityProps = Pick<HomeDashboardProps, "response" | "state" | "latest" | "imperial" | "onRefreshProcessing">;
 
-/** The newest session, with its sector gaps beside it. */
-export function LatestActivityPanel(props: LatestActivityProps) {
+/** The newest session across the top of the page, and its sector gaps below the `children`. */
+export function LatestActivityPanel({ children, ...props }: LatestActivityProps & { children?: ReactNode }) {
   const { latest, state } = props;
   // A free-roam run has no recap sectors, nor has a session whose recording is not processed.
   const showGaps = latest ? !latest.session.run && (latest.processingLoading || isPrepared(latest)) && latest.recapState !== "error" : state === "loading";
   return <>
-    <LatestCard {...props} span={showGaps ? 8 : 12} />
+    <LatestCard {...props} />
+    {children}
     {showGaps && <SectorGapsPanel recap={latest?.recap} />}
   </>;
 }
 
-function LatestCard({ response, state, latest, imperial, onRefreshProcessing, span }: LatestActivityProps & { span: 8 | 12 }) {
+function LatestCard({ response, state, latest, imperial, onRefreshProcessing }: LatestActivityProps) {
   const image = useCarImageSource(latest?.session.gameId, latest?.carImageUrl);
-  if (!latest) return <NoLatestCard response={response} state={state} span={span} />;
+  if (!latest) return <NoLatestCard response={response} state={state} />;
   const { session, processing, processingLoading } = latest;
   const result = sessionResultLabel(session.sessionType, session.finishingPosition);
   const summary = [
@@ -46,11 +49,11 @@ function LatestCard({ response, state, latest, imperial, onRefreshProcessing, sp
     ...(result === NO_VALUE ? [] : [inSentence(result)]),
     formatDayTime(session.createdAt),
   ].join(", ");
-  return <Panel span={span} className="latest-card">
+  return <Panel span={12} className="latest-card">
     <PanelTitle>{m.home_dash_latest()}</PanelTitle>
     <div className="latest-card-main">
       <div className="latest-card-session">
-        <h3>{latest.trackName}</h3>
+        <h3 data-long={latest.trackName.length > LONG_NAME || undefined}>{latest.trackName}</h3>
         <p className="dash-secondary">{summary}</p>
         {image.src && <CarArt key={image.key} className="latest-car" gameId={session.gameId} src={image.src} onError={image.onError} />}
       </div>
@@ -63,8 +66,8 @@ function LatestCard({ response, state, latest, imperial, onRefreshProcessing, sp
   </Panel>;
 }
 
-function NoLatestCard({ response, state, span }: Pick<LatestActivityProps, "response" | "state"> & { span: 8 | 12 }) {
-  return <Panel span={span} className="latest-card">
+function NoLatestCard({ response, state }: Pick<LatestActivityProps, "response" | "state">) {
+  return <Panel span={12} className={state === "loading" ? "latest-card latest-card-loading" : "latest-card"}>
     <PanelTitle>{m.home_dash_latest()}</PanelTitle>
     {response
       ? <p className="latest-card-none">{m.home_no_sessions()}</p>
@@ -151,7 +154,7 @@ function SectorTrack({ latest: { outline, sectorStarts, recap, trackName } }: { 
 function SectorGapsPanel({ recap }: { recap: LatestActivity["recap"] }) {
   const gaps = useMemo(() => recap && sectorGaps(recap), [recap]);
   const largest = gaps ? Math.max(...gaps.sectors.map(({ gapSec }) => gapSec)) : 0;
-  return <Panel span={4} className="dash-gaps">
+  return <Panel span={12} className="dash-gaps">
     <PanelTitle aside={gaps ? <b>{formatGap(gaps.totalSec)}</b> : undefined}>{m.home_dash_sector_gaps()}</PanelTitle>
     {gaps === null
       ? <p className="dash-note">{m.home_dash_sector_gaps_unavailable()}</p>

@@ -1,3 +1,4 @@
+import { Tooltip } from "@raceiq/client-ui/InfoTooltip";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
@@ -304,10 +305,7 @@ export function LapManagement(props: LapManagementProps) {
               {formatLapTime(lap.lapTime)}
             </span>
             {lap.isValid === false ? (
-              <span className="group/inv relative text-sm text-status-danger cursor-default">
-                ✕
-                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/inv:block w-max max-w-[200px] bg-app-surface-alt border border-app-border-input rounded px-2 py-1 text-app-caption text-app-text-secondary z-50 pointer-events-none leading-relaxed">{lap.invalidReason ?? m.trackdetail_invalid_lap()}</span>
-              </span>
+              <Tooltip content={lap.invalidReason ?? m.trackdetail_invalid_lap()} className="cursor-default text-sm text-status-danger" contentClassName="max-w-[200px]">✕</Tooltip>
             ) : (
               <span className="text-sm text-status-success">✓</span>
             )}

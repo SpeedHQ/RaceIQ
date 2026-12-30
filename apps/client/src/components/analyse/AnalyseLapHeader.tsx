@@ -1,12 +1,9 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getLocale } from "@raceiq/client-platform/runtime";
-import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { ArrowLeft, ChevronDown, Download, FileDown, NotebookPen, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, FileDown, NotebookPen, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DockAction } from "@raceiq/lap-replay/ui";
-import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/hooks/catalog-queries";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
@@ -15,12 +12,8 @@ import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } f
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
-function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
-  return {
-    value: String(lap.id),
-    label: m.analyse_lap_option({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime), ownership: lap.ownership === "others" ? m.import_ownership_others({}, { locale }) : m.import_ownership_mine({}, { locale }), invalid: !lap.isValid ? " ✕" : "" }),
-  };
-}
+import { buildAnalyseLapOption, lapSessionLabel } from "./lap-options";
+import { CompareLapPicker } from "./CompareLapPicker";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { NoteModal } from "@raceiq/client-ui/NoteModal";
 import { DataGuideModal } from "./DataGuideModal";
@@ -135,8 +128,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
     }
     return filteredLaps.map((lap) => {
       const sessionLaps = sessions.get(lap.sessionId) ?? [lap];
-      const sessionDate = parseUtcTimestamp(sessionLaps[sessionLaps.length - 1].createdAt);
-      const sessionLabel = m.analyse_session_group({ date: sessionDate.toLocaleDateString(getLocale()), time: sessionDate.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }), count: sessionLaps.length });
+      const sessionLabel = lapSessionLabel(sessionLaps);
       const processing = lap.processing;
       const status = processing?.state === "queued" ? m.recording_processing_queued()
         : processing?.state === "processing" ? m.recording_processing_running()
@@ -199,6 +191,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           {selectedLap && <FavoriteToggleButton target="lap" id={selectedLap.id} isFavorite={Boolean(selectedLap.isFavorite)} />}
           {selectedLapId != null && selectedLap?.source === "motec" && <MotecBadge />}
         </div>
+        {selectedLap && <CompareLapPicker key={selectedLap.id} gameId={gameId} lap={selectedLap} className={`${PICKER_CLASS} w-48`} />}
 
         {/* Tune / setup controls.
           F1 25 laps capture the full car setup on-packet, surfaced via the
@@ -293,7 +286,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                     {
                       key: "analyse-session",
                       label: m.sessions_analyse_session(),
-                      icon: <Sparkles className="size-3.5" />,
                       disabled: !onAnalyseSession,
                       onClick: () => onAnalyseSession?.(),
                     },

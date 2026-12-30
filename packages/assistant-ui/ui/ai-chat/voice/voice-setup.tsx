@@ -2,14 +2,13 @@ import { formatBytes } from "@raceiq/client-platform/format/format-bytes";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
-import type { SpeechModel } from "@raceiq/voice-input";
+import { InstallProgress, type SpeechModel } from "@raceiq/voice-input";
 
 const MODEL_STATES = {
   installed: "ai_voice_model_installed",
-  installing: "ai_voice_model_installing",
   unsupported: "ai_voice_model_unsupported",
   missing: "ai_voice_model_missing",
-} as const satisfies Record<VoiceChatModelStatus["state"], keyof typeof m>;
+} as const satisfies Record<Exclude<VoiceChatModelStatus["state"], "installing">, keyof typeof m>;
 
 const PILL = "h-9 !rounded-full px-4 pointer-coarse:h-11";
 const CANCEL = `${PILL} bg-app-selected text-app-text hover:bg-app-border`;
@@ -21,7 +20,8 @@ export function VoiceSetup({ model: { status, failed, installing, install }, onB
     <div className="flex flex-col gap-3.5 rounded-[22px] bg-app-card-raised px-4 pt-4 pb-3.5 text-app-subtext text-app-text">
       <div aria-live="polite" className="flex min-w-0 flex-col gap-1">
         <p className="font-semibold">{m.ai_voice_title()}</p>
-        {status && (
+        {status?.state === "installing" && <InstallProgress status={status} />}
+        {status && status.state !== "installing" && (
           <p className="flex flex-wrap justify-between gap-x-3">
             {status.downloadBytes > 0 && <span>{m.ai_voice_model_size({ size: formatBytes(status.downloadBytes) })}</span>}
             <span className="text-app-text-muted">{m[MODEL_STATES[status.state]]()}</span>

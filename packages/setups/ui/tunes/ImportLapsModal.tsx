@@ -110,9 +110,9 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="wide" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-app-heading font-medium text-app-text">{m.tunes_add_laps_from_history()}</DialogTitle>
+          <DialogTitle>{m.tunes_add_laps_from_history()}</DialogTitle>
           <DialogDescription className="text-app-detail text-app-text-muted">{m.tunes_import_laps_description()}</DialogDescription>
         </DialogHeader>
 
@@ -209,7 +209,7 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
 
         {error && <div className="text-app-detail text-status-danger">{error}</div>}
 
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <button type="button" className={CARD_PILL} onClick={onClose}>
             {m.review_cancel()}
           </button>

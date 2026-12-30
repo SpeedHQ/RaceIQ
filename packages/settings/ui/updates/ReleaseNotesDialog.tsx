@@ -30,11 +30,11 @@ export function ReleaseNotesDialog({ update, onLater }: { update: UpdateView; on
       <DialogContent
         size="lg"
         showCloseButton={false}
-        overlayClassName="bg-app-bg/70"
-        className="flex max-h-[min(45rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-4 overflow-hidden rounded-2xl border-transparent bg-app-card-raised p-5 shadow-none ring-0"
+       
+        className="flex max-h-[min(45rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-4 overflow-hidden"
       >
         <div className="flex shrink-0 items-center justify-between gap-3">
-          <DialogTitle className="text-app-heading font-semibold">
+          <DialogTitle>
             {m.updates_release_notes()} <span className="font-medium tabular-nums text-app-text-secondary">v{update.version}</span>
           </DialogTitle>
           <Button type="button" variant="close-action" size="icon-sm" aria-label={m.common_close()} onClick={() => setOpen(false)}>

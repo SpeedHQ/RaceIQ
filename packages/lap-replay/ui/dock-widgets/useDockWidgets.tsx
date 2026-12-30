@@ -9,7 +9,7 @@ import {
   type AnalyticsWidget, type BasicsWidget as BasicsWidgetId, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,
 } from "./catalog";
 import { BasicsWidget } from "./BasicsWidgets";
-import { DockLapKey, DockScope } from "./DockScope";
+import { DockScope } from "./DockScope";
 import { DockWidget } from "./DockWidget";
 import { LiveWidget } from "./LiveWidgets";
 import { SegmentWidget } from "./SegmentWidgets";
@@ -57,7 +57,7 @@ export function DockWidgetPanel({ pair, controller, segments, widget, title }: D
 }
 
 /** Panels for the dock widgets the session recorded channels for, the per-game page presets built from them, and the section header their pages share. */
-export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode; lapKey: ReactNode | null } {
+export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode } {
   const single = dock ? dock.pair.b === null : false;
   const prefix = single ? "replay" : "spectate";
   const [open, setOpen] = useLocalStorage<string[]>(single ? "replay-analytics-open" : "spectate-analytics-open", []);
@@ -71,7 +71,7 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       return { id: presetId, label: labels[presetId], ...briefs[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
   }, [prefix, single, pair, available]);
-  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null, lapKey: null };
+  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null };
   const titles = dockWidgetTitles(m);
   const panels = dockWidgetKeys.filter((widget) => available.has(widget)).map((widget): DockWidgetPanelEntry => {
     const id = dockWidgetPanelId(prefix, widget);
@@ -82,5 +82,5 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       content: <DockWidgetPanel pair={pair} controller={controller} segments={segments} widget={widget} title={titles[widget]} />,
     };
   });
-  return { panels, presets, scope: isLapComplete(pair.a) ? <DockScope pair={pair} controller={controller} segments={segments} /> : null, lapKey: single ? null : <DockLapKey /> };
+  return { panels, presets, scope: isLapComplete(pair.a) ? <DockScope pair={pair} controller={controller} segments={segments} /> : null };
 }

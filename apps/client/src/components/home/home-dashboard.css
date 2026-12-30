@@ -4,7 +4,9 @@
  * Breakpoints are workspace container widths, because the app nav can collapse.
  */
 .home-dash {
-  padding: 32px 28px 48px;
+  --page-inset: 28px;
+  position: relative;
+  padding: 0 var(--page-inset) 48px;
   color: var(--app-text);
   font-size: var(--text-app-subtext);
   line-height: 1.45;
@@ -16,15 +18,16 @@
 .home-dash b { font-weight: var(--font-weight-semibold); }
 .home-dash :focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 
-.dash-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* The period sits beside the title of the latest session, at the top of the page. */
+.dash-header { position: absolute; z-index: 1; top: 24px; right: var(--page-inset); display: flex; align-items: center; gap: 12px 28px; flex-wrap: wrap; }
 .dash-period { display: inline-flex; background: var(--app-card); border-radius: 999px; padding: 4px; }
 .dash-period button { height: 30px; padding: 0 13px; border-radius: 999px; color: var(--app-text-secondary); font-size: var(--text-app-detail); font-weight: var(--font-weight-medium); white-space: nowrap; cursor: pointer; }
 .dash-period button:hover { color: var(--app-text); }
 .dash-period button[aria-pressed="true"] { background: var(--dash-control); color: var(--app-text); }
 
-.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; margin-top: 28px; }
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
 .dash-panel { position: relative; min-width: 0; padding: 20px 22px 24px; background: var(--app-card); grid-column: span var(--dash-span, 12); }
-.dash-panel h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: var(--text-app-subtext); color: var(--app-text); }
+.dash-panel h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: var(--text-app-title); color: var(--app-text); }
 .dash-panel h2 > span { font-weight: var(--font-weight-normal); font-size: var(--text-app-detail); color: var(--dash-muted); white-space: nowrap; }
 .dash-panel h2 > span b { color: var(--app-text); }
 .dash-secondary { color: var(--app-text-secondary); }
@@ -38,9 +41,11 @@
 .dash-actions { display: flex; gap: 8px; }
 .dash-pb { display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--app-accent); color: var(--app-on-filled); font-size: var(--text-app-detail); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 
-.dash-totals { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-.dash-totals > div { display: flex; flex-direction: column-reverse; gap: 10px; padding: 18px 22px; background: var(--app-card); font-size: var(--text-app-detail); color: var(--app-text-muted); white-space: nowrap; }
+.dash-totals { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.dash-totals > div { grid-column: span 2; min-width: 0; padding: 20px 22px; background: var(--app-card); display: flex; flex-direction: column-reverse; justify-content: space-between; gap: 10px; font-size: var(--text-app-detail); color: var(--app-text-muted); white-space: nowrap; }
 .dash-totals dd { font-size: var(--dashboard-text-26); line-height: 1; color: var(--app-text); }
+.dash-totals > div:nth-child(-n + 4) { grid-column: span 3; }
+.dash-totals > div:nth-child(-n + 4) dd { font-size: var(--dashboard-text-54); }
 
 .dash-facts { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: var(--text-app-detail); color: var(--dash-muted); }
 .dash-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
@@ -71,7 +76,7 @@
 .dash-bars li:first-child i { background: var(--app-accent); }
 
 .dash-favourite { display: grid; grid-template-columns: minmax(0, 1fr) 34%; align-items: center; gap: 12px; }
-.dash-favourite h3 { margin: 4px 0 12px; font-size: var(--dashboard-text-24); }
+.dash-favourite h3 { margin: 4px 0 12px; font-size: var(--dashboard-text-34); line-height: 1.15; }
 .dash-favourite h3 a:hover { color: var(--app-accent); }
 .dash-favourite svg { width: 100%; height: 118px; }
 .dash-favourite > .car-art { width: 112%; max-width: none; margin-left: -6%; }
@@ -109,14 +114,23 @@
 .dash-track { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .dash-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--app-text-secondary); font-size: var(--text-app-detail); pointer-events: none; }
 
+@container workspace (max-width: 1100px) {
+  .dash-panel[data-span="3"] { grid-column: span 6; }
+}
 @container workspace (max-width: 980px) {
-  .dash-panel { grid-column: 1 / -1; }
+  .home-dash { padding-top: 24px; }
+  .dash-header { position: static; justify-content: space-between; }
+  .dash-panel, .dash-panel[data-span="3"] { grid-column: 1 / -1; }
 }
 @container workspace (max-width: 860px) {
-  .dash-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-totals > div, .dash-totals > div:nth-child(-n + 4) { grid-column: span 6; }
+  .dash-totals > div:nth-child(-n + 4) dd { font-size: var(--text-app-instrument-value); }
 }
 @container workspace (max-width: 700px) {
-  .home-dash { padding: 16px 16px 36px; }
+  .home-dash { --page-inset: 16px; padding-block: 16px 36px; }
+  .dash-totals > div { padding: 16px; }
+  .dash-totals > div:nth-child(-n + 4) dd { font-size: var(--dashboard-text-30); }
+  .dash-favourite h3 { font-size: var(--dashboard-text-24); }
   .dash-time { font-size: var(--dashboard-text-30); }
   .dash-bars li { grid-template-columns: 104px minmax(0, 1fr) 62px 34px; }
   .home-dash [data-wide-only] { display: none; }

@@ -109,7 +109,7 @@ export function NewExperimentModal({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg" className="flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden">
         <DialogHeader className="min-w-0 shrink-0 pr-8">
-          <DialogTitle className="truncate text-app-heading font-medium">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
           <section className="flex flex-col gap-2">
@@ -154,7 +154,7 @@ export function NewExperimentModal({
             </p>
           )}
         </div>
-        <DialogFooter className="-mx-0 -mb-0 shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0 pt-1">
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center">
           <p aria-live="polite" className="mr-auto min-w-0 text-app-detail text-app-text-muted">
             {missing ?? (base.choice.source === "later" ? m.experiment_ready() : m.experiment_ready_setup())}
           </p>

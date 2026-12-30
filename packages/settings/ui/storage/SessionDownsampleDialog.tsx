@@ -67,7 +67,7 @@ export function SessionDownsampleDialog({
         if (!next && !loading && !start.isPending) onClose();
       }}
     >
-      <DialogContent size="wide" className="max-h-[calc(100dvh-2rem)] overflow-y-auto" overlayClassName="bg-app-bg/60">
+      <DialogContent size="wide" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{m.storage_downsample_title()}</DialogTitle>
         </DialogHeader>
@@ -161,7 +161,7 @@ export function SessionDownsampleDialog({
             <SessionDownsampleSkipSummary skips={preview.skipped} title={m.storage_downsample_skipped()} />
           </div>
         )}
-        <DialogFooter className="flex-wrap border-0 bg-transparent p-0">
+        <DialogFooter className="flex-wrap">
           <Button variant="app-ghost" size="app-sm" disabled={loading || start.isPending} onClick={onClose}>
             {m.common_cancel()}
           </Button>

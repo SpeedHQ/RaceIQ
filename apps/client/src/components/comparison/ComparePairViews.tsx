@@ -60,7 +60,7 @@ export function ComparePairViews({ bodyView, gameId, comparison, choices, summar
         <CompareAiSidebar
           lapA={chatLap(comparison.lapA, choices.carNames, m.compare_car_a_fallback())}
           lapB={chatLap(comparison.lapB, choices.carNames, m.compare_car_b_fallback())}
-          headerTarget={aiControls}
+          headerTarget={shown ? aiControls : null}
           width={layout.aiPanelWidth}
           segments={track.segmentTimings}
           keyTerms={choices.chatKeyTerms}

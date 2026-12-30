@@ -3,7 +3,7 @@ import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";
 
 export interface LapSide {
@@ -54,16 +54,18 @@ export function CompareLapPicker({ side, trigger, triggerClass, children, ...pic
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const anchor = () => triggerRef.current?.querySelector("[data-lap-picker-anchor]") ?? triggerRef.current;
   const label = LAP_SIDES[side].label();
   const { lap } = picker;
   const carName = lapSideCarName(picker);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger aria-label={[label, lap && `${m.compare_lap_label()} ${lap.lapNumber}`, lap && formatLapTime(lap.lapTime), carName].filter(Boolean).join(" · ")} title={carName} className={triggerClass}>
+      <Popover.Trigger ref={triggerRef} aria-label={[label, lap && `${m.compare_lap_label()} ${lap.lapNumber}`, lap && formatLapTime(lap.lapTime), carName].filter(Boolean).join(" · ")} title={carName} className={triggerClass}>
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={6} collisionPadding={8} className="isolate z-50 outline-none">
+        <Popover.Positioner anchor={anchor} align="start" sideOffset={6} collisionPadding={8} className="isolate z-50 outline-none">
           <Popover.Popup aria-label={label} className="grid w-80 max-w-[calc(100vw-2rem)] gap-3 rounded-[14px] border border-app-border-input bg-app-card-raised p-4 text-app-text outline-none">
             {children}
             <CarAndLapFields {...picker} side={side} onLapChange={(id) => {

@@ -366,7 +366,7 @@ export function TrackFocusViewInner({
             <Dialog open={zoomSettingsOpen} onOpenChange={setZoomSettingsOpen}>
               <DialogContent size="sm">
                 <DialogHeader>
-                  <DialogTitle className="text-app-heading font-semibold">{m.trackfocus_display_settings()}</DialogTitle>
+                  <DialogTitle>{m.trackfocus_display_settings()}</DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
                   <p className="text-app-detail text-app-text-muted">{m.trackfocus_hover_zoom()}</p>

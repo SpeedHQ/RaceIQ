@@ -6,7 +6,7 @@ import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import type { DockAction } from "./dock-actions";
 import type { SpectateWorkspacePanel } from "./workspace-layout";
-import type { WorkspaceLookClasses } from "./workspace-look";
+import { workspaceLook } from "./workspace-look";
 import type { PageTab, WorkspacePages } from "./workspace-pages";
 import type { PageDrag, PageRename } from "./useDockPages";
 
@@ -30,20 +30,19 @@ function dropSideOf(drop: PageDrag["drop"], index: number) {
   if (!drop || drop.to !== index || drop.from === index) return null;
   return drop.to > drop.from ? "right-0" : "left-0";
 }
-function pageTabTone(look: WorkspaceLookClasses, active: boolean, editing: boolean) {
-  if (active) return look.pageTabActive;
+function pageTabTone(active: boolean, editing: boolean) {
+  if (active) return workspaceLook.pageTabActive;
   return editing ? "cursor-not-allowed text-app-text-muted" : "text-app-text-secondary hover:text-app-text";
 }
 
 interface PageStripProps {
-  look: WorkspaceLookClasses;
   pages: WorkspacePages;
   editing: boolean;
   rename: PageRename;
   pageDrag: PageDrag;
   goToPage: (index: number) => void;
 }
-function PageTabButton({ tab: { index, question, shortcut, label, locked }, look, pages, editing, rename, pageDrag, goToPage }: PageStripProps & { tab: PageTab }) {
+function PageTabButton({ tab: { index, question, shortcut, label, locked }, pages, editing, rename, pageDrag, goToPage }: PageStripProps & { tab: PageTab }) {
   const active = index === pages.activeIndex;
   const dropSide = dropSideOf(pageDrag.drop, index);
   const props = {
@@ -57,7 +56,7 @@ function PageTabButton({ tab: { index, question, shortcut, label, locked }, look
     },
     onDoubleClick: () => { if (!locked) rename.start(index); },
     ...pageDrag.handlers(index),
-    className: `relative flex shrink-0 items-center ${look.pageTab} text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${pageDrag.drop?.from === index ? "opacity-60" : ""} ${pageTabTone(look, active, editing)}`,
+    className: `relative flex shrink-0 items-center ${workspaceLook.pageTab} text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${pageDrag.drop?.from === index ? "opacity-60" : ""} ${pageTabTone(active, editing)}`,
   };
   const content = <>{label}{dropSide && <span aria-hidden="true" data-dock-page-drop="" className={`pointer-events-none absolute inset-y-0 w-0.5 bg-app-accent ${dropSide}`} />}</>;
   return question || shortcut
@@ -87,10 +86,10 @@ function DockToggle({ hidden, setHidden }: { hidden: boolean; setHidden: (hidden
     {hidden ? <PanelRightOpen size={16} aria-hidden="true" /> : <PanelRightClose size={16} aria-hidden="true" />}
   </button>;
 }
-function PinnedPanelToggle({ look, panel }: { look: WorkspaceLookClasses; panel: SpectateWorkspacePanel }) {
+function PinnedPanelToggle({ panel }: { panel: SpectateWorkspacePanel }) {
   return <Button data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
     onClick={() => panel.toggle(!panel.open)}
-    className={`${look.pinnedToggle} ${panel.open ? look.pinnedToggleOpen : look.pinnedToggleClosed}`}>
+    className={`${workspaceLook.pinnedToggle} ${panel.open ? workspaceLook.pinnedToggleOpen : workspaceLook.pinnedToggleClosed}`}>
     <Sparkles size={14} aria-hidden="true" /><span className="truncate">{panel.label}</span>
   </Button>;
 }
@@ -107,15 +106,15 @@ export function WorkspaceHeader({ strip, clippedPages, panels, narrow, editActiv
   /** Null when the host lists the actions in its own menu. */
   menuActions: DockAction[] | null;
 }) {
-  const { look, pages, editing, rename, goToPage } = stripProps;
+  const { pages, editing, rename, goToPage } = stripProps;
   const hiddenTabs = pages.tabs.filter((tab) => clippedPages.includes(tab.index));
-  return <div className={look.header}>
-    <div ref={strip} role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className={look.pages}>
+  return <div className={workspaceLook.header}>
+    <div ref={strip} role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className={workspaceLook.pages}>
       {pages.tabs.map((tab) => rename.renaming === tab.index ? <PageNameField key={tab.index} rename={rename} /> : <PageTabButton key={tab.index} tab={tab} {...stripProps} />)}
     </div>
     {!editing && hiddenTabs.length > 0 && <ClippedPagesMenu tabs={hiddenTabs} goToPage={goToPage} />}
     {!editing && menuActions && <DockActionsMenu actions={menuActions} />}
     {!narrow && !editActive && <DockToggle hidden={dockHidden} setHidden={setDockHidden} />}
-    {!editActive && panels.filter((panel) => panel.pinned).map((panel) => <PinnedPanelToggle key={panel.id} look={look} panel={panel} />)}
+    {!editActive && panels.filter((panel) => panel.pinned && !panel.hostToggle).map((panel) => <PinnedPanelToggle key={panel.id} panel={panel} />)}
   </div>;
 }

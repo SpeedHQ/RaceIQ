@@ -48,9 +48,9 @@ function PageMessage({ alert = false, title, text, children }: { alert?: boolean
 function DeleteDialog({ open, onCancel, onConfirm }: { open: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
-      <DialogContent showCloseButton={false} overlayClassName="bg-app-bg/60" className="rounded-app-card border-0 bg-app-card-raised p-[22px]">
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-app-title font-semibold">{m.chats_delete_title()}</DialogTitle>
+          <DialogTitle>{m.chats_delete_title()}</DialogTitle>
           <DialogDescription className="text-app-text-secondary">{m.chats_delete_confirm()}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap justify-end gap-2.5">

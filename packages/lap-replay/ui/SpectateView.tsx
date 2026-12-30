@@ -1,6 +1,7 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { useReplayHost } from "./host";
 import { SpectateLineScore } from "./SpectateLineScore";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { SpectateScene } from "./SpectateScene";
@@ -12,7 +13,7 @@ import type { TrackMapBoundaries } from "../contracts/host";
 import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
 import { SpectateWorkspace } from "./SpectateWorkspace"
-import { WORKSPACE_LOOK, type WorkspaceLook } from "./workspace-look";
+import { workspaceLook } from "./workspace-look";
 import { useSceneMode } from "./useSceneMode";
 import { playerLap, useSpectatePanels } from "./useSpectatePanels";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
@@ -38,11 +39,12 @@ export interface SpectateViewProps {
   onSceneSettled?: () => void;
   cornerFocus: CornerFocusController;
   chatKeyTerms?: string[];
+  /** Where the AI chat puts its own buttons, on a page that shows them beside its toggle. */
+  aiControlsTarget?: HTMLDivElement | null;
   /** More laps of the same car and track. Comparison replays only. */
   field?: ReplayField;
   /** Present when the lap loads in parts. */
   loading?: ReplayPartsLoading;
-  look?: WorkspaceLook;
 }
 
 /** Publishes the height of the inputs strip on the scene, whose overlays stay clear of it. */
@@ -81,7 +83,8 @@ function useClearOnEscape(cornerFocus: CornerFocusController) {
   }, [cornerFocus.active, cornerFocus.clear]);
 }
 
-export function SpectateView({ look = "plain", ...props }: SpectateViewProps) {
+export function SpectateView(props: SpectateViewProps) {
+  const { customPages } = useReplayHost();
   const { pair, controller, outline, trackProjection, segments, trackBoundaries, panelHeaderTarget, onSceneSettled, cornerFocus, field, loading } = props;
   const single = pair.b === null;
   const lapA = playerLap(pair.comparison.lapA);
@@ -96,8 +99,8 @@ export function SpectateView({ look = "plain", ...props }: SpectateViewProps) {
   useClearOnEscape(cornerFocus);
   return (
     <CornerFocusProvider value={cornerFocus}>
-      <SpectateWorkspace look={look} storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={pagePresets} onPageSelected={onPageSelected} panels={panels}>
-        <div ref={view} className={WORKSPACE_LOOK[look].scene}>
+      <SpectateWorkspace customizable={customPages} storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={pagePresets} onPageSelected={onPageSelected} panels={panels}>
+        <div ref={view} className={workspaceLook.scene}>
           <div className="relative min-h-0 flex-1 overflow-hidden">
           <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} fieldStore={field?.store} personalLineRequest={personalLineRequest}
             overview={<SpectateOverview pair={pair} controller={controller} outline={outline} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />

@@ -22,9 +22,9 @@ export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable">
+      <DialogContent size="md" showCloseButton={false} layout="scrollable">
         <DialogHeader>
-          <DialogTitle className="text-app-heading font-medium text-app-text">{m.tunes_history()}</DialogTitle>
+          <DialogTitle>{m.tunes_history()}</DialogTitle>
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-2">

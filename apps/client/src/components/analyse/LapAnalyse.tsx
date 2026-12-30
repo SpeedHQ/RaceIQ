@@ -274,7 +274,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         <DockActionsContext.Provider value={setDockActions}>
         <div className="flex min-w-0 flex-1 flex-col px-4 pb-4 @4xl/workspace:px-7 @5xl/workspace:min-h-0 @5xl/workspace:pb-7">
         <SingleReplaySession
-          look="cards"
           key={selectedLap.id}
           gameId={gameId}
           lap={selectedLap}

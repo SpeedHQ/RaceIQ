@@ -5,6 +5,7 @@
   "exports": {
     "./AppInput": "./src/AppInput.tsx",
     "./DropdownMenu": "./src/DropdownMenu.tsx",
+    "./FitToViewport": "./src/FitToViewport.tsx",
     "./InfoTooltip": "./src/InfoTooltip.tsx",
     "./NoteModal": "./src/NoteModal.tsx",
     "./ProcessingStatus": "./src/ProcessingStatus.tsx",

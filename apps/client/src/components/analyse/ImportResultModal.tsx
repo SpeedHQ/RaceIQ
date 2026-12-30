@@ -24,9 +24,9 @@ interface Props {
 export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameLabel, onGoToSession, onClose }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="sm" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.analyse_import_result_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_import_result_title()}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-app-text-muted truncate" title={fileName}>
           {fileName} · {packetCount.toLocaleString(getLocale())} {m.analyse_import_packets_label()}
@@ -45,7 +45,7 @@ export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameL
           </div>
         )}
         {!sameGame && laps.length > 0 && <p className="text-xs text-app-text-muted">{m.analyse_import_different_game({ game: gameLabel })}</p>}
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <Button variant="app-ghost" size="app-sm" onClick={onClose}>
             {m.common_close()}
           </Button>

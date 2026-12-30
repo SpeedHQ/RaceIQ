@@ -46,7 +46,7 @@ function LapPoster({ side, faster, ...picker }: Omit<ComponentProps<typeof Compa
       <CompareLapPicker {...picker} side={side}
         triggerClass="group grid max-w-full min-w-0 cursor-pointer justify-items-start gap-1 rounded-[14px] text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-app-accent"
         trigger={<>
-          <span className="flex max-w-full min-w-0 items-center gap-2.5 text-app-heading font-semibold text-app-text group-hover:underline group-hover:underline-offset-3">
+          <span data-lap-picker-anchor="" className="flex max-w-full min-w-0 items-center gap-2.5 text-app-heading font-semibold text-app-text group-hover:underline group-hover:underline-offset-3">
             <span className={`grid size-[26px] shrink-0 place-items-center rounded-full text-app-detail font-bold text-app-on-filled ${badgeClass}`}>{badge}</span>
             <span className="truncate">{lapSideCarName(picker) ?? carLabel()}</span>
             <ChevronDown size={14} aria-hidden="true" className="shrink-0" />

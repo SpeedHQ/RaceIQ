@@ -21,6 +21,8 @@ export interface SpectateWorkspacePanel {
   defaultDocked?: boolean;
   /** Shown on every dock page, never offered by the catalog, and not removable. */
   pinned?: boolean;
+  /** The host page has its own button for this pinned panel. */
+  hostToggle?: boolean;
   ownTitle?: boolean;
   /** Share of its column's height against the panels stacked with it; 1 when absent. The user's own resize overrides it. */
   grow?: number;
@@ -34,6 +36,8 @@ export interface WorkspacePagePreset extends DockPagePreset {
   /** The driving problem a premade page answers, and what on it shows the answer. */
   question?: string;
   lookFor?: string;
+  /** Narrows the page's columns to the rail while each keeps its least width, instead of scrolling sideways. */
+  fitsRail?: boolean;
 }
 
 export const EMPTY_LAYOUT: ReplayPanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };

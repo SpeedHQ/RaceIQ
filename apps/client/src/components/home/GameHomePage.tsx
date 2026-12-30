@@ -25,12 +25,12 @@ export function GameHomePage({ gameId }: { gameId: GameId }) {
   const isEmpty = state === "ready" && response?.totals.laps === 0;
   return <div className="home-dash game-dash">
     <header className="dash-header">
-      <div className="game-brand">{brand.logo && <img src={brand.logo} alt="" />}<h1>{brand.name}</h1></div>
+      <div className="game-brand">{brand.logo && <img src={brand.logo} alt="" />}<h1 className={brand.logo ? "sr-only" : undefined}>{brand.name}</h1></div>
       <PeriodSwitch period={period} onPeriodChange={onPeriodChange} />
     </header>
     {state === "error" && <p role="alert" className="game-error">{m.home_insights_analytics_error()}</p>}
     <div className="dash-grid game-grid">
-      <LatestActivityPanel {...props} />
+      <LatestActivityPanel {...props}>{!isEmpty && <TotalsStrip {...data} imperial={imperial} />}</LatestActivityPanel>
       {isEmpty ? <>
         <Panel span={12} className="game-empty">
           <b role="heading" aria-level={2}>{period === "today" ? m.home_dash_game_empty_title({ game: brand.name }) : m.home_dash_game_empty_title_period({ game: brand.name })}</b>
@@ -40,7 +40,6 @@ export function GameHomePage({ gameId }: { gameId: GameId }) {
         <PersonalBestsPanel {...props} />
         <ActivityPanel {...data} span={5} />
       </> : <>
-        <TotalsStrip {...data} imperial={imperial} />
         <PersonalBestsPanel {...props} />
         <CarsPanel {...props} />
         <CleanLapsPanel {...data} span={4} filled />

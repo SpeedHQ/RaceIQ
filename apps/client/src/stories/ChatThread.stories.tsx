@@ -84,3 +84,7 @@ export const VoicePushToTalk: Story = { args: { messages: answered, voice: voice
 export const VoiceSetup: Story = {
   args: { messages: answered, voice: voiceControls({}, { status: { language: "en", model: "parakeet-110m", state: "missing", downloadBytes: 702_545_920 } }) },
 };
+
+export const VoiceInstalling: Story = {
+  args: { messages: answered, voice: voiceControls({}, { status: { language: "en", model: "parakeet-110m", state: "installing", downloadBytes: 0, progress: { stage: "unpacking", percent: 72 } } }) },
+};

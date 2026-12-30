@@ -67,7 +67,7 @@ function carReading(reading: SpectateReading | null | undefined): { speed: numbe
 
 type ReadyLine = Extract<PersonalRacingLine, { status: "ready" }>;
 
-const CARD = "rounded-md border border-app-border bg-app-surface px-3 py-2";
+const SECTION = "border-t border-app-border px-1 pt-3";
 
 function GeneratorSummary({ line, units, children }: { line: ReadyLine; units: Pick<ReplayUnits, "speed" | "speedLabel">; children?: ReactNode }) {
   const { generator } = line;
@@ -87,36 +87,36 @@ function GeneratorSummary({ line, units, children }: { line: ReadyLine; units: P
     { key: "frames", label: m.racing_line_profile_frames(), value: m.racing_line_profile_frames_value({ used: generator.frames.used.toLocaleString(), offTrack: generator.frames.offTrack.toLocaleString() }), wide: true },
   ];
   return (
-    <section data-testid="racing-line-generator" className="flex flex-col gap-2 text-xs">
-      <h3 className="px-1 text-[11px] font-medium uppercase tracking-wide text-app-text-muted">{m.racing_line_profile_title()}</h3>
-      <dl className="grid grid-cols-3 gap-2">
+    <section data-testid="racing-line-generator" className="flex flex-col gap-3 text-app-detail">
+      <h3 className="px-1 text-app-label font-medium text-app-text-muted">{m.racing_line_profile_title()}</h3>
+      <dl className="grid grid-cols-3 gap-3 px-1">
         {peaks.map(({ spec, g: value, at }) => (
-          <div key={spec.key} data-generator-value={spec.key} className={`${CARD} flex min-w-0 flex-col gap-0.5`}>
-            <dt className="flex items-center gap-1.5 truncate text-app-text-muted">
+          <div key={spec.key} data-generator-value={spec.key} className="flex min-w-0 flex-col gap-0.5">
+            <dt className="flex items-center gap-1.5 whitespace-nowrap text-app-text-muted">
               <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full bg-current ${spec.colorClass}`} />
               {spec.label()}
             </dt>
             <dd className="flex flex-col tabular-nums">
-              <span className="text-lg font-semibold leading-tight">{value}<span className="ml-0.5 text-xs font-normal text-app-text-muted">g</span></span>
-              <span className="truncate text-[11px] text-app-text-muted">{at}</span>
+              <span className="text-lg font-semibold leading-tight">{value}<span className="ml-0.5 text-app-detail font-normal text-app-text-muted">g</span></span>
+              <span className="text-app-label text-app-text-muted">{at}</span>
             </dd>
           </div>
         ))}
       </dl>
       {children}
-      <dl className={`${CARD} grid grid-cols-2 gap-x-4 gap-y-2`}>
+      <dl className={`${SECTION} grid grid-cols-2 gap-x-4 gap-y-2`}>
         {stats.map((stat) => (
           <div key={stat.key} data-generator-value={stat.key} className={`flex min-w-0 flex-col ${stat.wide ? "col-span-2" : ""}`}>
-            <dt className="truncate text-[11px] text-app-text-muted">{stat.label}</dt>
+            <dt className="truncate text-app-label text-app-text-muted">{stat.label}</dt>
             <dd className="font-medium tabular-nums">{stat.value}</dd>
           </div>
         ))}
       </dl>
-      <details className={CARD}>
+      <details className={SECTION}>
         <summary className="cursor-pointer select-none text-app-text-muted hover:text-app-text">{m.racing_line_profile_limits_table()}</summary>
         <table data-testid="racing-line-generator-limits" className="mt-2 w-full tabular-nums">
           <thead>
-            <tr className="text-[11px] text-app-text-muted">
+            <tr className="text-app-label text-app-text-muted">
               <th scope="col" className="px-1 py-1 text-left font-normal">{m.racing_line_grip_axis_speed({ unit: units.speedLabel })}</th>
               {SERIES.map((spec) => (
                 <th key={spec.key} scope="col" className="px-1 py-1 text-right font-normal">{spec.label()} (g)</th>
@@ -171,10 +171,10 @@ function EnvelopeChart({ envelope, limits, units, controller }: ChartProps) {
   const carX = car ? x(Math.min(car.speed, maxSpeed)) : 0;
 
   return (
-    <div data-testid="grip-envelope" data-saturated-bins={saturated} data-demonstrated-bins={demonstrated} className={`${CARD} flex flex-col gap-2`}>
+    <div data-testid="grip-envelope" data-saturated-bins={saturated} data-demonstrated-bins={demonstrated} className={`${SECTION} flex flex-col gap-2`}>
       {car && (
-        <div data-car-cursor={Math.round(units.speed(car.speed))} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] tabular-nums text-app-text-muted">
-          <span className="text-xs font-semibold text-app-text">{Math.round(units.speed(car.speed))} {units.speedLabel}</span>
+        <div data-car-cursor={Math.round(units.speed(car.speed))} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-app-label tabular-nums text-app-text-muted">
+          <span className="text-app-detail font-semibold text-app-text">{Math.round(units.speed(car.speed))} {units.speedLabel}</span>
           {SERIES.map((spec) => (
             <span key={spec.key} data-car-cursor-series={spec.key} className="flex items-center gap-1">
               <span aria-hidden className={`inline-block size-1.5 rounded-full bg-current ${spec.colorClass}`} />
@@ -242,7 +242,7 @@ function EnvelopeChart({ envelope, limits, units, controller }: ChartProps) {
           </text>
         ))}
       </svg>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-app-border pt-2 text-[11px] text-app-text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-app-border pt-2 text-app-label text-app-text-muted">
         <span className="flex items-center gap-1.5 whitespace-nowrap">
           <span className="inline-block size-2.5 rounded-sm bg-current" />
           {m.racing_line_grip_at_limit()}
@@ -281,7 +281,7 @@ export function GripEnvelopePanel({ gameId, trackId, carId, controller }: { game
   if (!line || line.status === "computing") return <RacingLineSkeleton label={m.racing_line_status_computing()} testId="grip-envelope-computing" />;
   if (line.status === "unavailable") {
     return (
-      <p data-testid="grip-envelope-status" data-status="unavailable" className="p-2 text-xs text-app-text-muted">
+      <p data-testid="grip-envelope-status" data-status="unavailable" className="p-2 text-app-detail text-app-text-muted">
         {racingLineStatusText(line)}
       </p>
     );
@@ -289,7 +289,7 @@ export function GripEnvelopePanel({ gameId, trackId, carId, controller }: { game
   if (line.status === "insufficient-data") {
     return (
       <div className="flex flex-col gap-2 p-2">
-        <p data-testid="grip-envelope-status" data-status="insufficient-data" className="text-xs text-status-warning">
+        <p data-testid="grip-envelope-status" data-status="insufficient-data" className="text-app-detail text-status-warning">
           {hintFor(line.reason) ?? racingLineStatusText(line)}
         </p>
         {line.envelope && <EnvelopeChart envelope={line.envelope} units={units} controller={controller} />}

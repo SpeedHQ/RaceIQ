@@ -79,6 +79,17 @@ test("resetting a replay leaves the comparison layout, the open panels and the p
   expect(Number(document.querySelector<HTMLElement>("[data-spectate-playback]")!.dataset.time)).toBe(4);
 });
 
+test("fixed pages ignore the driver's own saved pages and offer no way to change them", async () => {
+  const server = settingsServer(ownPage(["replay-data-panel"], { name: "Mine" }), REPLAY);
+  const page = await openWorkspace(server, { content: replayView({ gameId: "fm-2023", lap: lapMeta(1), replay: recording(), customPages: false }) });
+  expect(page.pageNames()).toContain("Timings");
+  expect(page.pageNames().includes("Mine")).toBe(false);
+  expect(document.querySelector("[data-dock-actions]")).toBeNull();
+  await page.openPage("Timings");
+  expect(page.columns()).toEqual([["replay-segments-panel"]]);
+  expect(server.saved(REPLAY)).toMatchObject({ docked: ["replay-data-panel"] });
+});
+
 test("a reset still works when the browser refuses to store it", async () => {
   const server = settingsServer(arranged());
   const page = await openWorkspace(server);

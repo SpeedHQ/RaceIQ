@@ -23,9 +23,9 @@ function formatSize(bytes: number): string {
 export function IbtImportPreviewModal({ token, preview, importing, ownership, onOwnershipChange, onImport, onClose }: IbtImportPreviewModalProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && !importing && onClose()}>
-      <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.analyse_import_preview_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_import_preview_title()}</DialogTitle>
           <p className="mt-1 text-xs text-app-text-muted truncate" title={preview.fileName}>
             {preview.fileName} · {formatSize(preview.fileSize)}
           </p>
@@ -61,7 +61,7 @@ export function IbtImportPreviewModal({ token, preview, importing, ownership, on
 
         <OwnershipChoice value={ownership} onChange={onOwnershipChange} disabled={importing} />
 
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <Button variant="app-ghost" size="app-sm" disabled={importing} onClick={onClose}>
             {preview.canImport ? m.analyse_import_cancel() : m.analyse_import_close()}
           </Button>

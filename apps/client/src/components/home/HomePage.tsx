@@ -23,26 +23,25 @@ export function HomePage() {
   const data = { response, state };
   return <div className="home-dash">
     <header className="dash-header">
-      <h1>{m.nav_home()}</h1>
+      <h1 className="sr-only">{m.nav_home()}</h1>
       <PeriodSwitch period={period} onPeriodChange={onPeriodChange} />
     </header>
     {state === "error" && <p role="alert" className="dash-note">{m.home_insights_analytics_error()}</p>}
-    <div className="home-layout">
-      <TotalsStrip {...data} imperial={imperial} />
-      <div className="dash-grid">
+    <div className="dash-grid">
+      <LatestActivityPanel response={response} state={state} latest={latest} imperial={imperial} onRefreshProcessing={onRefreshProcessing}>
+        <TotalsStrip {...data} imperial={imperial} />
         <GameStrip {...data} hiddenGames={hiddenGames} />
-        <LatestActivityPanel response={response} state={state} latest={latest} imperial={imperial} onRefreshProcessing={onRefreshProcessing} />
-        <SessionLapsPanel latest={latest} state={state} />
-        <CleanLapsPanel {...data} span={3} />
-        <ConsistencyPanel {...data} span={3} />
-        <PodiumPanel {...data} span={3} />
-        <FavouriteTrackPanel {...data} span={6} imperial={imperial} trackName={trackName} />
-        <FavouriteCarPanel {...data} span={6} imperial={imperial} carName={carName} />
-        <TrackTimePanel {...data} span={6} title={m.home_dash_track_time()} trackName={trackName} />
-        <SessionTimePanel {...data} span={6} />
-        <RecentSessionsPanel title={m.home_recent_sessions()} showGame {...data} trackName={trackName} carName={carName} canOpenSession={canOpenSession} onOpenSession={onOpenSession} />
-        <ActivityPanel {...data} span={4} />
-      </div>
+      </LatestActivityPanel>
+      <SessionLapsPanel latest={latest} state={state} />
+      <CleanLapsPanel {...data} span={3} />
+      <ConsistencyPanel {...data} span={3} />
+      <PodiumPanel {...data} span={3} />
+      <FavouriteTrackPanel {...data} span={6} imperial={imperial} trackName={trackName} />
+      <FavouriteCarPanel {...data} span={6} imperial={imperial} carName={carName} />
+      <TrackTimePanel {...data} span={6} title={m.home_dash_track_time()} trackName={trackName} />
+      <SessionTimePanel {...data} span={6} />
+      <RecentSessionsPanel title={m.home_recent_sessions()} showGame {...data} trackName={trackName} carName={carName} canOpenSession={canOpenSession} onOpenSession={onOpenSession} />
+      <ActivityPanel {...data} span={4} />
     </div>
   </div>;
 }
@@ -59,7 +58,7 @@ function GameStrip({ response, state, hiddenGames }: { response: DashboardRespon
     {brands.map(({ gameId, route, name, logo }) => {
       const card = response?.cards[gameId];
       const idle = card?.laps === 0;
-      return <Link key={gameId} to={route} data-game-brand={gameId} aria-label={name} title={name} data-idle={idle || undefined}>
+      return <Link key={gameId} to={route} data-game-brand={gameId} aria-label={name} title={name} data-idle={idle || undefined} data-no-logo={!logo || undefined}>
         {logo ? <img src={logo} alt="" /> : <span>{name}</span>}
         <span>
           <b><Skeleton loading={state === "loading" && !card}>{!card ? NO_VALUE : idle ? m.home_dash_no_laps() : formatLaps(card.laps)}</Skeleton></b>

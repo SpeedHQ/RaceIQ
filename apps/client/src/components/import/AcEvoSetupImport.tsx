@@ -7,7 +7,7 @@ export function AcEvoSetupImport({ file, onClose }: { file: File; onClose: () =>
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg" layout="scrollable" showCloseButton={false}>
-        <DialogHeader><DialogTitle variant="import">{m.import_import_setup()}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{m.import_import_setup()}</DialogTitle></DialogHeader>
         <ImportSetupFile gameId="ac-evo" routePrefix="/ac-evo" gameLabel="AC EVO" cars={cars} initialFile={file} onClose={onClose} />
       </DialogContent>
     </Dialog>

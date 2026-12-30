@@ -32,4 +32,6 @@ export type VoiceChatModelStatus = {
   error?: string;
   /** Bytes still to download for the current language; 0 once installed or when unsupported. */
   downloadBytes: number;
+  /** Present while installing; `percent` covers downloading and unpacking together and never goes back. */
+  progress?: { stage: "downloading" | "unpacking"; percent: number };
 };

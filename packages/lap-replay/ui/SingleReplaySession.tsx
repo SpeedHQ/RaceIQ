@@ -11,7 +11,7 @@ import { lapFrame } from "./spectate-frames";
 import { createSpectateController, placeSoloIRacingLap, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { useCornerFocus } from "./corner-focus-react";
 import { SpectateView } from "./SpectateView";
-import type { WorkspaceLook } from "./workspace-look";
+
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
@@ -35,11 +35,10 @@ export interface SingleReplaySessionProps {
   onAiOpenChange: (open: boolean) => void;
   onController?: (controller: SpectateController | null) => void;
   panelHeaderTarget: HTMLDivElement | null;
-  look?: WorkspaceLook;
 }
 
 /** One native replay clock rendered through the same scene and panels as comparison. */
-export function SingleReplaySession({ gameId, lap, replay, loading, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget, look }: SingleReplaySessionProps) {
+export function SingleReplaySession({ gameId, lap, replay, loading, outline, trackProjection, trackBoundaries, segments, trackLengthM, initialFrame, ai, aiOpen, onAiOpenChange, onController, panelHeaderTarget }: SingleReplaySessionProps) {
   const inParts = "list" in replay;
   const a = useMemo(() => {
     if ("list" in replay) return replayPartsLap(replay, { gameId, projection: trackProjection ?? null, trackLengthM });
@@ -150,5 +149,5 @@ export function SingleReplaySession({ gameId, lap, replay, loading, outline, tra
   return <SpectateView pair={session} controller={controller} loading={loading} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} segments={segments} cornerFocus={cornerFocus}
     ai={ai} aiOpen={aiOpen} onAiOpenChange={onAiOpenChange} telemetryOpen={telemetryOpen}
     onTelemetryOpenChange={setTelemetryOpen} carPanelOpen={carPanelOpen} onCarPanelOpenChange={setCarPanelOpen}
-    panelHeaderTarget={panelHeaderTarget} look={look} />;
+    panelHeaderTarget={panelHeaderTarget} />;
 }

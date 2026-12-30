@@ -71,7 +71,7 @@ export function NewF1ExperimentModal({ onClose, onCreated }: { onClose: () => vo
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="md" layout="scrollable" className="flex w-[480px] max-w-[94vw] flex-col">
         <DialogHeader className="min-w-0 pr-8">
-          <DialogTitle className="truncate text-app-heading font-medium">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
 
         <FocusPicker value={focus} onChange={setFocus} />

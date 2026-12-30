@@ -32,8 +32,8 @@ export function SparseSplitMigration({ layoutPrecedence, onVisibilityChange }: {
   return <Dialog open={dialogOpen} modal={!running && !completed}>
     <DialogContent size={running || completed ? "sm" : "md"} showCloseButton={false} overlayClassName={running || completed ? "hidden" : undefined}
       className={running || completed
-        ? "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 rounded-lg p-4 shadow-none ring-0"
-        : "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 p-5 shadow-none ring-0 sm:p-6"}>
+        ? "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 bg-app-card-raised"
+        : "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 sm:p-6"}>
       <DialogHeader className={running || completed ? undefined : "gap-3"}>
         <div className="flex items-center gap-3">
           {!running && !completed && <Scissors aria-hidden="true" className="size-5 shrink-0 text-app-accent" />}
@@ -50,7 +50,7 @@ export function SparseSplitMigration({ layoutPrecedence, onVisibilityChange }: {
       </>}
       {completed && <p role="status" className="flex items-center gap-2 text-sm text-status-success"><Check aria-hidden="true" className="size-4" />{m.sparse_split_migration_success({ migrated: progress.migrated })}</p>}
       {(progress?.status === "error" || progress?.status === "partial" || start.isError || statusError) && <p role="alert" className="text-sm text-status-danger">{start.isError ? m.sparse_split_migration_retry_error() : statusError ? m.sparse_split_migration_status_error() : m.sparse_split_migration_failure({ failed: progress?.failed ?? 0 })}</p>}
-      {!running && <DialogFooter className="gap-2">
+      {!running && <DialogFooter>
         {completed
           ? <Button type="button" variant="app-primary" onClick={() => setSuccessDismissed(true)}>{m.common_close()}</Button>
           : statusError

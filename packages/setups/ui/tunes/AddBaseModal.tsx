@@ -72,9 +72,9 @@ export function useAddBaseSubmit({ sessionId, parentVersionId, base, blocked, on
 export function AddBaseDialog({ form, missing, onClose, children }: { form: ReturnType<typeof useAddBaseSubmit>; missing: string | null; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" showCloseButton={false} overlayClassName="bg-app-bg/60" className="flex max-h-[90vh] max-w-[94vw] flex-col overflow-hidden">
+      <DialogContent size="lg" showCloseButton={false} className="flex max-h-[90vh] max-w-[94vw] flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle className="text-app-heading font-medium text-app-text">{m.tunes_add_base_title()}</DialogTitle>
+          <DialogTitle>{m.tunes_add_base_title()}</DialogTitle>
           <DialogDescription className="text-app-detail text-app-text-muted">{m.tunes_add_base_description()}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
@@ -89,7 +89,7 @@ export function AddBaseDialog({ form, missing, onClose, children }: { form: Retu
           </label>
           <AddErrorNotice message={form.addError} />
         </div>
-        <DialogFooter className="-mx-0 -mb-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0">
+        <DialogFooter className="flex-row flex-wrap items-center">
           <p aria-live="polite" className="mr-auto min-w-0 text-app-detail text-app-text-muted">
             {missing}
           </p>

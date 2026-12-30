@@ -381,7 +381,7 @@ export function ChatPanelThread({
         >
         {fullscreen ? (
           <Dialog open onOpenChange={setFullscreen}>
-            <DialogContent layout="fullscreen" showCloseButton={false} overlayClassName="bg-app-bg/60" className={surfaceClassName}>
+            <DialogContent layout="fullscreen" showCloseButton={false} className={surfaceClassName}>
               <DialogHeader className="sr-only">
                 <DialogTitle>{m.ai_chat_title()}</DialogTitle>
               </DialogHeader>

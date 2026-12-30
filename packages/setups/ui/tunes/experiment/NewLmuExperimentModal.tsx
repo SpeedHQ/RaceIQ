@@ -83,7 +83,7 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg" className="flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden">
         <DialogHeader className="min-w-0 shrink-0 pr-8">
-          <DialogTitle className="truncate text-app-heading font-medium">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
           <Section title={m.experiment_section_focus()}>
@@ -104,7 +104,7 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
           </label>
           {create.isError && <p role="alert" className="text-app-detail text-status-danger">{create.error.message || m.experiment_create_error()}</p>}
         </div>
-        <DialogFooter className="-mx-0 -mb-0 shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0 pt-1">
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center">
           <p aria-live="polite" className="mr-auto min-w-0 text-app-detail text-app-text-muted">{missing ?? m.experiment_ready_setup()}</p>
           <button type="button" className={CARD_PILL} onClick={onClose}>{m.common_cancel()}</button>
           <button type="button" className={PRIMARY_PILL} disabled={create.isPending || missing !== null} onClick={submit}>{create.isPending ? m.experiment_creating() : m.experiment_create_button()}</button>

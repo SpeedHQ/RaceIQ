@@ -73,9 +73,9 @@ function PeriodNote({ windows, coverage }: Pick<DriverProfileOverview, "windows"
 export function DriverDetails({ open, onOpenChange, overview, fingerprint, failed, onRetry, corners, runHistory }: DriverDetailsState & { overview: DriverProfileOverview | null }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" overlayClassName="bg-app-bg/60" className="rounded-app-card border-0 bg-app-card p-[22px]">
+      <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle className="text-app-title font-semibold">{m.driver_details()}</DialogTitle>
+          <DialogTitle>{m.driver_details()}</DialogTitle>
           {overview && <PeriodNote windows={overview.windows} coverage={overview.coverage} />}
         </DialogHeader>
         {fingerprint ? (

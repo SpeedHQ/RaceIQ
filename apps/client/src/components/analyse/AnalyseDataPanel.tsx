@@ -50,9 +50,9 @@ function UnavailableFeaturesTooltip({ frame, gameId }: { frame: SemanticAnalysis
         <Info className="size-3 cursor-pointer" aria-hidden="true" />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="lg" layout="scrollable" overlayClassName="bg-app-bg/60">
+        <DialogContent size="lg" layout="scrollable">
           <DialogHeader>
-            <DialogTitle className="text-app-heading font-semibold">{m.analyse_unavailable_title()}</DialogTitle>
+            <DialogTitle>{m.analyse_unavailable_title()}</DialogTitle>
           </DialogHeader>
           <ul className="space-y-3 text-app-detail text-app-text-secondary">
             {features.map(({ feature, label, missingSemanticIds }) => (

@@ -18,9 +18,9 @@ function Section({ number, title, children }: { number: number; title: string; c
 export function ExperimentGuideModal({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable" className="max-h-[85vh]">
+      <DialogContent size="md" showCloseButton={false} layout="scrollable" className="max-h-[85vh]">
         <DialogHeader className="flex flex-row items-center justify-between gap-3">
-          <DialogTitle className="text-app-heading font-medium text-app-text">{m.tunes_experiment_guide_title()}</DialogTitle>
+          <DialogTitle>{m.tunes_experiment_guide_title()}</DialogTitle>
           <button type="button" className={CARD_PILL} aria-label={m.common_close()} onClick={onClose}>
             <X className="size-4" />
           </button>

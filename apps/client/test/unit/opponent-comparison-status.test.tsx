@@ -21,6 +21,7 @@ function openComparison(catalog: OpponentLapCatalog, { lap = playerLap(), search
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     requests.push(pathname);
     if (pathname === "/api/laps") return Response.json([lap]);
+    if (pathname === "/api/tracks") return Response.json([]);
     if (pathname === "/api/laps/7/opponent-laps") return Response.json(catalog);
     if (pathname === "/api/laps/export-zip") {
       exports.push(Object.fromEntries(searchParams));
@@ -123,9 +124,9 @@ test("going back to the own laps forgets the chosen opponent lap", async () => {
   const { user } = openComparison(catalog, { search: { view: "spectate", opponentLap: "full", opponentRevision: "r1" } });
   await screen.findByTestId("opponent-comparison");
   await user.click(screen.getByRole("button", { name: "My laps" }));
-  expect(await screen.findByText("Select two laps above to compare")).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "Now pick a second lap" })).toBeDefined();
   expect(screen.queryByTestId("opponent-comparison")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Opponents" }));
+  await user.click(await screen.findByRole("button", { name: "Opponents" }));
   await shownState("ready");
   expect(select("Driver").value).toBe("");
 });

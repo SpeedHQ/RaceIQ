@@ -144,7 +144,9 @@ This system explicitly rejects the generic SaaS look — no gradient hero-metric
 
 ### Where it applies
 
-Home, the per-game home, Live, Driver, the Experiments list, version page, test screen and review, Sessions, Session Debrief, Coaching, Consistency, session and single-lap Analyse, Cars, Tracks, the Info and Laps tabs of a track, the Setups lists, the shared setup editor, Settings, the setup wizard, Chat Sessions and Compare's Summary, Focus View and Time loss use the page language described here. Screens that still use `app-surface` panels with an `app-border` hairline (Compare's Spectate and opponent views, setup import and guides, the other Track tabs) are older, not a second style: convert a whole screen at a time, and never mix both kinds of panel on one screen.
+Home, the per-game home, Live, Driver, the Experiments list, version page, test screen and review, Sessions, Session Debrief, Coaching, Consistency, session and single-lap Analyse, Cars, Tracks, the Info and Laps tabs of a track, the Setups lists, the shared setup editor, Settings, the setup wizard, Chat Sessions and Compare's own-lap views use the page language described here. Screens that still use `app-surface` panels with an `app-border` hairline (Compare's opponent views, setup import and guides, the other Track tabs) are older, not a second style: convert a whole screen at a time, and never mix both kinds of panel on one screen.
+
+Home and the per-game home open with the latest session across the full width of the page, without a card: its track name, car and map. Everything below is in ordinary cards. Keep their order: latest session, totals, games, sector gaps, then the charts and lists. Do not carry the full-width opening to working pages.
 
 ## 2. Colors
 
@@ -247,6 +249,7 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 - **Live:** One page for every game. The first screen holds delta and map, sectors, inputs, laps, pit call and race timeline; from 1180px it fits the visible height and only the lap list scrolls. Figures sit in fixed-width places and no card changes size or position while driving. Values that only one game sends go in cards below the first screen.
 - **Experiments:** The version page puts the branches in a small left column, the selected version large beside it and the chat on the right. The test screen has three columns: progress, runs and tires; current lap and map; figures and laps. It is the same for every run and state, and only its progress card and header hold test controls. From 1000px both fit the visible height and cards scroll inside; below that they become one column.
 - **Update notice:** one corner card per version, then a quiet sidebar tile. Both read one state, and long text opens in a centered dialog.
+- **Dialogs:** `DialogContent` is a borderless card over a dimmed page, with a sentence-case heading and pill buttons in `DialogFooter`. Set only size and layout on it; use `bg-app-card-raised` for blocks inside. A dialog docked in a corner uses the raised surface.
 - **Breakpoints:** Use the width of the `workspace` container, never the window. Below about 900–980px a split becomes one column in reading order, and nothing may scroll sideways except a strip, table or tab row.
 
 ### Buttons

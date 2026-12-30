@@ -128,7 +128,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
   });
 }
 
-test("one lap and two laps list the panels they share in the same order", async () => {
+test("one lap and two laps open on the same panels", async () => {
   const titles = () => Array.from(document.querySelectorAll("[data-panel-titlebar]"), (bar) => bar.textContent);
   const single = await openWorkspace(settingsServer(undefined, REPLAY), { content: replayView({ gameId: "fm-2023", lap: lapMeta(1), replay: recording() }) });
   await single.openPage("Overview");
@@ -137,7 +137,22 @@ test("one lap and two laps list the panels they share in the same order", async 
   const pair = replaySession();
   const compare = await openWorkspace(settingsServer(), { content: compareView(pair, createSpectateController(pair.a, pair.b)) });
   await compare.openPage("Overview");
-  const shared = titles().filter((title) => replay.includes(title));
-  expect(shared.length).toBeGreaterThan(2);
-  expect(shared).toEqual(replay.filter((title) => shared.includes(title)));
+  expect(replay.length).toBeGreaterThan(2);
+  expect(titles().toSorted()).toEqual(replay.toSorted());
+});
+
+test("one lap opens on two columns, with segment times and findings on pages of their own", async () => {
+  const content = replayView({ gameId: "fm-2023", lap: lapMeta(1), replay: recording(), onController: () => {} });
+  const page = await openWorkspace(settingsServer(undefined, REPLAY), { width: 1280, content });
+  expect(page.columns()).toEqual([["replay-telemetry-panel", "replay-car-panel"], ["replay-data-panel"]]);
+  expect(page.pageNames()).not.toContain("Car now");
+  await page.openPage("Corner phases");
+  const sectionTime = document.querySelector("[data-dock-scope]")!.textContent!.match(/\d+\.\d{3} s$/)![0];
+  await page.openPage("Timings");
+  expect(document.querySelector("#replay-segments-panel [aria-current]")!.textContent).toEndWith(sectionTime);
+  expect(page.columns()).toEqual([["replay-segments-panel"]]);
+  await page.openPage("Time loss");
+  expect(page.columns()).toEqual([["replay-time-loss-panel"]]);
+  await page.openPage("Insights");
+  expect(page.columns()).toEqual([["replay-insights-panel"]]);
 });

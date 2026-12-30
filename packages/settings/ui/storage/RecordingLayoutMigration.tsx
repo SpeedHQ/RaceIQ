@@ -151,25 +151,23 @@ function MaintenanceSection({ row, status, prompt, selecting, errors, children }
   </section>;
 }
 
-type DialogLayout = { docked: boolean; size: "sm" | "md"; overlay?: string; content: string; header?: string; title?: string; description: string; footer: string };
+type DialogLayout = { docked: boolean; size: "sm" | "md"; overlay?: string; content: string; header?: string; description: string; footer?: string };
 
 /** While files are organized the dialog docks in the corner, so the driver can keep using the app. */
 const DOCKED_LAYOUT: DialogLayout = {
   docked: true,
   size: "sm",
   overlay: "hidden",
-  content: "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 rounded-lg p-4 shadow-none ring-0",
+  content: "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 bg-app-card-raised",
   description: "break-all font-mono text-app-compact",
-  footer: "gap-2",
 };
 const CENTERED_LAYOUT: DialogLayout = {
   docked: false,
   size: "md",
-  content: "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 p-5 shadow-none ring-0 sm:p-6",
+  content: "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 sm:p-6",
   header: "gap-3",
-  title: "text-app-title font-semibold leading-tight",
   description: "text-app-detail leading-relaxed text-app-text-secondary",
-  footer: "sticky bottom-0 z-10 -mx-5 -mb-5 gap-2 border-app-border bg-app-surface-alt px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6",
+  footer: "sticky bottom-0 z-10 -mx-5 -mb-5 gap-2 bg-app-card px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6",
 };
 
 function MigrationDialog({ prompt, location, data, layout, folder, errors, choice, onStart, onCloseSuccess }: {
@@ -215,7 +213,7 @@ function MigrationHeader({ layout, running, completed, folder }: { layout: Dialo
   return <DialogHeader className={layout.header}>
     <div className="flex items-center gap-3">
       {!layout.docked && <FolderTree aria-hidden="true" className="size-5 shrink-0 text-app-accent" />}
-      <DialogTitle className={layout.title}>{completed ? m.recording_layout_migration_success_title() : openTitle}</DialogTitle>
+      <DialogTitle>{completed ? m.recording_layout_migration_success_title() : openTitle}</DialogTitle>
     </div>
     <DialogDescription className={layout.description}>{layout.docked ? folder : m.recording_layout_migration_description()}</DialogDescription>
   </DialogHeader>;

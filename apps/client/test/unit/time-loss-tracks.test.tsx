@@ -23,7 +23,7 @@ test("laps of different tracks are never compared, so there is no time loss betw
       </GameRouteProvider>
     </RouterContextProvider>,
   );
-  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Lap A" }).value).toContain("0:12.000"));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Lap A/ }).getAttribute("aria-label")).toContain("0:12.000"));
   expect(screen.getByText("Select two laps above to compare")).toBeDefined();
   expect(calls.filter(({ path }) => path.includes("/8")).map(({ path }) => path)).toEqual([]);
 });

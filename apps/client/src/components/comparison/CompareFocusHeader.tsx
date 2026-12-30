@@ -4,7 +4,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown, Sparkles } from "lucide-react";
 import type { ComponentProps } from "react";
 import { CompareLapPicker, LAP_SIDES, type LapSide } from "./CompareLapPicker";
 import { CompareViewTabs, type CompareViewTabsProps } from "./CompareViewTabs";
@@ -37,7 +37,8 @@ function LapGap({ a, b }: { a: LapMeta; b: LapMeta }) {
 }
 
 /** The slim header of Compare: what is compared, the views and the AI panel in one row. */
-export function CompareFocusHeader({ track, laps, tabs, aiPanelOpen, aiPanelDisabled, onAiPanelToggle, aiControlsRef }: {
+export function CompareFocusHeader({ onBack, track, laps, tabs, aiPanelOpen, aiPanelDisabled, onAiPanelToggle, aiControlsRef }: {
+  onBack: () => void;
   track: Pick<ComponentProps<typeof ComparisonTrackSelect>, "trackGroups" | "selectedTrack" | "setSelectedTrack">;
   /** Left out where the page itself shows both laps. */
   laps?: {
@@ -55,8 +56,12 @@ export function CompareFocusHeader({ track, laps, tabs, aiPanelOpen, aiPanelDisa
   return (
     <header data-compare-page-header="" className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
+        <button type="button" aria-label={m.common_back()} title={m.common_back()} onClick={onBack}
+          className="grid size-[38px] shrink-0 cursor-pointer place-items-center rounded-full bg-app-card text-app-text hover:bg-app-card-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent">
+          <ArrowLeft aria-hidden="true" className="size-[18px]" />
+        </button>
         <h1 className="text-app-visualization-emphasis leading-none font-semibold tracking-tight text-app-text">{m.label_compare()}</h1>
-        <div className={`min-w-0 max-w-full grow [&_input]:text-ellipsis @3xl/workspace:grow-0 ${laps ? "basis-40" : "basis-72"}`}>
+        <div className="w-40 min-w-0 max-w-full grow [&_input]:text-ellipsis @3xl/workspace:grow-0 @3xl/workspace:w-[clamp(10rem,calc(100cqw-76rem),18rem)]">
           <ComparisonTrackSelect {...track} ariaLabel={m.label_track()} className="h-[38px] rounded-full border-transparent bg-app-card pl-1.5 hover:bg-app-card-raised dark:bg-app-card" />
         </div>
       </div>
@@ -68,9 +73,9 @@ export function CompareFocusHeader({ track, laps, tabs, aiPanelOpen, aiPanelDisa
         </LapPill>
       </div>}
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
-        <CompareViewTabs {...tabs} look="pills" />
+        <CompareViewTabs {...tabs} />
         <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
-          <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-ghost" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={aiPanelDisabled} onClick={onAiPanelToggle}
+          <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-ghost" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? (tabs.bodyView === "spectate" ? "spectate-ai-panel" : "compare-ai-panel") : undefined} disabled={aiPanelDisabled} onClick={onAiPanelToggle}
             className="h-[38px] gap-2 !rounded-full border-transparent bg-app-card px-3.5 text-app-detail font-medium text-app-text hover:bg-app-card-raised hover:text-app-text aria-expanded:bg-app-selected">
             <Sparkles aria-hidden="true" />
             {m.ai_chat_title()}

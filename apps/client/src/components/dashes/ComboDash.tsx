@@ -5,7 +5,7 @@ import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { TireGrid } from "../telemetry/TireGrid";
 import { LastPitTiresPanel } from "../iracing/LastPitTiresPanel";
 import { DashShell } from "./dash-shell";
-import { FitToViewport } from "./FitToViewport";
+import { FitToViewport } from "@raceiq/client-ui/FitToViewport";
 import { RevBar } from "./RevBar";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";

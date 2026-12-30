@@ -65,7 +65,7 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
     </Button>} />
     <DialogContent size="wide" className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-clip p-0">
       <DialogHeader className="shrink-0 border-b border-app-border px-5 py-4 pr-12 sm:px-7">
-        <DialogTitle id={titleId} className="text-2xl font-semibold tracking-tight">{m.pit_timeline_title()}</DialogTitle>
+        <DialogTitle id={titleId}>{m.pit_timeline_title()}</DialogTitle>
         <DialogDescription>{m.pit_timeline_description()}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">

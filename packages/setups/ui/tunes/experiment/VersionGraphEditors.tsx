@@ -102,9 +102,9 @@ function EngineerNotesView({ notes }: { notes: string | null }) {
 export function NotesModal({ sessionId, test, onClose }: { sessionId: number; test: ExperimentVersion; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable">
+      <DialogContent size="wide" showCloseButton={false} layout="scrollable">
         <DialogHeader>
-          <DialogTitle className="text-app-heading font-medium text-app-text">
+          <DialogTitle>
             <span className="font-mono">{test.label}</span> — {m.experiment_notes()}
           </DialogTitle>
         </DialogHeader>

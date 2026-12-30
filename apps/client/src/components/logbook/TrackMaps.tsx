@@ -91,7 +91,7 @@ const START_TICK = 9;
 const LABEL_OFFSET = 15;
 
 /** The rendered size, so lines and corner numbers keep their size in pixels however large the map is. */
-function useMapSize(ref: RefObject<Element | null>) {
+export function useMapSize(ref: RefObject<Element | null>) {
   const [size, setSize] = useState(LARGE_SIZE);
   useEffect(() => {
     const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {

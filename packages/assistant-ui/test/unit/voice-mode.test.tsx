@@ -217,6 +217,15 @@ describe("voice that cannot start leaves typing usable", () => {
   });
 });
 
+test("installing the speech model shows its stage and how far it is", async () => {
+  model = { status: MISSING, afterInstall: { ...MISSING, state: "installing", downloadBytes: 0, progress: { stage: "unpacking", percent: 72 } } };
+  const page = await open();
+  await page.user.click(button(m.ai_voice_start()));
+  await page.user.click(await screen.findByRole("button", { name: m.ai_voice_install() }));
+  expect((await screen.findByRole("progressbar")).getAttribute("aria-valuenow")).toBe("72");
+  expect(screen.getByText(m.ai_voice_model_unpacking())).toBeDefined();
+});
+
 test("without the speech engine the answer stays on screen, the reason is shown and voice keeps listening", async () => {
   speech = () => Response.json({ reason: "executable-missing" }, { status: 503 });
   const page = await open();

@@ -28,7 +28,7 @@ export function DeleteSetupButton({ row, onDelete }: { row: TuneRow; onDelete: (
         {m.common_delete()}
       </button>
       <Dialog open={confirmDelete} onOpenChange={(open) => { if (!open && !isDeleting) setConfirmDelete(false); }}>
-        <DialogContent size="md" overlayClassName="bg-app-bg/60">
+        <DialogContent size="md">
           <DialogHeader><DialogTitle>{m.tunebrowserrow_delete_title()}</DialogTitle><DialogDescription>{m.tunebrowserrow_delete_description({ name: row.name })}</DialogDescription></DialogHeader>
           {usageLoading && <p>{m.tunebrowserrow_usage_loading()}</p>}
           {usageError && <p role="alert" className="text-status-danger">{m.tunebrowserrow_usage_error()}</p>}

@@ -378,8 +378,9 @@ test("the AI panel keeps its controls in the header, stays open across the views
 
   await user.click(screen.getByRole("tab", { name: "Spectate" }));
   const spectate = screen.getByRole("tabpanel", { name: "Spectate" });
-  expect(await within(spectate).findByRole("button", { name: "Clear chat" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "AI Analysis" }).getAttribute("aria-pressed")).toBe("true");
+  expect(await within(spectate).findByRole("region", { name: "AI chat" })).toBeDefined();
+  expect(screen.getAllByRole("button", { name: "Clear chat" })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "AI chat" }).getAttribute("aria-pressed")).toBe("true");
 
   await user.click(screen.getByRole("tab", { name: "Focus View" }));
   const toggle = await screen.findByRole("button", { name: "AI chat" });
@@ -426,4 +427,80 @@ test("an outdated comparison report says the lap was detected again, and regener
   await user.click(within(shown.parentElement!).getByRole("button", { name: "Regenerate" }));
   await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
   expect(regenerated).toBe(1);
+});
+
+/** The laps of the start page as "Lap 7, 1:27.000", in the order shown. */
+const listedLaps = () => within(screen.getByTestId("compare-start-laps")).getAllByRole("button", { name: /^Lap / }).map((button) => button.getAttribute("aria-label")!);
+const listedLap = (number: number) => screen.findByRole("button", { name: new RegExp(`^Lap ${number},`) });
+const pairInUrl = (page: Page) => [search(page).get("lapA"), search(page).get("lapB")];
+
+test("Compare starts with the newest track and makes the faster of two picked laps the target", async () => {
+  const laps = [compareLap(7), compareLap(8), compareLap(9, { trackId: "3", createdAt: "2026-11-01T12:00:00Z" })];
+  const page = await openCompare({}, { laps });
+  const { user } = page;
+  await listedLap(7);
+  expect(listedLaps()).toEqual(["Lap 7, 1:27.000", "Lap 8, 1:28.000"]);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Compare laps" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "AI chat" })).toBeNull();
+
+  await user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["7", null]));
+  expect(screen.getByRole("heading", { name: "Now pick a second lap" })).toBeDefined();
+  await user.click(await listedLap(8));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["8", "7"]));
+  expect(screen.getByText("Target lap is faster by")).toBeDefined();
+  expect(screen.getByTestId("compare-start-laps")).toBeDefined();
+
+  await user.click(screen.getByRole("button", { name: "Compare laps" }));
+  expect(await screen.findByRole("tab", { name: "Summary" })).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect((await listedLap(7)).getAttribute("aria-pressed")).toBe("true");
+  await user.click(await listedLap(8));
+  await waitFor(() => expect(pairInUrl(page)).toEqual([null, "7"]));
+});
+
+test("a lap without usable telemetry cannot be picked, and an invalid lap never becomes the target by itself", async () => {
+  const laps = [compareLap(6, { isValid: false }), compareLap(7), compareLap(8, { telemetryAvailable: false }), compareLap(9, { processing: { state: "queued", stage: "capture", error: null } })];
+  const page = await openCompare({}, { laps });
+  await listedLap(7);
+  expect((await listedLap(8)).matches(":disabled")).toBe(true);
+  expect((await listedLap(9)).matches(":disabled")).toBe(true);
+  await page.user.click(await listedLap(6));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["6", null]));
+  await page.user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["6", "7"]));
+});
+
+test("the start page narrows the laps by owner, favorites and notes, keeps the picks, and shows a whole note", async () => {
+  const note = "Softer rear, two degrees less wing";
+  const laps = [compareLap(7), compareLap(8, { notes: note }), compareLap(9, { isFavorite: true }), compareLap(10, { ownership: "others" })];
+  const page = await openCompare({}, { laps });
+  const { user } = page;
+  await user.click(await listedLap(7));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["7", null]));
+
+  await user.click(screen.getByRole("button", { name: "With notes" }));
+  expect(listedLaps()).toEqual(["Lap 8, 1:28.000"]);
+  expect(screen.getByText("1 of 3 laps")).toBeDefined();
+  await user.hover(screen.getByRole("button", { name: `Note: ${note}` }));
+  expect(await screen.findByText(note)).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(listedLaps()).toHaveLength(3);
+
+  await user.click(screen.getByRole("button", { name: "Favorites" }));
+  expect(listedLaps()).toEqual(["Lap 9, 1:29.000, Favorites"]);
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  await user.click(screen.getByRole("button", { name: "Others" }));
+  expect(listedLaps()).toEqual(["Lap 10, 1:30.000"]);
+  await user.click(await listedLap(10));
+  await waitFor(() => expect(pairInUrl(page)).toEqual(["10", "7"]));
+
+  await user.click(screen.getByRole("button", { name: "All" }));
+  await user.click(screen.getByRole("button", { name: "Fastest" }));
+  expect(listedLaps().map((name) => name.split(",")[0])).toEqual(["Lap 7", "Lap 8", "Lap 9", "Lap 10"]);
+});
+
+test("Compare without laps offers to import some", async () => {
+  await openCompare({}, { laps: [] });
+  expect((await screen.findByRole("link", { name: "Import laps" })).getAttribute("href")).toBe("/acc/sessions");
 });

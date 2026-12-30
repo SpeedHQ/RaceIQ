@@ -9,9 +9,7 @@
 - RaceRoom drivers can capture sessions and review saved lap timing and 3D replay in RaceIQ.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
-- Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay.
-- Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
-- Spectate and Replay: select **Reset panel layout** in the **Actions** menu to return panel sizes and order to their defaults; your pages and the widgets on them stay.
+- Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
 - See where a lap loses time against another: the new **Time loss** view in Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
 - Session **Consistency**: see how far your laps are from your best lap or your theoretical best, corner by corner, for all laps or one. Also in Experiments review.
@@ -36,15 +34,16 @@
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
 - **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.
-- Compare opens on a new **Summary**: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
-- Compare: **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
+- **Compare** starts with your laps: pick a track, then two laps from one list, and see the gap and the time difference per corner before you open them. Filter by whose laps, favorites, notes, car or setup.
+- Compare shows a new **Summary** for two laps: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.
+- Compare: **Spectate**, **Focus View** and **Time loss** put the track, both laps and the gap in one slim bar, leaving more room for the charts; click a lap to change it. **Time loss** now lists every corner along the top.
 - The setup wizard is redesigned: each step previews your choice, you can turn on the Race Engineer and Spotter and pick a voice, and the last step shows whether your game is sending data. It also explains that RaceIQ records in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 - The **Chat Sessions** page now shows your whole conversation beside the list, so you can read it and carry on without leaving. Search chats by question, filter by laps, comparisons or experiments, and still read chats about deleted laps.
-- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
+- AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use with its progress shown.
 - AI chats: larger, clearer text, a roomier message box, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - AI chats: watch each lookup run and finish, and see your voice and the reply as a live wave in place of the message box.
 - Compare: select **Compare both laps with AI** on **Summary** to read the verdict, corner cards and coaching for lap A in the page. Reports saved before this update need to be run again.
-- The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
+- The home page and each game's home are redesigned: your latest session fills the top of the page with its track, car and map, and below it they show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
 - Overlays: each game keeps its own active on-screen layout and RaceIQ switches to it automatically when you start the game, with Race starter as the default.
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.

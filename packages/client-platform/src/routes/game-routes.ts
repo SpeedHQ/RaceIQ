@@ -20,6 +20,8 @@ export type CompareSearch = {
   cursor?: number;
   ai?: number;
   view?: CompareBodyView;
+  /** 1 while the laps are still being picked, also when both are chosen. */
+  pick?: 1;
 };
 export function compareTrackFromSearch(track: unknown, layoutValue: unknown): string | undefined {
   const layout = parseOptionalIdentityKey(layoutValue);
@@ -115,6 +117,7 @@ export function validateCompareSearch(search: Record<string, unknown>): CompareS
     cursor: parseOptionalNumber(search.cursor),
     ai: parseOptionalNumber(search.ai),
     view: COMPARE_BODY_VIEWS.find((view) => view === search.view),
+    pick: search.pick === 1 || search.pick === "1" ? 1 : undefined,
   };
 }
 

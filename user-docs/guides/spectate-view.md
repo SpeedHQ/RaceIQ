@@ -5,10 +5,10 @@ Watch two laps side by side in 3D and see where one gains time on the other.
 ## Open a replay
 
 1. Open **Compare**.
-2. Pick a track, then two different laps on it.
-3. **Summary** opens first. Select **Spectate** to watch both laps, or **Focus View** for charts.
+2. Pick a track, then two different laps on it. Point at a note icon to read the lap's note.
+3. Select **Compare laps**. **Summary** opens first. Select **Spectate** to watch both laps, or **Focus View** for charts.
 
-Lap **A** is your reference. Lap **B** is the one you compare against it.
+Lap **A** is the lap you want to improve. Lap **B** is the lap you learn from; RaceIQ puts the faster clean lap there.
 
 ## Play the laps
 

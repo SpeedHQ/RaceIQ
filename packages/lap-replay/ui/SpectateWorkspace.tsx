@@ -17,7 +17,7 @@ import { useWorkspaceResize } from "./useWorkspaceResize";
 import { DesktopDock, PhoneDock, type WorkspaceDockProps } from "./WorkspaceDock";
 import { PageUndoToast, WorkspaceDrawer } from "./WorkspaceDrawer";
 import { WorkspaceHeader } from "./WorkspaceHeader";
-import { WORKSPACE_LOOK, type WorkspaceLook } from "./workspace-look";
+import { workspaceLook } from "./workspace-look";
 
 export type { WorkspacePagePreset } from "./workspace-layout";
 
@@ -29,9 +29,9 @@ function useWorkspacePanels(basePanels: readonly SpectateWorkspacePanel[], dock:
   const panels: readonly SpectateWorkspacePanel[] = dockWidgets.panels.length ? [...basePanels, ...dockWidgets.panels] : basePanels;
   const classicDocked = dockedPanelIds({ widths: {}, railWidth: null }, basePanels.filter((panel) => !panel.pinned)).join("\n");
   const pagePresets: readonly WorkspacePagePreset[] = useMemo(() => [
-    { id: CLASSIC_PRESET, label: m.spectate_dock_page_classic(), docked: classicDocked ? classicDocked.split("\n") : [] },
+    extraPresets.find((preset) => preset.id === CLASSIC_PRESET) ?? { id: CLASSIC_PRESET, label: m.spectate_dock_page_classic(), docked: classicDocked ? classicDocked.split("\n") : [] },
     ...dockWidgets.presets,
-    ...extraPresets,
+    ...extraPresets.filter((preset) => preset.id !== CLASSIC_PRESET),
   ], [classicDocked, dockWidgets.presets, extraPresets]);
   return { panels, pagePresets, dockWidgets };
 }
@@ -47,30 +47,30 @@ function useDockedPanelsOpen(panels: readonly SpectateWorkspacePanel[], dockedId
 }
 
 /** One header names the section for every section widget on the page, instead of each widget repeating it. */
-function pageKey(panelTabs: readonly SpectateWorkspacePanel[], { scope, lapKey }: ReturnType<typeof useDockWidgets>): Pick<WorkspaceDockProps, "scoped" | "keySlot"> {
+function pageKey(panelTabs: readonly SpectateWorkspacePanel[], { scope }: ReturnType<typeof useDockWidgets>): Pick<WorkspaceDockProps, "scoped" | "keySlot"> {
   if (scope && panelTabs.some((panel) => panel.scoped)) return { scoped: true, keySlot: scope };
-  return { scoped: false, keySlot: panelTabs.length > 0 ? lapKey : null };
+  return { scoped: false, keySlot: null };
 }
 
 /** Shared scene, resizable right rail, and independently sized panels that can share a column. */
-export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected, look: lookName = "plain" }: {
+export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected, customizable = true }: {
   children: ReactNode;
   panels: readonly SpectateWorkspacePanel[];
   panelHeaderTarget?: HTMLDivElement | null;
   storageKey: string;
   dock?: DockWidgetsInput;
-  /** Premade pages built from the session's own panels, offered after the dock-widget pages. */
+  /** Premade pages built from the session's own panels, offered after the dock-widget pages. One with the Classic id replaces that first page. */
   pagePresets?: readonly WorkspacePagePreset[];
   /** The driver picked a page; restored layouts do not call it. */
   onPageSelected?: (presetId: string | undefined) => void;
-  look?: WorkspaceLook;
+  /** Whether the driver can add, change and reorder pages. */
+  customizable?: boolean;
 }) {
-  const look = WORKSPACE_LOOK[lookName];
   const { panels, pagePresets, dockWidgets } = useWorkspacePanels(basePanels, dock, extraPresets);
   const phoneDock = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState("");
-  const store = useWorkspaceLayout({ storageKey, defaultLayout: dock?.pair.b ? COMPARE_LAYOUT : EMPTY_LAYOUT, panels, pagePresets });
+  const store = useWorkspaceLayout({ storageKey: customizable ? storageKey : `${storageKey}-fixed`, defaultLayout: dock?.pair.b ? COMPARE_LAYOUT : EMPTY_LAYOUT, panels, pagePresets });
   const { desktopLayout, persistLayout } = store;
   const { root, narrow, available } = useWorkspaceViewport();
   const [dockHidden, setDockHidden] = useDockHidden(storageKey);
@@ -82,7 +82,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   // Hiding the dock closes its panels so the scene takes the full width; editing always shows it.
   const dockShown = narrow || editing || !dockHidden;
   const dockedIds = new Set(dockShown ? dockedPanelIds(layout, dockable) : []);
-  const geometry = workspaceGeometry({ panels, dockedIds, layout, pinnedWidths: desktopLayout.widths, narrow, available });
+  const geometry = workspaceGeometry({ panels, dockedIds, layout, pinnedWidths: desktopLayout.widths, narrow, available, fitsRail: pages.activePreset?.fitsRail });
   useDockedPanelsOpen(panels, dockedIds);
 
   const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
@@ -101,7 +101,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const edit = useDockEditing({ root, editing, setEditing, store, pages, pagePresets, narrow, pageLocked, closeRename: rename.close, cancelCardDrag: dockDrag.cancelCardDrag, showDock: () => setDockHidden(false) });
   const goToPage = pageNavigator({ narrow, pagePresets, store, dockHidden, setDockHidden, closeRename: rename.close, phoneDock, onPageSelected });
   const { strip, clippedPages } = useClippedPages({ pages, narrow, panelHeaderTarget, renaming: rename.renaming });
-  const pageDrag = usePageDrag({ strip, pagePresets, store });
+  const pageDrag = usePageDrag({ strip, pagePresets, store, enabled: customizable });
   useWorkspaceKeys({ narrow, pagePresets, store, goToPage, rename, pageDrag, dockDrag, edit });
   const undo = usePageUndo({ pages, pagePresets, store, closeRename: rename.close });
   const resetLayout = () => {
@@ -112,19 +112,19 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     store.resetLayout();
     setStatus(m.spectate_dock_reset_done());
   };
-  const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo, resetLayout });
+  const { dockActions, published } = useDockActions({ editing, narrow, pageLocked, customizable, pages, pagePresets, store, edit, rename, undo, resetLayout });
 
-  const headers = <WorkspaceHeader look={look} strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
-    rename={rename} pageDrag={pageDrag} goToPage={goToPage} dockHidden={dockHidden} setDockHidden={setDockHidden} menuActions={published ? null : dockActions} />;
+  const headers = <WorkspaceHeader strip={strip} clippedPages={clippedPages} pages={pages} panels={panels} narrow={narrow} editing={editing} editActive={editActive}
+    rename={rename} pageDrag={pageDrag} goToPage={goToPage} dockHidden={dockHidden} setDockHidden={setDockHidden} menuActions={published || !customizable ? null : dockActions} />;
   const dockProps: WorkspaceDockProps = {
-    look, geometry, activePreset: pages.activePreset, ...pageKey(geometry.panelTabs, dockWidgets),
+    geometry, activePreset: pages.activePreset, ...pageKey(geometry.panelTabs, dockWidgets),
     emptyPage: !editing && geometry.panelTabs.length === 0 && (narrow || !dockHidden),
-    onEdit: edit.beginEdit,
+    onEdit: customizable ? edit.beginEdit : undefined,
     controls: { editActive, dockDrag, onUndock: undockPanel },
   };
   return <div ref={root} className="relative flex min-h-[32rem] w-full flex-1 flex-col overflow-hidden bg-app-bg @5xl/workspace:min-h-0"
     data-spectate-workspace="" data-spectate-view="" data-panel-width={geometry.railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
-    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className={look.headerRow}>{headers}</div>}
+    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className={workspaceLook.headerRow}>{headers}</div>}
     <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
       <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none max-sm:has-[[data-spectate-overview]]:h-auto" : "flex-1"}`}>
         {children}
