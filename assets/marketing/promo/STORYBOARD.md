@@ -15,7 +15,8 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 3. One thing to look at per shot. One caption at a time, at most 8 words, never over a moving panel.
 4. Nothing shorter than 4 s, except the opener's words and the history screens near the end, which run 2.5 to 4 s each, and the steps inside the unbroken setup shot.
 5. Neighbouring shots differ in picture type (3D, app screen, drawing) or clearly in framing. A grey car beside a panel appears once, in scene 4.
-6. Cuts land on the beat and carry something across. App pages cut hard and the camera stays locked: the page scrolls, the pointer moves and charts draw. No slow zooms or drifts anywhere; the rare reframe takes half a second. No whips, blur, fades through black or zooming to the music.
+6. Cuts land on the beat and carry something across. App pages cut hard. Each shot gets its own camera treatment and neighbours never repeat one: held wide, held close, a quick pull-out, a quick slide across, a punch-in on a click, or a pan along a chart. One slow push in the whole app run, on the setup car; the signal drawing and the logo keep a gentle one. No whips, blur, fades through black or zooming to the music.
+   Effects sit only on music hits, and no kind is used more than three times: a real piece of the page lifts forward while the rest dims (compare gap, experiment result), racing lines fly up with a chapter push (home, sessions, tracks), light and a short punch land on the drop and the overlays, each overlay lands with a lit edge, and the logo's line echoes outward.
 7. App text is shown at 2x or larger. Song and voices only. No made-up dashboards, no counts of sims or languages.
 
 ## Song
@@ -52,7 +53,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 
 ### Redline cut, 2:17.93
 
-Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; the whole-session page runs 4.8 seconds in one shot. Pages are never still: panels rise in one after another, lines draw, headline numbers count up and pages scroll, while the camera stays locked on the whole page. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
+Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music hit falls where it does in the short cut. Each app page gets one idea and, apart from the spoken coach, 1.9 to 3.4 seconds; the whole-session page runs 4.8 seconds in one shot. Pages are never still: panels rise in one after another, lines draw, headline numbers count up and pages scroll; the camera treatment changes from shot to shot. Most pages change on a straight cut; a push marks a new chapter. One beat is 0.4807 s.
 
 | Time | Beats | Picture | Words |
 | --- | --- | --- | --- |

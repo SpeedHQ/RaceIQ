@@ -1,3 +1,4 @@
+import { fxCss, fxHtml, fxTimeline, liftHtml } from "./fx.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { NEUTRAL_GREYS, ART, ART_PACE, CAPTIONS, END, HERE, JOINS, LAPS, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
@@ -47,7 +48,7 @@ const artSections = [...scenes.sections.filter(([id]) => ART.some(a => a[0] === 
 
 const span = (a, b) => `data-start="${round(a)}" data-duration="${round(b - a)}"`;
 const widgetHtml = end => WIDGETS.map(([id, a, x, y, w], j) => `<div id="w${id}" class="wid" style="left:${x}px;top:${y}px;width:${w}px;height:${Math.round(w * WIDGET_SIZE[id][1] / WIDGET_SIZE[id][0])}px"><div class="${id === "radar" ? "see" : "full"}"><video id="vw${id}" class="clip" src="assets/w-${id}.mp4" ${span(a, end)} data-track-index="${10 + j}" muted playsinline></video></div></div>`).join("");
-const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${s[0] === SPLIT.panel ? 5 : k % 2}" muted playsinline></video>${s[0] === "ovl" ? widgetHtml(OVERLAYS_END + JOINS.home.time) : ""}</div></div>`).join("\n");
+const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${s[0] === SPLIT.panel ? 5 : k % 2}" muted playsinline></video>${liftHtml(s[0])}${s[0] === "ovl" ? widgetHtml(OVERLAYS_END + JOINS.home.time) : ""}</div></div>`).join("\n");
 const art = artSections.map(([id, body], k) => {
   const [, a, b, , fadeOut] = ART.find(x => x[0] === id);
   return `<div id="A${id}" class="clip layer artwrap" ${span(a, b + fadeOut)} data-track-index="${40 + k % 2}"><section id="${id}">${body}</section></div>`;
@@ -57,6 +58,7 @@ const captions = CAPTIONS.map(([text, a, b, place], k) => `<div id="t${k}" class
 const shades = SHADES.map(([a, b, place], k) => `<div id="sh${k}" class="clip shade ${place === "t" ? "top" : ""}" ${span(a, b)} data-track-index="${20 + k % 2}"></div>`).join("\n");
 
 const css = `${artCss}
+${fxCss}
 #root{position:relative;width:1920px;height:1080px;overflow:hidden;background:#050607;color:#f2f6f8;font-family:"Geist",sans-serif}
 .layer{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}.cam>video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 #L${SPLIT.panel}{z-index:6;background:#050607;box-shadow:-2px 0 0 #273139}
@@ -99,7 +101,7 @@ else{const [x,y,w,h]=j.from;tl.fromTo(l,{clipPath:"inset("+y+"px "+(1920-x-w)+"p
 tl.set(e,{autoAlpha:0},a+j.time)});
 const TS=${R},PACE=${JSON.stringify(ART_PACE)},REAL=${JSON.stringify(REAL_TIME)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildAsk,"art-ask"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/(REAL.includes(t)?1:TS));tl.add(q,A.find(a=>a[0]===t)[1])}
 buildLaps(tl,{...${JSON.stringify(LAPS)},field:LAPS_FIELD,line:SIGX.logoLine()});
-tl.set({}, {}, ${END});
+${fxTimeline}tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;
 writeFileSync("index.html", `<!doctype html>
@@ -113,6 +115,7 @@ ${Object.entries(JOINS).filter(([, j]) => j.kind !== "push").map(([id, j]) => `<
 </div>
 ${art}
 ${laps}
+${fxHtml}
 ${shades}
 ${captions}
 <audio id="mix" src="assets/mix.mp3" data-start="0" data-duration="${END}" data-track-index="50" data-volume="1"></audio>

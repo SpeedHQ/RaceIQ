@@ -568,7 +568,7 @@ function buildEnd(tl,t0){
     const pass=t<3?[1.5,2.4]:[3.1,5.9],[a,b]=g(t,...pass),vis=t>pass[0]?Math.sin(Math.PI*ART.clamp((t-pass[0])/(pass[1]-pass[0]))):0;
     const zero=()=>0;
     set(glint,{d:ribbon(a,b,zero,(s,k)=>7*k),opacity:.8*vis});set(glintW,{d:ribbon(a,b,zero,(s,k)=>30*k),opacity:.16*vis});
-    const s=1;set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
+    const s=1+.018*p(t,1.2,D);set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
   },svg);
 }
 </script>

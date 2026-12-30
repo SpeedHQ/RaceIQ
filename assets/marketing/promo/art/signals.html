@@ -249,7 +249,7 @@ function buildEnd(tl,t0){
     const pass=t<2.5?[1.45,2.5]:t<3.9?[2.5,3.9]:[3.9,5.7],[a,b]=g(t,...pass),vis=t>pass[0]?Math.sin(Math.PI*ART.clamp((t-pass[0])/(pass[1]-pass[0]))):0;
     const zero=()=>0,bell=k=>Math.sin(Math.PI*Math.pow(k,1.6));
     set(glint,{d:ribbon(a,b,zero,(s,k)=>12*bell(k)),opacity:.9*vis});set(glintW,{d:ribbon(a,b,zero,(s,k)=>34*bell(k)),opacity:.24*vis});
-    const s=1;set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
+    const s=1+.03*p(t,1.2,D);set(cam,{transform:`translate(${960*(1-s)} ${560*(1-s)}) scale(${s})`});
   },svg);
 }
 </script>

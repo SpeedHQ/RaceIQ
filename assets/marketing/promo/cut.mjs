@@ -56,30 +56,30 @@ const inside = t => {
 const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
 const still = (a, b) => [[a, 0.5, 0.5, 1], [b, 0.5, 0.5, 1]];
 const OVERLAYS = round(77.167 + LATER), PAST = 83.642 + LATER, GAP = round(36.167 + LATER), past = n => round(PAST + n * B);
-// The whole page without the app's sidebar. The camera never drifts or zooms on a page: scrolling, the pointer and drawing charts are the movement.
+// The whole page without the app's sidebar, held still. Neighbouring shots never use the same camera treatment, and only one page has a slow push.
 const PAGE = [[0, 0.517, 0.4, 1.06]];
 // App shots of the Redline film: id, clip, start, end, seconds skipped, camera keys in seconds after the cut, caption.
 const quick = redline ? [
-["home", "home32", b(20), b(26), 0.07, PAGE, "All your sims. <em>One dashboard.</em>"],
+["home", "home32", b(20), b(26), 0.07, [[0, 0.42, 0.14, 1.7], [0.72, 0.42, 0.14, 1.7], [1.2, 0.517, 0.4, 1.06, "power3.inOut"]], "All your sims. <em>One dashboard.</em>"],
 ["deb", "deb32", b(26), b(32), 0.07, PAGE, "Your session, <em>debriefed.</em>"],
-["cch", "coach33", b(32), b(38), 0.07, PAGE, "Where to brake. <em>When to accelerate.</em>"],
+["cch", "coach33", b(32), b(38), 0.07, [[0, 0.36, 0.45, 1.4], [1.2, 0.36, 0.45, 1.4], [1.62, 0.7, 0.55, 1.4, "power3.inOut"]], "Where to brake. <em>When to accelerate.</em>"],
 ["trk", "track32", b(38), b(44), 0.07, PAGE, "Corner-by-corner track guides."],
-["edit", "edit30", b(44), b(50), 1.48, PAGE, "Edit your setup. <em>See what it moves.</em>"],
+["edit", "edit30", b(44), b(50), 1.48, [[0, 0.517, 0.4, 1.06], [2.88, 0.6, 0.4, 1.2, "sine.inOut"]], "Edit your setup. <em>See what it moves.</em>"],
 ["cmps", "cmp32", b(50), b(56), 0.07, PAGE, "See where the gap grew."],
 ["any", "any31", b(56), b(64), 4, [[0, 0.5, 0.5, 1]], "Replay any lap. <em>From any angle.</em>"],
 ["ins", "ins30", b(82), b(91), 0.9, [[0, 0.83, 0.62, 1.7], [0.96, 0.83, 0.62, 1.7], [1.44, 0.42, 0.55, 1.2, "power3.inOut"]], "Click a detected insight. <em>See it.</em>"],
 ["sus", "sus30", b(91), b(98), 0.3, [[0, 0.52, 0.58, 1.18]], "Watch the suspension work."],
 ["ol", "ol30", b(98), b(104), 1.8, [[0, 0.5, 0.5, 1.04]], "See the better line."],
-["slist", "sess32", b(104), b(110), 0.07, PAGE, "Every session, saved."],
+["slist", "sess32", b(104), b(110), 0.07, [[0, 0.3, 0.6, 1.5], [0.72, 0.3, 0.6, 1.5], [1.14, 0.7, 0.45, 1.5, "power3.inOut"]], "Every session, saved."],
 ["ses", "cons35", b(110), GAP, 0, PAGE, "Analyse your whole session."],
 ["goal", "new33", FLOW, round(FLOW + 4 * B), 0.07, [[0, 0.5, 0.48, 1.35]], "Start an experiment."],
-["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, PAGE, "Set your baseline."],
+["base", "base33", round(FLOW + 4 * B), round(ASK), 0.07, [[0, 0.4, 0.4, 1.4]], "Set your baseline."],
 ["set", "setupl", round(ASK), round(RESULT), 0, [[0, 0.5, 0.5, 1]], null],
-["res", "res33", round(RESULT), round(WING), 0.07, PAGE, "See what each change gained."],
+["res", "res33", round(RESULT), round(WING), 0.07, [[0, 0.4, 0.4, 1.4]], "See what each change gained."],
 ["set2", "setupl", round(WING), OVERLAYS, 10.002, [[0, 0.5, 0.5, 1]], null],
 ["tlist", "tl32", past(0), past(6), 0.07, PAGE, "Every track you drive."],
-["pace", "pace32", past(6), past(12), 0.07, PAGE, "Track your pace and consistency."],
-["d1", "drv32", past(12), past(18), 0.07, PAGE, "Your driving. <em>Scored.</em>"],
+["pace", "pace32", past(6), past(12), 0.07, [[0, 0.3, 0.36, 1.5], [1.92, 0.68, 0.36, 1.5, "power1.inOut"]], "Track your pace and consistency."],
+["d1", "drv32", past(12), past(18), 0.07, [[0, 0.24, 0.42, 1.8], [0.96, 0.24, 0.42, 1.8], [1.4, 0.517, 0.4, 1.06, "power3.inOut"]], "Your driving. <em>Scored.</em>"],
 ["car", "car32", past(18), past(24), 0.07, PAGE, "Your history with each car."],
 ] : [];
 const quickShots = quick.map(([id, clip, from, to, skip, keys]) => {
@@ -125,6 +125,16 @@ export const LAPS = { take: TAKE, rate: 9.6 / TAKE, clip: fin[2] - fin[4], from:
 // These follow footage or a voice, so they keep real time in both versions.
 export const REAL_TIME = ["art-gap", "art-flow"];
 export const ART_PACE = { "art-sig": 1.125, "art-ask": 1.25, "art-change": 1, "art-wing": 0.5 };
+// Effects of the Redline film, each on a music hit and none used more than three times.
+// lifts: a real piece of the page comes forward while the rest dims: shot id, [x, y, w, h] in the 1920x1080 clip, seconds after the cut, seconds held, scale, shift [x, y].
+// streaks: racing lines fly up with a chapter's push. impacts: light and a short punch on the shot. widgets: overlays land with a lit edge.
+export const FX = redline ? {
+  lifts: [["cmps", [84, 168, 670, 226], 0.24, 0.72, 1.4, [50, 40]], ["res", [503, 368, 590, 88], 1.2, 9, 1.4, [0, 30]]],
+  streaks: ["home", "slist", "tlist"],
+  impacts: [["any", 50, 60], ["ovl", 50, 45]],
+  echo: 133.507,
+  widgets: true,
+} : { lifts: [], streaks: [], impacts: [], echo: null, widgets: false };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a detected insight. <em>See it.</em>", 18.5, 23.3, "b"],
   ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 35.55, "b"], ["See where your laps differ.", 35.75, 38.61, "b"],
