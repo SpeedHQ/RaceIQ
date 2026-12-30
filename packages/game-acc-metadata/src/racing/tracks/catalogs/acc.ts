@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 import {
   normalizeKunosCatalogName,
   parseKunosTrackCatalog,
@@ -10,7 +8,7 @@ import {
 let tracks: Map<number, KunosTrack> | undefined;
 
 function getTracks(): Map<number, KunosTrack> {
-  tracks ??= parseKunosTrackCatalog(readFileSync(resolve(gameCatalogDir("acc"), "tracks.csv"), "utf-8"));
+  tracks ??= parseKunosTrackCatalog(readCatalogText("acc", "tracks.csv"));
   return tracks;
 }
 

@@ -170,20 +170,22 @@ function matchGuide(trackName: string, track?: GameTrack): GuideMatch | null {
   return { guide: withoutCorners(match.guide, skipped), labels: match.labels, skipped };
 }
 
+/** The guide of a layout with the corner labels of that layout; `guideId` differs when the layout borrows a guide. */
+function guideForLayout(layout: string, gameId: string | undefined, guideId = layout): Pick<GuideMatch, "guide" | "labels"> | null {
+  const guide = loadTrackGuide(guideId, gameId);
+  return guide && { guide, labels: metaLabelsByTurn(layout, gameId) };
+}
+
 function findGuideAndLabels(trackName: string, track?: GameTrack): Pick<GuideMatch, "guide" | "labels"> | null {
   const norm = normalise(trackName);
   const layout = LAYOUT_KEYWORDS.find(([pattern]) => pattern.test(norm));
-  if (layout) {
-    const guide = loadTrackGuide(layout[1]);
-    return guide && { guide, labels: metaLabelsByTurn(layout[1]) };
-  }
+  if (layout) return guideForLayout(layout[1], track?.gameId);
   if (!track) {
     const guide = findGuide(trackName);
     return guide && { guide, labels: new Map() };
   }
   if (!track.slug) return null;
-  const guide = loadTrackGuide(LAYOUTS_SHARING_MAIN_GUIDE.get(track.slug) ?? track.slug);
-  return guide && { guide, labels: metaLabelsByTurn(track.slug) };
+  return guideForLayout(track.slug, track.gameId, LAYOUTS_SHARING_MAIN_GUIDE.get(track.slug));
 }
 
 /** Look up a guide by track meta ID (e.g., "spa") or display name */
@@ -210,6 +212,8 @@ function venueGuideId(normalisedName: string): string | undefined {
 interface GameTrack {
   /** Shared track slug (meta filename, e.g. "spa"). */
   slug: string | undefined;
+  /** Selects the installed corner names and guides of that game. */
+  gameId?: string;
 }
 
 /**
@@ -219,11 +223,11 @@ interface GameTrack {
  * than the guide's own "Swimming Pool".
  *
  * Facts only: a corner's name, numbering and complex are properties of the
- * circuit, identical in every game, so this takes no gameId.
+ * circuit, identical in every game; `gameId` only selects which installed copy.
  */
-function metaLabelsByTurn(slug: string): Map<number, string> {
+function metaLabelsByTurn(slug: string, gameId: string | undefined): Map<number, string> {
   const out = new Map<number, string>();
-  const facts = loadTrackFacts(slug);
+  const facts = loadTrackFacts(slug, gameId);
   if (!facts) return out;
   for (const corner of facts.corners) {
     const nums = cornerNumbers(corner);
@@ -276,8 +280,8 @@ export function getTrackGuide(trackName: string, track?: GameTrack, locale: Loca
   const match = matchGuide(trackName, track);
   if (!match) return null;
   const { labels, skipped } = match;
-  const base = loadTrackGuide(match.guide.id) ?? match.guide;
-  const { guide: localized, locale: guideLocale } = loadLocalizedTrackGuide(base, locale);
+  const base = loadTrackGuide(match.guide.id, track?.gameId) ?? match.guide;
+  const { guide: localized, locale: guideLocale } = loadLocalizedTrackGuide(base, locale, track?.gameId);
   const guide = withoutCorners(localized, skipped);
   const isPriority = (c: TrackGuideCornerFile) => guide.priorityCorners.includes(c.key);
   const byLabel = groupCornersByLabel(guide.corners, labels);
@@ -318,7 +322,7 @@ function namesCurrentTrack(requested: string, current: CurrentTrack): boolean {
  */
 export function buildRequestedTrackGuideContext(requested: string, current?: CurrentTrack): string {
   return current && namesCurrentTrack(requested, current)
-    ? buildTrackGuideContext(current.name, { slug: current.slug })
+    ? buildTrackGuideContext(current.name, { slug: current.slug, gameId: current.gameId })
     : buildTrackGuideContext(requested);
 }
 

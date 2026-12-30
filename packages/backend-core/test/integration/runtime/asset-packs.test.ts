@@ -7,11 +7,8 @@ import { createZip } from "../../../archive/bounded-unzip";
 import { createAssetPackService } from "../../../runtime/asset-packs/service";
 
 const zip = await createZip({ "data/tracks/a.track.svg": "<svg/>" });
-const manifest = {
-  schemaVersion: 1 as const,
-  version: "1.0.0",
-  packs: [{ gameId: "lmu" as const, file: "lmu-pack.zip", bytes: zip.byteLength, unpackedBytes: 6, entries: 1, sha256: createHash("sha256").update(zip).digest("hex") }],
-};
+const manifest = { packageVersion: "1.0.0", sourceCommit: "0".repeat(40) };
+const info = { gameId: "lmu", packageVersion: "1.0.0", contentVersion: "1.0.0", bytes: zip.byteLength, unpackedBytes: 6, entries: 1, sha256: createHash("sha256").update(zip).digest("hex") };
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), "raceiq-pack-install-")); });
@@ -22,12 +19,17 @@ function createService(respond: () => Response = () => new Response(zip), onInst
   let installed = 0;
   const service = createAssetPackService({
     manifest, root,
-    games: () => ["acc", "lmu"],
-    settings: () => ({ hiddenGames: [], onboardingComplete: true }),
+    games: () => ["raceroom", "lmu"],
+    settings: () => ({ hiddenGames: [], gamesChosen: true }),
     broadcast: () => {},
     onInstalled: (gameId) => { installed++; onInstalled(gameId); },
     baseUrl: "http://release.test",
-    fetchImpl: async (url) => { requests.push(url); return respond(); },
+    fetchImpl: async (url) => {
+      if (url === "http://release.test/latest") return new Response(null, { status: 302, headers: { Location: "http://release.test/tag/game-packs-v1.0.0" } });
+      if (url.endsWith(".json")) return Response.json(info);
+      requests.push(url);
+      return respond();
+    },
     firstRetryDelayMs: 1,
   });
   return { service, requests, installed: () => installed };
@@ -41,7 +43,7 @@ test("a folder that cannot be written reports a disk error, leaves no stage fold
 
   expect(service.statuses()).toEqual([{ gameId: "lmu", state: "failed", progress: null, error: "disk", usingOlderVersion: false }]);
   expect(readdirSync(root)).toEqual(["lmu"]);
-  expect(requests).toEqual(["http://release.test/lmu-pack.zip"]);
+  expect(requests).toEqual(["http://release.test/download/game-packs-v1.0.0/raceiq-game-lmu-1.0.0.zip"]);
   expect(installed()).toBe(0);
 
   rmSync(join(root, "lmu"));

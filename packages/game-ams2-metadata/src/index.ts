@@ -1,10 +1,31 @@
 import { ams2IdentityId } from "./identity";
 import type { GameAdapter } from "@raceiq/shared/games/types";
-import { ams2CarCatalog, ams2TrackCatalog, findAMS2CatalogTrack, findAMS2TrackByTelemetryName } from "./catalog";
+import { ams2CarCatalog, ams2TrackCatalog, findAMS2CatalogTrack, findAMS2TrackByTelemetryName, setAMS2CatalogRows } from "./catalog";
 export { ams2CarCatalog, ams2TrackCatalog } from "./catalog";
-const cars = new Map<string, string>(ams2CarCatalog.map(car => [car.id, car.name]));
-const tracks = new Map<string, string>(ams2TrackCatalog.filter(track => track.telemetryName !== null).map(track => [track.id, track.telemetryName!]));
-const trackLengths = new Map<string, number>(ams2TrackCatalog.filter(track => track.nativeLengthM !== null).map(track => [track.id, track.nativeLengthM!]));
+const cars = new Map<string, string>();
+const tracks = new Map<string, string>();
+const trackLengths = new Map<string, number>();
+// Native class names are text. Use a stable RaceIQ identifier for the numeric
+// packet field and retain the original name for display and replay.
+const ams2CarClassNames: Record<number, string> = {};
+
+function addCatalogIdentities(): void {
+  for (const car of ams2CarCatalog) {
+    cars.set(car.id, car.name);
+    for (const name of car.classes) ams2CarClassNames[Number(ams2IdentityId(name))] = name;
+  }
+  for (const track of ams2TrackCatalog) {
+    if (track.telemetryName !== null) tracks.set(track.id, track.telemetryName);
+    if (track.nativeLengthM !== null) trackLengths.set(track.id, track.nativeLengthM);
+  }
+}
+addCatalogIdentities();
+
+/** Uses the cars and tracks the server answered with instead of the built-in ones. */
+export function setAMS2Catalog(...rows: Parameters<typeof setAMS2CatalogRows>): void {
+  setAMS2CatalogRows(...rows);
+  addCatalogIdentities();
+}
 export function getAMS2CatalogTrack(id: string) {
   // Observed telemetry owns its legacy ID, even if a server catalog ID collides.
   return tracks.has(id) ? findAMS2TrackByTelemetryName(tracks.get(id)!) : findAMS2CatalogTrack(id);
@@ -23,12 +44,6 @@ export function registerAMS2Identity(car: number | string, carName: string, trac
 export function injectDiscoveredAMS2Identity(carRows: Iterable<{ ordinal?: number | string; carId?: string; trackId?: string; name: string }>, trackRows: Iterable<{ ordinal?: number | string; carId?: string; trackId?: string; name: string }>): void {
   for (const car of carRows) cars.set(String(car.carId ?? car.ordinal), car.name);
   for (const track of trackRows) tracks.set(String(track.trackId ?? track.ordinal), track.name);
-}
-// Native class names are text. Use a stable RaceIQ identifier for the numeric
-// packet field and retain the original name for display and replay.
-const ams2CarClassNames: Record<number, string> = {};
-for (const car of ams2CarCatalog) for (const name of car.classes) {
-  ams2CarClassNames[Number(ams2IdentityId(name))] = name;
 }
 export function registerAMS2CarClass(name: string): number {
   if (!name) return 0;

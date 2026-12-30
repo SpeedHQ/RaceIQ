@@ -1,7 +1,10 @@
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
+import { findGameFiles } from "@raceiq/tooling-build/build/asset-packs";
 
-/** A packed build must start and list tracks before any pack is installed, and answer 404 for images it does not have. */
-export async function verifyPackedAssets(origin: string): Promise<void> {
+/** A packed build must contain no game files, start and list tracks before any pack is installed, and answer 404 for images it does not have. */
+export async function verifyPackedAssets(origin: string, distDir: string): Promise<void> {
+  const shipped = findGameFiles(distDir);
+  if (shipped.length > 0) throw new Error(`The installer contains ${shipped.length} files that belong in a game pack, such as ${shipped[0]}`);
   const setup = await fetch(`${origin}/api/auth/setup`, {
     method: "POST",
     headers: { "content-type": "application/json" },

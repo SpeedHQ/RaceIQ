@@ -21,6 +21,26 @@ Standalone `bun run dev:server` defaults to HTTP/WebSocket port `3117`, Vite alo
 
 Set `SERVER_PORT` to override automatic backend port selection or `DATA_DIR` to override development data location. Use `bun run dev --onboarding false` to bypass onboarding without changing persisted settings.
 
+## Track maps, images and data
+
+Track maps, car images, birds-eye pictures, and the car and track data are in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs): one folder per game, and `shared/` for corner names and guides. RaceIQ keeps copies in `packages/game-<id>/assets` and `packages/shared/data/tracks`, which Git ignores. `bun run dev`, tests and builds download it when it is missing or outdated; the first download needs Git and a connection. To do it yourself:
+
+```bash
+bun run assets:pull                         # every game
+bun run assets:pull "acc/**"                # exact paths or globs, as in raceiq-game-packs
+```
+
+`packages/shared/data/game-packs.json` names the commit to download (`sourceCommit`) and the oldest pack release that the app accepts (`packageVersion`).
+
+To change or add a file:
+
+1. Clone raceiq-game-packs and edit the file there.
+2. Start RaceIQ with `RACEIQ_GAME_PACKS_DIR` set to that clone, for example `RACEIQ_GAME_PACKS_DIR=../raceiq-game-packs bun run dev`. Test results are not reused while it is set. A build needs `bunx turbo run build --force` to pick up later edits.
+3. Open a pull request in raceiq-game-packs.
+4. After it is merged, set `sourceCommit` to the new commit in RaceIQ. Raise `packageVersion` only when RaceIQ needs files that older releases do not have, and publish that release first.
+
+A file that you change directly in one of those folders stays as it is, and `assets:pull` names it. Delete the original before you write it: downloaded files are links into a cache that all worktrees share.
+
 ## Seed a disposable database
 
 Populate `DATA_DIR` with representative committed telemetry and demo records:

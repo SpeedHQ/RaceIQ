@@ -24,7 +24,7 @@ export function GamesStep({ choice: { games, setChosen, saving, saveFailed } }: 
           </li>
         ))}
       </ul>
-      <p role="status" className="text-app-subtext text-app-text-secondary empty:hidden">{chosenGames.length > 0 ? "" : m.ob_games_required()}</p>
+      <p role="status" className="text-app-subtext text-app-text-secondary empty:hidden">{chosenGames.length > 0 ? "" : m.ob_games_none()}</p>
       {saveFailed && <p role="alert" className="text-app-subtext text-status-danger">{m.storage_save_failed()}</p>}
     </StepFrame>
   );

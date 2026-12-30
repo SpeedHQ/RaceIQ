@@ -11,7 +11,7 @@ Static track assets used by `packages/shared/racing/tracks` loaders.
 - `detect-hints.json` — optional curve-detection allowances keyed by `<slug>`.
 - `verified.json` — manual verification ledger for curation.
 - `guides/<slug>.json` — authored guidance and corner callouts.
-- `<gameId>/<slug>-segments.json` and shared game-specific geometry files.
+- Per-game geometry is in `packages/game-<id>-metadata/assets/catalog/tracks/<slug>-segments.json`.
 
 Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<slug>.track.svg` files under `packages/game-<id>/assets/tracks/`; no boundary JSON is stored here. ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs live at `packages/game-lmu/assets/tracks/`. Their runtime loaders resolve these package-owned assets through `gameAssetsDir`; SVG paths in LMU's catalog remain relative to the game asset root.
 
@@ -34,7 +34,7 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
 - **guide JSON**:
   - `{ id, locale, character, sources, corners[], priorityCorners }`.
 - **verified ledger**:
-  - `{ path: { hash, date, by?, note? } }` keyed by repository-relative asset path.
+  - `{ path: { hash, date, by?, note? } }` keyed by the file's path in raceiq-game-packs.
 
 ## Coordinate frame
 - All geometry on disk (track SVGs, centerline/raceline CSVs, iRacing track maps, free-roam routes) and all parsed telemetry positions use one canonical frame: plan view with real-world handedness, X right and Z down on screen. Plotting `(x - minX, z - minZ)` with no flip draws the real circuit; right-hand corners curve right.

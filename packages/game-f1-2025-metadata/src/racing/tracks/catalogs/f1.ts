@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 
 interface F1TrackInfo {
   name: string;
@@ -14,7 +12,7 @@ interface F1TrackInfo {
 }
 
 const tracks = new Map<number, F1TrackInfo>();
-const raw = readFileSync(resolve(gameCatalogDir("f1-2025"), "tracks.csv"), "utf-8");
+const raw = readCatalogText("f1-2025", "tracks.csv");
 for (const line of raw.split(/\r?\n/)) {
   if (!line.trim()) continue;
   const fields = parseCsvLine(line);

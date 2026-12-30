@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 
 import { CarIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { fmCarCatalog, getFmCarSpecs } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
@@ -19,12 +18,10 @@ import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
 import { gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 function ams2CarImagePath(carId: string): string | null {
   return /^\d{1,10}$/.test(carId) ? gamePackFile("ams2", `cars/${carId}.webp`) : null;
 }
-
-const CAR_DIMENSIONS_PATH = resolve(gameCatalogDir("fm-2023"), "car-dimensions.csv");
 
 // ─── Car dimensions (loaded at module init) ─────────────────────────────────────
 
@@ -33,24 +30,15 @@ const carDimensions: Record<
   { halfWheelbase: number; halfFrontTrack: number; halfRearTrack: number; bodyLength: number }
 > = {};
 
-try {
-  if (existsSync(CAR_DIMENSIONS_PATH)) {
-    const lines = readFileSync(CAR_DIMENSIONS_PATH, "utf-8").trim().split("\n");
-    for (let i = 1; i < lines.length; i++) {
-      const [ordinal, , halfWheelbase, , halfFrontTrack, , halfRearTrack, bodyLength] = lines[i].split(",");
-      carDimensions[ordinal] = {
-        halfWheelbase: parseFloat(halfWheelbase),
-        halfFrontTrack: parseFloat(halfFrontTrack),
-        halfRearTrack: parseFloat(halfRearTrack),
-        bodyLength: parseFloat(bodyLength),
-      };
-    }
-    if (Object.keys(carDimensions).length > 0) {
-      console.log(`[Cars] Loaded dimensions for ${Object.keys(carDimensions).length} cars`);
-    }
-  }
-} catch {}
-
+for (const line of readCatalogText("fm-2023", "car-dimensions.csv").trim().split("\n").slice(1)) {
+  const [ordinal, , halfWheelbase, , halfFrontTrack, , halfRearTrack, bodyLength] = line.split(",");
+  carDimensions[ordinal] = {
+    halfWheelbase: parseFloat(halfWheelbase),
+    halfFrontTrack: parseFloat(halfFrontTrack),
+    halfRearTrack: parseFloat(halfRearTrack),
+    bodyLength: parseFloat(bodyLength),
+  };
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 export const CarModelConfigUpdateSchema = z.object({ glbOffsetX: z.number() }).strict();

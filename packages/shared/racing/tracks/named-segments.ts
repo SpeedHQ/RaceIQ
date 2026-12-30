@@ -3,7 +3,7 @@
  * its label and its position along one game's lap.
  *
  * Nothing is stored in this shape. Facts live in `packages/shared/data/tracks/meta/<slug>.json`
- * and fractions in `packages/shared/data/tracks/<gameId>/<slug>-segments.json`; `joinSegments`
+ * and fractions in `packages/game-<gameId>-metadata/assets/catalog/tracks/<slug>-segments.json`; `joinSegments`
  * in `packages/shared/racing/tracks/curation/join.ts` combines them on the way out, and
  * `splitSegments` takes it apart again on the way back in.
  */

@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 import {
   normalizeKunosCatalogName,
   parseKunosTrackCatalog,
@@ -39,7 +37,7 @@ const discoveredTracksById = new Map<string, AcEvoTrack>();
 const discoveredTracksBySource = new Map<string, AcEvoTrack>();
 
 function getTracks(): Map<number, KunosTrack> {
-  tracks ??= parseKunosTrackCatalog(readFileSync(resolve(gameCatalogDir("ac-evo"), "tracks.csv"), "utf-8"));
+  tracks ??= parseKunosTrackCatalog(readCatalogText("ac-evo", "tracks.csv"));
   return tracks;
 }
 

@@ -151,8 +151,23 @@ export function lossMapGeometry(lap: Lap, loss: LapLoss, edges: { left: Pt[]; ri
   };
 }
 
+/** World rectangle in metres; `x` and `z` are its centre. */
+export interface WorldRect {
+  x: number;
+  z: number;
+  width: number;
+  height: number;
+}
+
+/** CSS transform that lays a picture as wide as the map over the world `view` shows. */
+export function photoTransform(photo: WorldRect, view: WorldRect): string {
+  const left = (photo.x - photo.width / 2 - (view.x - view.width / 2)) / view.width;
+  const top = (photo.z - photo.height / 2 - (view.z - view.height / 2)) * photo.width / (view.width * photo.height);
+  return `translate(${left * 100}%, ${top * 100}%) scale(${photo.width / view.width})`;
+}
+
 /** World rectangle the map shows, centred on `focus` or on the whole track. */
-export function visibleWorld({ scale: pxPerMetre, bounds, project }: Projection, focus: ScreenPoint | null, zoom: number, width: number, height: number) {
+export function visibleWorld({ scale: pxPerMetre, bounds, project }: Projection, focus: ScreenPoint | null, zoom: number, width: number, height: number): WorldRect {
   const origin = project({ x: bounds.minX, z: bounds.minZ });
   const center = focus ?? { x: width / 2, y: height / 2 };
   return {

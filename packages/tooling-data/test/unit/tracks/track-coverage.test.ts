@@ -1,4 +1,3 @@
-import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * The curation-coverage tables in docs/contributing/track-curation.md are a committed
  * statistic. Curating a track (or adding a game's centerlines) changes them, so
@@ -10,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
 import { fileHash, loadVerified, verifyState } from "@raceiq/shared/racing/tracks/curation/verified";
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   COVERAGE_END,
@@ -22,12 +22,16 @@ import {
   spliceCoverage,
   spliceDetail,
 } from "@raceiq/tooling-data/tracks/track-coverage";
-const REPO_ROOT = resolve(ROOT_DIR, ".");
+
+function signedFile(key: string): string {
+  const { kind, slug, gameId } = keyParts(key);
+  return kind === "meta" ? resolve(SHARED_DIR, "tracks", "meta", `${slug}.json`) : resolve(gameCatalogDir(gameId!), "tracks", `${slug}-segments.json`);
+}
 
 /** Split a ledger key back into the (kind, slug, gameId) it was built from. */
 function keyParts(key: string): { kind: "meta" | "segments"; slug: string; gameId?: GameId } {
-  const [, , , dir = "", file = ""] = key.split("/");
-  return dir === "meta"
+  const [dir = "", , , file = ""] = key.split("/");
+  return dir === "shared"
     ? { kind: "meta", slug: file.replace(/\.json$/, "") }
     : { kind: "segments", slug: file.replace(/-segments\.json$/, ""), gameId: dir as GameId };
 }
@@ -96,20 +100,20 @@ describe("verification ledger", () => {
 
   test("every signature points at a file that still exists", () => {
     for (const key of Object.keys(ledger)) {
-      expect(existsSync(resolve(REPO_ROOT, key)), `${key} signed but the file is gone`).toBe(true);
+      expect(existsSync(signedFile(key)), `${key} signed but the file is gone`).toBe(true);
     }
   });
 
-  test("keys are repo-relative paths under packages/shared/data/tracks", () => {
+  test("keys are paths of curated files in the pack repository", () => {
     for (const key of Object.keys(ledger)) {
-      expect(key, `${key} is not a packages/shared/data/tracks path`).toMatch(/^shared\/data\/tracks\/[\w-]+\/[\w-]+\.json$/);
+      expect(key, `${key} is not a curated track file`).toMatch(/^(shared\/tracks\/meta|[\w-]+\/catalog\/tracks)\/[\w-]+\.json$/);
     }
   });
 
   test("a stamped hash matches the file, otherwise the entry reads stale", () => {
     for (const [key, entry] of Object.entries(ledger)) {
-      const live = fileHash(resolve(REPO_ROOT, key));
       const { kind, slug, gameId } = keyParts(key);
+      const live = fileHash(signedFile(key));
       expect(verifyState(ledger, kind, slug, gameId)).toBe(entry.hash === live ? "verified" : "stale");
     }
   });

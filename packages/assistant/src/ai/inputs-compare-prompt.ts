@@ -210,7 +210,7 @@ export function buildInputsComparePrompt(
   const trackIdentity = lapA.trackId;
   const trackName = getPromptTrackName(trackIdentity, lapA.gameId);
   const { slug } = resolveTrack(lapA.gameId, trackIdentity);
-  const trackGuide = externalTrackGuide ?? buildTrackGuideContext(trackName, { slug });
+  const trackGuide = externalTrackGuide ?? buildTrackGuideContext(trackName, { slug, gameId: lapA.gameId });
   const finalDelta = comparison.timeDelta[comparison.timeDelta.length - 1] ?? 0;
 
   const useSegs = segments && segments.length > 0 ? segments : fallbackSegments(8);

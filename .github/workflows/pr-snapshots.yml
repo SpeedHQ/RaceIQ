@@ -120,6 +120,9 @@ jobs:
         working-directory: apps/client
         run: bunx playwright install chromium
 
+      # Stories show track maps and car images.
+      - name: Pull game files
+        run: bun packages/tooling/ci/workflow-ops.ts pull-game-files "$GITHUB_WORKSPACE" "$RUNNER_TEMP/raceiq-base"
       - name: Calculate static cache keys
         id: cache-keys
         run: |

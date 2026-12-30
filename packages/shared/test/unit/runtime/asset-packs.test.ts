@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
-import { carImageOwner } from "../../../games/car-image-owner";
-import { createAssetPackResolver, olderPackVersions, parseAssetPackManifest, type AssetPackManifest } from "../../../platform/runtime/asset-packs";
+import { gameImageOwner } from "../../../games/game-image-owner";
+import { createAssetPackResolver, GamePackInfoSchema, type GamePackDescriptor } from "../../../platform/runtime/asset-packs";
 
-const pack = (gameId: AssetPackManifest["packs"][number]["gameId"]) => ({ gameId, file: `${gameId}-pack.zip`, bytes: 10, unpackedBytes: 20, entries: 1, sha256: "a".repeat(64) });
-const manifest: AssetPackManifest = { schemaVersion: 1, version: "0.10.0", packs: [pack("lmu"), pack("acc")] };
+const descriptor: GamePackDescriptor = { packageVersion: "1.2.0", sourceCommit: "0".repeat(40) };
 
 /** A disk that holds exactly `files`; tests may add more later. */
-function resolverWith(files: string[], packs: AssetPackManifest | null = manifest) {
+function resolverWith(files: string[], packs: GamePackDescriptor | null = descriptor) {
   const paths = files.map((file) => join("packs", file));
   const resolver = createAssetPackResolver(() => packs, "packs", {
     exists: (path) => paths.some((file) => file === path || file.startsWith(join(path, "/"))),
@@ -17,15 +16,29 @@ function resolverWith(files: string[], packs: AssetPackManifest | null = manifes
 }
 
 describe("asset pack files", () => {
-  test("the current version wins over an older one, and the newest older one serves until then", () => {
-    const { resolver, add } = resolverWith(["lmu/0.9.0/data/a.svg", "lmu/0.8.1/data/a.svg"]);
+  test("the newest installed version serves files, compared by number", () => {
+    const { resolver, add } = resolverWith(["lmu/notes/data/a.svg"]);
     expect(resolver.isGamePackReady("lmu")).toBe(false);
-    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/0.9.0/data/a.svg"));
-
-    add("lmu/0.10.0/data/a.svg");
+    add("lmu/1.9.0/data/a.svg");
 
     expect(resolver.isGamePackReady("lmu")).toBe(true);
-    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/0.10.0/data/a.svg"));
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.9.0/data/a.svg"));
+
+    add("lmu/1.10.0/data/a.svg");
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/1.10.0/data/a.svg"));
+    expect(resolver.gamePackRoots("lmu")).toEqual([join("packs", "lmu/1.10.0"), join("packs", "lmu/1.9.0")]);
+  });
+
+  test("a pack of a later major version, left by a newer app, is not used", () => {
+    const { resolver, add } = resolverWith(["lmu/2.0.0/data/a.svg"]);
+    expect(resolver.isGamePackReady("lmu")).toBe(false);
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBeNull();
+    add("lmu/0.9.0/data/a.svg");
+    expect(resolver.gamePackFile("lmu", "a.svg")).toBe(join("packs", "lmu/0.9.0/data/a.svg"));
+  });
+
+  test("a game that has no pack is always ready", () => {
+    expect(resolverWith([]).resolver.isGamePackReady("raceroom")).toBe(true);
   });
 
   test("a file the installed pack lacks is missing", () => {
@@ -62,18 +75,20 @@ describe("asset pack files", () => {
   });
 });
 
-test("older versions compare by number and ignore other folders", () => {
-  expect(olderPackVersions(["0.9.0", "0.11.0", "0.10.0", "0.2.12", "notes"], "0.10.0")).toEqual(["0.9.0", "0.2.12"]);
+const info = { gameId: "lmu", packageVersion: "1.2.0", contentVersion: "1.1.0", bytes: 10, unpackedBytes: 20, entries: 1, sha256: "a".repeat(64) };
+
+test("the information of an unchanged game is accepted", () => {
+  expect(GamePackInfoSchema.safeParse(info).success).toBe(true);
 });
 
 test.each([
-  ["another app version", { ...manifest, version: "0.9.0" }],
-  ["an unknown schema", { ...manifest, schemaVersion: 2 }],
-  ["an unknown game", { ...manifest, packs: [{ ...pack("lmu"), gameId: "other" }] }],
-  ["a file outside the release", { ...manifest, packs: [{ ...pack("lmu"), file: "../lmu-pack.zip" }] }],
-  ["a bad hash", { ...manifest, packs: [{ ...pack("lmu"), sha256: "abc" }] }],
-])("a manifest with %s is refused", (_, content) => {
-  expect(() => parseAssetPackManifest(JSON.stringify(content), "0.10.0")).toThrow();
+  ["an unknown game", { ...info, gameId: "other" }],
+  ["a content version that is a path", { ...info, contentVersion: "../1.0.0" }],
+  ["content newer than its release", { ...info, contentVersion: "1.3.0" }],
+  ["a bad hash", { ...info, sha256: "abc" }],
+  ["a missing field", { ...info, entries: undefined }],
+])("pack information with %s is refused", (_, content) => {
+  expect(GamePackInfoSchema.safeParse(content).success).toBe(false);
 });
 
 test.each([
@@ -82,5 +97,5 @@ test.each([
   ["/iracing-car-images/1.webp", "iracing"],
   ["/assets/index.js", null],
 ])("%s belongs to %s", (path, owner) => {
-  expect(carImageOwner(path) as string | null).toBe(owner);
+  expect(gameImageOwner(path) as string | null).toBe(owner);
 });

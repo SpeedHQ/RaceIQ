@@ -1,12 +1,14 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { m } from "@raceiq/client-platform/messages";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import type { CoachingModel, CornerAdvice } from "../../coaching/coaching-model";
 import { differsFromTarget, metres, type SpeedUnits, speedText, targetPointText } from "../../coaching/coaching-text";
 import { placeLabels, type Rect, type ScreenPoint } from "../../coaching/label-placement";
+import { TrackPhoto } from "../../time-loss/TrackPhoto";
 import type { Pt } from "../track-map-geometry";
 import { MapMarker, type MarkerKind, phaseRuns, pointAtDistance, RacingLineLegend, startFlag, svgPoints, type TrackEdges } from "./racing-line-map";
 
@@ -167,7 +169,9 @@ function MapLabels({ labels, track, toScreen, size, selectedCorner, onSelectCorn
 }
 
 /** The road with the driver's line, the suggested line and what to do in the selected corner. */
-export function CoachingTrackMap({ racingLine, edges, telemetry, model, selectedCorner, onSelectCorner, cursorFrac, units, viewSwitch }: {
+export function CoachingTrackMap({ gameId, trackId, racingLine, edges, telemetry, model, selectedCorner, onSelectCorner, cursorFrac, units, viewSwitch }: {
+  gameId: GameId;
+  trackId: string;
   racingLine: ReadyLine;
   edges: TrackEdges | null;
   telemetry: readonly SemanticTuneSample[] | null;
@@ -212,7 +216,8 @@ export function CoachingTrackMap({ racingLine, edges, telemetry, model, selected
   return (
     <div data-testid="coaching-track-map" data-scope={scope} className="relative h-[380px] min-w-0 flex-none overflow-hidden rounded-app-card bg-app-card @4xl/workspace:h-auto @4xl/workspace:min-h-0 @4xl/workspace:flex-1">
       <div ref={ref} className="absolute inset-0">
-        <svg data-testid="racing-line-map" role="img" aria-label={m.coaching_track_map()} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="block size-full">
+        <TrackPhoto gameId={gameId} trackId={trackId} view={{ x: view.x + view.width / 2, z: view.y + view.height / 2, width: view.width, height: view.height }} />
+        <svg data-testid="racing-line-map" role="img" aria-label={m.coaching_track_map()} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="relative block size-full">
           {edges && <>
             <polygon points={svgPoints([...edges.left, edges.left[0]!, edges.right[0]!, ...edges.right.toReversed()])} fill="var(--track-surface)" fillOpacity={0.55} />
             {[edges.left, edges.right].map((edge, side) => (

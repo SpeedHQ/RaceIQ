@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { replaceGameFile } from "../../../src/data/replace-game-file";
 
 const TOOL = resolve(import.meta.dir, "../../../src/data/remote-fixtures.ts");
 const RECORDING = "recordings/lap.bin.gz";
@@ -34,12 +35,31 @@ function worktree(name: string, commit: string): string {
   return root;
 }
 
-async function pull(root: string, patterns: string[] = [], env: Record<string, string> = {}) {
-  const script = `import { pullRemoteFixtures } from ${JSON.stringify(TOOL)};
-    try { console.log(JSON.stringify(await pullRemoteFixtures(${JSON.stringify(patterns)}, { root: ${JSON.stringify(root)} }))); }
+function pull(root: string, patterns: string[] = [], env: Record<string, string> = {}) {
+  return runPull("pullRemoteFixtures", patterns, { root }, env);
+}
+
+const TRACK = "acc/tracks/monza.track.svg";
+const PLACED_TRACK = "packages/game-acc/assets/tracks/monza.track.svg";
+
+function publishGameFile(path: string, content: string): string {
+  write(remote, path, content);
+  git("add", "-A");
+  git("commit", "-q", "-m", content);
+  return git("rev-parse", "HEAD");
+}
+
+function pullGames(root: string, sourceCommit: string, patterns: string[] = [], env: Record<string, string> = {}) {
+  write(root, "packages/shared/data/game-packs.json", JSON.stringify({ packageVersion: "1.0.0", sourceCommit }));
+  return runPull("pullGameFiles", patterns, { root, repository: pathToFileURL(remote).href, attempts: 1 }, env);
+}
+
+async function runPull(name: string, patterns: string[], options: object, env: Record<string, string>) {
+  const script = `import { ${name} } from ${JSON.stringify(TOOL)};
+    try { console.log(JSON.stringify(await ${name}(${JSON.stringify(patterns)}, ${JSON.stringify(options)}))); }
     catch (error) { console.error(error.message); process.exit(1); }`;
   const proc = Bun.spawn([process.execPath, "-e", script], {
-    env: { ...process.env, RACEIQ_FIXTURES_DIR: "", RACEIQ_FIXTURES_CACHE: join(sandbox, "cache"), ...env },
+    env: { ...process.env, RACEIQ_FIXTURES_DIR: "", RACEIQ_GAME_PACKS_DIR: "", RACEIQ_FIXTURES_CACHE: join(sandbox, "cache"), ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -189,4 +209,56 @@ test("an unknown fixture name fails instead of pulling nothing", async () => {
   const result = await pull(worktree("unknown", publish("content")), ["recordings/missing.bin.gz"]);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("recordings/missing.bin.gz");
+});
+
+test("game files go to their game package, shared track data to the shared package, and both follow the pinned commit, including removed files", async () => {
+  const oldTrack = "acc/tracks/old.track.svg";
+  write(remote, oldTrack, "old");
+  write(remote, "shared/tracks/meta/monza.json", "corners");
+  write(remote, "gt7/catalog/cars.json", "cars");
+  const first = publishGameFile(TRACK, "first");
+  const root = join(sandbox, "game-files");
+  expect(await pullGames(root, first)).toMatchObject({ exitCode: 0, result: { downloaded: 5 } });
+  expect(readFileSync(join(root, "packages/shared/data/tracks/meta/monza.json"), "utf8")).toBe("corners");
+  expect(readFileSync(join(root, "packages/game-gt7-metadata/assets/catalog/cars.json"), "utf8")).toBe("cars");
+  expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("first");
+  expect(existsSync(join(root, "packages/game-acc/assets/tracks/old.track.svg"))).toBe(true);
+
+  rmSync(join(remote, oldTrack));
+  const second = publishGameFile(TRACK, "second");
+  expect(await pullGames(root, second)).toMatchObject({ exitCode: 0, result: { downloaded: 1 } });
+  expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("second");
+  expect(existsSync(join(root, "packages/game-acc/assets/tracks/old.track.svg"))).toBe(false);
+
+  rmSync(remote, { recursive: true, force: true });
+  expect(await pullGames(root, second)).toMatchObject({ exitCode: 0, result: { downloaded: 0 } });
+});
+
+test("a developer's own game files survive a pull, and replacing a pulled file leaves the shared cache alone", async () => {
+  const commit = publishGameFile(TRACK, "published");
+  const [first, second] = [join(sandbox, "game-first"), join(sandbox, "game-second")];
+  await pullGames(first, commit);
+  replaceGameFile(join(first, PLACED_TRACK), "my edit");
+  write(first, "packages/game-acc/assets/tracks/mine.track.svg", "new");
+
+  const again = await pullGames(first, publishGameFile(TRACK, "published again"));
+  expect(again).toMatchObject({ exitCode: 0, result: { kept: [PLACED_TRACK] } });
+  expect(again.stderr).toContain(PLACED_TRACK);
+  expect(readFileSync(join(first, PLACED_TRACK), "utf8")).toBe("my edit");
+  expect(readFileSync(join(first, "packages/game-acc/assets/tracks/mine.track.svg"), "utf8")).toBe("new");
+
+  await pullGames(second, commit);
+  expect(readFileSync(join(second, PLACED_TRACK), "utf8")).toBe("published");
+});
+
+test("a local raceiq-game-packs checkout replaces the pinned files until it is no longer used", async () => {
+  const commit = publishGameFile(TRACK, "published");
+  const root = join(sandbox, "game-override");
+  const checkout = join(sandbox, "checkout");
+  write(checkout, TRACK, "local");
+  await pullGames(root, commit);
+  expect(await pullGames(root, commit, [], { RACEIQ_GAME_PACKS_DIR: checkout })).toMatchObject({ exitCode: 0 });
+  expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("local");
+  await pullGames(root, commit);
+  expect(readFileSync(join(root, PLACED_TRACK), "utf8")).toBe("published");
 });

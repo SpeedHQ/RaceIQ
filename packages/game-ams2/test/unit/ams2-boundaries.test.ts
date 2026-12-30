@@ -541,7 +541,7 @@ test.each([
 });
 
 test("AMS2 catalog coverage and CSV mirror remain consistent", () => {
-  const csv = readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/src/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
+  const csv = readFileSync(resolve(import.meta.dir, "../../../game-ams2-metadata/assets/catalog/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
   const fields = ["id", "serverId", "layout", "telemetryName", "name", "variant", "nativeLengthM", "lengthM", "geometryLayout", "commonTrackName", "gridSize"] as const;
   const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
   expect(ams2TrackCatalog).toHaveLength(223);

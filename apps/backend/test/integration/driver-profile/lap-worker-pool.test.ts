@@ -1,5 +1,6 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
-import { rmSync, utimesSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inArray, notInArray } from "drizzle-orm";
 import { summariseLapStyle } from "@raceiq/analysis-core/racing/analysis/laps/driving-style";
@@ -15,7 +16,7 @@ import { listDriverProfileRuns } from "@raceiq/db/driver-profile-queries";
 import { driverProfileRuns, lapMetrics } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
-import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { saveTrackFacts, saveTrackGeometry } from "@raceiq/shared/racing/tracks/storage/meta";
 import { installWorkerPool, runWorkerJob } from "@raceiq/worker-pool/client";
 import type { WorkerPool, WorkerPoolOptions } from "@raceiq/worker-pool/pool";
@@ -35,6 +36,18 @@ initServerGameAdapters();
 const gameId = "fm-2023";
 const sessions: { sessionId: number; rawFile: string }[] = [];
 const pools: WorkerPool[] = [];
+
+let clone: string;
+const cloneBefore = process.env.RACEIQ_GAME_PACKS_DIR;
+beforeAll(() => {
+  clone = mkdtempSync(join(tmpdir(), "raceiq-game-packs-"));
+  process.env.RACEIQ_GAME_PACKS_DIR = clone;
+});
+afterAll(() => {
+  if (cloneBefore === undefined) delete process.env.RACEIQ_GAME_PACKS_DIR;
+  else process.env.RACEIQ_GAME_PACKS_DIR = cloneBefore;
+  rmSync(clone, { recursive: true, force: true });
+});
 
 afterEach(async () => {
   installWorkerPool(null);
@@ -294,6 +307,6 @@ test("track segments edited while a worker is alive reach the next and the runni
     expect(await cornerName(running)).toBe("During");
   } finally {
     rmSync(join(SHARED_DIR, "tracks", "meta", `${slug}.json`), { force: true });
-    rmSync(join(SHARED_DIR, "tracks", gameId, `${slug}-segments.json`), { force: true });
+    rmSync(join(gameCatalogDir(gameId), "tracks", `${slug}-segments.json`), { force: true });
   }
 });

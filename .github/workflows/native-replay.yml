@@ -47,7 +47,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-integration-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-tests-integration-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-tests-integration-${{ runner.os }}-
       - name: Replay committed native recording
         run: bun packages/tooling/test/run-turbo.ts test:recording --filter="@raceiq/game-${{ inputs.game }}*" --force

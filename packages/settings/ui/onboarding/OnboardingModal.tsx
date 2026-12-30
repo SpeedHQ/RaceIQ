@@ -10,6 +10,7 @@ import { useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } fr
 import type { ComponentType } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { PackProgress } from "./PackProgress";
 import { StepFrameContext } from "./step-frame-context";
 import { AccessStep } from "./steps/AccessStep";
 import { FinishStep } from "./steps/FinishStep";
@@ -59,12 +60,21 @@ function useStorageLock() {
   return { layoutBusy, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
 }
 
+/** On the voice pack step, Next is locked during a download, and skips the pack when nothing uses it. */
+function useVoicePackStep(active: boolean) {
+  const { displaySettings } = useSettings({ enabled: false });
+  const { busy } = useLiveEngineerVoicePackOnboarding(active);
+  const installedPack = useLiveEngineerVoicePackStatus(active).data?.installedVersion;
+  return { packageBusy: busy, skipsPackage: active && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled };
+}
+
 export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeScene }: { onClose?: () => void; onComplete?: () => Promise<void>; initialStep?: number; /** Drawn behind the welcome text; `area` is where its subject must stay. */ welcomeScene?: WelcomeSceneComponent } = {}) {
   // The route keeps the wizard mounted when the language changes, so it renders its text again itself.
   useUiStore((state) => state.uiLocale);
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const questions = QUESTIONS.filter((item) => item.id !== "live-engineer" || liveEngineerEnabled);
   const { status } = useDashboardAuth();
+  const returning = status.onboardingComplete && status.setupDue;
   const [step, setStep] = useState(initialStep);
   const [submitContainer, setSubmitContainer] = useState<HTMLSpanElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -75,17 +85,14 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
     titleRef.current?.focus({ preventScroll: true });
   }, [step]);
   const saveSettings = useSaveSettings();
-  const { displaySettings } = useSettings({ enabled: false });
   const { layoutBusy, storageBusy } = useStorageLock();
   const question = step > 0 ? questions[step - 1] : undefined;
-  const isPackageStep = question?.id === "live-engineer";
-  const packageStatus = useLiveEngineerVoicePackOnboarding(isPackageStep);
-  const installedPack = useLiveEngineerVoicePackStatus(isPackageStep).data?.installedVersion;
+  const { packageBusy, skipsPackage } = useVoicePackStep(question?.id === "live-engineer");
   const isGamesStep = question?.id === "games";
   const gameChoice = useGameChoice(isGamesStep);
-  const navigationBusy = storageBusy || packageStatus.busy || gameChoice.saving;
-  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen));
-  const skipsPackage = isPackageStep && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled;
+  const navigationBusy = storageBusy || packageBusy || gameChoice.saving;
+  const afterGames = step > questions.findIndex(({ id }) => id === "games") + 1;
+  const nextBlocked = navigationBusy || (isGamesStep && gameChoice.detecting && !gameChoice.games.some(({ chosen }) => chosen));
   const next = () => setStep((current) => current + 1);
   async function saveAndContinue() {
     if (isGamesStep && !(await gameChoice.save())) return;
@@ -113,12 +120,13 @@ export function OnboardingModal({ onClose, onComplete, initialStep = 0, welcomeS
   return (
     <div className="@container/onboarding fixed inset-0 z-50 bg-app-bg text-app-body text-app-text">
       {question ? (
-        <StepFrameContext value={{ step, total: questions.length, titleRef, navigation, notice, submitContainer, next }}>
+        <StepFrameContext value={{ step, total: questions.length, titleRef, navigation: <>{afterGames && <PackProgress />}{navigation}</>, notice, submitContainer, next }}>
           {question.Component ? <question.Component key={question.id} /> : <GamesStep choice={gameChoice} />}
         </StepFrameContext>
       ) : (
         <WelcomeStep
           setup={status.pending}
+          returning={returning}
           titleRef={titleRef}
           notice={notice}
           scene={welcomeScene}
