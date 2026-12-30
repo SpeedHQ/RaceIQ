@@ -116,7 +116,7 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
       <div className={`min-h-0 w-full shrink-0 flex-col @3xl/workspace:w-[420px] ${mobileView === "detail" ? "hidden @3xl/workspace:flex" : "flex"}`}>
         {/* Filters — single row */}
         <div className="flex items-center gap-1 mb-1.5">
-          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">Setups ({filteredSetups.length})</div>
+          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">{m.setups_listed({ count: filteredSetups.length })}</div>
           <div className="flex gap-0.5 ml-auto">
             {(["", "f1laps", "simracingsetup"] as const).map((p) => (
               <Button
@@ -180,12 +180,12 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
               <span className="shrink-0 w-8 text-center">
                 {s.inputDevice === "wheel" && (
                   <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="wheel">
-                    WHL
+                    {m.setup_wheel_short()}
                   </span>
                 )}
                 {s.inputDevice === "controller" && (
                   <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="controller">
-                    PAD
+                    {m.setup_pad_short()}
                   </span>
                 )}
               </span>

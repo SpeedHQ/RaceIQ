@@ -9,16 +9,17 @@ Recordings are stored in the `sessions` folder inside your RaceIQ data folder:
 | System | Data folder |
 | --- | --- |
 | Windows | `%APPDATA%\RaceIQ` |
-| macOS, Linux | `~/RaceIQ` |
+| macOS | `~/Library/Application Support/com.speedhq.raceiq/RaceIQ`, or `~/RaceIQ` if an earlier version created it |
+| Linux | `~/.local/share/com.speedhq.raceiq/RaceIQ`, or `~/RaceIQ` if an earlier version created it |
 | Docker | the `/data` volume |
 
-To keep recordings somewhere else, such as a bigger drive, open **Settings → Storage** and select **Change folder**.
+To keep recordings somewhere else, such as a bigger drive, open **Settings → Recording** and select **Change folder**.
 
 Back up the whole data folder, not just `sessions`. Recordings are linked to the database next to them.
 
 ## Save disk space
 
-RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Storage** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
+RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Recording** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
 
 In Le Mans Ultimate, the other cars take up most of a recording. To remove them from older recordings:
 

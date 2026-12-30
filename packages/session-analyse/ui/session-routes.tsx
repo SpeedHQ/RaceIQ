@@ -1,7 +1,8 @@
-import { CoachingView } from "./CoachingView";
-import { useSessionReview } from "./SessionReviewLayout";
+import { CoachingView, supportsCoaching } from "./CoachingView";
+import type { CoachingTarget } from "./consistency/ConsistencyCornerCard";
+import { ConsistencyView } from "./consistency/ConsistencyView";
+import { useSessionReview, withoutLapSelection } from "./SessionReviewLayout";
 import { FillRest } from "./time-loss/FillRest";
-import { TimeLossView } from "./time-loss/TimeLossView";
 import { TrackView } from "./TrackView";
 
 export function SessionTrackRoute() {
@@ -10,15 +11,16 @@ export function SessionTrackRoute() {
 }
 
 export function SessionTimeLossRoute() {
-  const { review, focusLap } = useSessionReview();
-  return (
-    <FillRest>
-      <TimeLossView review={review} focusLap={focusLap} />
-    </FillRest>
-  );
+  const { review, focusLap, params } = useSessionReview();
+  const coaching: CoachingTarget | null = supportsCoaching(review.gameId) ? { to: "/$gameid/sessions/$sessionId/analyse/coaching", params, search: withoutLapSelection } : null;
+  return <ConsistencyView review={review} focusLap={focusLap} coaching={coaching} />;
 }
 
 export function SessionCoachingRoute() {
   const { review, focusLap } = useSessionReview();
-  return <CoachingView review={review} focusLap={focusLap} />;
+  return (
+    <FillRest>
+      <CoachingView review={review} focusLap={focusLap} />
+    </FillRest>
+  );
 }

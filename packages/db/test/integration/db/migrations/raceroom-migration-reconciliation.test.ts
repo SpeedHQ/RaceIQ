@@ -485,12 +485,12 @@ describe("RaceRoom migration history reconciliation", () => {
       await client.execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES (108, 'earlier known identity', 'earlier-time')");
       await client.execute(`CREATE TRIGGER reject_rr_history_delete BEFORE DELETE ON schema_migrations
         WHEN OLD.version = 92 BEGIN SELECT RAISE(ABORT, 'injected history relocation failure'); END`);
-      const testMigrations = [...migrations, { version: 109, name: "earlier known identity", sql: [] }];
+      const testMigrations = [...migrations, { version: 110, name: "earlier known identity", sql: [] }];
       await expect(reconcileMigrationHistory(client, [
-        { name: "earlier known identity", oldVersions: [108], version: 109 },
+        { name: "earlier known identity", oldVersions: [108], version: 110 },
         raceRoomHistory,
       ], testMigrations)).rejects.toThrow("injected history relocation failure");
-      const rows = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,106,108,109) ORDER BY version");
+      const rows = await client.execute("SELECT version, name FROM schema_migrations WHERE version IN (92,106,108,110) ORDER BY version");
       expect(rows.rows.map((row) => ({ version: Number(row.version), name: String(row.name) }))).toEqual([
         { version: 92, name: "lap timing provenance" },
         { version: 108, name: "earlier known identity" },

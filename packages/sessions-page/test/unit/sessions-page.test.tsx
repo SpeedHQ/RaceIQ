@@ -1,7 +1,8 @@
 import { act, answerRequests, fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { SessionEventBoundary } from "@raceiq/shared/racing/sessions/types";
-import { lapMeta, openSessions, sessionMeta, sessionRoutes } from "../support/sessions-page";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { lapMeta, openSessions, sectorRecap, sessionMeta, sessionRoutes, widenWorkspace } from "../support/sessions-page";
 
 beforeEach(() => { localStorage.setItem("raceiq:sessions-view", "list"); });
 afterEach(() => { mock.restore(); localStorage.clear(); });
@@ -303,6 +304,64 @@ test("a driver opens, switches and closes the stages of an event, and finds the 
   expect(address()).toBe("/fm23/sessions/3/analyse/debrief");
   act(() => router.history.back());
   await waitFor(() => expect(stage(1, "race").dataset.state).toBe("open"));
+});
+
+test("on a wide window the laps open beside the list, one event at a time", async () => {
+  localStorage.clear();
+  widenWorkspace();
+  const { sessions, laps } = evening();
+  answerRequests(sessionRoutes(sessions, laps));
+  const { user, address } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  const focus = () => document.querySelector<HTMLElement>("[data-session-focus]")!;
+  const lapsButton = () => within(stage(1, "practice")).getByRole("button", { name: /lap/i });
+
+  await user.click(lapsButton());
+  expect(address()).toBe("/fm23/sessions?open=1");
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  expect(panels()).toBe(1);
+
+  await user.click(events()[0]!);
+  expect(panels()).toBe(0);
+  await user.click(lapsButton());
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  await user.click(lapsButton());
+  expect(panels()).toBe(0);
+});
+
+test("the event last used shows its sectors and stints, and filtering it out shows the first event", async () => {
+  localStorage.clear();
+  widenWorkspace();
+  gameStore.setState({ gameId: "fm-2023" });
+  try {
+    const { sessions, laps } = evening();
+    sessions[3]!.notes = "wet";
+    const calls = answerRequests({
+      ...sessionRoutes(sessions, laps),
+      "GET /api/sessions/1/recap": sectorRecap(1, [{ index: 1, bestLapSec: 28.5, sessionBestSec: 28.111, allTimeBestSec: 28.4, status: "record" }, { index: 2, bestLapSec: 61.5, sessionBestSec: 61.5, allTimeBestSec: 60, status: "session-best" }]),
+      "GET /api/sessions/4/recap": sectorRecap(4, [{ index: 1, bestLapSec: 33.333, sessionBestSec: 33.333, allTimeBestSec: 30, status: "session-best" }]),
+    });
+    const { user } = await openSessions("/fm23/sessions");
+    const focus = () => document.querySelector<HTMLElement>("[data-session-focus]")!;
+    const current = () => events().filter((event) => event.getAttribute("aria-current") === "true").map((event) => event.dataset.sessionEvent);
+    const detailSessions = () => [...new Set(calls.flatMap(({ path }) => /^\/api\/sessions\/(\d+)\/recap$/.exec(path)?.[1] ?? []))].sort();
+    await waitFor(() => expect(focus().textContent).toContain("S1 33.333"));
+    expect(current()).toEqual(["4"]);
+    expect(detailSessions()).toEqual(["4"]);
+
+    await user.click(within(stage(1, "practice")).getByRole("checkbox"));
+    expect(current()).toEqual(["1"]);
+    expect(within(within(focus()).getByRole("list", { name: "Stints" })).getAllByRole("listitem")[0]!.textContent).toBe("1 Practice");
+    await waitFor(() => expect(focus().textContent).toContain("S1 28.111"));
+    expect(within(focus()).getByText("28.111").className).toBe("ses-best");
+    expect(focus().textContent).toContain("S2 1:01.500");
+
+    await user.type(screen.getByPlaceholderText("Search track, car or note"), "wet");
+    await waitFor(() => expect(current()).toEqual(["4"]));
+    await waitFor(() => expect(focus().textContent).toContain("S1 33.333"));
+  } finally {
+    act(() => gameStore.setState({ gameId: null }));
+  }
 });
 
 test("selecting a stage opens nothing, and select all takes every stage", async () => {

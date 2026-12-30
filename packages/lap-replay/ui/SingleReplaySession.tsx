@@ -11,6 +11,7 @@ import { lapFrame } from "./spectate-frames";
 import { createSpectateController, placeSoloIRacingLap, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { useCornerFocus } from "./corner-focus-react";
 import { SpectateView } from "./SpectateView";
+
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
@@ -29,7 +30,7 @@ export interface SingleReplaySessionProps {
   segments: readonly SpectateSegment[];
   trackLengthM?: number;
   initialFrame?: number;
-  ai: (headerTarget: HTMLDivElement | null) => ReactNode;
+  ai: () => ReactNode;
   aiOpen: boolean;
   onAiOpenChange: (open: boolean) => void;
   onController?: (controller: SpectateController | null) => void;

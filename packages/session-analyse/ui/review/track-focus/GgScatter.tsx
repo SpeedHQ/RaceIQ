@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect, useMemo, useRef } from "react";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas"
 import { useMeasuredWidth } from "./use-measured-width";
@@ -133,17 +134,17 @@ export function GgScatter({ traces, primaryLapId, cursorFrac }: GgScatterProps) 
   if (withG.length === 0) {
     return (
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">G-G friction circle</div>
-        <div className="h-[120px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No acceleration data for this game</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_gg()}</div>
+        <div className="h-[120px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_accel()}</div>
       </div>
     );
   }
 
   return (
     <div ref={wrapRef} className="space-y-1">
-      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">G-G friction circle (lat vs long)</div>
+      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_gg_axes()}</div>
       <div className="relative" style={{ width: plotWidth, height: H }}>
-        <canvas ref={staticCanvasRef} className="absolute inset-0 h-full w-full" aria-label="G-G friction circle" />
+        <canvas ref={staticCanvasRef} className="absolute inset-0 h-full w-full" aria-label={m.trackfocus_gg()} />
         <canvas ref={cursorCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
       </div>
     </div>

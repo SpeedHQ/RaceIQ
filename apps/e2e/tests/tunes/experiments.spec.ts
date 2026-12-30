@@ -19,7 +19,7 @@ test("an experiment started from a setup opens with that setup as its head versi
   const { id } = (await created.json()) as { id: number };
 
   await page.goto(`/acc/experiments/${id}`);
-  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "v1", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Setup", exact: true }).and(page.locator('[aria-pressed="true"]'))).toBeVisible();
-  await expect(page.getByText("HEAD", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Testing now", exact: true })).toBeDisabled();
 });

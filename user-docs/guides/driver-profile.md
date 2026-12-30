@@ -10,13 +10,31 @@ See what you do well, what to work on next and whether your driving is improving
 ## Read your profile
 
 - The top line is your career record: laps recorded, distance driven, wheel time and circuits learned.
-- **Style fingerprint** scores up to six traits from 0 to 100. It compares the last 90 days with the 90 days before. **New** means there is nothing earlier to compare with.
+- **Style fingerprint** scores six categories from 0 to 100. It compares the last 90 days with the 90 days before. **New** means there is nothing earlier to compare with.
 - **Trail braking** shows how often you brake into a corner. A higher number is not always better.
-- **Strength** is your highest scoring trait. **Next** is the trait to work on.
-- **What to work on** lists the faults that keep coming back, and the time they cost when it can be measured.
-- **Pace trend** shows how close you are to your own best, week by week.
+- **Strength** is your highest scoring category. **Next** is the one to work on.
+- **Pace trend** shows how close you are to your own best, week by week. A gap is a week without enough laps.
 
-A trait that is not measured needs more laps, needs your laps analysed, or is not supported by your game. **Racecraft** is only measured in F1 25.
+A category without a score says what it needs: more laps, or your laps analysed. **Not in this game** means your game does not send the data. **Racecraft** is only measured in F1 25.
+
+## Choose a category
+
+Select a category around the fingerprint. The page opens on **Next**.
+
+You see its score, what lowers the score, and the score of each week.
+
+## Read a habit
+
+Below the score are up to three habits, the most important first. Each one says what to do and how.
+
+- **How often**: on how many laps it happens, and whether that went up or down.
+- **What it does**: what the car does because of it.
+- **Practise**: an exercise with a target.
+- **How you know it worked**: what should change on this page.
+
+**Does not change the score** marks a habit that is worth knowing but is not part of the score. Select **See an example lap** to watch a lap where it happens.
+
+Other findings are listed below the habits.
 
 ## Analyse older laps
 
@@ -39,12 +57,12 @@ The list starts with the turn where your time varies most. A small spread means 
 ## Get an AI summary
 
 1. [Set up an AI provider](openai-compatible-ai.md).
-2. Select **Refresh AI summary**.
+2. On the **AI summary** card, select **Refresh AI summary**.
 
-The summary covers the last 90 days. Under **What to work on**, **AI suggestion** gives an action for some faults.
+The summary covers the last 90 days. The outlined card is written by AI; everything else on the page is measured.
 
 If a summary says it was written in an older format, select **Refresh AI summary**. The rest of the profile works without AI.
 
 ## See more detail
 
-Select **Details** for driving style gauges, data caveats, corner repeatability and past AI runs.
+Select **Details** at the top for driving style gauges, data caveats, corner repeatability and past AI runs.

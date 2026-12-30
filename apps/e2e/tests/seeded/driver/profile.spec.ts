@@ -22,7 +22,10 @@ test("a driver reads their profile and opens their laps", async ({ page, request
   await expect(page.getByRole("heading", { name: "Style fingerprint" })).toBeVisible();
 
   await page.getByRole("button", { name: "Details" }).click();
-  await expect(page.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const details = page.getByRole("dialog", { name: "Details" });
+  await expect(details.getByRole("heading", { name: "Run history" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
   await page.getByRole("button", { name: /^All .+ laps$/ }).click();
   await expect(page).toHaveURL(/\/fm23\/sessions(?:\?.*)?$/);
   expect(browserErrors.errors, "unexpected Driver browser errors").toEqual([]);

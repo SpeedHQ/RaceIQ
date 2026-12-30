@@ -53,6 +53,36 @@ describe("editing an LMU setup", () => {
     expect([spin("Fuel Ratio").value, button("Save").disabled]).toEqual(["95", true]);
   });
 
+  test("a changed setting is listed and goes back to the value of the file", async () => {
+    LmuSetupApi.install("base.svm");
+    const { user, raiseFuel } = await openEditor();
+    const changes = within(screen.getByRole("region", { name: "Changes" }));
+    expect(changes.getByText("As in the setup file")).toBeDefined();
+    await raiseFuel();
+    expect(changes.queryByText("As in the setup file")).toBeNull();
+    await user.click(changes.getByRole("button", { name: /Fuel Ratio/ }));
+    expect([spin("Fuel Ratio").value, button("Save").disabled]).toEqual(["95", true]);
+    expect(changes.getByText("As in the setup file")).toBeDefined();
+  });
+
+  test("a focused setting shows its value and part, also while the pointer rests on another", async () => {
+    LmuSetupApi.install("base.svm");
+    const { user } = await openEditor();
+    await user.hover(spin("Tyre pressure, front left"));
+    act(() => button("Raise Wing, rear").focus());
+    expect(screen.getByLabelText("Lit parts").textContent).toBe("rearWing");
+    const detail = within(screen.getByTestId("setup-detail"));
+    expect(detail.getByRole("heading", { name: "Wing, rear" })).toBeDefined();
+    expect(detail.getByText("8.5 deg")).toBeDefined();
+  });
+
+  test("the full name of the setup stays readable when the header cuts it off", async () => {
+    const name = `${"endurance-".repeat(12)}race.svm`;
+    LmuSetupApi.install(name);
+    await openEditor(name);
+    expect(within(screen.getByRole("heading", { level: 1 })).getByTitle(name)).toBeDefined();
+  });
+
   test("leaving with edits asks first", async () => {
     LmuSetupApi.install("base.svm");
     const { user, raiseFuel, at } = await openEditor();
@@ -106,7 +136,7 @@ describe("editing an LMU setup", () => {
     api.refuseSave = "Source setup changed";
     await user.click(save);
     expect((await dialog.findByRole("alert")).textContent).toBe("Source setup changed");
-    expect(screen.getByLabelText<HTMLInputElement>("Fuel Ratio").value).toBe("96");
+    expect(screen.getByLabelText<HTMLInputElement>("Fuel Ratio", { selector: "input" }).value).toBe("96");
 
     api.refuseSave = null;
     await rename("edited.svm");

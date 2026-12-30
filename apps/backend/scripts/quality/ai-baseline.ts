@@ -3,7 +3,7 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Capture a baseline snapshot of AI quality scores for the current git SHA.
  *
- * Runs every analyst + compare fixture through the eval agent, scores each,
+ * Runs every compare fixture through the eval agent, scores each,
  * and writes the aggregate to `packages/test-fixtures/ai-fixtures/baselines/<sha>-<model>.json`.
  * Commit the baseline when you deliberately accept a prompt/model change as
  * the new normal — the regression test then measures relative drift against
@@ -16,25 +16,22 @@ import { resolve } from "node:path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { compareLapHeader } from "@raceiq/assistant/ai/compare-engineer";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import {
-  buildEvalLapAnalystAgent,
   buildEvalCompareEngineerAgent,
   getEvalApiKey,
   resolveEvalProvider,
   resolveEvalModelId,
 } from "@raceiq/assistant/mastra/evals/eval-agents";
 import {
-  listLapFixtures,
   listComparePairFixtures,
   loadLapPackets,
   type ComparePairFixture,
 } from "@raceiq/assistant/mastra/evals/fixtures";
-import { analystScorers, compareScorers, scoreOutput } from "@raceiq/assistant/mastra/evals/index";
-import { comparePromptWithSummaries, deriveCornerDefs } from "./eval-prompts";
+import { compareScorers, scoreOutput } from "@raceiq/assistant/mastra/evals/index";
+import { comparePromptWithSummaries } from "./eval-prompts";
 
 const evalApiKey = await getEvalApiKey();
 if (!evalApiKey) {
@@ -55,42 +52,12 @@ const outPath = `${outDir}/${sha}-${model}.json`;
 
 interface BaselineRow {
   fixtureId: string;
-  agent: "lap-analyst" | "compare-engineer";
+  agent: "compare-engineer";
   scores: Record<string, number>;
   reasons: Record<string, string>;
 }
 
 const rows: BaselineRow[] = [];
-
-for (const fx of listLapFixtures()) {
-  const packets = await loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry);
-  if (!packets || packets.length === 0) {
-    console.warn(`[skip] ${fx.id} — no packets zip`);
-    continue;
-  }
-  console.log(`[run]  ${fx.id} (analyst)`);
-  const prompt = buildAnalystPrompt(
-    { ...fx.lap, gameId: fx.game },
-    packets,
-    deriveCornerDefs(fx),
-    fx.units,
-  );
-  const agent = buildEvalLapAnalystAgent(evalApiKey);
-  const response = await agent.generate(prompt);
-  const output = response.text ?? "";
-  const gt = {
-    slowestCorners: fx.expected.slowestCorners,
-    trackCorners: fx.expected.trackCorners,
-    units: fx.units,
-  };
-  const results = await Promise.all(analystScorers.map((s) => scoreOutput(s, output, gt)));
-  rows.push({
-    fixtureId: fx.id,
-    agent: "lap-analyst",
-    scores: Object.fromEntries(results.map((r) => [r.id, r.score])),
-    reasons: Object.fromEntries(results.map((r) => [r.id, r.reason])),
-  });
-}
 
 for (const fx of listComparePairFixtures()) {
   const packetsA = await loadLapPackets(fx.__file, fx.lapA.packetsPath, fx.lapA.packetsEntry);

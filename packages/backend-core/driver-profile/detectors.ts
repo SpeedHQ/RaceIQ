@@ -105,7 +105,7 @@ export const ALL_DETECTOR_IDS: readonly string[] = [
  * Descriptive observations are not proof of driver error. Keep them visible in
  * the detector table without turning frequency into a weakness.
  */
-const DESCRIPTIVE_IDS = new Set([
+export const DESCRIPTIVE_IDS: ReadonlySet<string> = new Set([
   "mech-peak-power", "mech-fuel", "driving-trail-brake",
   "driving-early-braking", "driving-over-slowing", "driving-delayed-throttle-pickup",
   "driving-abs-activation", "driving-traction-control-activation",

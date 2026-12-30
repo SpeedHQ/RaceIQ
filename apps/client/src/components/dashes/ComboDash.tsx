@@ -5,7 +5,7 @@ import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { TireGrid } from "../telemetry/TireGrid";
 import { LastPitTiresPanel } from "../iracing/LastPitTiresPanel";
 import { DashShell } from "./dash-shell";
-import { FitToViewport } from "./FitToViewport";
+import { FitToViewport } from "@raceiq/client-ui/FitToViewport";
 import { RevBar } from "./RevBar";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";
@@ -176,7 +176,7 @@ function LapsRemainingRow({ label, laps }: { label: string; laps: number | null 
       <div className="text-app-text/40 text-xs tracking-widest uppercase">{label}</div>
       <div className={`text-app-instrument-value font-black leading-none tabular-nums ${lapsRemainingColor(laps)}`}>
         {laps != null ? laps.toFixed(1) : "—"}
-        <span className="text-app-text/40 text-base font-semibold ml-2">laps</span>
+        <span className="text-app-text/40 text-base font-semibold ml-2">{m.streaming_laps_unit()}</span>
       </div>
     </div>
   );

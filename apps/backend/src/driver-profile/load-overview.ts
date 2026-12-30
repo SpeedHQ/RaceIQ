@@ -1,3 +1,4 @@
+import { unsupportedDetectors } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan-coverage";
 import { getDriverCareerTotals } from "@raceiq/backend-core/db/dashboard-queries";
 import { getDriverOverviewLaps, getDriverPaceBests, getDriverRaceResults } from "@raceiq/backend-core/db/driver-profile-queries";
 import { buildDriverProfileOverview, driverOverviewWindows } from "@raceiq/backend-core/driver-profile/overview";
@@ -17,5 +18,5 @@ export async function loadDriverProfileOverview({ gameId, now = new Date() }: { 
     supportsRacecraft ? getDriverRaceResults(gameId, previous.from, current.to) : [],
   ]);
   const scans = await getCachedLapScansBatch(laps.map((lap) => lap.id));
-  return buildDriverProfileOverview({ gameId, now, career, laps, scans, paceBests, races, supportsRacecraft });
+  return buildDriverProfileOverview({ gameId, now, career, laps, scans, paceBests, races, supportsRacecraft, unsupportedDetectors: unsupportedDetectors(gameId) });
 }

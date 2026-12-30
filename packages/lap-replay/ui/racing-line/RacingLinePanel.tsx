@@ -28,9 +28,9 @@ export function RacingLinePanel({ pair, controller, segments }: { pair: ReplaySe
   return (
     <div data-testid="racing-line-panel" className="h-full overflow-y-auto p-2">
       <Tabs value={tab} onValueChange={(value) => { if (value === "corners" || value === "grip") setTab(value); }}>
-        <TabsList>
-          <TabsTrigger value="corners">{m.racing_line_tab_corners()}</TabsTrigger>
-          <TabsTrigger value="grip">{m.racing_line_tab_grip()}</TabsTrigger>
+        <TabsList variant="round" className="mb-2 ml-1">
+          <TabsTrigger variant="round" value="corners">{m.racing_line_tab_corners()}</TabsTrigger>
+          <TabsTrigger variant="round" value="grip">{m.racing_line_tab_grip()}</TabsTrigger>
         </TabsList>
         <TabsContent value="corners">
           <CornerTargetsPanel gameId={pair.gameId} lapId={lap?.id} trackId={trackId} carId={carId}

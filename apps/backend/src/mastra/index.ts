@@ -19,7 +19,6 @@ import { DuckDBStore } from "@mastra/duckdb";
 import { PinoLogger } from "@mastra/loggers";
 import { Observability, DefaultExporter } from "@mastra/observability";
 import { resolve } from "node:path";
-import { lapAnalystAgent } from "./agents/lap-analyst";
 import { lapChatAgent } from "./agents/lap-chat";
 import { compareEngineerAgent } from "./agents/compare-engineer";
 import { compareChatAgent } from "./agents/compare-chat";
@@ -51,7 +50,6 @@ const observabilityDuckDbPath =
  */
 export const mastra = new Mastra({
   agents: {
-    "lap-analyst": lapAnalystAgent,
     "lap-chat": lapChatAgent,
     "compare-engineer": compareEngineerAgent,
     "compare-chat": compareChatAgent,

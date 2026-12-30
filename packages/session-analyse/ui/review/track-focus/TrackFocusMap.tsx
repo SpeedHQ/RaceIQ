@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { useMemo, useRef } from "react";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { buildGeometry, buildStartMarker, type Geometry, type ProjPt, type Pt, type SectorTimesLite, type StartMarker, VIEW } from "../track-map-geometry";
 import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
-import type { RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
-import type { GeneratedLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import { cornerViewBox, projectLine, RacingLineMapLayer } from "./racing-line-map";
 import { spreadAt, spreadColor } from "./line-spread";
 
 interface TrackFocusMapProps {
@@ -32,8 +30,6 @@ interface TrackFocusMapProps {
   lineSpread?: LineSpreadTrace | null;
   /** Fraction of lap currently selected in a lane zoom. */
   visibleRange?: { start: number; end: number } | null;
-  /** Racing-line tab: draws the suggested line + key points and dims the driven line. */
-  racingLineOverlay?: RacingLineMapOverlay | null;
 }
 
 const SEV_COLOR: Record<string, string> = {
@@ -146,8 +142,7 @@ function computeScopedSegments(geometry: Geometry | null, normDist: Float32Array
   });
 }
 
-function computeMapViewBox(overlayActive: boolean, overlayBox: { x: number; y: number; size: number } | null, visibleRange: { start: number; end: number } | null | undefined, scopedSegments: readonly MapSegment[]) {
-  if (overlayActive) return overlayBox ? `${overlayBox.x} ${overlayBox.y} ${overlayBox.size} ${overlayBox.size}` : `0 0 ${VIEW} ${VIEW}`;
+function computeMapViewBox(visibleRange: { start: number; end: number } | null | undefined, scopedSegments: readonly MapSegment[]) {
   if (!visibleRange || scopedSegments.length === 0) return `0 0 ${VIEW} ${VIEW}`;
   const points = scopedSegments.flatMap(({ x1, y1, x2, y2 }) => [
     { x: x1, y: y1 },
@@ -163,25 +158,6 @@ function computeMapViewBox(overlayActive: boolean, overlayBox: { x: number; y: n
   return `${minX - padding} ${minY - padding} ${width + padding * 2} ${height + padding * 2}`;
 }
 
-function computeZoomedViewBox(overlayActive: boolean, mapViewBox: string, cursorFrac: number | null, cursorPt: { x: number; y: number } | null, cursorSpanMeters: number | null, normDist: Float32Array | null, geometry: Geometry | null, overlayBase: { x: number; y: number; size: number }, zoom: { k: number; fx: number; fy: number }) {
-  if (!overlayActive) return mapViewBox;
-  // While the chart cursor drives the map, frame a roughly 60 m stretch of
-  // track with padding, matching the Analyse tab's hover zoom.
-  if (cursorFrac != null && cursorPt) {
-    const marginFrac = cursorSpanMeters ? 30 / cursorSpanMeters : 0.01;
-    const before = fracToPoint(normDist, geometry, Math.max(0, cursorFrac - marginFrac));
-    const after = fracToPoint(normDist, geometry, Math.min(1, cursorFrac + marginFrac));
-    const span = (before ? Math.hypot(before.x - cursorPt.x, before.y - cursorPt.y) : 0)
-      + (after ? Math.hypot(after.x - cursorPt.x, after.y - cursorPt.y) : 0);
-    const size = Math.max(12, span * 1.6);
-    return `${cursorPt.x - size / 2} ${cursorPt.y - size / 2} ${size} ${size}`;
-  }
-  const size = overlayBase.size / zoom.k;
-  const x = overlayBase.x + zoom.fx * overlayBase.size - size / 2;
-  const y = overlayBase.y + zoom.fy * overlayBase.size - size / 2;
-  return `${x} ${y} ${size} ${size}`;
-}
-
 function computeHighlightedLine(geometry: Geometry | null, highlightRange: { startFrac: number; endFrac: number } | null | undefined, normDist: Float32Array | null) {
   if (!geometry || !highlightRange) return null;
   const start = Math.max(0, Math.min(1, highlightRange.startFrac));
@@ -193,29 +169,22 @@ function computeHighlightedLine(geometry: Geometry | null, highlightRange: { sta
   return points.length >= 2 ? points.map((point) => `${point.x},${point.y}`).join(" ") : null;
 }
 
-function BaseRoadLayers({ geometry, overlayActive, overlayUnit }: {
-  geometry: Geometry | null;
-  overlayActive: boolean;
-  overlayUnit: number;
-}) {
+function BaseRoadLayers({ geometry }: { geometry: Geometry | null }) {
   return (
     <>
       {!geometry && (
         <text x={VIEW / 2} y={VIEW / 2} textAnchor="middle" fontSize={10} fill="var(--app-text-dim)">
-          No telemetry
+          {m.review_no_telemetry()}
         </text>
       )}
       {geometry?.leftEdge && <polyline points={geometry.leftEdge} fill="none" stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
       {geometry?.rightEdge && <polyline points={geometry.rightEdge} fill="none" stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
-      {/* Coaching overlay: primary lap's driven path is the figure (thick accent); suggested line beneath is a thin underlay. */}
-      {overlayActive && geometry && <polyline points={geometry.allPoints} fill="none" stroke="var(--app-accent)" strokeWidth={overlayUnit * 3.4} strokeOpacity={0.85} strokeLinejoin="round" strokeLinecap="round" />}
     </>
   );
 }
 
-function DrivenLayers({ geometry, overlayActive, visibleRange, heatSegments, scopedSegments, highlightedLine }: {
+function DrivenLayers({ geometry, visibleRange, heatSegments, scopedSegments, highlightedLine }: {
   geometry: Geometry | null;
-  overlayActive: boolean;
   visibleRange: { start: number; end: number } | null | undefined;
   heatSegments: MapSegment[] | null;
   scopedSegments: readonly MapSegment[];
@@ -223,7 +192,7 @@ function DrivenLayers({ geometry, overlayActive, visibleRange, heatSegments, sco
 }) {
   return (
     <>
-      <g opacity={visibleRange ? 0.2 : 1} style={visibleRange ? { filter: "grayscale(1)" } : undefined} display={overlayActive ? "none" : undefined}>
+      <g opacity={visibleRange ? 0.2 : 1} style={visibleRange ? { filter: "grayscale(1)" } : undefined}>
         {heatSegments
           ? heatSegments.map((s) => (
               <line key={`${s.x1}-${s.y1}-${s.x2}-${s.y2}`} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={s.color} strokeWidth={visibleRange ? 1.6 : 2.5} strokeLinecap="round" />
@@ -235,7 +204,7 @@ function DrivenLayers({ geometry, overlayActive, visibleRange, heatSegments, sco
       {scopedSegments.map((segment, index) => (
         <line key={`scope-${index}`} x1={segment.x1} y1={segment.y1} x2={segment.x2} y2={segment.y2} stroke={segment.color} strokeWidth={1.6} strokeLinecap="round" />
       ))}
-      {!overlayActive && highlightedLine && <polyline points={highlightedLine} fill="none" stroke="var(--app-accent)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />}
+      {highlightedLine && <polyline points={highlightedLine} fill="none" stroke="var(--app-accent)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />}
     </>
   );
 }
@@ -251,15 +220,14 @@ function StartMarkerLayer({ startMarker }: { startMarker: StartMarker | null }) 
   );
 }
 
-function CornerDots({ geometry, normDist, corners, cornerApexFracs, overlayPoints, overlayActive }: {
+function CornerDots({ geometry, normDist, corners, cornerApexFracs, overlayPoints }: {
   geometry: Geometry | null;
   normDist: Float32Array | null;
   corners: readonly TrackCorner[];
   cornerApexFracs: readonly number[];
   overlayPoints: { brake: number[]; throttle: number[] } | null | undefined;
-  overlayActive: boolean;
 }) {
-  if (overlayPoints || overlayActive) return null;
+  if (overlayPoints) return null;
   return (
     <>
       {corners.map((c, i) => {
@@ -275,13 +243,11 @@ function CornerDots({ geometry, normDist, corners, cornerApexFracs, overlayPoint
   );
 }
 
-function IssueDots({ issues, overlayActive, geometry, normDist }: {
+function IssueDots({ issues, geometry, normDist }: {
   issues: readonly TuneIssue[];
-  overlayActive: boolean;
   geometry: Geometry | null;
   normDist: Float32Array | null;
 }) {
-  if (overlayActive) return null;
   return (
     <>
       {issues.map((it) => {
@@ -318,13 +284,12 @@ function TickLines({ fractions, geometry, normDist, color, keyPrefix }: {
   );
 }
 
-function OverlayTicks({ overlayPoints, overlayActive, geometry, normDist }: {
+function OverlayTicks({ overlayPoints, geometry, normDist }: {
   overlayPoints: { brake: number[]; throttle: number[] } | null | undefined;
-  overlayActive: boolean;
   geometry: Geometry | null;
   normDist: Float32Array | null;
 }) {
-  if (overlayActive || !overlayPoints) return null;
+  if (!overlayPoints) return null;
   return (
     <>
       <TickLines fractions={overlayPoints.brake} geometry={geometry} normDist={normDist} color="var(--ch-brake)" keyPrefix="ob" />
@@ -333,18 +298,11 @@ function OverlayTicks({ overlayPoints, overlayActive, geometry, normDist }: {
   );
 }
 
-function MapCursor({ cursorPt, overlayActive, radius }: { cursorPt: { x: number; y: number } | null; overlayActive: boolean; radius: number }) {
+function MapCursor({ cursorPt }: { cursorPt: { x: number; y: number } | null }) {
   if (!cursorPt) return null;
   return (
     <g pointerEvents="none" data-testid="track-map-cursor">
-      {overlayActive ? (
-        <>
-          <circle cx={cursorPt.x} cy={cursorPt.y} r={radius * 2.1} fill="var(--app-accent)" opacity={0.22} />
-          <circle cx={cursorPt.x} cy={cursorPt.y} r={radius} fill="var(--app-bg)" stroke="var(--app-accent)" strokeWidth={radius * 0.45} />
-        </>
-      ) : (
-        <circle cx={cursorPt.x} cy={cursorPt.y} r={4} fill="var(--app-accent)" stroke="var(--app-bg)" strokeWidth={1.2} />
-      )}
+      <circle cx={cursorPt.x} cy={cursorPt.y} r={4} fill="var(--app-accent)" stroke="var(--app-bg)" strokeWidth={1.2} />
     </g>
   );
 }
@@ -378,55 +336,7 @@ function CursorReadout({ cursorFrac, cursorPt, cursorView, cursorSpanMeters, rea
   );
 }
 
-type ZoomState = { k: number; fx: number; fy: number };
 type RefCurrent<T> = { current: T };
-
-function clampCenter(value: number, k: number) {
-  return Math.min(1 - 0.5 / k, Math.max(0.5 / k, value));
-}
-
-function zoomAtWheel(e: React.WheelEvent<SVGSVGElement>, overlayActive: boolean, svgRef: RefCurrent<SVGSVGElement | null>, setZoom: (update: (prev: ZoomState) => ZoomState) => void) {
-  if (!overlayActive) return;
-  e.preventDefault();
-  const rect = svgRef.current?.getBoundingClientRect();
-  if (!rect) return;
-  const px = (e.clientX - rect.left) / rect.width;
-  const py = (e.clientY - rect.top) / rect.height;
-  setZoom((prev) => {
-    const k = Math.min(40, Math.max(1, prev.k * Math.exp(-e.deltaY * 0.0015)));
-    const fxp = prev.fx - 0.5 / prev.k + px / prev.k;
-    const fyp = prev.fy - 0.5 / prev.k + py / prev.k;
-    return { k, fx: clampCenter(fxp + 0.5 / k - px / k, k), fy: clampCenter(fyp + 0.5 / k - py / k, k) };
-  });
-}
-
-function startPan(e: React.PointerEvent<SVGSVGElement>, overlayActive: boolean, panRef: RefCurrent<{ x: number; y: number } | null>, didPanRef: RefCurrent<boolean>) {
-  if (!overlayActive || e.button !== 0) return;
-  panRef.current = { x: e.clientX, y: e.clientY };
-  didPanRef.current = false;
-  e.currentTarget.setPointerCapture(e.pointerId);
-}
-
-function movePan(e: React.PointerEvent<SVGSVGElement>, svgRef: RefCurrent<SVGSVGElement | null>, panRef: RefCurrent<{ x: number; y: number } | null>, didPanRef: RefCurrent<boolean>, setZoom: (update: (prev: ZoomState) => ZoomState) => void) {
-  const start = panRef.current;
-  if (!start) return;
-  const rect = svgRef.current?.getBoundingClientRect();
-  if (!rect) return;
-  const dx = e.clientX - start.x;
-  const dy = e.clientY - start.y;
-  if (Math.abs(dx) + Math.abs(dy) > 3) didPanRef.current = true;
-  panRef.current = { x: e.clientX, y: e.clientY };
-  setZoom((prev) => ({
-    ...prev,
-    fx: clampCenter(prev.fx - dx / (rect.width * prev.k), prev.k),
-    fy: clampCenter(prev.fy - dy / (rect.height * prev.k), prev.k),
-  }));
-}
-
-function handlePointerMove(e: React.PointerEvent<SVGSVGElement>, overlayActive: boolean, svgRef: RefCurrent<SVGSVGElement | null>, panRef: RefCurrent<{ x: number; y: number } | null>, didPanRef: RefCurrent<boolean>, setZoom: (update: (prev: ZoomState) => ZoomState) => void) {
-  if (!overlayActive) return;
-  movePan(e, svgRef, panRef, didPanRef, setZoom);
-}
 
 function moveCursor(e: React.MouseEvent<SVGSVGElement>, geometry: Geometry | null, normDist: Float32Array | null, svgRef: RefCurrent<SVGSVGElement | null>, onCursorFrac: (f: number | null) => void) {
   if (!geometry || !svgRef.current) return;
@@ -447,41 +357,8 @@ function moveCursor(e: React.MouseEvent<SVGSVGElement>, geometry: Geometry | nul
   if (best && normDist) onCursorFrac(normDist[best.idx]);
 }
 
-function handleMapMouseMove(e: React.MouseEvent<SVGSVGElement>, overlayActive: boolean, geometry: Geometry | null, normDist: Float32Array | null, svgRef: RefCurrent<SVGSVGElement | null>, onCursorFrac: (f: number | null) => void) {
-  if (overlayActive) return;
-  moveCursor(e, geometry, normDist, svgRef, onCursorFrac);
-}
-
-function clearSelectedCorner(overlayActive: boolean, selectedCorner: number | null, didPanRef: RefCurrent<boolean>, onSelectCorner: ((index: number | null) => void) | undefined) {
-  if (!overlayActive || selectedCorner == null || didPanRef.current) return;
-  didPanRef.current = false;
-  onSelectCorner?.(null);
-}
-
 function computeGeometry(telemetry: SemanticTuneSample[] | null, sectorTimes: SectorTimesLite | null, edges: { left: Pt[]; right: Pt[] } | null) {
   return telemetry ? buildGeometry(telemetry, sectorTimes, edges) : null;
-}
-
-function projectOverlayLine(overlayLine: GeneratedLine | null, geometry: Geometry | null) {
-  if (!overlayLine || !geometry) return null;
-  return projectLine(overlayLine, geometry.project);
-}
-
-function computeOverlayBox(racingLineOverlay: RacingLineMapOverlay | null | undefined, overlayProjected: readonly { x: number; y: number }[] | null, selectedCorner: number | null) {
-  if (!racingLineOverlay || !overlayProjected) return null;
-  const target = racingLineOverlay.targets.find((entry) => entry.index === selectedCorner);
-  return target ? cornerViewBox(racingLineOverlay.line, overlayProjected, target) : null;
-}
-
-function useEscapeClearsSelection(overlayActive: boolean, selectedCorner: number | null, onSelectCorner: ((index: number | null) => void) | undefined) {
-  useEffect(() => {
-    if (!overlayActive || selectedCorner == null || !onSelectCorner) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onSelectCorner(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [overlayActive, selectedCorner, onSelectCorner]);
 }
 
 function computeLapDistance(telemetry: SemanticTuneSample[] | null) {
@@ -498,22 +375,8 @@ function computeCursorState(telemetry: SemanticTuneSample[] | null, cursorFrac: 
   return { cursorPt, readoutFrame };
 }
 
-function computeCursorSpanMeters(overlayActive: boolean, racingLineOverlay: RacingLineMapOverlay | null | undefined, lapDistance: number | null) {
-  return overlayActive && racingLineOverlay ? racingLineOverlay.line.length : lapDistance;
-}
-
 function computeCornerApexFracs(corners: readonly TrackCorner[], cornerFracs: readonly number[] | undefined) {
   return corners.map((corner, index) => cornerFracs?.[index] ?? corner.distanceStart);
-}
-
-function RacingLineLayer({ overlay, projected, geometry, unit }: {
-  overlay: RacingLineMapOverlay | null | undefined;
-  projected: readonly { x: number; y: number }[] | null | undefined;
-  geometry: Geometry | null;
-  unit: number;
-}) {
-  if (!overlay || !projected || !geometry) return null;
-  return <RacingLineMapLayer overlay={overlay} projected={projected} unit={unit} />;
 }
 
 /**
@@ -536,19 +399,10 @@ export function TrackFocusMap({
   highlightRange,
   lineSpread,
   visibleRange = null,
-  racingLineOverlay = null,
 }: TrackFocusMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const geometry = useMemo(() => computeGeometry(telemetry, sectorTimes, edges), [telemetry, sectorTimes, edges]);
-  const overlayLine = racingLineOverlay?.line ?? null;
-  const overlayProjected = useMemo(() => projectOverlayLine(overlayLine, geometry), [overlayLine, geometry]);
-  const overlayActive = racingLineOverlay != null && overlayProjected != null && geometry != null;
-  const selectedCorner = racingLineOverlay?.selectedCorner ?? null;
-  const onSelectCorner = racingLineOverlay?.onSelectCorner;
-  useEscapeClearsSelection(overlayActive, selectedCorner, onSelectCorner);
-  const overlayBox = useMemo(() => computeOverlayBox(racingLineOverlay, overlayProjected, selectedCorner), [racingLineOverlay, overlayProjected, selectedCorner]);
-
   // Per-frame normalized distance fraction (0..1 by DistanceTraveled). The
   // shared `cursorFrac` and the lineSpread trace are distance fractions, but
   // telemetry frames are uniform in TIME, not distance (dense in slow corners).
@@ -568,32 +422,16 @@ export function TrackFocusMap({
     [geometry, normDist, sectorTimes, telemetry, visibleRange],
   );
   const mapViewBox = useMemo(
-    () => computeMapViewBox(overlayActive, overlayBox, visibleRange, scopedSegments),
-    [overlayActive, overlayBox, scopedSegments, visibleRange],
+    () => computeMapViewBox(visibleRange, scopedSegments),
+    [scopedSegments, visibleRange],
   );
 
-  // User zoom/pan over the coaching overlay: center kept as fractions of the
-  // base box so the zoomed view stays inside it. Reset whenever the base box
-  // changes (corner selection re-frames the map).
-  const [zoom, setZoom] = useState<ZoomState>({ k: 1, fx: 0.5, fy: 0.5 });
-  const panRef = useRef<{ x: number; y: number } | null>(null);
-  const didPanRef = useRef(false);
-  useEffect(() => { setZoom({ k: 1, fx: 0.5, fy: 0.5 }); }, [overlayBox, overlayActive]);
-  const overlayBase = overlayBox ?? { x: 0, y: 0, size: VIEW };
-  const lapDistance = useMemo(() => computeLapDistance(telemetry), [telemetry]);
-  const cursorSpanMeters = computeCursorSpanMeters(overlayActive, racingLineOverlay, lapDistance);
+  const cursorSpanMeters = useMemo(() => computeLapDistance(telemetry), [telemetry]);
   const { cursorPt, readoutFrame } = computeCursorState(telemetry, cursorFrac, normDist, geometry);
-  const zoomedViewBox = useMemo(
-    () => computeZoomedViewBox(overlayActive, mapViewBox, cursorFrac, cursorPt, cursorSpanMeters, normDist, geometry, overlayBase, zoom),
-    [mapViewBox, overlayActive, overlayBase, zoom, cursorPt, cursorFrac, cursorSpanMeters],
-  );
   const cursorView = useMemo(() => {
-    const [x = 0, y = 0, w = VIEW, h = VIEW] = zoomedViewBox.split(" ").map(Number);
+    const [x = 0, y = 0, w = VIEW, h = VIEW] = mapViewBox.split(" ").map(Number);
     return { x, y, w, h };
-  }, [zoomedViewBox]);
-  const cursorRadius = Math.max(0.55, Math.min(cursorView.w, cursorView.h) * 0.014);
-  const overlayUnit = Math.max(0.01, Math.min(cursorView.w, cursorView.h) / VIEW);
-
+  }, [mapViewBox]);
   // Start/finish marker + direction arrow, shared with TrackDetail's canvas
   // renderer so every game's map reads the same way.
   const startMarker = useMemo(() => buildStartMarker(geometry?.pts), [geometry]);
@@ -609,27 +447,20 @@ export function TrackFocusMap({
       <div className="relative">
         <svg
           ref={svgRef}
-          viewBox={zoomedViewBox}
+          viewBox={mapViewBox}
           width="100%"
-          className="aspect-[1.1/1] touch-none"
-          style={{ cursor: geometry && !overlayActive ? "crosshair" : "grab" }}
-          onMouseMove={(e) => handleMapMouseMove(e, overlayActive, geometry, normDist, svgRef, onCursorFrac)}
-          onWheel={(e) => zoomAtWheel(e, overlayActive, svgRef, setZoom)}
-          onPointerDown={(e) => startPan(e, overlayActive, panRef, didPanRef)}
-          onPointerMove={(e) => handlePointerMove(e, overlayActive, svgRef, panRef, didPanRef, setZoom)}
-          onPointerUp={() => { panRef.current = null; }}
-          onPointerCancel={() => { panRef.current = null; }}
-          onClick={() => clearSelectedCorner(overlayActive, selectedCorner, didPanRef, onSelectCorner)}
+          className="aspect-[1.1/1]"
+          style={{ cursor: geometry ? "crosshair" : "default" }}
+          onMouseMove={(e) => moveCursor(e, geometry, normDist, svgRef, onCursorFrac)}
           onMouseLeave={() => onCursorFrac(null)}
         >
-          <BaseRoadLayers geometry={geometry} overlayActive={overlayActive} overlayUnit={overlayUnit} />
-          <DrivenLayers geometry={geometry} overlayActive={overlayActive} visibleRange={visibleRange} heatSegments={heatSegments} scopedSegments={scopedSegments} highlightedLine={highlightedLine} />
+          <BaseRoadLayers geometry={geometry} />
+          <DrivenLayers geometry={geometry} visibleRange={visibleRange} heatSegments={heatSegments} scopedSegments={scopedSegments} highlightedLine={highlightedLine} />
           <StartMarkerLayer startMarker={startMarker} />
-          <CornerDots geometry={geometry} normDist={normDist} corners={corners} cornerApexFracs={cornerApexFracs} overlayPoints={overlayPoints} overlayActive={overlayActive} />
-          <IssueDots issues={issues} overlayActive={overlayActive} geometry={geometry} normDist={normDist} />
-          <OverlayTicks overlayPoints={overlayPoints} overlayActive={overlayActive} geometry={geometry} normDist={normDist} />
-          <RacingLineLayer overlay={racingLineOverlay} projected={overlayProjected} geometry={geometry} unit={overlayUnit} />
-          <MapCursor cursorPt={cursorPt} overlayActive={overlayActive} radius={cursorRadius} />
+          <CornerDots geometry={geometry} normDist={normDist} corners={corners} cornerApexFracs={cornerApexFracs} overlayPoints={overlayPoints} />
+          <IssueDots issues={issues} geometry={geometry} normDist={normDist} />
+          <OverlayTicks overlayPoints={overlayPoints} geometry={geometry} normDist={normDist} />
+          <MapCursor cursorPt={cursorPt} />
         </svg>
         <CursorReadout cursorFrac={cursorFrac} cursorPt={cursorPt} cursorView={cursorView} cursorSpanMeters={cursorSpanMeters} readoutFrame={readoutFrame} />
       </div>

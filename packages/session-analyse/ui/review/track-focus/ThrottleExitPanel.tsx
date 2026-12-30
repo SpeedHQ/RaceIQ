@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { Lane } from "./Lane";
 import { buildCornerInputMetrics } from "./input-analysis";
 import { inputLaneSeries } from "./input-lane-series";
@@ -19,7 +20,7 @@ export function ThrottleExitPanel({
   onZoomOut,
   tooltipMode = "per-lap",
 }: CornerInputPanelProps) {
-  if (corners.length === 0) return <div className="text-app-text-dim text-sm">No throttle segments available for this track.</div>;
+  if (corners.length === 0) return <div className="text-app-text-dim text-sm">{m.trackfocus_no_throttle()}</div>;
   const metrics = buildCornerInputMetrics(metricTraces, primaryLapId, corners, cornerFracs, nominalSpanMeters);
   const tooltip = (channel: "throttle" | "speedKmh") => (frac: number) => (
     <ChartTooltip
@@ -38,7 +39,7 @@ export function ThrottleExitPanel({
   return (
     <div className="space-y-3">
       <Lane
-        title="Throttle input"
+        title={m.trackfocus_throttle_input()}
         domain={[0, 1]}
         cornerFracs={cornerFracs}
         cursorFrac={cursorFrac}
@@ -50,7 +51,7 @@ export function ThrottleExitPanel({
         series={inputLaneSeries(traces, primaryLapId, "throttle")}
       />
       <Lane
-        title="Exit speed"
+        title={m.trackfocus_exit_speed()}
         domain={[0, Math.max(100, ...traces.flatMap((trace) => Array.from(trace.speedKmh)))]}
         cornerFracs={cornerFracs}
         cursorFrac={cursorFrac}

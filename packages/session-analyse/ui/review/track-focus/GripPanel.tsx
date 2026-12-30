@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { ChartSpread, ChartTooltip, LapTooltip, type TooltipDisplayMode } from "./ChartTooltip";
@@ -59,12 +60,12 @@ export function GripPanel({ traces, primaryLapId, cornerFracs, annotationMarkers
     <div className="space-y-3">
       {withLatG.length === 0 ? (
         <div>
-          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Lateral g</div>
-          <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No acceleration data for this game</div>
+          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_lateral()}</div>
+          <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_accel()}</div>
         </div>
       ) : (
         <div>
-          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Lateral g</div>
+          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_lateral()}</div>
           <Lane
             bgFill="transparent"
             visibleRange={visibleRange}
@@ -89,12 +90,12 @@ export function GripPanel({ traces, primaryLapId, cornerFracs, annotationMarkers
 
       {withLongG.length === 0 ? (
         <div>
-          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Longitudinal g</div>
-          <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No acceleration data for this game</div>
+          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_longitudinal()}</div>
+          <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_accel()}</div>
         </div>
       ) : (
         <div>
-          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Longitudinal g (+ accel / − brake)</div>
+          <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_longitudinal_scale()}</div>
           <Lane
             bgFill="transparent"
             visibleRange={visibleRange}

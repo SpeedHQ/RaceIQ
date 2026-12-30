@@ -4,12 +4,12 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { ExperimentVersion } from "../../contracts";
 import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { useImportLaps, useImportableLaps } from "../queries/experiments";
 import { filterLapRows, importableLapRow, type ImportableLapRow, type ValidityFilter } from "./importable-lap-rows";
 import { toggled } from "./toggled";
+import { CARD_PILL, PRIMARY_PILL } from "../tune/browser/styles";
 
 const UNKNOWN_SETUP_KEY = "__unknown__";
 
@@ -99,31 +99,31 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
   const showSetupWarning = (gameId === "acc" || gameId === "ac-evo" || gameId === "lmu") && selectedIds.length > 0;
 
   const renderLapRow = ({ lap, time, recordedAt }: ImportableLapRow) => (
-    <label key={lap.id} className="flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-app-surface-hover/60">
+    <label key={lap.id} className="flex items-center gap-2 px-3 py-1.5 text-app-detail cursor-pointer hover:bg-app-selected">
       <input type="checkbox" checked={selected.has(lap.id)} onChange={() => toggle(lap.id)} />
       <span className="text-app-text tabular-nums">{time}</span>
-      <span className="text-app-text-dim">{lap.isValid ? m.tunes_valid() : m.tunes_invalid()}</span>
-      {lap.tuneName && <span className="text-app-text-dim truncate">{lap.tuneName}</span>}
+      <span className="text-app-text-muted">{lap.isValid ? m.tunes_valid() : m.tunes_invalid()}</span>
+      {lap.tuneName && <span className="text-app-text-muted truncate">{lap.tuneName}</span>}
       <span className="ml-auto text-app-text-muted">{recordedAt}</span>
     </label>
   );
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="wide" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-sm font-semibold text-app-text">{m.tunes_add_laps_from_history()}</DialogTitle>
-          <DialogDescription className="text-xs text-app-text-dim">{m.tunes_import_laps_description()}</DialogDescription>
+          <DialogTitle>{m.tunes_add_laps_from_history()}</DialogTitle>
+          <DialogDescription className="text-app-detail text-app-text-muted">{m.tunes_import_laps_description()}</DialogDescription>
         </DialogHeader>
 
         {isF1 ? (
-          <div className="text-xs text-app-text-dim bg-app-bg/60 border border-app-border rounded px-3 py-2">
+          <div className="text-app-detail text-app-text-muted rounded-2xl bg-app-card-raised px-3.5 py-2.5">
             {m.tunes_f1_import_laps_note()}
           </div>
         ) : (
           <label className="flex flex-col gap-1">
-            <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{m.tunes_attach_to()}</span>
-            <select value={targetTestId} onChange={(e) => setTargetTestId(e.target.value)} className="bg-app-bg border border-app-border rounded px-2 py-1.5 text-xs">
+            <span className="text-app-detail text-app-text-muted">{m.tunes_attach_to()}</span>
+            <select value={targetTestId} onChange={(e) => setTargetTestId(e.target.value)} className="h-[34px] rounded-full bg-app-card-raised px-3 text-app-detail">
               <option value="">{m.tunes_session_baseline()}</option>
               {tests.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -135,7 +135,7 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
         )}
 
         {showSetupWarning && (
-          <div className="text-xs text-status-warning bg-status-warning/10 border border-status-warning/30 rounded px-3 py-2">
+          <div className="text-app-detail text-status-warning bg-status-warning/10 border border-status-warning/30 rounded px-3 py-2">
             {m.tunes_import_laps_setup_warning()}
           </div>
         )}
@@ -156,44 +156,44 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-x-3 text-app-compact text-app-text-muted uppercase tracking-wider">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-app-detail text-app-text-muted">
           <span>{m.tunes_importable_laps({ count: rows.length })}</span>
           <div className="flex items-center gap-3 normal-case">
             {rows.length > 0 && <span>{m.tunes_laps_selected({ count: selectedIds.length })}</span>}
             {isF1 && (
-              <Button variant="app-ghost" size="app-sm" onClick={() => setGroupBySetup((v) => !v)} className="!px-0 text-app-text-dim hover:text-app-text">
+              <button type="button" className={CARD_PILL} onClick={() => setGroupBySetup((v) => !v)}>
                 {groupBySetup ? m.tunes_ungroup() : m.tunes_group_by_setup()}
-              </Button>
+              </button>
             )}
             {rows.length > 0 && (
-              <Button variant="app-ghost" size="app-sm" onClick={() => toggleRows(visibleRows)} disabled={visibleRows.length === 0} className="!px-0 text-app-text-dim hover:text-app-text">
+              <button type="button" className={CARD_PILL} onClick={() => toggleRows(visibleRows)} disabled={visibleRows.length === 0}>
                 {allSelected(visibleRows) ? m.tunes_deselect_visible() : m.tunes_select_visible()}
-              </Button>
+              </button>
             )}
           </div>
         </div>
 
-        <div className="flex-1 min-h-[120px] overflow-y-auto border border-app-border rounded divide-y divide-app-border">
-          {isLoading && <div className="text-xs text-app-text-dim p-3">{m.review_loading()}</div>}
+        <div className="flex-1 min-h-[120px] overflow-y-auto rounded-2xl bg-app-card-raised">
+          {isLoading && <div className="text-app-detail text-app-text-muted p-3">{m.review_loading()}</div>}
           {importableError && (
-            <div role="alert" className="text-xs text-status-danger p-3">
+            <div role="alert" className="text-app-detail text-status-danger p-3">
               {m.tunes_load_importable_laps_error()}
             </div>
           )}
-          {!isLoading && !importableError && rows.length === 0 && <div className="text-xs text-app-text-dim p-3">{m.tunes_no_importable_laps()}</div>}
+          {!isLoading && !importableError && rows.length === 0 && <div className="text-app-detail text-app-text-muted p-3">{m.tunes_no_importable_laps()}</div>}
           {!importableError && rows.length > 0 && visibleRows.length === 0 && (
-            <div className="flex flex-wrap items-center gap-3 p-3 text-xs text-app-text-dim">
+            <div className="flex flex-wrap items-center gap-3 p-3 text-app-detail text-app-text-muted">
               <span role="status">{m.tunes_no_matching_laps()}</span>
-              <Button variant="app-outline" size="app-sm" onClick={clearFilters}>
+              <button type="button" className={CARD_PILL} onClick={clearFilters}>
                 {m.sessions_clear_filters()}
-              </Button>
+              </button>
             </div>
           )}
           {!isLoading && !importableError && isF1 && groupBySetup && groups
             ? groups.map((g) => {
                 return (
                   <div key={g.key}>
-                    <label className="flex items-center gap-2 px-3 py-1.5 text-xs bg-app-bg/40 cursor-pointer hover:bg-app-surface-hover/60 font-medium">
+                    <label className="flex items-center gap-2 px-3 py-1.5 text-app-detail cursor-pointer hover:bg-app-selected font-medium">
                       <input type="checkbox" checked={allSelected(g.rows)} onChange={() => toggleRows(g.rows)} />
                       <span className="text-app-text truncate">{g.summary}</span>
                       <span className="ml-auto text-app-text-muted">
@@ -207,15 +207,15 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
             : visibleRows.map(renderLapRow)}
         </div>
 
-        {error && <div className="text-xs text-status-danger">{error}</div>}
+        {error && <div className="text-app-detail text-status-danger">{error}</div>}
 
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
-          <Button variant="app-outline" size="app-sm" onClick={onClose}>
+        <DialogFooter>
+          <button type="button" className={CARD_PILL} onClick={onClose}>
             {m.review_cancel()}
-          </Button>
-          <Button variant="app-primary" size="app-sm" onClick={submit} disabled={importLaps.isPending || selectedIds.length === 0} title={selectedIds.length === 0 ? m.tunes_select_at_least_one_lap() : undefined}>
+          </button>
+          <button type="button" className={PRIMARY_PILL} onClick={submit} disabled={importLaps.isPending || selectedIds.length === 0} title={selectedIds.length === 0 ? m.tunes_select_at_least_one_lap() : undefined}>
             {importLaps.isPending ? m.tunes_importing_laps() : m.tunes_import_laps_button({ count: selectedIds.length })}
-          </Button>
+          </button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

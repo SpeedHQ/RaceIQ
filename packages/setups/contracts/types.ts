@@ -1,5 +1,4 @@
 import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experiments/focus";
-import type { GameId } from "@raceiq/shared/games/ids";
 export type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 
 export type ExperimentGameId = "acc" | "ac-evo" | "lmu" | "f1-2025";
@@ -151,32 +150,4 @@ export interface TrackMapBoundaries {
   pitLane: Point[] | null;
   coordSystem: string;
   additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[];
-}
-
-type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
-
-/** The slice of the live telemetry view the setups experience reads. */
-export interface LiveTelemetryView {
-  simulator: GameId;
-  streamId: string;
-  sequence: number;
-  identity: { carId?: string; trackId?: string };
-  motion: {
-    speedMps?: number;
-    position?: { x: number; z: number };
-    attitude?: { roll: number; pitch: number; yaw: number };
-    distanceM?: number;
-  };
-  inputs: { throttle?: number; brake?: number; steer?: number; gear?: number };
-  fuel: { amount?: number };
-  timing: { lapNumber?: number; currentLapS?: number };
-  tires: {
-    surfaceTemperatureC?: WheelValues<Readonly<Partial<Record<"representative" | "inner" | "middle" | "outer", number>>>>;
-    coreTemperatureC?: WheelValues<number>;
-    carcassTemperatureC?: WheelValues<Readonly<Partial<Record<"left" | "middle" | "right", number>>>>;
-    wear?: WheelValues<number>;
-    pressurePsi?: WheelValues<number>;
-    brakeTemperatureC?: WheelValues<number>;
-  };
-  weather: { kind?: number; airTemperatureC?: number; trackTemperatureC?: number };
 }

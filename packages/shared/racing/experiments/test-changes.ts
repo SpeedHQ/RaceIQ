@@ -60,14 +60,3 @@ export function parseTestChanges(json: string | null | undefined): TestChange[] 
   if (!Array.isArray(parsed)) return [];
   return parsed.map(normalizeTestChange).filter((c): c is TestChange => c !== null);
 }
-
-/** One-line human summary of a single change, used in collapsed tree rows. */
-export function summarizeTestChange(c: TestChange): string {
-  if (c.kind === "drill") return c.title;
-  if (c.direction) return `${c.direction} ${c.component}`;
-  const delta = c.to - c.from;
-  if (Number.isFinite(delta) && delta !== 0) {
-    return `${delta > 0 ? "+" : ""}${+delta.toFixed(2)} ${c.component}`;
-  }
-  return c.component;
-}

@@ -173,6 +173,10 @@ export function analysisSession(run: SessionRun): SessionMeta {
   return run.sessions.reduce((most, session) => (lapCount(session) > lapCount(most) ? session : most));
 }
 
+export function isRunBlocked(run: SessionRun): boolean {
+  return run.sessions.every((session) => session.processing.state !== "ready");
+}
+
 export function findOpenRun(event: SessionEvent, sessionId: number | undefined): { stage: SessionStage; run: SessionRun } | null {
   if (sessionId === undefined) return null;
   for (const stage of event.stages) {

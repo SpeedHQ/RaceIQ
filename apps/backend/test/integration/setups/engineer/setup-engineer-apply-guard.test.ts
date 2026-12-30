@@ -36,7 +36,6 @@ import * as RealLapReadQueries from "@raceiq/backend-core/db/lap-read-queries";
 import * as RealExperimentLapQueries from "@raceiq/backend-core/db/experiment-lap-queries";
 import * as RealActionQueries from "@raceiq/db/experiment-action-queries";
 import * as RealUndo from "@raceiq/experiments/undo"
-import * as RealConsult from "../../../../src/ai/consult-lap-analyst";
 import * as RealCleanLap from "../../../../src/experiments/lap-evidence/load";
 import * as RealComparison from "@raceiq/backend-core/lap-analysis/comparison"
 import * as RealSettings from "@raceiq/runtime-config/settings";
@@ -187,10 +186,6 @@ mock.module("@raceiq/db/experiment-action-queries", () => ({
 mock.module("@raceiq/experiments/undo", () => ({
   ...RealUndo,
   undoLastAction: gate(RealUndo.undoLastAction, mock(async () => ({ ok: true }))),
-}));
-mock.module("../../../../src/ai/consult-lap-analyst", () => ({
-  ...RealConsult,
-  consultLapAnalystForSession: gate(RealConsult.consultLapAnalystForSession, mock(async () => ({ ok: true, text: "" }))),
 }));
 mock.module("../../../../src/experiments/lap-evidence/load", () => ({
   ...RealCleanLap,

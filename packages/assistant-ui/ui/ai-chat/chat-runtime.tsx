@@ -17,6 +17,7 @@ import { TooltipProvider } from "@raceiq/client-ui/tooltip";
 import { compactChatThread } from "../rpc";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
+import { CHAT_CARD, CHAT_TITLE } from "./chat-card";
 import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
 import { VoiceProvider } from "./voice/voice-context";
@@ -67,8 +68,8 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
   return (
     <DropdownMenu
       trigger={
-        <Button type="button" variant="app-ghost" size="icon-xs" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
-          <MoreHorizontal />
+        <Button type="button" variant="app-ghost" size="icon" className="size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
+          <MoreHorizontal className="size-[17px]" />
         </Button>
       }
       items={[
@@ -84,9 +85,9 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
 function ChatActionStatus({ exportError, compacting, compactError }: { exportError: boolean; compacting: boolean; compactError: string | null }) {
   return (
     <>
-      {exportError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
-      {compacting && <div role="status" className="shrink-0 px-2 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
-      {compactError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{compactError}</div>}
+      {exportError && <div role="alert" className="shrink-0 px-5 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
+      {compacting && <div role="status" className="shrink-0 px-5 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
+      {compactError && <div role="alert" className="shrink-0 px-5 py-1 text-status-danger">{compactError}</div>}
     </>
   );
 }
@@ -98,6 +99,114 @@ function RunningObserver({ onChange }: { onChange: (running: boolean) => void })
     return () => onChange(false);
   }, [isRunning, onChange]);
   return null;
+}
+
+async function reportsStaleHead(api: string, response: Response): Promise<boolean> {
+  if (response.status !== 409 || !api.startsWith("/api/experiments/") || !api.endsWith("/chat")) return false;
+  const body = await response.clone().json().catch(() => null) as { code?: string } | null;
+  return body?.code === "stale_experiment_head" || body?.code === "experiment_chat_run_branch_conflict";
+}
+
+function useChatFetch({ api, onChanged, onHeadChecked }: { api: string; onChanged?: () => void; onHeadChecked?: (stale: boolean) => void }) {
+  const [headStale, setHeadStale] = useState(false);
+  const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    setHeadStale(false);
+    const response = await authenticatedFetch(input, init);
+    if (await reportsStaleHead(api, response)) {
+      setHeadStale(true);
+      onHeadChecked?.(true);
+    }
+    if (response.ok && init?.method === "POST") {
+      onHeadChecked?.(false);
+      onChanged?.();
+    }
+    return response;
+  }, fetch);
+  return { fetchChat, headStale };
+}
+
+function chatTransport(options: { api: string; body: () => Record<string, unknown>; fetch: typeof globalThis.fetch }, resumableThreadId: string | undefined) {
+  if (!resumableThreadId) return new AssistantChatTransport(options);
+  return new AssistantChatTransport({
+    ...options,
+    resumable: {
+      storage: createResumableSessionStorage({ key: `chat-resume-${resumableThreadId}` }),
+      resumeApi: () => `/api/chats/${encodeURIComponent(resumableThreadId)}/run/stream`,
+    },
+  });
+}
+
+function errorText(body: unknown): string | undefined {
+  return body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : undefined;
+}
+
+function useCompactChat({ threadId, historyQueryKey, isRunning, onForked }: { threadId: string | undefined; historyQueryKey: unknown[]; isRunning: () => boolean; onForked: (newGen: number) => void }) {
+  const queryClient = useQueryClient();
+  const [compacting, setCompacting] = useState(false);
+  const [compactError, setCompactError] = useState<string | null>(null);
+
+  const compactChat = async () => {
+    if (!threadId || compacting || isRunning()) return;
+    setCompacting(true);
+    setCompactError(null);
+    try {
+      const res = await compactChatThread(threadId);
+      if (!res.ok) {
+        const body: unknown = await res.json().catch(() => ({}));
+        setCompactError(errorText(body) ?? m.ai_chat_compact_failed());
+        return;
+      }
+      const body = (await res.json()) as { generation: number };
+      await queryClient.invalidateQueries({ queryKey: ["chat-generations", threadId] });
+      await queryClient.invalidateQueries({ queryKey: historyQueryKey.slice(0, -1) });
+      onForked(body.generation);
+    } catch {
+      setCompactError(m.ai_chat_compact_failed());
+    } finally {
+      setCompacting(false);
+    }
+  };
+
+  return { compacting, compactError, compactChat };
+}
+
+function useExportChat(threadId: string | undefined) {
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+
+  const exportChat = async () => {
+    if (!threadId || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const response = await fetch(`/api/chats/${encodeURIComponent(threadId)}/export`);
+      if (!response.ok) throw new Error(m.ai_chat_export_failed());
+      await downloadResponse(response, `${threadId}-chat.json`);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return { exporting, exportError, exportChat };
+}
+
+function FullscreenButton({ fullscreen, onToggle }: { fullscreen: boolean; onToggle: () => void }) {
+  const label = fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen();
+  return (
+    <Button
+      type="button"
+      variant="app-ghost"
+      size="icon"
+      className="size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11"
+      onClick={onToggle}
+      title={label}
+      aria-label={label}
+    >
+      {fullscreen ? <Minimize2 className="size-[17px]" /> : <Maximize2 className="size-[17px]" />}
+    </Button>
+  );
 }
 
 export function ChatPanelThread({
@@ -127,8 +236,12 @@ export function ChatPanelThread({
   imageDisabled,
   imageNotice,
   onRemoveFailedTurn,
-  headerStart,
+  modelPicker,
   keyTerms = [],
+  closed,
+  headerActions,
+  onChanged,
+  onHeadChecked,
   composerText,
   onComposerTextUsed,
 }: {
@@ -160,92 +273,32 @@ export function ChatPanelThread({
   imageNotice?: string;
   onRemoveFailedTurn: (messageId: string) => Promise<void>;
   onClearChat: () => void;
-  headerStart?: React.ReactNode;
+  modelPicker?: React.ReactNode;
   keyTerms?: string[];
+  closed?: React.ReactNode;
+  headerActions?: React.ReactNode;
+  onChanged?: () => void;
+  onHeadChecked?: (stale: boolean) => void;
   composerText?: ComposerText | null;
   onComposerTextUsed?: () => void;
 }) {
-  const [requestError, setRequestError] = useState<unknown>(null);
-  const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    setRequestError(null);
-    const response = await authenticatedFetch(input, init);
-    if (response.status === 409 && api.startsWith("/api/experiments/") && api.endsWith("/chat")) {
-      const body = await response.clone().json().catch(() => null) as { code?: string } | null;
-      if (body?.code === "stale_experiment_head" || body?.code === "experiment_chat_run_branch_conflict") {
-        setRequestError("stale-experiment-head");
-      }
-    }
-    return response;
-  }, fetch);
+  const isClosed = closed !== undefined;
+  const isLocked = readOnly || !!inputDisabled;
+  const { fetchChat, headStale } = useChatFetch({ api, onChanged, onHeadChecked });
   const voiceActiveRef = useRef(() => false);
   const body = () => {
     const base = typeof extraBody === "function" ? extraBody() : extraBody;
     return voiceActiveRef.current() ? { ...base, voice: true } : { ...base };
   };
-  const transport = resumableThreadId
-    ? new AssistantChatTransport({
-        api,
-        body,
-        fetch: fetchChat,
-        resumable: {
-          storage: createResumableSessionStorage({ key: `chat-resume-${resumableThreadId}` }),
-          resumeApi: () => `/api/chats/${encodeURIComponent(resumableThreadId)}/run/stream`,
-        },
-      })
-    : new AssistantChatTransport({
-        api,
-        body,
-        fetch: fetchChat,
-      });
+  const transport = chatTransport({ api, body, fetch: fetchChat }, resumableThreadId);
   const runtime = useChatRuntime({
     messages: initialMessages,
     transport,
     onFinish,
   });
-  const queryClient = useQueryClient();
-  const [compacting, setCompacting] = useState(false);
-  const [compactError, setCompactError] = useState<string | null>(null);
+  const { compacting, compactError, compactChat } = useCompactChat({ threadId: compactThreadId, historyQueryKey, isRunning: () => runtime.thread.getState().isRunning, onForked });
   const [fullscreen, setFullscreen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState(false);
-
-  const compactChat = async () => {
-    if (!compactThreadId || compacting || runtime.thread.getState().isRunning) return;
-    setCompacting(true);
-    setCompactError(null);
-    try {
-      const res = await compactChatThread(compactThreadId);
-      if (!res.ok) {
-        const body: unknown = await res.json().catch(() => ({}));
-        const error = body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : undefined;
-        setCompactError(error ?? m.ai_chat_compact_failed());
-        return;
-      }
-      const body = (await res.json()) as { generation: number };
-      await queryClient.invalidateQueries({ queryKey: ["chat-generations", compactThreadId] });
-      await queryClient.invalidateQueries({ queryKey: historyQueryKey.slice(0, -1) });
-      onForked(body.generation);
-    } catch {
-      setCompactError(m.ai_chat_compact_failed());
-    } finally {
-      setCompacting(false);
-    }
-  };
-
-  const exportChat = async () => {
-    if (!compactThreadId || exporting) return;
-    setExporting(true);
-    setExportError(false);
-    try {
-      const response = await fetch(`/api/chats/${encodeURIComponent(compactThreadId)}/export`);
-      if (!response.ok) throw new Error(m.ai_chat_export_failed());
-      await downloadResponse(response, `${compactThreadId}-chat.json`);
-    } catch {
-      setExportError(true);
-    } finally {
-      setExporting(false);
-    }
-  };
+  const { exporting, exportError, exportChat } = useExportChat(compactThreadId);
 
   const copyChat = () => {
     void (async () => {
@@ -263,60 +316,52 @@ export function ChatPanelThread({
     })();
   };
 
-  const surfaceClassName = "flex min-h-0 flex-col text-app-label [&_svg]:size-3.5";
+  const surfaceClassName = cn(CHAT_CARD, "text-app-label [&_svg:not([class*='size-'])]:size-3.5");
   const chatSurface = (
     <>
-      {requestError === "stale-experiment-head" && (
-        <div role="alert" className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
+      {headStale && (
+        <div role="alert" className="mx-5 mb-2 shrink-0 rounded-xl bg-status-warning/10 px-3 py-2 text-app-label text-status-warning">
           {m.ai_chat_experiment_head_stale()}
         </div>
       )}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border px-3 py-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={cn("shrink-0 font-semibold text-app-text", fullscreen && "text-app-subtext")}>{m.ai_chat_title()}</span>
-          {headerStart}
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="app-ghost"
-            size="icon-xs"
-            onClick={() => setFullscreen((open) => !open)}
-            title={fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen()}
-            aria-label={fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen()}
-          >
-            {fullscreen ? <Minimize2 /> : <Maximize2 />}
-          </Button>
+      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 px-5">
+        <h2 className={CHAT_TITLE}>{m.ai_chat_title()}</h2>
+        <div className="-me-2 flex items-center">
+          <FullscreenButton fullscreen={fullscreen} onToggle={() => setFullscreen((open) => !open)} />
           <ChatActions
             onCopy={copyChat}
             onExport={() => void exportChat()}
             exportDisabled={!compactThreadId || exporting}
             onClear={onClearChat}
-            onCompact={compactThreadId ? () => void compactChat() : undefined}
+            onCompact={compactThreadId && !isClosed ? () => void compactChat() : undefined}
             compacting={compacting}
           />
+          {headerActions}
         </div>
       </div>
       <ChatActionStatus exportError={exportError} compacting={compacting} compactError={compactError} />
       {readOnly && (
-        <div className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
+        <div className="mx-5 mt-2 shrink-0 rounded-xl bg-status-warning/10 px-3 py-2 text-app-label text-status-warning">
           {m.ai_chat_read_only_notice()}
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <PendingRegeneration messageId={regenerateMessageId} onSubmitted={onSubmitted} />
-        <PendingComposerText pending={readOnly || inputDisabled ? null : composerText} onUsed={onComposerTextUsed} />
-        <Thread kind={kind} components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} onRegenerate={readOnly ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
+        <PendingComposerText pending={isLocked ? null : composerText} onUsed={onComposerTextUsed} />
+        <Thread kind={kind} components={components} inputDisabled={compacting || isLocked} imageDisabled={imageDisabled} imageNotice={imageNotice} closed={closed} onRegenerate={readOnly || isClosed ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
           await onRemoveFailedTurn(messageId);
           await runtime.thread.deleteMessage(messageId);
         }} />
       </div>
-      <TokenUsageFooter
-        generations={generations}
-        viewingGen={viewingGen}
-        activeGen={activeGen}
-        onViewGen={onViewGen}
-      />
+      {(!isClosed || generations.length > 1) && (
+        <TokenUsageFooter
+          generations={generations}
+          viewingGen={viewingGen}
+          activeGen={activeGen}
+          onViewGen={onViewGen}
+          start={isClosed ? undefined : modelPicker}
+        />
+      )}
     </>
   );
 
@@ -328,7 +373,7 @@ export function ChatPanelThread({
           runtime={runtime}
           api={api}
           keyTerms={keyTerms}
-          disabled={compacting || readOnly || !!inputDisabled}
+          disabled={compacting || isLocked || isClosed}
           activeRef={voiceActiveRef}
           cancelServerRun={async () => {
             if (activeThreadId) await authenticatedFetch(`/api/chats/${encodeURIComponent(activeThreadId)}/run/cancel`, { method: "POST", signal: AbortSignal.timeout(5000) });
@@ -336,7 +381,7 @@ export function ChatPanelThread({
         >
         {fullscreen ? (
           <Dialog open onOpenChange={setFullscreen}>
-            <DialogContent layout="fullscreen" showCloseButton={false} overlayClassName="bg-app-bg/60" className={surfaceClassName}>
+            <DialogContent layout="fullscreen" showCloseButton={false} className={surfaceClassName}>
               <DialogHeader className="sr-only">
                 <DialogTitle>{m.ai_chat_title()}</DialogTitle>
               </DialogHeader>

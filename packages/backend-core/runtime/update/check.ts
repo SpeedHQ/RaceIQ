@@ -1,14 +1,9 @@
-import { writeFileSync, existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { tmpdir } from "node:os";
-import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 import type { ReleaseInfo, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import { writeStdout } from "../stdout";
 import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
-import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
-import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { createDesktopUpdateChannel, type DesktopUpdateStatus } from "./desktop-channel";
 export { isNewer };
 
@@ -19,53 +14,22 @@ const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1";
 // The native desktop host installs updates itself; the backend asks it over stdout.
 const DESKTOP_HOST = process.env.RACEIQ_DESKTOP === "1";
 const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel({ write: writeStdout }, (progress) => wsManager.broadcastNotification(progress)) : null;
-// The desktop host owns installation on every platform; the Inno download path is only for the browser-hosted Windows binary.
-const INNO_UPDATES = IS_WINDOWS && !DESKTOP_HOST;
-
-// Dev/test overrides:
-// LOCAL_INSTALLER=path/to/RaceIQ-Setup.exe — skip download, use local installer
-// DEV_FORCE_UPDATE=1 — pretend an update is available (version 99.0.0)
-function findLocalInstaller(): string | undefined {
-  if (process.env.LOCAL_INSTALLER) return process.env.LOCAL_INSTALLER;
-  if (process.env.NODE_ENV === "production") return undefined;
-  try {
-    const match = readdirSync(ROOT_DIR).find((f) => /^RaceIQ-Setup.*\.exe$/.test(f));
-    if (match) {
-      const fullPath = join(ROOT_DIR, match);
-      console.log(`[Update] Dev mode: found local installer ${fullPath}`);
-      return fullPath;
-    }
-  } catch {}
-  return undefined;
-}
-
-const LOCAL_INSTALLER = findLocalInstaller();
-const DEV_FORCE_UPDATE = process.env.DEV_FORCE_UPDATE === "1" || !!LOCAL_INSTALLER;
-
-/** Prefers the `RaceIQ-Server-Setup` name; releases published before the rename only carry `RaceIQ-Setup`. */
-export function findServerInstallerAsset<T extends { name: string }>(assets: T[]): T | undefined {
-  return assets.find((a) => /^RaceIQ-Server-Setup-v.*\.exe$/.test(a.name)) ?? assets.find((a) => /^RaceIQ-Setup-v.*\.exe$/.test(a.name));
-}
+// Dev/test override: pretend an update is available (version 99.0.0).
+const DEV_FORCE_UPDATE = process.env.DEV_FORCE_UPDATE === "1";
 
 /** Everything `/api/version` answers except the asset packs, which have their own service. */
-interface UpdateState extends Omit<VersionInfo, "packs"> {
-  downloadUrl: string | null;
-}
+type UpdateState = Omit<VersionInfo, "packs">;
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
-const UPDATES_DISABLED = IN_APP_UPDATE_DISABLED || (!IS_WINDOWS && !DESKTOP_HOST);
-
-function getExternalUpdateUrl(): string | null {
-  return !IS_WINDOWS && !DESKTOP_HOST && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
-}
+const UPDATES_DISABLED = !DESKTOP_HOST;
+const externalUpdateUrl = DESKTOP_HOST || IN_APP_UPDATE_DISABLED ? null : EXTERNAL_UPDATE_URL;
 
 let state: UpdateState = {
   current: VERSION,
   latest: null,
   updateAvailable: false,
   updatesDisabled: UPDATES_DISABLED,
-  externalUpdateUrl: getExternalUpdateUrl(),
-  downloadUrl: null,
+  externalUpdateUrl,
   newReleases: [],
   fullReleaseNotes: null,
   currentReleaseNotes: null,
@@ -149,35 +113,44 @@ export function mergeLatestRelease(releases: GitHubRelease[], latest?: GitHubRel
   return [latest, ...releases];
 }
 
-export async function fetchReleases(currentVersion: string, latest?: GitHubRelease): Promise<{
-  newReleases: ReleaseInfo[];
-  fullReleaseNotes: string | null;
-  currentReleaseNotes: string | null;
-  currentReleaseDate: string | null;
-}> {
+async function fetchReleaseList(): Promise<GitHubRelease[]> {
   const releases: GitHubRelease[] = [];
   for (let page = 1; ; page += 1) {
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=50&page=${page}`, { headers: GH_HEADERS });
     if (!res.ok) throw new Error(`Release list fetch failed: ${res.status}`);
     const pageReleases = await res.json() as GitHubRelease[];
     releases.push(...pageReleases);
-    if (pageReleases.length < 50) break;
+    if (pageReleases.length < 50) return releases;
   }
+}
 
-  const mergedReleases = mergeLatestRelease(releases, latest);
+export async function fetchReleases(currentVersion: string, latest?: GitHubRelease): Promise<{
+  newReleases: ReleaseInfo[];
+  fullReleaseNotes: string | null;
+  currentReleaseNotes: string | null;
+  currentReleaseDate: string | null;
+}> {
+  const mergedReleases = mergeLatestRelease(await fetchReleaseList(), latest);
   return { ...collectReleaseNotes(mergedReleases, currentVersion), fullReleaseNotes: null };
+}
+
+/** Notes of `version` and of every release after `previous`, newest first. Without `previous`, only those of `version`. */
+export async function fetchReleaseNotesSince(previous: string | null, version: string): Promise<ReleaseInfo[]> {
+  const { newReleases, currentReleaseNotes, currentReleaseDate } = collectReleaseNotes(await fetchReleaseList(), previous ?? version);
+  if (previous !== null) return newReleases.filter((release) => !isNewer(release.version, version));
+  return currentReleaseNotes ? [{ version, notes: currentReleaseNotes, date: currentReleaseDate ?? "" }] : [];
 }
 
 export async function checkForUpdate(): Promise<UpdateState> {
 
-  // Dev mode: fake an available update using a local installer, but fetch real release notes
+  // Dev mode: fake an available update but fetch real release notes
   if (DEV_FORCE_UPDATE) {
     const fakeVersion = "99.0.0";
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = await fetchReleases(VERSION).catch(() => ({ newReleases: [] as ReleaseInfo[], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null }));
     const lastChecked = new Date().toISOString();
-    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: INNO_UPDATES ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
     notifyUpdateAvailable(fakeVersion);
-    console.log(`[Update] DEV_FORCE_UPDATE: faking update to v${fakeVersion}${LOCAL_INSTALLER ? ` (local: ${LOCAL_INSTALLER})` : ""}`);
+    console.log(`[Update] DEV_FORCE_UPDATE: faking update to v${fakeVersion}`);
     return state;
   }
 
@@ -197,9 +170,6 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const latest = data.tag_name.replace(/^v/, "");
     const updateAvailable = isNewer(latest, VERSION);
 
-    const installerAsset = INNO_UPDATES ? findServerInstallerAsset(data.assets) : undefined;
-    const downloadUrl = installerAsset?.browser_download_url ?? null;
-
     let releaseData = {
       newReleases: state.newReleases,
       fullReleaseNotes: state.fullReleaseNotes,
@@ -214,7 +184,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = releaseData;
 
     const lastChecked = new Date().toISOString();
-    state = { ...state, current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest, updateAvailable, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
 
     if (updateAvailable) {
       notifyUpdateAvailable(latest);
@@ -268,93 +238,16 @@ export function startDesktopUpdateChannel(onHostClosed: () => void, onHostMessag
   desktopChannel?.listen(process.stdin, applyDesktopStatus, onHostClosed, onHostMessage);
 }
 
-/** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */
+/** Asks the desktop host to install the pending update. Servers without a host never install anything. */
 export async function applyUpdate(): Promise<void> {
   if (IN_APP_UPDATE_DISABLED) {
     throw new Error("Updates are managed by Docker. Pull the latest image and recreate the container.");
   }
-  if (!IS_WINDOWS && !desktopChannel) {
-    throw new Error("Auto-update is only supported on Windows");
+  if (!desktopChannel) {
+    throw new Error(`Install RaceIQ Desktop from ${EXTERNAL_UPDATE_URL} to update`);
   }
   if (!state.updateAvailable || !state.latest) {
     throw new Error("No update available");
   }
-  if (desktopChannel) {
-    await desktopChannel.requestInstall(state.latest);
-    return;
-  }
-
-  const version = state.latest;
-  let installerPath: string;
-
-  // Local installer path — skip download entirely
-  if (LOCAL_INSTALLER) {
-    installerPath = resolve(LOCAL_INSTALLER);
-    if (!existsSync(installerPath)) {
-      throw new Error(`Local installer not found: ${installerPath}`);
-    }
-    console.log(`[Update] Using local installer: ${installerPath}`);
-
-    // Simulate download progress for UI testing (~2s total)
-    wsManager.broadcastNotification({ type: "update-progress", stage: "downloading", percent: 0 });
-    for (let p = 10; p <= 100; p += 10) {
-      await new Promise((r) => setTimeout(r, 200));
-      wsManager.broadcastNotification({ type: "update-progress", stage: "downloading", percent: p });
-    }
-  } else {
-    // Download from GitHub
-    if (!state.downloadUrl) throw new Error("No download URL available");
-    const downloadUrl = state.downloadUrl;
-    installerPath = join(tmpdir(), `RaceIQ-Setup-v${version}.exe`);
-
-    console.log(`[Update] Downloading installer v${version} from ${downloadUrl}`);
-    wsManager.broadcastNotification({ type: "update-progress", stage: "downloading", percent: 0 });
-
-    const res = await fetch(downloadUrl);
-    if (!res.ok) throw new Error(`Download failed: ${res.status}`);
-
-    const contentLength = Number(res.headers.get("content-length") || 0);
-    const body = res.body;
-
-    if (!body || !contentLength) {
-      const buffer = await res.arrayBuffer();
-      writeFileSync(installerPath, Buffer.from(buffer));
-    } else {
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      let lastBroadcast = 0;
-
-      for await (const chunk of body) {
-        chunks.push(chunk);
-        received += chunk.length;
-        const percent = Math.round((received / contentLength) * 100);
-        if (percent >= lastBroadcast + 5 || percent === 100) {
-          lastBroadcast = percent;
-          wsManager.broadcastNotification({ type: "update-progress", stage: "downloading", percent });
-        }
-      }
-
-      const buffer = Buffer.concat(chunks);
-      writeFileSync(installerPath, buffer);
-    }
-
-    console.log(`[Update] Downloaded to ${installerPath}`);
-  }
-
-  wsManager.broadcastNotification({ type: "update-progress", stage: "installing", percent: 100 });
-
-  // Run the installer silently — Inno Setup handles:
-  // - Killing the running process (PrepareToInstall in .iss)
-  // - Swapping all files in the install directory
-  // - Updating Windows registry (Apps & Features version)
-  // - Relaunching the app (postinstall Run section)
-  console.log(`[Update] Spawning installer: ${installerPath}`);
-  spawn(installerPath, ["/SILENT", "/NORESTART"], {
-    stdio: "ignore",
-    detached: true,
-  }).unref();
-
-  console.log(`[Update] Installer spawned. Process will be killed by Inno Setup.`);
-  // Small delay so the HTTP response can be sent before Inno kills us
-  setTimeout(() => process.exit(0), 500);
+  await desktopChannel.requestInstall(state.latest);
 }

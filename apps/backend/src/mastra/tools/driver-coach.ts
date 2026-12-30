@@ -144,7 +144,6 @@ function buildDriverCoachTools() {
   const {
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     setLapExcludedTool,
     updateNotesTool,
@@ -159,7 +158,6 @@ function buildDriverCoachTools() {
   return {
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     setLapExcludedTool,
     updateNotesTool,

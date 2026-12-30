@@ -204,8 +204,8 @@ const startupStageRunner = createStartupStageRunner(
 
 async function start(): Promise<void> {
   try {
-    initGameAdapters(featureFlags().gt7);
-    initServerGameAdapters();
+    initGameAdapters(featureFlags());
+    initServerGameAdapters(featureFlags());
     initMotecTargets();
     sessionIdHighWater ??= await getSessionIdHighWater();
     await hydrateDiscoveredAcEvoCars();

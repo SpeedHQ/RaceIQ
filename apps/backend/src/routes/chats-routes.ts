@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { Effect } from "effect";
 import { z } from "zod";
 import { getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { getExperiment } from "@raceiq/db/experiment-queries";
@@ -13,6 +14,8 @@ import {
   listThreadGenerations,
   truncateChatAfterUserMessage,
   deleteChatLineage,
+  readFirstQuestion,
+  storedChatGameId,
 } from "@raceiq/assistant/ai/chat-agent";
 import { forkThreadWithSummary, NothingToCompactError } from "@raceiq/assistant/ai/compact-thread";
 import type { ChatLapSummary, ChatRow } from "@raceiq/shared/integrations/ai/chat-list";
@@ -37,12 +40,35 @@ function compareLapIds(id: string): [number, number] | null {
   return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null;
 }
 
-async function loadLapSummary(
-  id: number,
-  processingByLapId: ReadonlyMap<number, ProcessingMetadata>,
-): Promise<ChatLapSummary | null> {
-  const processing = processingByLapId.get(id);
-  if (!processing) return null;
+/** Laps named by the thread id, or null when the chat is not about laps. */
+function chatLapIds(threadId: string): number[] | null {
+  if (threadId.startsWith("compare-")) return compareLapIds(threadId);
+  if (!threadId.startsWith("lap-")) return null;
+  const lapId = Number(threadId.slice(4));
+  return Number.isFinite(lapId) ? [lapId] : null;
+}
+
+const CHAT_READ_CONCURRENCY = 8;
+
+type ChatThread = Awaited<ReturnType<ReturnType<typeof getChatMemory>["listThreads"]>>["threads"][number];
+type ExistingLaps = ReadonlyMap<number, Awaited<ReturnType<typeof getLapProcessingByIds>>[number]>;
+
+/** Threads of each chat, oldest generation first. */
+function groupByChat(threads: readonly ChatThread[]): Map<string, ChatThread[]> {
+  const chats = new Map<string, ChatThread[]>();
+  for (const thread of threads) {
+    const { base } = parseThreadGeneration(thread.id);
+    const generations = chats.get(base);
+    if (generations) generations.push(thread);
+    else chats.set(base, [thread]);
+  }
+  for (const generations of chats.values()) {
+    generations.sort((a, b) => parseThreadGeneration(a.id).gen - parseThreadGeneration(b.id).gen);
+  }
+  return chats;
+}
+
+async function loadLapSummary(id: number, processing: ProcessingMetadata): Promise<ChatLapSummary | null> {
   const lap = await getLapMetaById(id, processing);
   if (!lap) return null;
   return {
@@ -58,6 +84,82 @@ async function loadLapSummary(
     gameId: lap.gameId ?? "",
     processing: lap.processing,
   };
+}
+
+type ChatRowDetails = Omit<ChatRow, "threadId" | "question" | "createdAt" | "updatedAt">;
+
+async function lapChatDetails(
+  lapIds: number[],
+  generations: readonly ChatThread[],
+  gameId: GameId,
+  lapsById: ExistingLaps,
+): Promise<ChatRowDetails | null> {
+  const existing = lapIds.flatMap((id) => lapsById.get(id) ?? []);
+  const inGame = existing.length > 0
+    ? existing.every((lap) => lap.gameId === gameId)
+    : storedChatGameId(generations) === gameId;
+  if (!inGame) return null;
+  const laps = (await Promise.all(existing.map((lap) => loadLapSummary(lap.id, lap.processing))))
+    .filter((lap) => lap !== null);
+  return { type: lapIds.length === 1 ? "analyse" : "compare", lapIds, laps, trackName: laps[0]?.trackName ?? "" };
+}
+
+async function experimentChatDetails(experimentId: number, gameId: GameId): Promise<ChatRowDetails | null> {
+  const session = await getExperiment(experimentId);
+  if (!session || session.gameId !== gameId) return null;
+  return {
+    type: "tune",
+    lapIds: [],
+    laps: [],
+    tune: {
+      id: session.id,
+      seq: session.seq,
+      name: session.name,
+      carName: session.carName ?? resolveCarName(session.carId ?? "", session.gameId),
+      trackId: session.trackId,
+      gameId: session.gameId,
+    },
+    trackName: session.trackName ?? resolveTrackName(session.trackId ?? "", session.gameId),
+  };
+}
+
+async function chatDetails(
+  threadId: string,
+  generations: readonly ChatThread[],
+  gameId: GameId,
+  lapsById: ExistingLaps,
+): Promise<ChatRowDetails | null> {
+  const lapIds = chatLapIds(threadId);
+  if (lapIds) return lapChatDetails(lapIds, generations, gameId, lapsById);
+  if (!threadId.startsWith("tune-session-")) return null;
+  const experimentId = Number(threadId.slice("tune-session-".length));
+  return Number.isFinite(experimentId) ? experimentChatDetails(experimentId, gameId) : null;
+}
+
+function listedChat(threadId: string, generations: readonly ChatThread[], gameId: GameId, lapsById: ExistingLaps) {
+  return Effect.gen(function* () {
+    const details = yield* Effect.tryPromise({
+      try: () => chatDetails(threadId, generations, gameId, lapsById),
+      catch: (cause) => cause,
+    });
+    if (!details) return null;
+    const question = yield* Effect.tryPromise({
+      try: () => readFirstQuestion(generations.map(({ id }) => id)),
+      catch: (cause) => cause,
+    }).pipe(Effect.catch((cause) => Effect.sync(() => {
+      console.error(`[Chats] Failed to read the first question of ${threadId}:`, cause);
+      return null;
+    })));
+    const latest = generations.reduce((newest, thread) =>
+      isoTimestamp(thread.updatedAt) > isoTimestamp(newest.updatedAt) ? thread : newest);
+    return {
+      threadId,
+      ...details,
+      question,
+      createdAt: isoTimestamp(latest.createdAt),
+      updatedAt: isoTimestamp(latest.updatedAt),
+    } satisfies ChatRow;
+  });
 }
 
 export function createChatsRoutes(
@@ -76,87 +178,19 @@ export function createChatsRoutes(
           filter: { resourceId: CHAT_RESOURCE_ID },
           perPage: false,
         });
-        const linkedLapIds = new Set<number>();
-        for (const thread of result.threads) {
-          const id = parseThreadGeneration(thread.id).base;
-          if (id.startsWith("lap-")) {
-            const lapId = Number(id.slice(4));
-            if (Number.isFinite(lapId)) linkedLapIds.add(lapId);
-          } else if (id.startsWith("compare-")) {
-            const lapIds = compareLapIds(id);
-            if (lapIds) {
-              linkedLapIds.add(lapIds[0]);
-              linkedLapIds.add(lapIds[1]);
-            }
-          }
-        }
-        const processingByLapId = new Map<number, ProcessingMetadata>(
-          (await getLapProcessingByIds([...linkedLapIds])).map(({ id, processing }) => [id, processing] as const),
+        const chats = [...groupByChat(result.threads)];
+        const linkedLapIds = new Set(chats.flatMap(([threadId]) => chatLapIds(threadId) ?? []));
+        const lapsById: ExistingLaps = new Map(
+          (await getLapProcessingByIds([...linkedLapIds])).map((lap) => [lap.id, lap] as const),
         );
-        const rows: ChatRow[] = [];
-        for (const t of result.threads) {
-          const id = parseThreadGeneration(t.id).base;
-          if (id.startsWith("lap-")) {
-            const lapId = Number(id.slice(4));
-            if (!Number.isFinite(lapId)) continue;
-            const lap = await loadLapSummary(lapId, processingByLapId);
-            if (!lap || lap.gameId !== gameId) continue;
-            rows.push({
-              threadId: id,
-              type: "analyse",
-              laps: [lap],
-              trackName: lap.trackName,
-              createdAt: isoTimestamp(t.createdAt),
-              updatedAt: isoTimestamp(t.updatedAt),
-            });
-          } else if (id.startsWith("compare-")) {
-            const lapIds = compareLapIds(id);
-            if (!lapIds) continue;
-            const [lapA, lapB] = await Promise.all([
-              loadLapSummary(lapIds[0], processingByLapId),
-              loadLapSummary(lapIds[1], processingByLapId),
-            ]);
-            if (!lapA || !lapB) continue;
-            if (lapA.gameId !== gameId || lapB.gameId !== gameId) continue;
-            rows.push({
-              threadId: id,
-              type: "compare",
-              laps: [lapA, lapB],
-              trackName: lapA.trackName,
-              createdAt: isoTimestamp(t.createdAt),
-              updatedAt: isoTimestamp(t.updatedAt),
-            });
-          } else if (id.startsWith("tune-session-")) {
-            const sessionId = Number(id.slice("tune-session-".length));
-            if (!Number.isFinite(sessionId)) continue;
-            const session = await getExperiment(sessionId);
-            if (!session || session.gameId !== gameId) continue;
-            const carName = session.carName ?? resolveCarName(session.carId ?? "", session.gameId);
-            const trackName = session.trackName ?? resolveTrackName(session.trackId ?? "", session.gameId);
-            rows.push({
-              threadId: id,
-              type: "tune",
-              laps: [],
-              tune: { id: session.id, seq: session.seq, name: session.name, carName, gameId: session.gameId },
-              trackName,
-              createdAt: isoTimestamp(t.createdAt),
-              updatedAt: isoTimestamp(t.updatedAt),
-            });
-          }
-        }
-        // Multiple generations of the same lineage share a base thread id
-        // after stripping `~gN` above; collapse them to a single row, keeping
-        // whichever generation was updated most recently.
-        const byBase = new Map<string, ChatRow>();
-        for (const row of rows) {
-          const existing = byBase.get(row.threadId);
-          if (!existing || row.updatedAt > existing.updatedAt) {
-            byBase.set(row.threadId, row);
-          }
-        }
-        const deduped = [...byBase.values()];
-        deduped.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
-        return c.json({ chats: deduped });
+        const rows = await Effect.runPromise(Effect.forEach(
+          chats,
+          ([threadId, generations]) => listedChat(threadId, generations, gameId, lapsById),
+          { concurrency: CHAT_READ_CONCURRENCY },
+        ));
+        const listed: ChatRow[] = rows.filter((row) => row !== null);
+        listed.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+        return c.json({ chats: listed });
       } catch (err: any) {
         console.error("[Chats] Failed to list:", err.message);
         return c.json({ chats: [], error: err.message }, 500);

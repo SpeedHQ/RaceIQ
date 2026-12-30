@@ -87,7 +87,7 @@ const LMU_GROUPS: readonly SetupEditorGroup[] = [
 const movedClick = (click: number, moved: number) => `${click} (${moved > 0 ? "+" : ""}${moved})`;
 
 /** The label in the file describes the click the game last wrote. RaceIQ marks later edits, and their physical value stays unknown until the game reads the file. */
-export function lmuSettingValue({ index, display, markerDelta }: Pick<SvmSetting, "index" | "display" | "markerDelta">): string {
+function lmuSettingValue({ index, display, markerDelta }: Pick<SvmSetting, "index" | "display" | "markerDelta">): string {
   return markerDelta !== 0 ? movedClick(index, markerDelta) : display || m.lmu_setup_no_display();
 }
 

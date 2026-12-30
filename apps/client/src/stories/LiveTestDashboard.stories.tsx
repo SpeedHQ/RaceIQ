@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { expect } from "storybook/test";
 import { LiveTestDashboard } from "@raceiq/setups/ui";
+import { ResponsiveWorkspace } from "@/components/ResponsiveWorkspace";
 import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeSectors, fakeSessionLaps, makeSemanticFixture } from "@raceiq/overlays/sample-telemetry";
@@ -38,7 +40,16 @@ const liveViews: LiveTelemetryView[] = semanticLiveTrace.map((fixture) => fixtur
 queryClient.setQueryData(["lap-semantic-telemetry", 10, "acc"], liveViews);
 queryClient.setQueryData(["lap-telemetry", 10], { telemetry: liveTrace, sectorTimes: fakeSectorTimes });
 
-function StoryDecorator({ children, animate }: { children: React.ReactNode; animate: boolean }) {
+/** Two cars arrive at the pit exit while the driver stands in the pits. */
+const pitView = (sequence: number): LiveTelemetryView => {
+  const view = liveViews.at(-1)!;
+  const rival = (position: number, angle: number) => ({ carIndex: 50 + position, position, worldX: Math.cos(angle) * 400, worldZ: Math.sin(angle) * 200, lastLapS: 95 });
+  return { ...view, sequence, race: { ...view.race, pitStatus: "in_pit" }, competitors: [rival(3, 0.2), rival(4, 0), rival(5, -2)] };
+};
+queryClient.setQueryData(["track-outline", "8", "acc"], fakeOutline);
+queryClient.setQueryData(["track-boundaries", "8", "acc"], { pitLane: [-0.5, -0.2, 0.1, 0.4].map((angle) => ({ x: Math.cos(angle) * 380, z: Math.sin(angle) * 180 })) });
+
+function StoryDecorator({ children, animate, pitStop }: { children: React.ReactNode; animate: boolean; pitStop: boolean }) {
   // Seed the store once on mount. Doing this in the render body sets state with
   // fresh object refs every render, which re-triggers subscribers → infinite
   // "Maximum update depth exceeded" loop (and a UI that never stops updating).
@@ -68,9 +79,18 @@ function StoryDecorator({ children, animate }: { children: React.ReactNode; anim
     return () => clearInterval(id);
   }, [animate]);
 
+  useEffect(() => {
+    if (!pitStop) return;
+    let sequence = liveViews.length;
+    const push = () => telemetryStore.setState({ telemetryView: pitView(sequence++) });
+    push();
+    const id = setInterval(push, 500);
+    return () => clearInterval(id);
+  }, [pitStop]);
+
   return (
     <QueryClientProvider client={queryClient}>
-      <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}>{children}</div>
+      <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}><ResponsiveWorkspace className="flex p-4">{children}</ResponsiveWorkspace></div>
     </QueryClientProvider>
   );
 }
@@ -85,7 +105,7 @@ const meta: Meta<typeof LiveTestDashboard & { animate: boolean }> = {
   decorators: [
     // @ts-expect-error — animate is a story-only arg, not a component prop
     (Story, ctx) => (
-      <StoryDecorator animate={Boolean(ctx.args.animate)}>
+      <StoryDecorator animate={Boolean(ctx.args.animate)} pitStop={ctx.parameters.pitStop === true}>
         <Story />
       </StoryDecorator>
     ),
@@ -99,4 +119,13 @@ type Story = StoryObj<typeof LiveTestDashboard>;
 export const Default: Story = {
   // @ts-expect-error — animate is a story-only arg, not a component prop
   args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", trackId: "7", initialViews: liveViews, animate: false },
+};
+
+/** The call shows only while the positions of the other cars are live. */
+export const PitExitWait: Story = {
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", trackId: "8", initialViews: liveViews },
+  parameters: { pitStop: true },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Wait")).toBeVisible();
+  },
 };

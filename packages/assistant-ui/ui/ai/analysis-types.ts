@@ -47,7 +47,7 @@ interface CoachingItem {
   detail: string;
 }
 
-export interface SetupItem {
+interface SetupItem {
   component: string;
   symptom: string;
   fix: string;
@@ -78,12 +78,4 @@ export interface Segment {
   endFrac: number;
   number?: number;
   covers?: number[];
-}
-
-export interface AnalysisUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
 }

@@ -30,7 +30,7 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
 
   return (
     // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
-    <div className="px-5 pt-[18px] pb-[60px] overflow-auto h-full [scrollbar-gutter:stable]">
+    <div className="px-7 pt-6 pb-[14px] @max-[585px]/workspace:px-4 overflow-auto h-full [scrollbar-gutter:stable]">
       <GamePackNotice gameId={gameId} className="mb-4" />
       <TrackListControlsProvider>
         {freeRoam.length > 0 && (

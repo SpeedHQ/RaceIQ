@@ -1,7 +1,9 @@
-import { fireEvent, screen, within } from "@raceiq/test-dom";
+import { act, fireEvent, screen, within } from "@raceiq/test-dom";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { useState } from "react";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { StintSummaryTable } from "../../ui/StintSummaryTable";
 import { StrategyStints } from "../../ui/StrategyStints";
 import { renderRouted } from "../support/planner-ui";
 import { cold, four, lap, points, rate, sampledLaps, stint, stintCards, stintRequests, thermalLaps } from "../support/strategy-ui";
@@ -145,4 +147,17 @@ test("a card shows m:ss.sss lap times and translated reasons", async () => {
   expect(text).toContain("1:01.500");
   expect(text).not.toMatch(/\b\d+\.\d{3}\s?s\b/);
   for (const raw of ["invalid-lap", "a-new-reason", "stint-v9"]) expect(text).not.toContain(raw);
+});
+
+test("the stint table names each stint and skips one without laps", async () => {
+  requests.stints.mockResolvedValue({ stints: [stint(1, { firstLapNumber: null, lastLapNumber: null }), stint(2, { firstLapNumber: 1, lastLapNumber: 3, averageLapSeconds: null, fuel: rate(0.02, "tankFraction/lap") })] });
+  gameStore.setState({ gameId: "fm-2023" });
+  try {
+    renderRouted(<StintSummaryTable gameId="fm-2023" sources={[{ sessionId: 7, label: "Practice" }]} />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["Stint 2 Practice"]);
+    expect(within(table).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["1–3", "—", "2.0%"]);
+  } finally {
+    act(() => gameStore.setState({ gameId: null }));
+  }
 });

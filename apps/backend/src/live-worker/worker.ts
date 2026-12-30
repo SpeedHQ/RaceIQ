@@ -83,6 +83,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setExperimentRunForwarder({
     publish: (runId, kind) => send({ type: "experiment-run", runId, kind }),
     liveSessionChanged: (session) => send({ type: "experiment-live-session", session }),
+    inPitsChanged: (inPits) => send({ type: "experiment-in-pits", inPits }),
   });
 
   let publishedState = "";
@@ -225,8 +226,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   };
 
   const start = async (): Promise<void> => {
-    initGameAdapters(featureFlags().gt7);
-    initServerGameAdapters();
+    initGameAdapters(featureFlags());
+    initServerGameAdapters(featureFlags());
     applySettings();
     setLiveIssuesEnabled(data.liveIssuesEnabled);
     await initDb();

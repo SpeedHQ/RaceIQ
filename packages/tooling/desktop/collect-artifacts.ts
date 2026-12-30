@@ -25,6 +25,7 @@ function collect(source: string, asset: string): void {
   copyFileSync(`${source}.sig`, join(root, `${asset}.sig`));
 }
 
+const linuxAsset = `RaceIQ-v${version}-linux-x86_64.AppImage`;
 switch (process.platform) {
   case "darwin": {
     const app = join(bundle, "macos/RaceIQ.app");
@@ -34,10 +35,13 @@ switch (process.platform) {
     break;
   }
   case "win32":
-    collect(find("nsis", "-setup.exe"), "raceiq-desktop-windows-x64-setup.exe");
+    // Installed standalone servers find their update by this name; see apps/desktop/src-tauri/windows/installer-hooks.nsh.
+    collect(find("nsis", "-setup.exe"), `RaceIQ-Setup-v${version}.exe`);
     break;
   case "linux":
-    collect(find("appimage", ".AppImage"), "raceiq-desktop-linux-x86_64.AppImage");
+    // AppImage updaters replace installed server AppImages through this name and its .zsync file.
+    collect(find("appimage", ".AppImage"), linuxAsset);
+    run(["zsyncmake", "-u", linuxAsset, "-o", `${linuxAsset}.zsync`, linuxAsset]);
     break;
   default:
     throw new Error(`Desktop release artifacts are not built on ${process.platform}`);

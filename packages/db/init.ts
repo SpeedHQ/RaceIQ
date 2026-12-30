@@ -1,6 +1,6 @@
 import { migrations } from "./migrations";
 import { pendingMigrations } from "./migration-plan";
-import { raceroomMigrationRelocations, reconcileMigrationHistory } from "./migration-history";
+import { experimentOutingsRelocation, raceroomMigrationRelocations, reconcileMigrationHistory } from "./migration-history";
 import { applyMigration } from "./apply-migration";
 import { client } from "./index";
 import { withDatabaseWrite } from "./write-coordination";
@@ -100,7 +100,7 @@ async function runMigrations() {
       throw error;
     }
   }
-  await reconcileMigrationHistory(client, raceroomMigrationRelocations, migrations);
+  await reconcileMigrationHistory(client, [...raceroomMigrationRelocations, experimentOutingsRelocation], migrations);
   const appliedRows = await client.execute("SELECT version, name FROM schema_migrations");
   const pending = pendingMigrations(migrations, appliedRows.rows.map((row) => ({
     version: Number(row.version), name: String(row.name),

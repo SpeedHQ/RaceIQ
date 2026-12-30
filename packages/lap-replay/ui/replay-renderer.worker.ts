@@ -13,6 +13,6 @@ void markerFont.load().catch(() => { /* Use the theme's system fallback. */ });
 
 startSpectateSceneWorker((request, gameId) => {
   // Its adapter registry is not shared across threads.
-  initGameAdapters(gameId === "gt7");
+  initGameAdapters({ gt7: gameId === "gt7" });
   return { loadCarModelConfigs: () => loadCarModelConfigs(request), resolveCarModelSelection };
 });

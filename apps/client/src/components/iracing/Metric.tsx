@@ -1,8 +1,16 @@
-export function Metric({ label, value, unit, prominent = false }: { label: string; value: string; unit?: string; prominent?: boolean }) {
-  return <div className="flex min-w-0 flex-col justify-center rounded-lg border border-app-border bg-app-surface/40 p-3">
-    <div className="text-xs uppercase tracking-wide text-app-text-muted">{label}</div>
-    <div className="mt-1 flex items-baseline gap-1 truncate font-mono tabular-nums text-app-text">
-      <span className={`${prominent ? "text-4xl" : "text-xl"} font-semibold`}>{value}</span>{unit && <span className="text-xs text-app-text-dim">{unit}</span>}
+import type { ReactNode } from "react";
+
+export function Metric({ label, value, unit }: { label: string; value: string | undefined; unit?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="truncate text-app-subtext text-app-text-secondary">{label}</dt>
+      <dd className="text-app-title font-semibold whitespace-nowrap tabular-nums">
+        {value ?? "—"}{value !== undefined && unit && <span className="ml-1 text-app-label font-normal text-app-text-secondary">{unit}</span>}
+      </dd>
     </div>
-  </div>;
+  );
+}
+
+export function Metrics({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[768px]/workspace:grid-cols-4">{children}</dl>;
 }

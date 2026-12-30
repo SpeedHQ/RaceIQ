@@ -27,9 +27,9 @@ export function TiresPanel({ detail: { sectorCount, ranges, metrics, metric, met
         </div>
       </PanelHeader>
       {ranges ? (
-        <div className="grid flex-1 auto-cols-fr grid-flow-col divide-x divide-app-border">
+        <div className="grid auto-cols-fr grid-flow-col gap-x-4">
           {Array.from({ length: sectorCount }, (_, i) => (
-            <div key={i} className="min-w-0 px-2 py-2">
+            <div key={i} className="min-w-0">
               <div className="mb-2 flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-1 w-4 rounded" style={{ background: SECTOR_COLOR_VARS[i % SECTOR_COLOR_VARS.length] }} />
                 <span className="text-app-compact font-semibold text-app-text-muted">S{i + 1}</span>
@@ -39,7 +39,7 @@ export function TiresPanel({ detail: { sectorCount, ranges, metrics, metric, met
           ))}
         </div>
       ) : (
-        <p className="px-3 py-2 text-app-subtext text-app-text-muted">{loading ? m.review_loading() : m.review_no_telemetry()}</p>
+        <p className="py-2 text-app-subtext text-app-text-muted">{loading ? m.review_loading() : m.review_no_telemetry()}</p>
       )}
     </section>
   );

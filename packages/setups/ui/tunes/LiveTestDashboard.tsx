@@ -1,15 +1,24 @@
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { type ComponentType, useEffect, useMemo, useState } from "react";
+import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
-import { semanticTuneSampleFromView } from "@raceiq/session-analyse/ui";
+import { type ComparedVersion, CornerAverages, countedLaps, FigureTiles, semanticTuneSampleFromView, type VersionFigures, versionFigures } from "@raceiq/session-analyse/ui";
 import { CurrentLapTireStrip } from "./CurrentLapTireStrip";
-import { LiveLapCards } from "./LiveLapCards";
 import { LiveLapInfo } from "./LiveLapInfo";
-import type { TrackPanelProps } from "./track-panel";
-import type { TrackMapBoundaries, LiveTelemetryView, ExperimentGameId, Point, PitLine } from "../../contracts";
+import type { TrackCompetitor, TrackPanelProps } from "./track-panel";
+import type { TrackMapBoundaries, ExperimentGameId, ExperimentLapMetric, Point, PitLine } from "../../contracts";
+import { CARD, PRESSABLE } from "../tune/browser/styles";
+import { PitExitBanner } from "./run/PitExitBanner";
+import { otherCars, type PitExitCall, pitExitCall, pitExitFraction, trackFractionFinder } from "./run/pit-exit-call";
+import { RunLaps } from "./run/RunLaps";
+import { RunList } from "./run/RunList";
 import { isPitLine } from "@raceiq/client-platform/canvas/draw-track";
 import { DEFAULT_TRACK_OVERLAYS } from "@raceiq/client-platform/canvas/track-overlays";
 import { useTrackBoundaries, useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
@@ -72,50 +81,43 @@ export function LiveTrackConditions({ view }: { view: LiveTelemetryView | null |
   );
 }
 
-/**
- * LiveTestDashboard — the "live" phase of the Setup Engineer test workflow:
- * watch a stint happen (track position, status strip, recorded laps so far),
- * rather than reviewing it after the fact. Rendered only once the driver has
- * clicked "Start Test" in ExperimentWorkspace; that parent owns the
- * Start/End Test buttons.
- */
-export function LiveTestDashboard({
-  TrackPanel,
-  gameId,
-  trackId,
-  initialViews,
-}: {
-  TrackPanel: ComponentType<TrackPanelProps>;
-  gameId: ExperimentGameId;
-  trackId: string | null;
-  /** Story-only canonical trace for immediate rendering. */
-  initialViews?: LiveTelemetryView[];
-}) {
-  const telemetryView = useTelemetryStore((state) => state.telemetryView);
-  const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
-  const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
-  const currentView = liveView ?? initialGameViews.at(-1) ?? null;
-  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
-  const sectors = useTelemetryStore((state) => state.sectors);
-  const gameLaps = useMemo(() => sessionLaps.filter((lap) => lap.gameId === gameId), [gameId, sessionLaps]);
-  const gameSectors = telemetryView?.simulator === gameId ? sectors : null;
+/** The laps and figures of the version under test. */
+export interface TestedVersion {
+  run: ExperimentRunView;
+  /** Laps of the run on screen, in driving order. */
+  runNumber: number | null;
+  laps: LapMeta[];
+  counted: ReturnType<typeof countedLaps>;
+  current: ComparedVersion;
+  base: ComparedVersion | null;
+  metricsById: ReadonlyMap<number, ExperimentLapMetric>;
+}
 
-  // Most-recently-completed lap's track ID, used as a fallback below.
-  const latestLap = gameLaps.at(-1);
+const POSITIONS_EXPIRE_MS = 2_000;
+const NO_METRICS: ReadonlyMap<number, ExperimentLapMetric> = new Map();
+const NO_CARS: readonly TrackCompetitor[] = [];
 
-  const [rotateWithCar, setRotateWithCar] = useState(false);
-  const [mapZoom, setMapZoom] = useState(1);
+function useIsRecent(view: LiveTelemetryView | null): boolean {
+  const key = view && `${view.streamId}:${view.sequence}`;
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    const timer = setTimeout(() => setExpired(key), POSITIONS_EXPIRE_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  return key !== null && key !== expired;
+}
 
-  // Canonical live trace for the in-progress lap. Trace carries its simulator
-  // identity so route changes cannot render samples from the previous game.
-  const [trace, setTrace] = useState<{ gameId: ExperimentGameId; views: LiveTelemetryView[] }>(() => ({ gameId, views: initialGameViews }));
+/** The live trace of the lap being driven. It carries its game, so a route change never shows samples of the previous one. */
+function useLapTrace(gameId: ExperimentGameId, liveView: LiveTelemetryView | null, initialViews: LiveTelemetryView[]): LiveTelemetryView[] {
+  const [trace, setTrace] = useState<{ gameId: ExperimentGameId; views: LiveTelemetryView[] }>(() => ({ gameId, views: initialViews }));
   useEffect(() => {
     if (!liveView) {
-      setTrace((current) => (current.gameId === gameId ? current : { gameId, views: initialGameViews }));
+      setTrace((current) => (current.gameId === gameId ? current : { gameId, views: initialViews }));
       return;
     }
     setTrace((current) => {
-      const currentViews = current.gameId === gameId ? current.views : initialGameViews;
+      const currentViews = current.gameId === gameId ? current.views : initialViews;
       const previous = currentViews.at(-1);
       if (previous?.streamId === liveView.streamId && previous.sequence === liveView.sequence) {
         return current.gameId === gameId ? current : { gameId, views: currentViews };
@@ -125,75 +127,183 @@ export function LiveTestDashboard({
       const next = streamChanged || lapChanged ? [liveView] : [...currentViews, liveView];
       return { gameId, views: next.length > MAX_LIVE_TRACE ? next.slice(next.length - MAX_LIVE_TRACE) : next };
     });
-  }, [gameId, initialGameViews, liveView]);
-  const viewTrace = trace.gameId === gameId ? trace.views : initialGameViews;
-  const activeViews = viewTrace.length > 0 ? viewTrace : currentView ? [currentView] : [];
-  const semanticTrace = useMemo(() => activeViews.map(viewToSemanticFrame), [activeViews]);
-  const tuneTrace = useMemo(() => activeViews.map(semanticTuneSampleFromView), [activeViews]);
-  const currentFrame = semanticTrace.at(-1) ?? null;
+  }, [gameId, initialViews, liveView]);
+  return trace.gameId === gameId ? trace.views : initialViews;
+}
 
-  const activeTrackId = trackId ?? latestLap?.trackId ?? currentView?.identity.trackId ?? null;
-  const { data: outlineRaw } = useTrackOutline(activeTrackId ?? undefined, gameId);
-  const outline = useMemo(() => {
+function useLiveSession(gameId: ExperimentGameId, initialViews: LiveTelemetryView[] | undefined) {
+  const telemetryView = useTelemetryStore((state) => state.telemetryView);
+  const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
+  const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
+  const currentView = liveView ?? initialGameViews.at(-1) ?? null;
+  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const allSectors = useTelemetryStore((state) => state.sectors);
+  const sectors = liveView ? allSectors : null;
+  const gameLaps = useMemo(() => sessionLaps.filter((lap) => lap.gameId === gameId), [gameId, sessionLaps]);
+  return { initialGameViews, liveView, currentView, sectors, gameLaps };
+}
+
+function drivenLap(view: LiveTelemetryView | null): { currentLap: number | null; currentLapS: number | null } {
+  return { currentLap: view?.timing.lapNumber ?? null, currentLapS: view?.timing.currentLapS ?? null };
+}
+
+/** Rounded to the figure on the card, so the card only draws again when that changes. */
+function litresLeft(sample: SemanticTuneSample | undefined): number | null {
+  return sample?.fuelUnit === "litre" && sample.fuel != null ? Math.round(sample.fuel * 10) / 10 : null;
+}
+
+function useTrackMap(trackId: string | null, gameId: ExperimentGameId) {
+  const { data: outlineRaw } = useTrackOutline(trackId ?? undefined, gameId);
+  const outline = useMemo<Point[] | null>(() => {
     if (!outlineRaw) return null;
-    const d = outlineRaw as any;
-    if (d?.points && Array.isArray(d.points)) return d.points as Point[];
-    if (Array.isArray(d)) return d as Point[];
-    return null;
+    return Array.isArray(outlineRaw) ? outlineRaw : (outlineRaw.points ?? null);
   }, [outlineRaw]);
-  const pitLines = useMemo<PitLine[] | null>(() => {
-    if (!outlineRaw || Array.isArray(outlineRaw) || typeof outlineRaw !== "object" || !("pitLines" in outlineRaw)) return null;
-    return Array.isArray(outlineRaw.pitLines) ? outlineRaw.pitLines.filter(isPitLine) : null;
-  }, [outlineRaw]);
-  const { data: boundariesRaw } = useTrackBoundaries(activeTrackId ?? undefined, gameId);
-  const boundaries = (boundariesRaw as TrackMapBoundaries | null) ?? null;
+  const pitLines = useMemo<PitLine[] | null>(() => (outlineRaw && !Array.isArray(outlineRaw) ? (outlineRaw.pitLines?.filter(isPitLine) ?? null) : null), [outlineRaw]);
+  const { data } = useTrackBoundaries(trackId ?? undefined, gameId);
+  return { outline, pitLines, boundaries: (data as TrackMapBoundaries | null | undefined) ?? null };
+}
+
+function usePitExitCall(view: LiveTelemetryView | null, outline: Point[] | null, boundaries: TrackMapBoundaries | null, bestLapS: number | undefined): PitExitCall | null {
+  const findFraction = useMemo(() => outline && trackFractionFinder(outline), [outline]);
+  const exit = useMemo(() => findFraction && pitExitFraction(findFraction, boundaries?.pitLane), [findFraction, boundaries]);
+  const pitStatus = view?.race.pitStatus;
+  if (!view || !findFraction || exit == null || (pitStatus !== "in_pit" && pitStatus !== "pit_lane")) return null;
+  return pitExitCall(otherCars(view), findFraction, exit, bestLapS);
+}
+
+function TrackCard({ TrackPanel, gameId, trackId, frames, liveView, bestLapS }: { TrackPanel: ComponentType<TrackPanelProps>; gameId: ExperimentGameId; trackId: string | null; frames: SemanticAnalysisFrame[]; liveView: LiveTelemetryView | null; bestLapS: number | undefined }) {
+  const [rotateWithCar, setRotateWithCar] = useState(false);
+  const [mapZoom, setMapZoom] = useState(1);
+  const { outline, pitLines, boundaries } = useTrackMap(trackId, gameId);
+  const recentView = useIsRecent(liveView) ? liveView : null;
+  const competitors = useMemo(
+    () => (recentView ? otherCars(recentView).flatMap(({ carIndex, carNumber, position, worldX, worldZ }, index) => (worldX == null || worldZ == null ? [] : [{ id: carIndex ?? index, carNumber, racePosition: position, x: worldX, z: worldZ }])) : NO_CARS),
+    [recentView],
+  );
+  const call = usePitExitCall(recentView, outline, boundaries, bestLapS);
+  return (
+    <section aria-label={m.tunes_track_position()} className={`${CARD} relative h-[22.5rem] overflow-hidden @min-[1000px]/workspace:h-auto @min-[1000px]/workspace:min-h-0 @min-[1000px]/workspace:flex-1`}>
+      {call && <PitExitBanner call={call} />}
+      <TrackPanel
+        gameId={gameId}
+        telemetry={frames}
+        cursorIdx={frames.length - 1}
+        competitors={competitors}
+        outline={outline}
+        pitLines={pitLines}
+        boundaries={boundaries}
+        sectors={null}
+        segments={null}
+        currentFrame={frames.at(-1) ?? null}
+        showTrace={false}
+        rotateWithCar={rotateWithCar}
+        trackOverlays={DEFAULT_TRACK_OVERLAYS}
+        mapZoom={mapZoom}
+        onRotateWithCarToggle={() => setRotateWithCar((rotate) => !rotate)}
+        onMapZoomChange={setMapZoom}
+        hideSteeringOverlay
+        weatherBottomRight
+        className="bg-transparent p-3.5"
+      />
+    </section>
+  );
+}
+
+const TIRE_VIEWS = { lap: m.tunes_current_lap, average: m.review_average_per_lap };
+
+/** Opens on the current lap while driving and on the averages otherwise, until the driver picks one. */
+function TiresCard({ figures, telemetry, live, driving }: { figures: VersionFigures; telemetry: SemanticTuneSample[]; live: boolean; driving: boolean }) {
+  const units = useUnits();
+  const [picked, setPicked] = useState<keyof typeof TIRE_VIEWS | null>(null);
+  const view = live ? (picked ?? (driving ? "lap" : "average")) : "average";
+  return (
+    <section aria-label={m.experiment_test_tires()} className={`${CARD} flex-1 px-4 py-3 @min-[1000px]/workspace:min-h-44 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:thin]`}>
+      <div className="mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <h2 className="text-app-heading font-medium text-app-text">{m.experiment_test_tires()}</h2>
+        {live && (
+          <div className="flex gap-1">
+            {(["lap", "average"] as const).map((key) => (
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => setPicked(key)} className={`h-7 rounded-full px-2.5 text-app-detail text-app-text-muted hover:text-app-text aria-pressed:bg-app-selected aria-pressed:text-app-text ${PRESSABLE}`}>{TIRE_VIEWS[key]()}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {view === "lap" ? <CurrentLapTireStrip telemetry={telemetry} /> : (
+        <div className="[&_td]:px-1 [&_th+th]:px-1 [&_tr>:last-child]:pr-0"><CornerAverages figures={figures} units={units} /></div>
+      )}
+    </section>
+  );
+}
+
+/** `fuel` is rounded by the caller, so the card only draws again when a shown figure changes. */
+const FiguresCard = memo(function FiguresCard({ current, base, fuel }: { current: ComparedVersion; base: ComparedVersion | null; fuel: number | null }) {
+  const units = useUnits();
+  const perLap = current.figures.fuel;
+  const fuelLaps = fuel != null && perLap ? Math.floor(fuel / perLap) : null;
+  return (
+    <section aria-label={m.review_fuel_and_tires()} className={`${CARD} shrink-0 p-3.5`}>
+      <FigureTiles
+        current={current}
+        base={base}
+        units={units}
+        className="@lg/workspace:grid-cols-2"
+        more={[{ label: m.experiment_test_fuel_left(), value: fuelLaps, digits: 0, unit: m.pitwindow_laps(), note: fuel == null ? undefined : m.experiment_test_in_tank({ amount: fuel.toFixed(1) }) }]}
+      />
+    </section>
+  );
+});
+
+const NO_LAPS = countedLaps([], undefined);
+const NO_FIGURES = versionFigures(NO_LAPS, undefined);
+const SESSION_VERSION: ComparedVersion = { label: "", figures: NO_FIGURES };
+
+/**
+ * The live test screen, the same for every run. Left: progress, runs and tires. Middle: the lap being driven and the track.
+ * Right: fuel, wear, top speed and the laps of the run. Without `tested` it shows the laps of the live session.
+ */
+export function LiveTestDashboard({
+  TrackPanel,
+  gameId,
+  trackId,
+  initialViews,
+  tested = null,
+  children,
+}: {
+  TrackPanel: ComponentType<TrackPanelProps>;
+  gameId: ExperimentGameId;
+  trackId: string | null;
+  /** Story-only canonical trace for immediate rendering. */
+  initialViews?: LiveTelemetryView[];
+  tested?: TestedVersion | null;
+  /** The progress card with the test controls. */
+  children?: ReactNode;
+}) {
+  const { initialGameViews, liveView, currentView, sectors, gameLaps } = useLiveSession(gameId, initialViews);
+  const sessionCounted = useMemo(() => countedLaps(gameLaps, undefined), [gameLaps]);
+
+  const viewTrace = useLapTrace(gameId, liveView, initialGameViews);
+  const activeViews = useMemo(() => (viewTrace.length > 0 ? viewTrace : currentView ? [currentView] : []), [viewTrace, currentView]);
+  const frames = useMemo(() => activeViews.map(viewToSemanticFrame), [activeViews]);
+  const tuneTrace = useMemo(() => activeViews.map(semanticTuneSampleFromView), [activeViews]);
+
+  const shown: Omit<TestedVersion, "run"> = tested ?? { runNumber: null, laps: gameLaps, counted: sessionCounted, current: SESSION_VERSION, base: null, metricsById: NO_METRICS };
+  const { current, base } = shown;
+  const reference = useMemo(() => base && { label: base.label, averageS: base.figures.averageS }, [base]);
 
   return (
-    <div className="flex flex-col h-full min-h-0">
-      {/* Top row: live track position + lap info */}
-      <div className="grid shrink-0 grid-cols-1 border-b border-app-border @5xl/workspace:grid-cols-[1.8fr_1.5fr]">
-        <div className="flex flex-col border-app-border @5xl/workspace:border-r">
-          <div className="px-3 pt-2 pb-1 text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{m.tunes_track_position()}</div>
-          <div className="relative h-[22.5rem]">
-            <TrackPanel
-              gameId={gameId}
-              telemetry={semanticTrace}
-              cursorIdx={semanticTrace.length - 1}
-              outline={outline}
-              pitLines={pitLines}
-              boundaries={boundaries}
-              sectors={null}
-              segments={null}
-              currentFrame={currentFrame}
-              showTrace={false}
-              rotateWithCar={rotateWithCar}
-              trackOverlays={DEFAULT_TRACK_OVERLAYS}
-              mapZoom={mapZoom}
-              onRotateWithCarToggle={() => setRotateWithCar((r) => !r)}
-              onMapZoomChange={setMapZoom}
-              hideSteeringOverlay
-              weatherBottomRight
-            />
-          </div>
-        </div>
-        <div className="overflow-y-auto">
-          <LiveLapInfo sectors={gameSectors} currentLap={currentView?.timing.lapNumber ?? null} totalLaps={gameLaps.length} />
-        </div>
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3.5 @min-[1000px]/workspace:grid-cols-[minmax(270px,5fr)_minmax(0,7fr)_minmax(290px,5fr)] @min-[1000px]/workspace:grid-rows-[minmax(0,1fr)]">
+      <div className="flex min-h-0 min-w-0 flex-col gap-3.5 @min-[1000px]/workspace:overflow-y-auto @min-[1000px]/workspace:[scrollbar-width:none]">
+        {children}
+        {tested && <RunList run={tested.run} />}
+        <TiresCard figures={current.figures} telemetry={tuneTrace} live={currentView != null} driving={!tested || tested.run.state === "recording"} />
       </div>
-
-      {/* Bottom: full-width — lap cards, then the live tyre strip + fuel section */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        {/* recorded laps so far, as a card row, with the in-progress lap leading */}
-        <div className="shrink-0 border-b border-app-border">
-          <div className="px-3 pt-2 pb-1 text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{m.tunes_laps_heading()}</div>
-          <LiveLapCards laps={gameLaps} trackId={activeTrackId ?? undefined} sectors={gameSectors} currentLapNumber={currentView?.timing.lapNumber ?? null} maxLaps={30} />
-        </div>
-        {/* compact live tyre readout for the in-progress lap — sector-by-sector
-            breakdown reviews a completed lap, not what's happening right now */}
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="px-3 pt-2 pb-1 text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{m.tunes_this_test_tires_fuel()}</div>
-          <CurrentLapTireStrip telemetry={tuneTrace} />
-        </div>
+      <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
+        <LiveLapInfo sectors={sectors} {...drivenLap(tested?.run.inPits ? null : currentView)} run={tested && tested.run.state !== "ended" ? tested.run.outing : null} />
+        <TrackCard TrackPanel={TrackPanel} gameId={gameId} trackId={trackId ?? gameLaps.at(-1)?.trackId ?? currentView?.identity.trackId ?? null} frames={frames} liveView={liveView} bestLapS={current.figures.bestS ?? currentView?.timing.bestLapS} />
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
+        <FiguresCard current={current} base={base} fuel={litresLeft(tuneTrace.at(-1))} />
+        <RunLaps run={shown.runNumber} laps={shown.laps} counted={shown.counted} metricsById={shown.metricsById} reference={reference} />
       </div>
     </div>
   );

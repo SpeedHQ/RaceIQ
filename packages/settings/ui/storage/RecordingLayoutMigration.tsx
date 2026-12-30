@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useState } from "rea
 import { ArrowRight, Folder, FolderInput, FolderTree, ShieldCheck } from "lucide-react";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import type { RecordingLayoutMigrationStatus } from "../../contracts";
 import { useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "./recording-storage";
@@ -90,7 +91,7 @@ function useLocationChoice(data: RecordingLayoutMigrationStatus | undefined, com
 type MigrationPrompt = ReturnType<typeof useMigrationPrompt>;
 type MigrationLocation = ReturnType<typeof useLocationChoice>;
 
-export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {
+export function RecordingLayoutMigration({ compact = false, row = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; /** The compact form, laid out as a settings row. */ row?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {
   const status = useRecordingLayoutMigration();
   const locationId = useId();
   const start = useStartRecordingLayoutMigration();
@@ -112,7 +113,7 @@ export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, 
     onCloseSuccess={() => { prompt.setSuccessDismissed(true); onSuccessDismissed?.(); }}
   />;
   if (!compact) return dialog;
-  return <MaintenanceSection status={status} prompt={prompt} selecting={location.selecting} errors={errors}>{dialog}</MaintenanceSection>;
+  return <MaintenanceSection row={row} status={status} prompt={prompt} selecting={location.selecting} errors={errors}>{dialog}</MaintenanceSection>;
 }
 
 /** The settings section hides once the folder is known to need nothing. */
@@ -120,41 +121,53 @@ function needsMaintenance({ data, isSuccess }: ReturnType<typeof useRecordingLay
   return !isSuccess || !idle || hasWork || Boolean(data?.destinationDirectory) || selecting;
 }
 
-function MaintenanceSection({ status, prompt, selecting, errors, children }: { status: ReturnType<typeof useRecordingLayoutMigration>; prompt: MigrationPrompt; selecting: boolean; errors: ReactNode; children: ReactNode }) {
+function OrganizeButton({ row, retryable, onClick }: { row: boolean; retryable: boolean; onClick: () => void }) {
+  return <Button type="button" variant={row ? "default" : "app-primary"} className={row ? "!rounded-full" : undefined} onClick={onClick}>{retryable ? m.recording_layout_migration_retry() : m.recording_layout_migration_action()}</Button>;
+}
+
+function MaintenanceSection({ row, status, prompt, selecting, errors, children }: { row: boolean; status: ReturnType<typeof useRecordingLayoutMigration>; prompt: MigrationPrompt; selecting: boolean; errors: ReactNode; children: ReactNode }) {
   const { data } = status;
   const { idle, hasWork, retryable } = prompt;
   if (!needsMaintenance(status, prompt, selecting)) return null;
-  return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4" aria-labelledby="recording-layout-migration-maintenance-title">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h3 id="recording-layout-migration-maintenance-title" className="text-sm font-semibold">{m.recording_layout_migration_title()}</h3><Button type="button" variant="app-outline" size="app-sm" disabled={status.isFetching} onClick={() => void status.refetch()}>{m.recording_layout_migration_refresh()}</Button></div>
+  const body = <>
     {status.isPending && <p role="status" className="text-sm text-app-text-secondary">{m.recording_layout_migration_checking()}</p>}
     {data && <MaintenanceFacts data={data} idle={idle} />}
     {errors}
     <RunningStatus running={prompt.running} progress={data?.progress} />
     <SuccessStatus completed={prompt.completed} data={data} className="text-xs text-status-success" />
-    {idle && hasWork && <Button type="button" variant="app-primary" onClick={() => prompt.setChoiceOpen(true)}>{retryable ? m.recording_layout_migration_retry() : m.recording_layout_migration_action()}</Button>}
+    {idle && hasWork && <OrganizeButton row={row} retryable={retryable} onClick={() => prompt.setChoiceOpen(true)} />}
     {children}
+  </>;
+  const refresh = { disabled: status.isFetching, onClick: () => void status.refetch() };
+  if (row) return <div className="space-y-3">
+    <SettingRow id="recording-layout" label={m.recording_layout_migration_title()}>
+      <Button type="button" variant="outline" className="!rounded-full" {...refresh}>{m.recording_layout_migration_refresh()}</Button>
+    </SettingRow>
+    {body}
+  </div>;
+  return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4" aria-labelledby="recording-layout-migration-maintenance-title">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h3 id="recording-layout-migration-maintenance-title" className="text-sm font-semibold">{m.recording_layout_migration_title()}</h3><Button type="button" variant="app-outline" size="app-sm" {...refresh}>{m.recording_layout_migration_refresh()}</Button></div>
+    {body}
   </section>;
 }
 
-type DialogLayout = { docked: boolean; size: "sm" | "md"; overlay?: string; content: string; header?: string; title?: string; description: string; footer: string };
+type DialogLayout = { docked: boolean; size: "sm" | "md"; overlay?: string; content: string; header?: string; description: string; footer?: string };
 
 /** While files are organized the dialog docks in the corner, so the driver can keep using the app. */
 const DOCKED_LAYOUT: DialogLayout = {
   docked: true,
   size: "sm",
   overlay: "hidden",
-  content: "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 rounded-lg p-4 shadow-none ring-0",
+  content: "top-auto left-auto right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] translate-x-0 translate-y-0 gap-3 bg-app-card-raised",
   description: "break-all font-mono text-app-compact",
-  footer: "gap-2",
 };
 const CENTERED_LAYOUT: DialogLayout = {
   docked: false,
   size: "md",
-  content: "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 p-5 shadow-none ring-0 sm:p-6",
+  content: "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto gap-5 sm:p-6",
   header: "gap-3",
-  title: "text-app-title font-semibold leading-tight",
   description: "text-app-detail leading-relaxed text-app-text-secondary",
-  footer: "sticky bottom-0 z-10 -mx-5 -mb-5 gap-2 border-app-border bg-app-surface-alt px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6",
+  footer: "sticky bottom-0 z-10 -mx-5 -mb-5 gap-2 bg-app-card px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6",
 };
 
 function MigrationDialog({ prompt, location, data, layout, folder, errors, choice, onStart, onCloseSuccess }: {
@@ -200,7 +213,7 @@ function MigrationHeader({ layout, running, completed, folder }: { layout: Dialo
   return <DialogHeader className={layout.header}>
     <div className="flex items-center gap-3">
       {!layout.docked && <FolderTree aria-hidden="true" className="size-5 shrink-0 text-app-accent" />}
-      <DialogTitle className={layout.title}>{completed ? m.recording_layout_migration_success_title() : openTitle}</DialogTitle>
+      <DialogTitle>{completed ? m.recording_layout_migration_success_title() : openTitle}</DialogTitle>
     </div>
     <DialogDescription className={layout.description}>{layout.docked ? folder : m.recording_layout_migration_description()}</DialogDescription>
   </DialogHeader>;

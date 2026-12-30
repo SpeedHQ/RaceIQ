@@ -120,7 +120,6 @@ export function StrategistPanel({ planId, draftId, bridge, body, keyTerms }: { p
         keyTerms={keyTerms}
         ToolCall={StrategistToolCall}
         className="min-h-0 flex-1"
-        emptyState={<p className="p-4 text-app-subtext text-app-text-muted">{m.race_strategist_empty()}</p>}
       />
     </StrategistContext.Provider>
   </aside>;

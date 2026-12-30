@@ -169,12 +169,12 @@ export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, 
   return (
     <div className="space-y-0.5">
       {segmentTimes.map((seg) => (
-        <div key={seg.key} aria-current={seg.active ? "true" : undefined} className={`flex items-center justify-between px-1.5 py-1 rounded text-app-compact font-mono ${seg.active ? "bg-app-surface-alt ring-1 ring-inset ring-app-text-dim" : ""}`}>
-          <div className="flex items-center gap-1.5">
-            <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: seg.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)" }} />
+        <div key={seg.key} aria-current={seg.active ? "true" : undefined} className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-app-detail ${seg.active ? "bg-app-selected" : ""}`}>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: seg.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)" }} />
             <span className={seg.active ? "text-app-text" : "text-app-text-secondary"}>{seg.name}</span>
           </div>
-          <span className={seg.active ? "text-app-text" : "text-app-text-muted"}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)} s` : EMPTY_VALUE}</span>
+          <span className={`shrink-0 whitespace-nowrap tabular-nums ${seg.active ? "text-app-text" : "text-app-text-muted"}`}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)} s` : EMPTY_VALUE}</span>
         </div>
       ))}
     </div>

@@ -1,6 +1,7 @@
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { m } from "@raceiq/client-platform/messages";
 import { Badge } from "@raceiq/client-ui/badge";
+import { SettingGroup } from "@raceiq/client-ui/setting-row";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { GamePackError, GamePackStatus } from "@raceiq/shared/platform/runtime/version-info";
 
@@ -26,7 +27,7 @@ function DownloadProgress({ name, progress }: { name: string; progress: NonNulla
       <div role="progressbar" aria-label={m.game_packs_progress_label({ game: name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1.5 overflow-hidden rounded-full bg-app-progress-track">
         <div className="h-full rounded-full bg-app-accent transition-[width]" style={{ width: `${percent}%` }} />
       </div>
-      <p className="text-sm tabular-nums text-app-text-muted">{m.game_packs_downloading({ percent })}</p>
+      <p className="text-app-detail tabular-nums text-app-text-muted">{m.game_packs_downloading({ percent })}</p>
     </div>
   );
 }
@@ -35,14 +36,14 @@ function GamePackRow({ pack }: { pack: GamePackStatus }) {
   const name = getGame(pack.gameId).displayName;
   const { label, variant } = STATE[pack.state];
   return (
-    <li className="space-y-1 px-4 py-3">
+    <li className="space-y-1">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="text-sm font-medium text-app-text">{name}</span>
+        <span className="text-app-subtext text-app-text">{name}</span>
         <span role="status"><Badge variant={variant}><span className="sr-only">{name}: </span>{label()}</Badge></span>
       </div>
       {pack.progress && <DownloadProgress name={name} progress={pack.progress} />}
-      {pack.error && <p className="text-sm text-app-text-muted">{FAILURE[pack.error]()}</p>}
-      {pack.usingOlderVersion && <p className="text-sm text-app-text-muted">{m.game_packs_older_in_use()}</p>}
+      {pack.error && <p className="text-app-detail text-app-text-muted">{FAILURE[pack.error]()}</p>}
+      {pack.usingOlderVersion && <p className="text-app-detail text-app-text-muted">{m.game_packs_older_in_use()}</p>}
     </li>
   );
 }
@@ -52,11 +53,10 @@ export function GamePackList() {
   const packs = useTelemetryStore((state) => state.versionInfo?.packs);
   if (!packs?.length) return null;
   return (
-    <section aria-labelledby="game-packs-heading" className="mb-4">
-      <h3 id="game-packs-heading" className="mb-2 text-sm font-medium text-app-text">{m.game_packs_title()}</h3>
-      <ul className="divide-y divide-app-border rounded-md border border-app-border">
+    <SettingGroup title={m.game_packs_title()}>
+      <ul className="space-y-4">
         {packs.map((pack) => <GamePackRow key={pack.gameId} pack={pack} />)}
       </ul>
-    </section>
+    </SettingGroup>
   );
 }

@@ -3,7 +3,6 @@ import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 import { RequestContext } from "@mastra/core/request-context";
 import { buildDriverCoachInstructions, driverCoachAgent } from "../../../../src/mastra/agents/driver-coach";
 import { setupEngineerAgent } from "../../../../src/mastra/agents/setup-engineer";
-import { lapAnalystAgent } from "../../../../src/mastra/agents/lap-analyst";
 import { buildLapChatInstructions, lapChatAgent } from "../../../../src/mastra/agents/lap-chat";
 import { sessionAgentForFocus } from "../../../../src/ai/agents";
 import { buildSetupEngineerSystemPrompt } from "../../../../src/mastra/agents/setup-engineer";
@@ -74,7 +73,6 @@ describe("authority split between the two session agents", () => {
   test("both keep the shared read tools that describe the session", async () => {
     for (const agent of [setupEngineerAgent, driverCoachAgent]) {
       const tools = await toolNames(agent);
-      expect(tools).toContain("consult_lap_analyst");
       expect(tools).toContain("compare_lap_consistency");
       expect(tools).toContain("list_laps");
     }
@@ -101,8 +99,8 @@ describe("focus picks the agent", () => {
 });
 
 describe("LMU setup knowledge", () => {
-  test("all four personas expose the read-only reference tool", async () => {
-    for (const agent of [setupEngineerAgent, driverCoachAgent, lapAnalystAgent, lapChatAgent]) {
+  test("every setup-aware persona exposes the read-only reference tool", async () => {
+    for (const agent of [setupEngineerAgent, driverCoachAgent, lapChatAgent]) {
       expect(await toolNames(agent)).toContain("get_lmu_setup_knowledge");
     }
   });
