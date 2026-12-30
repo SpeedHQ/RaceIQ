@@ -2,9 +2,11 @@
 
 - Recordings compressed by this version cannot be opened by older versions of RaceIQ.
 - F1 25: the first starts of this version convert your stored sessions in the background. If you go back to an older version afterwards, it cannot open those laps; laps you export can still be imported there.
+- RaceIQ now comes as a desktop app on Windows, macOS and Linux; the version that runs in your browser is only available as a Docker image. On Windows, installing the update replaces the browser version with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
 
 ### Features
 
+- After an update, RaceIQ shows once what changed since your last version.
 - RaceRoom drivers can capture sessions and review saved lap timing and 3D replay in RaceIQ.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
@@ -118,6 +120,7 @@
 - Alternate layouts, such as the Homestead and Indianapolis ovals, no longer show corner notes written for the venue's main circuit, and AI chats no longer quote them.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
 - The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
+- The desktop app no longer shows features that are still in development: race strategy planning, F1 25 experiments and on-screen game overlays.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
@@ -149,6 +152,7 @@
 
 ### Internal
 
+- Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
 - Compressing old recordings, sorting them into the new folder layout and moving the recordings folder now save the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 recordings are read once per session to rewrite their files and refresh lap conditions, stints and insights; a new F1 parser version no longer recalculates the lap conditions of other games.
 - RaceRoom sessions now end when the game closes during a pause, instead of staying open until RaceIQ stops or another race starts.

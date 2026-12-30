@@ -28,6 +28,8 @@ import { udpListener } from "./udp-listener";
 import { LiveWorkerHost } from "../live-worker/host";
 import { setLiveWorker } from "./live-readers";
 import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { IS_E2E } from "@raceiq/runtime-config/env";
+import { whatsNew } from "@raceiq/backend-core/runtime/update/whats-new";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
 import { clearHttpPort, startHttpServer } from "./http-server";
@@ -155,6 +157,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   const firstRun = IS_COMPILED && isFirstRun();
   const settings = loadSettings();
+  if (IS_COMPILED && !IS_E2E) whatsNew.start(settings.onboardingComplete);
   setRecordingFrequencyHz(settings.recordingFrequencyHz);
   if (settings.wsRefreshRate) {
     wsManager.setRefreshRate(settings.wsRefreshRate);

@@ -26,4 +26,4 @@ RaceIQ checks for updates itself and prompts you to install them. To check now, 
 
 ## Where your data lives
 
-Everything RaceIQ stores (database, settings and recordings) is in `~/RaceIQ`. Back up that folder to keep your history.
+Everything RaceIQ stores (database, settings and recordings) is in `~/Library/Application Support/com.speedhq.raceiq/RaceIQ`, or in `~/RaceIQ` if an earlier version already kept your data there. Back up that folder to keep your history.

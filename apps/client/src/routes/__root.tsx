@@ -22,6 +22,7 @@ import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
 import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
+import { WhatsNew } from "../components/WhatsNewDialog";
 import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "@raceiq/sessions-page/ui";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
@@ -81,7 +82,7 @@ function consumeUpdateParam(): boolean {
 }
 
 function WebUpdateModal({ info, fallbackVersion, onClose }: { info: Partial<VersionInfo>; fallbackVersion: string | null; onClose: () => void }) {
-  return <UpdateModal version={info.latest ?? fallbackVersion ?? "?"} currentVersion={info.current ?? "?"} newReleases={info.newReleases ?? []} fullReleaseNotes={info.fullReleaseNotes ?? null} currentReleaseNotes={info.currentReleaseNotes ?? null} currentReleaseDate={info.currentReleaseDate ?? null} updatesDisabled={info.updatesDisabled ?? true} externalUpdateUrl={info.externalUpdateUrl} onClose={onClose} />;
+  return <UpdateModal version={info.latest ?? fallbackVersion ?? "?"} currentVersion={info.current ?? "?"} newReleases={info.newReleases ?? []} fullReleaseNotes={info.fullReleaseNotes ?? null} currentReleaseNotes={info.currentReleaseNotes ?? null} currentReleaseDate={info.currentReleaseDate ?? null} externalUpdateUrl={info.externalUpdateUrl} onClose={onClose} />;
 }
 
 function UpdateDialogs({ updateState, updateAvailable, visible, onClose }: { updateState: VersionInfo | null; updateAvailable: string | null; visible: boolean; onClose: () => void }) {
@@ -192,6 +193,8 @@ function AppShell() {
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
+  const noticesAllowed = !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible;
+  const updateDialogVisible = showUpdateModal || Boolean(updateProgress);
   const pathname = useRenderedPathname();
   useGameFromRoute(pathname, gameIdForPathname(pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
@@ -257,7 +260,7 @@ function AppShell() {
 
         {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
 
-        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
+        {showPackageUpdate && noticesAllowed && (
           <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
             <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
             {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
@@ -268,7 +271,8 @@ function AppShell() {
           </div>
         )}
 
-        <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
+        <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={updateDialogVisible} onClose={() => setShowUpdateModal(false)} />
+        {noticesAllowed && !updateDialogVisible && <WhatsNew />}
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
