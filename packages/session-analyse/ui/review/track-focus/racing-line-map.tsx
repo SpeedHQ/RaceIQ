@@ -23,6 +23,15 @@ export function pointAtDistance(line: GeneratedLine, distance: number): Pt | nul
   return { x: startX + (nextX - startX) * t, z: startZ + (nextZ - startZ) * t };
 }
 
+const HEADING_SPAN_M = 3;
+
+/** Direction of travel at lap distance `distance`, in degrees clockwise on the map from its +x axis. */
+export function headingAtDistance(line: GeneratedLine, distance: number): number {
+  const from = pointAtDistance(line, distance - HEADING_SPAN_M);
+  const to = pointAtDistance(line, distance + HEADING_SPAN_M);
+  return from && to ? (Math.atan2(to.z - from.z, to.x - from.x) * 180) / Math.PI : 0;
+}
+
 const PHASE_COLOR: Record<RacingLinePhase, string> = {
   brake: "var(--status-danger)",
   corner: "var(--status-warning)",
@@ -90,8 +99,13 @@ const MARKER_COLOR: Record<MarkerKind, string> = {
   "lap-full-throttle": "var(--status-success)",
 };
 
-/** `size` is half the marker in map units; the driver's own points are hollow. */
-export function MapMarker({ kind, corner, at: { x, z }, size, opacity }: { kind: MarkerKind; corner: number; at: Pt; size: number; opacity: number }) {
+/** Arrowhead pointing along +x. Longer than it is wide, with a notch, so its front reads at any angle. */
+function arrowhead({ x, z }: Pt, size: number): string {
+  return svgPoints([{ x: x + size * 1.5, z }, { x: x - size * 1.1, z: z + size }, { x: x - size * 0.5, z }, { x: x - size * 1.1, z: z - size }]);
+}
+
+/** `size` is half the marker in map units; arrowheads point along `heading`; the driver's own points are hollow. */
+export function MapMarker({ kind, corner, at: { x, z }, heading, size, opacity }: { kind: MarkerKind; corner: number; at: Pt; heading: number; size: number; opacity: number }) {
   const color = MARKER_COLOR[kind];
   const own = kind === "lap-brake" || kind === "lap-full-throttle";
   const common = {
@@ -105,20 +119,21 @@ export function MapMarker({ kind, corner, at: { x, z }, size, opacity }: { kind:
     opacity,
   };
   if (kind === "apex") return <circle cx={x} cy={z} r={size} {...common} />;
-  const tip = kind === "brake" || kind === "lap-brake" ? size : -size;
-  return <polygon points={`${x - size},${z - tip} ${x + size},${z - tip} ${x},${z + tip}`} {...common} />;
+  return <polygon points={arrowhead({ x, z }, size)} transform={`rotate(${heading} ${x} ${z})`} {...common} />;
 }
 
-const TRIANGLE_SIDES = "size-0 border-x-4 border-x-transparent";
+function LegendArrow({ className }: { className: string }) {
+  return <svg viewBox="-6 -5 13 10" aria-hidden="true" className={`h-2 w-2.5 fill-current ${className}`}><polygon points={arrowhead({ x: 0, z: 0 }, 4.5)} /></svg>;
+}
 
 export function RacingLineLegend() {
   return (
     <div className="pointer-events-none absolute top-3.5 left-3.5 z-10 flex rounded-2xl bg-app-card/85 px-2.5 py-1.5 max-w-[calc(100%-9rem)] flex-wrap gap-x-3 gap-y-0.5 text-app-caption text-app-text-muted" data-testid="racing-line-map-legend">
       <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-sm bg-app-accent" />{m.racing_line_map_your_lap()}</span>
       <span className="inline-flex items-center gap-1.5"><span className="h-1 w-3 rounded-sm bg-linear-to-r from-status-danger via-status-warning to-status-success" />{m.racing_line_map_suggested_line()}</span>
-      <span className="inline-flex items-center gap-1.5"><span className={`${TRIANGLE_SIDES} border-t-[7px] border-t-status-danger`} />{m.racing_line_map_brake()}</span>
+      <span className="inline-flex items-center gap-1.5"><LegendArrow className="text-status-danger" />{m.racing_line_map_brake()}</span>
       <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" />{m.racing_line_map_apex()}</span>
-      <span className="inline-flex items-center gap-1.5"><span className={`${TRIANGLE_SIDES} border-b-[7px] border-b-status-success`} />{m.racing_line_map_full_throttle()}</span>
+      <span className="inline-flex items-center gap-1.5"><LegendArrow className="text-status-success" />{m.racing_line_map_full_throttle()}</span>
     </div>
   );
 }
