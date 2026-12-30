@@ -1,6 +1,7 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import { drawTrack, trackView } from "@raceiq/client-platform/canvas/draw-track";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
@@ -336,7 +337,7 @@ export function TrackDetail({
                   track={track}
                   gameId={gameId}
                   outline={outline}
-                  photoView={photoView}
+                  photo={gameId && photoView && <TrackPhoto gameId={gameId} trackId={trackKey} view={photoView} />}
                   canvasRef={canvasRef}
                   dragging={dragging}
                   pan={pan}

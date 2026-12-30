@@ -1,12 +1,10 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, RefObject, SetStateAction, ReactNode } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { Point, TrackInfo, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
-import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
-import type { WorldRect } from "@raceiq/client-platform/track-photo/placement";
 import { InlineTrackMap } from "../InlineTrackMap";
 
 type Pan = { x: number; z: number };
@@ -15,8 +13,8 @@ interface TrackCanvasPanelProps {
   track: TrackInfo;
   gameId?: GameId | null;
   outline: Point[] | null;
-  /** World rectangle the map shows, for the picture behind it. */
-  photoView: WorldRect | null;
+  /** Picture behind the map. */
+  photo: ReactNode;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   dragging: MutableRefObject<DragState | null>;
   pan: Pan;
@@ -36,10 +34,10 @@ interface TrackCanvasPanelProps {
 }
 
 export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
-  const { track, gameId, outline, photoView, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
+  const { track, gameId, outline, photo, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
   return (
     <div className="relative h-[260px] overflow-hidden min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">
-      {gameId && photoView && <TrackPhoto gameId={gameId} trackId={track.id} view={photoView} />}
+      {photo}
       {outline ? (
         <canvas
           ref={canvasRef}
