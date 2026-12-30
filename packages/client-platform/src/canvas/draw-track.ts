@@ -49,6 +49,25 @@ export function drawPitLines(ctx: Pick<CanvasRenderingContext2D, "beginPath" | "
     ctx.stroke();
   }
 }
+
+export function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "var(--track-position-outline)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  const label = racePosition !== undefined && Number.isFinite(racePosition) && racePosition > 0 ? String(racePosition) : fallbackLabel;
+  if (label === undefined) return;
+  ctx.fillStyle = text;
+  ctx.font = "bold 9px var(--font-sans)";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y + 0.5);
+  ctx.textBaseline = "alphabetic";
+}
+
 interface LabelCandidate {
   text: string;
   color: string;

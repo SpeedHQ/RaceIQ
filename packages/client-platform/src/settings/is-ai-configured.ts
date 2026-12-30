@@ -1,4 +1,4 @@
-import { endpointRequiresApiKey, type AiProvider as RegisteredAiProvider } from "@raceiq/shared/integrations/ai/providers";
+import { AI_PROVIDERS, endpointRequiresApiKey, type AiProvider as RegisteredAiProvider } from "@raceiq/shared/integrations/ai/providers";
 type AiProvider = "" | RegisteredAiProvider;
 
 interface AiConfigSettings {
@@ -25,15 +25,19 @@ function isProviderConfigured(provider: AiProvider, settings: AiConfigSettings):
   return false;
 }
 
+function hasModel(provider: AiProvider | undefined, model: string | undefined): boolean {
+  return Boolean(provider && (model?.trim() || AI_PROVIDERS[provider].defaultModel));
+}
+
 export function isAiConfigured(settings: AiConfigSettings): boolean {
   return isProviderConfigured(settings.aiProvider ?? "", settings);
 }
 
 export function isAiAnalysisConfigured(settings: AiConfigSettings): boolean {
-  return Boolean(settings.aiProvider && settings.aiModel?.trim()) && isAiConfigured(settings);
+  return hasModel(settings.aiProvider, settings.aiModel) && isAiConfigured(settings);
 }
 export function isAiChatConfigured(settings: AiConfigSettings): boolean {
-  return Boolean(settings.chatProvider && settings.chatModel?.trim()) && isProviderConfigured(settings.chatProvider ?? "", settings);
+  return hasModel(settings.chatProvider, settings.chatModel) && isProviderConfigured(settings.chatProvider ?? "", settings);
 }
 
 export function launchAiFeature(aiConfigured: boolean, openFeature: () => void, configureAi: () => void): void {

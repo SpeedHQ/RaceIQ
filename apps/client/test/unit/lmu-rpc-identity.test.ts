@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "../support/render-markup";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { LMULiveDashboard } from "../../src/components/lmu/LMULiveDashboard";
+import { LivePage } from "../../src/components/live/LivePage";
 import { SetupSettingsPanel } from "@raceiq/setups/ui";
 import { TrackDetail } from "@raceiq/tracks-catalogue/ui"
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
@@ -155,10 +155,10 @@ describe("LMU Hono identity requests", () => {
     telemetryStore.setState((state) => ({ ...state, telemetryView: view, sessionLaps: [] }));
     try {
       await withIdentityRoutes(trackId, carId, async ({ queries, urls, render }) => {
-        render(createElement(LMULiveDashboard));
+        render(createElement(LivePage, { gameId: "lmu" }));
         const names = queries.getQueryCache().getAll().filter((query) => query.queryKey[0] === "track-name" || query.queryKey[0] === "car-name");
         await Promise.all(names.map((query) => query.fetch()));
-        const markup = render(createElement(LMULiveDashboard));
+        const markup = render(createElement(LivePage, { gameId: "lmu" }));
         expect(markup).toContain("Circuit de Spa-Francorchamps");
         expect(markup).toContain("Ferrari 499P 2023");
         expect(urls.map((url) => url.pathname).sort()).toEqual([

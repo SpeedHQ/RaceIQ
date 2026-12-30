@@ -92,12 +92,11 @@ title centred. The app menu's Navigate submenu offers the same actions as ⌘[, 
 
 The host's Tauri updater owns update checks: it reads `latest.json` from the
 latest published GitHub release 10 seconds after the backend is ready and every
-four hours, and reports each result to the backend, which shows the update badge
-in the app bar. In desktop mode the backend never polls GitHub;
-it only fetches the release notes once for the dialog shown after an update. The badge opens
-the desktop update dialog (`DesktopUpdateDialog`), separate from the server's
-update dialog: it shows the `latest.json` notes, then download, install and
-restart steps. Its Install button calls `POST /api/update/apply`, and Settings'
+four hours, and reports each result to the backend, which shows the update
+card and the sidebar tile. In desktop mode the backend never polls GitHub; it only
+fetches the release notes once for the dialog shown after an update. The card
+(`UpdateCard`) shows the download and install steps, and the `latest.json` notes
+open in a dialog. Its Install button calls `POST /api/update/apply`, and Settings'
 "Check now" calls `POST /api/update/check`. The backend installs and checks
 nothing itself: it asks the host over JSON lines on stdout/stdin.
 

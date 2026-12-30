@@ -27,21 +27,23 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Driver name").fill("Smoke Driver");
-    for (const heading of ["What's your name?", "Which games do you play?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login", "Automatic recording", "Storage", "You're all set!"]) {
-      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    for (const heading of ["What's your name?", "Which games do you play?", "Choose your steering wheel", "Which units do you use?", "Play a sound at each sector?", "Race Engineer", "Start RaceIQ with Windows?", "Automatic recording", "How should laps be saved?", "You're all set!"]) {
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       if (heading === "Which games do you play?") {
         await expect(page.getByRole("switch", { name: "Le Mans Ultimate" })).toBeChecked();
         await expect(page.getByRole("switch", { checked: true })).toHaveCount(1);
       }
       expect(release.requests, "no download before the wizard ends").toEqual([]);
-      await page.getByRole("button", { name: /^(Next|Skip for now)$/ }).click();
+      await page.getByRole("button", { name: /^(Next|Skip for now|Finish)$/ }).click();
     }
 
     await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
     const settings = await page.request.get(`${server.apiURL}/api/settings`);
     expect(await settings.json()).toMatchObject({ driverName: "Smoke Driver", onboardingComplete: true });
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: "Updates", exact: true }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    // The sidebar stays open over the page while the pointer is on it.
+    await page.mouse.move(900, 400);
+    await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: "Updates", exact: true }).click();
     const packs = page.getByRole("region", { name: "Track maps and car images" });
     await expect(packs.getByRole("listitem")).toHaveCount(1);
     await expect(packs.getByRole("progressbar", { name: "Download progress for Le Mans Ultimate" })).toBeVisible();

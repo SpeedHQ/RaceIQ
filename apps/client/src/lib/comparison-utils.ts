@@ -76,7 +76,7 @@ function pathDirection(xs: number[], zs: number[], index: number): number | null
       break;
     }
   }
-  const dx = xs[before] - xs[after];
+  const dx = xs[after] - xs[before];
   const dy = zs[after] - zs[before];
   return Math.hypot(dx, dy) >= 0.1 ? Math.atan2(dy, dx) : null;
 }
@@ -102,7 +102,7 @@ function followRotation(traces: AlignedTrace, index: number, usePathDirection: b
     return direction === null ? null : -Math.PI / 2 - direction;
   }
   const yaw = traces.yawA[index];
-  return Number.isFinite(yaw) ? Math.PI - yaw : null;
+  return Number.isFinite(yaw) ? yaw + Math.PI : null;
 }
 
 /** Rotates the map around lap A at the canvas centre. Returns whether it saved the context for the caller to restore. */
@@ -145,14 +145,6 @@ function drawTrackSurface(ctx: CanvasRenderingContext2D, { leftEdge, rightEdge }
   ctx.fill();
   strokePath(ctx, leftEdge, toCanvas, "color-mix(in srgb, var(--track-edge) 30%, transparent)", edgeWidth);
   strokePath(ctx, rightEdge, toCanvas, "color-mix(in srgb, var(--track-edge) 30%, transparent)", edgeWidth);
-}
-
-function drawReferenceOutline(ctx: CanvasRenderingContext2D, outline: Point[], toCanvas: ToCanvas, zoomed: boolean): void {
-  strokePath(ctx, outline, toCanvas, "var(--track-outline)", zoomed ? 6 : 5, true);
-  strokePath(ctx, outline, toCanvas, "var(--track-outline-strong)", zoomed ? 3 : 2, true);
-  if (!outline[0]) return;
-  const [x, y] = toCanvas(outline[0].x, outline[0].z);
-  drawDot(ctx, x, y, zoomed ? 5 : 4, "var(--track-start)");
 }
 
 /** One lap's driven line. `breakAtInvalidPositions` leaves a gap where a position is missing instead of joining across it. */
@@ -203,13 +195,13 @@ function drawLapMarker(ctx: CanvasRenderingContext2D, xs: number[], zs: number[]
   if (usePathDirection || yaw == null) return;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.lineTo(x - Math.sin(yaw) * 22, y + Math.cos(yaw) * 22);
+  ctx.lineTo(x + Math.sin(yaw) * 22, y + Math.cos(yaw) * 22);
   ctx.strokeStyle = "var(--app-text)";
   ctx.lineWidth = 2.5;
   ctx.stroke();
 }
 
-/** Both laps at the hovered distance; the overview shows only lap A. */
+/** Both laps at the hovered distance; the whole track shows only lap A. */
 function drawHoveredPositions(ctx: CanvasRenderingContext2D, traces: AlignedTrace, index: number, outline: Point[], toCanvas: ToCanvas, zoomed: boolean, allowOrigin: boolean, usePathDirection: boolean): void {
   const count = traces.distance.length;
   const a = mapPosition(traces.positionXA, traces.positionZA, count, index, outline, allowOrigin);
@@ -224,20 +216,14 @@ function drawHoveredPositions(ctx: CanvasRenderingContext2D, traces: AlignedTrac
   drawLapMarker(ctx, traces.positionXB, traces.positionZB, traces.yawB, index, b, toCanvas, COLOR_B, usePathDirection);
 }
 
-function drawSegmentMarkers(ctx: CanvasRenderingContext2D, segmentPoints: Array<{ x: number; z: number; type: "corner" | "straight" }> | undefined, toCanvas: ToCanvas): void {
-  for (const point of segmentPoints ?? []) {
-    const [x, y] = toCanvas(point.x, point.z);
-    drawDot(ctx, x, y, 3.5, point.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)");
-  }
-}
-
+/** Same projection as `drawTrack`: x runs right and z runs down in every game. */
 function mapProjection(points: Point[], w: number, h: number, zoom: { centerX: number; centerZ: number; range: number } | null): ToCanvas | null {
   const extent = pointBounds(points);
   if (!extent) return null;
   const { minX, maxX, minZ, maxZ } = extent;
   const { centerX, centerZ, range } = zoom ?? { centerX: (minX + maxX) / 2, centerZ: (minZ + maxZ) / 2, range: Math.max(maxX - minX || 1, maxZ - minZ || 1) };
   const scale = Math.min((w - 48) / range, (h - 48) / range);
-  return (x, z) => [w / 2 + (centerX - x) * scale, h / 2 + (z - centerZ) * scale];
+  return (x, z) => [w / 2 + (x - centerX) * scale, h / 2 + (z - centerZ) * scale];
 }
 
 export function drawTrackCanvas(
@@ -248,11 +234,8 @@ export function drawTrackCanvas(
   traces: AlignedTrace,
   hoveredDistance: number | null,
   zoom: { centerX: number; centerZ: number; range: number } | null,
-  segmentPoints?: Array<{ x: number; z: number; type: "corner" | "straight"; label: string }>,
   followCar = false,
   boundaries?: BoundaryData | null,
-  hideOutline = false,
-  showSegmentMarkers = true,
   breakAtInvalidPositions = false,
   usePathDirection = false,
 ) {
@@ -264,12 +247,10 @@ export function drawTrackCanvas(
   const rotated = followCar && zoomed && hoveredIndex !== null
     && rotateToCar(ctx, w, h, traces, hoveredIndex, toCanvas, breakAtInvalidPositions, usePathDirection);
   if (boundaries) drawTrackSurface(ctx, boundaries, toCanvas, zoomed ? 1.5 : 1);
-  if (!hideOutline) drawReferenceOutline(ctx, outline, toCanvas, zoomed);
   const lineWidth = zoomed ? 3 : 2;
   drawLapLine(ctx, traces.positionXA, traces.positionZA, toCanvas, COLOR_A, lineWidth, breakAtInvalidPositions);
   drawLapLine(ctx, traces.positionXB, traces.positionZB, toCanvas, COLOR_B, lineWidth, breakAtInvalidPositions);
   if (hoveredIndex !== null) drawHoveredPositions(ctx, traces, hoveredIndex, outline, toCanvas, zoomed, breakAtInvalidPositions, usePathDirection);
-  if (showSegmentMarkers && !zoomed) drawSegmentMarkers(ctx, segmentPoints, toCanvas);
   if (rotated) ctx.restore();
 }
 

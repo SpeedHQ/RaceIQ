@@ -3,13 +3,13 @@ import { lmuCarCatalog, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalo
 import { type ReactNode, useState } from "react";
 import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
-import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { useCreateExperiment } from "../../queries/experiments";
 import { type LmuSetupListing, useLmuSetupFiles } from "../../queries/lmu-setups";
 import { FocusPicker } from "../FocusPicker";
 import { LmuBaseSetupField, lmuFilesFor } from "../LmuBaseSetupField";
+import { CARD_PILL, PRIMARY_PILL } from "../../tune/browser/styles";
 
 interface Choice { value: string; label: string; id: string | null }
 
@@ -83,7 +83,7 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg" className="flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden">
         <DialogHeader className="min-w-0 shrink-0 pr-8">
-          <DialogTitle className="truncate text-sm font-semibold">{m.experiment_new_title()}</DialogTitle>
+          <DialogTitle className="truncate">{m.experiment_new_title()}</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
           <Section title={m.experiment_section_focus()}>
@@ -99,15 +99,15 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
             </Section>
           )}
           <label className="flex flex-col gap-1">
-            <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.experiment_session_name()}</span>
-            <AppInput value={name} onChange={(event) => setName(event.currentTarget.value)} placeholder={defaultName || m.experiment_session_name()} maxLength={120} className="text-xs" />
+            <span className="text-app-detail text-app-text-muted">{m.experiment_session_name()}</span>
+            <AppInput value={name} onChange={(event) => setName(event.currentTarget.value)} placeholder={defaultName || m.experiment_session_name()} maxLength={120}  />
           </label>
-          {create.isError && <p role="alert" className="text-xs text-status-danger">{create.error.message || m.experiment_create_error()}</p>}
+          {create.isError && <p role="alert" className="text-app-detail text-status-danger">{create.error.message || m.experiment_create_error()}</p>}
         </div>
-        <DialogFooter className="-mx-0 -mb-0 shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0 pt-1">
-          <p aria-live="polite" className="mr-auto min-w-0 text-app-compact text-app-text-dim">{missing ?? m.experiment_ready_setup()}</p>
-          <Button variant="app-outline" size="app-md" onClick={onClose}>{m.common_cancel()}</Button>
-          <Button variant="app-primary" size="app-md" disabled={create.isPending || missing !== null} onClick={submit}>{create.isPending ? m.experiment_creating() : m.experiment_create_button()}</Button>
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center">
+          <p aria-live="polite" className="mr-auto min-w-0 text-app-detail text-app-text-muted">{missing ?? m.experiment_ready_setup()}</p>
+          <button type="button" className={CARD_PILL} onClick={onClose}>{m.common_cancel()}</button>
+          <button type="button" className={PRIMARY_PILL} disabled={create.isPending || missing !== null} onClick={submit}>{create.isPending ? m.experiment_creating() : m.experiment_create_button()}</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -117,7 +117,7 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <h3 className="text-xs font-semibold text-app-text">{title}</h3>
+      <h3 className="text-app-subtext font-medium text-app-text">{title}</h3>
       {children}
     </section>
   );

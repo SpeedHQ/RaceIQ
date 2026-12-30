@@ -14,41 +14,30 @@ import { describe, test, expect, beforeAll } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
-import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { compareLapHeader } from "@raceiq/assistant/ai/compare-engineer";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import {
-  buildEvalLapAnalystAgent,
   buildEvalCompareEngineerAgent,
   getEvalApiKey,
   resolveEvalModelId,
 } from "@raceiq/assistant/mastra/evals/eval-agents";
 import {
-  listLapFixtures,
   listComparePairFixtures,
   loadLapPackets,
   type ComparePairFixture,
 } from "@raceiq/assistant/mastra/evals/fixtures";
 import {
-  analystScorers,
   compareScorers,
-  judgeScorers,
   scoreOutput,
   SCORER_THRESHOLDS,
   type ScoreResult,
 } from "@raceiq/assistant/mastra/evals/index";
-import { comparePromptWithSummaries, deriveCornerDefs } from "../../../scripts/quality/eval-prompts";
+import { comparePromptWithSummaries } from "../../../scripts/quality/eval-prompts";
 
 const evalApiKey = await getEvalApiKey();
 const describeIf = evalApiKey ? describe : describe.skip;
 
-const lapPacketsById = new Map(
-  await Promise.all(
-    listLapFixtures().map(async (fx) => [fx.id, await loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry)] as const),
-  ),
-);
 const comparePacketsById = new Map(
   await Promise.all(
     listComparePairFixtures().map(
@@ -64,64 +53,9 @@ const comparePacketsById = new Map(
   ),
 );
 
-/**
- * Model-graded (LLM-as-judge) scorers only run when a local LM Studio judge
- * is reachable. Opt in with EVAL_LOCAL_JUDGE=1 (LM Studio serving
- * google/gemma-4-e2b at http://localhost:1234/v1 — override via
- * EVAL_JUDGE_BASE_URL / EVAL_JUDGE_MODEL). The same `judgeScorers` array is
- * reused by the setup-engineer eval below — one faithfulness judge, both agents.
- */
-const HAS_LOCAL_JUDGE = process.env.EVAL_LOCAL_JUDGE === "1";
-
 beforeAll(() => {
   initGameAdapters();
   initServerGameAdapters();
-});
-
-describeIf("AI quality — Lap Analyst", () => {
-  const fixtures = listLapFixtures();
-  if (fixtures.length === 0) {
-    test.skip("no fixtures registered in packages/test-fixtures/ai-fixtures/laps/", () => {});
-    return;
-  }
-
-  for (const fx of fixtures) {
-    const packets = lapPacketsById.get(fx.id) ?? null;
-    const hasPackets = packets !== null && packets.length > 0;
-    const runOrSkip = hasPackets ? test : test.skip;
-
-    runOrSkip(`${fx.id} (model=${resolveEvalModelId()})`, async () => {
-      const prompt = buildAnalystPrompt(
-        { ...fx.lap, gameId: fx.game },
-        packets!,
-        deriveCornerDefs(fx),
-        fx.units,
-      );
-      const agent = buildEvalLapAnalystAgent(evalApiKey!);
-      const response = await agent.generate(prompt, {
-        structuredOutput: {
-          schema: AnalystOutputSchema,
-          jsonPromptInjection: "auto",
-        },
-      });
-      const output = JSON.stringify(response.object ?? {});
-
-      const groundTruth = {
-        slowestCorners: fx.expected.slowestCorners,
-        trackCorners: fx.expected.trackCorners,
-        units: fx.units,
-        // Source the judge grades against: the exact prompt the agent saw.
-        sourceContext: prompt,
-      };
-
-      const scorers = HAS_LOCAL_JUDGE ? [...analystScorers, ...judgeScorers] : analystScorers;
-      const results = await Promise.all(
-        scorers.map((s) => scoreOutput(s, output, groundTruth)),
-      );
-
-      expectScores(fx.id, results);
-    }, 180_000);
-  }
 });
 
 describeIf("AI quality — Compare Engineer", () => {

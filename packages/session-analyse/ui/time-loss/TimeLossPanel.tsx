@@ -72,14 +72,14 @@ export function TimeLossPanel({ gameId, lap, reference, playback }: { gameId: Ga
   if (!against && !isLoading && !isError) return <p data-testid="time-loss-panel" className="p-4 text-sm text-app-text-muted">{m.time_loss_needs_lap()}</p>;
   const corner = current == null ? undefined : loss?.corners[current];
   return (
-    <div data-testid="time-loss-panel" className="h-full space-y-4 overflow-y-auto p-4">
+    <div data-testid="time-loss-panel" className={`h-full space-y-4 overflow-y-auto p-4 ${reference ? "" : "[&_.font-mono]:font-sans"}`}>
       {against && <PanelHeader against={against} loss={loss} />}
       {!loss && <LossStatus failed={failed || isError} onRetry={isError ? () => void refetch() : retry} />}
       {set && loss && (
         <>
           <UnrecordedNote loss={loss} />
           <LossMap gameId={gameId} trackId={lap.trackId} set={set} lapId={lap.id} loss={loss} edges={edges} follow={follow} compact onCorner={jumpTo} />
-          {corner && <CornerCard corner={corner} gameId={gameId} />}
+          {corner && <CornerCard corner={corner} gameId={gameId} className={reference ? undefined : "rounded-xl border-transparent bg-app-card-raised"} />}
           <CornerList loss={loss} current={current} onSelect={jumpTo} />
         </>
       )}

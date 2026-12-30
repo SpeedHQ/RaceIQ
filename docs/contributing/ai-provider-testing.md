@@ -50,6 +50,6 @@ Use LM Studio 0.4.8 or later with the model downloaded:
 LM_STUDIO_E2E=1 LM_STUDIO_MODEL=qwen/qwen3.5-9b bun test packages/assistant/test/integration/ai/providers/lm-studio-e2e.test.ts
 ```
 
-The run tries each candidate value three times, then runs a chat with a tool call, a lap analysis and a comparison with Model default and with On. It prints the values that worked under `values for LM_STUDIO_REASONING_WIRE`.
+The run tries each candidate value three times, then runs a chat with a tool call and a comparison with Model default and with On. It prints the values that worked under `values for LM_STUDIO_REASONING_WIRE`.
 
 The check passes for an option only if the whole test passes and a value is printed for it. Copy that value into `LM_STUDIO_REASONING_WIRE`, and record the LM Studio version and the printed results in the pull request. Leave an option without a printed value at `null`.

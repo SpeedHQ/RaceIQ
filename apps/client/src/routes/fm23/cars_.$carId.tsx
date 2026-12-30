@@ -70,15 +70,15 @@ function CarModelPage() {
           onClick={() => navigate({ to: "/$gameid/cars", params: { gameid: "fm23" } })}
           className="text-app-label text-app-text-secondary hover:text-app-text px-2 py-1 rounded bg-app-surface-alt hover:bg-app-surface-hover transition-colors"
         >
-          &larr; Cars
+          &larr; {m.label_cars()}
         </Button>
         <div>
-          <div className="text-app-heading font-semibold text-app-text">{carInfo?.name ?? `Car ${carId}`}</div>
+          <div className="text-app-heading font-semibold text-app-text">{carInfo?.name ?? m.carmodel_unnamed({ id: carId })}</div>
           <div className="text-app-label text-app-text-muted">
-            3D Model &middot; {carId}
+            {m.carmodel_title()} &middot; {carId}
             {carModel.bodyLength && ` \u00b7 ${carModel.bodyLength}m`}
-            {` \u00b7 Track: ${(carModel.halfFrontTrack * 2 * 1000).toFixed(0)}/${(carModel.halfRearTrack * 2 * 1000).toFixed(0)}mm`}
-            {` \u00b7 Wheelbase: ${(carModel.halfWheelbase * 2 * 1000).toFixed(0)}mm`}
+            {` \u00b7 ${m.carmodel_track_width({ front: (carModel.halfFrontTrack * 2 * 1000).toFixed(0), rear: (carModel.halfRearTrack * 2 * 1000).toFixed(0) })}`}
+            {` \u00b7 ${m.carmodel_wheelbase({ length: (carModel.halfWheelbase * 2 * 1000).toFixed(0) })}`}
           </div>
         </div>
       </div>

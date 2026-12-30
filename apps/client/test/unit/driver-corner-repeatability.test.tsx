@@ -116,7 +116,7 @@ test("turns keep the server's order and show their own evidence", async () => {
     driverTurn({ trackName: "Second track", carName: "Second car", cornerIndex: 0, cornerLabel: "T1", passes: 7, sessions: 2, timeSpreadS: { current: 0.3, previous: null }, minSpeedTrendMpsPer30d: -0.5 }),
   ]) });
   expect(screen.getByText("40 of 42 laps measured")).toBeDefined();
-  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Example track · T4", "Second track · T1"]);
+  expect(screen.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent)).toEqual(["Example track · T4", "Second track · T1"]);
   const [first, second] = lines();
   for (const text of ["Example car · 18 passes in 4 sessions", "Time spread 0.41 s (was 0.52 s)", "Lowest speed 72 km/h, spread 7.2 km/h", "Brake release spread 11.5 m", "Throttle pickup spread 16.2 m", "Lowest speed: up 1.1 km/h per 30 days"]) expect(first).toContain(text);
   for (const text of ["Second car · 7 passes in 2 sessions", "Time spread 0.30 s", "Lowest speed: down 1.8 km/h per 30 days"]) expect(second).toContain(text);

@@ -17,7 +17,7 @@ export const OneRelease: Story = {
   },
 };
 
-export const SkippedReleases: Story = { 
+export const SkippedReleases: Story = {
   args: { releases: [latest, earlier] },
   play: async () => {
     // Focusing the button below the notes instead would open them scrolled to the end.

@@ -30,7 +30,7 @@ Nothing showing up? See [No telemetry in RaceIQ](../troubleshooting/no-telemetry
 
 ## Updates
 
-RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → About → Check for updates**.
+RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → Updates → Check for Updates**.
 
 ## Where your data lives
 

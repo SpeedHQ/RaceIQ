@@ -8,6 +8,57 @@ export type DriverTraitId = (typeof DRIVER_TRAIT_IDS)[number];
 
 export type DriverTraitUnavailableReason = "not-enough-evidence" | "not-analysed" | "unsupported-by-game";
 
+/** Detector families and score rules a trait can report; per-wheel detectors share their family's id. */
+export const DRIVER_FINDING_IDS = [
+  "tire-lockup", "driving-brake-traction-loss", "driving-late-braking-overshoot", "driving-coasting", "driving-brake-drag",
+  "driving-downshift-over-rev", "driving-over-slowing", "driving-abs-activation",
+  "driving-early-braking",
+  "tire-spin", "driving-throttle-traction-loss", "driving-early-throttle", "driving-binary-throttle", "driving-throttle-micro-lifts",
+  "driving-delayed-throttle-pickup", "driving-rev-limiter", "driving-traction-control-activation", "driving-unused-drs", "mech-ers-depletion",
+  "driving-kerb-riding", "driving-steering-sawing", "driving-wheels-off-track", "driving-wheels-off-track-partial",
+  "tire-overheat", "tire-core-overheat", "tire-wear-imbalance", "driving-understeer-scrub", "driving-oversteer-slide", "driving-counter-steer",
+  "score-trail-braking", "score-consistency", "score-clean-laps", "score-racecraft",
+] as const;
+
+export type DriverFindingId = (typeof DRIVER_FINDING_IDS)[number];
+
+export interface DriverFindingCount {
+  affected: number;
+  /** Units in which this finding could be measured. */
+  checked: number;
+}
+
+interface FindingBase {
+  id: DriverFindingId;
+  /** False when the finding belongs to the trait by subject only. */
+  affectsScore: boolean;
+  /** False when more or fewer is neither good nor bad. */
+  judged: boolean;
+  /** Newest worst case of the current window; lapId null means the whole session. */
+  example: { sessionId: number; lapId: number | null };
+}
+
+export type DriverTraitFinding =
+  | (FindingBase & {
+      kind: "count";
+      unit: "laps" | "braking-zones" | "races";
+      /** At least one affected. */
+      current: DriverFindingCount;
+      /** Null when the windows cannot be compared; zero affected means it did not happen. */
+      previous: DriverFindingCount | null;
+      /** Per affected lap; null when the detector never measured it. */
+      medianTimeLossS: number | null;
+      /** Laps 1-4 of a stint against later laps, current window only; null when too small or alike. */
+      stint: { early: DriverFindingCount; later: DriverFindingCount } | null;
+    })
+  | (FindingBase & { kind: "spread"; currentS: number; previousS: number | null });
+
+interface DriverTraitWeek {
+  from: string;
+  score: number | null;
+  samples: number;
+}
+
 export interface DriverTraitWindow {
   /** Integer 0-100; null when unmeasured. */
   score: number | null;
@@ -26,6 +77,14 @@ export interface DriverTrait {
   unavailableReason: DriverTraitUnavailableReason | null;
   /** Largest contributing detector in the current window. */
   topDetector: { id: string; label: string; lapsAffected: number; lapsChecked: number } | null;
+  /** Samples needed for a score, in `sampleUnit`. */
+  minimum: { score: number; week: number };
+  /** More samples to drive before a score; set exactly when unavailableReason is "not-enough-evidence". */
+  samplesNeeded: number | null;
+  /** Same length, order and `from` as DriverPaceTrend.weeks. */
+  weeks: DriverTraitWeek[];
+  /** Most important first. */
+  findings: DriverTraitFinding[];
 }
 
 export interface DriverProfileCareer {

@@ -1,37 +1,26 @@
-import { parseAppliedChanges } from "./applied-changes";
+import { parseTestChanges } from "@raceiq/shared/racing/experiments/test-changes";
 import { m } from "@raceiq/client-platform/messages";
 
-/** Render normalized setup/drill changes for expanded version rows. */
-export function AppliedChangesList({ json, comment }: { json: string | null; comment?: string | null }) {
-  const changes = parseAppliedChanges(json);
-  if (changes.length === 0 && !comment) return null;
+const known = (value: number) => (Number.isNaN(value) ? "—" : value);
+
+/** The setup changes or drills that made a version. */
+export function AppliedChangesList({ json }: { json: string | null }) {
+  const changes = parseTestChanges(json);
+  if (changes.length === 0) return <p className="text-app-detail text-app-text-muted">{m.experiment_no_changes_recorded()}</p>;
   return (
-    <div className="px-3 py-2 border-b border-app-border/40 space-y-1">
-      <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.experiment_tweaks()}</div>
-      {changes.length === 0 ? (
-        <div className="text-app-compact text-app-text-dim">{m.experiment_base_setup_no_changes()}</div>
-      ) : (
-        <ul className="space-y-0.5">
-          {changes.map((c) =>
-            c.kind === "drill" ? (
-              <li key={`drill-${c.title}-${c.corners.join("-")}-${c.instruction ?? ""}`} className="text-app-compact text-app-text">
-                <span className="font-mono text-status-warning">{c.title}</span>
-                {c.corners.length > 0 && <span className="tabular-nums text-app-text-dim"> · {c.corners.join(", ")}</span>}
-                {c.instruction && <div className="text-app-text-dim">{c.instruction}</div>}
-              </li>
-            ) : (
-              <li key={`${c.component}-${c.from}-${c.to}-${c.reason ?? ""}`} className="text-app-compact text-app-text">
-                <span className="font-mono text-(--focus-setup)">{c.component}</span>{" "}
-                <span className="tabular-nums text-app-text-dim">
-                  {c.from} → {c.to}
-                </span>
-                {c.reason && <span className="text-app-text-dim"> · {c.reason}</span>}
-              </li>
-            ),
-          )}
-        </ul>
-      )}
-      {comment && <div className="text-app-compact text-app-text-dim italic">Driver: “{comment}”</div>}
-    </div>
+    <ul className="grid gap-2">
+      {changes.map((change) => {
+        const [title, value, note] = change.kind === "drill" ? [change.title, change.corners.join(", "), change.instruction] : [change.component, `${known(change.from)} → ${known(change.to)}`, change.reason];
+        return (
+          <li key={`${title}-${value}`} className="rounded-2xl bg-app-card-raised px-3.5 py-2.5">
+            <p className="flex flex-wrap justify-between gap-x-4 text-app-subtext text-app-text">
+              {title}
+              <b className="font-semibold tabular-nums">{value}</b>
+            </p>
+            {note && <p className="mt-0.5 text-app-detail text-app-text-muted">{note}</p>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

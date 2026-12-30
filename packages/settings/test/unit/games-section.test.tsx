@@ -19,13 +19,14 @@ function openGames(routes: Parameters<typeof answerRequests>[0] = {}, settings =
   });
   const { user } = renderSettings(<GamesSection />, settings.settings);
   const f1 = within(screen.getByRole("region", { name: "F1 2025" }));
-  return { user, calls, f1, folder: () => f1.getByRole("textbox", { name: /install folder/ }) as HTMLInputElement };
+  const edit = async () => user.click(await f1.findByRole("button", { name: /^Edit/ }));
+  return { user, calls, f1, edit, folder: () => f1.getByRole("textbox", { name: /install folder/ }) as HTMLInputElement };
 }
 
-test("every game with an install shows its folder, and its switch hides the game", async () => {
+test("every game with an install can change its folder, and its switch hides the game", async () => {
   const settings = savedSettings({ hiddenGames: [] });
   const { user, f1 } = openGames({}, settings);
-  await waitFor(() => expect(screen.getAllByRole("textbox", { name: /install folder/ })).toHaveLength(7));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /^Edit .* install folder$/ })).toHaveLength(7));
   expect(screen.queryByRole("region", { name: "Gran Turismo 7" })).toBeNull();
   expect(f1.getByRole("status").textContent).toBe("Not found");
   const visible = f1.getByRole("switch", { name: "F1 2025" });
@@ -38,12 +39,12 @@ test("every game with an install shows its folder, and its switch hides the game
 
 test("a refused folder is explained, a good one is shown, and automatic detection clears it", async () => {
   const good = { directory: "C:\\Games\\F1 25", source: "manual", detected: true };
-  const { user, calls, f1, folder } = openGames({
+  const { user, calls, f1, edit, folder } = openGames({
     [`PUT ${INSTALLS}/f1-2025`]: ({ body }) => body?.directory === null ? NOT_FOUND
       : body?.directory === "C:\\Games" ? good
       : Response.json({ code: "INVALID_DIRECTORY" }, { status: 400 }),
   });
-  await waitFor(() => folder());
+  await edit();
   const save = f1.getByRole("button", { name: "Save" });
   expect((save as HTMLButtonElement).disabled).toBe(true);
   await user.type(folder(), "relative folder");
@@ -66,8 +67,9 @@ test("a refused folder is explained, a good one is shown, and automatic detectio
 });
 
 test("a chosen folder without the game any more stays visible and editable", async () => {
-  const { f1, folder } = openGames({ [`GET ${INSTALLS}/f1-2025`]: () => ({ directory: "C:\\Games\\F1 25", source: "manual", detected: false }) });
+  const { f1, edit, folder } = openGames({ [`GET ${INSTALLS}/f1-2025`]: () => ({ directory: "C:\\Games\\F1 25", source: "manual", detected: false }) });
   await waitFor(() => expect(f1.getByRole("status").textContent).toBe("Not found"));
+  await edit();
   expect(f1.getByText("Manual")).toBeDefined();
   expect([folder().value, folder().disabled]).toEqual(["C:\\Games\\F1 25", false]);
 });
@@ -75,5 +77,5 @@ test("a chosen folder without the game any more stays visible and editable", asy
 test("a dashboard on another PC says why it shows no folder", async () => {
   const { f1 } = openGames({ [`GET ${INSTALLS}/f1-2025`]: () => Response.json({ error: "local only" }, { status: 403 }) });
   await waitFor(() => expect(f1.getByRole("status").textContent).toBe("Install locations are available only on the local RaceIQ dashboard."));
-  expect(f1.queryByRole("textbox")).toBeNull();
+  expect(f1.queryByRole("button", { name: /^Edit/ })).toBeNull();
 });

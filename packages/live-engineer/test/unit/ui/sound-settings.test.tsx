@@ -6,7 +6,7 @@ import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
 import { LiveEngineerVoiceSettings } from "../../../ui/settings/LiveEngineerVoiceSettings";
-import { RadioModal } from "../../../ui/radio/RadioModal";
+import { RadioAudioSettings } from "../../../ui/radio/RadioSettings";
 
 const label = () => "";
 const labels = { cancel: m.common_cancel, clear: label, close: m.common_close, moreInfo: label, noData: label, noResults: label, notePlaceholder: label, noteTitle: label, save: m.common_save, search: label };
@@ -34,7 +34,7 @@ function openSettings(ui: ReactElement, answers: Record<string, object> = {}) {
 afterEach(() => { mock.restore(); });
 
 test("a new radio volume is saved, then heard once at that volume", async () => {
-  const { sent } = openSettings(<RadioModal />);
+  const { sent } = openSettings(<RadioAudioSettings />);
   const volume = screen.getByRole<HTMLInputElement>("slider", { name: /^Radio volume/ });
   fireEvent.blur(volume);
   expect(sent).toEqual([]);
@@ -42,6 +42,19 @@ test("a new radio volume is saved, then heard once at that volume", async () => 
   expect(sent).toEqual([]);
   fireEvent.pointerUp(volume);
   await waitFor(() => expect(sent).toEqual([["/api/settings", { radioVolume: 0.42 }], ["/api/live-engineer/radio-test", { volume: 0.42 }]]));
+});
+
+test("a chosen voice is saved", async () => {
+  const voice = (voiceId: string, displayName: string) => ({ voiceId, displayName, source: "pack" });
+  const { user, sent } = openSettings(<LiveEngineerVoiceSettings />, {
+    "/api/live-engineer/voices": { language: "en", selectedVoiceId: "amy", voices: [voice("amy", "Amy"), voice("joe", "Joe")] },
+    "/api/live-engineer/voice-packs": { packs: [{ language: "en", installedVersion: "1", installing: false }], download: null },
+  });
+  const select = screen.getByRole<HTMLInputElement>("combobox", { name: "Voice" });
+  await waitFor(() => expect(select.value).toBe("Amy"));
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "Joe" }));
+  await waitFor(() => expect(sent).toEqual([["/api/live-engineer/voices/selected", { voiceId: "joe" }]]));
 });
 
 test("a missing speech program is named, and the callout language can still be chosen", async () => {

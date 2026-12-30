@@ -44,7 +44,6 @@ import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-
 import { gameHasSetupFile } from "../../experiments/setup-lineage";
 import { readActiveSetup, writeAppliedSetup, type SetupWriteResult } from "../../setups/io";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";
-import { consultLapAnalystForSession } from "../../ai/consult-lap-analyst";
 import { loadCleanLapAggregate } from "../../experiments/lap-evidence/load";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -238,26 +237,6 @@ function buildSetupEngineerTools() {
         startingGrip: tc.startingGrip,
         staticWeather: tc.staticWeather,
       };
-    },
-  });
-
-  const consultLapAnalystTool = createTool({
-    id: "consult-lap-analyst",
-    description:
-      "Delegate a full corner-by-corner driving/telemetry analysis of the session's representative lap to the " +
-      "Lap Analyst — a separate expert agent. Use this when the driver asks something that needs telemetry " +
-      "insight beyond the setup itself (e.g. where they're losing time, braking/throttle habits, which corners " +
-      "cost the most), or to decide whether a slow lap is a driving issue rather than a setup one. Returns " +
-      "'available: false' when no lap has been driven yet. This is a heavier call than get_symptoms — reach for " +
-      "it when the setup signals aren't enough.",
-    inputSchema: NoInput,
-    outputSchema: z.object({
-      available: z.boolean(),
-      summary: z.string(),
-    }),
-    execute: async (_input, execCtx) => {
-      const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
-      return consultLapAnalystForSession(sessionId, { lapIds: branch.lapIds });
     },
   });
 
@@ -965,7 +944,6 @@ function buildSetupEngineerTools() {
     getSetupTool,
     getSymptomsTool,
     getTrackConditionsTool,
-    consultLapAnalystTool,
     getVersionHistoryTool,
     previewChangeTool,
     applyChangesTool,

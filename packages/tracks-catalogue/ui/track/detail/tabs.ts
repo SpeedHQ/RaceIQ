@@ -1,15 +1,14 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 
-export type TrackDetailTab = "info" | "laps" | "setups" | "guide" | "debug";
+export type TrackDetailTab = "info" | "laps" | "setups" | "debug";
 
 function gameTabs(gameId: GameId | null): readonly TrackDetailTab[] {
   switch (gameId) {
     case "fm-2023":
     case "ac-evo":
-      return ["info", "laps", "setups"];
     case "f1-2025":
     case "acc":
-      return ["info", "laps", "setups", "guide"];
+      return ["info", "laps", "setups"];
     default:
       return ["info", "laps"];
   }

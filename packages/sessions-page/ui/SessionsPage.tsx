@@ -12,15 +12,16 @@ import { SessionsImport } from "./SessionsImport";
 import { SessionsPager } from "./SessionsPager";
 import { PageSelectAll } from "./SelectAll";
 import { SessionToolbar } from "./SessionToolbar";
-import type { SetupImport } from "./types";
+import type { SetupImport, StintTable } from "./types";
 import { useExpandedSessions } from "./useExpandedSessions";
 import { useLapSort } from "./useLapSort";
 import { useSessionBrowser } from "./useSessionBrowser";
 import { useSessionActions } from "./useSessionActions";
 import { useSessionData } from "./useSessionData";
 import { useSessionSelection } from "./useSessionSelection";
+import { useSplitLayout } from "./useSplitLayout";
 
-export function SessionsPage({ SetupImport }: { SetupImport: SetupImport }) {
+export function SessionsPage({ SetupImport, StintTable }: { SetupImport: SetupImport; StintTable: StintTable }) {
   const gameId = useGameId();
   const { sessions, allLaps, lapsBySession, trackNames, names, isLoading, sessionsError, boundaryFailed, changeBoundary, refreshProcessingStatus } = useSessionData();
   const { exporting, runExport, analyseSession, saveSessionNotes } = useSessionActions(sessions, allLaps, gameId);
@@ -33,48 +34,53 @@ export function SessionsPage({ SetupImport }: { SetupImport: SetupImport }) {
   const [cleanupRequest, setCleanupRequest] = useState<SessionCleanupRequest | null>(null);
   const { view, openSessionId, tab, toolbarActivity, favoriteOnly, searchText, setTab, setActivity, setView, setFavoriteOnly, setSearch, list, setOpenSessionId, slice, setPage } = useSessionBrowser({ gameId, isLoading, sessions, allLaps, lapsBySession, names, setExpandedSessions });
   const { sortKey, sortDir, toggleSort, showEmpty, setShowEmpty, records, empty } = list;
-  const { itemCount, totalPages, visiblePage, pageItems, pageEvents, filteredCount, highlightFirst } = slice;
+  const { itemCount, totalPages, visiblePage, pageItems, pageEvents, filteredCount } = slice;
+
+  const { viewRef, headRef, isSplit, headHeight } = useSplitLayout();
 
   const lapTable = { sectorCount, lapSortKey, lapSortDir, toggleLapSort, selectedLaps, toggleLapSelection, refreshProcessingStatus };
+  const pager = <SessionsPager itemCount={itemCount} totalPages={totalPages} visiblePage={visiblePage} setPage={setPage} />;
 
   return (
-    <div className="ses-view" data-locale={getLocale()}>
+    <div ref={viewRef} className="ses-view" data-locale={getLocale()}>
       {importOpen && <SessionsImport gameId={gameId} SetupImport={SetupImport} onClose={() => setImportOpen(false)} />}
       <SessionCleanupDialog request={cleanupRequest} onClose={() => setCleanupRequest(null)} onCompleted={completedCleanup} />
-      <SessionToolbar
-        sessions={sessions}
-        allLaps={allLaps}
-        trackNames={trackNames}
-        count={filteredCount}
-        view={view}
-        setView={setView}
-        showEmpty={showEmpty}
-        setShowEmpty={setShowEmpty}
-        isLoading={isLoading}
-        sessionsError={sessionsError}
-        tab={tab}
-        setTab={setTab}
-        favoriteOnly={favoriteOnly}
-        activity={toolbarActivity}
-        setActivity={setActivity}
-        setFavoriteOnly={setFavoriteOnly}
-        search={searchText}
-        setSearch={setSearch}
-        selectedSessions={selectedSessions}
-        selectedLaps={selectedLaps}
-        clearSelection={clearSelection}
-        exporting={exporting}
-        runExport={runExport}
-        setImportOpen={setImportOpen}
-        openCleanup={() => setCleanupRequest({ mode: "selected", sessionIds: [...selectedSessions] })}
-        confirmDelete={confirmDelete}
-        setConfirmDelete={setConfirmDelete}
-        deleteSelected={deleteSelected}
-        isDeleting={isDeleting}
-        deleteError={deleteError}
-        selectAll={<PageSelectAll view={view} pageEvents={pageEvents} pageItems={pageItems} isLoading={isLoading} sessionsError={sessionsError} lapsBySession={lapsBySession} selectedSessions={selectedSessions} setSelectedSessions={setSelectedSessions} selectedLaps={selectedLaps} setSelectedLaps={setSelectedLaps} />}
-      />
-      {boundaryFailed && <p role="alert" className="ses-alert">{m.sessions_event_change_failed()}</p>}
+      <div ref={headRef} className="ses-top">
+        <SessionToolbar
+          sessions={sessions}
+          allLaps={allLaps}
+          trackNames={trackNames}
+          count={filteredCount}
+          view={view}
+          setView={setView}
+          showEmpty={showEmpty}
+          setShowEmpty={setShowEmpty}
+          isLoading={isLoading}
+          sessionsError={sessionsError}
+          tab={tab}
+          setTab={setTab}
+          favoriteOnly={favoriteOnly}
+          activity={toolbarActivity}
+          setActivity={setActivity}
+          setFavoriteOnly={setFavoriteOnly}
+          search={searchText}
+          setSearch={setSearch}
+          selectedSessions={selectedSessions}
+          selectedLaps={selectedLaps}
+          clearSelection={clearSelection}
+          exporting={exporting}
+          runExport={runExport}
+          setImportOpen={setImportOpen}
+          openCleanup={() => setCleanupRequest({ mode: "selected", sessionIds: [...selectedSessions] })}
+          confirmDelete={confirmDelete}
+          setConfirmDelete={setConfirmDelete}
+          deleteSelected={deleteSelected}
+          isDeleting={isDeleting}
+          deleteError={deleteError}
+          selectAll={<PageSelectAll view={view} pageEvents={pageEvents} pageItems={pageItems} isLoading={isLoading} sessionsError={sessionsError} lapsBySession={lapsBySession} selectedSessions={selectedSessions} setSelectedSessions={setSelectedSessions} selectedLaps={selectedLaps} setSelectedLaps={setSelectedLaps} />}
+        />
+        {boundaryFailed && <p role="alert" className="ses-alert">{m.sessions_event_change_failed()}</p>}
+      </div>
       {view === "events" ? (
         <SessionEventList
           items={pageEvents}
@@ -84,7 +90,10 @@ export function SessionsPage({ SetupImport }: { SetupImport: SetupImport }) {
           sessionsError={sessionsError}
           empty={empty}
           gameId={gameId}
-          highlightFirst={highlightFirst}
+          StintTable={StintTable}
+          isSplit={isSplit}
+          headHeight={headHeight}
+          pager={pager}
           openSessionId={openSessionId}
           setOpenSessionId={setOpenSessionId}
           selectedSessions={selectedSessions}
@@ -95,30 +104,32 @@ export function SessionsPage({ SetupImport }: { SetupImport: SetupImport }) {
           changeBoundary={changeBoundary}
         />
       ) : (
-        <SessionList
-          rows={pageItems}
-          lapsBySession={lapsBySession}
-          records={records}
-          names={names}
-          isLoading={isLoading}
-          sessionsError={sessionsError}
-          gameId={gameId}
-          empty={empty}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          toggleSort={toggleSort}
-          expandedSessions={expandedSessions}
-          toggleExpand={toggleExpand}
-          selectedSessions={selectedSessions}
-          setSelectedSessions={setSelectedSessions}
-          toggleSessionSelection={toggleSessionSelection}
-          setSelectedLaps={setSelectedLaps}
-          lapTable={lapTable}
-          saveSessionNotes={saveSessionNotes}
-          analyseSession={analyseSession}
-        />
+        <>
+          <SessionList
+            rows={pageItems}
+            lapsBySession={lapsBySession}
+            records={records}
+            names={names}
+            isLoading={isLoading}
+            sessionsError={sessionsError}
+            gameId={gameId}
+            empty={empty}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            toggleSort={toggleSort}
+            expandedSessions={expandedSessions}
+            toggleExpand={toggleExpand}
+            selectedSessions={selectedSessions}
+            setSelectedSessions={setSelectedSessions}
+            toggleSessionSelection={toggleSessionSelection}
+            setSelectedLaps={setSelectedLaps}
+            lapTable={lapTable}
+            saveSessionNotes={saveSessionNotes}
+            analyseSession={analyseSession}
+          />
+          {pager}
+        </>
       )}
-      <SessionsPager itemCount={itemCount} totalPages={totalPages} visiblePage={visiblePage} setPage={setPage} />
     </div>
   );
 }

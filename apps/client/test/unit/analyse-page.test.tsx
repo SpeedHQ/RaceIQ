@@ -1,8 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
-import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { analyseRoutes, openAnalyse } from "../support/analyse-page";
 import { compareLap } from "../support/compare-page";
 import { withLayoutWidth, withoutGraphics } from "../support/replay-lap";
@@ -38,18 +36,6 @@ test("a lap opened from its session offers only that session's laps, and choosin
   expect(position().value).toBe("0");
 });
 
-test("the track and car of a session's lap are labelled in the chosen language", async () => {
-  const locale = getLocale();
-  overwriteGetLocale(() => "de");
-  try {
-    await openAnalyse();
-    expect((await screen.findByText(/^Strecke: /)).textContent).not.toBe("Strecke: ");
-    expect((await screen.findByText(/^Auto: /)).textContent).not.toBe("Auto: ");
-  } finally {
-    overwriteGetLocale(() => locale);
-  }
-});
-
 test("a tune chosen for the lap and its notes are saved on that lap", async () => {
   const { user, calls } = await openAnalyse({ routes: {
     "GET /api/tunes": [{ id: 4, name: "Wet setup" }], "PATCH /api/laps/7/tune": { ok: true }, "PATCH /api/laps/7/notes": { ok: true },
@@ -70,30 +56,40 @@ test("a tune chosen for the lap and its notes are saved on that lap", async () =
 test("the guide explains the data panel and closes again", async () => {
   const { user } = await openAnalyse();
   await metrics();
-  expect(screen.getByRole("heading", { name: /Suspension/, level: 4 })).toBeDefined();
   await user.click(screen.getByRole("button", { name: "Guide" }));
   const guide = await screen.findByRole("dialog", { name: "Data Panel Guide" });
   await user.click(within(guide).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Data Panel Guide" })).toBeNull());
 });
 
-test("without an AI provider the AI panel leads to the AI settings", async () => {
+test("the panel views switch beside the scene and Overview brings the data panel back", async () => {
   const { user } = await openAnalyse();
   await metrics();
-  await user.click(screen.getByRole("button", { name: "AI Analysis" }));
-  expect(await screen.findByText("AI not set up")).toBeDefined();
-  await user.click(screen.getAllByRole("button", { name: "Set up AI" })[0]!);
-  expect(uiStore.get()).toMatchObject({ settingsOpen: true, settingsSection: "ai" });
-  uiStore.actions.closeSettings();
+  const views = within(screen.getByRole("group", { name: "Dock pages" }));
+  await user.click(views.getByRole("button", { name: "Corner phases" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Metrics at Cursor" })).toBeNull());
+  expect(views.getByRole("button", { name: "Corner phases" }).getAttribute("aria-pressed")).toBe("true");
+  await user.click(views.getByRole("button", { name: "Overview" }));
+  await metrics();
 });
 
-test("the balance row explains the decision it shows", async () => {
-  await openAnalyse({ channels: () => ({ "motion.acceleration-x": 9, "motion.angular-velocity-y": 0.1, "tires.tire-slip-angle": [0.12, 0.12, 0.02, 0.02] }) });
+test("without an AI provider the chat leads to the AI settings", async () => {
+  const { user } = await openAnalyse();
   await metrics();
-  const trigger = within(document.getElementById("replay-data-panel")!).getByRole("button", { name: /Balance tooltip/ });
+  await user.click(screen.getByRole("button", { name: "AI chat" }));
+  expect((await screen.findByRole("link", { name: "Set up AI" })).getAttribute("href")).toBe("/settings/ai");
+});
+
+test("the balance row explains the decision it shows, outside the panel that would cut it off", async () => {
+  const { user } = await openAnalyse({ channels: () => ({ "motion.acceleration-x": 9, "motion.angular-velocity-y": 0.1, "tires.tire-slip-angle": [0.12, 0.12, 0.02, 0.02] }) });
+  await metrics();
+  const trigger = within(document.getElementById("replay-data-panel")!).getByRole("button", { name: /Balance: show explanation/ });
   const decision = trigger.parentElement!.textContent!.match(/(Understeer|Neutral|Oversteer)\s*\(([+-]?\d\.\d{2})\)/)!;
   expect(decision[1]).toBe("Understeer");
-  expect(within(trigger.parentElement!).getByRole("tooltip").textContent).toContain(`Decision — ${decision[1]} (${decision[2]})`);
+  await user.hover(trigger);
+  const note = await screen.findByRole("tooltip");
+  expect(note.textContent).toContain(`Decision — ${decision[1]} (${decision[2]})`);
+  expect(document.getElementById("replay-data-panel")!.contains(note)).toBe(false);
 });
 
 test("the page says it is loading until the lap arrives", async () => {
@@ -170,4 +166,16 @@ test("an F1 lap opens the car setup it was driven with", async () => {
   const setup = within(await screen.findByRole("dialog", { name: "Car Setup" }));
   expect(setup.getByText("Aerodynamics")).toBeDefined();
   expect(setup.getByText("23")).toBeDefined();
+});
+
+test("a second lap picked beside the lap opens Compare with both, and only laps of this track are offered", async () => {
+  const laps = [compareLap(7), compareLap(8), compareLap(9, { trackId: "5" }), compareLap(10, { sessionId: 4, carId: "6" }), compareLap(11, { telemetryAvailable: false })];
+  const { user, address } = await openAnalyse({ laps });
+  await metrics();
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "Pick one more lap to compare" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  await user.click(picker);
+  expect(screen.getAllByRole("option").map((option) => option.textContent!.match(/^Lap \d+/)?.[0])).toEqual(["Lap 8", "Lap 10"]);
+  await user.click(screen.getByRole("option", { name: /^Lap 10/ }));
+  await waitFor(() => expect(address()).toStartWith("/acc/compare"));
 });

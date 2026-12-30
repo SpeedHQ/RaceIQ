@@ -26,6 +26,14 @@ const LAP_REJECT_REASONS = [
 ] as const;
 export type LapRejectReason = (typeof LAP_REJECT_REASONS)[number];
 
+/** One trip out of the pits inside a run. */
+export interface ExperimentOutingView {
+  number: number;
+  cleanLaps: number;
+  lapCount: number;
+  bestLapSec: number | null;
+}
+
 export interface ExperimentRunView {
   id: number;
   /** Increases on every change. Clients ignore a revision that is not newer for the same run. */
@@ -46,6 +54,11 @@ export interface ExperimentRunView {
   endReason: RunEndReason | null;
   targetLaps: number;
   cleanLaps: number;
+  outing: number;
+  /** Null when the game does not tell. */
+  inPits: boolean | null;
+  /** Outings with laps of `version`, ascending. */
+  outings: ExperimentOutingView[];
   unassignedLapIds: number[];
   lastLap: { id: number; lapTimeSec: number; counted: boolean; reason: LapRejectReason | null } | null;
   changes: { label: string; from: string | null; to: string }[];

@@ -92,3 +92,13 @@ export interface Tune {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface TuneLapStats {
+  lapCount: number;
+  tracks: {
+    trackId: string;
+    lapCount: number;
+    bestLapTime: number | null;
+    sectorTimes: number[] | null;
+  }[];
+}

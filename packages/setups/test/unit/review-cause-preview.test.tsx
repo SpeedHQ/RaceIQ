@@ -53,8 +53,8 @@ const previewButton = () => screen.queryByRole("button", { name: "Preview with S
 
 test("a cause hands its change to the Setup Engineer as an unsent request for a preview", async () => {
   const { user, sent } = await openCauses("car", CONFIGURED);
-  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message input" });
   await user.click(previewButton()!);
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message input" });
   await waitFor(() => expect(box.value).toBe("Can you preview this change: Rear Wing, decrease, small? Reason: Aero balance too far rearward (T9). Tell me what gets worse."));
   expect(sent()).toEqual([]);
 });

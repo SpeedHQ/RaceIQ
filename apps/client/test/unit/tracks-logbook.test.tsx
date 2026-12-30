@@ -29,12 +29,12 @@ function openTracks(visits: unknown = VISITS) {
   return { ...renderLogbook("fm-2023", <TracksLogbook gameId="fm-2023" />), answerVisits: (next: unknown) => { logbook = next; } };
 }
 
-const strip = () => screen.findByRole("group", { name: "Tracks you have driven, latest first" });
-const driven = async () => within(await strip()).getAllByRole("button").map((button) => button.dataset.testid!.replace("logbook-film-", ""));
+const strip = () => screen.findByRole("group", { name: "Tracks you have driven, longest time first" });
+const driven = async () => within(await strip()).getAllByRole("button").map((button) => button.dataset.testid!.replace("logbook-pick-", ""));
 const venues = () => screen.queryAllByTestId(/^logbook-venue-/).map((link) => link.dataset.testid!.replace("logbook-venue-", ""));
 const link = (name: string) => screen.queryByRole("link", { name })?.getAttribute("href") ?? null;
 
-test("the latest track leads with its best lap, gain, map, pace and visits", async () => {
+test("the longest driven track leads with its best lap, gain, map, pace and visits", async () => {
   const { user } = openTracks();
   expect(await driven()).toEqual(["t1", "t2"]);
   const detail = within(screen.getByTestId("logbook-detail"));
@@ -50,7 +50,7 @@ test("the latest track leads with its best lap, gain, map, pace and visits", asy
   expect(visits).toContain("Today");
   expect(visits).toContain("Yesterday");
 
-  await user.click(screen.getByTestId("logbook-film-t2"));
+  await user.click(screen.getByTestId("logbook-pick-t2"));
   expect(text()).toContain("No valid lap yet");
   expect(text()).not.toContain("faster than before");
   expect(link("Review best lap")).toBeNull();

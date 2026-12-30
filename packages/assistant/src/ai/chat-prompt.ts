@@ -1,7 +1,5 @@
 /**
- * Build the system prompt for the chat agent.
- * Includes the same telemetry context as the analysis prompt,
- * plus the original analysis as reference.
+ * Build the system prompt for the chat agent from the lap's telemetry.
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
@@ -35,7 +33,6 @@ export function buildChatSystemPrompt(
   unit: UnitSystem = "metric",
   temperatureUnit: TemperatureUnit = unit === "metric" ? "C" : "F",
   tune?: Tune,
-  analysisJson?: string,
   language: string = "en",
 ): string {
   const gameId: GameId = lap.gameId ?? packets[0]?.gameId;
@@ -62,26 +59,6 @@ export function buildChatSystemPrompt(
       "\n";
   }
 
-  let analysisContext = "";
-  if (analysisJson) {
-    try {
-      const parsed = JSON.parse(analysisJson);
-      analysisContext = `\n--- PREVIOUS ANALYSIS (already shown to driver) ---\nVerdict: ${parsed.verdict ?? "Not provided"}\n`;
-      if (parsed.corners?.length) {
-        analysisContext += `Problem corners: ${parsed.corners.map((c: any) => `${c.name} (${c.severity}): ${c.issue}`).join("; ")}\n`;
-      }
-      if (parsed.technique?.length) {
-        analysisContext += `Technique tips: ${parsed.technique.map((t: any) => t.tip).join("; ")}\n`;
-      }
-      if (parsed.setup?.length) {
-        analysisContext += `Setup changes: ${parsed.setup.map((s: any) => `${s.component ?? "Setup"}: current ${s.current ?? "unspecified"}, target ${s.target ?? "unspecified"}${s.reason ? ` (${s.reason})` : ""}`).join("; ")}\n`;
-      }
-    } catch {
-      analysisContext = `\n--- PREVIOUS ANALYSIS ---\n${analysisJson}\n`;
-    }
-  }
-
-
   // Game-specific extended context
   let extendedContext = "";
   if (serverAdapter?.buildAiContext && packets.length > 0) {
@@ -105,7 +82,7 @@ ${formatLapChatIdentity(lap)}
 Car: ${carName}
 Track: ${trackName}
 Lap #${lap.lapNumber} — ${lap.lapTime.toFixed(3)}s${lap.isValid ? "" : " (INVALID)"}
-${tuneText}${analysisContext}
+${tuneText}
 --- TELEMETRY DATA ---
 ${exportText}
 ${cornerData}

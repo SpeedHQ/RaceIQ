@@ -11,8 +11,8 @@ interface SectionProps {
 function Section({ title, children }: SectionProps) {
   return (
     <div>
-      <h3 className="text-app-compact uppercase tracking-wider font-semibold text-app-text-muted mb-2 pb-1 border-b border-app-border">{title}</h3>
-      <div className="space-y-1.5 text-app-compact font-mono">{children}</div>
+      <h3 className="mb-3 text-app-body font-semibold text-app-text">{title}</h3>
+      <div className="space-y-2.5 text-app-detail">{children}</div>
     </div>
   );
 }
@@ -20,8 +20,8 @@ function Section({ title, children }: SectionProps) {
 function Row({ label, desc }: { label: string; desc: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1 @sm/data-guide:flex-row @sm/data-guide:gap-3">
-      <span className="w-full shrink-0 text-app-text @sm/data-guide:w-24">{label}</span>
-      <span className="text-app-text-muted leading-relaxed">{desc}</span>
+      <span className="w-full shrink-0 font-medium text-app-text @sm/data-guide:w-32">{label}</span>
+      <span className="text-app-text-secondary leading-relaxed">{desc}</span>
     </div>
   );
 }
@@ -58,18 +58,16 @@ export function DataGuideModal({ onClose }: { onClose: () => void }) {
         if (!open) onClose();
       }}
     >
-      <DialogContent size="lg" showCloseButton={false} overlayClassName="bg-app-bg/60" className="@container/data-guide flex min-h-0 max-h-[85vh] max-w-[560px] flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-0 border-b border-app-border px-5 py-3">
-          <DialogTitle id="analyse-data-guide-title" className="text-sm font-semibold text-app-text">
+      <DialogContent size="lg" showCloseButton={false} className="@container/data-guide flex min-h-0 max-h-[85vh] max-w-[560px] flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 px-5 pt-5 pb-4">
+          <DialogTitle id="analyse-data-guide-title">
             {m.analyse_data_guide_title()}
           </DialogTitle>
-          <Button variant="app-ghost" size="app-sm" aria-label={m.common_close()} onClick={onClose}>
+          <Button variant="close-action" size="icon-sm" aria-label={m.common_close()} onClick={onClose}>
             <X className="w-4 h-4" />
           </Button>
         </DialogHeader>
-        {/* Scrollable content */}
-        <div className="min-h-0 overflow-y-auto px-5 py-4 space-y-5">
-          {/* Metrics */}
+        <div className="min-h-0 space-y-6 divide-y divide-app-border overflow-y-auto px-5 pb-5 [&>*:not(:last-child)]:pb-6">
           <Section title={m.dataguide_metrics()}>
             <Row label={m.dataguide_speed()} desc={m.dataguide_desc_speed()} />
             <Row label={m.dataguide_rpm()} desc={m.dataguide_desc_rpm()} />
@@ -80,8 +78,6 @@ export function DataGuideModal({ onClose }: { onClose: () => void }) {
             <Row label={m.dataguide_power_torque()} desc={m.dataguide_desc_power_torque()} />
             <Row label={m.dataguide_fuel()} desc={m.dataguide_desc_fuel()} />
           </Section>
-
-          {/* Dynamics */}
           <Section title={m.dataguide_dynamics()}>
             <Row
               label={m.dataguide_balance()}
@@ -121,19 +117,15 @@ export function DataGuideModal({ onClose }: { onClose: () => void }) {
               label={m.dataguide_surface()}
               desc={
                 <>
-                  <span className="text-app-text">CURB</span> {m.dataguide_surface_curb()} · <span className="text-app-text">WET XX%</span> {m.dataguide_surface_wet()}
+                  <span className="text-app-text">{m.analyse_dynamics_curb()}</span> {m.dataguide_surface_curb()} · <span className="text-app-text">{m.analyse_dynamics_wet()} XX%</span> {m.dataguide_surface_wet()}
                 </>
               }
             />
           </Section>
-
-          {/* Slip */}
           <Section title={m.dataguide_slip()}>
             <Row label={m.dataguide_ratio()} desc={m.dataguide_desc_ratio()} />
             <Row label={m.dataguide_angle()} desc={m.dataguide_desc_angle()} />
           </Section>
-
-          {/* Wheels */}
           <Section title={m.dataguide_wheels()}>
             <Row label={m.dataguide_rotation_s()} desc={m.dataguide_desc_rotation()} />
             <Row
@@ -162,8 +154,6 @@ export function DataGuideModal({ onClose }: { onClose: () => void }) {
               }
             />
           </Section>
-
-          {/* Suspension */}
           <Section title={m.dataguide_suspension()}>
             <Row
               label={m.dataguide_travel()}

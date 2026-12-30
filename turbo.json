@@ -434,6 +434,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js",
+        "$TURBO_ROOT$/packages/tooling/quality/i18n-lint-plugin.js",
         "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"
       ],
       "outputs": [],

@@ -10,7 +10,7 @@ import { balanceColor, frictionUtilColor, resolveTireStatuses, slipRatioColor, t
 import { m } from "@raceiq/client-platform/messages";
 import { WheelTable } from "./WheelTable";
 import { semanticNumber, semanticWheelNumbers, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { Button } from "@raceiq/client-ui/button";
+import { Tooltip } from "@raceiq/client-ui/InfoTooltip";
 import { colored, hasReading, hasSurfaceAndInnerTemperatures, isPitSnapshot, metricReadings, NO_READINGS, readingCell, UNAVAILABLE, valueBinding, wheelRow, type WheelReadings } from "./wheel-cells";
 
 const reportedNumber = (frame: SemanticAnalysisFrame, id: Parameters<typeof semanticNumber>[1]): number | null =>
@@ -36,7 +36,7 @@ interface TableProps extends Props {
 }
 type Balance = NonNullable<ReturnType<typeof resolveBalance>>;
 
-const TOOLTIP_CLASS = "pointer-events-none absolute top-full left-0 z-50 mt-2 hidden w-[min(320px,calc(100vw-2rem))] rounded border border-app-border-input bg-app-surface-alt px-2.5 py-2 text-app-caption text-app-text-secondary normal-case tracking-normal group-hover:block group-focus-within:block";
+const TOOLTIP_CLASS = "w-[min(320px,calc(100vw-2rem))] max-w-none px-2.5 py-2";
 const BALANCE_NAMES = { neutral: "Neutral", understeer: "Understeer", oversteer: "Oversteer" } as const;
 const BALANCE_MESSAGES = { neutral: m.dynamics_state_neutral, understeer: m.dynamics_state_understeer, oversteer: m.dynamics_state_oversteer } as const;
 
@@ -93,19 +93,21 @@ function resolvePanelGrip(frame: SemanticAnalysisFrame, gameId: GameId, metric: 
 }
 
 function BalanceRow({ balance }: { balance: Balance | null }) {
-  return <div className="flex justify-between"><Button variant="plain" size="content" type="button" className="group relative flex items-center gap-1 text-app-text-muted outline-none focus-visible:ring-2 focus-visible:ring-app-accent" aria-label={`${m.label_balance()}: Balance tooltip`}>{m.label_balance()} {balance && <><Info className="size-3 cursor-help text-app-text-dim" aria-hidden="true" /><BalanceTooltip balance={balance} /></>}</Button><span className="tabular-nums text-app-text-dim">{balance ? <span style={{ color: balanceColor(balance.state) }}>{BALANCE_NAMES[balance.state]}(<SignedAmount value={balance.balance} />)</span> : "—"}</span></div>;
+  return <div className="flex justify-between"><Tooltip position="bottom" label={m.analyse_balance_explained()} className="text-app-text-muted" contentClassName={TOOLTIP_CLASS} content={balance && <BalanceExplanation balance={balance} />}>
+    {m.label_balance()} {balance && <Info className="size-3 text-app-text-dim" aria-hidden="true" />}
+  </Tooltip><span className="tabular-nums text-app-text-dim">{balance ? <span style={{ color: balanceColor(balance.state) }}>{BALANCE_NAMES[balance.state]}(<SignedAmount value={balance.balance} />)</span> : "—"}</span></div>;
 }
 
 function SignedAmount({ value }: { value: number }) {
   return <>{value > 0 ? "+" : ""}{value.toFixed(2)}</>;
 }
 
-function BalanceTooltip({ balance }: { balance: Balance }) {
+function BalanceExplanation({ balance }: { balance: Balance }) {
   const { slipAvailable } = balance;
   const agreement = signalAgreement(balance);
   const color = balanceColor(balance.state);
   return (
-    <span role="tooltip" className={TOOLTIP_CLASS}>
+    <>
       <span className="block mb-1">{slipAvailable ? m.analyse_dynamics_explanation() : m.analyse_dynamics_explanation_yaw()}</span>
       <span className="block mb-2 text-app-text-dim">{slipAvailable ? m.analyse_dynamics_understeer() : m.analyse_dynamics_oversteer()}<br />{m.analyse_dynamics_gated()}</span>
       <svg viewBox="0 0 200 132" className="!w-full !h-auto" aria-hidden="true">
@@ -129,7 +131,7 @@ function BalanceTooltip({ balance }: { balance: Balance }) {
         <circle cx={balanceBarX(balance.balance)} cy="87" r="4" fill={color} stroke="var(--app-surface)" strokeWidth="1" />
         <text x="0" y="124" fill="currentColor" fontSize="7" fontWeight="var(--font-weight-semibold)"> {m.analyse_decision()} — <tspan fill={color}>{BALANCE_MESSAGES[balance.state]()} (<SignedAmount value={balance.balance} />)</tspan></text>
       </svg>
-    </span>
+    </>
   );
 }
 
@@ -225,7 +227,7 @@ function SlipTable({ frame, gameId, estimatedSlipAngles, angleDisclosure, analys
   const speedMps = reportedNumber(frame, "motion.speed") ?? 0;
   const slipRatios = resolveSlipRatios(frame, gameId, analysis);
   const slipAngles = estimatedSlipAngles ?? resolveSlipAngles(frame, analysis.slipAngle);
-  const ratioLabel = gameId === "ams2" ? estimatedLabel(m.analyse_dynamics_ratio(), AMS2_RATIO_NOTE, true) : m.analyse_dynamics_ratio();
+  const ratioLabel = gameId === "ams2" ? estimatedLabel(m.analyse_dynamics_ratio(), AMS2_RATIO_NOTE) : m.analyse_dynamics_ratio();
   const angleLabel = estimatedSlipAngles
     ? estimatedLabel(m.analyse_dynamics_angle(), `${AMS2_ANGLE_NOTE}${angleDisclosure ? ` ${angleDisclosure}` : ""}`)
     : m.analyse_dynamics_angle();
@@ -262,9 +264,8 @@ function slipAngleColor(angle: number, speedMps: number): string {
 const AMS2_RATIO_NOTE = "AMS2 does not output tire slip ratio. Estimated from recorded wheel rotation and vehicle speed: (wheel speed − vehicle speed) / max(wheel speed, vehicle speed, 0.1 m/s). Wheel speed is rotation × tire radius. When tire radius is unavailable, it is inferred from vehicle speed and the two slowest wheels, with a 0.33 m fallback at low speed or rotation. Positive means wheelspin; negative means braking slip. This is an estimate, not a direct tire measurement.";
 const AMS2_ANGLE_NOTE = "AMS2 does not output this channel. This estimate is calculated from recorded position/yaw history, steering input, and estimated wheel geometry.";
 
-function estimatedLabel(label: string, note: string, focusable = false) {
-  return <span className="group relative" tabIndex={focusable ? 0 : undefined}>
-    {label} <Info className="size-3 inline-block align-[-1px] text-status-warning cursor-help" aria-hidden="true" />
-    <span role="tooltip" className={TOOLTIP_CLASS}>{note}</span>
-  </span>;
+function estimatedLabel(label: string, note: string) {
+  return <Tooltip position="bottom" contentClassName={TOOLTIP_CLASS} content={note}>
+    {label} <Info className="size-3 text-status-warning" aria-hidden="true" />
+  </Tooltip>;
 }

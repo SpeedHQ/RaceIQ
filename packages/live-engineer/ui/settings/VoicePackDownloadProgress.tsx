@@ -17,10 +17,10 @@ export function VoicePackDownloadProgress({ download, label, locale }: { downloa
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent ?? undefined}
-      className="h-1.5 overflow-hidden rounded-full bg-app-surface-alt"
+      className="h-1.5 overflow-hidden rounded-full bg-app-progress-track"
     >
       <div className={`h-full rounded-full bg-app-accent transition-[width]${percent === null ? " w-1/3 animate-pulse" : ""}`} style={percent === null ? undefined : { width: `${percent}%` }} />
     </div>
-    <p className="text-xs tabular-nums text-app-text-muted">{totalBytes ? `${received} / ${formatVoicePackBytes(totalBytes, locale)}` : received}</p>
+    <p className="text-app-detail tabular-nums text-app-text-secondary">{totalBytes ? `${received} / ${formatVoicePackBytes(totalBytes, locale)}` : received}</p>
   </div>;
 }

@@ -3,5 +3,6 @@ import { featureFlags, subscribeFeatureFlags } from "@raceiq/shared/platform/run
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 export function useFeatureFlag<K extends keyof ReleaseFeatureFlags>(name: K): ReleaseFeatureFlags[K] {
-  return useSyncExternalStore(subscribeFeatureFlags, () => featureFlags()[name]);
+  const read = () => featureFlags()[name];
+  return useSyncExternalStore(subscribeFeatureFlags, read, read);
 }

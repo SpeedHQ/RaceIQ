@@ -12,6 +12,7 @@ interface DockActionsInput {
   editing: boolean;
   narrow: boolean;
   pageLocked: boolean;
+  customizable: boolean;
   pages: WorkspacePages;
   pagePresets: readonly WorkspacePagePreset[];
   store: WorkspaceLayoutStore;
@@ -29,8 +30,8 @@ function blockedReasons(narrow: boolean, pageLocked: boolean, pageCount: number)
   return { create: limit, edit: pageLocked ? limit : undefined };
 }
 
-function dockActionsFor({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo, resetLayout }: DockActionsInput): DockAction[] {
-  if (editing) return [];
+function dockActionsFor({ editing, narrow, pageLocked, customizable, pages, pagePresets, store, edit, rename, undo, resetLayout }: DockActionsInput): DockAction[] {
+  if (editing || !customizable) return [];
   const { loaded, desktopLayout, desktopRef, applyDesktop } = store;
   const { activeIndex, tabs } = pages;
   const blocked = blockedReasons(narrow, pageLocked, pages.count);

@@ -108,7 +108,6 @@
         "@assistant-ui/tap": "0.9.29",
         "@base-ui/react": "^1.10.0",
         "@fontsource-variable/geist": "^5.3.1",
-        "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/assistant-ui": "workspace:*",
         "@raceiq/cars-catalogue": "workspace:*",
@@ -141,7 +140,6 @@
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
         "hono": "5.0.6",
-        "html-to-image": "^1.11.13",
         "lucide-react": "^1.96.0",
         "qrcode.react": "^4.2.0",
         "react": "^19.3.1",
@@ -256,7 +254,6 @@
         "@raceiq/db": "workspace:*",
         "@raceiq/experiments": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
-        "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -288,7 +285,6 @@
         "ai": "7.1.21",
         "class-variance-authority": "^0.7.1",
         "hono": "5.0.6",
-        "html-to-image": "^1.11.13",
         "lucide-react": "^1.96.0",
         "react": "^19.3.1",
         "react-markdown": "^10.1.0",
@@ -415,6 +411,7 @@
         "lucide-react": "^1.96.0",
       },
       "devDependencies": {
+        "@raceiq/test-dom": "workspace:*",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
       },
@@ -1757,8 +1754,6 @@
 
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.1", "", {}, "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="],
 
-    "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.1", "", {}, "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="],
-
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
 
     "@formatjs/icu-messageformat-parser": ["@formatjs/icu-messageformat-parser@3.5.23", "", { "dependencies": { "@formatjs/icu-skeleton-parser": "2.1.13" } }, "sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w=="],
@@ -3014,8 +3009,6 @@
     "help-me": ["help-me@5.0.0", "", {}, "sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg=="],
 
     "hono": ["hono@5.0.6", "", {}, "sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ=="],
-
-    "html-to-image": ["html-to-image@1.11.13", "", {}, "sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg=="],
 
     "html-url-attributes": ["html-url-attributes@3.0.1", "", {}, "sha512-ol6UPyBWqsrO6EJySPz2O7ZSr856WDrEzM5zMqp+FJJLGMW35cLYmmZnl0vztAZxRUoNZJFTCohfjuIJ8I4QBQ=="],
 

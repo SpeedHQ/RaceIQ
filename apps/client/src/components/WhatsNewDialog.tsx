@@ -1,11 +1,11 @@
 import { useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@raceiq/client-ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@raceiq/client-ui/dialog";
 import { m } from "@raceiq/client-platform/messages";
 import type { ReleaseInfo } from "@raceiq/shared/platform/runtime/version-info";
+import { ReleaseEntries, QUIET_PILL } from "@raceiq/settings/ui";
 import { client } from "@/lib/rpc";
-import { ReleaseList } from "./ReleaseList";
 
 export function WhatsNewDialog({ releases, onClose }: { releases: [ReleaseInfo, ...ReleaseInfo[]]; onClose: () => void }) {
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -16,18 +16,14 @@ export function WhatsNewDialog({ releases, onClose }: { releases: [ReleaseInfo, 
         if (!open) onClose();
       }}
     >
-      <DialogContent size="md" initialFocus={closeButton} showCloseButton={false} overlayClassName="bg-app-bg/60" className="max-h-[90vh] overflow-y-auto gap-0 bg-app-bg p-0">
-        <DialogHeader className="border-b border-app-border px-5 py-4">
-          <DialogTitle className="text-sm font-semibold text-app-text">{m.whats_new_title({ version: releases[0].version })}</DialogTitle>
-        </DialogHeader>
-        <div className="px-5 py-5 space-y-5">
-          <ReleaseList releases={releases} className="max-h-[60vh]" />
-          <div className="flex justify-end">
-            <Button ref={closeButton} variant="app-primary" size="app-md" onClick={onClose}>
-              {m.common_close()}
-            </Button>
-          </div>
-        </div>
+      <DialogContent size="lg" initialFocus={closeButton} showCloseButton={false} className="flex max-h-[min(45rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-4 overflow-hidden">
+        <DialogTitle>{m.whats_new_title({ version: releases[0].version })}</DialogTitle>
+        <section tabIndex={0} aria-label={m.updates_release_notes()} className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-accent">
+          <ReleaseEntries releases={releases} />
+        </section>
+        <Button ref={closeButton} type="button" className={`${QUIET_PILL} self-end`} onClick={onClose}>
+          {m.common_close()}
+        </Button>
       </DialogContent>
     </Dialog>
   );

@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { Lane } from "./Lane";
 import { buildCornerInputMetrics } from "./input-analysis";
@@ -21,7 +22,7 @@ export function BrakingPanel({
   onZoomOut,
   tooltipMode = "per-lap",
 }: CornerInputPanelProps & { issues: TuneIssue[] }) {
-  if (corners.length === 0) return <div className="text-app-text-dim text-sm">No braking segments available for this track.</div>;
+  if (corners.length === 0) return <div className="text-app-text-dim text-sm">{m.trackfocus_no_braking()}</div>;
   const metrics = buildCornerInputMetrics(metricTraces, primaryLapId, corners, cornerFracs, nominalSpanMeters);
   const markers = issues
     .filter((issue) => issue.kind === "brake-lockup" || issue.kind === "bottoming")
@@ -43,7 +44,7 @@ export function BrakingPanel({
   return (
     <div className="space-y-3">
       <Lane
-        title="Brake input"
+        title={m.trackfocus_brake_input()}
         domain={[0, 1]}
         cornerFracs={cornerFracs}
         annotationMarkers={markers}
@@ -56,7 +57,7 @@ export function BrakingPanel({
         series={inputLaneSeries(traces, primaryLapId, "brake")}
       />
       <Lane
-        title="Speed under braking"
+        title={m.trackfocus_braking_speed()}
         domain={[0, Math.max(100, ...traces.flatMap((trace) => Array.from(trace.speedKmh)))]}
         cornerFracs={cornerFracs}
         annotationMarkers={markers}
@@ -98,7 +99,7 @@ export function BrakingPanel({
           </tbody>
         </table>
       </div>
-      <p className="text-app-caption text-app-text-dim">Trail brake past apex: distance braking remains active after apex.</p>
+      <p className="text-app-caption text-app-text-dim">{m.trackfocus_trail_brake()}</p>
     </div>
   );
 }

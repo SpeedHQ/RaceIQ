@@ -66,7 +66,7 @@ const IncludeDeletedQuerySchema = z.object({
 
 const SESSION_NOT_FOUND = "Tuning session not found";
 
-async function findSessionVersion({ id, versionId }: { id: number; versionId: number }) {
+export async function findSessionVersion({ id, versionId }: { id: number; versionId: number }) {
   const session = await getExperiment(id);
   if (!session) return { error: SESSION_NOT_FOUND };
   const version = await getExperimentVersion(versionId);

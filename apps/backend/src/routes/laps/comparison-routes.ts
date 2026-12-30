@@ -269,7 +269,7 @@ export const comparisonRoutes = new Hono()
     await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
 
     const threadId = await resolveActiveThread(compareChatThreadId(id1, id2));
-    await ensureSystemPrompt(threadId, systemPrompt);
+    await ensureSystemPrompt(threadId, systemPrompt, lapA.gameId);
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId, lapA.trackId);

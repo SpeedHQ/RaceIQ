@@ -4,6 +4,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
 import { Label } from "@raceiq/client-ui/label";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useMoveRecordingDirectory, usePreflightRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "../storage/recording-storage";
 import { useState } from "react";
@@ -93,6 +94,44 @@ export function RecordingDirectoryControl({ disabled = false, inline = false }: 
       onError: () => setPickerError(true),
     });
   }
+  async function copyPath() {
+    setCopyError(false);
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(activePath);
+      else throw new Error("clipboard_unavailable");
+    } catch {
+      const previousFocus = document.activeElement;
+      const input = document.createElement("textarea");
+      input.value = activePath;
+      input.readOnly = true;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      try {
+        input.focus({ preventScroll: true });
+        input.select();
+        if (!document.execCommand("copy")) throw new Error("copy_failed");
+      } catch {
+        setCopyError(true);
+      } finally {
+        input.remove();
+        if (previousFocus instanceof HTMLElement) previousFocus.focus();
+      }
+    }
+  }
+  function changeFolder() {
+    if (inline) {
+      selectFolder();
+      return;
+    }
+    setPath(activePath);
+    setConfirm(false);
+    setOccupiedSelection(false);
+    preflight.reset();
+    move.reset();
+    layoutStart.reset();
+    setOpen(true);
+  }
   const editor = <>
       {!confirm ? <div className="space-y-3">
         <Label htmlFor="recording-directory-path">{m.storage_directory_path_label()}</Label>
@@ -119,9 +158,19 @@ export function RecordingDirectoryControl({ disabled = false, inline = false }: 
         </>}
       </div>
   </>;
-  return <div className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 w-full sm:w-auto sm:flex-1"><Label>{m.storage_directory_active()}</Label><p className="mt-1 break-all font-mono text-sm text-app-text" title={activePath}>{activePath || m.common_loading()}</p></div><div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto"><Button variant="app-outline" size="app-sm" disabled={!activePath} onClick={async () => { setCopyError(false); try { if (navigator.clipboard) await navigator.clipboard.writeText(activePath); else throw new Error("clipboard_unavailable"); } catch { const previousFocus = document.activeElement; const input = document.createElement("textarea"); input.value = activePath; input.readOnly = true; input.style.position = "fixed"; input.style.opacity = "0"; document.body.append(input); try { input.focus({ preventScroll: true }); input.select(); if (!document.execCommand("copy")) throw new Error("copy_failed"); } catch { setCopyError(true); } finally { input.remove(); if (previousFocus instanceof HTMLElement) previousFocus.focus(); } } }}>{m.storage_directory_copy_path()}</Button><Button variant="app-outline" size="app-sm" disabled={disabled || !settingsLoaded || !status.isSuccess || transitionLocked || selectDirectory.isPending} onClick={() => { if (inline) selectFolder(); else { setPath(activePath); setConfirm(false); setOccupiedSelection(false); preflight.reset(); move.reset(); layoutStart.reset(); setOpen(true); } }}>{m.storage_directory_change()}</Button></div></div>
-    <p className="text-xs text-app-text-dim">{m.storage_directory_structure_help()}</p>
+  const buttonLook = inline ? { variant: "app-outline", size: "app-sm" } as const : { variant: "outline", className: "!rounded-full" } as const;
+  const actions = <>
+    <Button {...buttonLook} disabled={!activePath} onClick={() => void copyPath()}>{m.storage_directory_copy_path()}</Button>
+    <Button {...buttonLook} disabled={disabled || !settingsLoaded || !status.isSuccess || transitionLocked || selectDirectory.isPending} onClick={changeFolder}>{m.storage_directory_change()}</Button>
+  </>;
+  return <div className={inline ? "space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4" : "space-y-3"}>
+    {inline ? <>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 w-full sm:w-auto sm:flex-1"><Label>{m.storage_directory_active()}</Label><p className="mt-1 break-all font-mono text-sm text-app-text" title={activePath}>{activePath || m.common_loading()}</p></div><div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">{actions}</div></div>
+      <p className="text-xs text-app-text-dim">{m.storage_directory_structure_help()}</p>
+    </> : <SettingRow id="recording-folder" label={m.storage_directory_active()} help={m.storage_directory_structure_help()} stacked>
+      <p className="break-all rounded-lg bg-app-card-raised px-3 py-2 text-app-subtext text-app-text" title={activePath}>{activePath || m.common_loading()}</p>
+      <div className="flex flex-wrap gap-2">{actions}</div>
+    </SettingRow>}
     {copyError && <p role="alert" className="text-sm text-status-danger">{m.access_copy_failed()}</p>}
     {moving && <div aria-live="polite" className="space-y-2 text-sm text-app-text-dim"><p>{m.storage_directory_progress({ phase: phaseLabel, completed: status.data?.completedFiles ?? 0, total: status.data?.totalFiles ?? 0 })}</p>{(status.data?.totalFiles ?? 0) > 0 && <div role="progressbar" aria-label={m.storage_directory_progress({ phase: phaseLabel, completed: status.data?.completedFiles ?? 0, total: status.data?.totalFiles ?? 0 })} aria-valuemin={0} aria-valuemax={status.data!.totalFiles} aria-valuenow={Math.min(status.data?.completedFiles ?? 0, status.data!.totalFiles)} className="h-2 overflow-hidden rounded-full bg-app-surface"><div className="h-full bg-app-accent transition-[width]" style={{ width: `${Math.min(100, ((status.data?.completedFiles ?? 0) / status.data!.totalFiles) * 100)}%` }} /></div>}</div>}
     {status.data?.state === "complete" && !useLayoutMigration && <p role="status" className="text-sm text-status-success">{(status.data.completedFiles ?? 0) > 0 ? m.storage_directory_move_complete({ files: status.data.completedFiles }) : m.storage_directory_updated()}</p>}

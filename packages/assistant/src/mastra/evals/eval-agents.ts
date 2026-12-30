@@ -35,25 +35,10 @@ export function resolveEvalModelId(): string {
 }
 
 
-const EVAL_LAP_ANALYST_INSTRUCTIONS = `You are a senior race engineer reviewing a single driver's lap from telemetry data. Your job is to issue a structured verdict on the lap covering pace, handling, problem corners, braking, throttle application, and coaching.
-
-Be specific and concrete. Cite numbers where helpful. Refer to the driver as "you". Use the units provided in the prompt.`;
-
 function resolveEvalModel(apiKey: string) {
   const modelId = resolveEvalModelId();
   if (!apiKey) throw new Error("AI evaluation API key not set. Configure it in Settings.");
   return getMastraModelId({ provider: resolveEvalProvider(), model: modelId.slice(modelId.indexOf("/") + 1), apiKey });
-}
-
-export function buildEvalLapAnalystAgent(apiKey: string): Agent {
-  const model = resolveEvalModel(apiKey);
-  return new Agent({
-    id: "eval-lap-analyst",
-    name: "Eval Lap Analyst",
-    instructions: EVAL_LAP_ANALYST_INSTRUCTIONS,
-    model: () => model,
-    defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
-  });
 }
 
 export function buildEvalCompareEngineerAgent(unit: "metric" | "imperial", apiKey: string): Agent {

@@ -1,39 +1,51 @@
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { ExperimentVersionSummary } from "@raceiq/shared/racing/experiments/summary";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type ComponentProps, useEffect, useMemo } from "react";
-import type { ReviewExperiment } from "../contracts/ui";
-import type { PreviewChange } from "./causes/CauseTree";
+import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReviewBaseline, ReviewExperiment, ReviewVersion } from "../contracts/ui";
 import { CoachingView, supportsCoaching } from "./CoachingView";
+import { ConsistencyView } from "./consistency/ConsistencyView";
+import type { PreviewChange } from "./causes/CauseTree";
 import { IssuesView } from "./IssuesView";
 import { groupIssuesBySector } from "./issue-groups";
 import { buildOpenLapContext } from "./open-lap-context";
-import { ArmHeadline, ReviewOverviewSkeleton } from "./OverviewSkeleton";
 import { OverviewView } from "./OverviewView";
+import { type SessionAiChatProps, SessionChat } from "./SessionChat";
+import { ReviewFrame } from "./review/ReviewFrame";
 import { FillRest } from "./time-loss/FillRest";
-import { TimeLossView } from "./time-loss/TimeLossView";
 import { TrackView } from "./TrackView";
 import { type FocusLapDetail, useFocusLapDetail } from "./useFocusLapDetail";
 import { type LapReview, useLapReview } from "./useLapReview";
+import { ReviewHeader, type ReviewTab } from "./review/ReviewHeader";
 import { SectorDetailView } from "./review/SectorDetailView";
 import { CORNERS } from "./review/SectorRangeBreakdown";
+import { useSelectedLapReview } from "./review/useSelectedLapReview";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { Button } from "@raceiq/client-ui/button";
-import { cn } from "@raceiq/frontend-pure/class-names";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 
 interface ExperimentReviewDashboardProps {
   gameId: GameId;
+  experimentName?: string;
   trackName?: string;
+  carName?: string;
+  /** The laps under review in driving order. */
   laps: LapMeta[];
   onBack?: () => void;
   test?: ReviewExperiment;
+  summary?: ExperimentVersionSummary;
+  /** Missing for a base version. */
+  baseline?: ReviewBaseline;
+  /** Set when the experiment works on another version than the open one. */
+  activeVersion?: ReviewVersion;
   /** Shown on the consistency tab. The experiment owner loads it. */
   lineSpread?: LineSpreadTrace | null;
+  /** The experiment's own chat. Without one the header has no chat button. */
+  AiChat?: ComponentType<SessionAiChatProps>;
   onOpenLapContextChange?: (text: string | null) => void;
   /** Hands a setup change to the Setup Engineer chat. Without it, cause trees are read-only. */
   onPreviewChange?: (change: PreviewChange) => void;
@@ -41,66 +53,87 @@ interface ExperimentReviewDashboardProps {
 
 type ReviewView = "overview" | "issues" | "track" | "time-loss" | "coaching" | `s${number}`;
 
-/** Post-test review of one experiment version, with the view held in the `view` search param beside the persistent engineer chat. */
-export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, test, lineSpread, onOpenLapContextChange, onPreviewChange }: ExperimentReviewDashboardProps) {
+/** Post-test review of one experiment version, with the view held in the `view` search param. */
+export function ExperimentReviewDashboard({ gameId, experimentName, trackName, carName, laps, onBack, test, summary, baseline, activeVersion, lineSpread, AiChat, onOpenLapContextChange, onPreviewChange }: ExperimentReviewDashboardProps) {
   const navigate = useNavigate();
   const units = useUnits(gameId);
-  const review = useLapReview({ gameId, laps, mode: "experiment" });
+  const versionReview = useLapReview({ gameId, laps, mode: "experiment" });
+  const review = useSelectedLapReview(versionReview);
   const detail = useFocusLapDetail(review);
-  const { evaluationLaps, focusLap, aligned } = review;
-  const { sectorCount } = detail;
+  const { focusLap } = review;
   const requestedView = (useSearch({ strict: false }) as { view?: ReviewView }).view ?? "overview";
-  const { view, sectorIndex } = resolveReviewView(requestedView, gameId, sectorCount);
-  const { validLaps, bestLap } = usePaceLaps(laps);
-  const setView = (nextView: ReviewView) => navigate({ search: reviewViewSearch(nextView, focusLap?.id) } as never);
+  const { view, sectorIndex } = resolveReviewView(requestedView, gameId, detail.sectorCount);
+  const setView = (nextView: ReviewView) => void navigate({ to: ".", search: reviewViewSearch(nextView, focusLap?.id) });
+  const selectLap = (lapId: number) => void navigate({ to: ".", replace: true, search: (previous: Record<string, unknown>) => ({ ...previous, lap: lapId }) });
+  const chat = useReviewChat(AiChat != null && focusLap != null);
 
-  useReportOpenLapContext({ review, detail, laps, test, temperatureUnit: units.temperatureUnit, onOpenLapContextChange });
+  const previewInChat = onPreviewChange && chat
+    ? (change: PreviewChange) => {
+        chat.show();
+        onPreviewChange(change);
+      }
+    : undefined;
 
-  if (!focusLap) return <ReviewOverviewSkeleton trackName={trackName} onBack={onBack} />;
+  useReportOpenLapContext({ review, detail, laps, test, activeVersion, temperatureUnit: units.temperatureUnit, onOpenLapContextChange });
 
   return (
-    <div className={cn("flex min-h-full flex-col", view === "time-loss" && "@4xl/workspace:h-[calc(100vh-5.5rem)]")}>
-      <ReviewToolbar
-        gameId={gameId}
-        view={view}
-        sectorCount={sectorCount}
-        focusLap={focusLap}
-        evaluationLaps={evaluationLaps}
-        bestLapNumber={bestLap?.lapNumber}
-        onBack={onBack}
-        onSelectLap={(lapId) => void navigate({ search: (previous: Record<string, unknown>) => ({ ...previous, lap: lapId }) } as never)}
-        onSelectView={setView}
-      />
-      {aligned.isError && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_load_selected_laps_error()}</p>}
-      {test && <ArmHeadline kind={test.kind} laps={validLaps} />}
-      <ReviewBody view={view} sectorIndex={sectorIndex} review={review} detail={detail} focusLap={focusLap} gameId={gameId} lineSpread={lineSpread} test={test} onPreviewChange={onPreviewChange} />
-    </div>
+    <ReviewFrame
+      header={
+        <ReviewHeader
+          {...reviewHeading({ test, experimentName, trackName })}
+          tabs={reviewTabs(gameId)}
+          activeTab={sectorIndex == null ? view : null}
+          onSelectTab={(value) => setView(value as ReviewView)}
+          onBack={onBack}
+          chat={chat}
+        >
+          {focusLap && PICKS_LAP.test(view) && <ReviewLapPicker focusLap={focusLap} evaluationLaps={review.evaluationLaps} onSelectLap={selectLap} />}
+        </ReviewHeader>
+      }
+      chat={AiChat && focusLap && chat?.open && <SessionChat AiChat={AiChat} lapId={focusLap.id} trackId={focusLap.trackId} trackName={trackName ?? ""} carName={carName ?? ""} onClose={chat.close} />}
+    >
+      {focusLap ? (
+        <>
+          {review.aligned.isError && <p role="alert" className="mx-4 mt-3.5 rounded-app-card bg-app-card px-4.5 py-3 text-app-subtext text-status-danger @4xl/workspace:mx-7">{m.review_load_selected_laps_error()}</p>}
+          {view === "overview"
+            ? <OverviewView review={review} focusLap={focusLap} detail={detail} test={test} summary={summary} baseline={baseline} onSelectLap={selectLap} onOpenSector={(sector) => setView(`s${sector + 1}`)} />
+            : <ReviewDetailView view={view} sectorIndex={sectorIndex} versionReview={versionReview} review={review} detail={detail} focusLap={focusLap} lineSpread={lineSpread} onSelectView={setView} onPreviewChange={previewInChat} />}
+        </>
+      ) : (
+        <section className="mx-4 mt-3.5 rounded-app-card bg-app-card px-5.5 pt-5 pb-6 @4xl/workspace:mx-7">
+          <h2 className="text-app-heading font-medium text-app-text">{m.review_no_laps_yet()}</h2>
+          <p className="mt-1.5 text-app-subtext text-app-text-muted">{m.review_empty_dashboard_hint()}</p>
+        </section>
+      )}
+    </ReviewFrame>
   );
 }
 
+function reviewHeading({ test, experimentName, trackName }: Pick<ExperimentReviewDashboardProps, "test" | "experimentName" | "trackName">) {
+  return {
+    title: test?.label ?? experimentName ?? trackName ?? m.experiment_review(),
+    subtitle: test && experimentName ? m.review_experiment_version({ name: experimentName, version: test.version }) : trackName,
+  };
+}
+
+/** The views about one lap. The overview has its own lap list; Consistency and Analyse show all evaluated laps. */
+const PICKS_LAP = /^(issues|coaching|s\d+)$/;
+
 function resolveReviewView(requestedView: ReviewView, gameId: GameId, sectorCount: number): { view: ReviewView; sectorIndex: number | null } {
-  const view = requestedView === "coaching" && !supportsCoaching(gameId) ? "overview" : requestedView;
-  const requestedSector = /^s([1-9]\d*)$/.exec(view)?.[1];
-  const sectorIndex = requestedSector && Number(requestedSector) <= sectorCount ? Number(requestedSector) - 1 : null;
-  return { view, sectorIndex };
+  if (requestedView === "coaching" && !supportsCoaching(gameId)) return { view: "overview", sectorIndex: null };
+  const requestedSector = /^s([1-9]\d*)$/.exec(requestedView)?.[1];
+  if (!requestedSector) return { view: requestedView, sectorIndex: null };
+  return Number(requestedSector) <= sectorCount ? { view: requestedView, sectorIndex: Number(requestedSector) - 1 } : { view: "overview", sectorIndex: null };
 }
 
-function reviewViewLabel(view: ReviewView) {
-  switch (view) {
-    case "overview": return m.review_overview();
-    case "issues": return m.review_issues();
-    case "track": return m.label_analyse();
-    case "coaching": return m.review_coaching();
-    case "time-loss": return m.time_loss_title();
-    default: return m.review_sector({ sector: view.slice(1) });
-  }
-}
-
-/** Laps that count towards pace, newest first, and the fastest of them. */
-function usePaceLaps(laps: LapMeta[]) {
-  const validLaps = useMemo(() => laps.filter((l) => l.isValid && isPaceLap(l.classification) && Number.isFinite(l.lapTime) && l.lapTime > 0 && !l.experimentExcluded).sort((a, b) => b.lapNumber - a.lapNumber), [laps]);
-  const bestLap = useMemo(() => validLaps.reduce<LapMeta | null>((best, lap) => (best == null || lap.lapTime < best.lapTime ? lap : best), null), [validLaps]);
-  return { validLaps, bestLap };
+function reviewTabs(gameId: GameId): ReviewTab[] {
+  return [
+    { value: "overview", label: m.review_overview() },
+    { value: "issues", label: m.review_issues() },
+    ...(supportsCoaching(gameId) ? [{ value: "coaching", label: m.review_coaching() }] : []),
+    { value: "time-loss", label: m.review_consistency() },
+    { value: "track", label: m.label_analyse() },
+  ];
 }
 
 function reviewViewSearch(view: ReviewView, focusLapId: number | undefined) {
@@ -111,12 +144,23 @@ function reviewViewSearch(view: ReviewView, focusLapId: number | undefined) {
   });
 }
 
-/** Tells the Setup Engineer chat what the user currently sees. */
-function useReportOpenLapContext({ review, detail, laps, test, temperatureUnit, onOpenLapContextChange }: {
+function useReviewChat(available: boolean) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  }, []);
+  return available ? { open, buttonRef, close, show: () => setOpen(true), onToggle: () => (open ? close() : setOpen(true)) } : null;
+}
+
+/** Tells the experiment chat what the user currently sees. */
+function useReportOpenLapContext({ review, detail, laps, test, activeVersion, temperatureUnit, onOpenLapContextChange }: {
   review: LapReview;
   detail: FocusLapDetail;
   laps: LapMeta[];
   test: ReviewExperiment | undefined;
+  activeVersion: ReviewVersion | undefined;
   temperatureUnit: Parameters<typeof buildOpenLapContext>[0]["temperatureUnit"];
   onOpenLapContextChange: ExperimentReviewDashboardProps["onOpenLapContextChange"];
 }) {
@@ -133,10 +177,11 @@ function useReportOpenLapContext({ review, detail, laps, test, temperatureUnit, 
         ranges,
         metric,
         test,
+        activeVersion,
         cornerKeys: CORNERS,
         temperatureUnit,
       }),
-    [focusLap, sectorTimes, laps, corners, issues, ranges, metric, test, temperatureUnit],
+    [focusLap, sectorTimes, laps, corners, issues, ranges, metric, test, activeVersion, temperatureUnit],
   );
 
   useEffect(() => {
@@ -144,106 +189,47 @@ function useReportOpenLapContext({ review, detail, laps, test, temperatureUnit, 
   }, [openLapContext, onOpenLapContextChange]);
 }
 
-function ReviewLapPicker({ view, focusLap, evaluationLaps, bestLapNumber, onSelectLap }: {
-  view: ReviewView;
-  focusLap: LapMeta;
-  evaluationLaps: LapMeta[];
-  bestLapNumber: number | undefined;
-  onSelectLap: (lapId: number) => void;
-}) {
-  const lapOptions = [
-    ...(view === "track" ? [{ value: "all", label: m.review_primary_lap_label({ lap: bestLapNumber ?? "—" }) }] : []),
-    ...evaluationLaps.map((lap) => ({ value: String(lap.id), label: m.review_lap_time_label({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime) }) })),
-  ];
-  const mark = focusLap.isValid
-    ? { color: "text-status-success", title: m.review_valid_lap(), symbol: "✓" }
-    : { color: "text-status-danger", title: m.review_invalid_lap(), symbol: "!" };
+function ReviewLapPicker({ focusLap, evaluationLaps, onSelectLap }: { focusLap: LapMeta; evaluationLaps: LapMeta[]; onSelectLap: (lapId: number) => void }) {
+  const choices = evaluationLaps.some((lap) => lap.id === focusLap.id) ? evaluationLaps : [focusLap, ...evaluationLaps];
   return (
-    <>
-      <SearchSelect
-        value={String(focusLap.id)}
-        onChange={(value) => onSelectLap(Number(value))}
-        options={lapOptions}
-        ariaLabel={m.review_select_lap()}
-        className="w-56"
-      />
-      <span className={`text-sm ${mark.color}`} title={mark.title}>{mark.symbol}</span>
-    </>
+    <SearchSelect
+      value={String(focusLap.id)}
+      onChange={(value) => onSelectLap(Number(value))}
+      options={choices.map((lap) => ({ value: String(lap.id), label: m.review_lap_time_label({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime) }) }))}
+      ariaLabel={m.review_select_lap()}
+      className="w-48 min-w-0"
+    />
   );
 }
 
-function ReviewToolbar({ gameId, view, sectorCount, focusLap, evaluationLaps, bestLapNumber, onBack, onSelectLap, onSelectView }: {
-  gameId: GameId;
-  view: ReviewView;
-  sectorCount: number;
-  focusLap: LapMeta;
-  evaluationLaps: LapMeta[];
-  bestLapNumber: number | undefined;
-  onBack: (() => void) | undefined;
-  onSelectLap: (lapId: number) => void;
-  onSelectView: (view: ReviewView) => void;
-}) {
-  const views: ReviewView[] = ["overview", "issues", ...Array.from({ length: sectorCount }, (_, index) => `s${index + 1}` as const), "track", "time-loss", ...(supportsCoaching(gameId) ? ["coaching" as const] : [])];
-  return (
-    <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-app-border bg-app-bg px-4 py-2.5">
-      {onBack && <Button variant="app-outline" size="app-sm" onClick={onBack}>{m.review_back_to_session()}</Button>}
-      {view !== "time-loss" && <ReviewLapPicker view={view} focusLap={focusLap} evaluationLaps={evaluationLaps} bestLapNumber={bestLapNumber} onSelectLap={onSelectLap} />}
-      <div className="ml-auto flex flex-wrap gap-1">
-        {views.map((candidate) => (
-          <Button key={candidate} variant="app-ghost" size="app-sm" onClick={() => onSelectView(candidate)} className={`!border text-xs ${view === candidate ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}>
-            {reviewViewLabel(candidate)}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ReviewBody({ test, ...props }: ComponentProps<typeof ReviewDetailView> & { test: ReviewExperiment | undefined }) {
-  const notes = <ReviewNotes test={test} />;
-  if (props.view === "overview") return <div className="p-3 @3xl/workspace:p-4"><OverviewView review={props.review} detail={props.detail}>{notes}</OverviewView></div>;
-  return (
-    <>
-      {notes}
-      <ReviewDetailView {...props} />
-    </>
-  );
-}
-
-function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId, lineSpread, onPreviewChange }: {
+function ReviewDetailView({ view, sectorIndex, versionReview, review, detail, focusLap, lineSpread, onSelectView, onPreviewChange }: {
   view: ReviewView;
   sectorIndex: number | null;
+  /** The evaluated laps, for the views that compare all of them. */
+  versionReview: LapReview;
   review: LapReview;
   detail: FocusLapDetail;
   focusLap: LapMeta;
-  gameId: GameId;
-  lineSpread?: LineSpreadTrace | null;
+  lineSpread: LineSpreadTrace | null | undefined;
+  onSelectView: (view: ReviewView) => void;
   onPreviewChange: ExperimentReviewDashboardProps["onPreviewChange"];
 }) {
-  const { telemetry, sectorTimes, issues } = detail;
-  if (view === "coaching") return <CoachingView review={review} focusLap={focusLap} />;
-  if (view === "time-loss") return <FillRest><TimeLossView key={focusLap.id} review={review} focusLap={focusLap} /></FillRest>;
-  if (view === "track") return <TrackView review={review} lineSpread={lineSpread} />;
+  const { gameId } = review;
+  const { telemetry, sectorTimes, sectorCount, issues } = detail;
+  if (view === "coaching") return <FillRest><CoachingView review={review} focusLap={focusLap} /></FillRest>;
+  if (view === "time-loss") return <ConsistencyView review={versionReview} focusLap={versionReview.focusLap ?? focusLap} coaching={supportsCoaching(gameId) ? { to: ".", search: reviewViewSearch("coaching", focusLap.id) } : null} />;
+  if (view === "track") return <TrackView review={versionReview} lineSpread={lineSpread} />;
   if (view === "issues") return <IssuesView detail={detail} onPreviewChange={onPreviewChange} />;
   if (sectorIndex == null) return null;
-  return <SectorDetailView gameId={gameId} telemetry={telemetry} sectorTimes={sectorTimes} sectorIndex={sectorIndex} trackId={focusLap.trackId} issues={groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector[sectorIndex] ?? []} />;
-}
-
-function ReviewNotes({ test }: { test: ReviewExperiment | undefined }) {
-  if (!test?.driverComment && !test?.notes) return null;
   return (
-    <div className="border-b border-app-border px-4 py-2.5 space-y-2">
-      {test.driverComment && <ReviewNote title={m.review_driver_comment()} text={test.driverComment} />}
-      {test.notes && <ReviewNote title={m.review_engineer_notes()} text={test.notes} />}
-    </div>
-  );
-}
-
-function ReviewNote({ title, text }: { title: string; text: string }) {
-  return (
-    <div>
-      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{title}</div>
-      <div className="text-xs text-app-text whitespace-pre-wrap">{text}</div>
+    <div className="grid gap-3.5 px-4 pt-3.5 pb-5 @4xl/workspace:px-7">
+      <div className="max-w-full overflow-x-auto rounded-full">
+        <ToggleGroup03 variant="pills" ariaLabel={m.review_sectors()} value={view} onValueChange={(value) => onSelectView(value as ReviewView)}
+          options={Array.from({ length: sectorCount }, (_, index) => ({ value: `s${index + 1}`, label: m.review_sector({ sector: index + 1 }) }))} />
+      </div>
+      <div className="overflow-hidden rounded-app-card bg-app-card">
+        <SectorDetailView gameId={gameId} telemetry={telemetry} sectorTimes={sectorTimes} sectorIndex={sectorIndex} trackId={focusLap.trackId} issues={groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector[sectorIndex] ?? []} />
+      </div>
     </div>
   );
 }

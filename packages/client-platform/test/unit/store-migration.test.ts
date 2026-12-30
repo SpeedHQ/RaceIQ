@@ -61,11 +61,10 @@ describe("TanStack store contracts", () => {
   });
 
   it("supports UI open and close transitions", () => {
-    uiStore.actions.openSettings("display");
-    expect(uiStore.get().settingsOpen).toBe(true);
-    expect(uiStore.get().settingsSection).toBe("display");
-    uiStore.actions.closeSettings();
-    expect(uiStore.get().settingsOpen).toBe(false);
+    uiStore.actions.openOnboarding();
+    expect(uiStore.get().onboardingOpen).toBe(true);
+    uiStore.actions.closeOnboarding();
+    expect(uiStore.get().onboardingOpen).toBe(false);
   });
 
   it("clears dev telemetry while retaining subscription intent", () => {

@@ -98,7 +98,7 @@ export function preservedLaps(database: InstanceType<typeof Database>) {
   return database.prepare("SELECT * FROM laps ORDER BY id").all().map((row) => {
     const { classification: _classification, is_valid: _valid, invalid_reason: _reason,
       capture_chunk_id: _captureChunk, source_frame_start: _sourceFrameStart, source_frame_count: _sourceFrameCount,
-      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, experiment_run_id: experimentRunId,
+      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, experiment_run_id: experimentRunId, experiment_outing: _experimentOuting,
       timing_source: timingSource, ...preserved } = row as Record<string, unknown>;
     expect(experimentRunId ?? null).toBeNull();
     expect(timingSource ?? null).toBeNull();

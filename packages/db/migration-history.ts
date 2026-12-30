@@ -40,6 +40,16 @@ const raceroomSummaryRebuildRelocation = {
   requiredEvidence: "race-room-summary-state",
 } as const;
 
+export const experimentOutingsRelocation = {
+  name: "experiment outings",
+  oldVersions: [105],
+  version: 109,
+  requiredColumns: [
+    { table: "laps", column: "experiment_outing" },
+    { table: "experiment_runs", column: "outing" },
+  ],
+} as const;
+
 export const raceroomMigrationRelocations = [
   raceroomTimingProvenanceRelocation,
   raceroomSummaryRebuildRelocation,

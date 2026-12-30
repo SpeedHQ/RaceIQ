@@ -1,9 +1,8 @@
 /**
  * Shared persona + system prompt for the COMPARE flows.
  *
- * Single-lap analysis (`analyst-prompt.ts`) frames the model as a per-lap race
- * engineer reviewing one driver's stint. That framing pulls the model toward
- * absolute pace, setup recommendations, and lap-quality verdicts.
+ * A single-lap framing pulls the model toward absolute pace, setup
+ * recommendations, and lap-quality verdicts.
  *
  * The compare flows ask a different question: "Why is one of these two laps
  * faster (or slower) than the other?" That demands a different mental model:

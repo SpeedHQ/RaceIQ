@@ -123,18 +123,20 @@ function collectAnalysisRequests(page: Page) {
   return bodies;
 }
 
+async function reviewVersion(page: Page, label: string, cleanLaps: number) {
+  await page.getByRole("list").getByRole("button", { name: label }).click();
+  await expect(page.getByText(`${cleanLaps} clean`)).toBeVisible();
+  await page.getByRole("button", { name: "Review laps", exact: true }).click();
+}
+
 test("reviews only the selected older test after returning to its setup", async ({ page }) => {
   const analysisBodies = collectAnalysisRequests(page);
   await openStory(page, "/iframe.html?id=dashboards-experiments-flow--returned-to-base-review&viewMode=story", 90_000);
-  const base = page.locator("summary").filter({ has: page.getByText("Base setup", { exact: true }) });
-  const newer = page.locator("summary").filter({ has: page.getByText("Softer rear ARB", { exact: true }) });
-  await expect(base).toContainText("5/8");
-  await expect(newer).toContainText("5/9");
-  await base.getByRole("button", { name: "Review", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+  await reviewVersion(page, "Base setup", 8);
+  await expect(page.getByRole("button", { name: "Back to experiment", exact: true })).toBeVisible();
   await expect.poll(() => analysisBodies).toEqual([{ ids: [1000, 1002, 1007, 1004, 1005], step: 1 }]);
-  await page.getByRole("button", { name: "Session", exact: true }).click();
-  await newer.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Back to experiment", exact: true }).click();
+  await reviewVersion(page, "Softer rear ARB", 9);
   await expect.poll(() => analysisBodies).toEqual([
     { ids: [1000, 1002, 1007, 1004, 1005], step: 1 },
     { ids: [1100, 1102, 1107, 1108, 1104], step: 1 },
@@ -156,7 +158,7 @@ for (const scenario of [
   test(scenario.name, async ({ page }) => {
     const analysisBodies = collectAnalysisRequests(page);
     await openStory(page, `/iframe.html?id=dashboards-experiments-flow--${scenario.story}&viewMode=story`, 90_000);
-    await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to experiment", exact: true })).toBeVisible();
     await expect.poll(() => analysisBodies).toEqual([{ ids: scenario.ids, step: 1 }]);
   });
 }
@@ -170,10 +172,8 @@ for (const scenario of [
     await openStory(page, `/iframe.html?id=dashboards-experiments-flow--${scenario.story}&viewMode=story`, 90_000);
     // Return to the workspace, then select a populated test. The single request
     // proves the empty review never submitted another branch's laps.
-    await page.getByRole("button", { name: "Session", exact: true }).click();
-    const base = page.locator("summary").filter({ has: page.getByText("Base setup", { exact: true }) });
-    await expect(base).toContainText("5/8");
-    await base.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Back to experiment", exact: true }).click();
+    await reviewVersion(page, "Base setup", 8);
     await expect.poll(() => analysisBodies).toEqual([{ ids: [1000, 1002, 1007, 1004, 1005], step: 1 }]);
   });
 }

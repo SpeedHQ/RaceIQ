@@ -16,7 +16,6 @@
   },
   "exports": {
     "./session-capture/file-mapping-kernel32": "./src/session-capture/file-mapping-kernel32.ts",
-    "./ai/output-schema": "./src/ai/output-schema.ts",
     "./ai/schemas": "./src/ai/schemas.ts",
     "./experiments/auto-exclude": "./src/experiments/auto-exclude.ts",
     "./games/host-ports": "./src/games/host-ports.ts",
