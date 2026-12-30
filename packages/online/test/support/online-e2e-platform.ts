@@ -214,7 +214,7 @@ export async function startOnlineE2EPlatform() {
       termsUrl: "https://raceiq.example/terms", privacyUrl: "https://raceiq.example/privacy",
     });
     if (name === "GET /channel-sign-in") return answerChannel(url, response);
-    if (name === "GET /v1/auth/start") return startSignIn(url, response);
+    if (name === "GET /sign-in") return startSignIn(url, response);
     if (name === "POST /v1/auth/token") return exchangeCode(request, response);
     if (name === "POST /v1/accounts/gone") {
       if (switches.accountCheckFails) return json(response, 500, { error: "internal_error" });

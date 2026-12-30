@@ -37,12 +37,12 @@ describe("RaceIQ Online DTO and response validation", () => {
   });
 
   it.each([
-    ["https://online.example/v1/auth/start?ticket=1", true],
-    ["http://127.0.0.1:4100/v1/auth/start?ticket=1", true],
+    ["https://online.example/sign-in?ticket=1", true],
+    ["http://127.0.0.1:4100/sign-in?ticket=1", true],
     ["https://online.example/v1/other", false],
-    ["https://other.example/v1/auth/start", false],
-    ["http://online.example/v1/auth/start", false],
-    ["https://driver:secret@online.example/v1/auth/start", false],
+    ["https://other.example/sign-in", false],
+    ["http://online.example/sign-in", false],
+    ["https://driver:secret@online.example/sign-in", false],
     ["javascript:alert(1)", false],
   ])("sign-in may open %s: %p", (url, isAllowed) => {
     expect(isSignInUrl(new URL(url), "https://online.example")).toBe(isAllowed);

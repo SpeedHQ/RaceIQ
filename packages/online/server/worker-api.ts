@@ -113,7 +113,7 @@ export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globa
 
   return {
     policy: () => call("GET", "/policy", PolicySchema),
-    signInUrl: (input: { redirectUri: string; codeChallenge: string; state: string }) => address(`/auth/start?${new URLSearchParams(input)}`),
+    signInUrl: (input: { redirectUri: string; codeChallenge: string; state: string }) => `${base.origin}/sign-in?${new URLSearchParams(input)}`,
     exchangeCode: (input: { code: string; codeVerifier: string }) => call("POST", "/auth/token", TokenSchema, { body: input }).pipe(Effect.map(({ token }) => token)),
     signOut: (token: string) => call("POST", "/auth/sign-out", nothing, { token }),
     me: (token: string) => call("GET", "/me", ProfileSchema, { token }),

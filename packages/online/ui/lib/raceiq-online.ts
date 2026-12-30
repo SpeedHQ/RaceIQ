@@ -33,7 +33,7 @@ const isLocalServer = (url: URL) => url.protocol === "http:" && ["127.0.0.1", "l
 /** Sign-in may only open the leaderboard server; a server on this computer is used in development and tests. */
 export function isSignInUrl(url: URL, authOrigin: string | null): boolean {
   const isTrusted = isLocalServer(url) || (authOrigin === null ? url.protocol === "https:" : url.origin === authOrigin);
-  return isTrusted && !url.username && !url.password && url.pathname === "/v1/auth/start";
+  return isTrusted && !url.username && !url.password && url.pathname === "/sign-in";
 }
 /** Connecting a channel may only open that platform; the local server checks the address against its own settings as well. */
 export function isChannelUrl(url: URL, platform: ChannelPlatform): boolean {

@@ -89,7 +89,7 @@ function createOnlineFixturePort(initial: OnlineState, options: { transportFailu
       options.onCall?.("connect", input);
       await wait();
       if (options.commandFailure) return { ok: false, error: options.commandFailure, state: structuredClone(state) };
-      const authorizationUrl = new URL("/v1/auth/start", "https://online.getraceiq.com");
+      const authorizationUrl = new URL("/sign-in", "https://online.getraceiq.com");
       return { ok: true, state: advance({ accountEpoch: "preview-flow", connection: { status: "signing_in", flowId: "preview-flow-id" }, uploadAllowed: false, preferences: null, persistedPreferences: null, preferencePersistence: "unconfirmed" }), authorizationUrl: authorizationUrl.href, flowId: "preview-flow-id" };
     },
     async cancelSignIn(input) { options.onCall?.("cancelSignIn", input); await wait(); return result({ ...signedOutFixture, accountEpoch: "preview-cancelled" }); },
