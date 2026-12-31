@@ -304,3 +304,4 @@
 - The recording tests for old Tourist sessions and for repaired F1 recordings match the current recording cleanup and no longer depend on the clock.
 - Checksums now share one function and one recommended algorithm, XXH3. Converting stored F1 sessions takes about 10 percent less time in our tests.
 - The compiled access-policy test builds its program outside the temporary folder, so it also runs on CI machines that keep temporary files in memory.
+- Removed the trademark note from the RaceRoom logo source file.
