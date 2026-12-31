@@ -29,7 +29,7 @@ export function rankNextPracticeReferences(candidates: readonly LapMeta[], bestT
     .sort((a, b) => Math.abs(a.lapTime - target) - Math.abs(b.lapTime - target) || a.lapTime - b.lapTime || b.id - a.id);
 }
 
-export function selectNextPracticeReference(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta | null {
+function selectNextPracticeReference(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta | null {
   return rankNextPracticeReferences(candidates, bestTime, tolerancePercent)[0] ?? null;
 }
 
