@@ -182,6 +182,11 @@ To add or change a remote fixture:
 3. In the RaceIQ PR, update `commit` in `remote-fixtures.json` and add the path
    to the `.gitignore` block.
 
+Track maps, images, and car and track data come from a second repository,
+[raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), through the same
+downloader and cache. See
+[Track maps, images and data](../../docs/contributing/development.md#track-maps-images-and-data).
+
 The old blobs remain in RaceIQ history. `git clone --filter=blob:none` skips
 downloading them.
 

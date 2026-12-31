@@ -46,7 +46,7 @@ async function readDashboardAuth(): Promise<AuthStatus> {
     applyLocale(status.language);
   }
   localeInitialized = true;
-  signedIn = status.authenticated && !status.pending && status.onboardingComplete ? { generation, status } : null;
+  signedIn = status.authenticated && !status.pending && !status.setupDue ? { generation, status } : null;
   return status;
 }
 export function loadDashboardAuth(): Promise<AuthStatus> {

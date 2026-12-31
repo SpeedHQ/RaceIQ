@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-bench-pipeline-${{ runner.os }}-${{ hashFiles('pr/packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-bench-pipeline-${{ runner.os }}-${{ hashFiles('pr/packages/test-fixtures/remote-fixtures.json', 'pr/packages/shared/data/game-packs.json') }}
           restore-keys: |
             raceiq-fixtures-bench-pipeline-${{ runner.os }}-
             raceiq-fixtures-bench-${{ runner.os }}-

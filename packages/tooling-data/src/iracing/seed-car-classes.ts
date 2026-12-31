@@ -1,11 +1,10 @@
-import { ROOT_DIR } from "../root";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { packRepositoryPath } from "@raceiq/shared/racing/tracks/storage/pack-repository";
+import { resolve } from "node:path";
 import { optionValue } from "../lib/cli";
-import { csvCell } from "../lib/csv";
 import { readJsonSource } from "./read-json-source";
+import { saveCatalogCsv } from "./save-catalog-csv";
 
-const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/car-classes.csv");
+const CATALOG_FILE = { kind: "catalog", gameId: "iracing", path: "car-classes.csv" } as const;
 
 interface IRacingDataApiCarClass {
   car_class_id?: unknown;
@@ -53,18 +52,15 @@ function parseCarClasses(payload: unknown): SeedCarClass[] {
   }
   return classes.sort((a, b) => a.id - b.id);
 }
-function writeCatalog(output: string, classes: SeedCarClass[]): void {
-  const lines = [
-    "id,name,shortName,relativeSpeed,rainEnabled,carIds",
-    ...classes.map((carClass) => [carClass.id, carClass.name, carClass.shortName, carClass.relativeSpeed, carClass.rainEnabled, carClass.carIds.join("|")].map(csvCell).join(",")),
-  ];
-  mkdirSync(dirname(output), { recursive: true });
-  writeFileSync(output, `${lines.join("\n")}\n`, "utf-8");
+function writeCatalog(output: string | undefined, classes: SeedCarClass[]): void {
+  saveCatalogCsv(CATALOG_FILE, output, "id,name,shortName,relativeSpeed,rainEnabled,carIds",
+    classes.map((carClass) => [carClass.id, carClass.name, carClass.shortName, carClass.relativeSpeed, carClass.rainEnabled, carClass.carIds.join("|")]));
 }
 const source = optionValue("--source");
 if (!source) throw new Error("Missing --source for an exported iRacing /data/carclass/get JSON file");
-const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
+const outputOption = optionValue("--output");
+const output = outputOption ? resolve(outputOption) : packRepositoryPath(CATALOG_FILE);
 const classes = parseCarClasses(await readJsonSource(source, "RaceIQ iRacing car class seed"));
-writeCatalog(output, classes);
+writeCatalog(outputOption && output, classes);
 console.log(`[iRacing Car Classes] Seeded ${classes.length} classes to ${output}`);
 console.log(`[iRacing Car Classes] Source: ${source}`);

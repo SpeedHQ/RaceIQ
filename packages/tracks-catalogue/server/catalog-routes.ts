@@ -41,7 +41,7 @@ function lmuMapUrl(boundariesSvg: string): string | null {
 }
 
 function iRacingMapFile(ordinal: number): string | null {
-  return gamePackFile("iracing", `iracing-track-maps/${ordinal}.svg`);
+  return gamePackFile("iracing", `tracks/source/${ordinal}.svg`);
 }
 
 /** Turns in the curated segments /api/track-sectors serves; auto-detected turns are guesses, so they do not count. */
@@ -83,7 +83,7 @@ export const trackCatalogInfoRoutes = new Hono()
     });
   })
   .get("/api/ac-evo-assets/free-roam/:asset", (c) => {
-    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `free-roam/${c.req.param("asset")}`);
+    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `tracks/${c.req.param("asset")}`);
     const file = map ? gamePackFile("ac-evo", map.mapSvg) : null;
     if (!file) return c.json({ error: "AC Evo free-roam map not found" }, 404, MISSING_ASSET);
     return new Response(readFileSync(file), {
@@ -226,7 +226,7 @@ export const trackCatalogRoutes = new Hono()
           lengthKm: 0,
           hasOutline: false,
           hasMap: gamePackFile("ac-evo", map.mapSvg) !== null,
-          mapUrl: gamePackFile("ac-evo", map.mapSvg) && `/api/ac-evo-assets/${map.mapSvg}`,
+          mapUrl: gamePackFile("ac-evo", map.mapSvg) && `/api/ac-evo-assets/${map.mapSvg.replace("tracks/", "free-roam/")}`,
           satelliteUrl: `/api/replay/evo-scene/satellite?map=${map.key}`,
           roadChartUrl: `/api/replay/evo-scene/road-chart?map=${map.key}`,
           category: "free-roam",

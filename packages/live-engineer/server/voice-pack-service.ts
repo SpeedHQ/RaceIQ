@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { setTimeout, setInterval, clearTimeout, clearInterval } from "node:timers";
 import {
-  compareVoicePackageVersions,
   isCompatibleVoicePackageVersion,
   isCompatibleLiveEngineerVoicePackManifest,
   isSupportedLiveEngineerVoicePackage,
@@ -22,11 +21,13 @@ import { INSTALLED_VOICE_PACK_ROOT, installPack } from "@raceiq/live-engineer-co
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { getLiveEngineerCalloutLanguage, loadSettings } from "@raceiq/runtime-config/settings";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { comparePackageVersions, latestReleaseLocation, releaseTagVersion } from "@raceiq/shared/platform/runtime/package-release";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { PackVoice } from "./voice-library";
 
 const LATEST_RELEASE_URL = LIVE_ENGINEER_VOICE_PACK_LATEST_RELEASE_URL;
 const RELEASE_BASE = LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE;
+const TAG_PREFIX = "voice-packs-v";
 const SHA = /^[a-f0-9]{64}$/;
 const START_DELAY_MS = 10_000;
 const INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -70,11 +71,9 @@ function defaultAutomaticEnabled(): boolean {
   return isRadioEnabledForAnyGame(loadSettings());
 }
 function parseLatestTag(location: string | null, locale: LiveEngineerCalloutLanguage): Candidate | null {
-  const tag = location?.split("/").pop() ?? "";
-  const match = /^voice-packs-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
-  if (!match) return null;
-  const version = `${match[1]}.${match[2]}.${match[3]}`;
-  if (!isCompatibleVoicePackageVersion(version)) return null;
+  const version = releaseTagVersion(location, TAG_PREFIX);
+  if (version === null || !isCompatibleVoicePackageVersion(version)) return null;
+  const tag = `${TAG_PREFIX}${version}`;
   return {
     engineVersion: LIVE_ENGINEER_AUDIO_PACKAGE.engineVersion,
     language: locale,
@@ -194,7 +193,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     const pack = await installed(language);
     const { latest, lastChecked, updateError } = discovery(language);
     const supported = pack.ready && isSupportedLiveEngineerVoicePackage({ packageVersion: pack.version, engineVersion: pack.engine, language: pack.language }, language);
-    const updateAvailable = latest !== null && (!supported || !pack.version || (compareVoicePackageVersions(latest.packageVersion, pack.version) ?? -1) > 0);
+    const updateAvailable = latest !== null && (!supported || !pack.version || (comparePackageVersions(latest.packageVersion, pack.version) ?? -1) > 0);
     return {
       state: supported ? "ready" : pack.present ? "update-required" : "download-required",
       requiredVersion: LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion,
@@ -237,9 +236,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     let tagError: string | null = null;
     try {
       if (!featureEnabled() || (automatic && !automaticEnabled())) throw new Error("automatic-check-disabled");
-      const response = await fetchImpl(LATEST_RELEASE_URL, { redirect: "manual", signal: voicePackFetchSignal() });
-      if (response.status < 300 || response.status >= 400) throw new Error(`GitHub latest release request failed (${response.status})`);
-      location = response.headers.get("location");
+      location = await latestReleaseLocation(fetchImpl, LATEST_RELEASE_URL, voicePackFetchSignal());
     } catch (error) {
       tagError = error instanceof Error ? error.message : String(error);
     }
@@ -314,7 +311,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     let lastChecked: string | null = null;
     let updateError: string | null = null;
     for (const pack of packs) {
-      if (pack.latestVersion && (latestVersion === null || (compareVoicePackageVersions(pack.latestVersion, latestVersion) ?? 0) > 0)) latestVersion = pack.latestVersion;
+      if (pack.latestVersion && (latestVersion === null || (comparePackageVersions(pack.latestVersion, latestVersion) ?? 0) > 0)) latestVersion = pack.latestVersion;
       if (pack.lastChecked && (lastChecked === null || pack.lastChecked > lastChecked)) lastChecked = pack.lastChecked;
       updateError ??= pack.updateError;
     }

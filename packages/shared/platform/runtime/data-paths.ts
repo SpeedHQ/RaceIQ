@@ -12,14 +12,14 @@ export const SHARED_DIR = IS_COMPILED
   ? resolve(dirname(process.execPath), "data")
   : resolve(sourceDir, "..", "..", "data");
 
-/** Read-only metadata catalogs, relocated beside their owning game adapter. */
+/** The built-in car and track data. Read through `activeCatalogDir`, which prefers an installed pack's. */
 export function gameCatalogDir(gameId: string): string {
   return IS_COMPILED
-    ? resolve(SHARED_DIR, "games", gameId)
-    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "src");
+    ? gameAssetsDir(gameId)
+    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "assets");
 }
 
-/** Read-only game-owned assets, separate from metadata source catalogs. */
+/** The built-in track maps and `images/` of a game. */
 export function gameAssetsDir(gameId: string): string {
   return IS_COMPILED
     ? resolve(dirname(process.execPath), "data", "games", gameId)

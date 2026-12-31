@@ -27,6 +27,7 @@
     "./data/recording-fixture": "./src/data/recording-fixture.ts",
     "./data/recording-fixture-frames": "./src/data/recording-fixture-frames.ts",
     "./data/remote-fixtures": "./src/data/remote-fixtures.ts",
+    "./data/replace-game-file": "./src/data/replace-game-file.ts",
     "./data/seed-db-options": "./src/data/seed-db-options.ts",
     "./data/fixture-paths": "./src/data/fixture-paths.ts",
     "./data/navarra-ibt": "./src/data/navarra-ibt.ts",

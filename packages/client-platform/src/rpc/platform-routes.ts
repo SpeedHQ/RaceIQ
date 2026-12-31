@@ -26,6 +26,8 @@ export type AuthStatus = {
   overrides: string[];
   language: string;
   onboardingComplete: boolean;
+  /** The client must show the wizard; with `onboardingComplete` it is a returning driver. */
+  setupDue: boolean;
   features: ReleaseFeatureFlags;
   network: { hosts: string[]; origins: string[]; originsEnabled: boolean } | null;
   interfaces: { name: string; address: string; tailnet: boolean }[];

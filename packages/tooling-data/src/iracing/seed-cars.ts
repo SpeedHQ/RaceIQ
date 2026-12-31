@@ -1,19 +1,16 @@
-import { ROOT_DIR } from "../root";
-import {
-  existsSync,
-  mkdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
-import { csvCell } from "../lib/csv";
+import { packRepositoryPath, savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
+import { existsSync, statSync } from "node:fs";
+import { basename, extname, resolve } from "node:path";
+import { replaceGameFile } from "@raceiq/test-support/data/replace-game-file";
 import { optionValue } from "../lib/cli";
+import { runPool } from "../lib/pool";
 import { readJsonSource } from "./read-json-source";
+import { saveCatalogCsv } from "./save-catalog-csv";
 
 const DEFAULT_SOURCE = "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_cars.json";
-const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/cars.csv");
-const DEFAULT_IMAGES_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing/assets/public/iracing-car-images");
-const PUBLIC_IMAGES_PREFIX = "/iracing-car-images";
+const CATALOG_FILE = { kind: "catalog", gameId: "iracing", path: "cars.csv" } as const;
+const IMAGES_FOLDER = "images/cars";
+const PUBLIC_IMAGES_PREFIX = "/game-images/iracing/cars";
 const IMAGE_DOWNLOAD_CONCURRENCY = 8;
 
 interface IRacingDataApiCar {
@@ -140,85 +137,80 @@ function parseCars(payload: unknown, includeRetired: boolean): SeedCar[] {
   return filtered.sort((a, b) => a.ordinal - b.ordinal);
 }
 
+async function downloadImage(car: SeedCar): Promise<Buffer> {
+  const response = await fetch(car.sourceImageUrl, {
+    headers: { "User-Agent": "RaceIQ iRacing car catalog vendor" },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Could not download image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}: ${response.status} ${response.statusText}`,
+    );
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("image/")) {
+    throw new Error(
+      `Expected an image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}, received ${contentType || "an unknown content type"}`,
+    );
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length === 0) {
+    throw new Error(`Downloaded an empty image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}`);
+  }
+  return bytes;
+}
+
+function imageTarget(car: SeedCar, outputDir: string | undefined): { path: string; save: (bytes: Buffer) => void } {
+  const name = basename(car.imageUrl);
+  if (outputDir) {
+    const path = resolve(outputDir, name);
+    return { path, save: (bytes) => { replaceGameFile(path, bytes); } };
+  }
+  const file = { kind: "asset", gameId: "iracing", path: `${IMAGES_FOLDER}/${name}` } as const;
+  return { path: packRepositoryPath(file), save: (bytes) => { savePackRepositoryFile(file, bytes); } };
+}
+
 async function downloadImages(
   cars: SeedCar[],
-  outputDir: string,
+  outputDir: string | undefined,
   reuseImages: boolean,
 ): Promise<number> {
-  mkdirSync(outputDir, { recursive: true });
-  let nextIndex = 0;
   let downloaded = 0;
-
-  async function worker(): Promise<void> {
-    while (nextIndex < cars.length) {
-      const car = cars[nextIndex++];
-      const imagePath = resolve(outputDir, basename(car.imageUrl));
-      if (
-        reuseImages &&
-        existsSync(imagePath) &&
-        statSync(imagePath).size > 0
-      ) {
-        continue;
-      }
-      const response = await fetch(car.sourceImageUrl, {
-        headers: { "User-Agent": "RaceIQ iRacing car catalog vendor" },
-      });
-      if (!response.ok) {
-        throw new Error(
-          `Could not download image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}: ${response.status} ${response.statusText}`,
-        );
-      }
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!contentType.toLowerCase().startsWith("image/")) {
-        throw new Error(
-          `Expected an image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}, received ${contentType || "an unknown content type"}`,
-        );
-      }
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length === 0) {
-        throw new Error(`Downloaded an empty image for iRacing car ${car.ordinal} from ${car.sourceImageUrl}`);
-      }
-      writeFileSync(imagePath, bytes);
-      downloaded++;
-    }
-  }
-
-  await Promise.all(
-    Array.from(
-      { length: Math.min(IMAGE_DOWNLOAD_CONCURRENCY, cars.length) },
-      () => worker(),
-    ),
-  );
+  await runPool(cars, IMAGE_DOWNLOAD_CONCURRENCY, async (car) => {
+    const { path, save } = imageTarget(car, outputDir);
+    if (reuseImages && existsSync(path) && statSync(path).size > 0) return;
+    save(await downloadImage(car));
+    downloaded++;
+  });
   return downloaded;
 }
 
-function writeCatalog(output: string, cars: SeedCar[]): void {
-  const lines = [
+function writeCatalog(output: string | undefined, cars: SeedCar[]): void {
+  saveCatalogCsv(
+    CATALOG_FILE,
+    output,
     "ordinal,name,path,category,imageUrl,shortName,hp,weightLb,hasHeadlights,rainEnabled,hasMultipleDryTireTypes,searchTerms",
-    ...cars.map((car) =>
-      [
-        csvCell(car.ordinal),
-        csvCell(car.name),
-        csvCell(car.path),
-        csvCell(car.category),
-        csvCell(car.imageUrl),
-        csvCell(car.shortName),
-        csvCell(car.hp),
-        csvCell(car.weightLb),
-        csvCell(car.hasHeadlights),
-        csvCell(car.rainEnabled),
-        csvCell(car.hasMultipleDryTireTypes),
-        csvCell(car.searchTerms),
-      ].join(","),
-    ),
-  ];
-  mkdirSync(dirname(output), { recursive: true });
-  writeFileSync(output, `${lines.join("\n")}\n`, "utf-8");
+    cars.map((car) => [
+      car.ordinal,
+      car.name,
+      car.path,
+      car.category,
+      car.imageUrl,
+      car.shortName,
+      car.hp,
+      car.weightLb,
+      car.hasHeadlights,
+      car.rainEnabled,
+      car.hasMultipleDryTireTypes,
+      car.searchTerms,
+    ]),
+  );
 }
 
 const source = optionValue("--source") ?? DEFAULT_SOURCE;
-const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
-const imagesOutput = resolve(optionValue("--images-output") ?? DEFAULT_IMAGES_OUTPUT);
+const outputOption = optionValue("--output");
+const output = outputOption ? resolve(outputOption) : packRepositoryPath(CATALOG_FILE);
+const imagesOption = optionValue("--images-output");
+const imagesOutput = imagesOption && resolve(imagesOption);
 const includeRetired = process.argv.includes("--include-retired");
 const skipImages = process.argv.includes("--skip-images");
 const reuseImages = process.argv.includes("--reuse-images");
@@ -227,12 +219,12 @@ let downloadedImages = 0;
 if (!skipImages) {
   downloadedImages = await downloadImages(cars, imagesOutput, reuseImages);
 }
-writeCatalog(output, cars);
+writeCatalog(outputOption && output, cars);
 
 console.log(`[iRacing Cars] Seeded ${cars.length} ${includeRetired ? "total" : "non-retired"} cars to ${output}`);
 console.log(
   skipImages
     ? "[iRacing Cars] Kept the existing bundled car images"
-    : `[iRacing Cars] Downloaded ${downloadedImages} bundled car images to ${imagesOutput}`,
+    : `[iRacing Cars] Downloaded ${downloadedImages} bundled car images to ${imagesOutput ?? packRepositoryPath({ kind: "asset", gameId: "iracing", path: IMAGES_FOLDER })}`,
 );
 console.log(`[iRacing Cars] Source: ${source}`);

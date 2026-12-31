@@ -1,3 +1,4 @@
+import type { WorldRect } from "@raceiq/client-platform/track-photo/placement";
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
 import type { AlignedLapTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
 import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corner-loss";
@@ -152,7 +153,7 @@ export function lossMapGeometry(lap: Lap, loss: LapLoss, edges: { left: Pt[]; ri
 }
 
 /** World rectangle the map shows, centred on `focus` or on the whole track. */
-export function visibleWorld({ scale: pxPerMetre, bounds, project }: Projection, focus: ScreenPoint | null, zoom: number, width: number, height: number) {
+export function visibleWorld({ scale: pxPerMetre, bounds, project }: Projection, focus: ScreenPoint | null, zoom: number, width: number, height: number): WorldRect {
   const origin = project({ x: bounds.minX, z: bounds.minZ });
   const center = focus ?? { x: width / 2, y: height / 2 };
   return {

@@ -1,40 +1,50 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { GameIdSchema } from "../../games/ids";
-import { APP_VERSION } from "./app-version";
+import { GameIdSchema, type GameId } from "../../games/ids";
 import { ASSET_PACKS_DIR, gameAssetsDir, IS_COMPILED, SHARED_DIR } from "./data-paths";
+import { comparePackageVersions } from "./package-release";
 
-/** Name of the manifest inside the base install's data folder; its presence makes a build packed. */
+/** Name of the descriptor inside the base install's data folder; its presence makes a build packed. */
 export const ASSET_PACK_MANIFEST_FILE = "asset-packs.json";
 
+/** The other games have no track maps or images to download. */
+export const GAMES_WITH_PACKS: readonly GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+
 const PositiveInt = z.number().int().positive();
-const AssetPackSchema = z.object({
+const Version = z.string().refine((version) => comparePackageVersions(version, version) !== undefined, { message: "must be major.minor.patch" });
+
+export const GamePackDescriptorSchema = z.object({
+  /** The oldest pack release this app accepts. */
+  packageVersion: Version,
+  /** The commit of the pack repository that development builds use. */
+  sourceCommit: z.string().regex(/^[a-f0-9]{40}$/),
+});
+
+/** The `.json` beside each zip of a pack release. */
+export const GamePackInfoSchema = z.object({
   gameId: GameIdSchema,
-  file: z.string(),
+  packageVersion: Version,
+  /** The last release that changed this game's content; installs are named after it. */
+  contentVersion: Version,
   bytes: PositiveInt,
   unpackedBytes: PositiveInt,
   entries: PositiveInt,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
-}).refine((pack) => pack.file === assetPackFileName(pack.gameId), { message: "file must be <gameId>-pack.zip" });
+}).refine((pack) => (comparePackageVersions(pack.contentVersion, pack.packageVersion) ?? 0) <= 0, { message: "contentVersion must not be newer than packageVersion" });
 
-const AssetPackManifestSchema = z.object({
-  schemaVersion: z.literal(1),
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
-  packs: z.array(AssetPackSchema).refine((packs) => new Set(packs.map((pack) => pack.gameId)).size === packs.length, { message: "one pack per game" }),
-});
+export type GamePackDescriptor = z.infer<typeof GamePackDescriptorSchema>;
+export type GamePackInfo = z.infer<typeof GamePackInfoSchema>;
 
-export type AssetPack = z.infer<typeof AssetPackSchema>;
-export type AssetPackManifest = z.infer<typeof AssetPackManifestSchema>;
+export const GAME_PACK_TAG_PREFIX = "game-packs-v";
 
-export function assetPackFileName(gameId: string): string {
-  return `${gameId}-pack.zip`;
+export function gamePackTag(version: string): string {
+  return `${GAME_PACK_TAG_PREFIX}${version}`;
 }
 
-export function parseAssetPackManifest(content: string, appVersion: string = APP_VERSION): AssetPackManifest {
-  const manifest = AssetPackManifestSchema.parse(JSON.parse(content));
-  if (manifest.version !== appVersion) throw new Error(`Asset pack manifest is for version ${manifest.version}, not ${appVersion}`);
-  return manifest;
+/** The `.json` beside the zip has the same name with that extension. */
+export function gamePackArchiveName(gameId: GameId, version: string): string {
+  return `raceiq-game-${gameId}-${version}.zip`;
 }
 
 /** The disk reads the resolver needs. */
@@ -55,16 +65,13 @@ const realDisk: PackDisk = {
   },
 };
 
-function compareVersions(a: string, b: string): number {
-  const other = b.split(".").map(Number);
-  return a.split(".").map((part, index) => Number(part) - other[index]).find((difference) => difference !== 0) ?? 0;
-}
+const majorVersion = (version: string) => Number(version.split(".")[0]);
 
-/** Versions of one game's pack that are older than `version`, newest first. */
-export function olderPackVersions(folders: readonly string[], version: string): string[] {
+/** Versions among `folders` that an app with this descriptor can read, newest first. A newer app may have left packs of a later major version. */
+export function installedPackVersions(folders: readonly string[], { packageVersion }: GamePackDescriptor): string[] {
   return folders
-    .filter((name) => /^\d+\.\d+\.\d+$/.test(name) && compareVersions(name, version) < 0)
-    .sort((a, b) => compareVersions(b, a));
+    .filter((name) => comparePackageVersions(name, name) !== undefined && majorVersion(name) <= majorVersion(packageVersion))
+    .sort((a, b) => comparePackageVersions(b, a) ?? 0);
 }
 
 /** Results derived from one game's pack. */
@@ -74,74 +81,58 @@ export interface PackCache<Key, Value> {
 }
 
 interface AssetPackResolver {
+  /** Every installed version, newest first. An open page can still need a file that only the version before has. */
+  gamePackRoots(gameId: string): string[];
   gamePackRoot(gameId: string): string | null;
+  /** Folders with the game's `tracks/` and `images/`, in the order to look: every installed version, or the one beside the app. */
+  gameFileRoots(gameId: string, bundledDir?: string): string[];
   gamePackFile(gameId: string, relative: string, bundledDir?: string): string | null;
   gameTrackSvgFile(gameId: string, slug: string): string | null;
   isGamePackReady(gameId: string): boolean;
   createPackCache<Key, Value>(gameId: string): PackCache<Key, Value>;
 }
 
-/** `manifest` null means a bundled build, whose assets all sit beside the app. */
-export function createAssetPackResolver(manifest: () => AssetPackManifest | null, packsDir: string, disk: PackDisk = realDisk): AssetPackResolver {
-  const currentRoots = new Map<string, string>();
-
-  /** An installed current version never goes away while the process runs, so only that answer is kept. */
-  function currentRoot(gameId: string): string | null {
-    const known = currentRoots.get(gameId);
-    if (known) return known;
-    const packs = manifest();
-    if (!packs?.packs.some((pack) => pack.gameId === gameId)) return null;
-    const root = join(packsDir, gameId, packs.version);
-    if (!disk.exists(root)) return null;
-    currentRoots.set(gameId, root);
-    return root;
+/** `descriptor` null means a bundled build, whose assets all sit beside the app. */
+export function createAssetPackResolver(descriptor: () => GamePackDescriptor | null, packsDir: string, disk: PackDisk = realDisk): AssetPackResolver {
+  function gamePackRoots(gameId: string): string[] {
+    const packs = descriptor();
+    if (!packs) return [];
+    const folder = join(packsDir, gameId);
+    return installedPackVersions(disk.folders(folder), packs).map((version) => join(folder, version));
   }
 
-  function olderRoot(gameId: string): string | null {
-    const packs = manifest();
-    if (!packs?.packs.some((pack) => pack.gameId === gameId)) return null;
-    const [newest] = olderPackVersions(disk.folders(join(packsDir, gameId)), packs.version);
-    return newest ? join(packsDir, gameId, newest) : null;
+  const gamePackRoot = (gameId: string) => gamePackRoots(gameId)[0] ?? null;
+
+  function gameFileRoots(gameId: string, bundledDir = gameAssetsDir(gameId)): string[] {
+    return descriptor() ? gamePackRoots(gameId) : [resolve(bundledDir)];
   }
 
-  function existing(path: string): string | null {
-    return disk.exists(path) ? path : null;
+  function firstExisting(roots: readonly string[], relative: string): string | null {
+    return roots.map((root) => join(root, relative)).find((path) => disk.exists(path)) ?? null;
   }
 
-  function borrowedFile(gameId: string, relative: string, root: (owner: string) => string | null): string | null {
-    for (const { gameId: owner } of manifest()?.packs ?? []) {
-      const ownerRoot = owner === gameId ? null : root(owner);
-      const file = ownerRoot && existing(join(ownerRoot, "borrowed", gameId, relative));
+  function borrowedFile(gameId: string, relative: string): string | null {
+    for (const owner of GAMES_WITH_PACKS) {
+      const file = owner === gameId ? null : firstExisting(gamePackRoots(owner), join("borrowed", gameId, relative));
       if (file) return file;
     }
     return null;
   }
 
-  function gamePackRoot(gameId: string): string | null {
-    return currentRoot(gameId) ?? olderRoot(gameId);
-  }
-
+  /** Any installed version is ready: whether a newer one exists is unknown offline. */
   function isGamePackReady(gameId: string): boolean {
-    return !manifest()?.packs.some((pack) => pack.gameId === gameId) || currentRoot(gameId) !== null;
+    return !descriptor() || !GAMES_WITH_PACKS.some((packed) => packed === gameId) || gamePackRoot(gameId) !== null;
   }
 
   return {
+    gamePackRoots,
     gamePackRoot,
+    gameFileRoots,
     isGamePackReady,
-    gamePackFile(gameId, relative, bundledDir = gameAssetsDir(gameId)) {
-      if (!manifest()) return existing(resolve(bundledDir, relative));
-      const root = gamePackRoot(gameId);
-      return root && existing(join(root, "data", relative));
-    },
+    gamePackFile: (gameId, relative, bundledDir) => firstExisting(gameFileRoots(gameId, bundledDir), relative),
     gameTrackSvgFile(gameId, slug) {
       const relative = join("tracks", `${slug}.track.svg`);
-      if (!manifest()) return existing(resolve(gameAssetsDir(gameId), relative));
-      const current = currentRoot(gameId);
-      const older = current ? null : olderRoot(gameId);
-      return (current && existing(join(current, "data", relative)))
-        ?? borrowedFile(gameId, relative, currentRoot)
-        ?? (older && existing(join(older, "data", relative)))
-        ?? borrowedFile(gameId, relative, olderRoot);
+      return firstExisting(gameFileRoots(gameId), relative) ?? (descriptor() ? borrowedFile(gameId, relative) : null);
     },
     createPackCache<Key, Value>(gameId: string): PackCache<Key, Value> {
       const values = new Map<Key, Value | null>();
@@ -165,18 +156,18 @@ export function createAssetPackResolver(manifest: () => AssetPackManifest | null
   };
 }
 
-let loadedManifest: AssetPackManifest | null | undefined;
+let loadedDescriptor: GamePackDescriptor | null | undefined;
 
-/** The packs of this build, or null for a bundled build. Throws when the manifest exists but is unusable, because the install is broken. */
-export function assetPackManifest(): AssetPackManifest | null {
-  if (loadedManifest === undefined) {
+/** The pack releases this build accepts, or null for a bundled build. Throws when the file exists but is unusable, because the install is broken. */
+export function assetPackManifest(): GamePackDescriptor | null {
+  if (loadedDescriptor === undefined) {
     const override = process.env.RACEIQ_ASSET_PACK_MANIFEST;
     const file = override || (IS_COMPILED ? join(SHARED_DIR, ASSET_PACK_MANIFEST_FILE) : null);
-    loadedManifest = file && (override || existsSync(file)) ? parseAssetPackManifest(readFileSync(file, "utf8")) : null;
+    loadedDescriptor = file && (override || existsSync(file)) ? GamePackDescriptorSchema.parse(JSON.parse(readFileSync(file, "utf8"))) : null;
   }
-  return loadedManifest;
+  return loadedDescriptor;
 }
 
 /** Heavy game files, wherever this build keeps them. Paths are null when the file is not installed. */
-export const { gamePackRoot, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
+export const { gamePackRoot, gameFileRoots, gamePackFile, gameTrackSvgFile, isGamePackReady, createPackCache } =
   createAssetPackResolver(assetPackManifest, ASSET_PACKS_DIR);

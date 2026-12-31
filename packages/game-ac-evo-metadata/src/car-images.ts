@@ -12,7 +12,7 @@ const LEGACY_MODEL_TO_FOLDER: Readonly<Record<string, string>> = {
   porsche_911_gt3_rs: "porsche_992_gt3_rs",
 };
 
-/** Image file stem (under `car-images/ac-evo-<stem>.png`) for a catalog car model slug. */
+/** Image file stem (under `images/cars/ac-evo-<stem>.png`) for a catalog car model slug. */
 export function acEvoCarImageModel(model: string): string {
   return LEGACY_MODEL_TO_FOLDER[model] ?? model;
 }
