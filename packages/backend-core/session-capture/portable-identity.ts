@@ -1,4 +1,4 @@
-import type { Transaction } from "@libsql/client/sqlite3";
+import type { Row, Transaction } from "@libsql/client/sqlite3";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -453,11 +453,22 @@ async function preservePortableSourceFacts(tx: Transaction, sessionId: number, i
       identity.session.clockAnchor == null ? null : JSON.stringify(identity.session.clockAnchor), duration == null ? null : JSON.stringify(duration), sessionId] });
 }
 
+type PortableImportContext = { gameId: GameId; carId: string; trackId: string; ownership?: "mine" | "others" };
+interface PortableImportJob {
+  readonly identity: PortableCaptureIdentity;
+  readonly context: PortableImportContext;
+  readonly path: string;
+  readonly admittedSessionIds: ReadonlySet<number>;
+  markActive(sessionId: number): void;
+  /** Whether a session row now points at the written source file. */
+  used: boolean;
+}
+interface ExistingPortableLap { row: Row; lap: PortableLapIdentity }
 interface PortableCaptureRegistration { packetCount: number; laps: ImportedLap[]; sessionIds: readonly number[] }
 interface RegisteredPortableCapture extends PortableCaptureRegistration { releaseSourceMutations(): void }
 
 /** Register preserved rows directly: no detector or timing recomputation, all identity writes atomic. */
-export async function importPortableCapture(bytesInput: Buffer, input: unknown, context: { gameId: GameId; carId: string; trackId: string; ownership?: "mine" | "others" }): Promise<RegisteredPortableCapture> {
+export async function importPortableCapture(bytesInput: Buffer, input: unknown, context: PortableImportContext): Promise<RegisteredPortableCapture> {
   return withSessionCaptureMaintenanceLock(() => registerPortableCapture(bytesInput, input, context));
 }
 function assertPortableGame(bytes: Buffer, identity: PortableCaptureIdentity, gameId: GameId): void {
@@ -502,7 +513,137 @@ async function admitLocalOriginals(sessionIds: Set<number>, releases: Map<number
     }
   }
 }
-async function registerPortableCapture(bytesInput: Buffer, input: unknown, context: { gameId: GameId; carId: string; trackId: string; ownership?: "mine" | "others" }): Promise<RegisteredPortableCapture> {
+async function readRetainedOriginal(tx: Transaction, identity: PortableCaptureIdentity): Promise<Row | undefined> {
+  if (!identity.originalActivityId) return undefined;
+  const retained = (await tx.execute({ sql: "SELECT owner_user_id,claimable,source_revision FROM original_activity_sources WHERE original_activity_id=?", args: [identity.originalActivityId] })).rows[0];
+  if (retained && retained.owner_user_id !== identity.ownerUserId) throw new Error("Portable original owner conflicts with retained history");
+  if (retained && identity.sourceRevision !== null && retained.source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with retained history");
+  return retained;
+}
+async function resolvePortableOwnership(tx: Transaction, { identity, context }: PortableImportJob): Promise<"mine" | "others"> {
+  const local = await tx.execute("SELECT online_user_id FROM local_account_owner WHERE id=1");
+  const localOwner = local.rows[0]?.online_user_id ?? null;
+  const retained = await readRetainedOriginal(tx, identity);
+  const unassignedOwnedOriginal = identity.ownerUserId === null && retained?.claimable === 1;
+  const foreignOwner = localOwner !== null && identity.ownerUserId !== null && localOwner !== identity.ownerUserId;
+  return identity.ownership === "others" || context.ownership === "others" || foreignOwner
+    || (identity.ownerUserId === null && !unassignedOwnedOriginal) ? "others" : "mine";
+}
+async function assertRetainedLapIdentity(tx: Transaction, lapGuid: string, identity: PortableCaptureIdentity): Promise<void> {
+  const known = (await tx.execute({ sql: "SELECT original_activity_id,owner_user_id,source_revision FROM original_activity_source_laps WHERE lap_guid=?", args: [lapGuid] })).rows[0];
+  if (!known) return;
+  if ((known.original_activity_id !== null && known.original_activity_id !== identity.originalActivityId) || known.owner_user_id !== identity.ownerUserId) {
+    throw new Error("Portable lap identity conflicts with retained original ownership");
+  }
+  if (known.source_revision != null && identity.sourceRevision !== null && known.source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with retained lap identity");
+}
+function assertMatchesLocalLap(row: Row, lap: PortableLapIdentity, { identity, context }: PortableImportJob): void {
+  if (row.owner_user_id !== identity.ownerUserId || row.original_activity_id !== identity.originalActivityId || row.game_id !== context.gameId || row.car_id !== context.carId || row.track_id !== context.trackId) throw new Error("Portable original identity conflicts with local ownership or source");
+  if (row.original_source_revision !== null && identity.sourceRevision !== null && row.original_source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with local source");
+  if (row.source_finished_at != null && lap.finishedAt != null && row.source_finished_at !== lap.finishedAt) throw new Error("Portable original finish time conflicts with retained source timing");
+}
+async function findExistingPortableLaps(tx: Transaction, job: PortableImportJob): Promise<ExistingPortableLap[]> {
+  const existing: ExistingPortableLap[] = [];
+  for (const lap of job.identity.laps) {
+    if (!lap.lapGuid) continue;
+    await assertRetainedLapIdentity(tx, lap.lapGuid, job.identity);
+    const matches = await tx.execute({ sql: `SELECT l.id,l.session_id,l.classification,l.source_finished_at,s.owner_user_id,s.original_activity_id,s.original_source_revision,s.game_id,s.car_id,s.track_id,s.raw_file,s.ownership
+        FROM laps l JOIN sessions s ON s.id=l.session_id WHERE l.lap_guid=?`, args: [lap.lapGuid] });
+    for (const row of matches.rows) {
+      assertMatchesLocalLap(row, lap, job);
+      existing.push({ row, lap });
+    }
+  }
+  return existing;
+}
+async function findEmptyPortableOriginal(tx: Transaction, { identity, context }: PortableImportJob): Promise<number | null> {
+  if (identity.laps.length !== 0) return null;
+  const empty = await tx.execute({ sql: `SELECT s.id,s.game_id,s.car_id,s.track_id,
+          (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.id) AS lap_count
+        FROM sessions s WHERE s.original_activity_id=? AND s.original_source_revision=? AND s.owner_user_id IS ?
+          AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL ORDER BY s.id`,
+    args: [identity.originalActivityId, identity.sourceRevision, identity.ownerUserId] });
+  if (empty.rows.length > 1) throw new Error("Portable empty original overlaps multiple local representations");
+  const prior = empty.rows[0];
+  if (!prior) return null;
+  if (Number(prior.lap_count) !== 0 || prior.game_id !== context.gameId || prior.car_id !== context.carId || prior.track_id !== context.trackId) {
+    throw new Error("Portable empty original conflicts with retained source context or membership");
+  }
+  return Number(prior.id);
+}
+function sessionOfExistingLaps(existing: readonly ExistingPortableLap[]): number | null {
+  if (existing.length === 0) return null;
+  if (new Set(existing.map(({ row }) => Number(row.session_id))).size !== 1) throw new Error("Portable import overlaps multiple local originals");
+  return Number(existing[0]!.row.session_id);
+}
+async function assertLocalMembership(tx: Transaction, sessionId: number, identity: PortableCaptureIdentity, existingLapCount: number): Promise<void> {
+  const full = identity.representation.kind === "original" && identity.originalSource !== null && identity.originalActivityId !== null;
+  if (existingLapCount !== identity.laps.length && !full) throw new Error("Partial portable import overlaps incomplete local membership");
+  const current = await tx.execute({ sql: `SELECT l.id,l.lap_guid,r.status FROM laps l
+        LEFT JOIN lap_guid_reconciliation r ON r.lap_id=l.id WHERE l.session_id=?`, args: [sessionId] });
+  const fullGuids = new Set(identity.originalSource?.originalLapGuids ?? []);
+  if (full && (new Set(current.rows.map((row) => row.lap_guid)).size !== current.rows.length
+    || current.rows.some((row) => typeof row.lap_guid !== "string" || !fullGuids.has(row.lap_guid) || row.status !== "resolved"))) {
+    throw new Error("Portable original overlaps unresolved or resegmented local membership");
+  }
+}
+function importedPortableLap(lapId: number, sessionId: number, lap: PortableLapIdentity, classification: ImportedLap["classification"], context: PortableImportContext): ImportedLap {
+  return { lapId, sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification, carId: context.carId, trackId: context.trackId };
+}
+/** Restore source bytes, but never repair ambiguous lap identity or reassign ownership. */
+async function restorePortableSource(tx: Transaction, sessionId: number, imported: readonly ImportedLap[], { identity, path }: PortableImportJob): Promise<void> {
+  await tx.execute({ sql: `UPDATE sessions SET raw_file=?,capture_layout_version=NULL,capture_manifest_file=NULL,capture_archive_file=NULL,
+          downsampled_frequency_hz=NULL,capture_format_version=1 WHERE id=?`, args: [path, sessionId] });
+  for (const [index, { lapId }] of imported.entries()) {
+    const metadata = identity.laps[index]!;
+    await tx.execute({ sql: "UPDATE laps SET raw_byte_offset=?,raw_frame_count=?,capture_chunk_id=NULL,source_frame_start=NULL,source_frame_count=?,source_finished_at=COALESCE(?,source_finished_at) WHERE id=?",
+      args: [metadata.rawByteOffset, metadata.rawFrameCount, metadata.rawFrameCount - (metadata.trailingContextFrameCount ?? 0), metadata.finishedAt ?? null, lapId] });
+  }
+}
+async function registerIntoLocalOriginal(tx: Transaction, job: PortableImportJob, sessionId: number, existing: readonly ExistingPortableLap[]): Promise<PortableCaptureRegistration> {
+  const { identity, context } = job;
+  if (!job.admittedSessionIds.has(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+  job.markActive(sessionId);
+  await assertLocalMembership(tx, sessionId, identity, existing.length);
+  const imported: ImportedLap[] = [];
+  const knownLaps = new Map(existing.map(({ row, lap }) => [lap.lapGuid, row]));
+  for (const lap of identity.laps) {
+    const known = knownLaps.get(lap.lapGuid);
+    const lapId = known ? Number(known.id) : await insertPortableLap(tx, sessionId, lap, identity);
+    const classification = known ? lapClassificationSchema.parse(known.classification) : lap.classification ?? null;
+    imported.push(importedPortableLap(lapId, sessionId, lap, classification, context));
+  }
+  if (await registerPortableOriginal(tx, sessionId, identity)) {
+    await restorePortableSource(tx, sessionId, imported, job);
+    job.used = true;
+  }
+  await preservePortableSourceFacts(tx, sessionId, identity);
+  return { packetCount: 0, laps: imported, sessionIds: [sessionId] };
+}
+async function registerNewPortableSession(tx: Transaction, job: PortableImportJob, ownership: "mine" | "others"): Promise<PortableCaptureRegistration> {
+  const { identity, context, path } = job;
+  const inserted = await tx.execute({ sql: `INSERT INTO sessions(car_id,track_id,game_id,session_type,raw_file,capture_format_version,ownership,owner_user_id,original_activity_id,native_capture_origin,source_author_user_id,source_author_display_name,driver_attribution,driver_attribution_stints,created_at,original_source_revision)
+      VALUES(?,?,?,?,?,1,?,?,?,0,?,?,?,?,?,?) RETURNING id`, args: [context.carId, context.trackId, context.gameId, identity.session.sessionType, path, ownership, identity.ownerUserId, identity.originalActivityId,
+    identity.sourceAuthorUserId, identity.sourceAuthorDisplayName, identity.session.driverAttribution, identity.session.driverAttributionStints === null ? null : JSON.stringify(identity.session.driverAttributionStints), identity.session.createdAt, identity.sourceRevision] });
+  const sessionId = Number(inserted.rows[0]!.id);
+  job.markActive(sessionId);
+  const imported: ImportedLap[] = [];
+  for (const lap of identity.laps) {
+    const lapId = await insertPortableLap(tx, sessionId, lap, identity);
+    imported.push(importedPortableLap(lapId, sessionId, lap, lap.classification ?? null, context));
+  }
+  await registerPortableOriginal(tx, sessionId, identity);
+  await preservePortableSourceFacts(tx, sessionId, identity);
+  job.used = true;
+  return { packetCount: identity.laps.reduce((sum, lap) => sum + lap.rawFrameCount, 0), laps: imported, sessionIds: [sessionId] };
+}
+async function registerPortableRows(tx: Transaction, job: PortableImportJob): Promise<PortableCaptureRegistration> {
+  const ownership = await resolvePortableOwnership(tx, job);
+  const existing = await findExistingPortableLaps(tx, job);
+  const sessionId = await findEmptyPortableOriginal(tx, job) ?? sessionOfExistingLaps(existing);
+  return sessionId === null ? registerNewPortableSession(tx, job, ownership) : registerIntoLocalOriginal(tx, job, sessionId, existing);
+}
+async function registerPortableCapture(bytesInput: Buffer, input: unknown, context: PortableImportContext): Promise<RegisteredPortableCapture> {
   const releases = new Map<number, () => void>();
   let handedOff = false;
   const markActive = (sessionId: number) => {
@@ -517,118 +658,23 @@ async function registerPortableCapture(bytesInput: Buffer, input: unknown, conte
   assertPortableGame(bytes, identity, context.gameId);
   const directory = resolveRecordingGameDirectory(context.gameId);
   const path = join(directory, `portable-${randomUUID()}.bin`);
-  let admittedExistingSessionIds: Set<number>;
+  let admittedSessionIds: Set<number>;
   try {
-    admittedExistingSessionIds = await findLocalOriginalSessions(identity);
-    if (admittedExistingSessionIds.size > 1) throw new Error("Portable import overlaps multiple local originals");
-    await admitLocalOriginals(admittedExistingSessionIds, releases);
+    admittedSessionIds = await findLocalOriginalSessions(identity);
+    if (admittedSessionIds.size > 1) throw new Error("Portable import overlaps multiple local originals");
+    await admitLocalOriginals(admittedSessionIds, releases);
     await mkdir(directory, { recursive: true });
     await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
   } catch (error) {
     releaseAll();
     throw error;
   }
-  let used = false;
+  const job: PortableImportJob = { identity, context, path, admittedSessionIds, markActive, used: false };
   let committed = false;
-  const register = async (tx: Transaction): Promise<PortableCaptureRegistration> => {
-    const local = await tx.execute("SELECT online_user_id FROM local_account_owner WHERE id=1");
-    const localOwner = local.rows[0]?.online_user_id ?? null;
-    const retained = identity.originalActivityId
-      ? await tx.execute({ sql: "SELECT owner_user_id,claimable,source_revision FROM original_activity_sources WHERE original_activity_id=?", args: [identity.originalActivityId] })
-      : null;
-    if (retained?.rows[0] && retained.rows[0].owner_user_id !== identity.ownerUserId) throw new Error("Portable original owner conflicts with retained history");
-    if (retained?.rows[0] && identity.sourceRevision !== null && retained.rows[0].source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with retained history");
-    const unassignedOwnedOriginal = identity.ownerUserId === null && retained?.rows[0]?.claimable === 1;
-    const foreignOwner = localOwner !== null && identity.ownerUserId !== null && localOwner !== identity.ownerUserId;
-    const ownership = identity.ownership === "others" || context.ownership === "others" || foreignOwner
-      || (identity.ownerUserId === null && !unassignedOwnedOriginal) ? "others" : "mine";
-    const result: ImportedLap[] = [];
-    const existing = [];
-    for (const lap of identity.laps) {
-      if (!lap.lapGuid) continue;
-      const known = await tx.execute({ sql: "SELECT original_activity_id,owner_user_id,source_revision FROM original_activity_source_laps WHERE lap_guid=?", args: [lap.lapGuid] });
-      if (known.rows[0] && ((known.rows[0].original_activity_id !== null && known.rows[0].original_activity_id !== identity.originalActivityId) || known.rows[0].owner_user_id !== identity.ownerUserId)) {
-        throw new Error("Portable lap identity conflicts with retained original ownership");
-      }
-      if (known.rows[0]?.source_revision != null && identity.sourceRevision !== null && known.rows[0].source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with retained lap identity");
-      const matches = await tx.execute({ sql: `SELECT l.id,l.session_id,l.classification,l.source_finished_at,s.owner_user_id,s.original_activity_id,s.original_source_revision,s.game_id,s.car_id,s.track_id,s.raw_file,s.ownership
-        FROM laps l JOIN sessions s ON s.id=l.session_id WHERE l.lap_guid=?`, args: [lap.lapGuid] });
-      for (const row of matches.rows) {
-        if (row.owner_user_id !== identity.ownerUserId || row.original_activity_id !== identity.originalActivityId || row.game_id !== context.gameId || row.car_id !== context.carId || row.track_id !== context.trackId) throw new Error("Portable original identity conflicts with local ownership or source");
-        if (row.original_source_revision !== null && identity.sourceRevision !== null && row.original_source_revision !== identity.sourceRevision) throw new Error("Portable original revision conflicts with local source");
-        if (row.source_finished_at != null && lap.finishedAt != null && row.source_finished_at !== lap.finishedAt) throw new Error("Portable original finish time conflicts with retained source timing");
-        existing.push({ row, lap });
-      }
-    }
-    let emptySessionId: number | null = null;
-    if (identity.laps.length === 0) {
-      const empty = await tx.execute({ sql: `SELECT s.id,s.game_id,s.car_id,s.track_id,
-          (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.id) AS lap_count
-        FROM sessions s WHERE s.original_activity_id=? AND s.original_source_revision=? AND s.owner_user_id IS ?
-          AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL ORDER BY s.id`,
-        args: [identity.originalActivityId, identity.sourceRevision, identity.ownerUserId] });
-      if (empty.rows.length > 1) throw new Error("Portable empty original overlaps multiple local representations");
-      const prior = empty.rows[0];
-      if (prior) {
-        if (Number(prior.lap_count) !== 0 || prior.game_id !== context.gameId || prior.car_id !== context.carId || prior.track_id !== context.trackId) {
-          throw new Error("Portable empty original conflicts with retained source context or membership");
-        }
-        emptySessionId = Number(prior.id);
-      }
-    }
-    if (existing.length > 0 || emptySessionId !== null) {
-      if (existing.length > 0 && new Set(existing.map(({ row }) => Number(row.session_id))).size !== 1) throw new Error("Portable import overlaps multiple local originals");
-      const sessionId = emptySessionId ?? Number(existing[0]!.row.session_id);
-      if (!admittedExistingSessionIds.has(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-      markActive(sessionId);
-      const full = identity.representation.kind === "original" && identity.originalSource !== null && identity.originalActivityId !== null;
-      if (existing.length !== identity.laps.length && !full) throw new Error("Partial portable import overlaps incomplete local membership");
-      const current = await tx.execute({ sql: `SELECT l.id,l.lap_guid,r.status FROM laps l
-        LEFT JOIN lap_guid_reconciliation r ON r.lap_id=l.id WHERE l.session_id=?`, args: [sessionId] });
-      const fullGuids = new Set(identity.originalSource?.originalLapGuids ?? []);
-      if (full && (new Set(current.rows.map((row) => row.lap_guid)).size !== current.rows.length
-        || current.rows.some((row) => typeof row.lap_guid !== "string" || !fullGuids.has(row.lap_guid) || row.status !== "resolved"))) {
-        throw new Error("Portable original overlaps unresolved or resegmented local membership");
-      }
-      const knownLaps = new Map(existing.map(({ row, lap }) => [lap.lapGuid, row]));
-      for (const lap of identity.laps) {
-        const known = knownLaps.get(lap.lapGuid);
-        const lapId = known ? Number(known.id) : await insertPortableLap(tx, sessionId, lap, identity);
-        const classification = known ? lapClassificationSchema.parse(known.classification) : lap.classification ?? null;
-        result.push({ lapId, sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification, carId: context.carId, trackId: context.trackId });
-      }
-      if (await registerPortableOriginal(tx, sessionId, identity)) {
-        // Restore source bytes, but never repair ambiguous lap identity or reassign ownership.
-        await tx.execute({ sql: `UPDATE sessions SET raw_file=?,capture_layout_version=NULL,capture_manifest_file=NULL,capture_archive_file=NULL,
-          downsampled_frequency_hz=NULL,capture_format_version=1 WHERE id=?`, args: [path, sessionId] });
-        for (const [index, imported] of result.entries()) {
-          const metadata = identity.laps[index]!;
-          await tx.execute({ sql: "UPDATE laps SET raw_byte_offset=?,raw_frame_count=?,capture_chunk_id=NULL,source_frame_start=NULL,source_frame_count=?,source_finished_at=COALESCE(?,source_finished_at) WHERE id=?",
-            args: [metadata.rawByteOffset, metadata.rawFrameCount, metadata.rawFrameCount - (metadata.trailingContextFrameCount ?? 0), metadata.finishedAt ?? null, imported.lapId] });
-        }
-        used = true;
-      }
-      await preservePortableSourceFacts(tx, sessionId, identity);
-      return { packetCount: 0, laps: result, sessionIds: [sessionId] };
-    }
-    const inserted = await tx.execute({ sql: `INSERT INTO sessions(car_id,track_id,game_id,session_type,raw_file,capture_format_version,ownership,owner_user_id,original_activity_id,native_capture_origin,source_author_user_id,source_author_display_name,driver_attribution,driver_attribution_stints,created_at,original_source_revision)
-      VALUES(?,?,?,?,?,1,?,?,?,0,?,?,?,?,?,?) RETURNING id`, args: [context.carId, context.trackId, context.gameId, identity.session.sessionType, path, ownership, identity.ownerUserId, identity.originalActivityId,
-        identity.sourceAuthorUserId, identity.sourceAuthorDisplayName, identity.session.driverAttribution, identity.session.driverAttributionStints === null ? null : JSON.stringify(identity.session.driverAttributionStints), identity.session.createdAt, identity.sourceRevision] });
-    const sessionId = Number(inserted.rows[0]!.id);
-    markActive(sessionId);
-    for (const lap of identity.laps) {
-      const lapId = await insertPortableLap(tx, sessionId, lap, identity);
-      result.push({ lapId, sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification: lap.classification ?? null, carId: context.carId, trackId: context.trackId });
-    }
-    await registerPortableOriginal(tx, sessionId, identity);
-    await preservePortableSourceFacts(tx, sessionId, identity);
-    used = true;
-    return { packetCount: identity.laps.reduce((sum, lap) => sum + lap.rawFrameCount, 0), laps: result, sessionIds: [sessionId] };
-  };
   try {
-    const registered = await withDatabaseTransaction(client, register);
+    const registered = await withDatabaseTransaction(client, (tx) => registerPortableRows(tx, job));
     committed = true;
-    if (used) {
+    if (job.used) {
       for (const sessionId of registered.sessionIds) {
         await markDashboardCaptureCheckpoint(sessionId, true);
         await processDashboardSession(sessionId);
@@ -638,7 +684,7 @@ async function registerPortableCapture(bytesInput: Buffer, input: unknown, conte
     return { ...registered, releaseSourceMutations: releaseAll };
   } finally {
     if (!handedOff) releaseAll();
-    if (!committed || !used) {
+    if (!committed || !job.used) {
       // Commit may succeed before transaction cleanup reports a failure.
       const retained = await readDb.select({ id: sessions.id }).from(sessions).where(eq(sessions.rawFile, path)).get();
       if (!retained) await rm(path, { force: true });
