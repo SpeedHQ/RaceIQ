@@ -224,6 +224,22 @@ describe("desktop startup ownership", () => {
     }
   });
 
+  test("a failed switch to start at login saves none of the update", async () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, driverName: "Existing driver" }));
+    applyDesktopWindowHostMessage({ type: "raceiq-desktop-prefs", keepRunningWhenClosed: false, startAtLogin: false });
+    const stdout = spyOn(process.stdout, "write").mockImplementation(() => { throw new Error("The desktop app is gone"); });
+    try {
+      const response = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ launchOnLogin: true, driverName: "New driver" }),
+      });
+      expect(response.status).toBe(500);
+    } finally {
+      stdout.mockRestore();
+    }
+    expect(await (await settingsRoutes.request("/api/settings")).json()).toMatchObject({ launchOnLogin: false, driverName: "Existing driver" });
+  });
+
   test("hides keep-running without the desktop host and rejects setting it", async () => {
     delete process.env.RACEIQ_DESKTOP;
     writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port }));
