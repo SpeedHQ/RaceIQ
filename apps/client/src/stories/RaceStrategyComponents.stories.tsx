@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ReactNode } from "react";
 import { Hono } from "hono";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -13,14 +13,15 @@ import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { AutoPlanStatusText, PitCallCard, PitEstimate, RacePlanControls, RaceTimelineCard, StrategyDetails, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { m } from "@raceiq/client-platform/messages";
-import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
 import type { LiveStrategy } from "@raceiq/shared/racing/live/strategy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { fakePit } from "@raceiq/overlays/sample-telemetry";
-import { fakeAccPacket, fakeFuelOnlyPit } from "./fakeData";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { fakeAccPacket, fakeAllDataTelemetryView, fakeFuelOnlyPit } from "./fakeData";
 import { GameStoryScope } from "./GameStoryScope";
 import { useStoryApi } from "./story-api";
 
@@ -602,6 +603,43 @@ export const PitEstimatePersistenceError: Story = {
     await expect(await within(dialog).findByTestId("strategy-persistence-error")).toBeVisible();
   },
 };
+
+const liveView = (lapNumber: number, overrides: Partial<LiveTelemetryView> = {}): LiveTelemetryView => ({
+  ...fakeAllDataTelemetryView, simulator: gameId, sessionId, identity: { ...fakeAllDataTelemetryView.identity, carId, trackId, performanceIndex: undefined },
+  timing: { ...fakeAllDataTelemetryView.timing, lapNumber, lapFraction: 0.4 }, race: { pitStatus: "out" }, ...overrides,
+});
+const livePit = (overrides: Partial<LivePitData> = {}): LivePitData => ({ ...fakePit, raceLapsRemaining: null, raceLapsRemainingSource: null, raceTimeLeftSeconds: null, ...overrides });
+const secondStint = snapshotFixture({}, { remainingStopLaps: [40, 60] });
+const lastStint = snapshotFixture({}, { currentPlanStintIndex: 3, remainingStopLaps: [] });
+
+/** The live page's strategy cards in the page's places, fed by one strategy snapshot. */
+function LiveCards({ view, pit, snapshot = null }: { view: LiveTelemetryView; pit: LivePitData | null; snapshot?: RaceStrategySnapshot | null }) {
+  useEffect(() => {
+    telemetryStore.actions.clearTelemetry();
+    if (snapshot) telemetryStore.actions.setRaceStrategySnapshot(snapshot);
+    return () => telemetryStore.actions.clearTelemetry();
+  }, [snapshot]);
+  return <div className="@container/workspace grid gap-3.5">
+    <RacePlanControls view={view} pit={pit} />
+    <div className="grid gap-3.5 @min-[768px]/workspace:h-52 @min-[768px]/workspace:grid-cols-[20rem_minmax(0,1fr)]">
+      <PitCallCard view={view} pit={pit} />
+      <RaceTimelineCard view={view} pit={pit} />
+    </div>
+    <StrategyDetails view={view} pit={pit} />
+  </div>;
+}
+
+export const LiveBeforeStop: Story = { render: () => <LiveCards view={liveView(33)} pit={livePit()} snapshot={secondStint} /> };
+export const LivePitThisLap: Story = { render: () => <LiveCards view={liveView(40)} pit={livePit()} snapshot={secondStint} /> };
+export const LiveInPits: Story = { render: () => <LiveCards view={liveView(40, { race: { pitStatus: "in_pit" } })} pit={livePit()} snapshot={secondStint} /> };
+export const LiveLastStint: Story = { render: () => <LiveCards view={liveView(66)} pit={livePit()} snapshot={lastStint} /> };
+export const LiveFuelShort: Story = { render: () => <LiveCards view={liveView(66)} pit={livePit({ fuelLapsRemaining: 8.2 })} snapshot={lastStint} /> };
+export const LiveNoPlan: Story = { render: () => <LiveCards view={liveView(14)} pit={fakePit} /> };
+export const LivePractice: Story = { render: () => <LiveCards view={liveView(4, { session: { type: "Practice" } })} pit={livePit()} /> };
+export const LiveFuelNotSent: Story = {
+  render: () => <LiveCards view={liveView(33, { fuel: {}, tires: {} })} pit={livePit({ fuelLapsRemaining: null, pitInLaps: null, limitedBy: null })} snapshot={secondStint} />,
+};
+export const LivePhone: Story = { ...LiveBeforeStop, parameters: { viewport: { defaultViewport: "iphone14" } } };
 
 const autoPlanBase = { reason: null, missing: [], measuredLaps: { fuel: 0, tires: 0 }, lockAtMeasuredLaps: 3, planId: null, generatedLap: null } satisfies Omit<AutoRacePlanStatus, "state">;
 

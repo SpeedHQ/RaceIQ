@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { getLapIdentitiesByIds, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
-import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import { recordingProcessingHttpError } from "@raceiq/shared/platform/http/recording-processing";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { compareLapToRacingLine, getPersonalRacingLine, RacingLineRequestError } from "@raceiq/backend-core/racing-line/service";
 import { LapRacingLineParamSchema, RacingLineQuerySchema } from "../contracts/racing-line";
@@ -9,20 +9,6 @@ import { ReviewLapsQuerySchema, ReviewLineSpreadQuerySchema } from "../contracts
 import { WorkerJobError } from "@raceiq/worker-pool/job";
 import type { ReviewLineSpreadRunner } from "./line-spread";
 import { getReviewLaps } from "./review-laps";
-type ProcessingFailure = {
-  status: 409 | 422;
-  body: { code: "RECORDING_PROCESSING" | "RECORDING_PROCESSING_FAILED"; error: string };
-};
-
-function processingFailure(processing: readonly ProcessingMetadata[]): ProcessingFailure | undefined {
-  const failed = processing.find((item) => item.state === "failed");
-  if (failed) {
-    return { status: 422, body: { code: "RECORDING_PROCESSING_FAILED", error: failed.error?.trim() || "Recording processing failed" } };
-  }
-  if (processing.some((item) => item.state === "queued" || item.state === "processing")) {
-    return { status: 409, body: { code: "RECORDING_PROCESSING", error: "Recording is queued or processing" } };
-  }
-}
 
 export function createSessionAnalyseRoutes(runLineSpread: ReviewLineSpreadRunner) {
   return new Hono()
@@ -40,7 +26,7 @@ export function createSessionAnalyseRoutes(runLineSpread: ReviewLineSpreadRunner
       if (processingRows.length !== lapIds.length || processingRows.some((lap) => lap.gameId !== gameId || lap.sessionId !== sessionId)) {
         return c.json({ error: "Selected laps must belong to session." }, 400);
       }
-      const blocked = processingFailure(processingRows.map((lap) => lap.processing));
+      const blocked = recordingProcessingHttpError(processingRows.map((lap) => lap.processing));
       if (blocked) return c.json(blocked.body, blocked.status);
 
       try {

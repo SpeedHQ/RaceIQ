@@ -1,9 +1,31 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AllWheelStates } from "../physics/vehicle";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 import { appendInsights, INSIGHT_ORDER, EventRun, midFrame, type LapInsight, type OrderedInsight } from "./types";
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
+
+function plural(count: number): string {
+  return count > 1 ? "s" : "";
+}
+
+function wheelInsight(
+  wheel: typeof WHEELS[number], idPrefix: string, category: LapInsight["category"], critical: boolean, label: string, detail: string, events: [number, number][],
+): LapInsight {
+  return {
+    id: `${idPrefix}-${wheel}`, category, severity: critical ? "critical" : "warning", label, detail,
+    frameIndices: midFrame(events), occurrencePackets: events.map(([start]) => start),
+  };
+}
+
+function drivingInsight(id: string, label: string, detail: string, events: [number, number][], frameIndices: number[]): LapInsight | null {
+  if (!events.length) return null;
+  return {
+    id, category: "driving",
+    severity: events.length >= 5 ? "critical" : events.length >= 2 ? "warning" : "info",
+    label, detail, frameIndices, occurrencePackets: events.map(([start]) => start),
+  };
+}
 
 export function createBufferedScan(
   telemetry: readonly TelemetryPacket[],
@@ -41,6 +63,54 @@ export function createBufferedScan(
   let peakVal = 0;
   let peakRpm = 0;
   let peakGear = 0;
+
+  const overloadInsights = (): LapInsight[] => {
+    const insights: LapInsight[] = [];
+    overloadRuns?.forEach((run, w) => {
+      run.finish();
+      const count = run.events.length;
+      if (count > 0) insights.push(wheelInsight(WHEELS[w], "susp-overload", "suspension", count >= 3, "Suspension Overload",
+        `${WHEELS[w]} reached more than 95% of suspension travel in ${count} zone${plural(count)}`, run.events));
+    });
+    return insights;
+  };
+  const rotationInsights = (runs: EventRun[] | undefined, idPrefix: string, label: string, verb: string): LapInsight[] => {
+    const insights: LapInsight[] = [];
+    runs?.forEach((run, w) => {
+      run.finish();
+      const count = run.events.length;
+      if (count > 0) insights.push(wheelInsight(WHEELS[w], idPrefix, "tires", run.acceptedSeconds >= 1, label,
+        `${WHEELS[w]} ${verb} ${count} time${plural(count)}`, run.events));
+    });
+    return insights;
+  };
+  const imbalanceInsight = (): LapInsight | null => {
+    const avgDelta = totalDelta / seconds;
+    if (!(seconds >= 2 && Math.abs(avgDelta) > 0.15)) return null;
+    return {
+      id: "susp-imbalance", category: "suspension", severity: Math.abs(avgDelta) > 0.25 ? "critical" : "warning",
+      label: "Suspension Imbalance",
+      detail: `${avgDelta > 0 ? "left" : "right"} side compressed ${(Math.abs(avgDelta) * 100).toFixed(0)}% more during low-lateral-load running; road banking and setup can both contribute`,
+      frameIndices: [Math.round(telemetry.length / 2)], occurrencePackets: [],
+    };
+  };
+  /** The frame with the most steering lock among each correction's evidence. Events and evidence share frame order. */
+  const strongestCorrectionFrames = (corrections: [number, number][]): number[] => {
+    let evidence = 0;
+    return corrections.map(([start, end]) => {
+      while (counterEvidence[evidence] < start) evidence++;
+      let peak = counterEvidence[evidence];
+      while (counterEvidence[evidence] <= end) {
+        const index = counterEvidence[evidence++];
+        if (Math.abs(telemetry[index].Steer) > Math.abs(telemetry[peak].Steer)) peak = index;
+      }
+      return peak;
+    });
+  };
+  const peakPowerInsight = (): LapInsight | null => peakVal !== 0 ? {
+    id: "mech-peak-power", category: "mechanical", severity: "info", label: "Peak Power",
+    detail: `${(peakVal / 745.7).toFixed(0)} hp @ ${peakRpm.toFixed(0)} RPM (gear ${peakGear})`, frameIndices: [peakIdx], occurrencePackets: [],
+  } : null;
 
   return {
     observe(index: number, duration: number, previousSeconds: number, wheelState?: AllWheelStates): void {
@@ -106,81 +176,22 @@ export function createBufferedScan(
       }
     },
     finish(): OrderedInsight[] {
-      const overload: LapInsight[] = [];
-      if (overloadRuns) for (let w = 0; w < 4; w++) {
-        overloadRuns[w].finish();
-        const events = overloadRuns[w].events;
-        if (events.length > 0) overload.push({
-          id: `susp-overload-${WHEELS[w]}`, category: "suspension",
-          severity: events.length >= 3 ? "critical" : "warning", label: "Suspension Overload",
-          detail: `${WHEELS[w]} reached more than 95% of suspension travel in ${events.length} zone${events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(events), occurrencePackets: events.map(([start]) => start),
-        });
-      }
-      const lockups: LapInsight[] = [], wheelspin: LapInsight[] = [];
-      if (lockRuns && spinRuns) for (let w = 0; w < 4; w++) {
-        lockRuns[w].finish(); spinRuns[w].finish();
-        const locks = lockRuns[w], spins = spinRuns[w];
-        if (locks.events.length > 0) lockups.push({
-          id: `tire-lockup-${WHEELS[w]}`, category: "tires", severity: locks.acceptedSeconds >= 1 ? "critical" : "warning",
-          label: "Wheel Lockup", detail: `${WHEELS[w]} locked ${locks.events.length} time${locks.events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(locks.events), occurrencePackets: locks.events.map(([start]) => start),
-        });
-        if (spins.events.length > 0) wheelspin.push({
-          id: `tire-spin-${WHEELS[w]}`, category: "tires", severity: spins.acceptedSeconds >= 1 ? "critical" : "warning",
-          label: "Wheelspin", detail: `${WHEELS[w]} spun ${spins.events.length} time${spins.events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(spins.events), occurrencePackets: spins.events.map(([start]) => start),
-        });
-      }
-      brakeRun?.finish(); throttleRun?.finish();
-      const brakeEvents = brakeRun?.events ?? [], throttleEvents = throttleRun?.events ?? [];
-      const brakeTractionLoss: LapInsight | null = brakeEvents.length ? {
-        id: "driving-brake-traction-loss", category: "driving",
-        severity: brakeEvents.length >= 5 ? "critical" : brakeEvents.length >= 2 ? "warning" : "info",
-        label: "Brake Traction Loss", detail: `${brakeEvents.length} lockup${brakeEvents.length > 1 ? "s" : ""} under braking`, frameIndices: midFrame(brakeEvents), occurrencePackets: brakeEvents.map(([start]) => start),
-      } : null;
-      const throttleTractionLoss: LapInsight | null = throttleEvents.length ? {
-        id: "driving-throttle-traction-loss", category: "driving",
-        severity: throttleEvents.length >= 5 ? "critical" : throttleEvents.length >= 2 ? "warning" : "info",
-        label: "Throttle Traction Loss", detail: `${throttleEvents.length} wheelspin event${throttleEvents.length > 1 ? "s" : ""} under power`, frameIndices: midFrame(throttleEvents), occurrencePackets: throttleEvents.map(([start]) => start),
-      } : null;
-      const avgDelta = totalDelta / seconds;
-      const imbalance: LapInsight | null = seconds >= 2 && Math.abs(avgDelta) > 0.15 ? {
-        id: "susp-imbalance", category: "suspension", severity: Math.abs(avgDelta) > 0.25 ? "critical" : "warning",
-        label: "Suspension Imbalance",
-        detail: `${avgDelta > 0 ? "left" : "right"} side compressed ${(Math.abs(avgDelta) * 100).toFixed(0)}% more during low-lateral-load running; road banking and setup can both contribute`,
-        frameIndices: [Math.round(telemetry.length / 2)], occurrencePackets: [],
-      } : null;
+      brakeRun?.finish();
+      throttleRun?.finish();
       counterRun.finish();
-      const corrections = counterRun.events;
-      let evidence = 0;
-      const correctionFrames = corrections.map(([start, end]) => {
-        while (counterEvidence[evidence] < start) evidence++;
-        let peak = counterEvidence[evidence];
-        while (counterEvidence[evidence] <= end) {
-          const index = counterEvidence[evidence++];
-          if (Math.abs(telemetry[index].Steer) > Math.abs(telemetry[peak].Steer)) peak = index;
-        }
-        return peak;
-      });
-      const counterSteer: LapInsight | null = corrections.length ? {
-        id: "driving-counter-steer", category: "driving",
-        severity: corrections.length >= 5 ? "critical" : corrections.length >= 2 ? "warning" : "info",
-        label: "Counter-Steer", detail: `${corrections.length} steering reversal${corrections.length > 1 ? "s" : ""} against continuing corner rotation`, frameIndices: correctionFrames, occurrencePackets: corrections.map(([start]) => start),
-      } : null;
-      const peakPower: LapInsight | null = peakVal !== 0 ? {
-        id: "mech-peak-power", category: "mechanical", severity: "info", label: "Peak Power",
-        detail: `${(peakVal / 745.7).toFixed(0)} hp @ ${peakRpm.toFixed(0)} RPM (gear ${peakGear})`, frameIndices: [peakIdx], occurrencePackets: [],
-      } : null;
+      const brakeEvents = brakeRun?.events ?? [], throttleEvents = throttleRun?.events ?? [], corrections = counterRun.events;
       const result: OrderedInsight[] = [];
-      appendInsights(result, INSIGHT_ORDER.overload, overload);
-      appendInsights(result, INSIGHT_ORDER.imbalance, imbalance);
-      appendInsights(result, INSIGHT_ORDER.lockups, lockups);
-      appendInsights(result, INSIGHT_ORDER.wheelspin, wheelspin);
-      appendInsights(result, INSIGHT_ORDER.brakeTractionLoss, brakeTractionLoss);
-      appendInsights(result, INSIGHT_ORDER.throttleTractionLoss, throttleTractionLoss);
-      appendInsights(result, INSIGHT_ORDER.counterSteer, counterSteer);
-      appendInsights(result, INSIGHT_ORDER.peakPower, peakPower);
+      appendInsights(result, INSIGHT_ORDER.overload, overloadInsights());
+      appendInsights(result, INSIGHT_ORDER.imbalance, imbalanceInsight());
+      appendInsights(result, INSIGHT_ORDER.lockups, rotationInsights(lockRuns, "tire-lockup", "Wheel Lockup", "locked"));
+      appendInsights(result, INSIGHT_ORDER.wheelspin, rotationInsights(spinRuns, "tire-spin", "Wheelspin", "spun"));
+      appendInsights(result, INSIGHT_ORDER.brakeTractionLoss, drivingInsight("driving-brake-traction-loss", "Brake Traction Loss",
+        `${brakeEvents.length} lockup${plural(brakeEvents.length)} under braking`, brakeEvents, midFrame(brakeEvents)));
+      appendInsights(result, INSIGHT_ORDER.throttleTractionLoss, drivingInsight("driving-throttle-traction-loss", "Throttle Traction Loss",
+        `${throttleEvents.length} wheelspin event${plural(throttleEvents.length)} under power`, throttleEvents, midFrame(throttleEvents)));
+      appendInsights(result, INSIGHT_ORDER.counterSteer, drivingInsight("driving-counter-steer", "Counter-Steer",
+        `${corrections.length} steering reversal${plural(corrections.length)} against continuing corner rotation`, corrections, strongestCorrectionFrames(corrections)));
+      appendInsights(result, INSIGHT_ORDER.peakPower, peakPowerInsight());
       return result;
     },
   };

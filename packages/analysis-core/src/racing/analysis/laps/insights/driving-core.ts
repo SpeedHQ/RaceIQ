@@ -3,9 +3,42 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { reportableLoss, accelDeficitLoss, speedDeficitLoss, sumLosses } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
 import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type LowPedalWindowMeasure, type OrderedInsight, type SpeedUnitSystem, eventDurations, midFrame, EventRun, type TimeLossCtx } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
 const MIN_LOW_PEDAL_WINDOW_SECONDS = 0.5;
+
+interface BrakeRelease {
+  onset: number;
+  end: number;
+  elapsed: number;
+  coastSeconds: number;
+}
+
+interface ThrottleReversal {
+  start: number;
+  end: number;
+  direction: number;
+  lowSeconds: number;
+  high: number;
+  highSteer: boolean;
+}
+
+interface CornerExit {
+  direction: number;
+  peakSteer: number;
+  apexSpeed: number;
+  elapsed: number;
+  stableStart: number;
+  stableEnd: number;
+  stableSeconds: number;
+}
+
+interface PickupLookahead {
+  start: number;
+  end: number;
+  elapsed: number;
+  direction: number;
+}
 
 function lowPedalWindowDetail(window: LowPedalWindowMeasure, unit: SpeedUnitSystem): string {
   const factor = unit === "imperial" ? 2.23694 : 3.6;
@@ -52,15 +85,223 @@ export function createCoreDrivingScan(
   wheelStates?: readonly AllWheelStates[],
   lapClock?: ArrayLike<number>,
 ): InsightAccumulator {
-  const limiter = new EventRun(10 / 60, 20 / 60);
-  const coasting = new EventRun(0.5);
+  const durationAt = (i: number): number => {
+    if (i + 1 >= telemetry.length) return 0;
+    const delta = (telemetry[i + 1].TimestampMS - telemetry[i].TimestampMS) / 1000;
+    return Number.isFinite(delta) && delta > 0 && delta <= 0.1 ? delta : 0;
+  };
+
   let lowStart = -1, longestStart = -1, longestEnd = -1, longestSeconds = 0;
+  const trackLowPedalWindow = (index: number, previousSeconds: number, packet: TelemetryPacket): void => {
+    if (!(previousSeconds > 0)) lowStart = -1;
+    if (!hasBothPedalsReleased(packet)) {
+      lowStart = -1;
+      return;
+    }
+    if (lowStart < 0) lowStart = index;
+    const elapsed = (packet.TimestampMS - telemetry[lowStart].TimestampMS) / 1000;
+    if (elapsed >= MIN_LOW_PEDAL_WINDOW_SECONDS && elapsed > longestSeconds) {
+      longestStart = lowStart;
+      longestEnd = index;
+      longestSeconds = elapsed;
+    }
+  };
+
+  const limiter = new EventRun(10 / 60, 20 / 60);
+  let maxRpm = 0;
+  const trackRevLimiter = (index: number, seconds: number, packet: TelemetryPacket): void => {
+    if (index === 0) maxRpm = packet.EngineMaxRpm;
+    limiter.feed(index, seconds, maxRpm > 0 && packet.CurrentEngineRpm >= maxRpm - 50);
+  };
+
+  const coasting = new EventRun(0.5);
+  let totalSeconds = 0;
   const coastBrakeEligible: boolean[] = [];
   const coastLookahead: { event: number; end: number; elapsed: number }[] = [];
-  const brakeTrail = new EventRun(3 / 60);
+  /** Braking or missing telemetry within half a second of a coast rules out a time loss for it. */
+  const checkBrakingAfterCoast = (index: number, seconds: number, previousSeconds: number, packet: TelemetryPacket): void => {
+    for (let pending = coastLookahead.length - 1; pending >= 0; pending--) {
+      const state = coastLookahead[pending];
+      if (index <= state.end) continue;
+      if (previousSeconds <= 0 || seconds <= 0 || packet.Brake > 25) {
+        coastBrakeEligible[state.event] = false;
+        coastLookahead.splice(pending, 1);
+      } else {
+        state.elapsed += seconds;
+        if (state.elapsed >= 0.5) coastLookahead.splice(pending, 1);
+      }
+    }
+  };
+  const trackCoasting = (index: number, seconds: number, previousSeconds: number, packet: TelemetryPacket): void => {
+    totalSeconds += seconds > 0 ? seconds : 0;
+    const coastCount = coasting.events.length;
+    coasting.feed(index, seconds, packet.Accel < 5 && packet.Brake < 5 && packet.Speed * 2.23694 > 20);
+    if (coasting.events.length > coastCount) {
+      const event = coasting.events.length - 1;
+      coastBrakeEligible[event] = true;
+      coastLookahead.push({ event, end: coasting.events[event][1], elapsed: 0 });
+    }
+    checkBrakingAfterCoast(index, seconds, previousSeconds, packet);
+  };
+
   const brakeAfter = new EventRun(3 / 60, 10 / 60);
+  const earlyEvents: [number, number][] = [];
+  const earlyOnsets: number[] = [];
+  const earlyPending: BrakeRelease[] = [];
+  /** Adds one sample after a brake release. Returns true once power while turning settles the outcome. */
+  const settleBrakeRelease = (release: BrakeRelease, index: number, seconds: number, packet: TelemetryPacket): boolean => {
+    release.elapsed += seconds;
+    if (packet.Accel < 50) {
+      if (release.onset < 0) release.onset = index;
+      release.coastSeconds += seconds;
+      return false;
+    }
+    if (!(packet.Accel > 140 && Math.abs(packet.Steer) > 25)) return false;
+    if (release.coastSeconds >= 0.25) {
+      earlyEvents.push([release.end, index]);
+      earlyOnsets.push(release.onset);
+    }
+    return true;
+  };
+  /** A brake event closes only after its merge gap, so the samples since its release are read back first. */
+  const openBrakeRelease = (end: number, index: number): void => {
+    const release: BrakeRelease = { onset: -1, end, elapsed: 0, coastSeconds: 0 };
+    for (let j = end + 1; j < index; j++) {
+      const seconds = durationAt(j);
+      if (seconds <= 0 || durationAt(j - 1) <= 0 || telemetry[j].Brake > 25 || release.elapsed >= 1.5) return;
+      if (settleBrakeRelease(release, j, seconds, telemetry[j])) return;
+    }
+    earlyPending.push(release);
+  };
+  const trackCoastAfterBraking = (index: number, seconds: number, previousSeconds: number, packet: TelemetryPacket): void => {
+    const brakeCount = brakeAfter.events.length;
+    brakeAfter.feed(index, seconds, packet.Brake > 25);
+    if (brakeAfter.events.length > brakeCount) openBrakeRelease(brakeAfter.events[brakeCount][1], index);
+    for (let pending = earlyPending.length - 1; pending >= 0; pending--) {
+      const release = earlyPending[pending];
+      if (index <= release.end) continue;
+      const expired = previousSeconds <= 0 || seconds <= 0 || packet.Brake > 25 || release.elapsed >= 1.5;
+      if (expired || settleBrakeRelease(release, index, seconds, packet)) earlyPending.splice(pending, 1);
+    }
+  };
+
   const brakeSlow = new EventRun(5 / 60, 10 / 60);
+  const overSlowOnsets: number[] = [];
+  const overSlowEvents: [number, number][] = [];
+  const slowestFrameAfterRelease = (brakeEnd: number): number => {
+    let slowest = brakeEnd;
+    for (let j = brakeEnd + 1, elapsed = 0; j < telemetry.length && elapsed < 2; j++) {
+      if (durationAt(j - 1) <= 0 || durationAt(j) <= 0 || telemetry[j].Brake > 25) break;
+      elapsed += durationAt(j);
+      if (telemetry[j].Speed < telemetry[slowest].Speed) slowest = j;
+    }
+    return slowest;
+  };
+  const resumesPowerWhileTurning = (from: number): boolean => {
+    for (let j = from, elapsed = 0; j < telemetry.length && elapsed < 1; j++) {
+      const seconds = durationAt(j);
+      if (seconds <= 0 || telemetry[j].Brake > 25) return false;
+      elapsed += seconds;
+      if (telemetry[j].Accel > 80 && Math.abs(telemetry[j].Steer) > 25) return true;
+    }
+    return false;
+  };
+  // Corner-speed lookahead is bounded to two seconds plus one from its apex.
+  const checkCornerSpeed = (brakeEnd: number): void => {
+    const releaseSpeed = telemetry[brakeEnd].Speed;
+    if (!(releaseSpeed * 2.23694 >= 25)) return;
+    const slowest = slowestFrameAfterRelease(brakeEnd);
+    if (!((releaseSpeed - telemetry[slowest].Speed) / releaseSpeed >= 0.08)) return;
+    if (!resumesPowerWhileTurning(slowest)) return;
+    let onset = brakeEnd + 1;
+    while (!(telemetry[onset].Speed < releaseSpeed)) onset++;
+    overSlowEvents.push([brakeEnd, slowest]);
+    overSlowOnsets.push(onset);
+  };
+  const trackCornerSpeedReduction = (index: number, seconds: number, packet: TelemetryPacket): void => {
+    const brakeCount = brakeSlow.events.length;
+    brakeSlow.feed(index, seconds, packet.Brake > 25);
+    if (brakeSlow.events.length > brakeCount) checkCornerSpeed(brakeSlow.events[brakeCount][1]);
+  };
+
+  const brakeTrail = new EventRun(3 / 60);
+  let trailOnset = -1;
+  const trailPackets: number[] = [];
+  const trackTrailBraking = (index: number, seconds: number, packet: TelemetryPacket): void => {
+    const braking = packet.Brake > 10;
+    if (trailOnset < 0 && braking && Math.abs(packet.Steer) > 15) trailOnset = index;
+    const zoneCount = brakeTrail.events.length;
+    brakeTrail.feed(index, seconds, braking);
+    const zoneRecorded = brakeTrail.events.length > zoneCount;
+    if (zoneRecorded && trailOnset >= 0) trailPackets.push(trailOnset);
+    if (zoneRecorded || !braking || seconds <= 0) trailOnset = -1;
+  };
+
   const earlyPower = new EventRun(0.1, 0.15);
+  const trackCornerPower = (index: number, seconds: number, packet: TelemetryPacket, wheels: AllWheelStates | undefined): void => {
+    earlyPower.feed(index, seconds,
+      activeExit(packet) && packet.Accel > 100 && Math.abs(packet.Steer) > 40 && (wheelSlipping(wheels) || isOverRotating(packet)));
+  };
+
+  const earlyCorrectionEvents: [number, number][] = [];
+  const binaryCorrectionEvents: [number, number][] = [];
+  let reversal: ThrottleReversal | undefined;
+  const measureReversal = (start: number, end: number, direction: number, lowSeconds: number): ThrottleReversal | undefined => {
+    let highSeconds = 0;
+    let high = Number.POSITIVE_INFINITY;
+    let highSteer = false;
+    for (let j = end; j >= start; j--) {
+      const packet = telemetry[j];
+      if (!(packet.Accel >= 100)) continue;
+      highSeconds += durationAt(j);
+      high = Math.min(high, packet.Accel);
+      highSteer ||= Math.abs(packet.Steer) > 40;
+    }
+    return highSeconds >= 0.1 ? { start, end, direction, lowSeconds, high, highSteer } : undefined;
+  };
+  /** Sample time while the car stays loaded in a turn of this direction, otherwise 0. */
+  const loadedTurnSeconds = (i: number, direction: number): number => isLoadedTurn(telemetry[i], direction) ? durationAt(i) : 0;
+  /** Looks back up to a second for the low-high throttle application that this lift ends. */
+  const findReversal = (index: number, liftSeconds: number, direction: number): ThrottleReversal | undefined => {
+    let start = -1, end = -1;
+    for (let j = index - 1, elapsed = 0; j >= 0 && elapsed < 1; j--) {
+      const seconds = loadedTurnSeconds(j, direction);
+      if (seconds <= 0) return undefined;
+      elapsed += seconds;
+      const throttle = telemetry[j].Accel;
+      if (throttle >= 100) {
+        start = j;
+        if (end >= 0) continue;
+        if (elapsed > 0.25) return undefined;
+        end = j;
+      } else if (start >= 0 && throttle < 25) {
+        return measureReversal(start, end, direction, liftSeconds);
+      }
+    }
+    return undefined;
+  };
+  /** The lift counts once the throttle stays low for a tenth of a second in the same turn. */
+  const confirmReversal = (state: ThrottleReversal, seconds: number, packet: TelemetryPacket): void => {
+    if (seconds <= 0 || !activeExit(packet) || packet.Accel >= 25 ||
+      Math.sign(packet.Steer) !== state.direction || Math.abs(packet.Steer) < 20) {
+      reversal = undefined;
+      return;
+    }
+    state.lowSeconds += seconds;
+    if (!(state.lowSeconds >= 0.1)) return;
+    if (state.highSteer) earlyCorrectionEvents.push([state.start, state.end]);
+    if (state.high >= 230) binaryCorrectionEvents.push([state.start, state.end]);
+    reversal = undefined;
+  };
+  const trackThrottleReversal = (index: number, seconds: number, packet: TelemetryPacket): void => {
+    if (reversal) confirmReversal(reversal, seconds, packet);
+    if (reversal || index === 0) return;
+    const lifted = telemetry[index - 1].Accel >= 25 && packet.Accel < 25;
+    if (lifted && activeExit(packet) && Math.abs(packet.Steer) >= 20) {
+      reversal = findReversal(index, seconds, Math.sign(packet.Steer));
+    }
+  };
+
   const turns = new EventRun(0.25, 0.1);
   const delayedEvents: [number, number][] = [];
   let turnStart = -1;
@@ -68,264 +309,106 @@ export function createCoreDrivingScan(
   let turnValid = true;
   let turnPeakSteer = 0;
   let turnApexSpeed = Number.POSITIVE_INFINITY;
-  let exit: { direction: number; peakSteer: number; apexSpeed: number; elapsed: number; stableStart: number; stableEnd: number; stableSeconds: number } | undefined;
-  let exitLookahead: { start: number; end: number; elapsed: number; direction: number } | undefined;
-  const earlyEvents: [number, number][] = [];
-  const overSlowOnsets: number[] = [];
-  const overSlowEvents: [number, number][] = [];
-  const earlyOnsets: number[] = [];
-  const earlyPending: { onset: number; end: number; elapsed: number; coastSeconds: number }[] = [];
-  const durationAt = (i: number): number => {
-    if (i + 1 >= telemetry.length) return 0;
-    const delta = (telemetry[i + 1].TimestampMS - telemetry[i].TimestampMS) / 1000;
-    return Number.isFinite(delta) && delta > 0 && delta <= 0.1 ? delta : 0;
+  let exit: CornerExit | undefined;
+  let exitLookahead: PickupLookahead | undefined;
+  const extendTurn = (index: number, packet: TelemetryPacket): void => {
+    if (turnStart < 0) {
+      turnStart = index;
+      turnDirection = Math.sign(packet.Steer);
+      turnPeakSteer = 0;
+      turnApexSpeed = Number.POSITIVE_INFINITY;
+      turnValid = true;
+    }
+    if (Math.sign(packet.Steer) !== turnDirection) turnValid = false;
+    turnPeakSteer = Math.max(turnPeakSteer, Math.abs(packet.Steer));
+    turnApexSpeed = Math.min(turnApexSpeed, packet.Speed);
   };
-  const earlyCorrectionEvents: [number, number][] = [];
-  const binaryCorrectionEvents: [number, number][] = [];
-  let reversal: { start: number; end: number; direction: number; lowSeconds: number; high: number; highSteer: boolean } | undefined;
-  let maxRpm = 0;
-  let totalSeconds = 0;
-  let trailZoneStart = -1;
-  let trailOnset = -1;
-  const trailPackets: number[] = [];
+  const finishTurn = (): void => {
+    if (turnValid) exit = {
+      direction: turnDirection,
+      peakSteer: turnPeakSteer,
+      apexSpeed: turnApexSpeed,
+      elapsed: 0,
+      stableStart: -1,
+      stableEnd: -1,
+      stableSeconds: 0,
+    };
+    turnStart = -1;
+  };
+  /** Records the low-throttle window once the car stays unwound for half a second after it. */
+  const confirmDelayedPickup = (state: PickupLookahead, seconds: number, packet: TelemetryPacket): void => {
+    if (seconds <= 0 || !activeExit(packet) || Math.abs(packet.Steer) > 25 || steersAgainst(packet, state.direction)) {
+      exitLookahead = undefined;
+      return;
+    }
+    state.elapsed += seconds;
+    if (state.elapsed >= 0.5) {
+      delayedEvents.push([state.start, state.end]);
+      exitLookahead = undefined;
+    }
+  };
+  const finishExit = (state: CornerExit): void => {
+    if (state.stableSeconds >= 0.6) {
+      exitLookahead = { start: state.stableStart, end: state.stableEnd, elapsed: 0, direction: state.direction };
+    }
+    exit = undefined;
+  };
+  const extendLowThrottle = (state: CornerExit, index: number, seconds: number): void => {
+    if (state.stableStart < 0) state.stableStart = index;
+    state.stableEnd = index;
+    state.stableSeconds += seconds;
+  };
+  const trackExit = (
+    state: CornerExit, index: number, seconds: number, previousSeconds: number, packet: TelemetryPacket, wheels: AllWheelStates | undefined,
+  ): void => {
+    const previous = telemetry[index - 1];
+    if (leavesExit(packet, previous, state.direction, seconds)) {
+      exit = undefined;
+      return;
+    }
+    state.elapsed += seconds;
+    const unloaded = allWheelsGrip(wheels) && isUnloaded(packet, previous, previousSeconds);
+    if (unloaded && packet.Accel >= 80) {
+      finishExit(state);
+      return;
+    }
+    if (unloaded && holdsLowThrottle(packet, state)) {
+      extendLowThrottle(state, index, seconds);
+    } else if (state.stableStart >= 0) {
+      exit = undefined;
+      return;
+    }
+    if (state.elapsed >= 3) finishExit(state);
+  };
+  const trackDelayedPickup = (
+    index: number, seconds: number, previousSeconds: number, packet: TelemetryPacket, wheels: AllWheelStates | undefined,
+  ): void => {
+    const turning = activeExit(packet) && Math.abs(packet.Steer) >= 30;
+    if (turning) {
+      exit = undefined;
+      extendTurn(index, packet);
+    }
+    const turnCount = turns.events.length;
+    turns.feed(index, seconds, turning);
+    if (turns.events.length > turnCount) finishTurn();
+    else if (!turns.isOpen) turnStart = -1;
+    if (exitLookahead) confirmDelayedPickup(exitLookahead, seconds, packet);
+    if (exit && !turning) trackExit(exit, index, seconds, previousSeconds, packet, wheels);
+  };
 
   return {
     observe(index, seconds, previousSeconds, wheelState) {
       const packet = telemetry[index];
-      if (!(previousSeconds > 0)) lowStart = -1;
-      if (packet.Accel >= 0 && packet.Accel <= 5 && packet.Brake >= 0 && packet.Brake <= 5 &&
-          packet.Speed > 0 && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0) {
-        if (lowStart < 0) lowStart = index;
-        const elapsed = (packet.TimestampMS - telemetry[lowStart].TimestampMS) / 1000;
-        if (elapsed >= MIN_LOW_PEDAL_WINDOW_SECONDS && elapsed > longestSeconds) {
-          longestStart = lowStart;
-          longestEnd = index;
-          longestSeconds = elapsed;
-        }
-      } else lowStart = -1;
-      if (index === 0) maxRpm = packet.EngineMaxRpm;
-      totalSeconds += seconds > 0 ? seconds : 0;
-      limiter.feed(index, seconds, maxRpm > 0 && packet.CurrentEngineRpm >= maxRpm - 50);
-      const coastFlag = packet.Accel < 5 && packet.Brake < 5 && packet.Speed * 2.23694 > 20;
-      const coastCount = coasting.events.length;
-      coasting.feed(index, seconds, coastFlag);
-      if (coasting.events.length > coastCount) {
-        const event = coasting.events.length - 1;
-        coastBrakeEligible[event] = true;
-        coastLookahead.push({ event, end: coasting.events[event][1], elapsed: 0 });
-      }
-      for (let pending = coastLookahead.length - 1; pending >= 0; pending--) {
-        const state = coastLookahead[pending];
-        if (index <= state.end) continue;
-        if (previousSeconds <= 0 || seconds <= 0 || packet.Brake > 25) {
-          coastBrakeEligible[state.event] = false;
-          coastLookahead.splice(pending, 1);
-        } else {
-          state.elapsed += seconds;
-          if (state.elapsed >= 0.5) coastLookahead.splice(pending, 1);
-        }
-      }
-
-      const braking = packet.Brake > 25;
-      const earlyCount = brakeAfter.events.length;
-      const slowCount = brakeSlow.events.length;
-      brakeAfter.feed(index, seconds, braking);
-      brakeSlow.feed(index, seconds, braking);
-      if (brakeAfter.events.length > earlyCount) {
-        const end = brakeAfter.events[brakeAfter.events.length - 1][1];
-        const state = { onset: -1, end, elapsed: 0, coastSeconds: 0 };
-        let closed = false;
-        for (let j = end + 1; j < index; j++) {
-          const delta = (telemetry[j + 1].TimestampMS - telemetry[j].TimestampMS) / 1000;
-          const prior = (telemetry[j].TimestampMS - telemetry[j - 1].TimestampMS) / 1000;
-          if (!(delta > 0 && delta <= 0.1 && prior > 0 && prior <= 0.1) || telemetry[j].Brake > 25 || state.elapsed >= 1.5) { closed = true; break; }
-          state.elapsed += delta;
-          if (telemetry[j].Accel < 50) { if (state.onset < 0) state.onset = j; state.coastSeconds += delta; }
-          else if (telemetry[j].Accel > 140 && Math.abs(telemetry[j].Steer) > 25) {
-            if (state.coastSeconds >= 0.25) { earlyEvents.push([end, j]); earlyOnsets.push(state.onset); }
-            closed = true; break;
-          }
-        }
-        if (!closed) earlyPending.push(state);
-      }
-      if (brakeSlow.events.length > slowCount) {
-        const brakeEnd = brakeSlow.events[brakeSlow.events.length - 1][1];
-        const releaseSpeed = telemetry[brakeEnd].Speed;
-        if (releaseSpeed * 2.23694 >= 25) {
-          let minIdx = brakeEnd, minSpeed = releaseSpeed, onset = -1;
-          for (let j = brakeEnd + 1, elapsed = 0; j < telemetry.length && elapsed < 2; j++) {
-            if (durationAt(j - 1) <= 0 || durationAt(j) <= 0 || telemetry[j].Brake > 25) break;
-            elapsed += durationAt(j);
-            if (telemetry[j].Speed < minSpeed) { if (onset < 0) onset = j; minSpeed = telemetry[j].Speed; minIdx = j; }
-          }
-          if ((releaseSpeed - minSpeed) / releaseSpeed >= 0.08) {
-            for (let j = minIdx, elapsed = 0; j < telemetry.length && elapsed < 1; j++) {
-              if (durationAt(j) <= 0 || (j > minIdx && durationAt(j - 1) <= 0)) break;
-              elapsed += durationAt(j);
-              if (telemetry[j].Brake > 25) break;
-              if (telemetry[j].Accel > 80 && Math.abs(telemetry[j].Steer) > 25) {
-                overSlowEvents.push([brakeEnd, minIdx]); overSlowOnsets.push(onset); break;
-              }
-            }
-          }
-        }
-      }
-      for (let pending = earlyPending.length - 1; pending >= 0; pending--) {
-        const state = earlyPending[pending];
-        if (index <= state.end) continue;
-        if (previousSeconds <= 0 || seconds <= 0 || packet.Brake > 25 || state.elapsed >= 1.5) {
-          earlyPending.splice(pending, 1);
-        } else {
-          state.elapsed += seconds;
-          if (packet.Accel < 50) { if (state.onset < 0) state.onset = index; state.coastSeconds += seconds; }
-          else if (packet.Accel > 140 && Math.abs(packet.Steer) > 25) {
-            if (state.coastSeconds >= 0.25) { earlyEvents.push([state.end, index]); earlyOnsets.push(state.onset); }
-            earlyPending.splice(pending, 1);
-          }
-        }
-      }
-      // Corner-speed lookahead is bounded to two seconds plus one from its apex.
-      const brakeFlag = packet.Brake > 10;
-      if (brakeFlag && trailZoneStart < 0) {
-        trailZoneStart = index;
-        trailOnset = -1;
-      }
-      if (trailOnset < 0 && brakeFlag && Math.abs(packet.Steer) > 15) trailOnset = index;
-      const countBefore = brakeTrail.events.length;
-      brakeTrail.feed(index, seconds, brakeFlag);
-      if (brakeTrail.events.length > countBefore) {
-        if (trailOnset >= 0) trailPackets.push(trailOnset);
-        trailZoneStart = -1;
-        trailOnset = -1;
-      }
-      if (!brakeFlag || seconds <= 0) {
-        trailZoneStart = -1;
-        trailOnset = -1;
-      }
-
-      const slipping = wheelSlipping(wheelState ?? wheelStates?.[index]);
-      const rotating = Number.isFinite(packet.AccelerationX) &&
-        Math.abs(packet.AngularVelocityY) > Math.abs(packet.AccelerationX) / packet.Speed + 0.3;
-      earlyPower.feed(index, seconds,
-        activeExit(packet) && packet.Accel > 100 && Math.abs(packet.Steer) > 40 && (slipping || rotating));
-      const previous = telemetry[index - 1];
-      if (reversal) {
-        if (seconds <= 0 || !activeExit(packet) || packet.Accel >= 25 ||
-          Math.sign(packet.Steer) !== reversal.direction || Math.abs(packet.Steer) < 20) {
-          reversal = undefined;
-        } else {
-          reversal.lowSeconds += seconds;
-          if (reversal.lowSeconds >= 0.1) {
-            if (reversal.highSteer) earlyCorrectionEvents.push([reversal.start, reversal.end]);
-            if (reversal.high >= 230) binaryCorrectionEvents.push([reversal.start, reversal.end]);
-            reversal = undefined;
-          }
-        }
-      }
-      if (!reversal && previous && previous.Accel >= 25 && packet.Accel < 25) {
-        const direction = Math.sign(packet.Steer);
-        let highStart = -1, highEnd = -1, highSeconds = 0, elapsed = 0, sawLow = false;
-        let highFloor = Number.POSITIVE_INFINITY, highSteer = false;
-        for (let j = index - 1; j >= 0 && elapsed < 1; j--) {
-          const q = telemetry[j];
-          const d = (telemetry[j + 1].TimestampMS - q.TimestampMS) / 1000;
-          if (!(d > 0 && d <= 0.1) || !activeExit(q) || Math.sign(q.Steer) !== direction ||
-            Math.abs(q.Steer) < 25 || !(Math.abs(q.AngularVelocityY) > 0.15 || Math.abs(q.AccelerationX) > 2)) break;
-          elapsed += d;
-          if (q.Accel >= 100) {
-            if (highEnd < 0 && elapsed > 0.25) break;
-            highStart = j;
-            if (highEnd < 0) highEnd = j;
-            highSeconds += d;
-            highFloor = Math.min(highFloor, q.Accel);
-            highSteer ||= Math.abs(q.Steer) > 40;
-          } else if (highStart >= 0 && q.Accel < 25) {
-            sawLow = true;
-            break;
-          }
-        }
-        if (sawLow && highSeconds >= 0.1 && activeExit(packet) && Math.abs(packet.Steer) >= 20) {
-          reversal = { start: highStart, end: highEnd, direction, lowSeconds: seconds, high: highFloor, highSteer };
-        }
-      }
-      const turnFlag = activeExit(packet) && Math.abs(packet.Steer) >= 30;
-      if (exit && activeExit(packet) && Math.abs(packet.Steer) >= 30) exit = undefined;
-      const priorTurnCount = turns.events.length;
-      if (turnFlag) {
-        if (turnStart < 0) {
-          turnStart = index;
-          turnDirection = Math.sign(packet.Steer);
-          turnPeakSteer = 0;
-          turnApexSpeed = Number.POSITIVE_INFINITY;
-          turnValid = true;
-        }
-        if (Math.sign(packet.Steer) !== turnDirection) turnValid = false;
-        turnPeakSteer = Math.max(turnPeakSteer, Math.abs(packet.Steer));
-        turnApexSpeed = Math.min(turnApexSpeed, packet.Speed);
-      }
-      turns.feed(index, seconds, turnFlag);
-      if (turns.events.length > priorTurnCount) {
-        if (turnValid) exit = {
-          direction: turnDirection,
-          peakSteer: turnPeakSteer,
-          apexSpeed: turnApexSpeed,
-          elapsed: 0,
-          stableStart: -1,
-          stableEnd: -1,
-          stableSeconds: 0,
-        };
-        turnStart = -1;
-      }
-      if (exitLookahead) {
-        if (seconds <= 0 || !activeExit(packet) || Math.abs(packet.Steer) > 25 ||
-          (Math.abs(packet.Steer) > 10 && Math.sign(packet.Steer) !== exitLookahead.direction)) {
-          exitLookahead = undefined;
-        } else {
-          exitLookahead.elapsed += seconds;
-          if (exitLookahead.elapsed >= 0.5) {
-            delayedEvents.push([exitLookahead.start, exitLookahead.end]);
-            exitLookahead = undefined;
-          }
-        }
-      }
-      if (exit && !turnFlag) {
-        const state = exit;
-        const previous = telemetry[index - 1];
-        if (seconds <= 0 || !activeExit(packet) ||
-          (Math.abs(packet.Steer) > 10 && Math.sign(packet.Steer) !== state.direction) ||
-          Math.abs(packet.Steer) > Math.abs(previous?.Steer ?? packet.Steer) + 5) {
-          exit = undefined;
-        } else {
-          state.elapsed += seconds;
-          const wheel = wheelState ?? wheelStates?.[index];
-          const stableGrip = !wheel || (wheel.fl.state === "grip" && wheel.fr.state === "grip" &&
-            wheel.rl.state === "grip" && wheel.rr.state === "grip");
-          const unloaded = Number.isFinite(packet.AccelerationX) && Number.isFinite(packet.AngularVelocityY) &&
-            Math.abs(packet.AccelerationX) < 4 && Math.abs(packet.AngularVelocityY) * packet.Speed < 4 &&
-            !!previous && previousSeconds > 0 &&
-            Math.abs(packet.AngularVelocityY - previous.AngularVelocityY) / previousSeconds < 1.5;
-          if (!stableGrip || !unloaded) {
-            if (state.stableStart >= 0) exit = undefined;
-          } else if (packet.Accel >= 80) {
-            if (state.stableStart >= 0 && state.stableSeconds >= 0.6) {
-              exitLookahead = { start: state.stableStart, end: state.stableEnd, elapsed: 0, direction: state.direction };
-            }
-            exit = undefined;
-          } else if (Math.abs(packet.Steer) <= Math.min(18, state.peakSteer * 0.45) &&
-            packet.Speed >= state.apexSpeed * 0.98 && packet.Accel < 50) {
-            if (state.stableStart < 0) state.stableStart = index;
-            state.stableEnd = index;
-            state.stableSeconds += seconds;
-            if (state.elapsed >= 3 && state.stableSeconds >= 0.6) {
-              exitLookahead = { start: state.stableStart, end: state.stableEnd, elapsed: 0, direction: state.direction };
-              exit = undefined;
-            }
-          } else if (state.stableStart >= 0) {
-            exit = undefined;
-          }
-          if (state.elapsed >= 3) exit = undefined;
-        }
-      }
+      const wheels = wheelState ?? wheelStates?.[index];
+      trackLowPedalWindow(index, previousSeconds, packet);
+      trackRevLimiter(index, seconds, packet);
+      trackCoasting(index, seconds, previousSeconds, packet);
+      trackCoastAfterBraking(index, seconds, previousSeconds, packet);
+      trackCornerSpeedReduction(index, seconds, packet);
+      trackTrailBraking(index, seconds, packet);
+      trackCornerPower(index, seconds, packet, wheels);
+      trackThrottleReversal(index, seconds, packet);
+      trackDelayedPickup(index, seconds, previousSeconds, packet, wheels);
     },
     finish(ref) {
       limiter.finish();
@@ -430,18 +513,50 @@ function wheelSlipping(ws: AllWheelStates | undefined): boolean {
     ws.rl.state === "spin" || ws.rr.state === "spin");
 }
 
-export function detectRevLimiter(telemetry: TelemetryPacket[], ctx?: TimeLossCtx): LapInsight | null {
-  const durations = ctx?.dt ?? eventDurations(telemetry);
-  return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry, ctx), { durations, wheelStates: ctx?.wheelStates, ref: ctx?.ref }), INSIGHT_ORDER.revLimiter);
+function allWheelsGrip(ws: AllWheelStates | undefined): boolean {
+  return !ws || (ws.fl.state === "grip" && ws.fr.state === "grip" &&
+    ws.rl.state === "grip" && ws.rr.state === "grip");
+}
+
+function hasBothPedalsReleased(p: TelemetryPacket): boolean {
+  return p.Accel >= 0 && p.Accel <= 5 && p.Brake >= 0 && p.Brake <= 5 &&
+    p.Speed > 0 && Number.isFinite(p.CurrentLap) && p.CurrentLap >= 0;
+}
+
+function isOverRotating(p: TelemetryPacket): boolean {
+  return Number.isFinite(p.AccelerationX) &&
+    Math.abs(p.AngularVelocityY) > Math.abs(p.AccelerationX) / p.Speed + 0.3;
+}
+
+function isLoadedTurn(p: TelemetryPacket, direction: number): boolean {
+  return activeExit(p) && Math.sign(p.Steer) === direction && Math.abs(p.Steer) >= 25 &&
+    (Math.abs(p.AngularVelocityY) > 0.15 || Math.abs(p.AccelerationX) > 2);
+}
+
+function steersAgainst(p: TelemetryPacket, direction: number): boolean {
+  return Math.abs(p.Steer) > 10 && Math.sign(p.Steer) !== direction;
+}
+
+function leavesExit(p: TelemetryPacket, previous: TelemetryPacket | undefined, direction: number, seconds: number): boolean {
+  return seconds <= 0 || !activeExit(p) || steersAgainst(p, direction) ||
+    Math.abs(p.Steer) > Math.abs(previous?.Steer ?? p.Steer) + 5;
+}
+
+function isUnloaded(p: TelemetryPacket, previous: TelemetryPacket | undefined, previousSeconds: number): boolean {
+  return Number.isFinite(p.AccelerationX) && Number.isFinite(p.AngularVelocityY) &&
+    Math.abs(p.AccelerationX) < 4 && Math.abs(p.AngularVelocityY) * p.Speed < 4 &&
+    !!previous && previousSeconds > 0 &&
+    Math.abs(p.AngularVelocityY - previous.AngularVelocityY) / previousSeconds < 1.5;
+}
+
+function holdsLowThrottle(p: TelemetryPacket, exit: CornerExit): boolean {
+  return Math.abs(p.Steer) <= Math.min(18, exit.peakSteer * 0.45) &&
+    p.Speed >= exit.apexSpeed * 0.98 && p.Accel < 50;
 }
 
 export function detectCoasting(telemetry: TelemetryPacket[], ctx?: TimeLossCtx): LapInsight | null {
   const durations = ctx?.dt ?? eventDurations(telemetry);
   return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry, ctx), { durations, wheelStates: ctx?.wheelStates, ref: ctx?.ref }), INSIGHT_ORDER.coasting);
-}
-
-export function detectTrailBraking(telemetry: TelemetryPacket[]): LapInsight | null {
-  return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry)), INSIGHT_ORDER.trailBraking);
 }
 
 export function detectEarlyBraking(telemetry: TelemetryPacket[]): LapInsight | null {

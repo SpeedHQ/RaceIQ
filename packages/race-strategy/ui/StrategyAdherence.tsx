@@ -1,17 +1,18 @@
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import type { FourWheels, LiveStrategy } from "@raceiq/shared/racing/live/strategy";
+import type { FourWheels, LiveStrategy, PitEstimateRecord } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { resolveAdherenceCheckpoints, buildStrategyAdherence } from "./strategy-adherence-model";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
+import { keepLatest } from "./keep-latest";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
-import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
+import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow, ResolveAdherenceCheckpointsInput } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
 
@@ -21,44 +22,54 @@ function isFresh(status: SemanticStatus | undefined) {
   return !status || (status.resolution === "ok" && status.freshness === "fresh");
 }
 
-function liveLapFraction(view: LiveTelemetryView | undefined): number | null {
+export function liveLapFraction(view: LiveTelemetryView | undefined): number | null {
   return isFresh(view?.statusBySemanticId["timing.lap-fraction"]) ? view?.timing.lapFraction ?? null : null;
 }
 
-function liveVirtualEnergy(view: LiveTelemetryView | undefined, gameId: GameId): number | null {
+function liveVirtualEnergy(view: LiveTelemetryView | undefined, gameId: GameId | null): number | null {
   if (gameId !== "lmu" || view?.unitsBySemanticId["fuel.virtual-energy"] !== "fraction") return null;
   const value = view.valuesBySemanticId["fuel.virtual-energy"];
   return typeof value === "number" && Number.isFinite(value) && isFresh(view.statusBySemanticId["fuel.virtual-energy"]) ? value : null;
 }
 
-function useAdherenceEvidence(plan: RacePlan, gameId: GameId, strategy: LiveStrategy | null) {
+const sharedCheckpoints = keepLatest(({ laps, lapOffset, ...input }: ResolveAdherenceCheckpointsInput & { lapOffset: number }) => resolveAdherenceCheckpoints({
+  ...input,
+  laps: laps.map(({ id, sessionId, lapNumber }) => ({ id, sessionId, lapNumber: lapNumber + lapOffset })),
+}));
+const sharedAdherence = keepLatest(buildStrategyAdherence);
+const sharedThresholds = keepLatest(({ compounds, overrides, gameId }: {
+  compounds: FourWheels<string | null>; overrides: Parameters<typeof getTireThresholds>[0]; gameId: GameId;
+}) => compounds.map((compound) => getTireThresholds(overrides, gameId, compound ?? "default")) as FourWheels<TireThresholds>);
+
+const NO_COMPOUNDS: FourWheels<null> = [null, null, null, null];
+const NO_ESTIMATES: readonly PitEstimateRecord[] = [];
+const NO_OVERRIDES = {};
+
+function useAdherenceEvidence(plan: RacePlan | null, gameId: GameId | null, strategy: LiveStrategy | null) {
   const { displaySettings } = useSettings();
-  const liveLaps = useTelemetryStore((state) => state.sessionLaps);
-  const sessionId = strategy?.sessionId ?? null;
+  const laps = useTelemetryStore((state) => state.sessionLaps);
+  const sessionId = plan ? strategy?.sessionId ?? null : null;
   const driverKey = strategy?.driverKey ?? null;
   const stintId = strategy?.stintId ?? null;
   const stintsQuery = useStrategyStints(gameId, sessionId);
   const historyQuery = usePitEstimatePage(gameId, sessionId, driverKey, null, true);
   const currentStint = stintsQuery.data?.stints.find((stint) => stint.id === stintId &&
     stint.sessionId === sessionId && stint.driverKey === driverKey) ?? null;
-  const thresholds = useMemo(() => (currentStint?.compounds ?? [null, null, null, null]).map((compound) =>
-    getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, gameId, compound ?? "default"),
-  ) as FourWheels<TireThresholds>, [currentStint?.compounds, displaySettings.tireThresholdOverrides, gameId]);
-  const lapOffset = 1 - (getGame(gameId).telemetry.lapNumberBase ?? 1);
-  const checkpoints = useMemo(() => resolveAdherenceCheckpoints({
-    plan, sessionId, driverKey, stintId,
-    estimates: historyQuery.data?.estimates ?? [],
-    laps: liveLaps.map(({ id, sessionId: lapSessionId, lapNumber }) => ({ id, sessionId: lapSessionId, lapNumber: lapNumber + lapOffset })),
-  }), [plan, sessionId, driverKey, stintId, historyQuery.data?.estimates, liveLaps, lapOffset]);
   return {
-    currentStint, thresholds, checkpoints,
+    currentStint,
+    thresholds: (planGameId: GameId) => sharedThresholds({ compounds: currentStint?.compounds ?? NO_COMPOUNDS, overrides: displaySettings.tireThresholdOverrides ?? NO_OVERRIDES, gameId: planGameId }),
+    checkpoints: (shown: RacePlan) => sharedCheckpoints({
+      plan: shown, sessionId, driverKey, stintId, laps,
+      estimates: historyQuery.data?.estimates ?? NO_ESTIMATES,
+      lapOffset: 1 - (getGame(shown.gameId).telemetry.lapNumberBase ?? 1),
+    }),
     loading: stintsQuery.isLoading || historyQuery.isLoading,
     failed: stintsQuery.isError || historyQuery.isError,
     historyRecent: !!historyQuery.data?.nextCursor,
   };
 }
 
-export interface StrategyAdherencePanelProps {
+interface StrategyAdherencePanelProps {
   plan: RacePlan;
   gameId: GameId;
   currentLap: number | null;
@@ -72,33 +83,33 @@ export interface StrategyAdherencePanelProps {
   windowTestId?: string;
 }
 
-export function useStrategyAdherenceModel({ plan, gameId, currentLap, view, strategy, fuelRemaining, fuelUnit, fuelCapacity, tireWear }: StrategyAdherencePanelProps) {
-  const lapFraction = liveLapFraction(view);
-  const virtualEnergy = liveVirtualEnergy(view, gameId);
+type StrategyAdherenceModelInput = Omit<StrategyAdherencePanelProps, "plan" | "gameId" | "testId" | "windowTestId"> & { plan: RacePlan | null; gameId: GameId | null };
+
+/** The adherence model of the loaded plan; null without a plan. */
+export function useStrategyAdherenceModel({ plan, gameId, currentLap, view, strategy, fuelRemaining, fuelUnit, fuelCapacity, tireWear }: StrategyAdherenceModelInput) {
   const { currentStint, thresholds, checkpoints, loading, failed, historyRecent } = useAdherenceEvidence(plan, gameId, strategy);
-  const persistenceFailed = strategy?.persistence === "error";
-  const model = useMemo(() => buildStrategyAdherence({
+  const model = plan && gameId ? sharedAdherence({
     plan,
     currentLap,
-    lapFraction,
+    lapFraction: liveLapFraction(view),
     fuelRemaining,
     fuelUnit,
     fuelCapacity,
     tireWear,
-    virtualEnergy,
+    virtualEnergy: liveVirtualEnergy(view, gameId),
     strategy,
     currentStint,
-    checkpoints,
-    thresholds,
+    checkpoints: checkpoints(plan),
+    thresholds: thresholds(gameId),
     evidenceLoading: loading,
-    evidenceError: failed || persistenceFailed,
-  }), [plan, currentLap, lapFraction, fuelRemaining, fuelUnit, fuelCapacity, tireWear, virtualEnergy, strategy, currentStint, checkpoints, thresholds, loading, failed, persistenceFailed]);
+    evidenceError: failed || strategy?.persistence === "error",
+  }) : null;
   return { model, historyRecent, failed };
 }
 
 export function StrategyAdherencePanel(props: StrategyAdherencePanelProps) {
   const { model, historyRecent, failed } = useStrategyAdherenceModel(props);
-  return <StrategyAdherence
+  return model && <StrategyAdherence
     model={model}
     currentLap={model.currentPosition}
     currentFuelUnit={props.fuelUnit === "L" ? " L" : "%"}

@@ -1,5 +1,5 @@
 import { sortIRacingCars } from "@raceiq/frontend-pure/iracing-car-sort";
-import { f1Teams } from "@raceiq/frontend-pure/f1-teams";
+import { f1CarImage, f1Teams } from "@raceiq/frontend-pure/f1-teams";
 import type { AccCatalogueCar, AcEvoCatalogueCar, Car, F1CatalogueCar, IRacingCatalogueCar, LMUCatalogueCar } from "@raceiq/cars-catalogue/contracts";
 import { loadAccCars, loadAcEvoCars, loadCars, loadF1Cars, loadIRacingCars, loadLMUCars } from "@raceiq/cars-catalogue/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -120,7 +120,7 @@ function accCar(car: AccCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class,
-    imageUrl: `/car-images/acc-${car.id}.jpg`,
+    imageUrl: `/game-images/acc/cars/acc-${car.id}.jpg`,
     powerHp: known(car.specs?.hp),
     weightKg,
     weightLb: weightKg && weightKg * LB_PER_KG,
@@ -137,7 +137,7 @@ function acEvoCar(car: AcEvoCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class === "Unknown" ? undefined : car.class,
-    imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : undefined,
+    imageUrl: car.imageModel ? `/game-images/ac-evo/cars/ac-evo-${car.imageModel}.png` : undefined,
     studioImage: true,
   };
 }
@@ -182,7 +182,7 @@ function f1Car({ id, name }: F1CatalogueCar): LogbookCar {
     shelfName: team?.chassis ?? name,
     group: name,
     division: team?.fullName,
-    imageUrl: team?.image,
+    imageUrl: f1CarImage(id),
   };
 }
 

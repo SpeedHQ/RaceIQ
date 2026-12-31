@@ -6,7 +6,7 @@ Each entry must name the missing behavior, evidence or blocker, coverage that re
 
 ## AC Evo valid-session telemetry reuse
 
-**Missing coverage:** Seeded browser coverage for AC Evo session review reusing base aligned telemetry across sector/view interactions and requesting higher-resolution telemetry only for a selected detail range.
+**Missing coverage:** Coverage for AC Evo session review reusing base aligned telemetry across sector/view interactions and requesting higher-resolution telemetry only for a selected detail range.
 
 **Evidence and blocker:** The AC Evo seed in `packages/test-support/src/data/seed-db-options.ts` uses `session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`. Import produces four invalid laps:
 
@@ -16,16 +16,14 @@ Each entry must name the missing behavior, evidence or blocker, coverage that re
 
 None qualifies for `/api/laps/review`. Other checked-in AC Evo recordings also yielded no valid complete laps during investigation. Do not bypass validity filtering or relabel invalid telemetry to satisfy the test.
 
-**Existing coverage:** [`group-review.spec.ts`](../../apps/e2e/tests/seeded/analyse/group-review.spec.ts) actively verifies AC Evo invalid-session status, exclusion from valid review selection, the dashboard's invalid-lap indicator, and lap-header navigation back to session review. ACC exercises base-telemetry reuse, sector/view interactions, and detail-range requests. No case is skipped for this fixture limitation; ACC coverage does not establish AC Evo parity.
+**Existing coverage:** [`analyse-route.test.tsx`](../../packages/session-analyse/test/unit/analyse-route.test.tsx) verifies invalid-session status, exclusion from the default review selection, and the toolbar's invalid-lap mark for explicitly opened AC Evo laps. [`journey.spec.ts`](../../apps/e2e/tests/smoke/journey.spec.ts) covers the return from a lap to session review with F1 25. [`session-debrief.test.tsx`](../../packages/session-analyse/test/unit/session-debrief.test.tsx) covers base-telemetry reuse and [`session-coaching.test.tsx`](../../packages/session-analyse/test/unit/session-coaching.test.tsx) covers detail-range requests with ACC. None of these establishes AC Evo telemetry reuse.
 
 **Close when:**
 
 1. Add a real AC Evo recording containing a valid complete lap with replayable telemetry to the seed.
 2. Add an active AC Evo telemetry-reuse scenario asserting the review-selected lap IDs, `step: 1` base requests, absence of semantic-telemetry requests across interactions, and bounded `step: 0.1` detail requests.
-3. Run the focused seeded browser spec successfully, retaining invalid-session coverage against an all-invalid recording.
+3. Run the focused tests successfully, retaining invalid-session coverage against an all-invalid recording:
 
 ```sh
-cd playwright
-E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test \
-  --project=seeded-analyse tests/seeded/analyse/states.spec.ts --workers=1
+cd packages/session-analyse && bun test test/unit/analyse-route.test.tsx test/unit/session-debrief.test.tsx
 ```

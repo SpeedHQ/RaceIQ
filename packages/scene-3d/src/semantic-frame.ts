@@ -13,7 +13,7 @@ export interface SemanticAnalysisFrame {
   observedAt?: { domain: string; milliseconds: number };
 }
 
-export interface SemanticValueEntry {
+interface SemanticValueEntry {
   semanticId: string;
   value: unknown;
 }
@@ -42,5 +42,3 @@ export const semanticWheelNumbers = (
     return typeof item === "number" && Number.isFinite(item) ? item : null;
   }) as [number | null, number | null, number | null, number | null];
 };
-
-export const semanticBoolean = (frame: SemanticAnalysisFrame | undefined, id: TelemetryVariableId): boolean => semanticNumber(frame, id) === 1;

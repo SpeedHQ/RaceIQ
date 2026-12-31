@@ -1,6 +1,6 @@
-import { ROOT_DIR } from "../root";
+import { packRepositoryPath, savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { optionValue } from "../lib/cli";
 import {
   IRACING_MAP_CACHE_VERSION,
@@ -19,7 +19,6 @@ import {
   type IRacingCatalogTrack,
 } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
-const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/track-maps");
 const PUBLIC_MAP_PREFIX = "https://members-assets.iracing.com/public/track-maps/";
 const DOWNLOAD_CONCURRENCY = 8;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -83,7 +82,8 @@ async function downloadMap(track: IRacingCatalogTrack): Promise<IRacingTrackMapF
   };
 }
 
-const outputDir = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
+const outputOption = optionValue("--output");
+const outputDir = outputOption ? resolve(outputOption) : packRepositoryPath({ kind: "asset", gameId: "iracing", path: "tracks" });
 const sourceCacheDir = optionValue("--source-cache");
 const reuseMaps = process.argv.includes("--reuse-maps");
 const tracks = getAllIRacingTracks();
@@ -106,7 +106,9 @@ async function worker(): Promise<void> {
       (reuseMaps ? readCompleteCache(outputPath, track) : null);
     try {
       const map = cached ?? await downloadMap(track);
-      writeFileSync(outputPath, serializeIRacingTrackMap(map), "utf8");
+      const content = serializeIRacingTrackMap(map);
+      if (outputOption) writeFileSync(outputPath, content, "utf8");
+      else savePackRepositoryFile({ kind: "asset", gameId: "iracing", path: `tracks/${basename(outputPath)}` }, content);
       if (cached) {
         reused += 1;
       } else {

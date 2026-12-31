@@ -6,7 +6,7 @@ import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-samp
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { resizeCanvasToRect } from "@raceiq/client-platform/canvas/canvas-size";
 
-import { drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
+import { drawCarMarker, drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
 import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { advanceHeading, headingUpRotation, proximityRadiusM, trackWindowTransform, type HeadingState } from "../lib/overlay-widgets/track-map";
 import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "../../contracts";
@@ -28,24 +28,6 @@ const RISK_COLORS: Record<LiveRiskLevel, string> = {
   medium: "var(--risk-medium)",
   high: "var(--risk-high)",
 };
-
-function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
-  ctx.beginPath();
-  ctx.arc(x, y, 8, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = "var(--track-position-outline)";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  const label = racePosition !== undefined && Number.isFinite(racePosition) && racePosition > 0 ? String(racePosition) : fallbackLabel;
-  if (label === undefined) return;
-  ctx.fillStyle = text;
-  ctx.font = "bold 9px var(--font-sans)";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, x, y + 0.5);
-  ctx.textBaseline = "alphabetic";
-}
 
 function lapDistanceFraction(sample: LiveTrackSample, distance: { startDist: number; totalDist: number }): number | undefined {
   return distance.totalDist > 50 && sample.distanceM !== undefined ? Math.max(0, Math.min((sample.distanceM - distance.startDist) / distance.totalDist, 1)) : undefined;

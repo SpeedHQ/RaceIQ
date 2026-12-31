@@ -21,33 +21,33 @@ export interface HandlingItem {
   detail: string;
 }
 
-export interface CornerItem {
+interface CornerItem {
   name: string;
   issue: string;
   fix: string;
   severity: "minor" | "moderate" | "major";
 }
 
-export interface CornerBrakingItem {
+interface CornerBrakingItem {
   corner: string;
   assessment: "good" | "warning" | "critical";
   brakePoint: string;
   detail: string;
 }
 
-export interface CornerThrottleItem {
+interface CornerThrottleItem {
   corner: string;
   assessment: "good" | "warning" | "critical";
   throttlePoint: string;
   detail: string;
 }
 
-export interface CoachingItem {
+interface CoachingItem {
   tip: string;
   detail: string;
 }
 
-export interface SetupItem {
+interface SetupItem {
   component: string;
   symptom: string;
   fix: string;
@@ -78,12 +78,4 @@ export interface Segment {
   endFrac: number;
   number?: number;
   covers?: number[];
-}
-
-export interface AnalysisUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
 }

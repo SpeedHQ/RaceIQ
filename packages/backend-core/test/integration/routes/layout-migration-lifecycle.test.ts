@@ -125,13 +125,13 @@ test("shutdown cancels and drains a pending storage reservation before imports f
     stopLayoutMigrationAdmission();
     expect((await migration).error).toMatchObject({ code: "MIGRATION_STOPPING" });
     await drain;
-    expect(getRecordingStorageActivity()).toEqual({ imports: 1, relocating: false });
+    expect(getRecordingStorageActivity()).toEqual({ imports: 1, relocating: false, sweeping: false });
     await expectUnchanged(paths);
     await expect(startLayoutMigration()).rejects.toMatchObject({ code: "MIGRATION_STOPPING" });
 
     releaseImport();
     await delay(1);
-    expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false });
+    expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false, sweeping: false });
     await expectUnchanged(paths);
   } finally {
     releaseImport();
@@ -147,7 +147,7 @@ test("shutdown cancels session waiting without waiting for recorder shutdown", a
   stopLayoutMigrationAdmission();
   expect((await migration).error).toMatchObject({ code: "MIGRATION_STOPPING" });
   await drainLayoutMigration();
-  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false });
+  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false, sweeping: false });
   await expectUnchanged(paths);
   await expect(startLayoutMigration()).rejects.toMatchObject({ code: "MIGRATION_STOPPING" });
 });
@@ -184,7 +184,7 @@ test("shutdown drains a queued maintenance lock and prevents migration after unl
   }
   expect((await migration).error).toMatchObject({ code: "MIGRATION_STOPPING" });
   await drain;
-  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false });
+  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false, sweeping: false });
   await expectUnchanged(paths);
 });
 
@@ -216,7 +216,7 @@ test("session activation while acquiring maintenance lock defers migration until
   }
   await waitForPhase("waiting-for-session");
   await expectUnchanged(paths);
-  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: true });
+  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: true, sweeping: false });
   recording = false;
   expect((await migration).error).toBeNull();
   await drainLayoutMigration();
@@ -224,5 +224,5 @@ test("session activation while acquiring maintenance lock defers migration until
   expect(await readFile(paths.destination, "utf8")).toBe("preserve until migration owns idle storage");
   expect(await Bun.file(paths.source).exists()).toBe(false);
   expect(await Bun.file(paths.journal).exists()).toBe(false);
-  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false });
+  expect(getRecordingStorageActivity()).toEqual({ imports: 0, relocating: false, sweeping: false });
 });

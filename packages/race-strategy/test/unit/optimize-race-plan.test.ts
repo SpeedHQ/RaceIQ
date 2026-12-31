@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
 import { defaultMinPitStops } from "@raceiq/race-strategy-core/contracts/race-rules";
+import { normalizeForecast } from "@raceiq/race-strategy-core/server/weather-forecast";
 import type { RacePlanBaseline } from "@raceiq/shared/racing/strategy/race-plan";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import {
   optimizeRacePlan,
   optimizeRacePlanResult,
@@ -253,6 +255,41 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
     expect(cold[0]!.label).not.toContain("Medium");
   });
 
+  const driverStint = (endLap: number, expectedConditions: WetnessBucket, compound: string): OptimizeRacePlanInput["stints"][number] => ({
+    endLap,
+    startFuel: null,
+    compounds: [compound, compound, compound, compound],
+    sourceSessionId: null,
+    sourceStintId: null,
+    expectedConditions,
+  });
+  const showers = [driverStint(25, "dry", "Medium"), driverStint(35, "very-wet", "Wet"), driverStint(45, "damp", "Wet"), driverStint(60, "dry", "Medium")];
+
+  test("a stint over laps the driver marked wet is planned for its wettest lap", () => {
+    const input = makeInput({ stints: showers });
+    const plans = optimizeRacePlan(input, makeEvidence([R_CELL(), cell("Wet", "very-wet", 95), cell("Wet", "damp", 93)]), thresholds);
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) {
+      let start = 1;
+      for (const stint of plan.stints) {
+        const wettest = start <= 35 && stint.endLap >= 26 ? "very-wet" : start <= 45 && stint.endLap >= 36 ? "damp" : "dry";
+        expect(stint.expectedConditions, `laps ${start}-${stint.endLap}`).toBe(wettest);
+        expect(stint.compounds[0], `laps ${start}-${stint.endLap}`).toBe(wettest === "dry" ? "Medium" : "Wet");
+        start = stint.endLap + 1;
+      }
+    }
+  });
+
+  test("a shower between dry stints without wet pace still gets a fewest-stops plan, with no dry tire in the wet", () => {
+    const [plan] = optimizeRacePlan(makeInput({ stints: [showers[0]!, showers[1]!, driverStint(60, "dry", "Medium")] }), makeEvidence([R_CELL()]), thresholds);
+    expect(plan!.projection.basis).toBe("fewest-stops");
+    let start = 1;
+    for (const stint of plan!.stints) {
+      if (start <= 35 && stint.endLap >= 26) expect(stint.compounds, `laps ${start}-${stint.endLap}`).not.toContain("Medium");
+      start = stint.endLap + 1;
+    }
+  });
+
   test("S7 F1 without refuelling cannot complete a race longer than its fuel", () => {
     const input = makeInput({ gameId: "f1-2025", totalLaps: 60 });
     const result = optimizeRacePlanResult(input, makeEvidence([R_CELL()]), thresholds);
@@ -329,6 +366,30 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
     }
   });
 
+  test("E3 a dry F1 forecast marks both dry-compound stints as forecast", () => {
+    const forecast = normalizeForecast({ gameId: "f1-2025", f1: { weatherForecastSamples: [0, 10, 20].map((timeOffsetMinutes) => ({ timeOffsetMinutes, weather: 0, rainPercentage: 0 })) } } as unknown as TelemetryPacket);
+    const [best] = optimizeRacePlan(makeInput({ gameId: "f1-2025", totalLaps: 12, weather: "any" }), makeEvidence([R_CELL(), SOFT_CELL()]), thresholds, forecast);
+    expect(new Set(best!.stints.map((stint) => stint.compounds[0]))).toEqual(new Set(["Soft", "Medium"]));
+    expect(best!.conditionsSource).toEqual(best!.stints.map(() => "forecast"));
+    expect(best!.stints.every((stint) => stint.expectedConditions === "dry")).toBe(true);
+  });
+
+  test("E3 rain late in the LMU forecast puts the last stints on wets and keeps a stint the driver set", () => {
+    const race = { START: { rainChance: 0 }, NODE_25: { rainChance: 0 }, NODE_50: { rainChance: 0 }, NODE_75: { rainChance: 0.5 }, FINISH: { rainChance: 0.6 } };
+    const raceSeconds = 60 * 90;
+    const forecast = normalizeForecast({ gameId: "lmu", lmu: { weatherForecast: { race } } } as unknown as TelemetryPacket, raceSeconds);
+    const evidence = makeEvidence([R_CELL(), cell("Medium", "damp", 96), cell("Wet", "damp", 97), cell("Wet", "wet", 100)]);
+    const input = makeInput({ gameId: "lmu", weather: "any", overrides: { raceLength: { mode: "time", durationSeconds: raceSeconds, averageLapSeconds: 90 } } });
+    const [best] = optimizeRacePlan(input, evidence, thresholds, forecast);
+    const shown = (plan: typeof best) => plan!.stints.map((stint, index) => [stint.compounds[0], stint.expectedConditions, plan!.conditionsSource[index]]);
+    expect(shown(best).at(0)).toEqual(["Medium", "dry", "forecast"]);
+    expect(shown(best).at(-1)).toEqual(["Wet", "wet", "forecast"]);
+
+    const stints = best!.stints.map((stint, index) => index === 0 ? { ...stint, expectedConditions: "damp" as const } : stint);
+    const [again] = optimizeRacePlan({ ...input, stints }, evidence, thresholds, forecast);
+    expect(shown(again).at(0)!.slice(1)).toEqual(["damp", "driver"]);
+  });
+
   test("S11 a compound that cannot last the race is never offered with zero stops", () => {
     const plans = optimizeRacePlan(makeInput({ totalLaps: 30 }), makeEvidence([R_CELL(), SOFT_CELL()]), thresholds);
     expect(plans[0]!.label).toBe("1 stop · Soft – Soft");
@@ -394,6 +455,39 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
   });
 });
 
+describe("optimizeRacePlan stop limits and offered plans", () => {
+  test("a minimum that cannot fit the distance names what blocks it", () => {
+    const failure = (maxPitStops?: number) => optimizeRacePlanResult(makeInput({ totalLaps: 3, overrides: { minPitStops: 5, maxPitStops } }), makeEvidence([R_CELL()]), thresholds);
+    expect(failure()).toEqual({
+      ok: false,
+      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "laps", message: "Race cannot schedule minPitStops=5: only 2 stops fit in the remaining distance" },
+    });
+    expect(failure(5)).toEqual({
+      ok: false,
+      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "laps", message: "Race cannot schedule minPitStops=5: only 2 stops fit in the remaining distance" },
+    });
+  });
+
+  test("a measured plan is recommended over a low-confidence plan that is faster by less than the margin", () => {
+    const evidence = makeEvidence([R_CELL(), SOFT_CELL({ baseLapSeconds: 89.449, laps: 5, validLaps: 5 })]);
+    const [recommended, faster] = optimizeRacePlan(makeInput({ totalLaps: 12 }), evidence, thresholds);
+    expect(recommended!.label).toBe("0 stops · Medium");
+    expect(recommended!.tags).toEqual(["recommended"]);
+    expect(faster!.label).toBe("0 stops · Soft");
+    expect(faster!.tags).toEqual(["fastest", "fewest-stops"]);
+    expect(faster!.deltaSeconds).toBeCloseTo(-0.012, 6);
+  });
+
+  test("one offered plan has another stop count when the fastest four share one", () => {
+    const names = ["Soft A", "Soft B", "Soft C", "Soft D", "Soft E"];
+    const evidence = makeEvidence(names.map((name, index) => cell(name, "dry", 90 + index / 10)));
+    const wearPerLap = Object.fromEntries(names.map((name) => [name, 0.01]));
+    const plans = optimizeRacePlan(makeInput({ totalLaps: 12, wearPerLap }), evidence, thresholds);
+    expect(plans.slice(0, 3).map((plan) => plan.label)).toEqual(["0 stops · Soft A", "0 stops · Soft B", "0 stops · Soft C"]);
+    expect(plans.map((plan) => plan.projection.stops)).toEqual([0, 0, 0, 1]);
+  });
+});
+
 describe("optimizeRacePlan live search", () => {
   const LIVE_WEAR = { Soft: 0.02, Medium: 0.012, Hard: 0.007, Wet: 0.01, Inter: 0.012 };
   const FAR_DAMP = [{ minutesFromNow: 1e9, wetness: "damp" as const }];
@@ -418,6 +512,32 @@ describe("optimizeRacePlan live search", () => {
     };
     return { result: optimizeRacePlanResult(input, evidence, counting, forecast, undefined, state), work };
   };
+
+  test("a live race already past its maximum still plans the fewest stops that finish", () => {
+    const plans = optimizeRacePlan(makeInput({ overrides: { maxPitStops: 1 } }), makeEvidence([R_CELL()]), thresholds, null, undefined, liveState({ stopsMade: 2 }));
+    expect(plans.map((plan) => plan.projection.stops)).toEqual([2]);
+  });
+
+  test("a live state with only a lap takes compound, wear, age and fuel from the plan", () => {
+    const stint = (endLap: number, startFuel: number, compound: string): OptimizeRacePlanInput["stints"][number] => ({
+      endLap, startFuel, compounds: [compound, compound, compound, compound], sourceSessionId: null, sourceStintId: null,
+    });
+    const input = makeInput({ stints: [stint(20, 20, "Medium"), stint(60, 32, "Soft")] });
+    const run = (state: OptimizeRacePlanState) => optimizeRacePlan(input, makeEvidence([R_CELL(), SOFT_CELL({ fuelSlope: 0.03 })]), thresholds, null, undefined, state);
+    const plans = run({ lap: 25 });
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) expect(plan.stints[0]!.compounds).toEqual(["Soft", "Soft", "Soft", "Soft"]);
+    expect(plans).toEqual(run({ lap: 25, compounds: ["Soft", "Soft", "Soft", "Soft"], wear: [0.1, 0.1, 0.1, 0.1], tyreAgeLaps: [5, 5, 5, 5], fuel: 27 }));
+  });
+
+  test("without refuelling, unknown live fuel is what a full tank has left", () => {
+    const run = (fuelCapacity: number) => optimizeRacePlanResult(
+      makeInput({ gameId: "f1-2025", totalLaps: 24, fuelCapacity, wearPerLap: LIVE_WEAR, overrides: { minPitStops: 0 } }),
+      makeEvidence([R_CELL()]), thresholds, null, undefined, liveState({ fuel: null }),
+    );
+    expect(run(24).ok).toBe(true);
+    expect(run(23)).toMatchObject({ ok: false, error: { code: "no-feasible-plan", constraint: "fuel" } });
+  });
 
   /** A damp sample far beyond the flag changes no lap, but forces the search to try every compound order. */
   const compareWithFullSearch = (input: OptimizeRacePlanInput, cells: PaceCell[], pitTime: Partial<PitTimeModel>, state: OptimizeRacePlanState | null) => {

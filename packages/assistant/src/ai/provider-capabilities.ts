@@ -12,7 +12,7 @@ import { AI_PROVIDERS, type AiProvider } from "./ai-features";
 const DEEPSEEK_BASE = "https://api.deepseek.com";
 const OPENAI_BASE = "https://api.openai.com/v1";
 
-export type ReasoningEffort = "none" | "low" | "medium" | "high";
+type ReasoningEffort = "none" | "low" | "medium" | "high";
 
 function normalizeEndpoint(endpoint?: string | null): string {
   return (endpoint ?? "").trim().replace(/\/+$/, "");
@@ -72,7 +72,7 @@ export function isSupportedAiProvider(provider: string): provider is AiProvider 
   return Object.hasOwn(AI_PROVIDERS, provider);
 }
 
-export type StructuredResponseFormat = "json_schema" | "json_object";
+type StructuredResponseFormat = "json_schema" | "json_object";
 
 /**
  * Which `response_format` an endpoint accepts for schema-constrained output.

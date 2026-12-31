@@ -9,7 +9,6 @@ import {
   getActiveRacePlans,
   getRacePlanGenerationEvidence,
   getRacePlanGenerationReport,
-  InvalidRacePlanError,
   InvalidRacePlanSourceError,
   listRacePlans,
   racePlanRoutes,

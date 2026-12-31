@@ -5,12 +5,12 @@ Ask about your race while you drive and hear a short answer on the radio. Callou
 ## Before you start
 
 - [Set up an AI provider](openai-compatible-ai.md).
-- To hear answers, turn on the radio and install the speech engine: **Settings** → **Race Engineer** → **Language** → **Install Pocket TTS**. Without them, answers appear as text.
+- To hear answers, turn on the radio and install the speech engine: **Settings** → **Race Engineer** → **Install Pocket TTS**. Without them, answers appear as text.
 - Start a live session.
 
 ## Choose a fast model
 
-1. Open **Settings** → **Race Engineer** → **Questions**, or open **Settings** → **AI Analysis**.
+1. Open **Settings** → **Race Engineer**, or open **Settings** → **AI Analysis**.
 2. Under **Answers** (**Race Engineer** on the AI Analysis page), choose a provider and model, or keep **Use AI Chat settings**.
 
 Fast models answer sooner while you drive. RaceIQ tells you if recent answers were slow.
@@ -32,7 +32,7 @@ Voice stops when you leave the live dashboard.
 
 ## Use a talk key in your game
 
-1. Open **Settings** → **Race Engineer** → **Questions**.
+1. Open **Settings** → **Race Engineer**.
 2. Under **Talk key**, select **Set key** and press a key your game does not use, such as F13.
 3. Choose **Push to talk**, then start voice on the live dashboard and keep it open.
 

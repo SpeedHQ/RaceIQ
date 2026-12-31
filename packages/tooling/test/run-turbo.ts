@@ -3,7 +3,6 @@ import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { assertEveryTestHasSuite } from "./check-shards";
 import { discoverTestOwners } from "./owners";
-import { integrationFilesDigest } from "./suite-legs";
 import { unitTimeReport } from "./unit-times";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -19,7 +18,6 @@ const env: Record<string, string | undefined> = {
   RACEIQ_TEST_ARCH: process.arch,
   RACEIQ_TEST_BUN_VERSION: Bun.version,
 };
-if (env.RACEIQ_TEST_LEG) env.RACEIQ_TEST_LEG_FILES_DIGEST = integrationFilesDigest(root);
 
 // Recording owners isolate DATA_DIR/temp dirs and bind OS-assigned ports; the only fixed
 // ports (apps/backend udp-recording) stay inside one owner, which runs its files serially.
@@ -156,8 +154,8 @@ function finishCiRun(path: string, passed: boolean): void {
 
 const stepSummary = runsSuites && !dryRun ? process.env.GITHUB_STEP_SUMMARY : undefined;
 if (runsSuites) assertEveryTestHasSuite(root);
-// Turbo hashes the fixture pin, not files taken from a local raceiq-fixtures checkout.
-if (process.env.RACEIQ_FIXTURES_DIR) {
+// Turbo hashes the pins, not files taken from a local raceiq-fixtures or raceiq-game-packs checkout.
+if (process.env.RACEIQ_FIXTURES_DIR || process.env.RACEIQ_GAME_PACKS_DIR) {
   args = args.filter((arg) => arg !== "--force" && arg !== "--no-cache");
   args.push("--force", "--no-cache");
 }

@@ -11,13 +11,14 @@ Static track assets used by `packages/shared/racing/tracks` loaders.
 - `detect-hints.json` — optional curve-detection allowances keyed by `<slug>`.
 - `verified.json` — manual verification ledger for curation.
 - `guides/<slug>.json` — authored guidance and corner callouts.
-- `<gameId>/<slug>-segments.json` and shared game-specific geometry files.
+- Per-game geometry is in `packages/game-<id>-metadata/assets/tracks/<slug>-segments.json`.
 
 Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<slug>.track.svg` files under `packages/game-<id>/assets/tracks/`; no boundary JSON is stored here. ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs live at `packages/game-lmu/assets/tracks/`. Their runtime loaders resolve these package-owned assets through `gameAssetsDir`; SVG paths in LMU's catalog remain relative to the game asset root.
 
 ## File formats
 - **meta** (`slug.json`):
-  - `{ slug, track, layout, layoutName, name, source?, corners[], straights? }`.
+  - `{ slug, track, layout, layoutName, name, source?, skippedTurns?, corners[], straights? }`.
+  - `skippedTurns` lists venue turn numbers a shorter layout bypasses when its map keeps the main circuit's numbering.
   - Corner fields include number, optional covers, name, optional direction/group.
 - **segments** (`<slug>-segments.json`):
   - `{ sectors?: { s1End, s2End }, segments: [{ key, startFrac, endFrac }] }`.
@@ -26,14 +27,14 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
   - header `x,z`, one point per row.
 - **track SVG** (`packages/game-<id>/assets/tracks/<slug>.track.svg`):
   - `track-limit left`/`right`, `center-line`, optional `racing-line`, `pit-lane`, `start-finish` paths; x = canonical X, y = canonical Z, metres (see [Coordinate frame](#coordinate-frame)).
-  - `raceiq-racing-line`: minimum-curvature line written by `bun run tracks:racelines` (hidden by default); never edit by hand. AC Evo free-roam `free-roam/<mapKey>.map.svg` holds one per route, tagged `data-route="<routeId>"`.
+  - `raceiq-racing-line`: minimum-curvature line written by `bun run tracks:racelines` (hidden by default); never edit by hand. AC Evo free-roam `tracks/<mapKey>.map.svg` holds one per route, tagged `data-route="<routeId>"`.
   - Optional `data-heights` on any path: game Y per `d` vertex, space-separated (same convention as AC Evo track SVGs); `NaN` marks a vertex without a source height.
 - **detect hints**:
   - `{ [slug]: { [turnNumber]: { spans?, optional? } } }`.
 - **guide JSON**:
   - `{ id, locale, character, sources, corners[], priorityCorners }`.
 - **verified ledger**:
-  - `{ path: { hash, date, by?, note? } }` keyed by repository-relative asset path.
+  - `{ path: { hash, date, by?, note? } }` keyed by the file's path in raceiq-game-packs.
 
 ## Coordinate frame
 - All geometry on disk (track SVGs, centerline/raceline CSVs, iRacing track maps, free-roam routes) and all parsed telemetry positions use one canonical frame: plan view with real-world handedness, X right and Z down on screen. Plotting `(x - minX, z - minZ)` with no flip draws the real circuit; right-hand corners curve right.

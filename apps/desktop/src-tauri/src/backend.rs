@@ -160,10 +160,16 @@ pub(crate) fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
                 .join("RaceIQ")
         }
     };
-    let path = match std::env::var_os("RACEIQ_DESKTOP_DATA_DIR") {
-        Some(value) => PathBuf::from(value),
-        None => default,
+    // The desktop AppImage replaces the server AppImage in place, which took its data folder from DATA_DIR.
+    let server_directory = || {
+        std::env::var_os("DATA_DIR")
+            .map(PathBuf::from)
+            .filter(|path| cfg!(target_os = "linux") && path.is_absolute())
     };
+    let path = std::env::var_os("RACEIQ_DESKTOP_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(server_directory)
+        .unwrap_or(default);
     if !path.is_absolute() {
         return Err("RaceIQ data directory must be absolute".into());
     }

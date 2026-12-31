@@ -127,13 +127,6 @@ export interface LiveStrategy {
   baseline: HistoricalBaseline | null;
   persistence: "ok" | "error";
 }
-export interface StrategyUpdatedMessage {
-  type: "strategy-updated";
-  sessionId: number;
-  driverKey: string;
-  stintId: string;
-  revision: number;
-}
 export interface StrategyHistoryUpdatedMessage {
   type: "strategy-history-updated";
   gameId: GameId;

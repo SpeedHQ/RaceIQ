@@ -8,7 +8,8 @@
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import type { TuneSymptoms } from "./tune-symptoms";
+import { mean } from "./mean";
+import type { CornerSymptom, PhaseSymptom, TuneSymptoms, TyreDeltas } from "./tune-symptoms";
 import {
   BALANCE_THRESHOLD,
   LOCKUP_SLIP,
@@ -16,81 +17,91 @@ import {
   BRAKE_ON,
   ACC_PRESSURE_TARGET,
   brakeFrac,
+  cornerSymptomId,
+  lapSymptomId,
   supportsBottoming,
 } from "./tune-symptoms";
 
 // psi delta from the target window mid before we call it a live issue.
-const PRESSURE_DELTA_WARN = 1.5;
+export const PRESSURE_DELTA_WARN = 1.5;
 // Celsius spread between hottest and coldest tyre before we flag uneven temps.
 const TEMP_SPREAD_WARN = 12;
+
+function phaseIssues(corner: CornerSymptom, phase: PhaseSymptom, lapNumber?: number): TuneIssue[] {
+  const issue = (kind: TuneIssue["kind"], severity: TuneIssue["severity"], detail: string): TuneIssue => ({
+    kind, severity, corner: corner.label, distanceFrac: corner.distanceFrac, detail, lapNumber,
+    symptomId: cornerSymptomId(corner.index, phase.phase, kind),
+  });
+  const issues: TuneIssue[] = [];
+  if (phase.balance !== "neutral") {
+    const mag = Math.abs(phase.balanceMagnitude);
+    issues.push(issue(
+      phase.balance,
+      mag > BALANCE_THRESHOLD * 3 ? "critical" : "warn",
+      `${phase.balance === "understeer" ? "Understeer" : "Oversteer"} on ${phase.phase} (Δ${mag.toFixed(3)} rad)`,
+    ));
+  }
+  if (phase.brakeLockup) issues.push(issue("brake-lockup", "critical", `Wheel lockup under braking (${phase.phase})`));
+  if (phase.wheelspin) issues.push(issue("wheelspin", "warn", `Rear wheelspin under throttle (${phase.phase})`));
+  if (phase.bottoming) issues.push(issue("bottoming", "warn", `Suspension bottoming out (${phase.phase})`));
+  return issues;
+}
+
+function pressureIssues(deltas: TyreDeltas | null, lapNumber?: number): TuneIssue[] {
+  if (!deltas) return [];
+  return (Object.entries(deltas) as [keyof TyreDeltas, number][])
+    .filter(([, delta]) => Math.abs(delta) > PRESSURE_DELTA_WARN)
+    .map(([corner, delta]) => ({
+      kind: "tyre-pressure",
+      severity: Math.abs(delta) > PRESSURE_DELTA_WARN * 2 ? "critical" : "warn",
+      detail: `${corner} pressure ${delta > 0 ? "+" : ""}${delta.toFixed(1)} psi vs target`,
+      lapNumber,
+      symptomId: lapSymptomId("tyre-pressure", corner),
+    }));
+}
+
+function coldTireIssues(tyreTemp: TuneSymptoms["aggregate"]["tyreTemp"], lapNumber?: number): TuneIssue[] {
+  return (tyreTemp?.corners ?? []).filter(({ thermal }) => thermal === "cold").map(({ corner, coreTempC }) => ({
+    kind: "tyre-temp",
+    severity: "warn",
+    detail: `${corner} tyre core ${coreTempC.toFixed(0)}°C, below its window`,
+    lapNumber,
+    symptomId: lapSymptomId("tyre-temp", corner),
+  }));
+}
+
+function energyIssues(energy: TuneSymptoms["aggregate"]["energy"], lapNumber?: number): TuneIssue[] {
+  if (!energy || !isEnergyShort(energy)) return [];
+  return [{
+    kind: "energy-shortfall",
+    severity: "info",
+    detail: `Less than one lap of virtual energy left: ${percent(energy.endFraction)} at the line, ${percent(energy.usedFraction)} used this lap`,
+    lapNumber,
+    symptomId: lapSymptomId("energy-shortfall"),
+  }];
+}
 
 /**
  * Maps a completed lap's `TuneSymptoms` (from `telemetryToSymptoms`) into a
  * flat `TuneIssue[]` for the per-lap feed. Pure — no I/O, no side effects.
  * `lapNumber` is stamped on every issue so the feed can group/sort by lap.
  */
-export function symptomsToIssues(symptoms: TuneSymptoms, lapNumber?: number): TuneIssue[] {
-  const issues: TuneIssue[] = [];
-
-  for (const corner of symptoms.corners) {
-    const distanceFrac = corner.distanceFrac;
-    for (const phase of corner.phases) {
-      if (phase.balance === "understeer" || phase.balance === "oversteer") {
-        const mag = Math.abs(phase.balanceMagnitude);
-        issues.push({
-          kind: phase.balance,
-          severity: mag > BALANCE_THRESHOLD * 3 ? "critical" : "warn",
-          corner: corner.label,
-          distanceFrac,
-          detail: `${phase.balance === "understeer" ? "Understeer" : "Oversteer"} on ${phase.phase} (Δ${mag.toFixed(3)} rad)`,
-          lapNumber,
-        });
-      }
-      if (phase.brakeLockup) {
-        issues.push({
-          kind: "brake-lockup",
-          severity: "critical",
-          corner: corner.label,
-          distanceFrac,
-          detail: `Wheel lockup under braking (${phase.phase})`,
-          lapNumber,
-        });
-      }
-      if (phase.bottoming) {
-        issues.push({
-          kind: "bottoming",
-          severity: "warn",
-          corner: corner.label,
-          distanceFrac,
-          detail: `Suspension bottoming out (${phase.phase})`,
-          lapNumber,
-        });
-      }
-    }
-  }
-
-  const tp = symptoms.aggregate.tyrePressure;
-  if (tp) {
-    for (const [corner, delta] of Object.entries(tp) as [keyof typeof tp, number][]) {
-      if (Math.abs(delta) > PRESSURE_DELTA_WARN) {
-        issues.push({
-          kind: "tyre-pressure",
-          severity: Math.abs(delta) > PRESSURE_DELTA_WARN * 2 ? "critical" : "warn",
-          detail: `${corner} pressure ${delta > 0 ? "+" : ""}${delta.toFixed(1)} psi vs target`,
-          lapNumber,
-        });
-      }
-    }
-  }
-
-  return issues;
+export function symptomsToIssues({ corners, aggregate }: TuneSymptoms, lapNumber?: number): TuneIssue[] {
+  return [
+    ...corners.flatMap((corner) => corner.phases.flatMap((phase) => phaseIssues(corner, phase, lapNumber))),
+    ...pressureIssues(aggregate.tyrePressure, lapNumber),
+    ...coldTireIssues(aggregate.tyreTemp, lapNumber),
+    ...energyIssues(aggregate.energy, lapNumber),
+  ];
 }
 
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
+/** Less energy left at the end of the lap than the lap used. */
+export function isEnergyShort(energy: NonNullable<TuneSymptoms["aggregate"]["energy"]>): boolean {
+  return energy.endFraction < energy.usedFraction;
+}
+
+function percent(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
 }
 
 /**
@@ -160,9 +171,8 @@ export function detectLiveIssues(packet: TelemetryPacket, trackLength?: number):
     }
   }
 
-  // Tyre pressure out of the ACC hot window (only present when the game
-  // reports pressures — FM/F1 leave these fields undefined).
-  if (packet.TirePressureFrontLeft != null) {
+  // Other games report pressures too, but the target window is only known for ACC.
+  if (packet.gameId === "acc" && packet.TirePressureFrontLeft != null) {
     const pressures = {
       FL: packet.TirePressureFrontLeft ?? 0,
       FR: packet.TirePressureFrontRight ?? 0,

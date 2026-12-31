@@ -8,7 +8,7 @@ Use DeepSeek for lap analysis, AI chat, auto-tune and driver profiles.
 
 ## Set it up
 
-1. Open **Settings → AI**.
+1. Open **Settings → AI Analysis**.
 2. Set **Provider** to **DeepSeek**.
 3. Paste your key into **DeepSeek API Key**.
 4. Select **Load models**. `deepseek-flash` is selected for you. `deepseek-v4-pro` is also available.

@@ -112,7 +112,7 @@ describe("semantic metric bindings", () => {
     ).not.toThrow();
   });
   test("every advertised capability resolves against catalog", () => {
-    const adapters = gameAdapters(true);
+    const adapters = gameAdapters({ gt7: true });
     expect(adapters.map(({ id }) => id).toSorted()).toEqual([...KNOWN_GAME_IDS].toSorted());
     expect(() => assertGameMetricContracts(adapters, TELEMETRY_CATALOG)).not.toThrow();
   });

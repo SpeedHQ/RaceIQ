@@ -7,7 +7,7 @@ initGameAdapters();
 initServerGameAdapters();
 
 describe("compare chat initialization prompt", () => {
-  test("provides measured deltas without individual reports", () => {
+  test("provides measured deltas", () => {
     const prompt = buildCompareChatSystemPrompt(
       { id: 13, lapNumber: 1, lapTime: 97.932, isValid: true, carId: "", trackId: "" },
       { id: 14, lapNumber: 2, lapTime: 98.706, isValid: false, carId: "", trackId: "" },
@@ -19,7 +19,6 @@ describe("compare chat initialization prompt", () => {
     );
 
     expect(prompt).toContain("Final time delta (A − B): +0.004s");
-    expect(prompt).not.toContain("Call `get_lap_analysis`");
     expect(prompt).toContain("CORNER NAMES");
   });
 

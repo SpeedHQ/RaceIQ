@@ -5,10 +5,11 @@ import { WorkerJobError, type WorkerJobOutput, type WorkerJobRunner, type Worker
 import { evoSceneRoutes } from "./evo-scene-routes";
 import { f1SceneRoutes } from "./f1-scene-routes";
 import { fmSceneRoutes } from "./fm-scene-routes";
+import { lmuSceneRoutes } from "./lmu-scene-routes";
 import { gameInstallRoutes } from "./game-install-routes";
 import type { SceneHostMessage, SceneWorkerMessage } from "./scene-host";
 
-const routes = new Hono().route("/", gameInstallRoutes).route("/", evoSceneRoutes).route("/", f1SceneRoutes).route("/", fmSceneRoutes);
+const routes = new Hono().route("/", gameInstallRoutes).route("/", evoSceneRoutes).route("/", f1SceneRoutes).route("/", fmSceneRoutes).route("/", lmuSceneRoutes);
 const port = parentPort!;
 const post = (message: SceneWorkerMessage, transfer: ArrayBuffer[] = []) => port.postMessage(message, transfer);
 

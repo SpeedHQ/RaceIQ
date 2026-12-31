@@ -14,6 +14,7 @@ import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { dumpSourceFramesAsync, type DumpSourceFrame } from "@raceiq/test-support/data/dump-source-frames";
 import { readRecordingFixtureIndex } from "@raceiq/test-support/data/recording-fixture";
 import { recordingFixtureFrames } from "@raceiq/test-support/data/recording-fixture-frames";
@@ -73,11 +74,21 @@ async function removeCapture(sessionIds: readonly number[], manifestPaths: reado
 export async function recordCapture(
   gameId: GameId,
   frames: AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>,
-  { lapLimit = Infinity, recordLmuOpponents = false }: { lapLimit?: number; recordLmuOpponents?: boolean } = {},
+  { lapLimit = Infinity, recordLmuOpponents = false, onSnapshot, onLiveUpdate }: {
+    lapLimit?: number;
+    recordLmuOpponents?: boolean;
+    /** Called with each packet the parser gives, before the pipeline sees it. */
+    onSnapshot?: (packet: TelemetryPacket, frame: Buffer) => void;
+    /** Called for each update of the live view, which is only built when this is given. */
+    onLiveUpdate?: () => void;
+  } = {},
 ): Promise<RecordedCapture> {
   resetParserState(gameId);
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
+    override publishTelemetry() {
+      onLiveUpdate?.();
+    }
     override broadcastNotification(event: Record<string, unknown>) {
       if (event.type === "recording-failed" || event.type === "opponent-recording-failed") failures.push(event.error);
     }
@@ -93,15 +104,23 @@ export async function recordCapture(
   let boundLaps = 0;
   const unbind = adapter.subscribeLapBindings(() => { boundLaps++; });
   const pipeline = new LiveTelemetryPipeline(adapter, ws, { recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true });
+  // Nobody watches this replay, and the live view costs more than recording; the recorded files are the same without it.
+  if (!onLiveUpdate) Reflect.set(pipeline, "projector", { project: () => ({}) });
   const unsubscribe = subscribeParserSource((input) => pipeline.captureParserSource(input));
   let frameCount = 0;
   let framesAfterLastLap = 0;
   try {
     for await (const { frame, frameTimeMs } of frames) {
       const packet = parsePacket(frame, frameTimeMs);
-      if (packet) await pipeline.processPacket(packet, frame, frameTimeMs);
-      // Lets the recorder's file writes finish during unpaced replay.
-      if ((++frameCount & 127) === 0) await nextTurn();
+      if (packet) {
+        onSnapshot?.(packet, frame);
+        await pipeline.processPacket(packet, frame, frameTimeMs);
+      }
+      // Unpaced replay is faster than the disk, and a full write queue fails the recording.
+      if ((++frameCount & 127) === 0) {
+        await recorder.drainWrites();
+        await nextTurn();
+      }
       if (boundLaps >= lapLimit && ++framesAfterLastLap >= FRAMES_AFTER_LAST_LAP) break;
     }
   } finally {

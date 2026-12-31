@@ -23,7 +23,7 @@ import { NativeSelect } from "@raceiq/client-ui/native-select";
 import { raceStrategyApi } from "./rpc";
 import { racePlanKeys, OptimizeRacePlansResponseSchema, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
 import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { plannerMessages } from "./planner-messages";
+import { optimizeErrorText, plannerMessages } from "./planner-messages";
 import { PaceEvidencePanel } from "./PaceEvidencePanel";
 import { useLiveSessionId } from "./live-session";
 import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
@@ -99,7 +99,7 @@ function parseConstraints(fractional: boolean, values: ResourceValues): RacePlan
   return parsed.success && (!fractional || parsed.data.fuelCapacity <= 1) ? parsed.data : null;
 }
 
-export function marginFraction(margin: string) {
+function marginFraction(margin: string) {
   const value = margin.trim() === "" ? 0 : Number(margin) / 100;
   return Number.isFinite(value) && value >= 0 && value <= 0.5 ? value : 0;
 }
@@ -170,7 +170,7 @@ export interface GeneratorForm {
   values: ResourceValues;
 }
 
-export type GeneratorErrors = ResourceErrors & { name?: string; evidence?: string; length?: string };
+type GeneratorErrors = ResourceErrors & { name?: string; evidence?: string; length?: string };
 
 export function generatorErrors(m: RaceStrategyMessages, source: RacePlanBaseline | null, form: GeneratorForm, energy: boolean): GeneratorErrors {
   const errors: GeneratorErrors = {};
@@ -271,7 +271,7 @@ function generatorReadiness(catalog: Record<"sessions" | "trackCatalog" | "carCa
   };
 }
 
-function clearsCapacity(patch: Partial<Conditions>, carId: string, trackId: string) {
+export function clearsCapacity(patch: Partial<Conditions>, carId: string, trackId: string) {
   const carChanged = patch.carId != null && patch.carId !== carId;
   const trackChanged = patch.trackId != null && patch.trackId !== trackId;
   return carChanged || trackChanged;
@@ -331,11 +331,7 @@ export function useGeneratorSubmission({ gameId, sessionId, source, fractional, 
       try {
         const result = await raceStrategyApi.optimizeRacePlan(gameId, { input, sessionId: liveSessionId ?? undefined });
         if (!result.ok) {
-          setOptimizeError(result.body?.limit === "maxPitStops"
-            ? pm.race_plan_error_max_pit_stops()
-            : result.body?.field === "minPitStops" && result.body.error?.toLowerCase().includes("minimum")
-              ? pm.race_plan_error_min_above_max()
-              : result.body?.error ?? pm.race_plan_optimize_failed());
+          setOptimizeError(optimizeErrorText(result.body, pm));
           return;
         }
         const parsed = OptimizeRacePlansResponseSchema.safeParse(result.data);

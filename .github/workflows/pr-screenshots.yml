@@ -25,6 +25,11 @@ on:
         type: string
         required: false
         default: ""
+      render-only:
+        description: "The caller collects the shard renders itself"
+        type: boolean
+        required: false
+        default: false
   # Manual dispatch remains available for any PR, including non-client changes.
   workflow_dispatch:
     inputs:
@@ -117,7 +122,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
 
       - name: Prepare shared responsive screenshot seed
@@ -164,7 +169,7 @@ jobs:
         run: bun packages/tooling/ci/workflow-ops.ts fail-render
   collect:
     name: Collect
-    if: needs.render.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: ${{ !inputs.render-only && needs.render.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     needs: render
     runs-on:
       - mars-ubuntu-2vcpu-6g

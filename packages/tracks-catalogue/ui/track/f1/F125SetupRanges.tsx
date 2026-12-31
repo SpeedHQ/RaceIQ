@@ -1,12 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProviderBadge } from "./ProviderBadge";
 import { setupId } from "./setup-utils";
-import type { F125TrackData, F125TrackSummary } from "./types";
+import { compareSetupLapTime } from "../compare-setup-lap-time";
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
 import { Button } from "@raceiq/client-ui/button";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 
 /* ── Compare tab: setup list + aggregated range bars ── */
@@ -38,27 +37,13 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
     return () => carouselEl.removeEventListener("scroll", onScroll);
   }, [carouselEl]);
 
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-
-  const { data: trackData, isLoading } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const allWeatherSetups = useMemo(() => {
     if (!trackData?.setups) return [];
-    return (weather === "Dry" ? trackData.setups.filter((s) => s.weather !== "Wet") : trackData.setups.filter((s) => s.weather === "Wet")).sort((a, b) => {
-      if (!a.lapTime) return 1;
-      if (!b.lapTime) return -1;
-      return a.lapTime.localeCompare(b.lapTime);
-    });
+    return (weather === "Dry" ? trackData.setups.filter((s) => s.weather !== "Wet") : trackData.setups.filter((s) => s.weather === "Wet")).sort(compareSetupLapTime);
   }, [trackData?.setups, weather]);
 
   const filteredSetups = useMemo(() => {
@@ -199,7 +184,7 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
                   onClick={() => setFilterProvider(p)}
                   className={`text-app-compact px-2 py-1 rounded border transition-colors ${filterProvider === p ? "border-app-accent/50 bg-app-accent/15 text-app-accent" : "border-app-border text-app-text-secondary hover:text-app-text"}`}
                 >
-                  {p === "" ? `All (${allWeatherSetups.length})` : p === "f1laps" ? `F1Laps (${f1lapsCount})` : `SRS (${srsCount})`}
+                  {p === "" ? m.setup_all_count({ count: allWeatherSetups.length }) : p === "f1laps" ? `F1Laps (${f1lapsCount})` : `SRS (${srsCount})`}
                 </Button>
               ))}
             </div>
@@ -208,8 +193,8 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
           <div className="flex items-center gap-2 mb-1 px-1">
             {dragRange.size > 0 || pickedSetup ? (
               <>
-                {dragRange.size > 0 && <span className="text-app-caption text-app-accent">{dragRange.size} in range</span>}
-                {pickedSetup && <span className="text-app-caption text-status-success">{pickedSetup.author || "Selected"}</span>}
+                {dragRange.size > 0 && <span className="text-app-caption text-app-accent">{m.setup_in_range({ count: dragRange.size })}</span>}
+                {pickedSetup && <span className="text-app-caption text-status-success">{pickedSetup.author || m.f1setup_selected()}</span>}
                 <Button
                   onClick={() => {
                     setDragRange(new Set());
@@ -310,12 +295,12 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
                     <span className="shrink-0 w-8 text-center">
                       {s.inputDevice === "wheel" && (
                         <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="wheel">
-                          WHL
+                          {m.setup_wheel_short()}
                         </span>
                       )}
                       {s.inputDevice === "controller" && (
                         <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="controller">
-                          PAD
+                          {m.setup_pad_short()}
                         </span>
                       )}
                     </span>
@@ -356,7 +341,7 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
             {pickedSetup && (
               <span className="flex items-center gap-1">
                 <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: "var(--setup-range-selected)" }} />
-                {pickedSetup.author || "Selected"}
+                {pickedSetup.author || m.f1setup_selected()}
               </span>
             )}
           </div>
@@ -409,7 +394,7 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
         onClick={() => gotoCarouselPage(carouselPage === 0 ? 1 : 0)}
         className="mt-3 flex select-none items-center justify-center gap-2 rounded-lg border border-app-border/40 bg-app-surface-alt/50 py-3 text-xs text-app-text-muted uppercase tracking-wider @3xl/workspace:hidden"
       >
-        <span>{carouselPage === 0 ? "Swipe here to view comparison →" : "← Swipe here to view list"}</span>
+        <span>{carouselPage === 0 ? `${m.setup_swipe_compare()} →` : `← ${m.setup_swipe_list()}`}</span>
       </Button>
     </div>
   );

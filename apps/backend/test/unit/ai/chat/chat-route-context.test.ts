@@ -170,8 +170,8 @@ describe("lap chat provider context precedence", () => {
       { role: "user", content: [{ type: "text", text: "What did my analysis say?" }] },
       { role: "assistant", content: [{ type: "text", text: "Verdict: obsolete-824" }] },
       { role: "tool", content: [{
-        type: "tool-result", toolCallId: "old-call", toolName: "get_lap_analysis",
-        output: { type: "json", value: { available: true, analysis: { verdict: "obsolete-824" } } },
+        type: "tool-result", toolCallId: "old-call", toolName: "get_lap_insights",
+        output: { type: "json", value: { available: true, findings: ["obsolete-824"] } },
       }] },
     ];
     const process = lapChatGroundingProcessor.processLLMRequest;

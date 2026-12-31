@@ -1,6 +1,6 @@
 import type { DerivationContext, DerivationResult } from "@raceiq/shared/telemetry/derivations/contracts";
-import type { FreshnessState, ResolutionState, ResolvedTelemetrySample, ResolvedValue, SemanticSlot, SourceObservation, SourceTimestampReader, TelemetryFrameView, TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
-import type { NativeObject, ReaderContext, RuntimeResolver, SourceFreshness } from "./plan";
+import type { ConfidenceComponents, FreshnessState, ResolutionProvenance, ResolutionState, ResolvedTelemetrySample, ResolvedValue, SemanticSlot, SourceObservation, SourceTimestampReader, TelemetryFrameView, TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { NativeObject, ReaderContext, ResolutionPlan, RuntimeResolver, SourceFreshness } from "./plan";
 import { canonicalValue, INVALID_VALUE, sources } from "./value";
 import { TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 
@@ -66,6 +66,45 @@ function ageMilliseconds(current: TelemetryTimestamp, source: TelemetryTimestamp
   }
   const age = current.milliseconds - source.milliseconds;
   return age < 0 ? undefined : age;
+}
+
+/** Indexed by the codes in `FrameView.states`. */
+const RESOLUTION_STATES: readonly ResolutionState[] = ["error", "ok", "missing", "invalid", "not-applicable", "error", "stale"];
+
+function expectedValue(value: unknown, expected: "number" | "boolean"): number | boolean | null {
+  if (expected === "number") return typeof value === "number" ? value : null;
+  if (typeof value === "number" && Number.isFinite(value)) return value !== 0;
+  return typeof value === "boolean" ? value : null;
+}
+
+function mappingFidelity(kind: ResolutionPlan["mapping"]["kind"]): number {
+  if (kind === "direct") return 1;
+  if (kind === "normalized") return 0.99;
+  if (kind === "derived") return 0.95;
+  return kind === "simplified" ? 0.7 : 0;
+}
+
+function confidenceInFreshness(freshness: FreshnessState): number | null {
+  if (freshness === "fresh") return 1;
+  return freshness === "stale" ? 0 : null;
+}
+
+function overallConfidence(fidelity: number, freshnessConfidence: number | null, completeness: number): number | null {
+  if (completeness === 0) return 0;
+  return freshnessConfidence === null ? null : fidelity * freshnessConfidence * completeness;
+}
+
+function canonicalUnit({ mapping, variable }: ResolutionPlan): string | null {
+  return mapping.kind === "unavailable" ? null : variable.canonicalUnit;
+}
+
+function mappedSource({ mapping }: ResolutionPlan): string | undefined {
+  return mapping.kind === "unavailable" ? undefined : sources(mapping)[0];
+}
+
+function planLimitations({ mapping, executorError }: ResolutionPlan): readonly string[] {
+  if (mapping.kind === "unavailable") return [mapping.description];
+  return executorError ? [...mapping.limitations, executorError] : mapping.limitations;
 }
 
 export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
@@ -376,83 +415,62 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
   private resolve(slot: SemanticSlot, expected?: "number" | "boolean", sampleOnly = false): ResolvedValue<unknown> | ResolvedTelemetrySample {
     this.evaluate(slot);
     const plan = this.resolver.plans[slot];
-    let value: unknown = this.states[slot] === 1 ? this.values[slot] : null;
-    let state: ResolutionState =
-      this.states[slot] === 1
-        ? "ok"
-        : this.states[slot] === 2
-          ? "missing"
-          : this.states[slot] === 3
-            ? "invalid"
-            : this.states[slot] === 4
-              ? "not-applicable"
-              : this.states[slot] === 6
-                ? "stale"
-                : "error";
-    if (expected === "number" && typeof value !== "number") {
-      value = null;
-      if (state === "ok") state = "invalid";
+    let state = RESOLUTION_STATES[this.states[slot]];
+    let value: unknown = state === "ok" ? this.values[slot] : null;
+    if (expected !== undefined) {
+      value = expectedValue(value, expected);
+      if (state === "ok" && value === null) state = "invalid";
     }
-    if (expected === "boolean") {
-      if (typeof value === "number" && Number.isFinite(value)) {
-        value = value !== 0;
-      } else if (typeof value !== "boolean") {
-        value = null;
-        if (state === "ok") state = "invalid";
-      }
-    }
-    const mappingStatus = plan.mapping.kind;
-    const fidelity = mappingStatus === "direct" ? 1 : mappingStatus === "normalized" ? 0.99 : mappingStatus === "derived" ? 0.95 : mappingStatus === "simplified" ? 0.7 : 0;
     const freshness = this.freshnessState(slot);
     if (state === "ok" && freshness === "stale") state = "stale";
     if (sampleOnly) {
-      return { semanticId: plan.semanticId, value, unit: plan.mapping.kind === "unavailable" ? null : plan.variable.canonicalUnit, state, freshness };
+      return { semanticId: plan.semanticId, value, unit: canonicalUnit(plan), state, freshness };
     }
-    const freshnessConfidence = freshness === "fresh" ? 1 : freshness === "stale" ? 0 : null;
+    return this.resolvedValue(slot, plan, value, state, freshness);
+  }
+
+  private resolvedValue(slot: SemanticSlot, plan: ResolutionPlan, value: unknown, state: ResolutionState, freshness: FreshnessState): ResolvedValue<unknown> {
+    const mappingStatus = plan.mapping.kind;
+    const fidelity = mappingFidelity(mappingStatus);
+    const freshnessConfidence = confidenceInFreshness(freshness);
     const completeness = state === "ok" || (state === "stale" && value !== null) ? 1 : 0;
-    const confidence = completeness === 0 ? 0 : freshnessConfidence === null ? null : fidelity * freshnessConfidence * completeness;
-    const source = this.sourceChannels[slot] ?? (plan.mapping.kind === "unavailable" ? undefined : sources(plan.mapping)[0]);
+    const source = this.sourceChannels[slot] ?? mappedSource(plan);
     const sourceObservation = this.observationDomains[slot] === "mixed" ? undefined : this.observations[slot];
+    // Built field by field: this runs for every channel of every live packet, and conditional spreads nearly double its cost.
+    const confidenceComponents: ConfidenceComponents = {
+      semanticFidelity: fidelity,
+      freshness: freshnessConfidence,
+      inputCompleteness: completeness,
+    };
+    if (plan.derivation) confidenceComponents.derivationReliability = plan.derivation.deterministic ? 1 : 0.8;
     return {
       semanticId: plan.semanticId,
       value,
-      unit: plan.mapping.kind === "unavailable" ? null : plan.variable.canonicalUnit,
+      unit: canonicalUnit(plan),
       mappingStatus,
       state,
-      confidence,
+      confidence: overallConfidence(fidelity, freshnessConfidence, completeness),
       freshness,
-      confidenceComponents: {
-        semanticFidelity: fidelity,
-        freshness: freshnessConfidence,
-        inputCompleteness: completeness,
-        ...(plan.derivation
-          ? {
-              derivationReliability: plan.derivation.deterministic ? 1 : 0.8,
-            }
-          : {}),
-      },
-      provenance: {
-        simulator: this.resolver.simulator,
-        parserId: this.resolver.parserId,
-        parserVersion: this.resolver.parserVersion,
-        ...(source && plan.mapping.kind !== "unavailable" ? { sourceChannel: source, sourceUnit: plan.mapping.nativeUnit } : {}),
-        resolverVersion: TELEMETRY_RESOLVER_VERSION,
-        catalogVersion: this.resolver.catalogVersion,
-        catalogHash: this.resolver.catalogHash,
-        ...(plan.derivation
-          ? {
-              derivation: {
-                id: plan.derivation.id,
-                version: plan.derivation.version,
-                codeHash: plan.derivation.codeHash,
-              },
-            }
-          : {}),
-        observedAt: this.observation.timestamp,
-        ...(sourceObservation ? { sourceObservation } : {}),
-      },
+      confidenceComponents,
+      provenance: this.provenance(plan, source, sourceObservation),
       schemaVersion: this.resolver.schemaVersion,
-      limitations: plan.mapping.kind === "unavailable" ? [plan.mapping.description] : plan.executorError ? [...plan.mapping.limitations, plan.executorError] : plan.mapping.limitations,
+      limitations: planLimitations(plan),
     };
+  }
+
+  private provenance({ mapping, derivation }: ResolutionPlan, source: string | undefined, sourceObservation: SourceObservation | undefined): ResolutionProvenance {
+    const { simulator, parserId, parserVersion, catalogVersion, catalogHash } = this.resolver;
+    const provenance = { simulator, parserId, parserVersion } as ResolutionProvenance;
+    if (source && mapping.kind !== "unavailable") {
+      provenance.sourceChannel = source;
+      provenance.sourceUnit = mapping.nativeUnit;
+    }
+    provenance.resolverVersion = TELEMETRY_RESOLVER_VERSION;
+    provenance.catalogVersion = catalogVersion;
+    provenance.catalogHash = catalogHash;
+    if (derivation) provenance.derivation = { id: derivation.id, version: derivation.version, codeHash: derivation.codeHash };
+    provenance.observedAt = this.observation.timestamp;
+    if (sourceObservation) provenance.sourceObservation = sourceObservation;
+    return provenance;
   }
 }

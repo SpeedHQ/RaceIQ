@@ -1,6 +1,7 @@
-import { tmpdir } from "node:os";
-import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { defaultFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { verifyPackedAssets } from "./smoke-packed-assets";
 
 const [operation, ...args] = Bun.argv.slice(2);
 const env = process.env;
@@ -27,7 +28,7 @@ const seedFixtures = [
   `${sessions}/{iracing-navarra-mx5-2026-10-19.ibt,iracing-daytona-am-vantage-gt3-pit.bin.gz}`,
   `${sessions}/{acc-2026-04-23T16-42-16-158Z,ac-evo-eifel-restart-2026-12-12,f1-2025-2026-04-22T11-42-43-029Z,session-ac-evo-mid-2026-04-21T20-24-34-810Z}/*`,
   `${sessions}/{fm-2023-2026-04-09T21-55-03-186Z,fm-2023-with-pitting,iracing-road-america-gt3,ams2-race-pit-stop}/*`,
-  `${sessions}/{lmu-2026-09-22T21-18-23-218Z,lmu-2026-10-22T21-59-41-929Z}/*`,
+  `${sessions}/lmu-2026-09-22T21-18-23-218Z/*`,
 ];
 const replayBenchFixtures = [
   `${sessions}/fm-2023-2026-04-09T21-55-03-186Z/*`,
@@ -36,15 +37,31 @@ const replayBenchFixtures = [
   `${sessions}/session-ac-evo-mid-2026-04-21T20-24-34-810Z/*`,
 ];
 
+function pullPipelineBenchFixtures(root: string) {
+  const tool = "packages/test-support/src/data/pull-fixtures-for.ts";
+  const bench = "apps/backend/test/benchmarks/pipeline-stages.bench.ts";
+  if (existsSync(join(root, tool)) && existsSync(join(root, bench))) run(["bun", tool, bench], root);
+}
+
 function pullFixtures(patterns: string[], root = process.cwd()) {
   const tool = "packages/test-support/src/data/remote-fixtures.ts";
   // A base revision without the pull tool still has its fixtures in git.
   if (existsSync(join(root, tool))) run(["bun", tool, ...patterns], root);
 }
 
+function pullGameFiles(root = process.cwd()) {
+  const tool = "packages/test-support/src/data/pull-game-files.ts";
+  // A base revision without the pull tool still has its game files in git.
+  if (existsSync(join(root, tool))) run(["bun", tool], root);
+}
+
 switch (operation) {
   case "pull-seed-fixtures":
     pullFixtures(seedFixtures);
+    pullGameFiles();
+    break;
+  case "pull-game-files":
+    for (const root of args.length > 0 ? args : [process.cwd()]) pullGameFiles(root);
     break;
   case "install-retry": {
     const cwd = args[0] ?? process.cwd();
@@ -63,6 +80,10 @@ switch (operation) {
     const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
     pullFixtures(replayBenchFixtures, "pr");
     pullFixtures(replayBenchFixtures, "base");
+    pullGameFiles("pr");
+    pullGameFiles("base");
+    pullPipelineBenchFixtures("pr");
+    pullPipelineBenchFixtures("base");
     run(["bun", "run", preload], "pr");
     // The base revision may predate the move into packages/test-support.
     for (const candidate of [preload, "packages/tooling-data/src/data/preload-recording-fixtures.ts"]) {
@@ -88,6 +109,7 @@ switch (operation) {
     const seedScript = ["apps/e2e/support/server/prepare-seeded-database.ts", "playwright/support/server/prepare-seeded-database.ts"].find((candidate) => existsSync(join(root, candidate)));
     if (!seedScript) throw new Error("Base revision has no prepare-seeded-database.ts");
     pullFixtures(seedFixtures, root);
+    pullGameFiles(root);
     run(["bun", seedScript], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
     break;
   }
@@ -137,31 +159,6 @@ switch (operation) {
     run(["bun", "packages/tooling-ui/src/ui/merge-screenshot-renders.ts", "--input", join(env.RUNNER_TEMP!, "screenshot-renders"), "--output", preview]);
     break;
   }
-  case "release-client":
-    run(["bun", "install"], "apps/client");
-    run(["bun", "run", "build"], "apps/client");
-    // `client` build no longer typechecks; releases keep the gate.
-    run(["bun", "check", "--build"], "apps/client");
-    break;
-  case "prepare-dist":
-    mkdirSync("dist", { recursive: true });
-    break;
-  case "copy-client":
-    cpSync("apps/client/dist", "dist/public", { recursive: true });
-    break;
-  case "copy-addon": {
-    run(["bun", "packages/tooling-build/src/build/copy-libsql-addon.ts"]);
-    run(["bun", "packages/tooling-build/src/build/copy-duckdb-runtime.ts"]);
-    break;
-  }
-  case "patch-pe": {
-    const rcedit = join(env.TEMP ?? env.RUNNER_TEMP ?? tmpdir(), "rcedit.exe");
-    const response = await fetch("https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe");
-    if (!response.ok) throw new Error(`rcedit download failed: ${response.status}`);
-    await Bun.write(rcedit, response);
-    run([rcedit, "dist/raceiq.exe", "--set-version-string", "ProductName", "RaceIQ", "--set-version-string", "InternalName", "RaceIQ"]);
-    break;
-  }
   case "smoke-server": {
     const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     // Fails the job when the packaged binary cannot download and load the native speech library.
@@ -184,23 +181,17 @@ switch (operation) {
       const status = await fetch("http://127.0.0.1:3117/api/auth/status");
       if (!status.ok) throw new Error(`RaceIQ auth status failed: ${status.status}`);
       const body: unknown = await status.json();
-      if (!body || typeof body !== "object" || !("features" in body) ||
-          !body.features || typeof body.features !== "object" ||
-          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== true) {
-        throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer enabled");
+      const features = body && typeof body === "object" && "features" in body ? body.features : undefined;
+      const expected = defaultFeatureFlags(true);
+      if (!Bun.deepEquals(features, expected)) {
+        throw new Error(`Packaged RaceIQ must ship with the release feature flags ${JSON.stringify(expected)}, got ${JSON.stringify(features)}`);
       }
+      const packed = existsSync("dist/data/asset-packs.json");
+      if (env.RACEIQ_PACKED_BUILD === "1" && !packed) throw new Error("A release build must download its game packs, but dist/data/asset-packs.json is missing");
+      if (packed) await verifyPackedAssets("http://127.0.0.1:3117", "dist");
     } finally {
       server.kill();
     }
-    break;
-  }
-  case "install-inno": {
-    const installer = join(env.TEMP ?? env.RUNNER_TEMP ?? tmpdir(), "innosetup.exe");
-    const response = await fetch("https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe");
-    if (!response.ok) throw new Error(`Inno Setup download failed: ${response.status}`);
-    await Bun.write(installer, response);
-    run([installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=C:\\InnoSetup"]);
-    if (env.GITHUB_PATH) appendFileSync(env.GITHUB_PATH, "C:\\InnoSetup\n");
     break;
   }
   case "safe-git":
@@ -209,6 +200,14 @@ switch (operation) {
   case "release-summary":
     summary(env.SKIP_TESTS === "true" ? "## Release test mode\n\nPlaywright tests skipped by manual dispatch input after local verification." : "## Release test mode\n\nPlaywright tests enabled.");
     break;
+  case "download-sizes": {
+    const files = readdirSync(args[0]!, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:zip|exe|AppImage|gz)$/.test(entry.name))
+      .map((entry) => `| ${entry.name} | ${(statSync(join(entry.parentPath, entry.name)).size / 1e6).toFixed(1)} MB |`)
+      .sort();
+    summary(`## Download sizes\n\n| File | Size |\n|---|---:|\n${files.join("\n")}`);
+    break;
+  }
   default:
     throw new Error(`Unknown workflow operation: ${operation}`);
 }

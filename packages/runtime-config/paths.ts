@@ -46,6 +46,3 @@ export const PUBLIC_DIR = IS_COMPILED
 export const USER_DATA_DIR = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : IS_COMPILED
   ? join(process.env.APPDATA ?? homedir(), "RaceIQ")
   : resolve(ROOT_DIR, "data");
-
-/** User-generated track data (extracted, recorded, curbs). */
-export const USER_TRACKS_DIR = resolve(USER_DATA_DIR, "userdata");

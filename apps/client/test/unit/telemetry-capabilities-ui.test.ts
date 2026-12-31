@@ -17,24 +17,21 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ComboDash } from "../../src/components/dashes/ComboDash";
 import { buildChartData } from "../../src/components/analyse/chart-data";
 import { AnalyseF1ErsPanel } from "../../src/components/analyse/AnalyseF1ErsPanel";
-import { F1LiveErsSection } from "../../src/components/f1/F1LiveDashboard";
+import { F1LiveErsSection } from "../../src/components/f1/F1LiveCards";
 import { AnalyseDataContent, buildAnalyseClipboardJson } from "../../src/components/analyse/AnalyseDataPanel";
 import { AnalyseDynamicsPanel } from "../../src/components/analyse/AnalyseDynamicsPanel";
 import { MetricsPanel } from "../../src/components/analyse/AnalyseMetricsPanel";
 import { AnalyseSuspensionPanel } from "../../src/components/analyse/AnalyseSuspensionPanel";
 import { AnalyseTireWheelsPanel } from "../../src/components/analyse/AnalyseTireWheelsPanel";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { LiveTelemetry } from "../../src/components/LiveTelemetry";
-import { FuelGauge, PowerTorque } from "../../src/components/telemetry/Gauges";
 import { LapTimes } from "@raceiq/overlays/lap-times";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
-import { SurfaceConditions } from "../../src/components/telemetry/SurfaceConditions";
-import { TelemetryCharts } from "../../src/components/telemetry/TelemetryCharts";
 import { TireDiagram } from "@raceiq/lap-replay/ui";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import { LiveTrackConditions } from "@raceiq/setups/ui";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeF1Packet, fakeF1SemanticFixture, fakePit } from "@raceiq/overlays/sample-telemetry";
-import { fakeAccPacket, fakeAccSemanticFixture, fakeForzaSemanticFixture } from "../../src/stories/fakeData";
+import { fakeAccPacket, fakeAccSemanticFixture } from "../../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
@@ -307,30 +304,6 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("Overtake");
   });
 
-  test("renders adapter-supported zero power and torque from canonical views", () => {
-    const forzaMarkup = renderToStaticMarkup(
-      createElement(PowerTorque, {
-        view: { ...fakeForzaSemanticFixture.view, engine: { ...fakeForzaSemanticFixture.view.engine, powerW: 0, torqueNm: 0 } },
-      }),
-    );
-    const f1Markup = renderToStaticMarkup(
-      createElement(PowerTorque, {
-        view: { ...fakeF1SemanticFixture.view, engine: { ...fakeF1SemanticFixture.view.engine, powerW: 0, torqueNm: 0 } },
-      }),
-    );
-    const accMarkup = renderToStaticMarkup(
-      createElement(PowerTorque, {
-        view: { ...fakeAccSemanticFixture.view, engine: { ...fakeAccSemanticFixture.view.engine, powerW: 0, torqueNm: 0 } },
-      }),
-    );
-
-    expect(forzaMarkup).toContain("Power");
-    expect(forzaMarkup).toContain("Torque");
-    expect(f1Markup).toContain("Power");
-    expect(f1Markup).not.toContain("Torque");
-    expect(accMarkup).toContain("flex justify-center gap-2");
-  });
-
   test("renders canonical tire temperatures in the selected display unit", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["settings"], { ...DEFAULT_DISPLAY_SETTINGS, temperatureUnit: "F" });
@@ -394,66 +367,6 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("—");
   });
 
-  test("shows canonical litre fuel without inventing unavailable capacity", () => {
-    const markup = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("iracing", { fuel: { amount: 40 } }),
-      }),
-    );
-
-    expect(markup).toContain("Fuel 40.0L");
-    expect(markup).toContain("Fuel capacity unavailable");
-    expect(markup).not.toContain("width:40%");
-  });
-
-  test("uses canonical litre capacity for fuel fill", () => {
-    const markup = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("acc", { fuel: { amount: 40, capacity: 100 } }),
-      }),
-    );
-
-    expect(markup).toContain("Fuel 40.0L");
-    expect(markup).toContain("width:40%");
-  });
-
-  test("keeps unavailable fuel distinct from legitimate zero", () => {
-    const unavailable = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("acc", { fuel: {} }),
-      }),
-    );
-    const empty = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("acc", { fuel: { amount: 0, capacity: 100 } }),
-      }),
-    );
-
-    expect(unavailable).toContain("Fuel —");
-    expect(unavailable).toContain("Fuel unavailable");
-    expect(empty).toContain("Fuel 0.0L");
-    expect(empty).toContain("width:0%");
-  });
-
-  test("renders changing semantic iRacing fuel as a visible fill bar", () => {
-    const full = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("iracing", { fuel: { amount: 100, capacity: 100 } }),
-      }),
-    );
-    const used = renderToStaticMarkup(
-      createElement(FuelGauge, {
-        view: liveView("iracing", { fuel: { amount: 60, capacity: 100 } }),
-      }),
-    );
-
-    expect(full).toContain("Fuel 100.0L");
-    expect(full).toContain("width:100%");
-    expect(used).toContain("Fuel 60.0L");
-    expect(used).toContain("width:60%");
-    expect(used).toContain("background-color:");
-  });
-
   test("forwards available AMS2 pressures into the combo dash tire grid", () => {
     const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
       createElement(ComboDash, { sectors: null, pit: null, unitSystem: "metric", view: liveView("ams2", {
@@ -462,24 +375,6 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("25.3");
     expect(markup).toContain("26.0");
     expect(markup).toContain("psi");
-  });
-
-  test("scales pit crew semantic pedal inputs from 0–255 to percentages", () => {
-    const markup = renderToStaticMarkup(
-      createElement(
-        QueryClientProvider,
-        { client: new QueryClient() },
-        createElement(LiveTelemetry, {
-          mode: "pitcrew",
-          view: liveView("iracing", { inputs: { throttle: 64, brake: 32, gear: 3 } }),
-        }),
-      ),
-    );
-
-    expect(markup).toContain("width:25.098039215686274%");
-    expect(markup).toContain("width:12.549019607843137%");
-    expect(markup).not.toContain("width:6400%");
-    expect(markup).not.toContain("width:3200%");
   });
 
   test("renders ACC and F1 pit fuel through simulator metadata", () => {
@@ -509,46 +404,27 @@ describe("telemetry capability UI", () => {
     expect(f1Markup).not.toContain("4250%");
   });
 
-  test("renders canonical surface values and preserves supported zero", () => {
-    const accView = liveView("acc", {
-      tires: {
-        onRumbleStrip: { fl: 1, fr: 0, rl: 0, rr: 0 },
-        puddleDepth: { fl: 0, fr: 0.4, rl: 0, rr: 0 },
-      },
-    });
-    const fmView = liveView("fm-2023", {
-      tires: {
-        onRumbleStrip: { fl: 0, fr: 0, rl: 0, rr: 0 },
-        puddleDepth: { fl: 0, fr: 0, rl: 0, rr: 0 },
-      },
-      competitors: [{ pitStatus: "in_pit" }],
-    });
-
-    const accMarkup = renderToStaticMarkup(createElement(SurfaceConditions, { view: accView }));
-    const fmMarkup = renderToStaticMarkup(createElement(SurfaceConditions, { view: fmView }));
-    const pitMarkup = renderToStaticMarkup(createElement(PitEstimate, { view: fmView, pit: null }));
-    expect(accMarkup).toContain("Surface");
-    expect(accMarkup).toContain("CURB");
-    expect(accMarkup).toContain("WET");
-    expect(fmMarkup).toContain("Surface");
-    expect(fmMarkup).toContain("—");
-    expect(pitMarkup).not.toContain("IN PIT");
-  });
-
-  test("omits surface widget when canonical values are unavailable", () => {
-    const markup = renderToStaticMarkup(
-      createElement(SurfaceConditions, {
-        view: liveView("f1-2025", { tires: {} }),
-      }),
-    );
-    expect(markup).toBe("");
-  });
-
   test.each([[-127, -20], [0, 0], [127, 20]])("AC EVO Car layout steering input %i turns only the front tires", (Steer, degrees) => {
     const markup = renderTireDiagram(packet("ac-evo", { Steer }));
     const wheelAngles = Array.from(markup.matchAll(/<svg\b[^>]*aria-label="(FL|FR|RL|RR) [^"]*"[^>]*>\s*<g(?: transform="rotate\((-?[\d.]+), [^"]+\)")?>/g))
       .map(([, wheel, angle]) => [wheel, Number(angle ?? 0)]);
     expect(wheelAngles).toEqual([["FL", degrees], ["FR", degrees], ["RL", 0], ["RR", 0]]);
+  });
+
+  test("AC EVO suspension bars recolor around the parked height without moving", () => {
+    const travelM = [-0.0344, -0.0388, -0.0195, 0.03];
+    const norm = travelM.map((travel) => 0.5 + travel / 0.1);
+    const bars = (suspensionIdle: SuspensionIdle | null) => {
+      const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TireDiagram, {
+        frame: semanticFrame({ "suspension.suspension-travel-m": travelM, "suspension.norm-suspension-travel": norm }), gameId: "ac-evo", suspensionIdle,
+      })));
+      return Array.from(markup.matchAll(/style="background-color:([^;"]+);((?:top|bottom):50%;height:[^;"]+)"/g), ([, color, geometry]) => ({ color, geometry }));
+    };
+    const uncalibrated = bars(null);
+    const calibrated = bars({ travelM: [-0.0344, -0.0388, -0.0195, -0.0157], norm: [0.156, 0.112, 0.305, 0.343] });
+    expect(uncalibrated.map(({ color }) => color)).toEqual(["var(--operating-cold)", "var(--operating-cold)", "var(--operating-cold)", "var(--severity-nominal)"]);
+    expect(calibrated.map(({ color }) => color)).toEqual(["var(--severity-nominal)", "var(--severity-nominal)", "var(--severity-nominal)", "var(--severity-critical)"]);
+    expect(calibrated.map(({ geometry }) => geometry)).toEqual(uncalibrated.map(({ geometry }) => geometry));
   });
 
   test("keeps semantic tire diagram independent from raw surface fields", () => {
@@ -671,7 +547,7 @@ describe("telemetry capability UI", () => {
     expect(dynamicsMarkup).not.toContain(">OVER</span>");
   });
 
-  test("omits unavailable iRacing engine and continuous tire charts", () => {
+  test("omits continuous tire readings that iRacing does not send", () => {
     const iracingView = liveView("iracing", {
       tires: {
         suspensionTravelM: { fl: 0.04, fr: 0.04, rl: 0.04, rr: 0.04 },
@@ -699,23 +575,13 @@ describe("telemetry capability UI", () => {
       deadPct: 20,
       tireLapsRemaining: 5,
     };
-    const chartsMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TelemetryCharts, { view: iracingView })));
     const pitMarkup = renderToStaticMarkup(createElement(PitEstimate, { view: iracingView, pit }));
     const tireMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TireDiagram, { view: iracingView })));
     const weatherMarkup = renderToStaticMarkup(createElement(LiveTrackConditions, { view: null }));
 
-    expect(renderToStaticMarkup(createElement(PowerTorque, { view: iracingView }))).toContain("flex justify-center gap-2");
     expect(weatherMarkup).toBe("");
-    expect(chartsMarkup).toContain("Speed");
     expect(tireMarkup).not.toContain("Last pit temp 0");
     expect(tireMarkup).not.toContain("Last pit health 100%");
-    expect(chartsMarkup).toContain("Throttle / Brake");
-    expect(chartsMarkup).not.toContain("Combined Slip");
-    expect(chartsMarkup).not.toContain("Tire Temp");
-    expect(chartsMarkup).not.toContain("Tire Wear");
-    expect(chartsMarkup).not.toContain("Slip Angle");
-    expect(chartsMarkup).not.toContain("Slip Ratio");
-    expect(chartsMarkup).not.toContain("Suspension");
     expect(tireMarkup).toContain("Last pit health");
     expect(tireMarkup).toContain("40mm");
     expect(tireMarkup).not.toContain("0.0°");

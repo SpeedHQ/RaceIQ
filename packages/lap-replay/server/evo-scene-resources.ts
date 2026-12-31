@@ -4,6 +4,7 @@ import { decodeMaterial } from "./evo-scene/texture";
 import type { IndexedVenue } from "./evo-scene/world";
 import { groundTilePng } from "./evo-scene/ground-tile";
 import { satellitePng, type WorldRect } from "./evo-scene/satellite";
+import { evoCarGlb } from "./evo-scene/car-glb";
 import { evoArchivePath, openEvoSceneArchive, type EvoSceneArchive } from "./evo-scene-install";
 import type { SceneDecoder } from "./scene-engine/scene-decoder";
 import { packetBlob, packetContent, packetHeaders, sceneError, type PacketContent, type SceneResources } from "./scene-engine/packet";
@@ -96,6 +97,18 @@ export const evoGroundTileDecoder: SceneDecoder<{ archive: string; map: string; 
 export const evoSatelliteDecoder: SceneDecoder<{ archive: string; map: string; rect: WorldRect }, PngResult> = {
   decode: ({ archive, map, rect }) => pngResult(satellitePng(workerArchive(archive), map, rect)),
   transfer: transferPng,
+  retire: closeArchive,
+};
+
+/** An installed car as a binary glTF; `null` when the archive has no body for the model. */
+export const evoCarDecoder: SceneDecoder<{ archive: string; model: string; full: boolean }, { glb: ArrayBuffer | null }> = {
+  decode({ archive, model, full }) {
+    const glb = evoCarGlb(workerArchive(archive), model, full);
+    if (!glb) return { glb: null };
+    const { buffer, byteOffset, byteLength } = glb;
+    return { glb: byteLength === buffer.byteLength ? buffer : buffer.slice(byteOffset, byteOffset + byteLength) };
+  },
+  transfer: ({ glb }) => glb ? [glb] : [],
   retire: closeArchive,
 };
 

@@ -1,10 +1,14 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { piClass } from "@raceiq/frontend-pure/pi-class";
 import { STUDIO_CAR_IMAGE_CLASS } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { m } from "@raceiq/client-platform/messages";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
+import { formatDriven } from "@/components/home/dashboard-format";
 import type { LogbookCar } from "./cars";
-import { FOCUS, PRESSABLE, SECTION_HEADING, SMALL_DIM } from "./styles";
+import { CARD, FOCUS, PRESSABLE, SECTION_HEADING, SMALL_DIM } from "./styles";
 
 export function LogbookPage({ children }: { children: ReactNode }) {
   return <div className="text-app-subtext leading-[1.45] text-app-text tabular-nums [color-scheme:dark]">{children}</div>;
@@ -22,15 +26,15 @@ export function PageStatus({ isError, loading, retry }: { isError: boolean; load
 
 export function TitleBar({ title, placeholder, query, onQuery }: { title: string; placeholder: string; query: string; onQuery: (query: string) => void }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h1 className="mr-2 text-app-visualization-value leading-[1.2] font-semibold tracking-logbook-heading">{title}</h1>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h1 className="text-logbook-heading leading-[1.2] font-semibold tracking-logbook-heading">{title}</h1>
       <input
         type="search"
         placeholder={placeholder}
         aria-label={placeholder}
         value={query}
         onChange={(event) => onQuery(event.target.value)}
-        className={`w-[220px] min-w-0 rounded-[6px] border border-app-border-input bg-app-surface px-[10px] py-[7px] placeholder:text-(--logbook-placeholder) hover:border-app-border-hover ${FOCUS}`}
+        className={`h-[38px] w-[250px] min-w-0 rounded-full bg-app-card px-[18px] placeholder:text-app-text-muted hover:bg-app-card-raised @max-[585px]/workspace:w-full ${FOCUS}`}
       />
     </div>
   );
@@ -40,18 +44,23 @@ export function EmptyLine({ children }: { children: ReactNode }) {
   return <p className="py-10 text-app-text-muted">{children}</p>;
 }
 
-interface FilmItem {
+interface PickerItem {
   id: string;
   name: string;
-  when: string;
+  drivenSeconds: number;
   picture: ReactNode;
 }
 
-export const FILM_PICTURE = "mb-2 h-[62px] w-full";
+export const PICKER_PICTURE = "h-[62px] w-full @min-[1180px]/workspace:h-10";
 
-export function Filmstrip({ label, items, selectedId, onSelect }: { label: string; items: FilmItem[]; selectedId: string; onSelect: (id: string) => void }) {
+/** What the driver has driven: a list beside the selected one, or a strip above it when the workspace is too narrow for three columns. */
+export function LogbookPicker({ label, items, selectedId, onSelect }: { label: string; items: PickerItem[]; selectedId: string; onSelect: (id: string) => void }) {
   return (
-    <div role="group" aria-label={label} className="mb-5 flex gap-2 overflow-x-auto px-[2px] pt-[2px] pb-3 [scrollbar-color:auto] [scrollbar-width:thin]">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex min-w-0 gap-[14px] overflow-x-auto p-[2px] pb-2 [scrollbar-width:thin] @min-[980px]/workspace:col-span-full @min-[1180px]/workspace:sticky @min-[1180px]/workspace:top-[14px] @min-[1180px]/workspace:col-span-1 @min-[1180px]/workspace:max-h-[calc(100cqh-98px)] @min-[1180px]/workspace:flex-col @min-[1180px]/workspace:gap-1 @min-[1180px]/workspace:overflow-x-hidden @min-[1180px]/workspace:overflow-y-auto @min-[1180px]/workspace:rounded-app-card @min-[1180px]/workspace:bg-app-card @min-[1180px]/workspace:p-2"
+    >
       {items.map((item) => {
         const selected = item.id === selectedId;
         return (
@@ -59,15 +68,13 @@ export function Filmstrip({ label, items, selectedId, onSelect }: { label: strin
             key={item.id}
             type="button"
             aria-pressed={selected}
-            data-testid={`logbook-film-${item.id}`}
+            data-testid={`logbook-pick-${item.id}`}
             onClick={() => onSelect(item.id)}
-            className={`flex min-w-0 flex-[0_0_168px] flex-col items-stretch justify-center rounded-[8px] border px-3 py-[10px] ${PRESSABLE} ${selected ? "border-app-accent bg-app-accent/15" : "border-app-border hover:bg-(--logbook-row-hover)"}`}
+            className={`flex w-[168px] shrink-0 flex-col justify-center rounded-app-card px-4 py-3 @min-[1180px]/workspace:grid @min-[1180px]/workspace:min-h-[62px] @min-[1180px]/workspace:w-auto @min-[1180px]/workspace:grid-cols-[52px_minmax(0,1fr)] @min-[1180px]/workspace:content-center @min-[1180px]/workspace:gap-x-3 @min-[1180px]/workspace:rounded-[15px] @min-[1180px]/workspace:px-[10px] @min-[1180px]/workspace:py-2 ${PRESSABLE} ${selected ? "bg-app-selected ring-2 ring-app-accent @min-[1180px]/workspace:ring-0" : "bg-app-card hover:bg-app-card-raised"}`}
           >
-            {item.picture}
-            <b className="block truncate font-medium">{item.name}</b>
-            <span>
-              <span className={SMALL_DIM}>{item.when}</span>
-            </span>
+            <span className="mb-2 empty:hidden @min-[1180px]/workspace:row-span-2 @min-[1180px]/workspace:mb-0 @min-[1180px]/workspace:self-center">{item.picture}</span>
+            <b className="block w-full truncate font-medium @min-[1180px]/workspace:col-start-2 @min-[1180px]/workspace:line-clamp-2 @min-[1180px]/workspace:leading-tight @min-[1180px]/workspace:whitespace-normal">{item.name}</b>
+            <span className={`${SMALL_DIM} @min-[1180px]/workspace:col-start-2`}>{formatDriven(item.drivenSeconds)}</span>
           </button>
         );
       })}
@@ -75,11 +82,34 @@ export function Filmstrip({ label, items, selectedId, onSelect }: { label: strin
   );
 }
 
+/** The picker, the selected car or track, and everything else. The first two stay in view while the rest scrolls. */
+export function LogbookColumns({ picker, detail, children }: { picker: ReactNode; detail: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-[14px] @min-[980px]/workspace:grid-cols-[minmax(0,13fr)_minmax(0,12fr)] @min-[1180px]/workspace:grid-cols-[232px_minmax(0,13fr)_minmax(0,12fr)]">
+      {picker}
+      {detail}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[14px]">{children}</div>
+    </div>
+  );
+}
+
+/** The selected car or track: its name, its picture in the space left over, and its numbers at the bottom. */
+export function DetailCard({ title, facts, picture, children }: { title: string; facts: ReactNode; picture: ReactNode; children: ReactNode }) {
+  return (
+    <section data-testid="logbook-detail" className="flex min-w-0 flex-col rounded-app-card bg-app-card px-7 pt-[26px] pb-7 @max-[585px]/workspace:px-[22px] @min-[980px]/workspace:sticky @min-[980px]/workspace:top-[14px] @min-[980px]/workspace:h-[calc(100cqh-98px)] @min-[980px]/workspace:overflow-y-auto">
+      <h2 className="mb-1 text-logbook-title leading-[1.1] font-semibold tracking-logbook-title @max-[585px]/workspace:text-logbook-title-compact">{title}</h2>
+      {facts}
+      {picture && <div className="relative my-5 h-[clamp(200px,52cqw,360px)] shrink-0 @min-[980px]/workspace:h-auto @min-[980px]/workspace:min-h-40 @min-[980px]/workspace:flex-1">{picture}</div>}
+      <div className="mt-auto">{children}</div>
+    </section>
+  );
+}
+
 /** A car photo, or nothing when the game has none or it fails to load. */
-export function CarPhoto({ car: { imageUrl: src, studioImage }, className }: { car: LogbookCar; className: string }) {
-  const [failedSrc, setFailedSrc] = useState<string>();
-  if (!src || src === failedSrc) return null;
-  return <img src={src} alt="" decoding="async" loading="lazy" onError={() => setFailedSrc(src)} className={`block ${studioImage ? STUDIO_CAR_IMAGE_CLASS : "object-contain"} ${className}`} />;
+export function CarPhoto({ car: { imageUrl, studioImage }, className }: { car: LogbookCar; className: string }) {
+  const { key, src, onError } = useCarImageSource(useGameId(), imageUrl);
+  if (!src) return null;
+  return <img key={key} src={src} alt="" decoding="async" loading="lazy" onError={onError} className={`block ${studioImage ? STUDIO_CAR_IMAGE_CLASS : "object-contain"} ${className}`} />;
 }
 
 export function PiTag({ pi }: { pi: number }) {
@@ -96,9 +126,9 @@ export function PiTag({ pi }: { pi: number }) {
 export function ActionLink({ to, main, children }: { to: string; main?: boolean; children: ReactNode }) {
   const look = main
     ? "border-app-accent bg-app-accent font-semibold text-app-on-filled hover:bg-app-accent-hover"
-    : "border-app-border-input bg-app-surface hover:border-app-border-hover hover:bg-app-surface-hover";
+    : "border-app-border-input hover:border-app-border-hover hover:bg-app-card-raised";
   return (
-    <Link to={to as never} className={`rounded-[6px] border px-[13px] py-[7px] ${PRESSABLE} ${look}`}>
+    <Link to={to} className={`rounded-full border px-[18px] py-2 ${PRESSABLE} ${look}`}>
       {children}
     </Link>
   );
@@ -108,22 +138,18 @@ export function ActionRow({ children }: { children: ReactNode }) {
   return <div className="mt-[18px] flex flex-wrap gap-[10px]">{children}</div>;
 }
 
-export function DetailTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-1 text-logbook-title leading-[1.2] font-semibold tracking-logbook-title @max-[585px]/workspace:text-logbook-title-compact">{children}</h2>;
+export function BigFigure({ children }: { children: string }) {
+  return <p className={`mb-[10px] leading-[1.1] font-semibold tracking-logbook-figure ${/\d/.test(children) ? "text-logbook-figure" : "text-logbook-title-compact"}`}><DotNumber value={children} /></p>;
 }
 
-export function BigFigure({ children }: { children: ReactNode }) {
-  return <p className="mt-[18px] mb-[2px] text-logbook-figure leading-[1.1] font-semibold tracking-logbook-figure">{children}</p>;
-}
-
-/** Bordered rows under a heading. `columns` is a grid-template-columns value; every row supplies one cell per column. */
+/** Rows under a heading. `columns` is a grid-template-columns value; every row supplies one cell per column. */
 export function DetailList({ title, columns, rows }: { title: string; columns: string; rows: { key: string | number; cells: ReactNode }[] }) {
   return (
-    <section>
+    <section className={CARD}>
       <h2 className={SECTION_HEADING}>{title}</h2>
-      <div className="mt-2">
+      <div className="mt-2 grid gap-x-[14px]" style={{ gridTemplateColumns: columns }}>
         {rows.map((row) => (
-          <div key={row.key} className="grid items-center gap-[14px] border-b border-app-border py-[9px]" style={{ gridTemplateColumns: columns }}>
+          <div key={row.key} className="col-span-full grid grid-cols-subgrid items-center border-b border-app-border py-[9px] last:border-b-0 last:pb-0">
             {row.cells}
           </div>
         ))}
@@ -133,7 +159,7 @@ export function DetailList({ title, columns, rows }: { title: string; columns: s
 }
 
 export function LapTimeCell({ children }: { children: string | null }) {
-  return children ? <b className="text-right font-bold">{children}</b> : <span className={`text-right ${SMALL_DIM}`}>{m.logbook_no_valid_lap()}</span>;
+  return children ? <DotNumber value={children} className="justify-self-end text-app-body" /> : <span className={`text-right ${SMALL_DIM}`}>{m.logbook_no_valid_lap()}</span>;
 }
 
 export function GainText({ gain }: { gain: number }) {

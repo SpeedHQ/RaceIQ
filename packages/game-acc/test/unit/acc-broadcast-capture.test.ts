@@ -5,6 +5,7 @@ import {
   decodeAccBroadcastCaptureRecord,
   encodeAccBroadcastCaptureRecord,
 } from "@raceiq/capture-formats/acc/broadcast-capture";
+import { AccBroadcastState, applyAccBroadcastEvent } from "@raceiq/capture-formats/acc/broadcast-state";
 import { AccBroadcastCaptureBuffer } from "@raceiq/game-acc/broadcast-capture";
 
 const decode = (record: Buffer) => decodeAccBroadcastCaptureRecord(record.subarray(8));
@@ -21,10 +22,10 @@ test("encodes canonical ACCB envelope and ordered raw and lifecycle evidence", (
   expect(record.readUInt32LE(0)).toBe(0xffffffff);
   expect(record.readUInt32LE(4)).toBe(record.length - 8);
   expect(record.readUInt32LE(8)).toBe(ACC_BROADCAST_CAPTURE_MAGIC);
-  expect(record.readUInt32LE(12)).toBe(2);
+  expect(record.readUInt32LE(12)).toBe(3);
   expect(record.readDoubleLE(16)).toBe(1002);
   expect(record.readUInt32LE(24)).toBe(2);
-  expect(decode(record)).toEqual(batch);
+  expect(decode(record)).toEqual({ ...batch, detectsRestarts: true });
 });
 
 test("prepare defers encoding, preserves cursor boundary and acknowledges only recorded events", () => {
@@ -41,7 +42,7 @@ test("prepare defers encoding, preserves cursor boundary and acknowledges only r
   const next = capture.prepare(13);
   expect(decode(capture.encode(next)).events).toEqual([{ sequence: 1, receivedAtMs: 12, kind: "socket-close", payload: Buffer.alloc(0) }]);
   capture.acknowledge(next);
-  expect(decode(capture.encode(capture.prepare(14)))).toEqual({ frameReceivedAtMs: 14, events: [] });
+  expect(decode(capture.encode(capture.prepare(14)))).toEqual({ frameReceivedAtMs: 14, events: [], detectsRestarts: true });
 });
 
 test("a datagram that arrives while a frame waits to be processed is saved with the next frame", () => {
@@ -52,6 +53,98 @@ test("a datagram that arrives while a frame waits to be processed is saved with 
   expect(decode(capture.encode(waited)).events.map(({ receivedAtMs }) => receivedAtMs)).toEqual([10]);
   capture.acknowledge(waited);
   expect(decode(capture.encode(capture.prepare(20))).events.map(({ receivedAtMs }) => receivedAtMs)).toEqual([15]);
+});
+
+const PLAYER_CAR = 7;
+const registration = Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]);
+const entryList = Buffer.from([4, 42, 0, 0, 0, 1, 0, PLAYER_CAR, 0]);
+
+function sessionUpdate(focusedCar = PLAYER_CAR): Buffer {
+  const bytes = Buffer.alloc(48);
+  bytes[0] = 2;
+  bytes[5] = 10;
+  bytes[6] = 5;
+  bytes.writeInt32LE(focusedCar, 15);
+  return bytes;
+}
+
+function carIdentity(): Buffer {
+  const bytes = Buffer.alloc(30);
+  bytes[0] = 6;
+  bytes.writeUInt16LE(PLAYER_CAR, 1);
+  bytes[3] = 1;
+  bytes[14] = 1;
+  bytes.writeUInt16LE(6, 17);
+  bytes.write("Driver", 19);
+  return bytes;
+}
+
+function carUpdate(laps: number): Buffer {
+  const bytes = Buffer.alloc(77);
+  bytes[0] = 3;
+  bytes.writeUInt16LE(PLAYER_CAR, 1);
+  bytes[5] = 1;
+  bytes.writeUInt16LE(laps, 32);
+  return bytes;
+}
+
+function captureWithGrid(receivedAtMs: number): AccBroadcastCaptureBuffer {
+  const capture = new AccBroadcastCaptureBuffer();
+  capture.recordLifecycle("socket-open", receivedAtMs);
+  for (const datagram of [registration, sessionUpdate(), entryList, carIdentity(), carUpdate(1)]) capture.recordDatagram(datagram, receivedAtMs);
+  return capture;
+}
+
+test("an event that arrives after its frame changes the next frame, live and in replay", () => {
+  const capture = captureWithGrid(10);
+  capture.recordDatagram(carUpdate(2), 15);
+  let clock = 0;
+  const replayed = new AccBroadcastState({ now: () => clock });
+  const laps = [12, 20, 1_500].map((frameTimeMs) => {
+    const cursor = capture.prepare(frameTimeMs);
+    const live = capture.snapshotForFrame(cursor, PLAYER_CAR);
+    for (const event of decode(capture.encode(cursor)).events) applyAccBroadcastEvent(replayed, event);
+    capture.acknowledge(cursor, PLAYER_CAR);
+    clock = frameTimeMs;
+    replayed.setPlayerCarIndex(PLAYER_CAR);
+    expect(replayed.snapshot()).toEqual(live);
+    return live.extension?.lapsComplete ?? live.source.state;
+  });
+  expect(laps).toEqual([[1], [2], "stale"]);
+});
+
+test("frames that are not recorded still show each event once", () => {
+  const capture = captureWithGrid(10);
+  expect(capture.snapshotForFrame(capture.prepare(12), PLAYER_CAR).extension?.lapsComplete).toEqual([1]);
+  capture.recordDatagram(carUpdate(2), 15);
+  expect(capture.snapshotForFrame(capture.prepare(20), PLAYER_CAR).extension?.lapsComplete).toEqual([2]);
+  expect(decode(capture.encode(capture.prepare(20))).events).toHaveLength(7);
+});
+
+test("opponents join the player's own car, not the car the camera follows", () => {
+  const capture = captureWithGrid(10);
+  capture.recordDatagram(sessionUpdate(3), 11);
+  expect(capture.snapshotForFrame(capture.prepare(12), PLAYER_CAR).extension?.playerCarIndex).toBe(PLAYER_CAR);
+  expect(capture.snapshotForFrame(capture.prepare(13), -1).source).toEqual({ state: "unavailable", reasonCode: "incomplete-grid" });
+});
+
+test("overflow hides opponents until a complete new grid arrives", () => {
+  const capture = captureWithGrid(10);
+  const first = capture.prepare(12);
+  expect(capture.snapshotForFrame(first, PLAYER_CAR).source.state).toBe("available");
+  capture.acknowledge(first, PLAYER_CAR);
+  expect(capture.recordDatagram(Buffer.alloc(ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES), 13).overflowed).toBe(true);
+  const malformed = { state: "malformed" as const, reasonCode: "capture-overflow" as const };
+  const sourceAt = (frameTimeMs: number) => capture.snapshotForFrame(capture.prepare(frameTimeMs), PLAYER_CAR).source;
+  expect(sourceAt(14)).toEqual(malformed);
+  capture.recordLifecycle("socket-close", 15);
+  capture.recordLifecycle("socket-open", 16);
+  for (const datagram of [registration, sessionUpdate(), entryList, carIdentity()]) {
+    capture.recordDatagram(datagram, 17);
+    expect(sourceAt(17)).toEqual(malformed);
+  }
+  capture.recordDatagram(carUpdate(5), 18);
+  expect(sourceAt(18).state).toBe("available");
 });
 
 test("a clock set back does not stop later datagrams from being saved", () => {

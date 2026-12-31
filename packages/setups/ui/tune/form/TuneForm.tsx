@@ -1,6 +1,7 @@
 import type { TuneCategory } from "@raceiq/shared/racing/tuning/types";
 import { useEffect, useState } from "react";
 import { withDefaults } from "./defaults";
+import { normalizeImportedSettings } from "./imported-settings";
 import { TuneInfoSection } from "./TuneInfoSection";
 import { TuneSettingsFields } from "./TuneSettingsFields";
 import type { TuneFormData } from "./types";
@@ -116,22 +117,7 @@ export function TuneForm({
   const parseTuneJson = (rawText: string) => {
     const parsed = JSON.parse(rawText);
     const s = parsed.settings ?? parsed;
-    const required = ["tires", "gearing", "alignment", "antiRollBars", "springs", "damping", "aero", "differential", "brakes"];
-    for (const key of required) {
-      if (!s[key]) throw new Error(`Missing section: ${key}`);
-    }
-    const normalizedSettings = {
-      ...s,
-      springs: {
-        ...s.springs,
-        ...(parsed.unitSystem === "imperial" ? { unit: "lb/in" } : parsed.unitSystem === "metric" ? { unit: "kgf/mm" } : {}),
-      },
-      aero: {
-        ...s.aero,
-        ...(parsed.unitSystem === "imperial" ? { unit: "lb" } : parsed.unitSystem === "metric" ? { unit: "kgf" } : {}),
-      },
-    };
-    setSettings(withDefaults(normalizedSettings));
+    setSettings(withDefaults(normalizeImportedSettings(s, parsed.unitSystem)));
     const isImperialByPayload = parsed.unitSystem === "imperial";
     setIsMetric(isImperialByPayload ? false : s.springs?.unit !== "lb/in" && s.aero?.unit !== "lb");
     if (parsed.name) setName(parsed.name);

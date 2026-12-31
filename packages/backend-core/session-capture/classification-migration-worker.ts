@@ -19,6 +19,7 @@ import {
   reconcileClassificationMigrationInventory,
   invalidateStaleCompletedClassificationSources,
   classificationSourceSignature,
+  setClassificationMigrationWake,
 } from "./classification-migration";
 const LEGACY_CATEGORY_BY_REASON: Record<string, string> = {
   inlap: "in_lap",
@@ -35,7 +36,7 @@ export function hasKnownClassificationOutcome(lap: {
 }
 
 /** Process one capture then yield before claiming another. */
-export async function processNextClassificationRecording(): Promise<boolean> {
+async function processNextClassificationRecording(): Promise<boolean> {
   if (isSessionActive()) return false;
   const candidate = await readDb.select().from(classificationMigrationRecordings)
     .where(and(
@@ -325,7 +326,7 @@ export function startClassificationMigrationWorker(options: { resetInterrupted?:
   };
   const schedule = (delayMs: number) => {
     if (stopped) return;
-    timer = setTimeout(() => { activeRun = run(); }, delayMs);
+    timer = setTimeout(() => { timer = undefined; activeRun = run(); }, delayMs);
     timer.unref?.();
   };
   const reconcileStartupInventory = async (): Promise<void> => {
@@ -352,7 +353,7 @@ export function startClassificationMigrationWorker(options: { resetInterrupted?:
     try {
       if (!inventoryReconciled) {
         await reconcileStartupInventory();
-        schedule(IDLE_POLL_MS);
+        schedule(published?.pending ? 0 : IDLE_POLL_MS);
       } else if (await processNextClassificationRecording()) {
         scanBackoff.reset();
         await publishStatus();
@@ -366,10 +367,16 @@ export function startClassificationMigrationWorker(options: { resetInterrupted?:
       schedule(IDLE_POLL_MS);
     }
   };
+  setClassificationMigrationWake(() => {
+    if (!timer) return;
+    clearTimeout(timer);
+    schedule(0);
+  });
   activeRun = run();
   return {
     async stop() {
       stopped = true;
+      setClassificationMigrationWake(undefined);
       clearTimeout(timer);
       await activeRun;
     },

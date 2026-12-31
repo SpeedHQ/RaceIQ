@@ -234,7 +234,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
       return decodeSemanticLapTelemetry(await semanticTelemetryBody(res), { consume: true });
     },
     enabled: metadataReady && !cachedFull,
-    gcTime: sessionId == null && !motionOnly ? 5 * 60 * 1000 : 0,
+    gcTime: sessionId == null ? 5 * 60 * 1000 : 0,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnMount: (current) => isProcessingReadinessError(current.state.error) ? "always" : false,
   });
@@ -318,7 +318,8 @@ export function useDeleteLap() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      const res = await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });
@@ -333,7 +334,8 @@ export function useBulkDeleteLaps() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: number[]) => {
-      await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      const res = await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });

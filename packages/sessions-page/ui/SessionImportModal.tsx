@@ -208,8 +208,8 @@ export function SessionImportModal({ gameId, SetupImport, onClose, onImported }:
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable" className="max-w-xl">
-        <DialogHeader><DialogTitle variant="import">{m.session_import_title()}</DialogTitle></DialogHeader>
+      <DialogContent size="lg" showCloseButton={false} layout="scrollable" className="max-w-xl">
+        <DialogHeader><DialogTitle>{m.session_import_title()}</DialogTitle></DialogHeader>
         <div className="mt-4 space-y-4 text-xs">
           {result ? (
             <>

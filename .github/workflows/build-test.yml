@@ -27,8 +27,7 @@ on:
 concurrency:
   # The event keeps a pull request from a fork's `main` branch out of the `main` group.
   group: build-test-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
-  # A running `main` verification finishes; GitHub keeps only the newest run waiting behind it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 
 jobs:
@@ -39,6 +38,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       verification: ${{ steps.select.outputs.plan }}
+      main_base: ${{ steps.main-base.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,14 +48,29 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - run: bun install --frozen-lockfile --ignore-scripts
+      # Every other job waits for this one, and the selection needs no package except Turbo.
+      - name: Install Turbo
+        run: |
+          mkdir "$RUNNER_TEMP/turbo" && cd "$RUNNER_TEMP/turbo" && echo '{}' > package.json
+          bun add --ignore-scripts "turbo@$(jq -r .devDependencies.turbo "$GITHUB_WORKSPACE/package.json")"
+          mv node_modules "$GITHUB_WORKSPACE/"
+      # A newer push cancels the run before it, so the previous commit may never have been verified.
+      - name: Find the last main commit that passed
+        id: main-base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-test.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "sha=${sha:-$BEFORE}" >> "$GITHUB_OUTPUT"
       - name: Select verification jobs
         id: select
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          # A push to main compares with the previous main commit, only to decide on the desktop jobs.
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || github.event.before }}
+          # A push to main uses the base only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || steps.main-base.outputs.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -209,6 +224,7 @@ jobs:
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
   test:
+    name: checks
     timeout-minutes: 30
     needs: plan
     runs-on:
@@ -216,7 +232,7 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
       - uses: actions/checkout@v7
@@ -258,6 +274,15 @@ jobs:
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.verification_mode != 'affected' }}
 
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
+          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Type-check server, shared, scripts, and tests
         run: |
           if [ "$FULL" = true ]; then
@@ -267,17 +292,6 @@ jobs:
           fi
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.verification_mode != 'affected' }}
-      - name: Set fixture cache path
-        if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
-        shell: bash
-        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
-      - name: Cache remote fixtures
-        if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Verify seeded database upgrade
         if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
         env:
@@ -307,15 +321,13 @@ jobs:
       fail-fast: false
       matrix:
         suite: [unit]
-    runs-on: &suite-runner
+    runs-on:
       - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs.
-      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
       RACEIQ_TEST_REPORT_DIR: test-reports
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps: &suite-steps
       - uses: actions/checkout@v7
@@ -333,7 +345,7 @@ jobs:
         with:
           node-version: 22
 
-      # The build job runs on one CPU type only; three integration jobs make it likely that the other type also gets a saved cache.
+      # The build job runs on one CPU type only, so another job saves its cache too.
       - uses: ./.github/actions/bun-cache
         with:
           save: ${{ matrix.suite == 'integration' }}
@@ -344,7 +356,7 @@ jobs:
         id: turbo-cache
         uses: ./.github/actions/turbo-cache
         with:
-          scope: ${{ matrix.suite }}${{ matrix.leg }}
+          scope: ${{ matrix.suite }}
 
       - name: Set fixture cache path
         shell: bash
@@ -353,11 +365,11 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
+          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
+          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
       # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
       - name: Keep integration test files in memory
-        if: ${{ matrix.leg }}
+        if: matrix.suite == 'integration'
         run: bun packages/tooling/ci/memory-temp-dir.ts
       - name: Run ${{ matrix.suite }} tests
         run: |
@@ -379,25 +391,26 @@ jobs:
           key: ${{ steps.turbo-cache.outputs.key }}
 
       - name: Upload integration test times
-        if: ${{ !cancelled() && matrix.leg }}
+        if: ${{ !cancelled() && matrix.suite == 'integration' }}
         uses: actions/upload-artifact@v7
         with:
-          name: raceiq-integration-times-${{ matrix.leg }}
+          name: raceiq-integration-times
           path: test-reports
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
 
   test-integration:
-    name: test (${{ matrix.suite }} ${{ matrix.leg }}/3)
+    name: test (${{ matrix.suite }})
     timeout-minutes: 30
     needs: plan
     strategy:
       fail-fast: false
       matrix:
         suite: [integration]
-        leg: [1, 2, 3]
-    runs-on: *suite-runner
+    runs-on:
+      - mars-ubuntu-6vcpu-12gmem
+      - mars-retry-3
     env: *suite-env
     steps: *suite-steps
 
@@ -445,7 +458,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
       - name: Run recording tests
         run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
@@ -469,7 +482,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git fetch --no-tags --depth=1 origin "+$BASE_REF:refs/remotes/origin/$BASE_REF"
           bun packages/tooling-release/src/release/check-changelog.ts
 
   fallow:
@@ -497,13 +510,27 @@ jobs:
       - uses: ./.github/actions/bun-cache
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+      # Code imports these files; without them the audit reports missing modules.
+      - name: Pull imported game files
+        run: bun run assets:pull fm-2023/tracks/hakone-s-1641.track.svg "packages/game-*-metadata/assets/**"
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit
-        uses: fallow-rs/fallow@v3
+        uses: fallow-rs/fallow@v4
         with:
           command: audit
           comment: true
+      # The audit only warns about new copies.
+      - name: New duplicated code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bunx fallow audit --base "$BASE_SHA" --format json --quiet > fallow-audit.json
+          introduced=$(jq -e '.attribution.duplication_introduced' fallow-audit.json)
+          if [ "$introduced" -gt 0 ]; then
+            echo "::error::This change adds $introduced copied code block(s). Share the code, or suppress a copy that must stay separate. Run 'fallow audit' to see it."
+            exit 1
+          fi
   # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
   # until it has passed 30 runs in a row.
   smoke:
@@ -520,10 +547,10 @@ jobs:
       dist-artifact-prefix: raceiq-dist
       dist-platforms: ${{ needs.build.outputs.linux }}
 
-  # Waits for smoke, so smoke never queues behind these long jobs and a broken app stops them early.
-  # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
-  # Each E2E row downloads the dist built for its own runner OS and architecture. The build job covers one
-  # platform, and smoke shares its own build when it ran on another. A row on any other platform builds locally.
+  # Waits for smoke, so smoke never queues behind this long job and a broken app stops them early.
+  # A failed seed stops its journeys, unless every selected one needs no seed, and CI result names the seed.
+  # The browser job downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. On any other platform the browser job builds locally.
   playwright-e2e:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
     needs: [plan, build, test, test-fast, seed-database, smoke]
@@ -538,8 +565,8 @@ jobs:
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-fast, smoke]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast]
     permissions:
       contents: read
       pull-requests: read
@@ -567,23 +594,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Download feature receipts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: e2e-receipts-*
-          path: ${{ runner.temp }}/e2e-receipts
-          merge-multiple: true
       - name: Evaluate job results
         id: evaluate
         env:
           NEEDS: ${{ toJSON(needs) }}
-          RECEIPTS: ${{ runner.temp }}/e2e-receipts
           PLANNING_SKIPPED: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || startsWith(github.head_ref, 'release/v')) }}
         run: bun packages/tooling/ci/ci-result.ts
 
   main-failure-issue:
     name: Report failing main
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
     needs: [ci-result]
     runs-on: ubuntu-slim
     timeout-minutes: 5

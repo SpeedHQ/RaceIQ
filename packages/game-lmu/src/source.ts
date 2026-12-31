@@ -36,11 +36,11 @@ export interface LMUTelemetrySourceOptions {
   rest?: LmuRestOptions | false;
 }
 /** LMU-specific live-context publication supplied by the host alongside the shared ports. */
-export interface LmuContextPublisher {
+interface LmuContextPublisher {
   invalidateLmuTelemetry(context: LmuLiveContext): void;
   publishLmuContext(context: LmuLiveContext): void;
 }
-export interface LmuHostPorts extends GameHostPorts {
+interface LmuHostPorts extends GameHostPorts {
   lmuContext: LmuContextPublisher;
 }
 interface QueuedLMUFrame { rawFrame: Buffer; frameTimeMs: number; identity: LMUIdentity | null; scoringContext?: LmuLiveContext; resolve: (accepted: boolean) => void; }

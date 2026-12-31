@@ -57,7 +57,7 @@ export interface MarkerLapEvent {
   classification: LapClassification | null;
 }
 
-export type AllTimeBestLoader = (identity: MarkerSessionIdentity, trackLengthM: number) => Promise<MarkerReferenceLap | null>;
+type AllTimeBestLoader = (identity: MarkerSessionIdentity, trackLengthM: number) => Promise<MarkerReferenceLap | null>;
 
 interface ReferenceSlot {
   lap: MarkerReferenceLap;

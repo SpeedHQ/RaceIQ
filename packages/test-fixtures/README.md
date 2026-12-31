@@ -40,7 +40,9 @@ default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2. An owner may set
 `raceiq.integrationShards` in its `package.json` to run that many integration
 files at once from a shared queue, each file in its own process and temporary
-data directory; output lines carry a `[shard N/M]` prefix.
+data directory; output lines carry a `[shard N/M]` prefix. Outside CI the runner
+starts more processes when the package has enough recorded work and the machine
+has the threads and free memory for them.
 `bun run test:recording` runs the files under `test/recording` with
 an independently isolated database and serial execution for recording-backed
 flows. Callers may provide their own isolated `DATA_DIR` override. Bare
@@ -179,6 +181,11 @@ To add or change a remote fixture:
    raceiq-fixtures checkout.
 3. In the RaceIQ PR, update `commit` in `remote-fixtures.json` and add the path
    to the `.gitignore` block.
+
+Track maps, images, and car and track data come from a second repository,
+[raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), through the same
+downloader and cache. See
+[Track maps, images and data](../../docs/contributing/development.md#track-maps-images-and-data).
 
 The old blobs remain in RaceIQ history. `git clone --filter=blob:none` skips
 downloading them.

@@ -61,7 +61,7 @@ export interface ResolvedValue<T> {
 /** Replay/display fields without per-sample provenance and confidence allocations. */
 export type ResolvedTelemetrySample = Pick<ResolvedValue<unknown>, "semanticId" | "value" | "unit" | "state" | "freshness">;
 
-export interface RequestedSemantic {
+interface RequestedSemantic {
   semanticId: string;
   required?: boolean;
 }

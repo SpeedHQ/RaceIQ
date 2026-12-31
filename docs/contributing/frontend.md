@@ -58,6 +58,27 @@ Resolve identity through registered game adapters. Valid public prefixes are `/f
 
 Shared search validators accept only finite numeric values and preserve established query keys.
 
+## New pages
+
+Add every new page or routed view to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change. Pull request CI then shows it in the "App UI changes" comment.
+
+- A page that needs seeded IDs or loads its data later also needs a path and a readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`.
+- Check parts that the base revision does not have through `expectBranchFeature`; otherwise its capture fails.
+- Run `bun run screenshots --grep <case-name>` and look at the PNG.
+- Pages that only redirect or only add a layout need no entry.
+
+## Custom Steering Wheels
+
+The steering wheel displayed during live telemetry is file-driven. To add a custom wheel:
+
+1. Place an image in `apps/client/public/wheels/`
+2. Supported formats: `.svg`, `.webp`, `.png`, `.jpg`
+3. The filename (minus extension) becomes the display name
+
+Example: `apps/client/public/wheels/Logitech G Pro.png` → shows as "Logitech G Pro"
+
+The wheel picker in Settings and Setup Wizard automatically discovers all images in that directory.
+
 ## Review checklist
 
 - Reused existing shared primitive or justified a new stable contract.

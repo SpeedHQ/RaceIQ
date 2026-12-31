@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
-import { collectReleaseNotes, fetchReleases, findServerInstallerAsset, getReleaseNotes, isNewer, mergeLatestRelease, shouldFetchReleaseArtifacts } from "@raceiq/backend-core/runtime/update/check";
+import { collectReleaseNotes, fetchReleaseNotesSince, fetchReleases, getReleaseNotes, isNewer, mergeLatestRelease, shouldFetchReleaseArtifacts } from "@raceiq/backend-core/runtime/update/check";
 describe("resolveDataDir", () => {
   let originalDataDir: string | undefined;
 
@@ -26,21 +26,6 @@ describe("resolveDataDir", () => {
     // Safety net: tests wipe tables unconditionally, so handing back the real
     // USER_DATA_DIR would destroy live data. Must fail loudly, not fall back.
     expect(() => resolveDataDir()).toThrow(/refusing to return the real user data dir/);
-  });
-});
-
-describe("findServerInstallerAsset", () => {
-  const desktop = { name: "raceiq-desktop-windows-x64-setup.exe" };
-  const legacy = { name: "RaceIQ-Setup-v0.27.0.exe" };
-  const renamed = { name: "RaceIQ-Server-Setup-v0.27.0.exe" };
-
-  test("prefers the renamed server installer when a release carries both", () => {
-    expect(findServerInstallerAsset([desktop, legacy, renamed])).toBe(renamed);
-  });
-
-  test("falls back to the legacy name and never picks the desktop installer", () => {
-    expect(findServerInstallerAsset([desktop, legacy])).toBe(legacy);
-    expect(findServerInstallerAsset([desktop])).toBeUndefined();
   });
 });
 
@@ -132,6 +117,18 @@ describe("release body selection", () => {
     }
   });
 
+});
+
+test("notes after an update cover skipped releases, but not newer ones", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json(["0.17.0", "0.16.0", "0.15.0", "0.14.0"].map((version) => ({ tag_name: `v${version}`, body: version, assets: [] })))) as unknown as typeof fetch;
+  try {
+    const versions = async (previous: string | null) => (await fetchReleaseNotesSince(previous, "0.16.0")).map((release) => release.version);
+    expect(await versions("0.14.0")).toEqual(["0.16.0", "0.15.0"]);
+    expect(await versions(null)).toEqual(["0.16.0"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 describe("release artifact cache gate", () => {

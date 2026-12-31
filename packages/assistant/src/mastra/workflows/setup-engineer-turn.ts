@@ -22,7 +22,7 @@
  * so the step is captured by Mastra observability (Studio). Its `context` output
  * is appended to the engineer's system message; the model then runs with only
  * the action tools (`preview_change` / `apply_changes` /
- * `set_lap_excluded`) plus `consult_lap_analyst` / `compare_lap_consistency`.
+ * `set_lap_excluded`) plus `compare_lap_consistency`.
  */
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
@@ -75,7 +75,7 @@ type Aggregate = {
     lineSpread: LineSpreadTrace | null;
   };
 };
-export interface SetupEngineerTurnDependencies {
+interface SetupEngineerTurnDependencies {
   readSetupEngineerContext: (context: RequestContextLike | undefined) => { branch: Branch };
   loadCleanLapAggregate: (sessionId: number, options: { versionId: number | null; lapIds: readonly number[]; strictBranch: boolean }) => Promise<Aggregate>;
 }
@@ -109,7 +109,7 @@ const gatherPrereqs = createStep({
       const missing = knobs.filter((k) => k.current == null);
       sections.push(
         `--- CURRENT SETUP (v${ctx.activeTest?.version ?? 0}) — the ONLY knobs you may move ---\n` +
-          tunable.map((k) => `${k.component}: ${k.current} [${k.min}..${k.max}]`).join("\n") +
+          tunable.map((k) => `${k.component}: ${k.current}${k.min == null || k.max == null ? " (click index; no range metadata)" : ` [${k.min}..${k.max}]`}`).join("\n") +
           (missing.length
             ? `\n--- NOT TUNABLE ON THIS CAR (value: None — never suggest or apply changes to these) ---\n` +
               missing.map((k) => `${k.component}: None`).join("\n")

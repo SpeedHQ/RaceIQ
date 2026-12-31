@@ -11,7 +11,7 @@ export const KUNOS_MIN_COMPLETED_LAP_SECONDS = 30;
 /** Largest track fraction a car covers between two frames while wrapping past the line. */
 const MAX_LINE_WRAP_GAP = 0.05;
 
-export interface KunosLapResetEvidence {
+interface KunosLapResetEvidence {
   timerReset: boolean;
   reportedLapAdvanced: boolean;
   reportedLastLapFresh: boolean;

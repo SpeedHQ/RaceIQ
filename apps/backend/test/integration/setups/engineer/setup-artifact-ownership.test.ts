@@ -10,6 +10,7 @@ import { experimentActions, experiments, experimentVersions } from "@raceiq/db/s
 import { createExperiment, getExperiment } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion, listExperimentVersions } from "@raceiq/db/experiment-version-queries";
 import { writeSetupFile } from "@raceiq/assistant/ai/tune-writer";
+import { TOOL_WIDGET_SCHEMAS } from "@raceiq/shared/integrations/ai/tool-widgets";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
@@ -54,7 +55,7 @@ test("manual setup save preserves a competing file created at the write boundary
   }
 });
 
-test("binary setup save preserves a competing file created at the write boundary", () => {
+test("binary setup save preserves a competing file created at the write boundary", async () => {
   const dir = fs.mkdtempSync(resolve(tmpdir(), "raceiq-binary-owner-"));
   const source = resolve(dir, "base.carsetup");
   const collision = resolve(dir, "owned.carsetup");
@@ -68,7 +69,7 @@ test("binary setup save preserves a competing file created at the write boundary
     return realWrite(file, data, options);
   });
   try {
-    const written = setupIo.writeAppliedSetup("ac-evo", { baseDir: dir, realPath: source, setup: knobs, stem: "owned" });
+    const written = await setupIo.writeAppliedSetup("ac-evo", { baseDir: dir, realPath: source, setup: knobs, stem: "owned" });
     expect(fs.readFileSync(collision, "utf8")).toBe(userBytes);
     expect(written.setupPath).not.toBeNull();
     expect(written.setupPath).not.toBe(collision);
@@ -80,7 +81,8 @@ test("binary setup save preserves a competing file created at the write boundary
   }
 });
 
-test("checkout after physical apply write removes only its artifact and creates no version or action", async () => {
+/** An ACC experiment with two setup versions, checked out on the first. */
+async function accExperiment() {
   initGameAdapters();
   const dir = fs.mkdtempSync(resolve(tmpdir(), "raceiq-stale-artifact-"));
   const source = resolve(dir, "base.json");
@@ -101,24 +103,67 @@ test("checkout after physical apply write removes only its artifact and creates 
   context.set("gameId", "acc");
   context.set("sessionId", sid);
   context.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
+  const cleanup = async () => {
+    await db.delete(experimentActions).where(eq(experimentActions.experimentId, sid)).run();
+    await db.delete(experimentVersions).where(eq(experimentVersions.experimentId, sid)).run();
+    await db.delete(experiments).where(eq(experiments.id, sid)).run();
+    fs.rmSync(dir, { recursive: true, force: true });
+  };
+  return { dir, source, sourceBytes, sid, sibling, versions, execution: { requestContext: context } as ToolExecutionContext, cleanup };
+}
+
+const frontBarUp = { component: "Front Anti-Roll Bar", direction: "increase", magnitude: "small" } as const;
+const applyFrontBar = (execution: ToolExecutionContext) => setupEngineerTools.applyChangesTool.execute!({
+  driverConfirmed: true, goal: "confirmed front bar increase", changes: [{ ...frontBarUp, reason: "confirmed" }],
+}, execution);
+
+test("a previewed and applied setup file change reports what its chat cards draw", async () => {
+  const { sid, execution, cleanup } = await accExperiment();
+  try {
+    const preview = TOOL_WIDGET_SCHEMAS.preview_change.parse(await setupEngineerTools.previewChangeTool.execute!(frontBarUp, execution));
+    const saved = TOOL_WIDGET_SCHEMAS.apply_changes.parse(await applyFrontBar(execution));
+    expect(preview).toMatchObject({ component: "Front Anti-Roll Bar", from: 5, scale: "native" });
+    expect(preview.to).toBeGreaterThan(5);
+    expect(preview.max).toBeGreaterThanOrEqual(preview.to);
+    expect(saved).toMatchObject({ fileWritten: true, scale: "native", skipped: [] });
+    expect(saved.applied).toEqual([{ component: preview.component, from: preview.from, to: preview.to, min: preview.min, max: preview.max }]);
+    const version = (await listExperimentVersions(sid)).find((candidate) => candidate.version === saved.version)!;
+    expect(version.label).toBe(saved.label);
+    expect(fs.existsSync(version.setupPath!)).toBe(true);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("an apply that could not write a setup file says so", async () => {
+  const { execution, cleanup } = await accExperiment();
+  const write = spyOn(setupIo, "writeAppliedSetup").mockImplementation(async (_gameId, { setup: changed }) => ({
+    setupPath: null, artifactPath: null, setupSnapshot: JSON.stringify(changed), fileName: "v1.1",
+  }));
+  try {
+    expect(TOOL_WIDGET_SCHEMAS.apply_changes.parse(await applyFrontBar(execution)).fileWritten).toBe(false);
+  } finally {
+    write.mockRestore();
+    await cleanup();
+  }
+});
+
+test("checkout after physical apply write removes only its artifact and creates no version or action", async () => {
+  const { dir, source, sourceBytes, sid, sibling, versions, execution, cleanup } = await accExperiment();
   const realWrite = setupIo.writeAppliedSetup;
   let artifact: string | null = null;
   let physicalWriteObserved = false;
   const preserved = resolve(dir, "user.json");
   fs.writeFileSync(preserved, "user-owned file");
-  const write = spyOn(setupIo, "writeAppliedSetup").mockImplementation((gameId, params) => {
-    const result = realWrite(gameId, params);
+  const write = spyOn(setupIo, "writeAppliedSetup").mockImplementation(async (gameId, params) => {
+    const result = await realWrite(gameId, params);
     artifact = result.setupPath;
     physicalWriteObserved = artifact !== null && fs.existsSync(artifact);
     db.update(experiments).set({ headVersionId: sibling }).where(eq(experiments.id, sid)).run();
     return result;
   });
   try {
-    const result = await setupEngineerTools.applyChangesTool.execute!({
-      driverConfirmed: true,
-      goal: "confirmed front bar increase",
-      changes: [{ component: "Front Anti-Roll Bar", direction: "increase", magnitude: "small", reason: "confirmed" }],
-    }, { requestContext: context } as ToolExecutionContext);
+    const result = await applyFrontBar(execution);
     expect(physicalWriteObserved).toBe(true);
     expect(result as unknown).toMatchObject({ ok: false });
     expect(fs.existsSync(artifact!)).toBe(false);
@@ -129,10 +174,7 @@ test("checkout after physical apply write removes only its artifact and creates 
     expect(await db.select().from(experimentActions).where(eq(experimentActions.experimentId, sid)).all()).toEqual([]);
   } finally {
     write.mockRestore();
-    await db.delete(experimentActions).where(eq(experimentActions.experimentId, sid)).run();
-    await db.delete(experimentVersions).where(eq(experimentVersions.experimentId, sid)).run();
-    await db.delete(experiments).where(eq(experiments.id, sid)).run();
-    fs.rmSync(dir, { recursive: true, force: true });
+    await cleanup();
   }
 });
 
@@ -172,7 +214,7 @@ test("same-turn confirmed applies fork from captured evidence while CAS follows 
     expect((await getExperiment(sid))!.headVersionId).toBe(root);
     const first = await apply("increase");
     const second = await apply("decrease");
-    expect(first).toMatchObject({ ok: true });
+    expect(TOOL_WIDGET_SCHEMAS.apply_changes.parse(first)).toMatchObject({ fileWritten: false, scale: "native", applied: [{ component: "Front Wing", from: 20, max: 50 }] });
     expect(second).toMatchObject({ ok: true });
     const children = (await listExperimentVersions(sid)).filter((version) => version.parentVersionId === root);
     expect(children).toHaveLength(2);

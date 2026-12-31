@@ -6,6 +6,8 @@
   ],
   "exports": {
     "./games/init": "./src/games/init.ts",
+    "./games/game-data": "./src/games/game-data.ts",
+    "./games/read-game-data": "./src/games/read-game-data.ts",
     "./racing/cars/resolve-name": "./src/racing/cars/resolve-name.ts",
     "./racing/tracks/resolve-name": "./src/racing/tracks/resolve-name.ts",
     "./racing/setups/catalog/data": "./src/racing/setups/catalog/data.ts",
@@ -13,7 +15,6 @@
     "./racing/tracks/geometry/outlines": "./src/racing/tracks/geometry/outlines.ts",
     "./racing/tracks/geometry/extracted": "./src/racing/tracks/geometry/extracted.ts",
     "./racing/tracks/recording/outlines": "./src/racing/tracks/recording/outlines.ts",
-    "./racing/tracks/storage/sectors": "./src/racing/tracks/storage/sectors.ts",
     "./racing/tracks/geometry/generated-raceline": "./src/racing/tracks/geometry/generated-raceline.ts"
   },
   "scripts": {
@@ -31,7 +32,8 @@
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
-    "@raceiq/game-gt7-metadata": "workspace:*"
+    "@raceiq/game-gt7-metadata": "workspace:*",
+    "@raceiq/game-raceroom-metadata": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/analysis-core": "workspace:*"

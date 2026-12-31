@@ -21,6 +21,26 @@ Standalone `bun run dev:server` defaults to HTTP/WebSocket port `3117`, Vite alo
 
 Set `SERVER_PORT` to override automatic backend port selection or `DATA_DIR` to override development data location. Use `bun run dev --onboarding false` to bypass onboarding without changing persisted settings.
 
+## Track maps, images and data
+
+Track maps, car images, birds-eye pictures, and the car and track data are in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs): one folder per game, and `shared/` for corner names and guides. RaceIQ keeps copies in `packages/game-<id>/assets` (maps and pictures), `packages/game-<id>-metadata/assets` (car and track data) and `packages/shared/data/tracks`, which Git ignores. `bun run dev`, tests and builds download it when it is missing or outdated; the first download needs Git and a connection. To do it yourself:
+
+```bash
+bun run assets:pull                         # every game
+bun run assets:pull "acc/**"                # exact paths or globs, as in raceiq-game-packs
+```
+
+`packages/shared/data/game-packs.json` names the commit to download (`sourceCommit`) and the oldest pack release that the app accepts (`packageVersion`).
+
+To change or add a file:
+
+1. Clone raceiq-game-packs and edit the file there.
+2. Start RaceIQ with `RACEIQ_GAME_PACKS_DIR` set to that clone, for example `RACEIQ_GAME_PACKS_DIR=../raceiq-game-packs bun run dev`. Test results are not reused while it is set. A build needs `bunx turbo run build --force` to pick up later edits.
+3. Open a pull request in raceiq-game-packs.
+4. After it is merged, set `sourceCommit` to the new commit in RaceIQ. Raise `packageVersion` only when RaceIQ needs files that older releases do not have, and publish that release first.
+
+A file that you change directly in one of those folders stays as it is, and `assets:pull` names it. Delete the original before you write it: downloaded files are links into a cache that all worktrees share.
+
 ## Seed a disposable database
 
 Populate `DATA_DIR` with representative committed telemetry and demo records:
@@ -92,7 +112,35 @@ bun run test
 bun run test:all
 ```
 
+### Data, AI and track tools
+
+```bash
+# Dump mode (develop without a running game — captures raw packets)
+bun run dev:dump:fm            # dump Forza Motorsport packets
+bun run dev:dump:f1            # dump F1 2025 packets
+bun run dev:dump:acc           # dump ACC packets
+
+# AI development (Mastra agent playground)
+bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
+
+# Utility scripts
+bun run fixtures:pull          # download remote fixtures (optional paths/globs)
+bun run laps:export            # export lap data
+bun run laps:import            # import lap data
+bun run lighthouse             # run Lighthouse audit on local dev server
+bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.html and generated JSON)
+bun run race-engineer:catalog:check  # fail when the generated Race Engineer coverage files are stale (--check --repeat)
+bun run bench:race-engineer    # time RaceEventDetector.detect over every engineer replay preset (--runs, --passes)
+bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
+bun run tracks:racing-line-compare  # compare generated lines with game-supplied racing lines (crossing recall/precision, wrong side on long straights)
+bun run tracks:racelines          # rewrite the raceiq-racing-line path in each track/map SVG for every track/route with edges; rerun after boundary data changes
+```
+
 Backend type checking uses `bun run --cwd apps/backend typecheck`. It forces a full composite check rather than trusting incremental state: TypeScript 7.0.2 produced a locationless TS2589 on incremental runs while fresh checks passed. No diagnostics are disabled.
+
+## Shared Turbo cache
+
+Outside GitHub Actions, `postinstall` runs `scripts/dev/turbo-cache.ts`, which writes the gitignored `.turbo/config.json` so every worktree shares one Turbo cache at `<os tmpdir>/turbo-cache` (macOS `$TMPDIR`, Linux `/tmp`, Windows `%TEMP%`). Entries are keyed by task hash, so worktrees never overwrite each other's results. CI (`GITHUB_ACTIONS` set) keeps `turbo.json`'s `.turbo/cache` for `actions/cache`. Set `TURBO_CACHE_DIR` to override. `bun run turbo:clean` deletes the shared cache immediately.
 
 ## Git hooks
 

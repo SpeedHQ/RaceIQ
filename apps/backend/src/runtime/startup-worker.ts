@@ -7,12 +7,13 @@ import { createDatabaseWriteLeaseAuthority, installDatabaseWriteTestHooks, type 
 import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
 import { holdManualStaleReprocess } from "@raceiq/backend-core/session-capture/reprocess-stale";
+import type { ReplacedRecording } from "@raceiq/backend-core/session-capture/recording-owner";
+import { scheduleReplacedRecordingRemoval } from "@raceiq/backend-core/session-capture/replaced-files";
+import { isRecordingLeaseRequest, RecordingLeaseHost, type RecordingLeaseRequest } from "./recording-lease-port";
 import { createStartupReadiness } from "./startup-readiness";
-import type { StartupQueueJobId } from "./startup-jobs";
 
-type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "strategy-history-updated"; event: StrategyHistoryUpdatedMessage } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
+type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "strategy-history-updated"; event: StrategyHistoryUpdatedMessage } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | { type: "recording-files-replaced"; replaced: ReplacedRecording } | RecordingLeaseRequest | WriteLeaseRequest;
 export interface StartupWorkerHandle { stop(): Promise<void>; }
-export type StartupWorkerTestEvent = { type: "candidatePrepared" | "transactionOpen" | "beforeCommit" | "afterCommit"; eventId: number; sessionId: number } | { type: "stageEntered"; stage: StartupQueueJobId | "dashboard"; eventId: number } | { type: "workerStopped" | "workerExited"; code?: number };
 
 export function startStartupWorker(
   notifyDashboardUpdated: () => void,
@@ -46,7 +47,8 @@ export function startStartupWorker(
     const { promise: exit, resolve: resolveExit, reject: rejectExit } = Promise.withResolvers<void>();
     void exit.catch(() => {});
     let drain: Promise<void> | null = null;
-    const authority = createDatabaseWriteLeaseAuthority((message: WriteLeaseResponse) => worker.postMessage(message), client);
+    const authority = createDatabaseWriteLeaseAuthority((message: WriteLeaseResponse) => worker.postMessage(message), client, "startup worker");
+    const recordingLeases = new RecordingLeaseHost((message) => worker.postMessage(message));
     const removeWriteTestHooks = workerTestPort ? installDatabaseWriteTestHooks({
       waiting: (operation) => workerTestPort.postMessage({ type: "writeWaiting", operation }),
     }) : null;
@@ -74,6 +76,8 @@ export function startStartupWorker(
     };
     const handleMessage = (message: WorkerMessage): void => {
       if (message.type.startsWith("write-lease-")) { authority.receive(message as WriteLeaseRequest); return; }
+      if (isRecordingLeaseRequest(message)) { recordingLeases.receive(message); return; }
+      if (message.type === "recording-files-replaced") { scheduleReplacedRecordingRemoval(message.replaced); return; }
       if (message.type === "queue-finished") { releaseManualReprocess(); return; }
       if (message.type === "error") { console.error(`[StartupWorker] ${message.task} failed: ${message.error}`); return; }
       if (message.type === "stopped") { acknowledged = true; return; }
@@ -83,6 +87,7 @@ export function startStartupWorker(
     worker.on("error", (error) => console.error("[StartupWorker] Worker failed:", error));
     worker.on("exit", (code) => {
       exited = true;
+      recordingLeases.close();
       releaseManualReprocess();
       if (!stopping && !acknowledged) console.error(`[StartupWorker] Worker exited unexpectedly (${code})`);
       // The parent owns native SQL handles. Reclaim admission only after

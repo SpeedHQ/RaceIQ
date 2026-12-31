@@ -6,6 +6,7 @@
   "globalPassThroughEnv": [
     "RACEIQ_FIXTURES_CACHE",
     "RACEIQ_FIXTURES_DIR",
+    "RACEIQ_GAME_PACKS_DIR",
     "TMPDIR",
     "HOME",
     "USERPROFILE",
@@ -236,11 +237,7 @@
   "tasks": {
     "browser:harness": {},
     "browser:app": {},
-    "browser:fresh": {},
     "browser:tunes": {},
-    "browser:tunes-unseeded": {},
-    "browser:seeded-analyse": {},
-    "browser:seeded-compare": {},
     "browser:seeded-live": {},
     "browser:seeded-experiments": {},
     "browser:seeded-home": {},
@@ -269,7 +266,8 @@
     },
     "transit": {
       "dependsOn": [
-        "^transit"
+        "^transit",
+        "//#assets:pull"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -293,7 +291,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
-        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-processes.ts",
         "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
@@ -330,7 +328,7 @@
         "!test/recording/**",
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
-        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-processes.ts",
         "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
@@ -369,7 +367,7 @@
         "!test/recording/**",
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
-        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-processes.ts",
         "$TURBO_ROOT$/packages/tooling/test/integration-timings.json",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
@@ -389,8 +387,6 @@
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
-        "RACEIQ_TEST_LEG",
-        "RACEIQ_TEST_LEG_FILES_DIGEST",
         "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
@@ -410,7 +406,7 @@
         "!test/integration/**",
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
-        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-processes.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -440,6 +436,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js",
+        "$TURBO_ROOT$/packages/tooling/quality/i18n-lint-plugin.js",
         "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"
       ],
       "outputs": [],
@@ -448,7 +445,8 @@
     "build": {
       "cache": false,
       "env": [
-        "RACEIQ_DOCKER_BUILD"
+        "RACEIQ_DOCKER_BUILD",
+        "RACEIQ_RELEASE_BUILD"
       ],
       "passThroughEnv": [
         "RACEIQ_FORCE_BUILD"
@@ -485,6 +483,14 @@
       ],
       "outputs": []
     },
+    "//#assets:pull": {
+      "inputs": [
+        "packages/shared/data/game-packs.json",
+        "packages/test-support/src/data/pull-game-files.ts",
+        "packages/test-support/src/data/remote-fixtures.ts"
+      ],
+      "cache": false
+    },
     "client#build": {
       "dependsOn": [
         "transit",
@@ -502,6 +508,9 @@
         "!playwright.config.ts",
         "!tsconfig.stories.json",
         "!dist/**"
+      ],
+      "env": [
+        "RACEIQ_GAME_PACKS_DIR"
       ],
       "outputs": [
         "dist/**"

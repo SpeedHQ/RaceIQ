@@ -12,6 +12,7 @@ import { gt7Strategy } from "../../../src/race-events/games/gt7/strategy";
 import { iracingStrategy } from "../../../src/race-events/games/iracing/strategy";
 import { lmuStrategy } from "../../../src/race-events/games/lmu/strategy";
 import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
+import { raceroomStrategy } from "../../../src/race-events/games/raceroom/strategy";
 import { SINGLE_BATCH_SILENT_VARIANTS, runHandlerSteps, type EmittedDraft, type HandlerStep } from "../../support/race-events/handler-harness";
 
 type FrameHandler = Extract<AnyHandler, { kind: "frame" }>;
@@ -21,6 +22,7 @@ type Cell = { status: string; handler?: AnyHandler };
 const AREAS: Record<GameId, Record<string, Cell>> = {
   "fm-2023": fm2023Strategy, "f1-2025": f12025Strategy, acc: accStrategy, "ac-evo": acEvoStrategy,
   iracing: iracingStrategy, lmu: lmuStrategy, ams2: ams2Strategy, gt7: gt7Strategy,
+  raceroom: raceroomStrategy as Record<string, Cell>,
 };
 
 const handlerOf = (game: GameId, event: CalloutEventId): FrameHandler => {
@@ -108,15 +110,59 @@ describe("fuel-warning handlers: fuel-low and fuel-critical", () => {
       expect(fuelWarning(game, [1.5, 1.2, 0.5])).toEqual([[], [], [fuelDraft(game, "fuel-critical", 0.5)]]);
       expect(fuelWarning(game, [0.5, 0.4])).toEqual([[], []]);
     });
-    test(`${game} fuel-per-lap of 0, missing, or negative volume disarms and the next valid frame re-baselines`, () => {
+    test(`${game} late-arriving estimate below 2 laps fires fuel-low once`, () => {
+      expect(drive(game, "fuel-warning", [
+        { values: { "fuel.remaining-volume": 15 } },
+        { values: fuelInputs(game, 1.5) },
+      ])).toEqual([[], [fuelDraft(game, "fuel-low", 1.5)]]);
+    });
+    test(`${game} late-arriving estimate below 1 lap fires only fuel-critical`, () => {
+      expect(drive(game, "fuel-warning", [
+        { values: { "fuel.remaining-volume": 5 } },
+        { values: fuelInputs(game, 0.5) },
+      ])).toEqual([[], [fuelDraft(game, "fuel-critical", 0.5)]]);
+    });
+    test(`${game} temporary missing estimate preserves latches and restarting recovery re-arms`, () => {
+      expect(drive(game, "fuel-warning", [
+        { values: fuelInputs(game, 3) },
+        { values: fuelInputs(game, 1.5) },
+        { values: { "fuel.remaining-volume": 15 } },
+        { values: fuelInputs(game, 1.2) },
+        { values: fuelInputs(game, 0.9) },
+      ])).toEqual([[], [fuelDraft(game, "fuel-low", 1.5)], [], [], [fuelDraft(game, "fuel-critical", 0.9)]]);
+      expect(drive(game, "fuel-warning", [
+        { values: fuelInputs(game, 3) },
+        { values: fuelInputs(game, 1.5) },
+        { values: { "fuel.remaining-volume": 15 } },
+        { values: fuelInputs(game, 3) },
+        { values: fuelInputs(game, 1.5) },
+      ])).toEqual([[], [fuelDraft(game, "fuel-low", 1.5)], [], [], [fuelDraft(game, "fuel-low", 1.5)]]);
+    });
+    test(`${game} fuel-per-lap of 0 or missing preserves the baseline for the next reliable estimate`, () => {
       expect(drive(game, "fuel-warning", [
         { values: fuelInputs(game, 3) }, { values: { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": 0 } },
         { values: fuelInputs(game, 1.5) }, { values: fuelInputs(game, 0.9) },
-      ])).toEqual([[], [], [], [fuelDraft(game, "fuel-critical", 0.9)]]);
+      ])).toEqual([[], [], [fuelDraft(game, "fuel-low", 1.5)], [fuelDraft(game, "fuel-critical", 0.9)]]);
       expect(drive(game, "fuel-warning", [
         { values: fuelInputs(game, 3) }, { values: { "fuel.remaining-volume": 15 } }, { values: fuelInputs(game, 1.5) },
-        { values: { "fuel.remaining-volume": -1, "fuel.fuel-per-lap": 10 } }, { values: fuelInputs(game, 1.5) }, { values: fuelInputs(game, 0.5) },
-      ])).toEqual([[], [], [], [], [], [fuelDraft(game, "fuel-critical", 0.5)]]);
+      ])).toEqual([[], [], [fuelDraft(game, "fuel-low", 1.5)]]);
+    });
+    test(`${game} estimate missing during refuel preserves latches until a reliable recovery clears them`, () => {
+      expect(drive(game, "fuel-warning", [
+        { values: fuelInputs(game, 3) },
+        { values: fuelInputs(game, 0.9) },
+        { values: { "fuel.remaining-volume": 30 } },
+        { values: fuelInputs(game, 0.9) },
+        { values: { "fuel.remaining-volume": 30 } },
+        { values: fuelInputs(game, 3) },
+        { values: fuelInputs(game, 0.9) },
+      ])).toEqual([[], [fuelDraft(game, "fuel-critical", 0.9)], [], [], [], [], [fuelDraft(game, "fuel-critical", 0.9)]]);
+    });
+    test(`${game} negative volume disarms and the next valid frame re-baselines`, () => {
+      expect(drive(game, "fuel-warning", [
+        { values: fuelInputs(game, 3) }, { values: { "fuel.remaining-volume": -1, "fuel.fuel-per-lap": 10 } },
+        { values: fuelInputs(game, 1.5) }, { values: fuelInputs(game, 0.5) },
+      ])).toEqual([[], [], [], [fuelDraft(game, "fuel-critical", 0.5)]]);
     });
   }
 });
@@ -398,6 +444,7 @@ describe("cell status", () => {
     lmu: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     ams2: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     gt7: { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
+    raceroom: { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
   };
   for (const [game, cells] of Object.entries(expected)) {
     test(`${game} strategy cells`, () => {

@@ -3,6 +3,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { Alert, AlertDescription, AlertTitle } from "@raceiq/client-ui/alert";
 import { Badge } from "@raceiq/client-ui/badge";
 import { Button } from "@raceiq/client-ui/button";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
@@ -62,29 +63,25 @@ export function IRacingCapture() {
 
   const status = query.data;
   return (
-    <section aria-labelledby="iracing-capture-heading" className="mt-3 flex flex-col gap-4 border-t border-app-border pt-3">
-      <div>
-        <h4 id="iracing-capture-heading" className="text-sm font-semibold text-app-text">{m.settings_iracing_title()}</h4>
-        <p className="text-sm text-app-text-muted">{m.settings_iracing_description()}</p>
-      </div>
+    <section aria-label={m.settings_iracing_title()} className="space-y-4">
+      <SettingRow id="iracing-capture" label={m.settings_iracing_title()} help={m.settings_iracing_description()}>
+        <Button type="button" className="!rounded-full" aria-busy={query.isLoading || mutation.isPending} disabled={query.isLoading || query.isError || mutation.isPending || !status?.supported} onClick={() => mutation.mutate(!status?.connected)}>
+          {buttonLabel(query.isLoading || mutation.isPending, status?.connected)}
+        </Button>
+      </SettingRow>
       <Alert>
         <AlertTitle>{m.settings_iracing_opt_in_title()}</AlertTitle>
         <AlertDescription>{m.settings_iracing_opt_in_description()}</AlertDescription>
       </Alert>
-      <div className="flex flex-wrap items-center gap-3">
-        {status && <StatusBadge state={status.state} />}
-        {status?.connected && <span className="text-sm text-muted-foreground">{m.settings_iracing_armed()}</span>}
-      </div>
+      {status && <div className="flex flex-wrap items-center gap-3">
+        <StatusBadge state={status.state} />
+        {status.connected && <span className="text-app-detail text-app-text-secondary">{m.settings_iracing_armed()}</span>}
+      </div>}
       {query.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_query_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_query_error()}</AlertDescription></Alert>}
       {mutation.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_mutation_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_mutation_error()}</AlertDescription></Alert>}
       {status && <StatusAlerts status={status} />}
       {status && <StatusDetails status={status} />}
-      <p className="text-xs text-muted-foreground">{m.settings_iracing_local_files_note()}</p>
-      <div>
-        <Button type="button" aria-busy={query.isLoading || mutation.isPending} disabled={query.isLoading || query.isError || mutation.isPending || !status?.supported} onClick={() => mutation.mutate(!status?.connected)}>
-          {buttonLabel(query.isLoading || mutation.isPending, status?.connected)}
-        </Button>
-      </div>
+      <p className="text-app-detail text-app-text-secondary">{m.settings_iracing_local_files_note()}</p>
     </section>
   );
 }
@@ -117,11 +114,11 @@ function StatusAlerts({ status }: Props) {
 
 function StatusDetails({ status }: Props) {
   return (
-    <dl className="grid gap-2 text-sm sm:grid-cols-2">
-      <div><dt className="font-medium">{m.settings_iracing_source_directory()}</dt><dd className="break-all text-muted-foreground">{status.sourceDirectory ?? m.settings_iracing_not_available()}</dd></div>
-      <div><dt className="font-medium">{m.settings_iracing_archive_directory()}</dt><dd className="break-all text-muted-foreground">{status.archiveDirectory}</dd></div>
-      <div><dt className="font-medium">{m.settings_iracing_saved_count()}</dt><dd className="text-muted-foreground">{status.savedFiles}</dd></div>
-      <div><dt className="font-medium">{m.settings_iracing_last_file()}</dt><dd className="break-all text-muted-foreground">{status.lastSavedFile ?? m.settings_iracing_none()}</dd></div>
+    <dl className="grid gap-3 text-app-detail sm:grid-cols-2">
+      <div><dt className="font-medium">{m.settings_iracing_source_directory()}</dt><dd className="break-all text-app-text-secondary">{status.sourceDirectory ?? m.settings_iracing_not_available()}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_archive_directory()}</dt><dd className="break-all text-app-text-secondary">{status.archiveDirectory}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_saved_count()}</dt><dd className="text-app-text-secondary">{status.savedFiles}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_last_file()}</dt><dd className="break-all text-app-text-secondary">{status.lastSavedFile ?? m.settings_iracing_none()}</dd></div>
     </dl>
   );
 }

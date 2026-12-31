@@ -42,13 +42,13 @@ export interface AnalysisTelemetryModel {
 }
 
 export type PacketUnit = "fraction" | "litre" | "celsius" | "fahrenheit" | "psi" | "watt" | "newton-metre";
-export interface ScalarTelemetrySpec<Unit extends PacketUnit = PacketUnit> {
+interface ScalarTelemetrySpec<Unit extends PacketUnit = PacketUnit> {
   packetUnit: Unit;
   binding?: SemanticMetricBinding;
 }
 
 /** Presence declares a channel whose values originate in the game source. */
-export interface TelemetryChannelSpec {
+interface TelemetryChannelSpec {
   source: "direct";
   freshness: "continuous" | "pit-snapshot" | "static";
   binding?: SemanticMetricBinding;
@@ -170,6 +170,9 @@ export interface GameAdapter {
   /** Resolve a car name or setup folder to its identity, if it names exactly one car. */
   getCarIdByName?(name: string): string | undefined;
 
+  /** Whether two car identities are one car. Only for games that spell a car in more than one way. */
+  isSameCar?(carId: string, otherCarId: string): boolean;
+
   /** Tire health thresholds — health is 0 (dead) to 1 (fresh) */
   tireHealthThresholds: { green: number; yellow: number };
 
@@ -191,6 +194,8 @@ export interface GameAdapter {
   suspensionThresholds: {
     values: number[];
     millimeterMode?: "absolute" | "centered";
+    /** The game has no fixed zero for travel, so colors are placed around each corner's own parked height. */
+    calibrateFromIdle?: boolean;
   };
 
   /**

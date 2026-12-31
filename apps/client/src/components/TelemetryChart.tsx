@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { clampVisibleRange, type ChartRange } from "../lib/chart-range";
+import { ChartPlotContext } from "./chart-plot";
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
 
 interface Props {
@@ -51,6 +53,7 @@ export function pixelAlignedCursorBBox(x: number, y: number, size: number): uPlo
 const CURSOR_POINT_SIZE = 6;
 
 export function TelemetryChart({ data, syncKey, height = 200, title, fillColors, onCursorMove, onRangeSelect, visibleRange, onZoomOut }: Props) {
+  const Plot = useContext(ChartPlotContext);
   const containerRef = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
@@ -219,7 +222,7 @@ export function TelemetryChart({ data, syncKey, height = 200, title, fillColors,
 
     if (syncKey) getSync(syncKey);
 
-    const plot = new uPlot(buildOpts(rect.width), uplotData, el);
+    const plot = new Plot(buildOpts(rect.width), uplotData, el);
     plotRef.current = plot;
     const domainMin = data.distance[0];
     const domainMax = data.distance.at(-1);
@@ -240,7 +243,7 @@ export function TelemetryChart({ data, syncKey, height = 200, title, fillColors,
       plot.destroy();
       plotRef.current = null;
     };
-  }, [buildOpts, data, syncKey, visibleRange]);
+  }, [Plot, buildOpts, data, syncKey, visibleRange]);
 
   // Resize handler
   useEffect(() => {
@@ -267,7 +270,7 @@ export function TelemetryChart({ data, syncKey, height = 200, title, fillColors,
       {title && (
         <div className="relative flex items-center justify-center px-1 pb-0.5">
           <span className="text-app-caption font-semibold uppercase tracking-wider text-app-text-secondary">{title}</span>
-          <span className="absolute right-1 hidden text-app-caption text-app-text-dim @3xl/workspace:inline">Click &amp; drag to zoom · Double-click to zoom out</span>
+          <span className="absolute right-1 hidden text-app-caption text-app-text-dim @3xl/workspace:inline">{m.chart_zoom_hint()}</span>
         </div>
       )}
       <div ref={outerRef} className="relative w-full">

@@ -1,4 +1,4 @@
-export type AccBroadcastSourceState = "available" | "unavailable" | "stale" | "malformed";
+type AccBroadcastSourceState = "available" | "unavailable" | "stale" | "malformed";
 export type AccBroadcastSourceReason = "ready" | "not-connected" | "not-registered" | "no-session" | "incomplete-grid" | "session-reset" | "source-timeout" | "malformed-datagram" | "sequence-gap" | "duplicate-car-index" | "too-many-competitors" | "invalid-driver-index" | "capture-overflow" | "malformed-capture-record";
 
 export interface AccBroadcastSnapshot {
@@ -6,7 +6,7 @@ export interface AccBroadcastSnapshot {
   extension?: AccBroadcastExtension;
 }
 
-export type AccBroadcastLocation = number;
+type AccBroadcastLocation = number;
 
 export interface AccBroadcastLap {
   timeMs: number | null;
@@ -40,7 +40,7 @@ export interface AccBroadcastCar {
   currentLapTimeMs: number | null;
 }
 
-export interface AccBroadcastDriver {
+interface AccBroadcastDriver {
   firstName: string;
   lastName: string;
   shortName: string;

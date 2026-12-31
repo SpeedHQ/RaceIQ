@@ -8,7 +8,7 @@ export interface DevSpeechTextCatalog {
   oracles?: ReadonlyArray<{ oracleId: string; text: string }>;
 }
 
-export interface DevSpeechTextResolver {
+interface DevSpeechTextResolver {
   segments(segmentIds: readonly string[]): string | null;
   fullLine(lineId: string): string | null;
   oracle(oracleId: string): string | null;

@@ -22,6 +22,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
 - [Practice lap references](guides/practice-lap-references.md) — use recorded laps to compare live braking and throttle markers.
+- [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
 - [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.
@@ -32,6 +33,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 
 - [No telemetry in RaceIQ](troubleshooting/no-telemetry.md) — your game is running but nothing records.
 - [Can't open the dashboard from another device](troubleshooting/other-device.md) — phone, tablet or second PC can't connect.
+- [Track maps or car images are missing](troubleshooting/missing-maps.md) — a game shows no maps or car pictures.
 - [Forgot dashboard password](troubleshooting/forgot-password.md) — reset it from a terminal.
 - [AI features not working](troubleshooting/ai-errors.md) — missing keys, empty model lists and slow answers.
 - [Get help](troubleshooting/get-help.md) — send a diagnostic export or logs to the team.

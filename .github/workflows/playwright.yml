@@ -15,21 +15,15 @@ on:
         default: '["mars-ubuntu-2vcpu-6g", "mars-retry-3"]'
       projects:
         description: "Playwright project flags passed to the gate"
-        required: false
+        required: true
         type: string
-        default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=game-lmu"
-      units:
-        description: "JSON list of planned feature units; each runs as its own Playwright process. Replaces `projects`, `server-set` and `workers`."
-        required: false
-        type: string
-        default: ""
       workers:
         description: "Playwright workers per job (PW_WORKERS); each worker owns a seeded server lane"
         required: false
         type: number
         default: 1
       server-set:
-        description: "Playwright server set: all, fresh, tunes, tunes-unseeded, or seeded"
+        description: "Playwright server set: all, tunes, seeded, isolated, or smoke"
         required: false
         type: string
         default: all
@@ -134,6 +128,8 @@ jobs:
 
       - name: Install workspace dependencies
         run: bun packages/tooling/ci/workflow-ops.ts install-retry
+      - name: Pull car and track data
+        run: bun run assets:pull "packages/game-*-metadata/assets/**" "shared/**"
       - name: Download upstream Paraglide
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == '' && inputs.paraglide-artifact != ''
         uses: actions/download-artifact@v8
@@ -186,11 +182,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-e2e-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-e2e-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-e2e-${{ runner.os }}-
 
       - name: Check Playwright project discovery
-        if: inputs.units == ''
         working-directory: apps/e2e
         env:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
@@ -200,7 +195,6 @@ jobs:
         run: bun run ../../packages/tooling/playwright-ci.ts test --list
 
       - name: Run Playwright gate
-        if: inputs.units == ''
         working-directory: apps/e2e
         env:
           # Collect replay allocations sooner inside memory-limited CI runners.
@@ -212,27 +206,6 @@ jobs:
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
           PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'apps/e2e/test-data-seed-artifact/app.db' || '' }}
         run: bun run ../../packages/tooling/playwright-ci.ts test
-
-      - name: Run each feature
-        if: inputs.units != ''
-        env:
-          # Collect replay allocations sooner inside memory-limited CI runners.
-          BUN_OPTIONS: "--smol"
-          E2E_SERVER_MODE: ${{ inputs.server-mode }}
-          E2E_UNITS: ${{ inputs.units }}
-          RACEIQ_DISABLE_TRAY: "1"
-          PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'apps/e2e/test-data-seed-artifact/app.db' || '' }}
-        run: bun packages/tooling/ci/run-feature-e2e.ts
-
-      - name: Upload feature receipts
-        if: ${{ always() && inputs.units != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-receipts-${{ inputs.artifact-name }}
-          path: apps/e2e/test-results/receipts/*.json
-          overwrite: true
-          if-no-files-found: warn
-          retention-days: 1
 
       - name: Upload Playwright artifacts
         if: always()
@@ -246,16 +219,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload E2E timing report
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-report-${{ inputs.artifact-name }}
-          path: |
-            apps/e2e/test-results/e2e-report.json
-            apps/e2e/test-results/*/e2e-report.json
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Upload server diagnostics
         if: always()
         uses: actions/upload-artifact@v7
@@ -264,7 +227,8 @@ jobs:
           path: |
             apps/e2e/test-data*/raceiq*.log
             apps/e2e/test-data*/crash.log
-            apps/e2e/test-results/*/server-logs/**
+            apps/e2e/test-results/test-data*/raceiq*.log
+            apps/e2e/test-results/test-data*/crash.log
             dist/crash.log
             crash.log
           retention-days: 7

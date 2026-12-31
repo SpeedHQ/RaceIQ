@@ -1,13 +1,11 @@
 import { m } from "@raceiq/client-platform/messages";
+import { StepFrame } from "../StepFrame";
 import { RecordingIllustration } from "./RecordingIllustration";
 
 export function RecordingStep() {
   return (
-    <div className="flex flex-col items-center justify-center py-6 text-center">
-      <RecordingIllustration />
-      <h2 className="mb-2 text-2xl font-bold tracking-tight text-app-text">{m.ob_recording_title()}</h2>
-      <p className="mt-2 max-w-md text-sm leading-relaxed text-app-text-muted">{m.ob_community_recording()}</p>
-      <p className="mt-3 max-w-md text-sm leading-relaxed text-app-text-muted">{m.ob_recording_motec()}</p>
-    </div>
+    <StepFrame title={m.ob_recording_title()} help={m.ob_community_recording()} previewTitle={m.ob_preview_recording()} preview={<RecordingIllustration />}>
+      <p className="text-app-subtext leading-relaxed text-app-text-secondary">{m.ob_recording_motec()}</p>
+    </StepFrame>
   );
 }

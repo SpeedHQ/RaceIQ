@@ -10,14 +10,13 @@ import { patchCarSetup, WRITABLE_CARSETUP_KNOBS } from "@raceiq/game-ac-evo/cars
 import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
 import { getAcEvoCarByFolder, getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
-import { AccSetupJsonSchema, setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
-import type { AccGameId } from "../services";
+import { AccSetupJsonSchema, setupFileFormat, type SetupGameId } from "@raceiq/shared/racing/setups/file-formats";
 import { isSetupFileNameForGame } from "@raceiq/shared/racing/setups/file-formats";
 import { sanitisePathSegment } from "../tune-shared";
 
 interface SetupFileListing { carModel: string; trackName: string; fileName: string; absolutePath: string; modifiedAt: string; }
 
-export function listSetupFiles(gameId: AccGameId, baseDir: string): SetupFileListing[] {
+export function listSetupFiles(gameId: SetupGameId, baseDir: string): SetupFileListing[] {
   const out: SetupFileListing[] = [];
   const directories = (dir: string) => {
     try { return readdirSync(dir).filter((name) => statSync(resolve(dir, name)).isDirectory()); }
@@ -39,7 +38,7 @@ export function listSetupFiles(gameId: AccGameId, baseDir: string): SetupFileLis
   return out;
 }
 
-export function expectedSetupsDir(gameId: AccGameId): string {
+export function expectedSetupsDir(gameId: SetupGameId): string {
   return tryGetServerGame(gameId)?.getSetupsDirCandidates?.(process.env.RACEIQ_SETUP_HOME ?? homedir())[0] ?? "";
 }
 

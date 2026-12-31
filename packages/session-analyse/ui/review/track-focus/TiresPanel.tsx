@@ -1,7 +1,8 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo, useState } from "react";
 import { Lane, type AnnotationMarker, type LaneSeries } from "./Lane";
 import type { TrackFocusTrace } from "./types";
-import { ChartSpread, type TooltipDisplayMode } from "./ChartTooltip";
+import { ChartSpread, orderedTooltipStats, type TooltipDisplayMode } from "./ChartTooltip";
 
 import type { TireAverages, TireTraces } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { indexAtFrac } from "@raceiq/analysis-core/racing/laps/trace/sample";
@@ -108,8 +109,8 @@ function TireMetricSection({
       <div className="space-y-1">
         <ChartSpread values={metricValues.map((sample) => sample.value)} format={(value) => value.toFixed(1)} />
         <div className="font-mono tabular-nums text-app-text-dim">
-          {wheel ? WHEEL_LABELS[wheel] : "Peak"}: {Number.isFinite(value) ? value.toFixed(1) : "—"}
-          {primaryRange && <span className="block text-app-text-muted">min–max: {primaryRange[0].toFixed(1)}–{primaryRange[1].toFixed(1)}</span>}
+          {wheel ? WHEEL_LABELS[wheel] : m.trackfocus_peak()}: {Number.isFinite(value) ? value.toFixed(1) : "—"}
+          {primaryRange && <span className="block text-app-text-muted">{m.trackfocus_range({ min: primaryRange[0].toFixed(1), max: primaryRange[1].toFixed(1) })}</span>}
         </div>
       </div>
     );
@@ -130,7 +131,7 @@ function TireMetricSection({
         series={lineSeries(available, getTrace, primaryLapId)}
       />
       <Button variant="app-outline" size="app-sm" onClick={() => setExpanded((value) => !value)}>
-        {expanded ? "Hide per-wheel detail" : "Show per-wheel detail"}
+        {expanded ? m.trackfocus_wheels_hide() : m.trackfocus_wheels_show()}
       </Button>
       {expanded &&
         WHEELS.map((wheel) => (
@@ -197,7 +198,7 @@ export function TiresPanel({
       ))}
       {tireWearContinuous && wearLaps.length ? (
         <Lane
-          title="Tyre wear (% worn)"
+          title={m.trackfocus_wear()}
           domain={[0, 100]}
           cursorFrac={cursorFrac}
           onCursorFrac={onCursorFrac}
@@ -207,17 +208,13 @@ export function TiresPanel({
           tooltip={(frac) => {
             const samples = wearLaps.map((lap) => ({ lap, value: lap.tireWearTrace ? peak(lap.tireWearTrace, indexAtFrac(lap, frac)) * 100 : 0 }));
             if (tooltipMode === "per-lap") return <div className="space-y-0.5 font-mono tabular-nums"><ChartSpread values={samples.map((sample) => sample.value)} format={(value) => `${value.toFixed(1)}%`} />{samples.sort((a, b) => b.value - a.value).map(({ lap, value }) => <div key={lap.lapId}><span className={lap.lapId === primaryLapId ? "text-app-accent" : "text-app-text-muted"}>L{lap.lapNumber}</span>: {value.toFixed(1)}%</div>)}</div>;
-            const sorted = samples.map(({ value }) => value).sort((a, b) => a - b);
-            const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];
-            const primary = samples.find(({ lap }) => lap.lapId === primaryLapId)?.value;
-            const stats: Array<readonly [string, number | undefined]> = [["max", sorted.at(-1)], ["median", median], ["min", sorted[0]]];
-            stats.splice(primary == null ? 1 : primary >= median ? 1 : 2, 0, ["primary", primary]);
+            const stats = orderedTooltipStats(samples.map(({ lap, value }) => ({ id: lap.lapId, value })), primaryLapId);
             return <div className="space-y-0.5 font-mono tabular-nums">{stats.map(([label, value]) => <div key={label} className={label === "primary" ? "text-app-accent" : "text-app-text-muted"}>{label}: <span className="text-app-text">{value == null ? "—" : `${value.toFixed(1)}%`}</span></div>)}</div>;
           }}
           series={lineSeries(wearLaps, (lap) => lap.tireWearTrace, primaryLapId).map((item) => ({ ...item, values: Float32Array.from(item.values, (value) => value * 100) }))}
         />
       ) : (
-        <div className="text-app-text-dim text-sm">Tyre wear unavailable for this game/source.</div>
+        <div className="text-app-text-dim text-sm">{m.trackfocus_no_wear()}</div>
       )}
     </div>
   );
@@ -264,17 +261,7 @@ export function FuelPanel({ traces, primaryLapId = null, cursorFrac = null, onCu
         </div>
       );
     }
-    const sorted = values.map(({ value }) => value).sort((a, b) => a - b);
-    const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];
-    const primary = values.find(({ lap }) => lap.lapId === primaryLapId)?.value;
-    const stats: Array<readonly [string, number | undefined]> = [
-      ["max", sorted.at(-1)],
-      ["median", median],
-      ["min", sorted[0]],
-    ];
-    const insertAt = primary == null ? 1 : primary >= median ? 1 : 2;
-    const summary = [...stats];
-    summary.splice(insertAt, 0, ["primary", primary]);
+    const summary = orderedTooltipStats(values.map(({ lap, value }) => ({ id: lap.lapId, value })), primaryLapId);
     return (
       <div className="space-y-0.5 font-mono tabular-nums">
         {summary.map(([label, value]) => (
@@ -291,7 +278,7 @@ export function FuelPanel({ traces, primaryLapId = null, cursorFrac = null, onCu
     <div className="space-y-3">
       {fuelLaps.length ? (
         <Lane
-          title={`Fuel level (${fuelUnit === "fraction" ? "% tank" : "L"})`}
+          title={m.trackfocus_fuel_level({ unit: fuelUnit === "fraction" ? m.trackfocus_tank_percent() : "L" })}
           domain={[0, fuelUnit === "fraction" ? 100 : Math.max(...fuelLaps.flatMap((lap) => Array.from(lap.fuel)))]}
           cursorFrac={cursorFrac}
           onCursorFrac={onCursorFrac}
@@ -307,11 +294,11 @@ export function FuelPanel({ traces, primaryLapId = null, cursorFrac = null, onCu
           }))}
         />
       ) : (
-        <div className="text-app-text-dim text-sm">Fuel data unavailable for this session.</div>
+        <div className="text-app-text-dim text-sm">{m.trackfocus_no_fuel()}</div>
       )}
       {burnRateLaps.length > 0 && (
         <Lane
-          title={`Fuel burn rate (${fuelUnitLabel(fuelUnit)})`}
+          title={m.trackfocus_fuel_burn({ unit: fuelUnitLabel(fuelUnit) })}
           domain={[0, Math.max(0.01, burnRateMax * 1.1)]}
           cursorFrac={cursorFrac}
           onCursorFrac={onCursorFrac}
@@ -328,14 +315,14 @@ export function FuelPanel({ traces, primaryLapId = null, cursorFrac = null, onCu
         />
       )}
       <div className="text-app-caption text-app-text-dim">
-        Stint evolution:{" "}
+        {m.trackfocus_stint_evolution()}:{" "}
         {laps.map((lap) => {
           const values = Array.from(lap.fuel).filter((value) => Number.isFinite(value) && value >= 0);
           const start = values[0];
           const end = values.at(-1);
           return (
             <span key={lap.lapId} className="block">
-              Lap {lap.lapNumber}: Fuel start {start == null ? "—" : start.toFixed(2)} · Fuel used {start != null && end != null && start > end ? (start - end).toFixed(2) : "—"}
+              {m.trackfocus_fuel_lap({ lap: lap.lapNumber, start: start == null ? "—" : start.toFixed(2), used: start != null && end != null && start > end ? (start - end).toFixed(2) : "—" })}
             </span>
           );
         })}

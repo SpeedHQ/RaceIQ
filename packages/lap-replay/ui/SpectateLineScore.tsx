@@ -24,7 +24,7 @@ const score = spread === null ? null : Math.max(0, Math.min(100, Math.round(100 
 const color = score === null ? undefined : severityRangeColor(100 - score, [20, 40]);
 const label = raceLine ? `${m.spectate_line_similarity()} · ${m.overlay_racing_line()}` : m.spectate_line_similarity();
 return (
-  <section className={`absolute right-3 z-20 w-40 rounded-md border border-app-border bg-app-bg/90 px-3 py-2 shadow-sm backdrop-blur-sm ${raceLine ? "bottom-3 sm:bottom-auto sm:top-3" : "top-3"}`} aria-label={label}>
+  <section className={`absolute right-3 z-20 w-40 rounded-md border border-app-border bg-app-bg/90 px-3 py-2 shadow-sm backdrop-blur-sm ${raceLine ? "bottom-3 sm:bottom-auto sm:top-3" : "top-3 max-sm:left-[3.75rem] max-sm:right-auto"}`} aria-label={label}>
     <div className="text-app-caption font-medium text-app-text-muted">{label} <span className="text-app-text-dim">· 1 s</span></div>
     {score !== null && spread !== null ? (
       <>

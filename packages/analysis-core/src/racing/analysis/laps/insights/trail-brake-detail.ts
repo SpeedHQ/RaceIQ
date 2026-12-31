@@ -1,4 +1,4 @@
-export interface TrailBrakeRatio {
+interface TrailBrakeRatio {
   trailZones: number;
   brakeZones: number;
 }

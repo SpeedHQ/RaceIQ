@@ -26,6 +26,8 @@ export type AuthStatus = {
   overrides: string[];
   language: string;
   onboardingComplete: boolean;
+  /** The client must show the wizard; with `onboardingComplete` it is a returning driver. */
+  setupDue: boolean;
   features: ReleaseFeatureFlags;
   network: { hosts: string[]; origins: string[]; originsEnabled: boolean } | null;
   interfaces: { name: string; address: string; tailnet: boolean }[];
@@ -38,6 +40,12 @@ export type AuthStatus = {
 export interface OverlayTalkKeyStatus {
   hideHotkey: string;
   talkKeyRegistered: boolean | null;
+}
+
+export interface SaveLmuSetupRequest {
+  source: { kind: "file"; path: string; sha256: string } | { kind: "upload"; contentBase64: string; trackFolder: string };
+  fileName: string;
+  edits: { id: string; delta: number }[];
 }
 
 /** The backend endpoints that shared client code calls. `apps/client` checks this against the real backend routes. */
@@ -70,6 +78,9 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/f1-25/tracks": { $get: Endpoint<NoInput> };
   "/api/ac-evo/cars": { $get: Endpoint<NoInput> };
   "/api/ac-evo/cars/:carId": { $get: Endpoint<CarId> };
+  "/api/lmu/setups": { $get: Endpoint<NoInput> };
+  "/api/lmu/setup-content": { $get: Endpoint<{ query: { path: string } }> };
+  "/api/lmu/save-setup": { $post: Endpoint<{ json: SaveLmuSetupRequest }> };
   "/api/cars": { $get: Endpoint<NoInput> };
   "/api/motec/targets": { $get: Endpoint<NoInput> };
   "/api/dashboard": { $get: Endpoint<{ query: { from: string; to: string } }> };
@@ -86,10 +97,10 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/import-ibt/commit": { $post: Endpoint<{ json: { token: string; ownership: SessionOwnership } }> };
   "/api/laps/replay-window": { $post: Endpoint<{ json: ReplayWindowRequest }, ReplayWindowResponse> };
   "/api/laps/:id": { $delete: Endpoint<Id> };
-  "/api/laps/:id/analyse": { $post: Endpoint<Id & { query: { regenerate?: "true" | "false"; cacheOnly?: "true" | "false" } }> };
   "/api/laps/:id/chat/messages/:messageId": { $delete: Endpoint<{ param: { id: string; messageId: string } }> };
   "/api/laps/:id/experiment-excluded": { $post: Endpoint<Id & { json: { excluded: boolean } }> };
   "/api/laps/:id/favorite": { $patch: Endpoint<Id & { json: { favorite: boolean } }> };
+  "/api/laps/:id/causes": { $get: Endpoint<Id> };
   "/api/laps/:id/issues": { $get: Endpoint<Id> };
   "/api/laps/:id/notes": { $patch: Endpoint<Id & { json: { notes: string | null } }> };
   "/api/laps/:id/opponent-comparison": { $post: Endpoint<Id & { json: OpponentComparisonRequest }> };

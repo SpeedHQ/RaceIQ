@@ -1,9 +1,8 @@
 import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import {
-  convertPreparedKunosMotecPackets,
+  convertKunosMotecToPackets,
   type KunosMotecPacketProfile,
 } from "@raceiq/game-kunos/motec-packets";
-import { prepareKunosMotecCapture } from "@raceiq/game-kunos/motec-synthesis";
 import type {
   MotecCarTrack,
   MotecCarTrackOverride,
@@ -13,11 +12,18 @@ import { getAcEvoCarByModel, getAcEvoCarByDisplayName } from "@raceiq/game-ac-ev
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
+/** Car the user picked for the import: the typed name first, then a native string id. */
+function overrideCarName(override: MotecCarTrackOverride | undefined): string {
+  const carName = override?.carName?.trim();
+  if (carName) return carName;
+  return typeof override?.carId === "string" ? override.carId.trim() : "";
+}
+
 export function resolveAcEvoMotecCarTrack(
   log: LdLog,
   override?: MotecCarTrackOverride,
 ): MotecCarTrack {
-  const carName = override?.carName?.trim() || (typeof override?.carId === "string" ? override.carId.trim() : "") || log.vehicleId.trim();
+  const carName = overrideCarName(override) || log.vehicleId.trim();
   const nativeCar = getAcEvoCarByDisplayName(carName) ?? getAcEvoCarByModel(carName);
   const trackName = override?.trackName?.trim() || log.venue.trim();
   const trackConfiguration = override?.trackConfiguration?.trim() ?? "";
@@ -48,25 +54,5 @@ export function convertAcEvoMotecToPackets(
   beacons: number[],
   carTrack: MotecCarTrack,
 ): MotecConversionResult {
-  const prepared = prepareKunosMotecCapture(log, beacons, {
-    gameId: "ac-evo",
-    trackId: carTrack.trackId,
-  });
-  const packets = convertPreparedKunosMotecPackets(
-    prepared,
-    carTrack,
-    AC_EVO_MOTEC_PACKET_PROFILE,
-  );
-  return {
-    packets,
-    frameCount: prepared.frameCount,
-    lapCount: prepared.windows.length,
-    carTrack,
-    missingChannels: prepared.missingChannels,
-    sampleRates: log.channels.map((channel) => ({
-      name: channel.name,
-      hz: channel.effectiveFreq,
-    })),
-    yawFromLateralG: prepared.path.yawFromLateralG,
-  };
+  return convertKunosMotecToPackets(log, beacons, carTrack, AC_EVO_MOTEC_PACKET_PROFILE);
 }

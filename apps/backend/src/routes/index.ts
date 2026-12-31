@@ -28,12 +28,14 @@ import { selectCleanLaps } from "../experiments/lap-evidence/selection";
 import { resolveLapCorners } from "../tracks/corner-resolution";
 import { accRoutes } from "./games/acc";
 import { acEvoRoutes } from "./games/ac-evo";
+import { lmuSetupRoutes } from "./games/lmu-setups";
 import { f125Routes } from "./games/f1-2025";
 import { iracingRoutes } from "./games/iracing";
 import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
+import { gameDataRoutes } from "./game-data-routes";
 import { logbookRoutes } from "./logbook-routes";
 import { liveEngineerEngineRoutes, liveEngineerRadioRenderRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { voiceChatModelRoutes } from "../runtime/voice-chat";
@@ -87,6 +89,7 @@ const app = new Hono()
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
   .route("/", logbookRoutes)
+  .route("/", gameDataRoutes)
   .route("/", raceEngineerAskRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
@@ -101,6 +104,7 @@ const app = new Hono()
   .route("/", iracingRoutes)
   .route("/", acEvoCarRoutes)
   .route("/", acEvoRoutes)
+  .route("/", lmuSetupRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
   .route("/", cacheRoutes);

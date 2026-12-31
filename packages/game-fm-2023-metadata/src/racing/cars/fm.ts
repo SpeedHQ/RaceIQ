@@ -1,49 +1,17 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
+import type { FmCarSpecs } from "./fm-specs";
 
-export interface FmCarInfo {
+interface FmCarInfo {
   year: number;
   make: string;
   model: string;
 }
 
-export interface FmCarSpecs {
-  hp: number;
-  torque: number;
-  weightLbs: number;
-  weightKg: number;
-  displacement: number;
-  engine: string;
-  drivetrain: string;
-  gears: number;
-  aspiration: string;
-  frontWeightPct: number;
-  pi: number;
-  speedRating: number;
-  brakingRating: number;
-  handlingRating: number;
-  accelRating: number;
-  price: number;
-  division: string;
-  topSpeedMph: number;
-  quarterMile: number;
-  zeroToSixty: number;
-  zeroToHundred: number;
-  braking60: number;
-  braking100: number;
-  lateralG60: number;
-  lateralG120: number;
-  imageUrl: string;
-  wikiUrl: string;
-  synopsis: string;
-}
-
 export const fmCarCatalog = new Map<number, FmCarInfo>();
 export const fmCarSpecsCatalog = new Map<number, FmCarSpecs>();
 
-const carsRaw = readFileSync(resolve(gameCatalogDir("fm-2023"), "cars.csv"), "utf-8");
+const carsRaw = readCatalogText("fm-2023", "cars.csv");
 for (const line of carsRaw.split(/\r?\n/)) {
   const fields = parseCsvLine(line.trim());
   const ordinal = Number.parseInt(fields[0], 10);
@@ -57,7 +25,7 @@ for (const line of carsRaw.split(/\r?\n/)) {
 }
 
 try {
-  const specsRaw = readFileSync(resolve(gameCatalogDir("fm-2023"), "car-specs.csv"), "utf-8");
+  const specsRaw = readCatalogText("fm-2023", "car-specs.csv");
   for (const line of specsRaw.split(/\r?\n/).slice(1)) {
     if (!line.trim()) continue;
     const fields = parseCsvLine(line);

@@ -4,6 +4,9 @@ import { db, readDb } from "./index"
 import { withDatabaseWrite } from "./write-coordination";
 import { driverProfiles, driverProfileRuns } from "./schema";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { DriverProfileRun as DriverProfileRunRow, DriverProfileRunStatus } from "@raceiq/shared/racing/driver-profile/run";
+
+export type { DriverProfileRunRow, DriverProfileRunStatus };
 
 export interface DriverProfileScopeKey {
   gameId: GameId;
@@ -18,36 +21,11 @@ export interface DriverProfileScopeKey {
  * from literal IDs, while giving SQLite a non-null unique key.
  */
 
-export function driverProfileScopeKey(scope: DriverProfileScopeKey): string {
+function driverProfileScopeKey(scope: DriverProfileScopeKey): string {
   return JSON.stringify([scope.gameId, scope.carId ?? null, scope.trackId ?? null]);
 }
 
 
-
-
-export type DriverProfileRunStatus = "queued" | "running" | "succeeded" | "failed";
-
-export interface DriverProfileRunRow {
-  id: number;
-  scopeKey: string;
-  gameId: GameId;
-  carId: string | null;
-  trackId: string | null;
-  poolKey: string;
-  status: DriverProfileRunStatus;
-  /** JSON snapshot strings; callers own parsing against the relevant schemas. */
-  fingerprint: string | null;
-  plan: string | null;
-  error: string | null;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  durationMs: number;
-  model: string;
-  createdAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-}
 
 
 interface CreateDriverProfileRunInput {

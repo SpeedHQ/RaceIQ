@@ -1,20 +1,29 @@
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { ChartRange } from "@/lib/chart-range";
 import { useEffect, useMemo, useState } from "react";
 import { TelemetryChart } from "@/components/TelemetryChart";
 import { TimeDelta } from "@/components/TimeDelta";
 import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { COLOR_A, COLOR_B } from "@/lib/comparison-utils";
-import { prepareSpectateLap, sampleLap } from "@raceiq/lap-replay/ui"
-import { useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import { replayPartsLap, sampleLapValues } from "@raceiq/lap-replay/ui"
+import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
+import type { ReplayPartsSource } from "@raceiq/lap-replay-contracts";
 import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { buildSpectateChannels, channelValue } from "@raceiq/lap-replay/ui"
 import { CATEGORY_LABELS, classify, type Category } from "@raceiq/lap-replay/ui"
 import { m } from "@raceiq/client-platform/messages";
 
+type ChartSource = Pick<ReplayPartsSource, "list" | "parts">;
+
+function chartLap({ list, parts }: ChartSource, gameId: GameId, comparison: ComparisonData, side: "a" | "b") {
+  return replayPartsLap({ list, parts, summary: null }, { gameId, comparison, side });
+}
+
 export function ComparisonCharts({
   comparison,
+  replays,
   units,
   onCursorMove,
   onRangeSelect,
@@ -23,6 +32,7 @@ export function ComparisonCharts({
   onZoomOut,
 }: {
   comparison: ComparisonData;
+  replays: { a: LapReplayParts; b: LapReplayParts };
   units: ReturnType<typeof useUnits>;
   onCursorMove: (distance: number | null) => void;
   onRangeSelect?: (start: number, end: number) => void;
@@ -31,17 +41,18 @@ export function ComparisonCharts({
   onZoomOut?: () => void;
 }) {
   const gameId = useGameId();
-  const replayA = useLapSemanticTelemetry(comparison.lapA.id);
-  const replayB = useLapSemanticTelemetry(comparison.lapB.id);
+  // The insights over the whole lap arrive after its parts; the charts do not show them.
+  const listA = replays.a.source?.list, partsA = replays.a.source?.parts;
+  const listB = replays.b.source?.list, partsB = replays.b.source?.parts;
   const [category, setCategory] = useState<Category>("inputs");
   const pair = useMemo(() => {
-    if (!gameId || !replayA.data || !replayB.data) return null;
+    if (!gameId || !listA || !listB || !partsA?.every(Boolean) || !partsB?.every(Boolean)) return null;
     return {
       gameId, comparison,
-      a: prepareSpectateLap(replayA.data, comparison, "a"),
-      b: prepareSpectateLap(replayB.data, comparison, "b"),
+      a: chartLap({ list: listA, parts: partsA }, gameId, comparison, "a"),
+      b: chartLap({ list: listB, parts: partsB }, gameId, comparison, "b"),
     };
-  }, [gameId, comparison, replayA.data, replayB.data]);
+  }, [gameId, comparison, listA, partsA, listB, partsB]);
   const channels = useMemo(() => pair ? buildSpectateChannels(pair)
     .filter((channel) => channel.derived !== "delta")
     .flatMap((channel) => channel.components.map((component) => ({ channel, component })))
@@ -53,8 +64,8 @@ export function ComparisonCharts({
   const selectedCategory = categories.includes(category) ? category : categories[0];
   useEffect(() => setCategory("inputs"), [comparison.lapA.id, comparison.lapB.id]);
   const readings = useMemo(() => pair ? {
-    a: comparison.traces.elapsedTimeA.map((time) => Number.isFinite(time) ? sampleLap(pair.a, time, false) : null),
-    b: comparison.traces.elapsedTimeB.map((time) => Number.isFinite(time) ? sampleLap(pair.b, time, false) : null),
+    a: comparison.traces.elapsedTimeA.map((time) => Number.isFinite(time) ? sampleLapValues(pair.a, time) : null),
+    b: comparison.traces.elapsedTimeB.map((time) => Number.isFinite(time) ? sampleLapValues(pair.b, time) : null),
   } : null, [pair, comparison]);
   const charts = useMemo(() => {
     if (!readings) return [];
@@ -79,11 +90,11 @@ export function ComparisonCharts({
     });
   }, [readings, channels, selectedCategory, units, comparison.traces.distance]);
   const timeDelta = useMemo(() => comparison.timeDelta.map((delta) => -delta), [comparison.timeDelta]);
-  const error = replayA.error ?? replayB.error;
+  const error = pair ? null : replays.a.wholeLapError ?? replays.b.wholeLapError;
   const chartProps = { syncKey: "lap-compare", onCursorMove, onRangeSelect, visibleRange, onZoomOut };
   return (
-    <div className="flex h-[42rem] min-h-0 min-w-0 flex-none flex-col gap-4 overflow-hidden @5xl/workspace:h-auto @5xl/workspace:flex-1">
-        <div role="tablist" aria-label={m.label_category()} className="flex shrink-0 gap-1 overflow-x-auto">
+    <div className="flex min-w-0 flex-none flex-col gap-[14px] @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:overflow-hidden">
+        {categories.length > 0 && <div role="tablist" aria-label={m.label_category()} className="flex max-w-full shrink-0 self-start overflow-x-auto rounded-full bg-app-card p-[3px]">
           {categories.map((item, index) => <button key={item} type="button" role="tab"
             id={`compare-category-${item}`} aria-controls="compare-telemetry-channels"
             aria-selected={selectedCategory === item} tabIndex={selectedCategory === item ? 0 : -1}
@@ -97,21 +108,23 @@ export function ComparisonCharts({
               setCategory(categories[next]!);
               document.getElementById(`compare-category-${categories[next]}`)?.focus();
             }}
-            className={`shrink-0 rounded px-2 py-1 text-app-micro focus-visible:outline-2 focus-visible:outline-app-accent ${selectedCategory === item ? "bg-app-accent text-app-on-filled" : "text-app-text-secondary"}`}>
+            className={`h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-app-detail font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${selectedCategory === item ? "bg-app-selected text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>
             {m[CATEGORY_LABELS[item]]()}
           </button>)}
-        </div>
-      <div data-testid="compare-chart-column" aria-busy={refining} className="min-h-0 flex-1 overflow-y-auto">
-        <div data-testid="compare-time-delta" className="sticky top-0 z-20 shrink-0 rounded-lg border border-app-border bg-app-bg p-1">
-          <TimeDelta distances={comparison.traces.distance} timeDelta={timeDelta} height={140} title={m.compare_time_delta()} {...chartProps} />
+        </div>}
+      <div data-testid="compare-chart-column" aria-busy={refining} className="@5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:overflow-y-auto">
+        <div data-testid="compare-time-delta" className="bg-app-bg pb-[14px] @5xl/workspace:sticky @5xl/workspace:top-0 @5xl/workspace:z-20">
+          <div className="rounded-app-card bg-app-card px-5 py-4">
+            <TimeDelta distances={comparison.traces.distance} timeDelta={timeDelta} height={140} title={m.compare_time_delta()} {...chartProps} />
+          </div>
         </div>
       {error ? <div role="alert" className="text-status-danger text-app-detail">
         <p>{m.spectate_replay_failed()} {error.message}</p>
-        <button type="button" onClick={() => { void replayA.refetch(); void replayB.refetch(); }} className="underline">{m.spectate_retry()}</button>
+        <button type="button" onClick={() => { for (const replay of [replays.a, replays.b]) if (replay.wholeLapError) replay.loading.retry(); }} className="underline">{m.spectate_retry()}</button>
       </div> : !pair ? <LoadingIndicator label={m.compare_loading()} /> : <>
-        <div id="compare-telemetry-channels" role="tabpanel" aria-labelledby={selectedCategory ? `compare-category-${selectedCategory}` : undefined} data-testid="compare-telemetry-channels" className="mt-4 shrink-0">
-          <div className="flex flex-col gap-4">
-            {charts.map(({ key, title, data }) => <div key={key} data-channel={key} className="rounded-lg border border-app-border p-1">
+        <div id="compare-telemetry-channels" role="tabpanel" aria-labelledby={selectedCategory ? `compare-category-${selectedCategory}` : undefined} data-testid="compare-telemetry-channels">
+          <div className="flex flex-col gap-[14px]">
+            {charts.map(({ key, title, data }) => <div key={key} data-channel={key} className="rounded-app-card bg-app-card px-5 py-4">
               <TelemetryChart data={data} height={180} title={title} {...chartProps} />
             </div>)}
             {!channels.length && <p className="text-app-detail text-status-unavailable">{m.compare_telemetry_unavailable()}</p>}

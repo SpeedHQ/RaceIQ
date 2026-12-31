@@ -93,6 +93,8 @@ test.each([
     if (frame.currentLap! >= 32) { if (quit) stop = i; break; }
   }
   expect(resume).toBeGreaterThanOrEqual(0);
+  const frameNumber = (index: number) => original[index]!.readUInt32LE(23);
+  while (frameNumber(resume - 1) === frameNumber(resume)) resume--;
   // Qualifying precedes the race, so every scenario also proves the live pipeline switches sessions before the rewind.
   const frames = original.slice(0, target).concat(original.slice(resume, stop));
   resetParserState("f1-2025");

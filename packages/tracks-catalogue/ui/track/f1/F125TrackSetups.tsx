@@ -1,15 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
 import { ProviderBadge } from "./ProviderBadge";
 import { F125SetupRanges } from "./F125SetupRanges";
 import { setupId } from "./setup-utils";
-import type { F125TrackData, F125TrackSummary } from "./types";
-import { getYouTubeVideoId } from "./video-url";
+import { compareSetupLapTime } from "../compare-setup-lap-time";
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
+import { getYouTubeVideoId } from "@raceiq/shared/core/youtube";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { Button } from "@raceiq/client-ui/button";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 
@@ -28,7 +27,7 @@ function SetupVideo({ url }: { url: string }) {
     </div>
   );
 }
-export function F125SetupsWithGuide({ trackId, trackName }: { trackId: string; trackName: string }) {
+export function F125SetupsWithGuide({ trackId }: { trackId: string }) {
   const search = useSearch({ strict: false }) as { subtab?: string };
   const navigate = useNavigate();
   const validSubTabs = ["setups", "ranges"] as const;
@@ -56,11 +55,11 @@ export function F125SetupsWithGuide({ trackId, trackName }: { trackId: string; t
           </Button>
         ))}
       </div>
-      {subTab === "setups" ? <F125TrackSetups trackId={trackId} trackName={trackName} /> : <F125SetupRanges trackId={trackId} />}
+      {subTab === "setups" ? <F125TrackSetups trackId={trackId} /> : <F125SetupRanges trackId={trackId} />}
     </div>
   );
 }
-function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
+function F125TrackSetups({ trackId }: { trackId: string }) {
   const search = useSearch({ strict: false }) as { setup?: string };
   const navigate = useNavigate();
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -68,18 +67,8 @@ function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
   const [filterWeather, setFilterWeather] = useState<"" | "Dry" | "Wet">("");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
 
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-
-  const { data: trackData, isLoading } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const filteredSetups = useMemo(() => {
@@ -87,11 +76,7 @@ function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
     let s = trackData.setups;
     if (filterProvider) s = s.filter((x) => (x.provider || "f1laps") === filterProvider);
     if (filterWeather) s = s.filter((x) => x.weather === filterWeather);
-    return [...s].sort((a, b) => {
-      if (!a.lapTime) return 1;
-      if (!b.lapTime) return -1;
-      return a.lapTime.localeCompare(b.lapTime);
-    });
+    return [...s].sort(compareSetupLapTime);
   }, [trackData?.setups, filterProvider, filterWeather]);
 
   // Resolve setup from URL param
@@ -131,7 +116,7 @@ function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
       <div className={`min-h-0 w-full shrink-0 flex-col @3xl/workspace:w-[420px] ${mobileView === "detail" ? "hidden @3xl/workspace:flex" : "flex"}`}>
         {/* Filters — single row */}
         <div className="flex items-center gap-1 mb-1.5">
-          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">Setups ({filteredSetups.length})</div>
+          <div className="text-app-label text-app-text-muted uppercase tracking-wider shrink-0">{m.setups_listed({ count: filteredSetups.length })}</div>
           <div className="flex gap-0.5 ml-auto">
             {(["", "f1laps", "simracingsetup"] as const).map((p) => (
               <Button
@@ -195,12 +180,12 @@ function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
               <span className="shrink-0 w-8 text-center">
                 {s.inputDevice === "wheel" && (
                   <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="wheel">
-                    WHL
+                    {m.setup_wheel_short()}
                   </span>
                 )}
                 {s.inputDevice === "controller" && (
                   <span className="input-device-badge text-app-nano px-1 py-0.5 rounded font-bold" data-input-device="controller">
-                    PAD
+                    {m.setup_pad_short()}
                   </span>
                 )}
               </span>

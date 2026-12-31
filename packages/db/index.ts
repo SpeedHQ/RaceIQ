@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { assertDashboardDatabasePresent } from "@raceiq/runtime-config/dashboard-access-state";
-import { createDatabaseWorkerClient, installDatabaseWriteAuthority } from "./write-coordination";
+import { openCheckpointClient, openReadClient, openWriteClient } from "./sqlite-connections";
+import { createDatabaseWorkerClient, installDatabaseWriteAuthority, withDatabaseWrite } from "./write-coordination";
 
 // Always resolve the data dir, even when the DB itself lives in memory: the
 // call doubles as the safety net that throws if a test run somehow reaches
@@ -73,10 +74,10 @@ function unavailable<T extends object>(): T {
 
 // Application reads use a separate connection so they never enter another
 // operation's write transaction or wait for the application write permit.
-const separateReadClient = disabled || IN_MEMORY ? null : createSqliteClient({ url: `file:${DB_PATH}` });
+const separateReadClient = disabled || IN_MEMORY ? null : openReadClient(DB_PATH);
 
 const client: Client = disabled ? unavailable<Client>() : isMainThread
-  ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` })
+  ? IN_MEMORY ? createSqliteClient({ url: ":memory:" }) : openWriteClient(DB_PATH)
   : createDatabaseWorkerClient(separateReadClient);
 
 // Bindings are created synchronously so importing this module can never block
@@ -90,7 +91,24 @@ export { client };
 export const readClient: Client = separateReadClient ?? client;
 export const readDb = disabled ? db : connect(readClient);
 
+let checkpointClient: Client | null = null;
+
+/**
+ * Makes every change committed so far survive a power cut. Normal commits can still be lost then, so call this
+ * before deleting a file that an earlier version of the database uses. Returns false when a reader is in the way.
+ */
+export function flushDatabaseToDisk(): Promise<boolean> {
+  if (disabled || IN_MEMORY) return Promise.resolve(true);
+  return withDatabaseWrite(async () => {
+    checkpointClient ??= openCheckpointClient(DB_PATH);
+    const [result] = (await checkpointClient.execute("PRAGMA wal_checkpoint(FULL)")).rows;
+    return result !== undefined && Number(result.busy) === 0 && Number(result.log) === Number(result.checkpointed);
+  }, undefined, "database flush");
+}
+
 export function closeDb(): void {
+  checkpointClient?.close();
+  checkpointClient = null;
   if (readClient !== client) readClient.close();
   client.close();
 }

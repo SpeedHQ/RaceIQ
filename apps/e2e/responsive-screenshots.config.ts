@@ -2,6 +2,7 @@ import { devices, defineConfig } from "@playwright/test";
 import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { createWebServers } from "./config/web-servers";
 
+// fallow-ignore-next-line unused-export -- Playwright loads the default export of the config file passed with --config
 export default defineConfig({
   testDir: "ui-screenshots",
   testMatch: "responsive.spec.ts",

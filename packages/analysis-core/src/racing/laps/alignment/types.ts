@@ -1,5 +1,3 @@
-export type WheelKey = "FL" | "FR" | "RL" | "RR";
-
 export interface WheelTrace<T> {
   FL: T;
   FR: T;

@@ -1,5 +1,3 @@
-export const SPOTTER_PROTOCOL_VERSION = 1 as const;
-export const SPOTTER_RENDERING_VERSION = "spotter-v1" as const;
 
 export type SpotterStateV1 =
   | "clear"
@@ -46,15 +44,8 @@ export interface SpotterRenderParametersV1 {
 }
 
 export const SPOTTER_STATES: readonly SpotterStateV1[] = ["clear", "car-left", "car-right", "still-there", "three-wide-left", "three-wide-right", "clear-left", "clear-right"];
-export const SPOTTER_EVENT_STATES: readonly Exclude<SpotterStateV1, "clear">[] = SPOTTER_STATES.filter((state): state is Exclude<SpotterStateV1, "clear"> => state !== "clear");
 
 export function isSpotterStateV1(value: unknown): value is SpotterStateV1 { return typeof value === "string" && SPOTTER_STATES.includes(value as SpotterStateV1); }
-export function isSpotterFrameV1(value: unknown): value is SpotterFrameV1 {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  const player = v.player as Record<string, unknown> | undefined;
-  return typeof v.sessionId === "string" && Number.isInteger(v.timelineEpoch) && Number.isInteger(v.sourceSequence) && Number.isFinite(v.sessionTimeMs) && !!player && ["x", "z", "rotationRad", "speedMps", "widthM", "lengthM"].every((key) => typeof player[key] === "number" && Number.isFinite(player[key])) && Array.isArray(v.opponents);
-}
 export function isSpotterRenderParametersV1(value: unknown): value is SpotterRenderParametersV1 {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;

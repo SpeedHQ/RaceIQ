@@ -13,6 +13,7 @@ const installMarkers = {
   acc: { steam: "Assetto Corsa Competizione", files: ["acc.exe", "acs2.exe", "AC2/Binaries/Win64/AC2-Win64-Shipping.exe"] },
   iracing: { steam: "iRacing", files: ["iRacingSim64DX11.exe"] },
   lmu: { steam: "Le Mans Ultimate", files: ["Le Mans Ultimate.exe"] },
+  raceroom: { steam: "RaceRoom Racing Experience", files: ["RRRE.exe", "RRRE64.exe"] },
   ams2: { steam: "Automobilista 2", files: ["AMS2.exe", "AMS2AVX.exe"] },
 } satisfies Record<Exclude<GameId, "ac-evo" | "f1-2025" | "gt7">, { steam: string; files: string[] }>;
 

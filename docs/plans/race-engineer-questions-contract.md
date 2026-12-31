@@ -299,7 +299,7 @@ interface SessionDataQuery {
 
 ## End-to-end scenarios
 
-Owner: backend. They run in the existing Playwright suite against the real app, using recorded sessions, typed questions and the scripted model in `apps/e2e/voice-chat/support/llm.ts`, moved to shared E2E support.
+Owner: backend. They run in the existing Playwright suite against the real app, using recorded sessions, typed questions and the scripted model in `apps/e2e/support/fake-model.ts`.
 
 | ID | Setup and action | Expected | Covers |
 |---|---|---|---|
@@ -313,18 +313,18 @@ Owner: backend. They run in the existing Playwright suite against the real app, 
 | S8 | Leading; multi-class traffic; pitting target; qualifying; no rival data | Correct target or explanation | AC10, E1, E2, E3, E7, E8 |
 | S9 | Model returns 10 sentences, also through the ChatGPT adapter; empty output; off-topic question; hostile driver name | Answer cut at the limit; safe failure or refusal | AC12, E10, E13, E14 |
 | S10 | Set a separate provider; answer slowly three times | Correct provider called; warning shown | AC13 |
-| S11 | Voice suite: ask in each mode; use the talk key with RaceIQ focused; switch mode mid-question and reload; play a callout and a stray word while hands-free; start AI Chat voice; remove the speech model | Answered in both modes; choice kept; no self-questions; one microphone owner; download offered | AC1, AC14, E15, E16, E17, E18, E30 |
+| S11 | Ask in each mode; use the talk key with RaceIQ focused; switch mode mid-question and reload; play a callout and a stray word while hands-free; start AI Chat voice; remove the speech model | Answered in both modes; choice kept; no self-questions; one microphone owner; download offered | AC1, AC14, E15, E16, E17, E18, E30 |
 | S12 | One question per supported game with no specialised tool, such as brake bias; ask for everything once | Correct value; caps hold | AC15, E19 |
 | S13 | Ask about earlier laps, stints, positions and incidents; repeat with a recording joined mid-session | Matches recorded history; gap in history stated | AC16, E20 |
 | S14 | Ask about the current lap mid-lap, just after the start, and as it crosses the line; stop recording and ask again; compare the final recording with an identical run without questions | Values match the finished lap; decoded frames and counts are identical; clear message without a recording | AC17, AC18, E22, E23, E24 |
 | S15 | Ask about balance with entry understeer and exit oversteer, straight-line wheelspin, a single spin, and a game without slip data | Same values as the panel; correct corner and phase; no false oversteer; clear message when unavailable | AC19, AC20, E25, E26, E27, E28 |
 | S16 | Compare named corners with the car ahead after a recorded F1 lap | The time lost matches the game's own distances within 0.05 s, three frames, because the game refreshes other cars late | AC22 |
 | S17 | Compare without a section; ask in qualifying | Three biggest losses, largest first; clear message when unavailable | AC22, E33, E34, E35 |
-| S18 | Voice suite: wake word on, chatter, then a question opening with the phrase | Only the addressed question is asked | AC21, E31, E32 |
+| S18 | Wake word on, chatter, then a question opening with the phrase | Only the addressed question is asked | AC21, E31, E32 |
 
 Two checks need more depth than the app can show, so integration tests cover them in addition: every channel and dynamics metric for every game (AC15, AC19), and a file cut at every kind of partial frame (E21).
 
-S11 and S18 run in the separate voice-chat suite because they need the speech models. These need a manual check on Windows: the global talk key, microphone use while the game has focus, and reading a recording while it is written.
+S11 and S18 are unit and integration tests; the [voice chat checklist](browser-smoke-only/VoiceChat.md) names them. These need a manual check on Windows: the global talk key, microphone use while the game has focus, and reading a recording while it is written.
 
 If no recording contains a needed race situation, build a `.riqdump` with `bun run fixtures:create` and record its origin.
 

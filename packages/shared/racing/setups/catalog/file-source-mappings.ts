@@ -12,8 +12,8 @@ import type { SetupConceptId } from "./concepts";
 const KUNOS_SETUP_GAMES = ["acc", "ac-evo"] as const;
 const AC_EVO_SETUP_GAMES = ["ac-evo"] as const;
 
-export const SETUP_CORNER_ORDER = ["FL", "FR", "RL", "RR"] as const;
-export const SETUP_AXLE_ORDER = ["Front", "Rear"] as const;
+const SETUP_CORNER_ORDER = ["FL", "FR", "RL", "RR"] as const;
+const SETUP_AXLE_ORDER = ["Front", "Rear"] as const;
 
 export const SETUP_FORM_TAB_ORDER = [
   "Tyres",
@@ -24,7 +24,7 @@ export const SETUP_FORM_TAB_ORDER = [
   "Aero",
 ] as const satisfies readonly SetupFormTab[];
 
-export const SETUP_FIELD_CARDINALITIES = {
+const SETUP_FIELD_CARDINALITIES = {
   scalar: { kind: "scalar" },
   corners: {
     kind: "fixed",
@@ -504,10 +504,3 @@ export const SETUP_FILE_SOURCE_DEFINITIONS =
 
 export const SETUP_FILE_SECTION_DEFINITIONS =
   compileSectionDefinitions(SETUP_FILE_SOURCE_TREE);
-
-export type SetupFileSource =
-  (typeof SETUP_FILE_SOURCE_DEFINITIONS)[number];
-export type SetupFileSourcePath = SetupFileSource["path"];
-export type SetupFileSectionId =
-  (typeof SETUP_FILE_SECTION_DEFINITIONS)[number]["id"];
-

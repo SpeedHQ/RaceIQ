@@ -10,17 +10,18 @@ import { indexVenue } from "../../server/evo-scene/world";
 import { openEvoSceneArchive } from "../../server/evo-scene-install";
 import { archiveDecoder, createEvoSceneResources } from "../../server/evo-scene-resources";
 import { sceneRequest } from "../../server/scene-host";
-import { makeArchive, writeKspkg } from "../support/evo-install";
+import { installedCar, makeArchive, writeKspkg } from "../support/evo-install";
 
 const trackId = JSON.stringify(["Brands Hatch", "GP"]);
 const venuePath = `/api/replay/evo-scene/venue?trackId=${encodeURIComponent(trackId)}`;
 const dir = mkdtempSync(join(tmpdir(), "scene-worker-pool-"));
 const file = join(dir, "content.kspkg");
-const { entries, read } = makeArchive();
+const { entries, read } = makeArchive(0, installedCar("fixture", "Fixture Coupe"));
 writeKspkg(file, entries, read);
 const indexed = indexVenue(read, resolveTrackScene(entries, read, trackId));
 const previous = process.env.AC_EVO_KSPKG;
 
+const jobNames: string[] = [];
 const pool = createWorkerPool({
   createWorker: () => new Worker(new URL("../support/scene-pool-worker.ts", import.meta.url)),
   size: 2,
@@ -62,6 +63,7 @@ beforeAll(async () => {
   process.env.AC_EVO_KSPKG = file;
   installWorkerPool({
     async run(token, input, options) {
+      jobNames.push(token.name);
       await hold?.(options!.signal!);
       return pool.run(token, input, options);
     },
@@ -141,4 +143,25 @@ test("the scene worker dying mid-load fails that request only, and the next load
   } finally {
     archive.close();
   }
+});
+
+test("scene requests are answered while a car is being built, and the built car is served again", async () => {
+  const { resourceBase, meshCount } = await venue();
+  const statuses = await Promise.all(Array.from({ length: meshCount }, async (_, id) => (await sceneRequest(`${resourceBase}/mesh/${id}`)).status));
+  const mesh = `${resourceBase}/mesh/${statuses.indexOf(200)}`;
+  const car = () => sceneRequest("/api/replay/evo-scene/car.glb?detail=full&carId=Fixture%20Coupe");
+  jobNames.length = 0;
+  const held = holdNextJob();
+  const loading = car();
+  await held.arrived;
+  expect((await venue()).resourceBase).toBe(resourceBase);
+  expect((await sceneRequest(mesh)).status).toBe(200);
+  held.release();
+
+  const first = await loading;
+  expect(first.status).toBe(200);
+  const built = await bytes(first);
+  expect(new TextDecoder().decode(built.subarray(0, 4))).toBe("glTF");
+  expect(await bytes(await car())).toEqual(built);
+  expect(jobNames.filter((name) => name === "scene:evo-car")).toHaveLength(1);
 });

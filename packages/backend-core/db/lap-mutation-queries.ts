@@ -1,5 +1,7 @@
 import { cacheDelete } from "./telemetry-replay-storage";
-import { linkLapToRun } from "../experiments/run-service";
+import { Effect, Schedule } from "effect";
+import type { Trip } from "../experiments/live-drive";
+import { linkLapToRun, liveTripOf, type LapRunLink } from "../experiments/run-service";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -49,15 +51,30 @@ export function insertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors), undefined, "lap.insert")
+  const trip = liveTripOf(sessionId);
+  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource), undefined, "lap.insert")
     .then(async ({ lapId, publishRun }) => {
-      await publishRun?.();
+      await publishRun?.().catch(reportRunFailure);
       return lapId;
     });
 }
 
+function reportRunFailure(error: unknown): undefined {
+  console.error("[Lap] The lap was saved, but its experiment run was not updated:", error);
+}
+
+/** The lap is already stored, so a failure here must not reach a caller that would save the lap again. */
+function recordLapInRun(runLink: LapRunLink, lapId: number): Promise<(() => Promise<void>) | undefined> {
+  return Effect.runPromise(Effect.tryPromise({ try: () => runLink.record(lapId), catch: (error) => error }).pipe(
+    Effect.retry({ times: 2, schedule: Schedule.exponential("100 millis") }),
+    Effect.catch((error) => Effect.sync(() => reportRunFailure(error))),
+  ));
+}
+
 async function doInsertLap(
+  trip: Trip | undefined,
   sessionId: number,
   lapNumber: number,
   lapTime: number,
@@ -71,8 +88,9 @@ async function doInsertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
-  const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+  const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
   const result = await db
     .insert(laps)
     .values({
@@ -85,6 +103,7 @@ async function doInsertLap(
       profileId,
       sectorTimes: sectors,
       nativeSectorTimes: nativeSectors,
+      timingSource,
       classification,
       tuneId,
       invalidReason,
@@ -93,7 +112,7 @@ async function doInsertLap(
     })
     .returning({ id: laps.id })
     .get();
-  return { lapId: result.id, publishRun: await runLink?.record(result.id) };
+  return { lapId: result.id, publishRun: runLink ? await recordLapInRun(runLink, result.id) : undefined };
 }
 export async function updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void> {
   await withDatabaseWrite(() => db.update(laps).set({ carSetup: carSetup ? JSON.stringify(carSetup) : null }).where(eq(laps.id, lapId)).run());
@@ -115,10 +134,6 @@ export async function setLapMetrics(lapId: number, fuelPerLap: number | null, ty
   // An omitted compound leaves the stored one alone: the experiment metrics fill derives fuel and wear only.
   const values = tyreCompound === undefined ? { fuelPerLap, tyreWear } : { fuelPerLap, tyreWear, tyreCompound };
   await withDatabaseWrite(() => db.update(laps).set(values).where(eq(laps.id, lapId)).run());
-}
-
-export async function setLapTyreCompound(lapId: number, tyreCompound: string): Promise<void> {
-  await withDatabaseWrite(() => db.update(laps).set({ tyreCompound }).where(eq(laps.id, lapId)).run());
 }
 
 

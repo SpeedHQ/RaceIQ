@@ -1,4 +1,4 @@
-export interface F125Setup {
+interface F125Setup {
   team: string;
   author: string;
   lapTime: string;
@@ -11,24 +11,20 @@ export interface F125Setup {
   setup: Record<string, number | null>;
 }
 
-export interface F125GuideSection {
-  heading: string;
-  body: string;
-}
-
-export interface F125GuideEntry {
-  source: string;
-  videoUrl: string;
-  sections: F125GuideSection[];
-  setupTips: string;
-  drivingTips: string;
+interface F125LeaderboardEntry {
+  rank: number;
+  date: string;
+  lapTime: string;
+  player: string;
+  team: string;
+  sessionType: string;
 }
 
 export interface F125TrackData {
   trackSlug: string;
   trackName: string;
   trackId: string;
-  trackGuide?: F125GuideEntry[];
+  leaderboard?: F125LeaderboardEntry[];
   setups: F125Setup[];
 }
 

@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WebGPURenderer } from "three/webgpu";
+import { roadRibbonGeometry } from "@raceiq/scene-3d/rendering/road-ribbon";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { loadVenue, streamVenue, VenueHttpError, type VenueStream } from "@raceiq/scene-3d/rendering/venue-stream";
 
-export type FreeRoamSceneState = "loading" | "ready" | "not-found" | "unavailable" | "error";
+type FreeRoamSceneState = "loading" | "ready" | "not-found" | "unavailable" | "error";
 
 type RoadEdge = readonly { x: number; y: number; z: number }[];
 
-export interface FreeRoamRouteSceneProps {
+interface FreeRoamRouteSceneProps {
   map: string;
   kind: "time-attack" | "sprint-race";
   routeId: string;
@@ -36,12 +38,7 @@ function roadRibbon(leftEdge: RoadEdge, rightEdge: RoadEdge): THREE.Group {
     const left = leftEdge[i]!, right = rightEdge[i]!;
     positions.set([left.x, left.y, left.z, right.x, right.y, right.z], i * 6);
   }
-  const indices: number[] = [];
-  for (let i = 0; i + 1 < count; i++) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-  const surface = new THREE.BufferGeometry();
-  surface.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  surface.setIndex(indices);
-  surface.computeVertexNormals();
+  const surface = roadRibbonGeometry(positions);
   const group = new THREE.Group();
   group.add(new THREE.Mesh(surface, new THREE.MeshLambertMaterial({ color: 0x4b5563, side: THREE.DoubleSide })));
   const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
@@ -111,11 +108,9 @@ export function FreeRoamRouteScene({ map, kind, routeId, points, leftEdge, right
 
     /** Aim the camera down at the route's path from above and behind its middle, at ground height `groundY`. */
     const frameRoute = (groundY: number) => {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (const { x, z } of points) {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-      }
+      const bounds = pointBounds(points);
+      if (!bounds) return;
+      const { minX, maxX, minZ, maxZ } = bounds;
       const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
       const extent = Math.max(maxX - minX, maxZ - minZ, 200);
       controls.target.set(cx, groundY, cz);

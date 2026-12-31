@@ -1,5 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { F1CarTelemetry2Data, F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { F1CarSetup, F1CarTelemetry2Data, F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
 import { F1_HEADER_SIZE, F1_PACKET_IDS, F1_SESSION_TYPES, type F1Header, type F1PacketFormat, isF1PacketFormat, F1_2026_PACKET_SIZES } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { decode2026CarStatus, decode2026CarTelemetry, decode2026CarTelemetry2, decode2026Motion, decode2026Participants, decode2026Session } from "./f1-2026-decoders";
 import {
@@ -16,7 +16,6 @@ import {
   decodeF1Event,
   decodeF1SessionHistory,
   type F1CarDamageData,
-  type F1CarSetupData,
   type F1CarStatusData,
   type F1CarTelemetryData,
   type F1DriverHistoryData,
@@ -41,11 +40,14 @@ import { getF1CompoundName } from "@raceiq/game-f1-2025-metadata/racing/compound
  *
  * F1 splits telemetry across multiple packet types that arrive at different
  * rates. This accumulator orders decoded updates, maintains session caches,
- * and assembles a unified TelemetryPacket snapshot.
+ * and assembles one unified TelemetryPacket snapshot per game frame.
  */
-export interface F1ParserCheckpointV1 {
+interface F1ParserCheckpoint {
   format: "raceiq:f1-2025-parser";
-  version: 1;
+  /** Version 1 has no `openFrame` and `lastFrame`: it was captured by a parser that emitted on every datagram. */
+  version: 1 | 2;
+  openFrame?: F1OpenFrame | null;
+  lastFrame?: number;
   packetFormat?: F1PacketFormat;
   carTelemetry2?: F1CarTelemetry2Data | null;
   sessionUID: string;
@@ -55,7 +57,7 @@ export interface F1ParserCheckpointV1 {
   finalClassification: F1FinalClassificationData | null;
   carStatus: F1CarStatusData | null;
   carDamage: F1CarDamageData | null;
-  carSetup: F1CarSetupData | null;
+  carSetup: F1CarSetup | null;
   motionEx: F1MotionExData | null;
   session: F1SessionData | null;
   participants: F1ParticipantData[];
@@ -67,6 +69,31 @@ export interface F1ParserCheckpointV1 {
   seenStartLightsAt?: number;
   raceStartAt?: number;
   lastHeaderSessionTime?: number;
+}
+
+type F1FrameHeader = Pick<F1Header, "overallFrameIdentifier" | "sessionTime">;
+
+interface F1OpenFrame extends F1FrameHeader {
+  /** Bit per main packet type received for this frame. */
+  seen: number;
+}
+
+const MAIN_PACKET_BITS: Readonly<Record<number, number>> = {
+  [F1_PACKET_IDS.MOTION]: 1,
+  [F1_PACKET_IDS.LAP_DATA]: 2,
+  [F1_PACKET_IDS.CAR_TELEMETRY]: 4,
+  [F1_PACKET_IDS.CAR_STATUS]: 8,
+  [F1_PACKET_IDS.MOTION_EX]: 16,
+};
+const ALL_MAIN_PACKETS = 31;
+/** A frame number that drops by less than this is a datagram overtaken on the network, not a restart. */
+const LATE_FRAME_LIMIT = 8;
+
+function validOpenFrame(value: unknown): boolean {
+  if (value == null) return true;
+  if (!hasFiniteFields(value, ["overallFrameIdentifier", "sessionTime", "seen"])) return false;
+  const { overallFrameIdentifier, seen } = value as F1OpenFrame;
+  return Number.isInteger(overallFrameIdentifier) && Number.isInteger(seen) && seen > 0 && seen < ALL_MAIN_PACKETS;
 }
 
 function hasFiniteFields(value: unknown, fields: string[], booleanFields: string[] = []): boolean {
@@ -349,6 +376,65 @@ function validF1StateObject(key: string, value: unknown): boolean {
 function validDriverHistory(value: unknown): boolean {
   return hasFiniteFields(value, ["bestS1", "bestS2", "bestS3", "lastS1", "lastS2", "lastS3", "bestLapTime"]);
 }
+const INVALID_CHECKPOINT = "Invalid or unsupported F1-2025 parser checkpoint";
+const CHECKPOINT_TIMES = ["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime"];
+const CHECKPOINT_STATES = ["motion", "carTelemetry", "lapData", "finalClassification", "carStatus", "carDamage", "carSetup", "motionEx", "session"] as const;
+
+function validCheckpointFrames({ format, version, openFrame, lastFrame, packetFormat, playerCarIndex }: F1ParserCheckpoint): boolean {
+  return format === "raceiq:f1-2025-parser"
+    && (version === 1 || version === 2)
+    && validOpenFrame(openFrame)
+    && (lastFrame === undefined || Number.isInteger(lastFrame))
+    && (packetFormat === undefined || isF1PacketFormat(packetFormat))
+    && Number.isInteger(playerCarIndex);
+}
+
+function validCarTelemetry2(value: unknown): boolean {
+  return value == null || hasFiniteFields(
+    value,
+    ["activeAeroMode", "activeAeroActivationDistance", "overtakeActivationDistance"],
+    ["activeAeroAvailable", "overtakeAvailable", "overtakeActive", "regulations2026", "drivingWrongWay"],
+  );
+}
+
+/** Entries of a map keyed by an integer, as a checkpoint stores it. */
+function validNumberedEntries(value: unknown, validEntry: (entry: unknown) => boolean): boolean {
+  return Array.isArray(value) && value.every((entry) => Array.isArray(entry) && entry.length === 2 && Number.isInteger(entry[0]) && validEntry(entry[1]));
+}
+
+const validLapSectors = (value: unknown) => validNumberedEntries(value, (sector) => hasFiniteFields(sector, ["s1", "s2", "s3", "lapTime"]));
+
+function validCheckpointDrivers({ participants, driverHistory, driverLapSectors }: F1ParserCheckpoint): boolean {
+  return Array.isArray(participants)
+    && participants.every((participant) => hasFiniteFields(participant, ["driverId", "teamId"]) && typeof participant.name === "string")
+    && validNumberedEntries(driverHistory, validDriverHistory)
+    && validNumberedEntries(driverLapSectors, validLapSectors);
+}
+
+function parseCheckpoint(bytes: Uint8Array): F1ParserCheckpoint {
+  let checkpoint: F1ParserCheckpoint | null;
+  try {
+    checkpoint = JSON.parse(new TextDecoder().decode(bytes)) as F1ParserCheckpoint | null;
+  } catch {
+    throw new Error(INVALID_CHECKPOINT);
+  }
+  if (
+    !checkpoint
+    || !validCheckpointFrames(checkpoint)
+    || !validCarTelemetry2(checkpoint.carTelemetry2)
+    || !validCheckpointDrivers(checkpoint)
+    || !optionalFinite(checkpoint, CHECKPOINT_TIMES)
+  ) throw new Error(INVALID_CHECKPOINT);
+  for (const key of CHECKPOINT_STATES) if (!validF1StateObject(key, checkpoint[key])) throw new Error(INVALID_CHECKPOINT);
+  return checkpoint;
+}
+
+function parseCheckpointSessionUID(value: unknown): bigint {
+  const sessionUID = typeof value === "string" && /^\d{1,20}$/.test(value) ? BigInt(value) : null;
+  if (sessionUID === null || sessionUID > 0xffff_ffff_ffff_ffffn) throw new Error(INVALID_CHECKPOINT);
+  return sessionUID;
+}
+
 export class F1StateAccumulator {
   private packetFormat: F1PacketFormat = 2025;
   private sessionUID: bigint = 0n;
@@ -360,7 +446,7 @@ export class F1StateAccumulator {
   private finalClassification: F1FinalClassificationData | null = null;
   private carStatus: F1CarStatusData | null = null;
   private carDamage: F1CarDamageData | null = null;
-  private carSetup: F1CarSetupData | null = null;
+  private carSetup: F1CarSetup | null = null;
   private motionEx: F1MotionExData | null = null;
   private session: F1SessionData | null = null;
   private participants: F1ParticipantData[] = [];
@@ -372,6 +458,8 @@ export class F1StateAccumulator {
   private seenStartLightsAt: number | undefined;
   private raceStartAt: number | undefined;
   private lastHeaderSessionTime: number | undefined;
+  private openFrame: F1OpenFrame | null = null;
+  private lastFrame: number | undefined;
 
   reset(): void {
     this.packetFormat = 2025;
@@ -395,12 +483,16 @@ export class F1StateAccumulator {
     this.seenStartLightsAt = undefined;
     this.raceStartAt = undefined;
     this.lastHeaderSessionTime = undefined;
+    this.openFrame = null;
+    this.lastFrame = undefined;
   }
 
   captureCheckpoint(): Uint8Array {
-    const checkpoint: F1ParserCheckpointV1 = {
+    const checkpoint: F1ParserCheckpoint = {
       format: "raceiq:f1-2025-parser",
-      version: 1,
+      version: 2,
+      openFrame: this.openFrame,
+      lastFrame: this.lastFrame,
       packetFormat: this.packetFormat,
       carTelemetry2: this.carTelemetry2,
       sessionUID: this.sessionUID.toString(10),
@@ -432,56 +524,8 @@ export class F1StateAccumulator {
   }
 
   restoreCheckpoint(bytes: Uint8Array): void {
-    let checkpoint: F1ParserCheckpointV1;
-    try {
-      checkpoint = JSON.parse(new TextDecoder().decode(bytes)) as F1ParserCheckpointV1;
-    } catch {
-      throw new Error("Invalid or unsupported F1-2025 parser checkpoint");
-    }
-    if (
-      !checkpoint ||
-      checkpoint.format !== "raceiq:f1-2025-parser" ||
-      checkpoint.version !== 1 ||
-      (checkpoint.packetFormat !== undefined && !isF1PacketFormat(checkpoint.packetFormat)) ||
-      (checkpoint.carTelemetry2 != null &&
-        !hasFiniteFields(
-          checkpoint.carTelemetry2,
-          ["activeAeroMode", "activeAeroActivationDistance", "overtakeActivationDistance"],
-          ["activeAeroAvailable", "overtakeAvailable", "overtakeActive", "regulations2026", "drivingWrongWay"],
-        )) ||
-      !Array.isArray(checkpoint.participants) ||
-      !checkpoint.participants.every((participant) => hasFiniteFields(participant, ["driverId", "teamId"]) && typeof participant.name === "string") ||
-      !Array.isArray(checkpoint.driverHistory) ||
-      !checkpoint.driverHistory.every((entry) => Array.isArray(entry) && entry.length === 2 && Number.isInteger(entry[0]) && validDriverHistory(entry[1])) ||
-      !Array.isArray(checkpoint.driverLapSectors) ||
-      !checkpoint.driverLapSectors.every(
-        (entry) =>
-          Array.isArray(entry) &&
-          entry.length === 2 &&
-          Number.isInteger(entry[0]) &&
-          Array.isArray(entry[1]) &&
-          entry[1].every((sector) => Array.isArray(sector) && sector.length === 2 && Number.isInteger(sector[0]) && hasFiniteFields(sector[1], ["s1", "s2", "s3", "lapTime"])),
-      ) ||
-      !Number.isInteger(checkpoint.playerCarIndex) ||
-      !["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime"].every(
-        (key) =>
-          checkpoint[key as keyof F1ParserCheckpointV1] === undefined ||
-          (typeof checkpoint[key as keyof F1ParserCheckpointV1] === "number" && Number.isFinite(checkpoint[key as keyof F1ParserCheckpointV1])),
-      ) ||
-      !["motion", "carTelemetry", "lapData", "finalClassification", "carStatus", "carDamage", "carSetup", "motionEx", "session"].every((key) =>
-        validF1StateObject(key, checkpoint[key as keyof F1ParserCheckpointV1]),
-      )
-    ) {
-      throw new Error("Invalid or unsupported F1-2025 parser checkpoint");
-    }
-    let sessionUID: bigint;
-    try {
-      if (typeof checkpoint.sessionUID !== "string" || checkpoint.sessionUID.length > 20 || !/^\d+$/.test(checkpoint.sessionUID)) throw new Error();
-      sessionUID = BigInt(checkpoint.sessionUID);
-      if (sessionUID > 0xffff_ffff_ffff_ffffn) throw new Error();
-    } catch {
-      throw new Error("Invalid or unsupported F1-2025 parser checkpoint");
-    }
+    const checkpoint = parseCheckpoint(bytes);
+    const sessionUID = parseCheckpointSessionUID(checkpoint.sessionUID);
     this.sessionUID = sessionUID;
     this.packetFormat = checkpoint.packetFormat ?? 2025;
     this.carTelemetry2 = checkpoint.carTelemetry2 ?? null;
@@ -503,29 +547,46 @@ export class F1StateAccumulator {
     this.seenStartLightsAt = checkpoint.seenStartLightsAt;
     this.raceStartAt = checkpoint.raceStartAt;
     this.lastHeaderSessionTime = checkpoint.lastHeaderSessionTime;
+    this.openFrame = checkpoint.openFrame ?? null;
+    this.lastFrame = checkpoint.lastFrame;
   }
 
   /**
    * Feed a parsed F1 packet into the accumulator.
-   * Emits a complete TelemetryPacket snapshot on every packet once base state is ready.
-   * Each emission reflects the latest merged state from all sources.
+   * Returns the snapshot of a game frame on the datagram that ends it: the last of its main packets, or the
+   * first datagram of another frame when a main packet got lost.
    */
   feed(header: F1Header, buf: Buffer): TelemetryPacket | null {
-    if (!this.applyState(header, buf)) return null;
-    if (this.motion && this.carTelemetry && this.lapData && this.session) {
-      return this.buildPacket(header);
-    }
-    return null;
+    return this.advance(header, buf, true);
   }
 
   primeParserState(header: F1Header, buf: Buffer): void {
-    this.applyState(header, buf);
+    this.advance(header, buf, false);
   }
 
-  private applyState(header: F1Header, buf: Buffer): boolean {
-    if (!isF1PacketFormat(header.packetFormat)) return false;
+  /** What the frame still being received looks like so far. */
+  openFrameSnapshot(): TelemetryPacket | null {
+    return this.openFrame && this.snapshot(this.openFrame);
+  }
+
+  private advance(header: F1Header, buf: Buffer, emit: boolean): TelemetryPacket | null {
+    if (!isF1PacketFormat(header.packetFormat)) return null;
     const format: F1PacketFormat = header.packetFormat;
-    if (format === 2026 && (header.playerCarIndex >= 24 || header.packetVersion !== 1 || F1_2026_PACKET_SIZES[header.packetId] !== buf.length)) return false;
+    if (format === 2026 && (header.playerCarIndex >= 24 || header.packetVersion !== 1 || F1_2026_PACKET_SIZES[header.packetId] !== buf.length)) return null;
+    this.followSession(header, format);
+
+    const mainBit = MAIN_PACKET_BITS[header.packetId] ?? 0;
+    const late = this.isLate(header.overallFrameIdentifier);
+    if (late && mainBit) return null;
+    if (header.packetId === F1_PACKET_IDS.FINAL_CLASSIFICATION) return this.classify(header, format, buf, emit, late);
+
+    const closed = late ? null : this.closeOtherFrame(header, emit);
+    if (!late) this.followSessionTime(header.sessionTime);
+    this.applyState(header, format, buf);
+    return mainBit === 0 ? closed : this.receiveMainPacket(header, mainBit, emit) ?? closed;
+  }
+
+  private followSession(header: F1Header, format: F1PacketFormat): void {
     const sessionUID = header.sessionUID === 0n ? this.sessionUID : header.sessionUID;
     if (sessionUID !== this.sessionUID || format !== this.packetFormat || header.playerCarIndex !== this.playerCarIndex) {
       this.reset();
@@ -533,12 +594,62 @@ export class F1StateAccumulator {
       this.packetFormat = format;
     }
     this.playerCarIndex = header.playerCarIndex;
-    if (this.lastHeaderSessionTime !== undefined && header.sessionTime < this.lastHeaderSessionTime) {
+  }
+
+  /** A final classification ends the open frame at once, because the game can stop sending after it. */
+  private classify(header: F1Header, format: F1PacketFormat, buf: Buffer, emit: boolean, late: boolean): TelemetryPacket | null {
+    this.applyState(header, format, buf);
+    const ended = this.openFrame ?? (late ? { overallFrameIdentifier: this.lastFrame!, sessionTime: this.lastHeaderSessionTime! } : header);
+    const snapshot = emit ? this.snapshot(ended) : null;
+    this.endFrame(ended.overallFrameIdentifier);
+    if (!late) this.followSessionTime(header.sessionTime);
+    return snapshot;
+  }
+
+  /** The snapshot of the open frame when the datagram is of another one. */
+  private closeOtherFrame(header: F1Header, emit: boolean): TelemetryPacket | null {
+    const open = this.openFrame;
+    if (!open || open.overallFrameIdentifier === header.overallFrameIdentifier) return null;
+    const snapshot = emit ? this.snapshot(open) : null;
+    this.endFrame(open.overallFrameIdentifier);
+    return snapshot;
+  }
+
+  /** The frame's snapshot when this was the last of its main packets. */
+  private receiveMainPacket(header: F1Header, mainBit: number, emit: boolean): TelemetryPacket | null {
+    const open = this.openFrame ??= { overallFrameIdentifier: header.overallFrameIdentifier, sessionTime: header.sessionTime, seen: 0 };
+    open.seen |= mainBit;
+    if (open.seen !== ALL_MAIN_PACKETS) return null;
+    const snapshot = emit ? this.snapshot(open) : null;
+    this.endFrame(open.overallFrameIdentifier);
+    return snapshot;
+  }
+
+  private isLate(frame: number): boolean {
+    if (this.openFrame?.overallFrameIdentifier === frame) return false;
+    const newest = this.openFrame?.overallFrameIdentifier ?? this.lastFrame;
+    return newest !== undefined && frame <= newest && newest - frame < LATE_FRAME_LIMIT;
+  }
+
+  private endFrame(frame: number): void {
+    this.lastFrame = frame;
+    this.openFrame = null;
+  }
+
+  private followSessionTime(sessionTime: number): void {
+    if (this.lastHeaderSessionTime !== undefined && sessionTime < this.lastHeaderSessionTime) {
       this.seenStartLightsAt = undefined;
       this.raceStartAt = undefined;
     }
-    this.lastHeaderSessionTime = header.sessionTime;
+    this.lastHeaderSessionTime = sessionTime;
+  }
 
+  private snapshot(header: F1FrameHeader): TelemetryPacket | null {
+    if (!this.motion || !this.carTelemetry || !this.lapData || !this.session) return null;
+    return this.buildPacket({ packetFormat: this.packetFormat, overallFrameIdentifier: header.overallFrameIdentifier, sessionTime: header.sessionTime });
+  }
+
+  private applyState(header: F1Header, format: F1PacketFormat, buf: Buffer): void {
     const data = buf.subarray(F1_HEADER_SIZE);
     switch (header.packetId) {
       case F1_PACKET_IDS.MOTION:
@@ -573,8 +684,7 @@ export class F1StateAccumulator {
         break;
       }
       case F1_PACKET_IDS.CAR_TELEMETRY_2:
-        if (format !== 2026) return false;
-        this.carTelemetry2 = decode2026CarTelemetry2(data, this.playerCarIndex);
+        if (format === 2026) this.carTelemetry2 = decode2026CarTelemetry2(data, this.playerCarIndex);
         break;
       case F1_PACKET_IDS.EVENT: {
         const event = decodeF1Event(data);
@@ -595,10 +705,7 @@ export class F1StateAccumulator {
       case F1_PACKET_IDS.MOTION_EX:
         this.motionEx = decodeF1MotionEx(data);
         break;
-      default:
-        return false;
     }
-    return true;
   }
 
   private applyEvent(event: F1EventData, sessionTime: number): void {
@@ -632,7 +739,7 @@ export class F1StateAccumulator {
     this.driverHistory.set(decoded.carIndex, decoded.history);
   }
 
-  private buildPacket(header: F1Header): TelemetryPacket {
+  private buildPacket(header: F1FrameHeader & Pick<F1Header, "packetFormat">): TelemetryPacket {
     const m = this.motion!;
     const ct = this.carTelemetry!;
     const ld = this.lapData!;

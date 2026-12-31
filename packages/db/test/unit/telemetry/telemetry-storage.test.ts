@@ -1,19 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { compressTelemetry, decompressTelemetry } from "@raceiq/db/telemetry-codec";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
 
-describe("detailed telemetry storage", () => {
-  test("round-trips detailed tire temperatures without turning absent fields into zero", () => {
-    const packet = {
-      gameId: "iracing",
-      TireTempFL: 84,
-      TireCarcassTempFL: 84,
-      TireCarcassTempLeftFL: 82,
-      TireCarcassTempMiddleFL: 84,
-      TireCarcassTempRightFL: 86,
-    } as TelemetryPacket;
+const exported = (...lines: string[]): Buffer => Buffer.from(Bun.gzipSync(Buffer.from(lines.join("\n"))));
 
-    const [restored] = decompressTelemetry(compressTelemetry([packet]));
+describe("CSV telemetry of older exports", () => {
+  test("reads detailed tire temperatures without turning absent fields into zero", () => {
+    const [restored] = decompressTelemetry(exported(
+      '{"gameId":"iracing"}',
+      "TireTempFL,TireCarcassTempFL,TireCarcassTempLeftFL,TireCarcassTempMiddleFL,TireCarcassTempRightFL,TireSurfaceTempInnerFL,BrakeTempFrontLeft",
+      "84,84,82,84,86,,",
+    ));
 
     expect(restored.gameId).toBe("iracing");
     expect(restored.TireTempFL).toBe(84);
@@ -24,16 +20,19 @@ describe("detailed telemetry storage", () => {
     expect(restored.TireSurfaceTempInnerFL).toBeUndefined();
     expect(restored.BrakeTempFrontLeft).toBeUndefined();
   });
-  test("round-trips punctuation in native track tuple JSON identity", () => {
-    const trackId = JSON.stringify(['Brands, "Hatch"', 'GP, "Full"']);
-    const packet = {
-      gameId: "ac-evo",
-      carId: 'Porsche, "992"',
-      trackId,
-      Speed: 42,
-    } as TelemetryPacket;
 
-    const [restored] = decompressTelemetry(compressTelemetry([packet]));
+  test("keeps the one saved ACC sample on the first frame and reports later frames as missing", () => {
+    const restored = decompressTelemetry(exported('{"gameId":"acc","carId":"1","trackId":"2","acc":{"penaltyTime":1}}', "Speed", "41", "42", "43"));
+
+    expect(restored.map(({ Speed }) => Speed)).toEqual([41, 42, 43]);
+    expect(restored.map(({ acc }) => acc?.penaltyTime)).toEqual([1, undefined, undefined]);
+    expect(restored.map(({ acc }) => acc === undefined)).toEqual([false, true, true]);
+    expect(restored.map(({ gameId, carId, trackId }) => [gameId, carId, trackId])).toEqual(Array(3).fill(["acc", "1", "2"]));
+  });
+
+  test("reads punctuation in native track tuple JSON identity", () => {
+    const trackId = JSON.stringify(['Brands, "Hatch"', 'GP, "Full"']);
+    const [restored] = decompressTelemetry(exported(JSON.stringify({ gameId: "ac-evo", carId: 'Porsche, "992"', trackId }), "Speed", "42"));
 
     expect(restored.carId).toBe('Porsche, "992"');
     expect(restored.trackId).toBe(trackId);

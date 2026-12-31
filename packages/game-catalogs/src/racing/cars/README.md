@@ -9,9 +9,9 @@ Car domain normalizes vehicle identity lookups across games.
 
 ## Key modules
 - `@raceiq/game-catalogs/racing/cars/resolve-name`: tries the registered adapter resolver first, then the Forza fallback.
-- `@raceiq/game-iracing-metadata/racing/cars/iracing`: reads its own `src/cars.csv` and exposes ordinal, name, path, category, and image URL.
-- `@raceiq/game-fm-2023-metadata/racing/cars/fm`: reads its own `src/cars.csv` and `src/car-specs.csv`.
-- `@raceiq/game-f1-2025-metadata/racing/cars/f1`: reads its own `src/teams.csv` and maps team IDs to car labels.
+- `@raceiq/game-iracing-metadata/racing/cars/iracing`: reads `cars.csv` in its own `assets/` and exposes ordinal, name, path, category, and image URL.
+- `@raceiq/game-fm-2023-metadata/racing/cars/fm`: reads `cars.csv` and `car-specs.csv` in its own `assets/`.
+- `@raceiq/game-f1-2025-metadata/racing/cars/f1`: reads `teams.csv` in its own `assets/` and maps team IDs to car labels.
 - ACC and AC Evo metadata car leaves consume `@raceiq/shared/racing/cars/kunos-catalog`; AC Evo retains its discovered-car overlay.
 - `kunos-catalog.ts`: generic shared Kunos CSV loader, with no concrete game imports.
 - `@raceiq/game-acc-metadata/racing/cars/acc-specs`: static ACC specifications keyed by `CarModelId`.

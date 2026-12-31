@@ -3,10 +3,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./cars.json": "./src/cars.json",
     "./identity": "./src/identity.ts",
     "./index": "./src/index.ts",
     "./track-boundaries": "./src/track-boundaries.ts"
+  },
+  "imports": {
+    "#catalog-data": {
+      "types": "./src/catalog-data.browser.ts",
+      "browser": "./src/catalog-data.browser.ts",
+      "default": "./src/catalog-data.server.ts"
+    }
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"

@@ -13,7 +13,7 @@ export interface AllTimeBestLap extends MarkerReferenceLap {
 }
 
 /** Time over distance of one recorded lap; frames that do not advance are left out. */
-export function traceOfLap(packets: readonly TelemetryPacket[], lapTimeS: number, trackLengthM: number): LapReferenceTrace {
+function traceOfLap(packets: readonly TelemetryPacket[], lapTimeS: number, trackLengthM: number): LapReferenceTrace {
   const positions = lapPositions(packets, packets[0]?.DistanceTraveled ?? 0, trackLengthM);
   const distancesM: number[] = [];
   const timesS: number[] = [];

@@ -1,10 +1,10 @@
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 /** One scripted visit to the pit lane, entered on the lap after `completedLaps` laps. */
-export interface AccPitVisit {
+interface AccPitVisit {
   completedLaps: number;
   kind: "service" | "drive-through";
   addFuel?: number;
@@ -13,7 +13,7 @@ export interface AccPitVisit {
 }
 
 /** Wing damage written from `afterLap` completed laps on; every lap finished while damaged is `extraLapMs` slower. */
-export interface AccDamage {
+interface AccDamage {
   afterLap: number;
   extraLapMs: number;
   front?: number;
@@ -32,6 +32,7 @@ export async function ingestAccRace(port: number, laps: number, visits: readonly
   staticData.writeFloatLE(100, STATIC.maxFuel.offset);
   let addedFuel = 0;
   let compound = "Dry";
+  const pace = telemetryPace(2);
   try {
     for (let lap = 0; lap <= laps; lap++) {
       const visit = visits.find((entry) => entry.completedLaps === lap);
@@ -80,7 +81,7 @@ export async function ingestAccRace(port: number, laps: number, visits: readonly
         graphics.write(compound, GRAPHICS.currentTyreCompound.offset, GRAPHICS.currentTyreCompound.size - 2, "utf16le");
         const source = packTriplet(ACC_PACKED_MAGIC, 31, 0, physics, graphics, staticData);
         await new Promise<void>((accept, reject) => socket.send(source, port, "127.0.0.1", (error) => error ? reject(error) : accept()));
-        await delay(8);
+        await pace();
       }
     }
   } finally { socket.close(); }

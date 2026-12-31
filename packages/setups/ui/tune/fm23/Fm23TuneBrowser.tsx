@@ -1,17 +1,25 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { buildRows, type RawUserTune } from "../browser/buildRows";
+import { buildRows, type RawUserTune, rowTrackIds } from "../browser/buildRows";
 import { SetupBrowser } from "../browser/SetupBrowser";
 import type { SourceTab, TuneRow } from "../browser/types";
+import { normalizeImportedSettings } from "../form/imported-settings";
 import { withDefaults } from "../form/TuneForm";
-import { TuneSettingsPanel } from "../TuneSettingsPanel";
+import { GearRatioChart } from "../GearRatioChart";
+import { forzaSettingGroups } from "./forza-setting-groups";
 import type { CatalogTune } from "../../../contracts";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
 import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useRefreshCommunityTunes, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
 import { m } from "@raceiq/client-platform/messages";
 
-const REQUIRED_SECTIONS = ["tires", "gearing", "alignment", "antiRollBars", "springs", "damping", "aero", "differential", "brakes"] as const;
+const forzaSettings = (row: TuneRow) => forzaSettingGroups(row.settings as Partial<TuneSettings>);
+
+function renderGearChart(row: TuneRow) {
+  const { gearing } = row.settings as Partial<TuneSettings>;
+  if (!gearing?.ratios?.length || gearing.finalDrive == null) return null;
+  return <GearRatioChart ratios={gearing.ratios} finalDrive={gearing.finalDrive} topSpeedKph={gearing.topSpeedKph} />;
+}
 
 export function Fm23TuneBrowser() {
   const navigate = useNavigate();
@@ -33,15 +41,7 @@ export function Fm23TuneBrowser() {
   const handleImportFile = async (file: File) => {
     try {
       const parsed: any = JSON.parse(await file.text());
-      const s = parsed.settings ?? parsed;
-      for (const key of REQUIRED_SECTIONS) {
-        if (!s?.[key]) throw new Error(`Missing section: ${key}`);
-      }
-      const normalizedSettings = {
-        ...s,
-        springs: { ...s.springs, ...(parsed.unitSystem === "imperial" ? { unit: "lb/in" } : parsed.unitSystem === "metric" ? { unit: "kgf/mm" } : {}) },
-        aero: { ...s.aero, ...(parsed.unitSystem === "imperial" ? { unit: "lb" } : parsed.unitSystem === "metric" ? { unit: "kgf" } : {}) },
-      };
+      const normalizedSettings = normalizeImportedSettings(parsed.settings ?? parsed, parsed.unitSystem);
       await createTune.mutateAsync({
         gameId: "fm-2023",
         name: parsed.name || file.name.replace(/\.json$/i, "") || m.tune_source_imported_tune(),
@@ -60,7 +60,7 @@ export function Fm23TuneBrowser() {
   const catalog: CatalogTune[] = apiCatalog;
   const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
 
-  const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
+  const trackIds = useMemo(() => rowTrackIds(rows), [rows]);
   const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);
   const { data: names } = useResolveNames(trackIds, carIds);
 
@@ -92,13 +92,15 @@ export function Fm23TuneBrowser() {
 
   return (
     <SetupBrowser
+      gameId="fm-2023"
       rows={rows}
       carNames={carNames}
       trackNames={trackNames}
       trackOptions={trackOptions}
       carOptions={carOptions}
       sources={SOURCES}
-      renderSettings={(row: TuneRow) => <TuneSettingsPanel settings={row.settings as TuneSettings} />}
+      settings={forzaSettings}
+      renderChart={renderGearChart}
       onClone={(row: TuneRow) => clone.mutate(row.id)}
       onEdit={(row: TuneRow) => {
         if (row.dbId != null) navigate({ to: `/fm23/setups/edit/${row.dbId}` });

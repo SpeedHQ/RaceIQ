@@ -1,5 +1,6 @@
 import type { ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import type { ExperimentVersionSummary } from "@raceiq/shared/racing/experiments/summary";
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ClientResponse } from "hono/client";
@@ -10,6 +11,7 @@ import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { CreateExperimentInput, Experiment, ExperimentArmComparison, ExperimentFocusEvent, ExperimentGameId, ExperimentLapMetric, ExperimentVersion, ImportableLap, StartExperimentRunInput } from "../../contracts";
 import { client } from "../rpc";
+import { invalidateExperimentVersions } from "./invalidate-experiment-versions";
 
 export function useExperiments(gameId: ExperimentGameId) {
   return useQuery({
@@ -143,19 +145,15 @@ export function useCaptureSetup() {
       if (!res.ok) throw await errorFromResponse(res);
       return (await res.json()) as ExperimentVersion;
     },
-    onSuccess: (t) => {
-      qc.invalidateQueries({ queryKey: ["experiment", t.experimentId] });
-      qc.invalidateQueries({ queryKey: ["experiment-tests", t.experimentId] });
-      qc.invalidateQueries({ queryKey: ["experiment-chat-history", t.experimentId] });
-    },
+    onSuccess: (t) => invalidateExperimentVersions(qc, t.experimentId),
   });
 }
 
 export function useAddBase() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ sessionId, setupPath, label, setHead }: { sessionId: number; setupPath: string; label?: string; setHead?: boolean }) => {
-      const res = await (client.api as any).experiments[":id"].bases.$post({ param: { id: String(sessionId) }, json: { setupPath, label, setHead } });
+    mutationFn: async ({ sessionId, ...json }: { sessionId: number; setupPath: string; label?: string; setHead?: boolean; parentVersionId?: number }) => {
+      const res = await (client.api as any).experiments[":id"].bases.$post({ param: { id: String(sessionId) }, json });
       if (!res.ok) throw await errorFromResponse(res);
       return (await res.json()) as ExperimentVersion;
     },
@@ -202,6 +200,17 @@ export function useExperimentLapMetrics(id: number | null | undefined) {
     queryKey: ["experiment-lap-metrics", id ?? null],
     queryFn: async () => rpcJson<ExperimentLapMetric[]>(await (client.api as any).experiments[":id"]["lap-metrics"].$get({ param: { id: String(id!) } })),
     enabled: id != null,
+    staleTime: 5_000,
+  });
+}
+
+/** The key sits below the lap metrics, so whatever refreshes those refreshes the averages. */
+export function useExperimentVersionSummary(experimentId: number | null | undefined, versionId: number | null | undefined) {
+  return useQuery({
+    queryKey: ["experiment-lap-metrics", experimentId ?? null, "summary", versionId ?? null],
+    queryFn: async () =>
+      rpcJson<ExperimentVersionSummary>(await client.api.experiments[":id"].versions[":versionId"].summary.$get({ param: { id: String(experimentId!), versionId: String(versionId!) } })),
+    enabled: experimentId != null && versionId != null,
     staleTime: 5_000,
   });
 }

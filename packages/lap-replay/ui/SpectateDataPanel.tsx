@@ -51,7 +51,7 @@ const content = <>
   {!currentFrame && <p role="status" className="p-3 text-app-detail text-app-text-muted">{snapshot.waiting ? m.spectate_part_loading() : m.spectate_replay_unavailable()}</p>}
   <DataContent key={side} units={units} currentFrame={currentFrame} packetNumber={pair.b ? envelope?.sequence ?? 0 : envelopeIndex + 1} startFuel={startFuelOf(lap)} gameId={pair.gameId} wearRate={currentFrame ? wearRate : null} estimatedSlipAngles={estimatedSlipAngles} angleDisclosure={angleDisclosure} />
   </>;
-return <div data-spectate-data-side={pair.b ? side : "a"} data-packet-number={envelopeIndex + 1} data-packet-count={lapFrameCount(lap)}>
+return <div className="[&_.font-mono]:font-sans [&_.font-mono]:tabular-nums" data-spectate-data-side={pair.b ? side : "a"} data-packet-number={envelopeIndex + 1} data-packet-count={lapFrameCount(lap)}>
   {pair.b ? <SpectateLapTabs side={side} onSideChange={setSide}>{content}</SpectateLapTabs> : content}
 </div>;
 }

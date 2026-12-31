@@ -22,9 +22,15 @@ import { convertedRacingLineFixture, RACING_LINE_FIXTURES, type RacingLineFixtur
 
 initGameAdapters();
 initServerGameAdapters();
-setRacingLineBuildRunner(buildRacingLineOnPool);
-beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
-afterAll(() => runWorkerJobsInline(null));
+
+/** Each test file calls this itself: hooks at the top of a shared module only run for the first file that imports it. */
+export function runRacingLineBuildsInline(): void {
+  beforeAll(() => {
+    setRacingLineBuildRunner(buildRacingLineOnPool);
+    runWorkerJobsInline(lapWorkerJobs);
+  });
+  afterAll(() => runWorkerJobsInline(null));
+}
 
 interface ImportedLap {
   lapId: number;

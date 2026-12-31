@@ -12,7 +12,11 @@ export interface LogbookGroup {
   /** Newest first. */
   visits: LogbookVisit[];
   lapCount: number;
+  drivenSeconds: number;
 }
+
+/** A car left standing on track records one endless lap, which would outrank every car really driven. */
+const LONGEST_DRIVEN_LAP_SECONDS = 3600;
 
 interface PaceSeries {
   /** Lap times in driving order, oldest first. */
@@ -57,16 +61,17 @@ export function bestLap(laps: readonly LogbookLap[]): LogbookLap | null {
   return best;
 }
 
-/** Groups are ordered by their newest visit, newest first. */
+/** Groups are ordered by time driven, longest first; on equal times the latest visit leads. */
 export function groupVisits(visits: readonly LogbookVisit[], key: "trackId" | "carId"): LogbookGroup[] {
   const groups = new Map<string, LogbookGroup>();
   for (const visit of newestFirst(visits)) {
-    const group = groups.get(visit[key]) ?? { id: visit[key], visits: [], lapCount: 0 };
+    const group = groups.get(visit[key]) ?? { id: visit[key], visits: [], lapCount: 0, drivenSeconds: 0 };
     group.visits.push(visit);
     group.lapCount += visit.laps.length;
+    for (const { time } of visit.laps) if (time <= LONGEST_DRIVEN_LAP_SECONDS) group.drivenSeconds += time;
     groups.set(visit[key], group);
   }
-  return [...groups.values()];
+  return [...groups.values()].sort((a, b) => b.drivenSeconds - a.drivenSeconds);
 }
 
 /** `visits` must be newest first. On equal times the earliest visit holds the record. */

@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useQuery } from "@tanstack/react-query";
-import { f1Teams } from "@raceiq/frontend-pure/f1-teams";
+import { F1_STAND_IN_IMAGE, f1CarImage } from "@raceiq/frontend-pure/f1-teams";
 import { client } from "../rpc/platform-client";
 import { rpcJson } from "../rpc/rpc-json";
 
@@ -26,7 +26,7 @@ export function useDashboardCar(gameId: GameId | null | undefined, carId: string
       const car = await rpcJson<{ id: string; class: string; imageModel: string | null } | null>(
         await client.api["ac-evo"].cars[":carId"].$get({ param: { carId: carId! } }),
       );
-      return car && { id: car.id, class: car.class, imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : null, studioImage: true };
+      return car && { id: car.id, class: car.class, imageUrl: car.imageModel ? `/game-images/ac-evo/cars/ac-evo-${car.imageModel}.png` : null, studioImage: true };
     },
     enabled: gameId === "ac-evo" && !!carId && enabled,
     staleTime: Infinity,
@@ -42,14 +42,13 @@ function useDashboardCars(gameId: GameId | null | undefined, enabled: boolean) {
       if (!gameId || gameId === "ac-evo") return [];
       if (gameId === "acc") {
         const cars = await rpcJson<{ id: number; class: string }[]>(await client.api.acc.cars.$get());
-        return cars.map((car) => ({ id: String(car.id), class: car.class, imageUrl: `/car-images/acc-${car.id}.jpg` }));
+        return cars.map((car) => ({ id: String(car.id), class: car.class, imageUrl: `/game-images/acc/cars/acc-${car.id}.jpg` }));
       }
       const cars = await rpcJson<DashboardCar[]>(await client.api.cars.$get({}, { headers: { "X-Game-Id": gameId } }));
       if (gameId === "f1-2025") {
         return cars.map((car) => ({
           ...car,
-          imageUrl: f1Teams.find((team) => String(team.id) === car.id)?.image
-            ?? f1Teams.find((team) => team.id === 8)?.image,
+          imageUrl: f1CarImage(car.id) ?? F1_STAND_IN_IMAGE,
         }));
       }
       return cars;

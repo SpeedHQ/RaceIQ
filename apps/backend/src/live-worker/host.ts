@@ -5,7 +5,7 @@ import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { client } from "@raceiq/db";
 import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
-import { liveSourceStopped, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
+import { liveSourceStopped, mirrorInPits, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
@@ -81,7 +81,7 @@ class LiveWorkerRun implements WorkerRun {
     this.worker = worker;
     this.onUdpCounters = onUdpCounters;
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
-    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
+    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client, "live worker");
     this.unsubscribes = [
       wsManager.subscribeDemand(() => this.postDemand()),
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
@@ -180,6 +180,7 @@ class LiveWorkerRun implements WorkerRun {
     "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
     "experiment-run": (message) => { void publishExperimentRun(message.runId, message.kind); },
     "experiment-live-session": (message) => mirrorLiveSession(message.session),
+    "experiment-in-pits": (message) => mirrorInPits(message.inPits),
     log: (message) => console[message.level](message.text),
     stopped: () => this.terminate(),
     idle: () => { wsManager.clearRemoteTelemetry(); },

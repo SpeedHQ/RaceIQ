@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { PitTimeFallbackControls, TireThresholdControls } from "@raceiq/settings/ui";
+import { PitTimeFallbackControls, RecordingRetentionControls, TireThresholdControls } from "@raceiq/settings/ui";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
@@ -48,7 +48,8 @@ function serveSettings({ settings, loaded = true, saveMode = "succeeds" }: { set
   return () => { window.fetch = browserFetch; };
 }
 
-type ControlName = "tire" | "pit";
+const CONTROLS = { tire: TireThresholdControls, pit: PitTimeFallbackControls, retention: RecordingRetentionControls } as const;
+type ControlName = keyof typeof CONTROLS;
 
 function StrategySettingsStory({ control, settings, loaded }: {
   control: ControlName;
@@ -56,8 +57,9 @@ function StrategySettingsStory({ control, settings, loaded }: {
   loaded?: boolean;
   saveMode?: SaveMode;
 }) {
+  const Control = CONTROLS[control];
   return <Scenario settings={settings} loaded={loaded}>
-    {control === "tire" ? <TireThresholdControls /> : <PitTimeFallbackControls />}
+    <Control />
   </Scenario>;
 }
 
@@ -192,13 +194,18 @@ export const PitFallbacksInvalid: Story = {
   },
 };
 
+async function savePitFallback(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
+  await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+  return canvas;
+}
+
 /** Save request in flight: fields locked and button shows the saving label. */
 export const PitFallbacksSaving: Story = {
   args: { control: "pit", saveMode: "pending" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByRole("button", { name: m.common_saving() })).toBeDisabled();
     await expect(canvas.getByLabelText(m.pit_fallback_lane_loss())).toBeDisabled();
   },
@@ -208,9 +215,7 @@ export const PitFallbacksSaving: Story = {
 export const PitFallbacksSaveFailed: Story = {
   args: { control: "pit", saveMode: "fails" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_save_failed())).toBeVisible();
   },
 };
@@ -219,9 +224,7 @@ export const PitFallbacksSaveFailed: Story = {
 export const PitFallbacksSavedSuccess: Story = {
   args: { control: "pit" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_saved())).toBeVisible();
   },
 };
@@ -233,5 +236,33 @@ export const PitFallbacksLoading: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByLabelText(m.pit_fallback_lane_loss())).toBeDisabled();
     await expect(canvas.getByRole("button", { name: m.pit_fallback_save() })).toBeDisabled();
+  },
+};
+
+/** Recording retention with nothing turned on. */
+export const RetentionDefaults: Story = {
+  args: { control: "retention" },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("switch", { name: m.storage_auto_opponent_removal_label() })).not.toBeChecked();
+  },
+};
+
+/** Opponent data removed after a week, saved. */
+export const RetentionOpponentRemoval: Story = {
+  args: { control: "retention", settings: () => ({ opponentRemovalEnabled: true, opponentRemovalAgeDays: 7 }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("switch", { name: m.storage_auto_opponent_removal_label() })).toBeChecked();
+    await expect(canvas.getByLabelText(m.storage_remove_opponents_after())).toHaveValue("7");
+  },
+};
+
+/** Deletion scheduled before downsampling: alert shown and save disabled. */
+export const RetentionInvalid: Story = {
+  args: { control: "retention", settings: () => ({ sessionDownsampleEnabled: true, sessionDownsampleAgeDays: 90, sessionCleanupEnabled: true, sessionCleanupAgeDays: 30 }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(m.storage_retention_policy_error())).toBeVisible();
+    await expect(canvas.getByRole("button", { name: m.common_save() })).toBeDisabled();
   },
 };

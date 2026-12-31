@@ -4,7 +4,7 @@ import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { errorWithBodyCode } from "@raceiq/client-platform/rpc/rpc-error";
 import { client } from "@/lib/rpc";
 
-export interface SplitMigrationStatus {
+interface SplitMigrationStatus {
   sessionCount: number;
   progress: {
     status: "idle" | "running" | "success" | "partial" | "error";

@@ -1,4 +1,4 @@
-export const RADAR_RANGE_M = 20;
+const RADAR_RANGE_M = 20;
 export const RADAR_MAX_CARS = 16;
 export const RADAR_SENSITIVITY_MIN = 0.5;
 export const RADAR_SENSITIVITY_MAX = 1.5;

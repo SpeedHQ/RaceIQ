@@ -5,8 +5,8 @@ import type { LmuSupplementalObservation } from "./lmu-supplemental";
 import type { ResolutionProvenance, ResolvedValue, TelemetryTimestamp } from "./resolver/contracts";
 import type { TelemetryPacket } from "./types";
 
-export type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
-export interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
+type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
+interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
   observedAt: LmuTimestampWire;
   sourceObservation?: { timestamp: LmuTimestampWire; updateSequence: string };
 }
@@ -182,13 +182,13 @@ function freezeOwned<T>(value: T, seen = new WeakSet<object>()): T {
   }
   return value;
 }
-function encodeObservation(entry: LmuSupplementalObservation): LmuObservationWire {
+export function encodeLmuObservation(entry: LmuSupplementalObservation): LmuObservationWire {
   const p = entry.observation.provenance;
   const { sourceObservation, ...provenance } = p;
   return { ...entry, acquiredAt: encodeTimestamp(entry.acquiredAt), observation: { ...entry.observation, provenance: { ...provenance, observedAt: encodeTimestamp(p.observedAt), ...(sourceObservation ? { sourceObservation: { timestamp: encodeTimestamp(sourceObservation.timestamp), updateSequence: sourceObservation.updateSequence.toString() } } : {}) } } };
 }
 export function encodeLmuContext(value: LmuLiveContext): LmuLiveContextWire {
-  const supplemental = value.supplemental.map(encodeObservation);
+  const supplemental = value.supplemental.map(encodeLmuObservation);
   const { competitors, ...context } = value;
   const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeLmuCompetitor) } : {}) };
   if (!isLmuLiveContextWire(wire)) throw new TypeError("Invalid LMU live context");
@@ -204,7 +204,7 @@ function isContextHead(wire: unknown, playerVehicleId: number | null): wire is L
     isLmuLiveContextWire(playerVehicleId === null ? { ...wire, competitors: [] } : wire);
 }
 
-export interface KnownCompetitorContext {
+interface KnownCompetitorContext {
   /** The context JSON without its trailing `competitors` property. */
   head: Buffer;
   wire: LmuLiveContextWire;
@@ -245,7 +245,7 @@ export function encodeLmuContextBytes(value: LmuLiveContext): Buffer {
     competitorJson.set(competitors, cached);
   }
   lastEncodedCompetitors = cached;
-  const wire: LmuLiveContextWire = { ...rest, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental: value.supplemental.map(encodeObservation) };
+  const wire: LmuLiveContextWire = { ...rest, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental: value.supplemental.map(encodeLmuObservation) };
   if (!isContextHead(wire, value.playerVehicleId)) throw new TypeError("Invalid LMU live context");
   return Buffer.concat([Buffer.from(`${JSON.stringify(wire).slice(0, -1)},"competitors":`, "utf8"), cached.json, Buffer.from("}")]);
 }
@@ -278,6 +278,19 @@ function decodeValidatedContext(value: LmuLiveContextWire, immutable: boolean, o
   return decoded;
 }
 
+const sessionSupplementals = new WeakMap<readonly LmuSupplementalObservation[], readonly LmuSupplementalObservation[]>();
+/** Session-wide observations only; frames that share a decoded array also share its filtered copy. */
+export function sessionLmuSupplemental(supplemental: readonly LmuSupplementalObservation[]): readonly LmuSupplementalObservation[] {
+  const cached = sessionSupplementals.get(supplemental);
+  if (cached) return cached;
+  const session = supplemental.filter((entry) => entry.applicability === "session");
+  if (immutableSupplemental.has(supplemental)) {
+    immutableSupplemental.add(Object.freeze(session));
+    sessionSupplementals.set(supplemental, session);
+  }
+  return session;
+}
+
 /** Cache only validated, deeply frozen supplemental arrays created by this module. */
 export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveContextWire {
   const supplementalCache = new WeakMap<readonly LmuSupplementalObservation[], readonly LmuObservationWire[]>();
@@ -285,7 +298,7 @@ export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveC
     if (!immutableSupplemental.has(value.supplemental)) return encodeLmuContext(value);
     let supplemental = supplementalCache.get(value.supplemental);
     if (!supplemental) {
-      supplemental = freezeOwned(value.supplemental.map(encodeObservation));
+      supplemental = freezeOwned(value.supplemental.map(encodeLmuObservation));
       supplementalCache.set(value.supplemental, supplemental);
     }
     const { competitors, ...context } = value;

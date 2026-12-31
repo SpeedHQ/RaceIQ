@@ -11,7 +11,7 @@ import {
   encodeSparseCaptureFormatFrame,
 } from "@raceiq/capture-formats/session/framing";
 
-export interface IRacingIncidentFixtureIdentity {
+interface IRacingIncidentFixtureIdentity {
   sessionId: number;
   subSessionId: number;
   sessionNum: number;
@@ -22,7 +22,7 @@ export interface IRacingIncidentFixtureIdentity {
   carName: string;
 }
 
-export interface IRacingIncidentFixtureSample {
+interface IRacingIncidentFixtureSample {
   lapId?: number;
   /** False records shared capture data without creating a requested lap window. */
   owned?: boolean;
@@ -42,7 +42,7 @@ export type IRacingIncidentFixtureRecord =
   | { kind: "segment-context-end" }
   | { kind: "malformed"; bytes?: Buffer };
 
-export interface IRacingIncidentFixtureLapWindow {
+interface IRacingIncidentFixtureLapWindow {
   lapId: number;
   rawByteOffset: number;
   rawFrameCount: number;

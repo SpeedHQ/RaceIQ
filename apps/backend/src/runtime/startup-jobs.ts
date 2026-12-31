@@ -21,8 +21,6 @@ export const STARTUP_QUEUE = [
   { id: "replay-stale" },
 ] as const;
 
-export type StartupQueueJobId = (typeof STARTUP_QUEUE)[number]["id"];
-
 interface StartupJobDependencies {
   startCommunityTunesSync?: () => void;
   recoverSessionCaptureSplitJobs?: typeof recoverSessionCaptureSplitJobs;

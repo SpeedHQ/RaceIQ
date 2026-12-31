@@ -154,8 +154,3 @@ export class StintMetricAccumulator {
     this.summary.coldLaps = this.coldLaps;
   }
 }
-export function rebuildStintSummary(identity: StintIdentity, contributions: readonly { lapNumber: number; metrics: LapMetricContribution }[]): StintSummary {
-  const accumulator = new StintMetricAccumulator(identity);
-  for (const contribution of contributions) accumulator.add(contribution.lapNumber, contribution.metrics);
-  return accumulator.snapshot();
-}

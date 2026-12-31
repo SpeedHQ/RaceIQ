@@ -30,6 +30,21 @@ describe("streaming data", () => {
     expect(project(schema, frame, 0, "imperial")).toMatchObject({ speed: 112, speedUnit: "mph" });
   });
 
+  it("shows iRacing tire health from the last pit reading and never from the live wear channel", () => {
+    const schema = makeSchema(["tires.tire-wear"], "iracing");
+    const wheels = { fl: 0.25, fr: null, rl: 0.5, rr: 0 };
+    const tires = project(schema, makeFrame(schema, [null], { lastPitTires: { wear: { wheels, unchangedForMs: 120_000 } } })).tires;
+    expect(tires?.lastPitUnchangedForMs).toBe(120_000);
+    expect(tires?.wheels.fl.healthPct).toBe(75);
+    expect(tires?.wheels.fr.healthPct).toBeUndefined();
+    expect(tires?.wheels.rl.healthPct).toBe(50);
+    expect(tires?.wheels.rr.healthPct).toBe(100);
+
+    const withheld = project(schema, makeFrame(schema, [[0.1, 0.1, 0.1, 0.1]], { lastPitTires: {} }));
+    expect(withheld.tires).toBeUndefined();
+    expect(withheld.tiresDataStatus).toBe("waiting");
+  });
+
   it("supports percentage and ratio pedal units and withholds unknown units", () => {
     const percent = makeSchema(["inputs.accel", "inputs.brake"], "acc", { "inputs.accel": "%", "inputs.brake": "ratio" });
     expect(project(percent, makeFrame(percent, [50, 0.5]))).toMatchObject({ throttlePct: 50, brakePct: 50 });

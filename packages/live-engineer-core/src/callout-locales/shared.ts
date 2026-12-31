@@ -17,7 +17,7 @@ export const sectorClearLine = (templates: SectorClearTemplates, cleared: readon
   return template.replaceAll("{cleared}", clearedWords).replaceAll("{remaining}", remainingWords);
 };
 
-export interface LapTimeWords {
+interface LapTimeWords {
   words(value: number): string;
   minutes(count: number): string;
   digits: readonly string[];

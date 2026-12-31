@@ -3,10 +3,18 @@ import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PitLine, Point, TrackMapBoundaries } from "../../contracts";
 
+/** Another car on the track, in the same coordinates as the outline. */
+export interface TrackCompetitor extends Point {
+  id: number;
+  racePosition?: number;
+  carNumber?: string;
+}
+
 export type TrackPanelProps = {
   gameId?: GameId;
   telemetry: SemanticAnalysisFrame[];
   cursorIdx: number;
+  competitors?: readonly TrackCompetitor[];
   outline: Point[] | null;
   closed?: boolean;
   boundaries: TrackMapBoundaries | null;
@@ -22,4 +30,5 @@ export type TrackPanelProps = {
   onMapZoomChange: (updater: (z: number) => number) => void;
   hideSteeringOverlay?: boolean;
   weatherBottomRight?: boolean;
+  className?: string;
 };

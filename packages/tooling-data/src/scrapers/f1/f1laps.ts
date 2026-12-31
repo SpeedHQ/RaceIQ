@@ -24,7 +24,7 @@ function extractUuids(html: string, slug: string): string[] {
   return [...uuids];
 }
 
-export function parseDetail(html: string): SetupRecord {
+function parseDetail(html: string): SetupRecord {
   function _val(label: string): number | null {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const match = html.match(new RegExp(
@@ -71,7 +71,7 @@ export function parseDetail(html: string): SetupRecord {
   };
 }
 
-export async function scrape(slug: string): Promise<SetupRecord[]> {
+export async function scrapeF1Laps(slug: string): Promise<SetupRecord[]> {
   const [dryHtml, wetHtml] = await Promise.all([
     fetchText(`${F1LAPS}/f1-25/setups/${slug}/`, { headers: HEADERS, retries: 3, retryDelayMs: attempt => 2000 * (attempt + 1) }),
     fetchText(`${F1LAPS}/f1-25/setups/${slug}/wet/`, { headers: HEADERS, retries: 3, retryDelayMs: attempt => 2000 * (attempt + 1) }).catch(() => ""),

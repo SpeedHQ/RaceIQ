@@ -1,9 +1,9 @@
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { ReplayPart, ReplayPartsSource, SemanticReplayFrame, SpectateLap, SpectatePose, SpectateSample, SpectateStretch } from "@raceiq/lap-replay-contracts";
-import { calibratedProjection, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { FRAME_IN_PART, readableValue, type FrameValues } from "./spectate-values";
-
-type PlacedPose = NonNullable<SpectateSample["scenePose"]>;
+import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { alignToComparison, measuresProgress, placeIRacingFrames, placeSoloIRacingFrames, type ComparisonAlignment, type PlacedPose } from "./spectate-replay";
+import { FRAME_IN_PART, finiteNumber, readableValue, type FrameValues } from "./spectate-values";
 
 /** Reads one part's columns as if every frame held its own record of values. */
 class PartReader {
@@ -64,16 +64,19 @@ class PartSample implements SpectateSample {
   private readonly firstReading: number;
   private readings: readonly FrameValues[] | undefined;
 
-  constructor(reader: PartReader, part: ReplayPart, index: number, firstReading: number, runOffset: number, scenePose: PlacedPose | null | undefined) {
+  constructor(reader: PartReader, part: ReplayPart, index: number, firstReading: number, runOffset: number, scenePose: PlacedPose | null | undefined, alignment: ComparisonAlignment | undefined) {
     const { samples } = part;
     this.reader = reader;
     this.inPart = samples.frame[index]!;
     this.firstReading = firstReading;
     this.time = samples.time[index]!;
-    this.distance = samples.distance[index]!;
     this.run = samples.run[index]! + runOffset;
     this.frameIndex = part.firstFrame + this.inPart;
     this.values = reader.values(this.inPart);
+    const recorded = samples.distance[index]!;
+    this.distance = alignment
+      ? alignment.distanceAt(this.time, recorded, finiteNumber(this.values["motion.position-x"]), finiteNumber(this.values["motion.position-z"]))
+      : recorded;
     if (scenePose !== undefined) this.scenePose = scenePose;
   }
 
@@ -100,8 +103,9 @@ function readerOf(part: ReplayPart): PartReader {
   return reader;
 }
 
-function samplesOf(part: ReplayPart, runOffset: number, poses: readonly (PlacedPose | null)[] | undefined): PartSample[] {
-  const known = poses ? undefined : preparedSamples.get(part);
+function samplesOf(part: ReplayPart, runOffset: number, poses: PartPoses[number], alignment: ComparisonAlignment | undefined): PartSample[] {
+  const reusable = !poses && !alignment;
+  const known = !reusable ? undefined : preparedSamples.get(part);
   if (known?.runOffset === runOffset) return known.samples;
   const reader = readerOf(part), { frame } = part.samples;
   const samples: PartSample[] = [];
@@ -109,45 +113,40 @@ function samplesOf(part: ReplayPart, runOffset: number, poses: readonly (PlacedP
   for (let index = 0; index < frame.length; index++) {
     // The lap's first frame can open two samples: one held at the line and one at its own time.
     if (index > 0 && frame[index] !== frame[index - 1]) firstReading = frame[index - 1]! + 1;
-    samples.push(new PartSample(reader, part, index, firstReading, runOffset, poses?.[frame[index]!]));
+    samples.push(new PartSample(reader, part, index, firstReading, runOffset, poses?.[frame[index]!], alignment));
   }
-  if (!poses) preparedSamples.set(part, { runOffset, samples });
+  if (reusable) preparedSamples.set(part, { runOffset, samples });
   return samples;
 }
 
-/** Poses per part, placed in one geographic frame. */
-function placeParts(source: ReplayPartsSource, projection: TrackProjection | null): (readonly (PlacedPose | null)[] | undefined)[] {
-  const frames: Parameters<typeof resolveScenePoses>[1] = [];
-  const starts = source.parts.map((loaded, index) => {
-    // A frame without values keeps headings from being measured across a part that is not loaded.
-    if (index > 0 && !source.parts[index - 1] && frames.length) frames.push({ values: {}, states: {}, freshness: {} });
-    const start = frames.length;
-    if (loaded) {
-      const reader = readerOf(loaded.data);
-      for (let frame = 0; frame < loaded.data.frameCount; frame++) frames.push({ values: reader.values(frame), states: {}, freshness: {} });
-    }
-    return start;
-  });
-  const fixed = projection?.calibration ? calibratedProjection(projection) : null;
-  let poses = resolveScenePoses("iracing", frames, fixed);
-  if (!fixed && projection && !poses.some((pose) => pose?.source === "measured")) poses = resolveScenePoses("iracing", frames, projection);
-  return source.parts.map((loaded, index) => loaded
-    ? poses.slice(starts[index]!, starts[index]! + loaded.data.frameCount).map((pose) => pose ? { ...pose, y: pose.y ?? 0 } : null)
-    : undefined);
-}
+type PartPoses = readonly (readonly (PlacedPose | null)[] | undefined)[];
 
-function progresses(samples: readonly SpectateSample[]): boolean {
-  let last = -Infinity, steps = 0;
-  for (const { distance } of samples) {
-    if (!Number.isFinite(distance) || distance < last - 0.01) return false;
-    if (distance > last) steps++;
-    last = distance;
-  }
-  return steps > 1;
+/** Poses per part of each lap, with all laps in one geographic frame. */
+function placeParts(sources: readonly ReplayPartsSource[], projection: TrackProjection | null, solo = false): PartPoses[] {
+  const laps = sources.map(({ parts }) => {
+    const frames: FrameValues[] = [];
+    const starts = parts.map((loaded, index) => {
+      // A frame without values keeps headings from being measured across a part that is not loaded.
+      if (index > 0 && !parts[index - 1] && frames.length) frames.push({});
+      const start = frames.length;
+      if (loaded) {
+        const reader = readerOf(loaded.data);
+        for (let frame = 0; frame < loaded.data.frameCount; frame++) frames.push(reader.values(frame));
+      }
+      return start;
+    });
+    return { frames, starts };
+  });
+  const lapFrames = laps.map(({ frames }) => frames);
+  const poses = solo ? [placeSoloIRacingFrames(lapFrames[0]!, projection)] : placeIRacingFrames(lapFrames, projection);
+  return sources.map(({ parts }, lap) => parts.map((loaded, index) => {
+    const start = laps[lap]!.starts[index]!;
+    return loaded ? poses[lap]!.slice(start, start + loaded.data.frameCount) : undefined;
+  }));
 }
 
 /** Samples of every part, with run numbers that count over the whole lap. */
-function samplesByPart(source: ReplayPartsSource, poses: ReturnType<typeof placeParts> | null): (PartSample[] | null)[] {
+function samplesByPart(source: ReplayPartsSource, poses: PartPoses | null, alignment: ComparisonAlignment | undefined): (PartSample[] | null)[] {
   let lastRun = -1, joins = false;
   return source.parts.map((loaded, index) => {
     if (!loaded) {
@@ -155,7 +154,7 @@ function samplesByPart(source: ReplayPartsSource, poses: ReturnType<typeof place
       return null;
     }
     const continuesRun = joins && loaded.data.samples.continuesRun;
-    const samples = samplesOf(loaded.data, continuesRun ? Math.max(0, lastRun) : lastRun + 1, poses?.[index]);
+    const samples = samplesOf(loaded.data, continuesRun ? Math.max(0, lastRun) : lastRun + 1, poses?.[index], alignment);
     lastRun = samples.at(-1)?.run ?? lastRun;
     joins = true;
     return samples;
@@ -182,14 +181,36 @@ function loadedStretches({ parts }: ReplayPartsSource["list"], played: readonly 
 
 const joined = (byPart: readonly (PartSample[] | null)[]): PartSample[] => byPart.flatMap((samples) => samples ?? []);
 
+interface PartsLapOptions {
+  gameId: GameId;
+  /** Places iRacing laps on the track; without it they keep their recorded positions. */
+  projection?: TrackProjection | null;
+  trackLengthM?: number;
+  /** Moves the samples to the distances the compared laps share. */
+  comparison?: Pick<ComparisonData, "traces">;
+}
+
 /**
  * The lap as far as its parts have arrived. Values are read from the parts' columns when a panel asks for them.
  * Samples of a part are reused while the lap grows, so adding a part costs little more than that part.
  */
-export function replayPartsLap(source: ReplayPartsSource, options: { gameId: GameId; projection: TrackProjection | null; trackLengthM?: number }): SpectateLap {
+export function replayPartsLap(source: ReplayPartsSource, options: PartsLapOptions & { side?: "a" | "b" }): SpectateLap {
+  const { gameId, projection } = options;
+  return partsLap(source, options, gameId === "iracing" && projection !== undefined ? placeParts([source], projection, options.side === undefined)[0]! : null);
+}
+
+/** Both laps of a comparison, once every part of both has arrived. */
+export function replayPartsPair(sources: readonly [ReplayPartsSource, ReplayPartsSource], options: PartsLapOptions): [SpectateLap, SpectateLap] {
+  const { gameId, projection } = options;
+  const poses = gameId === "iracing" && projection !== undefined ? placeParts(sources, projection) : [];
+  return [partsLap(sources[0], { ...options, side: "a" }, poses[0] ?? null), partsLap(sources[1], { ...options, side: "b" }, poses[1] ?? null)];
+}
+
+function partsLap(source: ReplayPartsSource, options: PartsLapOptions & { side?: "a" | "b" }, poses: PartPoses | null): SpectateLap {
   const { list } = source;
-  const poses = options.gameId === "iracing" ? placeParts(source, options.projection) : null;
-  const byPart = samplesByPart(source, poses);
+  const maximumGapSeconds = list.maximumGapSeconds ?? undefined;
+  const alignment = options.comparison && alignToComparison(options.comparison.traces, options.side ?? "a", maximumGapSeconds);
+  const byPart = samplesByPart(source, poses, alignment);
   const samples = joined(byPart);
   const motionOnly = source.parts.some((part) => part?.data.simulator === "f1-2025");
   const playedByPart = motionOnly ? movingSamples(source, byPart) : byPart;
@@ -199,10 +220,10 @@ export function replayPartsLap(source: ReplayPartsSource, options: { gameId: Gam
   return {
     samples,
     ...(motionOnly ? { motionSamples: played } : {}),
-    maximumGapSeconds: list.maximumGapSeconds ?? undefined,
+    maximumGapSeconds,
     duration: list.parts.at(-1)?.endSeconds ?? 0,
     distance: complete ? samples.reduce((furthest, { distance }) => distance > furthest ? distance : furthest, 0) : Number.NaN,
-    hasProgress: progresses(played),
+    hasProgress: measuresProgress(played, alignment),
     ...(options.trackLengthM === undefined ? {} : { trackLengthM: options.trackLengthM }),
     replay: {
       requestedSemanticIds: list.requestedSemanticIds, sectorTimes: list.sectorTimes, sectorStarts: list.sectorStarts,

@@ -1,5 +1,8 @@
 FROM oven/bun:1.5.0 AS builder
 
+# The build downloads track maps and images from raceiq-game-packs with git.
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY . .

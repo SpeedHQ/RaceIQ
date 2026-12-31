@@ -1,28 +1,20 @@
-import { AlertTriangle, CircleDot, Download, Gauge, Lightbulb, RefreshCw, Sliders, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, CircleDot, Gauge, Lightbulb, Sliders, Zap } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { m } from "@raceiq/client-platform/messages";
-import { getLocale } from "@raceiq/client-platform/runtime";
-import { Button } from "@raceiq/client-ui/button";
 import { cornerReferences, parseCornerActions, type CornerAction } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { CornerActionText } from "./CornerActionText";
 
 import { MetricCard, SectionHeader, TrackCard } from "./analysis-primitives";
-import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
+import type { AnalysisData, AnalysisHighlight, Segment } from "./analysis-types";
 import { ASSESSMENT_BG, ASSESSMENT_COLORS, findSegment, SEVERITY_COLORS } from "./analysis-utils";
-
 
 export function AnalysisDisplay({
   analysis,
   cornerFracs,
   segments,
-  usage,
   onJumpToFrac,
   onHighlightsChange,
-  onExport,
-  onRegenerate,
-  onClear,
-  loading,
   containerRef,
   focusTarget = "solo",
   lapId,
@@ -30,13 +22,8 @@ export function AnalysisDisplay({
   analysis: AnalysisData;
   cornerFracs?: Segment[];
   segments?: Segment[] | null;
-  usage?: AnalysisUsage | null;
   onJumpToFrac?: (frac: number) => void;
   onHighlightsChange?: (h: AnalysisHighlight[]) => void;
-  onExport?: () => void;
-  onRegenerate?: () => void;
-  onClear?: () => void;
-  loading?: boolean;
   containerRef?: React.RefObject<HTMLDivElement | null>;
   focusTarget?: CornerAction["target"];
   /** Loaded replay lap; a stale analysis must never seek it. */
@@ -178,30 +165,6 @@ export function AnalysisDisplay({
               </TrackCard>
             ))}
           </div>
-        </div>
-      )}
-      {(usage || onExport || onRegenerate || onClear) && (
-        <div className="flex items-center gap-1.5 pt-1.5 border-t border-app-border-input/30">
-          {usage && (
-            <span className="text-app-micro text-app-text-muted font-mono mr-auto">
-              {usage.inputTokens.toLocaleString(getLocale())}↓ {usage.outputTokens.toLocaleString(getLocale())}↑ ${usage.costUsd.toFixed(4)} {(usage.durationMs / 1000).toFixed(1)}s
-            </span>
-          )}
-          {onExport && (
-            <Button type="button" variant="app-ghost" size="app-sm" onClick={onExport} title={m.label_export_as_image()}>
-              <Download data-icon="inline-start" /> {m.label_export()}
-            </Button>
-          )}
-          {onRegenerate && (
-            <Button type="button" variant="app-ghost" size="app-sm" onClick={onRegenerate} disabled={loading} title={m.aidisplay_regenerate()}>
-              <RefreshCw data-icon="inline-start" /> {m.label_regenerate()}
-            </Button>
-          )}
-          {onClear && (
-            <Button type="button" variant="destructive-outline" size="app-sm" onClick={onClear} title={m.aipanel_clear_title()}>
-              <Trash2 data-icon="inline-start" /> {m.label_clear()}
-            </Button>
-          )}
         </div>
       )}
     </div>

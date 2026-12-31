@@ -1,6 +1,6 @@
-export type AnalysisRunStatus = "active" | "finished" | "failed";
+type AnalysisRunStatus = "active" | "finished" | "failed";
 
-export interface AnalysisRun {
+interface AnalysisRun {
   key: string;
   status: AnalysisRunStatus;
   startedAt: number;

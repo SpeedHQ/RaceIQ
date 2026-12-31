@@ -161,3 +161,34 @@ test("completed invalid laps define the map instead of an unfinished session tai
     expect(set.laps.map(lap => lap.lapId)).toEqual(laps.map(lap => lap.lapId));
   }
 });
+
+test("projected laps keep the distance the game records, not uniformly scaled path length", () => {
+  const lap = (lateral: number) => Array.from({ length: 101 }, (_, index) => ({
+    ...telemetry()[0]!,
+    DistanceTraveled: index <= 50 ? index * 9 : 450 + (index - 50) * 11,
+    CurrentLap: index,
+    PositionX: 100 + index * 10,
+    PositionZ: 100 + lateral,
+  }));
+  const index = prepareLapSetAlignmentIndex(
+    [{ ...input(1), telemetry: lap(0) }, { ...input(2), telemetry: lap(2) }],
+    { gridStepMeters: 1 },
+  );
+  for (const lapId of [1, 2]) {
+    const distances = index.distancesByLapId.get(lapId)!;
+    expect(distances[25]).toBeCloseTo(225, 3);
+    expect(distances[50]).toBeCloseTo(450, 3);
+    expect(distances[100]).toBeCloseTo(1000, 3);
+  }
+});
+
+test("alignment follows the driven path while the game holds its lap distance between refreshes", () => {
+  const base = input(1).telemetry[0]!;
+  const telemetry = Array.from({ length: 201 }, (_, index) => ({ ...base,
+    DistanceTraveled: Math.floor(index / 20) * 20, CurrentLap: index / 100, TimestampMS: index * 10, PositionX: index + 1, PositionZ: 0,
+  }));
+  const index = prepareLapSetAlignmentIndex([{ ...input(1), telemetry }, { ...input(2), telemetry }], { gridStepMeters: 1 });
+  for (const lapId of [1, 2]) {
+    for (const [frame, distance] of index.distancesByLapId.get(lapId)!.entries()) expect(distance).toBeCloseTo(frame, 6);
+  }
+});

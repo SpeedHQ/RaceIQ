@@ -4,42 +4,53 @@
  * Records raw shared memory frames individually with type information
  * to a binary file for offline development and debugging.
  *
- * Legacy ACCTEST format (v3):
- *   Header: "ACCTEST\0" (8 bytes magic)
- *           u32le version (4 bytes)
+ * Format:
+ *   Header: magic (8 bytes): "ACCTEST\0" for ACC, "ACEVTST\0" for AC Evo
+ *           u32le version (4 bytes), counted separately per game
  *           u32le frameCount (4 bytes)
  *   Frames: [type(1 byte)] [size(4 bytes)] [data(N bytes)]
  *           type: 0=physics, 1=graphics, 2=static
  *
- * Version history:
+ * ACC version history:
  *   v2 — graphics buffer truncated at 1320 bytes (legacy ACC struct view).
  *        isValidLap and other tail fields not captured.
  *   v3 — graphics buffer captured at full 1588 bytes (ACC SDK v1.8.12).
  *        Includes sessionIndex, deltaLapTime, isValidLap, missingMandatoryPits, clock, etc.
  *
- * Reader must accept both versions. Frames are self-describing (length per frame),
+ * AC Evo version history:
+ *   v1 — first version with its own magic. Earlier AC Evo dumps carry ACC's
+ *        header (v2 or v3) and are recognised by their graphics page size.
+ *
+ * Reader must accept every version above. Frames are self-describing (length per frame),
  * so V2 bins parse fine — tail fields just return null on V2 buffers.
  */
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
+import { KUNOS_DUMP_FORMATS, type KunosDumpGameId } from "@raceiq/capture-formats/kunos/dump";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
-// Header: magic(8) + version(4) + frameCount(4) = 16 bytes (same layout v2 and v3)
+// Header: magic(8) + version(4) + frameCount(4) = 16 bytes (same layout for every magic and version)
 const HEADER_SIZE = 16;
-const RECORDER_VERSION = 3;
 
 function defaultRecordingDir(): string {
   return resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
 }
 
 export class KunosRecorder {
+  private readonly _gameId: KunosDumpGameId;
+  private readonly _logTag: string;
   private _writer: WorkerSessionRecorder | null = null;
   private _path: string | null = null;
   private _frameCount = 0;
   private _lastStatic: Buffer | null = null;
   private _stopping: Promise<void> | null = null;
+
+  constructor(gameId: KunosDumpGameId) {
+    this._gameId = gameId;
+    this._logTag = gameId === "acc" ? "[ACC Recorder]" : "[AC Evo Recorder]";
+  }
 
   get recording(): boolean {
     return this._writer?.recording ?? false;
@@ -54,17 +65,17 @@ export class KunosRecorder {
   }
 
   /** Start recording to a new file. Returns the file path. */
-  start(dir?: string, prefix = "acc"): string {
+  start(dir?: string, prefix: string = this._gameId): string {
     if (this._writer) {
       void this.stop().catch((error) => {
-        console.error("[ACC Recorder] Failed to stop previous recording:", error);
+        console.error(`${this._logTag} Failed to stop previous recording:`, error);
       });
     }
 
     const outDir = dir ?? defaultRecordingDir();
     const filename = `${prefix}-${timestampForFilename()}-${randomUUID()}${RAW_DUMP_EXTENSION}`;
     this._path = resolve(outDir, filename);
-    this._writer = new WorkerSessionRecorder("acc", {
+    this._writer = new WorkerSessionRecorder(this._gameId, {
       headerCountOffset: 12,
       patchCountOnClose: true,
       exclusiveFile: true,
@@ -75,12 +86,13 @@ export class KunosRecorder {
     this._lastStatic = null;
 
     const header = Buffer.alloc(HEADER_SIZE);
-    Buffer.from("ACCTEST\0", "ascii").copy(header, 0);
-    header.writeUInt32LE(RECORDER_VERSION, 8);
+    const { magic, version } = KUNOS_DUMP_FORMATS[this._gameId];
+    magic.copy(header, 0);
+    header.writeUInt32LE(version, 8);
     header.writeUInt32LE(0, 12);
     this._writer.writeRawCaptureBytes(header);
 
-    console.log(`[ACC Recorder] Dump file queued: ${filename}`);
+    console.log(`${this._logTag} Dump file queued: ${filename}`);
     return this._path;
   }
 
@@ -123,7 +135,7 @@ export class KunosRecorder {
       await writer.stop();
       const fileSizeKb = (fileSize / 1024).toFixed(2);
       const filename = path.split(/[\\/]/).pop();
-      console.log(`[ACC Recorder] Stopped. ${frameCount} frames (${fileSizeKb}KB) written to ${filename}`);
+      console.log(`${this._logTag} Stopped. ${frameCount} frames (${fileSizeKb}KB) written to ${filename}`);
     })();
     this._stopping = stopping;
     try {
@@ -136,7 +148,7 @@ export class KunosRecorder {
   private _writeBufferFrame(type: number, buffer: Buffer): boolean {
     const writer = this._writer;
     if (!writer?.recording) {
-      console.warn("[ACC Recorder] recorder is inactive, cannot write");
+      console.warn(`${this._logTag} recorder is inactive, cannot write`);
       return false;
     }
 
@@ -147,7 +159,7 @@ export class KunosRecorder {
     buffer.copy(record, 5);
 
     if (this._frameCount % 100 === 0) {
-      console.log(`[ACC Recorder] Writing frame ${this._frameCount}: type=${typeNames[type]} size=${buffer.length}`);
+      console.log(`${this._logTag} Writing frame ${this._frameCount}: type=${typeNames[type]} size=${buffer.length}`);
     }
 
     writer.writeRawCaptureRecord(record);
@@ -157,4 +169,4 @@ export class KunosRecorder {
 }
 
 
-export const accRecorder = new KunosRecorder();
+export const accRecorder = new KunosRecorder("acc");

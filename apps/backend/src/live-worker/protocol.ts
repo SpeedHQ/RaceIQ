@@ -26,7 +26,7 @@ export interface LiveWorkerData {
 }
 
 /** Games read from shared memory. Forza and F1 arrive over UDP. */
-export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const satisfies readonly GameId[];
+export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"] as const satisfies readonly GameId[];
 export type NativeGame = (typeof NATIVE_GAMES)[number];
 
 export interface UdpAddress {
@@ -103,6 +103,7 @@ export type WorkerToMain =
   | { type: "maintenance-lock-release"; lockId: number }
   | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }
   | { type: "experiment-live-session"; session: LiveSessionIdentity | null }
+  | { type: "experiment-in-pits"; inPits: boolean | null }
   | { type: "udp-counters"; counters: UdpCounters }
   | { type: "iracing-logging"; values: Record<string, unknown>; frameTimeMs: number }
   | { type: "iracing-identity"; identity: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName"> }

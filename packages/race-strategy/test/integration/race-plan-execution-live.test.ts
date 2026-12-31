@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { saveLapConditions, LAP_CONDITIONS_DERIVATION_VERSION } from "@raceiq/race-strategy-core/server";
+import { saveLapConditions, lapConditionsVersion } from "@raceiq/race-strategy-core/server";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -373,6 +373,45 @@ describe("M2 live execution integration", () => {
   });
 });
 
+describe("live stops and plans that change mid-session", () => {
+  test("a stop made without a plan is kept unchecked and carried into the plan chosen later", async () => {
+    const identity = await seedSession();
+    await processLiveLap(makeLap(identity, 5, { visits: [pitVisit(5)] }));
+    await flushLiveStrategyQueue(identity.sessionId);
+    expect(await getRacePlanExecution(identity.sessionId)).toBeNull();
+    const { pitStops } = await getRaceStrategySnapshot(identity.sessionId);
+    expect(pitStops).toHaveLength(1);
+    expect(pitStops[0]).toMatchObject({ ordinal: 1, lap: 5, plannedLap: null, tyreVerdict: four({ change: "not-checked", compound: "not-checked" }) });
+
+    const plan = makePlan(identity);
+    await insertSessionPlan(identity, plan);
+    await processLiveLap(makeLap(identity, 6));
+    await flushLiveStrategyQueue(identity.sessionId);
+    const execution = await getRacePlanExecution(identity.sessionId);
+    expect(execution?.planId).toBe(plan.id);
+    expect(execution?.stops.map((stop) => stop.lap)).toEqual([5]);
+    expect(execution?.remainingStopLaps).toEqual([20, 40]);
+  });
+
+  test("choosing another plan moves the execution to it and stores one plan-switched event", async () => {
+    const identity = await seedSession();
+    await insertSessionPlan(identity, makePlan(identity));
+    await processLiveLap(makeLap(identity, 1));
+    await flushLiveStrategyQueue(identity.sessionId);
+
+    const chosen = makePlan(identity);
+    await client.execute({ sql: "DELETE FROM session_race_plans WHERE session_id = ?", args: [identity.sessionId] });
+    await insertSessionPlan(identity, chosen);
+    for (const lapNumber of [2, 3]) await processLiveLap(makeLap(identity, lapNumber));
+    await flushLiveStrategyQueue(identity.sessionId);
+
+    expect((await getRacePlanExecution(identity.sessionId))?.planId).toBe(chosen.id);
+    const switched = (await listStrategyEvents(identity.sessionId)).filter((event) => event.eventKey === "plan-switched");
+    expect(switched).toHaveLength(1);
+    expect(switched[0]).toMatchObject({ lap: 2, payload: { planId: chosen.id, nextStopLap: 20, remainingStops: 2 } });
+  });
+});
+
 describe("F1 pit window drives default minimum pit stops", () => {
   async function seedF1(window: number | null, plan: boolean): Promise<number> {
     const suffix = randomUUID();
@@ -497,7 +536,7 @@ async function seedLapConditions(identity: Identity, sessionId: number, compound
       wearEnd: null,
       recordedAt: NOW,
       status: "ok",
-      derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+      derivationVersion: lapConditionsVersion(identity.gameId),
       damaged: false,
     });
   }

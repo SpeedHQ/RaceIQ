@@ -14,8 +14,8 @@ import { matchAcEvoSetupFolder } from "@raceiq/game-ac-evo-metadata/racing/track
 import { getAllAccCars } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { AccSetupJsonSchema, setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
-import type { AccGameId, SetupsServerServices } from "../services";
+import { AccSetupJsonSchema, setupFileFormat, type SetupGameId } from "@raceiq/shared/racing/setups/file-formats";
+import type { SetupsServerServices } from "../services";
 import { findAcEvoCar, listSetupFiles, sha256 } from "../tunes/setup-folder";
 
 /** Two polls closer than this can both land inside one game write. */
@@ -88,7 +88,7 @@ function isAcEvoSetupFor(bytes: Buffer, folders: Set<string>): boolean {
 }
 
 function isOfferable(experiment: Experiment, fileName: string, bytes: Buffer, folders: Set<string>): boolean {
-  if (!fileName.toLowerCase().endsWith(setupFileFormat(experiment.gameId as AccGameId).extension)) return false;
+  if (!fileName.toLowerCase().endsWith(setupFileFormat(experiment.gameId as SetupGameId).extension)) return false;
   return experiment.gameId === "acc" ? isAccSetup(bytes) : isAcEvoSetupFor(bytes, folders);
 }
 

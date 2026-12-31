@@ -1,57 +1,21 @@
-import { deflateRawSync } from "node:zlib";
 import { isGzip } from "./framing";
+import type { StoredPiece } from "./zstd-pieces";
 
 const FIXED_HEADER_BYTES = 10;
 const EXTRA_LENGTH_BYTES = 2;
 const TRAILER_BYTES = 8;
 const FLAG_EXTRA = 4;
-const DEFLATE = 8;
-const OS_UNKNOWN = 255;
 const SUBFIELD_HEADER_BYTES = 4;
 const MEMBER_FIELD = "RM";
 const MEMBER_FIELD_BYTES = 4;
 const TOTAL_FIELD = "RL";
 const TOTAL_FIELD_BYTES = 8;
 
-/** Enough leading bytes to hold every header `encodeGzipMember` writes. */
+/**
+ * Older versions stored a lap as several gzip members, each with its own stored length in the header, and the decoded
+ * length of the file in the first one. This many leading bytes hold any such header.
+ */
 export const SLICED_GZIP_HEADER_BYTES = 64;
-
-export interface GzipMember {
-  readonly offset: number;
-  readonly length: number;
-  readonly decodedOffset: number;
-  readonly decodedLength: number;
-}
-
-function subfield(id: string, value: Buffer): Buffer {
-  const header = Buffer.alloc(SUBFIELD_HEADER_BYTES);
-  header.write(id, 0, "latin1");
-  header.writeUInt16LE(value.length, 2);
-  return Buffer.concat([header, value]);
-}
-
-/** One gzip member that records its own stored length; the first member of a file also records the file's decoded length. */
-export function encodeGzipMember(decoded: Uint8Array, fileDecodedLength?: number): Buffer {
-  const body = deflateRawSync(decoded);
-  const storedLength = Buffer.alloc(MEMBER_FIELD_BYTES);
-  const fields = [subfield(MEMBER_FIELD, storedLength)];
-  if (fileDecodedLength !== undefined) {
-    const total = Buffer.alloc(TOTAL_FIELD_BYTES);
-    total.writeBigUInt64LE(BigInt(fileDecodedLength));
-    fields.push(subfield(TOTAL_FIELD, total));
-  }
-  const extra = Buffer.concat(fields);
-  const header = Buffer.alloc(FIXED_HEADER_BYTES + EXTRA_LENGTH_BYTES);
-  header.set([0x1f, 0x8b, DEFLATE, FLAG_EXTRA]);
-  header[9] = OS_UNKNOWN;
-  header.writeUInt16LE(extra.length, FIXED_HEADER_BYTES);
-  const trailer = Buffer.alloc(TRAILER_BYTES);
-  trailer.writeUInt32LE(Bun.hash.crc32(decoded), 0);
-  trailer.writeUInt32LE(decoded.byteLength, 4);
-  const member = Buffer.concat([header, extra, body, trailer]);
-  member.writeUInt32LE(member.length, header.length + SUBFIELD_HEADER_BYTES);
-  return member;
-}
 
 function readSubfield(bytes: Buffer, memberOffset: number, id: string, length: number): Buffer | null {
   const extraStart = memberOffset + FIXED_HEADER_BYTES + EXTRA_LENGTH_BYTES;
@@ -74,10 +38,10 @@ export function readSlicedDecodedLength(header: Buffer): number | null {
 }
 
 /** Locates every member of a sliced file, or returns null when the file was not written in slices. */
-export function locateGzipMembers(stored: Buffer): GzipMember[] | null {
+export function locateGzipMembers(stored: Buffer): StoredPiece[] | null {
   const total = readSlicedDecodedLength(stored);
   if (total === null) return null;
-  const members: GzipMember[] = [];
+  const members: StoredPiece[] = [];
   let offset = 0;
   let decodedOffset = 0;
   while (offset < stored.length) {

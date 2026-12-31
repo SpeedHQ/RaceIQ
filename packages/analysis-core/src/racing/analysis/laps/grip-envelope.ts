@@ -16,7 +16,7 @@ import { calibratedWheelStates } from "./physics/vehicle";
  * limit. Otherwise it is `demonstrated`: the most the driver used, which is a
  * lower bound on what the car can do.
  */
-export type GripSource = "saturated" | "demonstrated";
+type GripSource = "saturated" | "demonstrated";
 
 export interface GripBin {
   /** Bin centre in m/s. */
@@ -34,6 +34,7 @@ export interface GripBin {
   combined?: number;
 }
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of fitBasisEnvelope in backend-core
 export interface GripEnvelope {
   binWidth: number;
   bins: GripBin[];
@@ -311,7 +312,7 @@ export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): 
   return { binWidth: BIN_WIDTH, bins, lateralSlipKnee: knee, topSpeed };
 }
 
-export type EnvelopeInsufficiency = "no-saturated-lateral" | "no-saturated-braking" | "no-drive";
+type EnvelopeInsufficiency = "no-saturated-lateral" | "no-saturated-braking" | "no-drive";
 
 export function envelopeInsufficiency(envelope: GripEnvelope): EnvelopeInsufficiency | null {
   const { bins } = envelope;

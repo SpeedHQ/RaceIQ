@@ -21,7 +21,7 @@ export interface ReplayPartsResponse {
   parts: readonly ReplayPartRange[];
 }
 
-export type ReplaySummaryResponse = Pick<SemanticLapTelemetry, "insights" | "detectorCoverage" | "suspensionStops">;
+export type ReplaySummaryResponse = Pick<SemanticLapTelemetry, "insights" | "detectorCoverage" | "suspensionStops" | "suspensionIdle">;
 
 /**
  * The moments a replay plays, one entry per distinct lap time. Several frames can share a moment: the frames after
@@ -42,7 +42,7 @@ export interface ReplayPartSamples {
   continuesRun: boolean;
 }
 
-export interface ReplayPartChannel {
+interface ReplayPartChannel {
   readonly semanticId: string;
   readonly unit: string | null | undefined;
   valueAt(frame: number): unknown;
@@ -204,13 +204,25 @@ function encodeValues(writer: ArrayWriter, values: readonly unknown[]): EncodedV
   return shape ? encodeNumbers(writer, values, shape) : encodeTable(writer, values);
 }
 
-function encodeQuality(writer: ArrayWriter, entries: readonly SemanticReplayFrame["values"][number][]): Pick<ChannelHeader, "qualities" | "quality"> {
+/** Reads one channel of every frame in a single pass; a long lap has millions of readings. */
+function encodeChannel(writer: ArrayWriter, frames: readonly SemanticReplayFrame[], position: number): ChannelHeader {
+  const { semanticId, unit } = frames[0]!.values[position]!;
   const qualities: ChannelHeader["qualities"] = [];
-  const quality = Uint32Array.from(entries, ({ state, freshness }) => {
-    const index = qualities.findIndex((known) => known.state === state && known.freshness === freshness);
-    return index >= 0 ? index : qualities.push({ state, freshness }) - 1;
-  });
-  return { qualities, quality: writer.column(quality) };
+  const quality = new Uint32Array(frames.length);
+  const values = new Array<unknown>(frames.length);
+  let current = -1;
+  for (let index = 0; index < frames.length; index++) {
+    const frame = frames[index]!, entry = frame.values[position];
+    if (entry?.semanticId !== semanticId) throw new Error(`Replay frame ${frame.sequence} does not hold ${semanticId} at position ${position}`);
+    const { state, freshness } = entry, held = qualities[current];
+    if (!held || held.state !== state || held.freshness !== freshness) {
+      current = qualities.findIndex((known) => known.state === state && known.freshness === freshness);
+      if (current < 0) current = qualities.push({ state, freshness }) - 1;
+    }
+    quality[index] = current;
+    values[index] = entry.value;
+  }
+  return { semanticId, unit, qualities, quality: writer.column(quality), ...encodeValues(writer, values) };
 }
 
 /** Distinct JSON texts, numbered in order of first use. */
@@ -271,14 +283,7 @@ export function encodeReplayPart(firstFrame: number, frames: readonly SemanticRe
       frame: writer.add(samples.frame), time: writer.add(samples.time), distance: writer.add(samples.distance),
       run: writer.add(samples.run), motion: writer.add(samples.motion), continuesRun: samples.continuesRun,
     },
-    channels: head.values.map(({ semanticId, unit }, position) => {
-      const entries = frames.map((frame) => {
-        const entry = frame.values[position];
-        if (entry?.semanticId !== semanticId) throw new Error(`Replay frame ${frame.sequence} does not hold ${semanticId} at position ${position}`);
-        return entry;
-      });
-      return { semanticId, unit, ...encodeQuality(writer, entries), ...encodeValues(writer, entries.map(({ value }) => value)) };
-    }),
+    channels: head.values.map((_, position) => encodeChannel(writer, frames, position)),
     lmu: encodeLmu(writer, frames.map(({ lmu }) => lmu)),
   });
 }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Tooltip } from "@raceiq/client-ui/InfoTooltip";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { getGameRoute } from "@raceiq/client-platform/stores/game";
@@ -63,6 +64,7 @@ interface LapManagementProps {
   confirmDelete: boolean;
   setConfirmDelete: (value: boolean) => void;
   deleting: boolean;
+  deleteError: string | undefined;
   handleBulkDelete: () => void;
   sortBy: TrackLapSortKey;
   sortAsc: boolean;
@@ -76,6 +78,8 @@ interface LapManagementProps {
   /** Refetch the laps, e.g. after a lap finishes processing. */
   onRefresh: () => void;
 }
+
+const REFERENCE_TAB = "px-4 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-surface-hover";
 
 export function LapManagement(props: LapManagementProps) {
   const {
@@ -115,6 +119,7 @@ export function LapManagement(props: LapManagementProps) {
     confirmDelete,
     setConfirmDelete,
     deleting,
+    deleteError,
     handleBulkDelete,
     sortBy,
     sortAsc,
@@ -209,7 +214,7 @@ export function LapManagement(props: LapManagementProps) {
     const isFastest = isFastestLap(lap);
     const selected = selectedLaps.has(lap.lapId);
     return (
-      <div key={lap.lapId} data-lap-card={lap.lapId} className={`rounded-lg border border-app-border p-3 ${selected ? "bg-app-accent/5 border-app-accent/30" : ""}`} aria-busy={openingPending}>
+      <div key={lap.lapId} data-lap-card={lap.lapId} className={`rounded-app-card p-[18px] ${selected ? "bg-app-selected ring-1 ring-app-accent" : "bg-app-card"}`} aria-busy={openingPending}>
         <div className="flex items-start gap-3">
           <input type="checkbox" checked={selected} onChange={() => toggleLapSelect(lap.lapId)} className="accent-app-accent w-5 h-5 mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">
@@ -219,20 +224,20 @@ export function LapManagement(props: LapManagementProps) {
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-app-text-muted">
                   {hasCarClasses && (
                     <span>
-                      <span className="font-bold font-mono" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>
+                      <span className="font-bold" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>
                         {lap.carClass}
                       </span>
                       <span className="ml-1">PI {lap.pi}</span>
                     </span>
                   )}
-                  <span className="font-mono">Lap {lap.lapNumber}</span>
+                  <span>{m.analyse_lap_number({ lap: lap.lapNumber })}</span>
                   {hasSessionTypes && lap.sessionId != null && sessionTypeLabel(lap)}
                   {lap.tyreCompound && <TyreCompoundIcon compound={lap.tyreCompound} />}
                 </div>
-                {lap.createdAt && <div className="mt-1 text-app-compact text-app-text-dim font-mono">{formatDateTime(lap.createdAt)}</div>}
+                {lap.createdAt && <div className="mt-1 text-app-compact text-app-text-dim">{formatDateTime(lap.createdAt)}</div>}
                 {lap.notes && <div className="mt-1 text-xs text-app-text-secondary truncate">{lap.notes}</div>}
               </div>
-              <div className="shrink-0 flex flex-col items-end gap-1 font-mono tabular-nums text-sm leading-tight">
+              <div className="shrink-0 flex flex-col items-end gap-1 tabular-nums text-sm leading-tight">
                 <div className="flex items-center gap-1">
                   <span className={isFastest ? "font-bold" : undefined} style={{ color: isFastest ? "var(--lap-record)" : "var(--app-text)" }}>
                     {formatLapTime(lap.lapTime)}
@@ -270,16 +275,16 @@ export function LapManagement(props: LapManagementProps) {
         <TableCell>
           <input type="checkbox" checked={selectedLaps.has(lap.lapId)} onChange={() => toggleLapSelect(lap.lapId)} className="accent-app-accent" />
         </TableCell>
-        <TableCell className="max-w-[240px] truncate">{lap.carName}</TableCell>
+        <TableCell className="w-full max-w-0 truncate" title={lap.carName}>{lap.carName}</TableCell>
         {hasCarClasses && (
           <TableCell>
-            <span className="font-bold font-mono" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>{lap.carClass}</span>
+            <span className="font-bold" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>{lap.carClass}</span>
             <span className="text-app-text-secondary ml-1">PI {lap.pi}</span>
           </TableCell>
         )}
         {hasSessionTypes && <TableCell>{sessionTypeLabel(lap)}</TableCell>}
         {hasTyreCompounds && <TableCell className="whitespace-nowrap">{lap.tyreCompound ? <TyreCompoundIcon compound={lap.tyreCompound} /> : "—"}</TableCell>}
-        <TableCell className="font-mono tabular-nums whitespace-nowrap">{lap.lapNumber}</TableCell>
+        <TableCell className="tabular-nums whitespace-nowrap">{lap.lapNumber}</TableCell>
         <TableCell className="whitespace-nowrap">
           <Button
             variant="app-outline"
@@ -296,28 +301,25 @@ export function LapManagement(props: LapManagementProps) {
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
           <div className="flex items-center justify-end gap-1">
-            <span className={`font-mono tabular-nums ${isFastest ? "font-bold" : ""}`} style={{ color: isFastest ? "var(--lap-record)" : undefined }}>
+            <span className={`tabular-nums ${isFastest ? "font-bold" : ""}`} style={{ color: isFastest ? "var(--lap-record)" : undefined }}>
               {formatLapTime(lap.lapTime)}
             </span>
             {lap.isValid === false ? (
-              <span className="group/inv relative text-sm text-status-danger cursor-default">
-                ✕
-                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/inv:block w-max max-w-[200px] bg-app-surface-alt border border-app-border-input rounded px-2 py-1 text-app-caption text-app-text-secondary z-50 pointer-events-none leading-relaxed">{lap.invalidReason ?? m.trackdetail_invalid_lap()}</span>
-              </span>
+              <Tooltip content={lap.invalidReason ?? m.trackdetail_invalid_lap()} className="cursor-default text-sm text-status-danger" contentClassName="max-w-[200px]">✕</Tooltip>
             ) : (
               <span className="text-sm text-status-success">✓</span>
             )}
           </div>
         </TableCell>
-        <TableCell className="text-right font-mono tabular-nums whitespace-nowrap text-app-text-secondary">
-          {fastestTime === null || isFastest ? "—" : signedSeconds(lap.lapTime - fastestTime)}
+        <TableCell className="text-right tabular-nums whitespace-nowrap text-app-text-secondary">
+          {fastestTime === null || isFastest || lap.lapTime < fastestTime ? "—" : signedSeconds(lap.lapTime - fastestTime)}
         </TableCell>
         {Array.from({ length: splitCount }, (_, index) => splitTimes(lap)?.[index]).map((time, index) => (
-          <TableCell key={index} className="text-right font-mono tabular-nums text-app-text" style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>
+          <TableCell key={index} className="text-right tabular-nums text-app-text" style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>
             {time ? formatLapTime(time) : "—"}
           </TableCell>
         ))}
-        <TableCell className="whitespace-nowrap text-right font-mono tabular-nums">{lap.createdAt ? formatDateTime(lap.createdAt) : "—"}</TableCell>
+        <TableCell className="whitespace-nowrap text-right tabular-nums">{lap.createdAt ? formatDateTime(lap.createdAt) : "—"}</TableCell>
         <TableCell className="max-w-[240px] truncate" title={lap.notes ?? undefined}>{lap.notes ?? ""}</TableCell>
       </TableRow>
     );
@@ -326,13 +328,13 @@ export function LapManagement(props: LapManagementProps) {
   const leaderboard = isF125
     ? <F125Leaderboard trackId={track.id} />
     : <CommunityLeaderboard trackName={track.name} trackVariant={track.variant} selectedCarNames={selectedCarNames} />;
-  const referenceContent = (
+  const referenceContent = (table?: ReactNode) => (
     <>
       <TabsContent value="stats">
-        <PacePanel laps={filteredLaps} sectorCount={sectorCount} freeRoamRuns={props.freeRoamRuns} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} />
+        <PacePanel laps={filteredLaps} sectorCount={sectorCount} freeRoamRuns={props.freeRoamRuns} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} lapTable={table} />
       </TabsContent>
       {showCommunity && (
-        <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden">
+        <TabsContent value="community" className="flex h-[400px] min-h-0 shrink-0 flex-col overflow-hidden rounded-app-card bg-app-card p-[14px]">
           {leaderboard}
         </TabsContent>
       )}
@@ -340,9 +342,9 @@ export function LapManagement(props: LapManagementProps) {
   );
   // Without a community leaderboard the stats stand alone, untabbed.
   const referenceTabs = showCommunity && (
-    <TabsList className="shrink-0">
-      <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
-      <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>
+    <TabsList variant="pills" className="shrink-0 rounded-app-card bg-app-card p-1">
+      <TabsTrigger value="stats" variant="pills" className={REFERENCE_TAB}>{m.track_detail_stats()}</TabsTrigger>
+      <TabsTrigger value="community" variant="pills" className={REFERENCE_TAB}>{m.leaderboard_community()}</TabsTrigger>
     </TabsList>
   );
   const selectionActions = selectedLaps.size > 0 && (
@@ -398,13 +400,14 @@ export function LapManagement(props: LapManagementProps) {
           <Button type="button" onClick={() => setConfirmDelete(false)} className="text-app-compact px-2 py-0.5 rounded bg-app-surface-alt text-app-text-secondary hover:text-app-text">
             {m.common_cancel()}
           </Button>
+          {deleteError && <p role="alert" className="text-app-compact text-status-danger">{deleteError}</p>}
         </div>
       )}
     </div>
   );
   const filterRow = (
-    <div className="flex items-center gap-3 flex-wrap">
-      <div className="text-app-label text-app-text-muted uppercase tracking-wider" data-testid="track-lap-count">
+    <div className="flex flex-wrap items-center gap-3 [&_button[aria-haspopup]]:!rounded-full [&_button[aria-haspopup]]:!border-0 [&_button[aria-haspopup]]:!bg-app-card [&_button[aria-haspopup]]:px-[14px] [&_button[aria-haspopup]]:py-2">
+      <div className="text-app-heading font-semibold text-app-text" data-testid="track-lap-count">
         {title} ({filteredLaps.length})
       </div>
       {/* Division filter — Forza only */}
@@ -440,7 +443,7 @@ export function LapManagement(props: LapManagementProps) {
           return (
             <>
               {hasCarClasses && car && (
-                <span className="font-bold font-mono text-app-caption flex-shrink-0" style={{ color: carClassColor(car.carClass, VISUALIZATION_COLOR_VARS) }}>
+                <span className="font-bold text-app-caption flex-shrink-0" style={{ color: carClassColor(car.carClass, VISUALIZATION_COLOR_VARS) }}>
                   {car.carClass}
                 </span>
               )}
@@ -459,7 +462,7 @@ export function LapManagement(props: LapManagementProps) {
           onClear={selectedClass != null ? () => setSelectedClass(null) : undefined}
           menuWidthClass="w-40"
           renderItem={(opt) => (
-            <span className="font-bold font-mono" style={{ color: carClassColor(opt.key, VISUALIZATION_COLOR_VARS) }}>
+            <span className="font-bold" style={{ color: carClassColor(opt.key, VISUALIZATION_COLOR_VARS) }}>
               {opt.label}
             </span>
           )}
@@ -478,6 +481,7 @@ export function LapManagement(props: LapManagementProps) {
       )}
       {showSessionTypeFilter && (
         <ToggleGroup03
+          variant="pills"
           ariaLabel={m.label_type()}
           value={sessionType ?? "all"}
           onValueChange={(value) => setSessionType(value === "all" ? null : (value as TrackLapSessionType))}
@@ -490,6 +494,7 @@ export function LapManagement(props: LapManagementProps) {
       )}
       {hasNativeSplits && (
         <ToggleGroup03
+          variant="pills"
           ariaLabel={m.trackdetail_splits()}
           value={showNativeSplits ? "native" : "sectors"}
           onValueChange={(value) => setShowNativeSplits(value === "native")}
@@ -501,6 +506,47 @@ export function LapManagement(props: LapManagementProps) {
       )}
     </div>
   );
+  // The column scrolls, not the table, so the header can stick to it. shrink-0 keeps the flex column from collapsing it.
+  const lapTable = (
+    <Table containerClassName="shrink-0 overflow-visible !rounded-app-card !border-0 bg-app-card px-[10px] pt-2 pb-[10px] [&_td]:px-2 [&_th]:px-2">
+      <TableHeader className="sticky top-(--lap-toolbar-height) z-10 *:*:bg-app-card">
+        <TableRow>
+          <TableHead>
+            <input type="checkbox" checked={selectedLaps.size === filteredLaps.length && filteredLaps.length > 0} onChange={toggleAllLaps} className="accent-app-accent" />
+          </TableHead>
+          <SortableTableHead className="min-w-32" direction={sortDirection("car")} onSort={() => handleSort("car")}>{m.label_car()}</SortableTableHead>
+          {hasCarClasses && <SortableTableHead direction={sortDirection("class")} onSort={() => handleSort("class")}>{m.track_detail_class()}</SortableTableHead>}
+          {hasSessionTypes && <SortableTableHead direction={sortDirection("type")} onSort={() => handleSort("type")}>{m.label_type()}</SortableTableHead>}
+          {hasTyreCompounds && <TableHead>{m.label_tires()}</TableHead>}
+          <SortableTableHead className="whitespace-nowrap" direction={sortDirection("lap")} onSort={() => handleSort("lap")}>
+            {m.track_detail_lap_num()}
+          </SortableTableHead>
+          <TableHead />
+          <SortableTableHead className="text-right whitespace-nowrap" direction={sortDirection("time")} onSort={() => handleSort("time")}>
+            {m.label_time()}
+          </SortableTableHead>
+          <TableHead className="text-right whitespace-nowrap">{m.trackdetail_gap_to_best()}</TableHead>
+          {Array.from({ length: splitCount }, (_, index) => `S${index + 1}`).map((label, index) => (
+            <SortableTableHead key={label} className="text-right" direction={sortDirection(index)} onSort={() => handleSort(index)}>{label}</SortableTableHead>
+          ))}
+          <SortableTableHead direction={sortDirection("date")} onSort={() => handleSort("date")}>
+            {m.sessions_col_date()}
+          </SortableTableHead>
+          <SortableTableHead direction={sortDirection("notes")} onSort={() => handleSort("notes")}>{m.sessions_col_notes()}</SortableTableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {filteredLaps.map(lapRow)}
+        {filteredLaps.length === 0 && (
+          <TableRow>
+            <TableCell className="text-center text-app-text-dim" colSpan={99}>
+              <div className="py-2">{m.track_detail_no_laps_match_filters()}</div>
+            </TableCell>
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
+  );
   return (
     <div className="flex flex-col gap-3 @3xl/workspace:h-full @3xl/workspace:min-h-0 @3xl/workspace:overflow-hidden">
       {/* Mobile: filter + 2-page carousel (stats / laps) */}
@@ -508,13 +554,13 @@ export function LapManagement(props: LapManagementProps) {
         {/* -top-4 cancels the page's p-4, which sticky offsets otherwise leave as a see-through gap. */}
         <div className="sticky -top-4 z-20 -mx-4 flex flex-col gap-2 bg-app-bg px-4 pt-2">
           {filterRow}
-          <div className="flex items-center gap-1 border-b border-app-border">
+          <div className="flex items-center gap-1">
             {[m.trackdetail_stats_page(), title].map((label, i) => (
               <Button
                 type="button"
                 key={label}
                 onClick={() => gotoCarouselPage(i)}
-                className={`px-3 py-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-px transition-colors ${carouselPage === i ? "border-app-accent text-app-accent" : "border-transparent text-app-text-muted"}`}
+                className={`px-3 py-2 text-xs !rounded-full !border-0 font-semibold transition-colors ${carouselPage === i ? "bg-app-surface-hover text-app-text" : "bg-app-card text-app-text-secondary"}`}
               >
                 {label}
               </Button>
@@ -529,7 +575,7 @@ export function LapManagement(props: LapManagementProps) {
           <div className="snap-center shrink-0 w-full">
             <Tabs value={referenceTab} onValueChange={setReferenceTab} className="flex min-h-0 flex-col gap-3">
               {referenceTabs}
-              {referenceContent}
+              {referenceContent()}
             </Tabs>
           </div>
           <div className="snap-center shrink-0 w-full flex flex-col gap-2">
@@ -541,52 +587,14 @@ export function LapManagement(props: LapManagementProps) {
       </div>
 
       {/* Desktop: filters, stats band, then the lap list; the whole column scrolls */}
-      <Tabs value={referenceTab} onValueChange={setReferenceTab} className="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto @3xl/workspace:flex">
+      <Tabs value={referenceTab} onValueChange={setReferenceTab} className="hidden min-h-0 flex-1 flex-col gap-[14px] overflow-y-auto [container-type:size] @3xl/workspace:flex" style={{ "--lap-toolbar-height": `${filterBarHeight}px` } as CSSProperties}>
         <div ref={setFilterBarEl} className="sticky top-0 left-0 z-20 flex min-h-10 flex-wrap items-center gap-3 bg-app-bg py-1">
           {filterRow}
           {referenceTabs}
           <div className="ml-auto">{selectionActions}</div>
         </div>
-        {referenceContent}
-        {/* shrink-0: overflow would make its flex min-height 0 and collapse it. overflow-visible: the column scrolls, so the header can stick to it. */}
-        <Table containerClassName="shrink-0 overflow-visible">
-          <TableHeader className="sticky z-10 bg-app-bg" style={{ top: filterBarHeight }}>
-            <TableRow>
-              <TableHead>
-                <input type="checkbox" checked={selectedLaps.size === filteredLaps.length && filteredLaps.length > 0} onChange={toggleAllLaps} className="accent-app-accent" />
-              </TableHead>
-              <SortableTableHead direction={sortDirection("car")} onSort={() => handleSort("car")}>{m.label_car()}</SortableTableHead>
-              {hasCarClasses && <SortableTableHead direction={sortDirection("class")} onSort={() => handleSort("class")}>{m.track_detail_class()}</SortableTableHead>}
-              {hasSessionTypes && <SortableTableHead direction={sortDirection("type")} onSort={() => handleSort("type")}>{m.label_type()}</SortableTableHead>}
-              {hasTyreCompounds && <TableHead>{m.label_tires()}</TableHead>}
-              <SortableTableHead className="whitespace-nowrap" direction={sortDirection("lap")} onSort={() => handleSort("lap")}>
-                {m.track_detail_lap_num()}
-              </SortableTableHead>
-              <TableHead />
-              <SortableTableHead className="text-right whitespace-nowrap" direction={sortDirection("time")} onSort={() => handleSort("time")}>
-                {m.label_time()}
-              </SortableTableHead>
-              <TableHead className="text-right whitespace-nowrap">{m.trackdetail_gap_to_best()}</TableHead>
-              {Array.from({ length: splitCount }, (_, index) => `S${index + 1}`).map((label, index) => (
-                <SortableTableHead key={label} className="text-right" direction={sortDirection(index)} onSort={() => handleSort(index)}>{label}</SortableTableHead>
-              ))}
-              <SortableTableHead direction={sortDirection("date")} onSort={() => handleSort("date")}>
-                {m.sessions_col_date()}
-              </SortableTableHead>
-              <SortableTableHead direction={sortDirection("notes")} onSort={() => handleSort("notes")}>{m.sessions_col_notes()}</SortableTableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredLaps.map(lapRow)}
-            {filteredLaps.length === 0 && (
-              <TableRow>
-                <TableCell className="text-center text-app-text-dim" colSpan={99}>
-                  <div className="py-2">{m.track_detail_no_laps_match_filters()}</div>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        {referenceContent(lapTable)}
+        {referenceTab !== "stats" && lapTable}
       </Tabs>
     </div>
   );

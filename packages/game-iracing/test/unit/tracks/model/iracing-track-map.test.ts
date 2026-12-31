@@ -10,7 +10,7 @@ import {
 } from "@raceiq/game-iracing/track-map-svg";
 import { getAllIRacingTracks, getIRacingSharedTrackName, getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 import { iRacingTrackMapPath, parseIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 
@@ -179,6 +179,30 @@ describe("iRacing official SVG track maps", () => {
     expect(reversed.ribbonEdges!.rightEdge[1]).toEqual(map.ribbonEdges!.leftEdge.at(-1)!);
   });
 
+  const mapOf = (path: string) => parseIRacingActiveSvg(`<svg><path d="${path}"/></svg>`);
+
+  test.each([
+    ["relative lines and smooth cubic curves", "m0,0 h100 v60 c0,30 -10,40 -40,40 s-40,-10 -60,-40 z", "M0,0 L100,0 L100,60 C100,90 90,100 60,100 C30,100 20,90 0,60 z"],
+    ["implicit lines and smooth quadratic curves", "m0,0 100,0 0,60 q0,40 -40,40 t-60,-40 z", "M0,0 L100,0 L100,60 Q100,100 60,100 Q20,100 0,60 z"],
+    ["a smooth cubic curve after a line", "M0,0 H100 V60 S60,100 0,60 z", "M0,0 L100,0 L100,60 C100,60 60,100 0,60 z"],
+    ["a smooth quadratic curve after a line", "M0,0 Q50,-20 100,0 V60 T0,60 z", "M0,0 Q50,-20 100,0 L100,60 Q100,60 0,60 z"],
+    ["a relative arc", "M0,0 H100 V80 a20,20 0 0 1 -20,20 H0 z", "M0,0 L100,0 L100,80 A20,20 0 0 1 80,100 L0,100 z"],
+  ])("reads the same map from %s as from the full path", (_shorthand, short, full) => {
+    const map = mapOf(short);
+    expect(map).not.toBeNull();
+    expect(map).toEqual(mapOf(full));
+  });
+
+  test.each([
+    ["has too few numbers", "L5"],
+    ["is not supported", "X5,5 L9,9"],
+  ])("keeps the map drawn before a path command that %s", (_problem, tail) => {
+    const complete = "M0,0 L100,0 L100,100 L0,100 z";
+    const map = mapOf(`${complete} ${tail}`);
+    expect(map).not.toBeNull();
+    expect(map).toEqual(mapOf(complete));
+  });
+
   test("reads matrix-positioned official turn names", () => {
     expect(parseIRacingTurnLabels(turnsSvg)).toContainEqual({
       text: "Main Straight",
@@ -248,7 +272,7 @@ describe("iRacing official SVG track maps", () => {
   test("bundles offline maps matched to each exact layout URL", () => {
     const tracks = getAllIRacingTracks();
     for (const track of tracks) {
-      const path = iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), track.ordinal);
+      const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "tracks"), track.ordinal);
       const cached = parseIRacingTrackMap(readFileSync(path, "utf8"));
       expect(cached?.version).toBe(IRACING_MAP_CACHE_VERSION);
       expect(cached?.mapUrl).toBe(track.mapUrl);

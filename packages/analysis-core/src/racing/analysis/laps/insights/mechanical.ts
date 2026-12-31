@@ -1,7 +1,7 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryModel } from "@raceiq/shared/games/types";
-import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type OrderedInsight, eventDurations, midFrame } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { appendInsights, INSIGHT_ORDER, type LapInsight, type OrderedInsight, midFrame } from "./types";
+import { type InsightAccumulator } from "./accumulator";
 
 interface EventRun {
   observe(index: number, seconds: number, flag: boolean, minimum: number): void;
@@ -43,7 +43,7 @@ function createEventRun(): EventRun {
 
 type FuelPacketUnit = TelemetryModel["fuel"]["packetUnit"];
 
-export interface MechanicalScanOptions {
+interface MechanicalScanOptions {
   packetUnit: FuelPacketUnit;
 }
 
@@ -109,14 +109,4 @@ export function createMechanicalScan(
       return results;
     },
   };
-}
-
-export function detectFuelConsumption(telemetry: TelemetryPacket[], packetUnit: FuelPacketUnit): LapInsight | null {
-  const durations = eventDurations(telemetry);
-  return insightAt(runSelectedInsightScan(telemetry, createMechanicalScan(telemetry, { packetUnit }), { durations }), INSIGHT_ORDER.fuel);
-}
-
-export function detectBoostAnomaly(telemetry: TelemetryPacket[]): LapInsight | null {
-  const durations = eventDurations(telemetry);
-  return insightAt(runSelectedInsightScan(telemetry, createMechanicalScan(telemetry, { packetUnit: "fraction" }), { durations }), INSIGHT_ORDER.boost);
 }

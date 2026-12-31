@@ -3,7 +3,7 @@ import { db, readDb } from "./index";
 import { withDatabaseWrite } from "./write-coordination";
 import { laps, racingLineCache, racingLineLaps } from "./schema";
 
-export interface RacingLineCacheRow {
+interface RacingLineCacheRow {
   gameId: string;
   trackId: string;
   carId: string;
@@ -33,24 +33,6 @@ export async function getRacingLineCache(
 ): Promise<RacingLineCacheRow | null> {
   const row = await readDb.select().from(racingLineCache).where(matchesKey({ gameId, trackId, carId })).get();
   return row ?? null;
-}
-
-/** The personal line a lap was built into, if any. */
-export async function getRacingLineForLap(lapId: number): Promise<RacingLineCacheRow | null> {
-  const row = await readDb
-    .select({ cache: racingLineCache })
-    .from(racingLineLaps)
-    .innerJoin(
-      racingLineCache,
-      and(
-        eq(racingLineCache.gameId, racingLineLaps.gameId),
-        eq(racingLineCache.trackId, racingLineLaps.trackId),
-        eq(racingLineCache.carId, racingLineLaps.carId),
-      ),
-    )
-    .where(eq(racingLineLaps.lapId, lapId))
-    .get();
-  return row?.cache ?? null;
 }
 
 export async function getRacingLineKeysForLap(lapId: number): Promise<RacingLineKey[]> {

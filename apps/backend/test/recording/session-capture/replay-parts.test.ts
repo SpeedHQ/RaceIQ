@@ -17,17 +17,16 @@ import type { WorkerPool } from "@raceiq/worker-pool/pool";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
-import { gt7Frames, iracingFramesFromIbt } from "../../support/session-capture/generated-frames";
 import { registerGt7TestGame, whileGt7Runs } from "../../support/session-capture/gt7-test-game";
 import { dropSliceIndex } from "../../support/session-capture/lap-parity";
-import { recordCapture, recordingFrames, type CaptureFrame, type RecordedCapture } from "../../support/session-capture/record-capture";
+import { prepareCapture, type PreparedRecording } from "../../support/session-capture/prepared-captures";
+import type { RecordedCapture } from "../../support/session-capture/record-capture";
 
-const SESSIONS = "packages/test-fixtures/artifacts/sessions";
 const SETUP_MS = 90_000;
 
 let pool: WorkerPool;
 beforeAll(() => {
-  initGameAdapters(true);
+  initGameAdapters({ gt7: true });
   initServerGameAdapters();
   registerGt7TestGame();
   pool = createBackendWorkerPool({ size: 2 });
@@ -78,7 +77,7 @@ function withoutNegativeZero(value: unknown): unknown {
 }
 
 function expectSame(actual: unknown, expected: unknown, where: () => string): void {
-  if (actual === expected || Object.is(actual, expected) || Bun.deepEquals(withoutNegativeZero(actual), withoutNegativeZero(expected), true)) return;
+  if (actual === expected || Object.is(actual, expected) || Bun.deepEquals(actual, expected, true) || Bun.deepEquals(withoutNegativeZero(actual), withoutNegativeZero(expected), true)) return;
   throw new Error(`${where()}: ${JSON.stringify(actual)} instead of ${JSON.stringify(expected)}`);
 }
 
@@ -107,7 +106,9 @@ function expectSameFrames(parts: readonly ReplayPart[], list: ReplayPartsRespons
         const channel = part.channels.get(semanticId)!;
         expectSame(channel.valueAt(frame), value, at(semanticId));
         const quality = channel.qualityAt(frame);
-        expectSame([quality.state, quality.freshness, channel.unit], [state, freshness, unit], at(`${semanticId} quality`));
+        if (quality.state !== state || quality.freshness !== freshness || channel.unit !== unit) {
+          expectSame([quality.state, quality.freshness, channel.unit], [state, freshness, unit], at(`${semanticId} quality`));
+        }
       }
     }
     next += part.frameCount;
@@ -171,71 +172,45 @@ async function expectSameReplay(gameId: GameId, lapId: number): Promise<{ list: 
   expectSameSamples(parts, list, whole);
   expect({ sectorTimes: list.sectorTimes, sectorStarts: list.sectorStarts }).toEqual({ sectorTimes: whole.sectorTimes, sectorStarts: whole.sectorStarts });
   const summary = await readJson<ReplaySummaryResponse>(get(gameId, `${lapId}/replay-summary?revision=${list.revision}`));
-  expect(summary).toEqual({ insights: whole.insights, detectorCoverage: whole.detectorCoverage, suspensionStops: whole.suspensionStops });
+  expect(summary).toEqual({ insights: whole.insights, detectorCoverage: whole.detectorCoverage, suspensionStops: whole.suspensionStops, suspensionIdle: whole.suspensionIdle });
   return { list, parts };
 }
 
 interface ReplayCase {
   readonly game: GameId;
-  readonly recording: string;
-  readonly frames?: () => AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>;
-  readonly lapLimit: number;
+  readonly recording: PreparedRecording;
   /** Parts of every recorded lap. */
   readonly parts: readonly number[];
   /** Channel that some part after the first has to report as stale, because its value was last new in an earlier part. */
   readonly staleChannel?: string;
-  readonly recordLmuOpponents?: true;
-}
-
-/** This recording is older than the recorder clock; today's recorder stamps every AMS2 frame. */
-async function* withRecorderClock(frames: AsyncIterable<CaptureFrame>, intervalMs: number): AsyncGenerator<CaptureFrame> {
-  let frameTimeMs = 1_790_000_000_000;
-  let count = 0;
-  for await (const { frame } of frames) {
-    yield { frame, frameTimeMs };
-    frameTimeMs += intervalMs + (count++ % 3);
-  }
 }
 
 const CASES: readonly ReplayCase[] = [
-  { game: "f1-2025", recording: "f1-2025-2026-04-22T11-42-43-029Z/fixture.json", lapLimit: 2, parts: [8, 8] },
+  { game: "f1-2025", recording: "f1-2025-2026-04-22T11-42-43-029Z", parts: [8, 8] },
   // The first lap has three frames.
-  { game: "fm-2023", recording: "fm-2023-2026-04-09T21-55-03-186Z/fixture.json", lapLimit: 3, parts: [1, 8, 8] },
+  { game: "fm-2023", recording: "fm-2023-2026-04-09T21-55-03-186Z", parts: [1, 8, 8, 2] },
   // The clock of the first lap goes back more than a second.
-  { game: "fm-2023", recording: "fm-2023-with-pitting/fixture.json", lapLimit: 3, parts: [1, 7, 9] },
+  { game: "fm-2023", recording: "fm-2023-with-pitting", parts: [1, 7, 9] },
   // The last lap was left after four seconds.
-  { game: "acc", recording: "acc-2026-04-23T16-42-16-158Z/fixture.json", lapLimit: 3, parts: [6, 8, 8, 1] },
-  { game: "ac-evo", recording: "ac-evo-eifel-restart-2026-12-12/fixture.json", lapLimit: 2, parts: [2, 8] },
+  { game: "acc", recording: "acc-2026-04-23T16-42-16-158Z", parts: [6, 8, 8, 1] },
+  { game: "ac-evo", recording: "ac-evo-eifel-restart-2026-12-12", parts: [2, 8] },
   // The recorder clock of these laps is repaired from the whole lap.
-  { game: "ac-evo", recording: "session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json", lapLimit: 2, parts: [8, 1, 1] },
-  {
-    game: "ams2", recording: "ams2-race-pit-stop with recorder clock", lapLimit: 2, parts: [6, 5, 2],
-    frames: () => withRecorderClock(recordingFrames("ams2", `${SESSIONS}/ams2-race-pit-stop/fixture.json`), 109),
-  },
-  {
-    game: "ams2", recording: "ams2-invalid-finish-pit-timer-clear with recorder clock", lapLimit: 2, parts: [8, 8],
-    frames: () => withRecorderClock(recordingFrames("ams2", `${SESSIONS}/ams2-invalid-finish-pit-timer-clear/fixture.json`), 10),
-  },
+  { game: "ac-evo", recording: "session-ac-evo-mid-2026-04-21T20-24-34-810Z", parts: [8, 1, 1, 1] },
+  { game: "ams2", recording: "ams2-race-pit-stop with recorder clock", parts: [6, 5, 2] },
+  { game: "ams2", recording: "ams2-invalid-finish-pit-timer-clear with recorder clock", parts: [8, 8] },
   // Without a recorder clock the longest bridged silence needs every packet.
-  { game: "ams2", recording: "ams2-qualifying.bin.gz", lapLimit: 3, parts: [1, 1, 1, 1] },
-  { game: "lmu", recording: "lmu-2026-10-22T21-59-41-929Z/fixture.json", lapLimit: 1, parts: [8] },
-  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z/fixture.json", lapLimit: 2, parts: [7, 7] },
-  // Short stretches of three laps, recorded with the whole field.
-  {
-    game: "lmu", recording: "lmu-real-opponents-2026-10-22", lapLimit: 1, parts: [1, 2, 1], recordLmuOpponents: true,
-    frames: () => recordingFrames("lmu", "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz"),
-  },
-  { game: "iracing", recording: "iracing-daytona-am-vantage-gt3-pit.bin.gz", lapLimit: 3, parts: [9, 5, 8, 2], staleChannel: "tires.tire-wear" },
+  { game: "ams2", recording: "ams2-qualifying", parts: [1, 1, 1, 1, 1] },
+  { game: "lmu", recording: "lmu-2026-09-22T21-18-23-218Z", parts: [7, 8] },
+  // Short stretches of four laps, recorded with the whole field.
+  { game: "lmu", recording: "lmu-real-opponents-2026-10-22", parts: [1, 2, 1, 1] },
+  { game: "iracing", recording: "iracing-daytona-am-vantage-gt3-pit", parts: [9, 5, 8, 8], staleChannel: "tires.tire-wear" },
   // Both laps have about sixty frames, too few to cut.
-  { game: "iracing", recording: "iracing-road-america-gt3/fixture.json", lapLimit: 2, parts: [1, 1] },
-  {
-    game: "iracing", recording: "iracing-navarra-mx5-2026-10-19.ibt", lapLimit: 1, parts: [8], staleChannel: "tires.tire-wear",
-    frames: () => iracingFramesFromIbt(`${SESSIONS}/iracing-navarra-mx5-2026-10-19.ibt`),
-  },
+  { game: "iracing", recording: "iracing-road-america-gt3", parts: [1, 1] },
+  { game: "iracing", recording: "iracing-navarra-mx5-2026-10-19", parts: [8], staleChannel: "tires.tire-wear" },
 ];
 
-const record = async (game: GameId, frames: AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>, lapLimit: number, recordLmuOpponents = false) => {
-  const capture = await recordCapture(game, frames, { lapLimit, recordLmuOpponents });
+const prepareSliced = async (recording: PreparedRecording) => {
+  const capture = await prepareCapture(recording);
   await runUserCompressionNow();
   return capture;
 };
@@ -243,7 +218,7 @@ const record = async (game: GameId, frames: AsyncIterable<CaptureFrame> | Iterab
 describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as const))("%s", (_name, item) => {
   let capture: RecordedCapture;
   beforeAll(async () => {
-    capture = await record(item.game, item.frames?.() ?? recordingFrames(item.game, `${SESSIONS}/${item.recording}`), item.lapLimit, item.recordLmuOpponents);
+    capture = await prepareSliced(item.recording);
   }, SETUP_MS);
   afterAll(async () => { await capture?.dispose(); });
 
@@ -283,7 +258,7 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
 // Runs before the next Forza recording: after one, the packet detection takes GT7 packets for Forza packets.
 test("gt7 laps are never sliced and come as one part", async () => {
   await whileGt7Runs(async () => {
-    const capture = await record("gt7", gt7Frames({ laps: 2, framesPerLap: 3_600 }), 2);
+    const capture = await prepareSliced("gt7 generated");
     // Only this thread knows the GT7 stand-in.
     runWorkerJobsInline(lapWorkerJobs);
     try {
@@ -302,7 +277,7 @@ test("gt7 laps are never sliced and come as one part", async () => {
 describe("laps that cannot be read in parts", () => {
   let capture: RecordedCapture;
   beforeAll(async () => {
-    capture = await record("fm-2023", recordingFrames("fm-2023", `${SESSIONS}/fm-2023-with-pitting/fixture.json`), 3);
+    capture = await prepareSliced("fm-2023-with-pitting");
   }, SETUP_MS);
   afterAll(async () => { await capture?.dispose(); });
   const lapIdAt = (position: number) => capture.laps[position]!.lapId;

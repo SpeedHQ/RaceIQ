@@ -10,8 +10,8 @@ const standInText: Record<StandInReason, () => string> = {
   "no-car": m.setup_editor_pick_car,
 };
 
-/** 3D car for the setup editor: the installed game's own model, or a labelled bundled body when that cannot load. */
-export function SetupCarStage({ carId, parts, partCanvas }: SetupStageProps) {
+/** 3D car for the setup editor: the bundled body, or the installed game's own model with a labelled stand-in when that cannot load. */
+export function SetupCarStage({ carId, carSource, parts, partCanvas }: SetupStageProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const leadRef = useRef<SVGPathElement>(null);
   const dotRef = useRef<SVGCircleElement>(null);
@@ -19,11 +19,12 @@ export function SetupCarStage({ carId, parts, partCanvas }: SetupStageProps) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  const shownCar = carSource.kind === "installed" ? carId : null;
   useEffect(() => {
     let cancelled = false;
     let created: SetupStage | null = null;
     setFailed(false);
-    createSetupStage(hostRef.current!, leadRef.current!, dotRef.current!, carId, () => cancelled).then(
+    createSetupStage(hostRef.current!, leadRef.current!, dotRef.current!, shownCar, carSource, () => cancelled).then(
       (next) => {
         created = next;
         if (next) setStage(next);
@@ -35,7 +36,7 @@ export function SetupCarStage({ carId, parts, partCanvas }: SetupStageProps) {
       created?.dispose();
       setStage(null);
     };
-  }, [carId, attempt]);
+  }, [shownCar, carSource, attempt]);
 
   const key = parts.join();
   useEffect(() => {
@@ -54,7 +55,7 @@ export function SetupCarStage({ carId, parts, partCanvas }: SetupStageProps) {
         <circle ref={dotRef} r={4} fill="var(--app-text)" />
       </svg>
       {standIn && (
-        <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right text-app-detail text-app-text-muted">
+        <div className="absolute inset-x-3 top-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-app-detail text-app-text-muted">
           <p role="status">{standInText[standIn]()} {m.setup_editor_generic_car()}</p>
           {standIn === "failed" && retry}
         </div>

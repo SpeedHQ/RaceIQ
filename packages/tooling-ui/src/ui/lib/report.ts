@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ScreenshotDiff } from "../collect-screenshot-diffs";
 
-export interface UiDiffMetadata {
+interface UiDiffMetadata {
   generatedAt: string;
   baseRef: string;
   baseSha: string | null;

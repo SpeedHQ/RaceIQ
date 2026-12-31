@@ -1,4 +1,3 @@
-import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * The curation-coverage tables in docs/contributing/track-curation.md are a committed
  * statistic. Curating a track (or adding a game's centerlines) changes them, so
@@ -8,8 +7,9 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { curatedCoverage, renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
+import { renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
 import { fileHash, loadVerified, verifyState } from "@raceiq/shared/racing/tracks/curation/verified";
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   COVERAGE_END,
@@ -18,15 +18,20 @@ import {
   DETAIL_END,
   DETAIL_START,
   parseVerifyTarget,
+  repositoryCoverage,
   spliceCoverage,
   spliceDetail,
 } from "@raceiq/tooling-data/tracks/track-coverage";
-const REPO_ROOT = resolve(ROOT_DIR, ".");
+
+function signedFile(key: string): string {
+  const { kind, slug, gameId } = keyParts(key);
+  return kind === "meta" ? resolve(SHARED_DIR, "tracks", "meta", `${slug}.json`) : resolve(gameCatalogDir(gameId!), "tracks", `${slug}-segments.json`);
+}
 
 /** Split a ledger key back into the (kind, slug, gameId) it was built from. */
 function keyParts(key: string): { kind: "meta" | "segments"; slug: string; gameId?: GameId } {
-  const [, , , dir = "", file = ""] = key.split("/");
-  return dir === "meta"
+  const [dir = "", , , file = ""] = key.split("/");
+  return dir === "shared"
     ? { kind: "meta", slug: file.replace(/\.json$/, "") }
     : { kind: "segments", slug: file.replace(/-segments\.json$/, ""), gameId: dir as GameId };
 }
@@ -42,15 +47,21 @@ describe("track curation coverage", () => {
   });
 
   test("committed summary matches the repo — run `bun run tracks:coverage --write`", () => {
-    expect(spliceCoverage(doc, renderCoverageTable())).toBe(doc);
+    expect(spliceCoverage(doc, renderCoverageTable(repositoryCoverage()))).toBe(doc);
   });
 
   test("committed detail tables match the repo — run `bun run tracks:coverage --write`", () => {
-    expect(spliceDetail(doc, renderDetailTables())).toBe(doc);
+    expect(spliceDetail(doc, renderDetailTables(repositoryCoverage()))).toBe(doc);
+  });
+
+  test("every Le Mans Ultimate layout has a curated roster", () => {
+    const lmu = repositoryCoverage().find((row) => row.gameId === "lmu");
+    expect(lmu?.tracks.map((track) => track.slug)).toContain("bahrain-outer");
+    expect(lmu?.uncurated).toEqual([]);
   });
 
   test("detail rows account for every track the summary counts", () => {
-    for (const r of curatedCoverage()) {
+    for (const r of repositoryCoverage()) {
       expect(r.tracks.length, `${r.gameId} detail rows`).toBe(r.total);
       expect(r.tracks.filter((t) => t.curated).length).toBe(r.curated);
       expect(r.tracks.filter((t) => t.meta === "verified").length).toBe(r.metaVerified);
@@ -63,7 +74,7 @@ describe("track curation coverage", () => {
   });
 
   test("every game reports a non-empty roster count", () => {
-    const rows = curatedCoverage();
+    const rows = repositoryCoverage();
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
       expect(r.total, `${r.gameId} ships no centerlines`).toBeGreaterThan(0);
@@ -74,7 +85,7 @@ describe("track curation coverage", () => {
   });
 
   test("verified counts never exceed what the game ships", () => {
-    for (const r of curatedCoverage()) {
+    for (const r of repositoryCoverage()) {
       expect(r.metaVerified + r.metaStale, `${r.gameId} meta`).toBeLessThanOrEqual(r.total);
       expect(r.segmentsVerified + r.segmentsStale, `${r.gameId} segments`).toBeLessThanOrEqual(r.total);
       // Verification is a claim about curated data — you cannot sign off a roster
@@ -89,20 +100,20 @@ describe("verification ledger", () => {
 
   test("every signature points at a file that still exists", () => {
     for (const key of Object.keys(ledger)) {
-      expect(existsSync(resolve(REPO_ROOT, key)), `${key} signed but the file is gone`).toBe(true);
+      expect(existsSync(signedFile(key)), `${key} signed but the file is gone`).toBe(true);
     }
   });
 
-  test("keys are repo-relative paths under packages/shared/data/tracks", () => {
+  test("keys are paths of curated files in the pack repository", () => {
     for (const key of Object.keys(ledger)) {
-      expect(key, `${key} is not a packages/shared/data/tracks path`).toMatch(/^shared\/data\/tracks\/[\w-]+\/[\w-]+\.json$/);
+      expect(key, `${key} is not a curated track file`).toMatch(/^(shared\/tracks\/meta|[\w-]+\/catalog\/tracks)\/[\w-]+\.json$/);
     }
   });
 
   test("a stamped hash matches the file, otherwise the entry reads stale", () => {
     for (const [key, entry] of Object.entries(ledger)) {
-      const live = fileHash(resolve(REPO_ROOT, key));
       const { kind, slug, gameId } = keyParts(key);
+      const live = fileHash(signedFile(key));
       expect(verifyState(ledger, kind, slug, gameId)).toBe(entry.hash === live ? "verified" : "stale");
     }
   });

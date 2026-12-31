@@ -13,8 +13,8 @@
 .recent-strip i { flex: 1 1 0; max-width: 12px; border-radius: 1px; background: var(--dash-bar); }
 .recent-strip [data-invalid] { background: var(--dash-share-track); }
 .recent-strip [data-highlight] { background: var(--app-accent); }
-.recent-lap { font-size: var(--text-app-title); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; text-align: right; white-space: nowrap; }
-.recent-lap small { display: block; font-size: var(--text-app-label); font-weight: var(--font-weight-medium); letter-spacing: 0; color: var(--app-accent); }
+.recent-lap { font-size: var(--text-app-body); text-align: right; white-space: nowrap; }
+.recent-lap small { display: block; font-size: var(--text-app-label); font-weight: var(--font-weight-medium); color: var(--app-accent); }
 .recent-loading { height: 52px; margin-top: 14px; }
 
 @container workspace (max-width: 700px) {

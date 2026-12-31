@@ -39,7 +39,9 @@ export class LapDetectorIRacing implements ILapDetector {
       getOwnershipState: () => this.detector.getOwnershipState(),
     });
   }
+  // fallow-ignore-next-line unused-class-member -- required by the LapOwnershipSource interface
   getOwnershipState(): DetectorOwnershipState { return this.engine.getOwnershipState(); }
+  // fallow-ignore-next-line unused-class-member -- required by the LapOwnershipSource interface
   subscribeOwnership(listener: (transition: DetectorOwnershipTransition) => void): () => void {
     return this.engine.subscribeOwnership(listener);
   }

@@ -5,7 +5,7 @@ import { EmptyStateOverlay } from "@raceiq/client-ui/empty-state-overlay";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { m } from "@raceiq/client-platform/messages";
 
-const PANEL_CLASS = "flex min-w-0 flex-1 flex-col rounded-lg border border-app-border bg-app-surface-alt/30";
+const PANEL_CLASS = "flex min-w-0 flex-1 flex-col rounded-app-card bg-app-card px-[22px] pt-5 pb-[22px]";
 
 const HISTOGRAM_BINS = [
   { label: "<0.1", interval: "<0.1 s" },
@@ -45,14 +45,14 @@ export function ConsistencyCard({ consistency, loading = false, error = false, f
   const status = loading ? m.home_insights_analytics_loading() : error ? m.home_insights_analytics_error() : null;
 
   return (
-    <section aria-busy={loading} aria-labelledby="insights-consistency-title" className={fill ? `${PANEL_CLASS} h-full min-h-[160px] p-2` : `${PANEL_CLASS} h-[160px] p-2`}>
+    <section aria-busy={loading} aria-labelledby="insights-consistency-title" className={fill ? `${PANEL_CLASS} h-full min-h-[200px]` : `${PANEL_CLASS} h-[200px]`}>
       <div className="flex min-h-6 shrink-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1">
           <h2 id="insights-consistency-title" className="text-app-heading font-semibold text-app-text">{m.home_insights_consistency_title()}</h2>
           <InsightInfo label={m.home_insights_consistency_title()} content={m.home_insights_consistency_note()} />
         </div>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className={`whitespace-nowrap font-mono text-app-heading font-semibold tabular-nums ${loading || error || averageStandardDeviation == null ? "text-app-text-muted" : "text-app-text"}`}><Skeleton loading={loading && !error}>{loading || error || averageStandardDeviation == null ? "—" : `±${averageStandardDeviation.toFixed(2)} s`}</Skeleton></p>
+          <p className={`whitespace-nowrap text-app-heading font-semibold tabular-nums ${loading || error || averageStandardDeviation == null ? "text-app-text-muted" : "text-app-text"}`}><Skeleton loading={loading && !error}>{loading || error || averageStandardDeviation == null ? "—" : `±${averageStandardDeviation.toFixed(2)} s`}</Skeleton></p>
           <p className="whitespace-nowrap text-app-compact tabular-nums text-app-text-muted"><Skeleton loading={loading && !error}>{loading || error || averageStandardDeviation == null ? "—" : m.home_insights_sample_count({ count: sessions })}</Skeleton></p>
         </div>
       </div>
@@ -82,7 +82,7 @@ export function ConsistencyCard({ consistency, loading = false, error = false, f
             })}
           </svg>
         )}
-        <div aria-hidden="true" className="grid shrink-0 px-[2.5%] pt-1 text-center font-mono text-app-caption leading-tight text-app-text-muted" style={{ gridTemplateColumns: `repeat(${HISTOGRAM_BINS.length}, minmax(0, 1fr))` }}>
+        <div aria-hidden="true" className="grid shrink-0 px-[2.5%] pt-1 text-center text-app-caption leading-tight text-app-text-muted" style={{ gridTemplateColumns: `repeat(${HISTOGRAM_BINS.length}, minmax(0, 1fr))` }}>
           {HISTOGRAM_BINS.map((_, visualIndex) => {
             const bin = HISTOGRAM_BINS[HISTOGRAM_BINS.length - 1 - visualIndex]!;
             return <span key={bin.label} title={bin.interval}>{bin.label}<br />s</span>;

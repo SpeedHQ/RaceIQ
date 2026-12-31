@@ -2,16 +2,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-export interface ToolCall {
+interface ToolCall {
   name: string;
   args?: Record<string, unknown>;
 }
 
-export type Reply = { thinkingMs?: number } & (
-  | { text: string; chunkMs?: number }
-  | { toolCalls: readonly ToolCall[] }
-  | { errorStatus: number }
-);
+export type Reply = { text: string; chunkMs?: number } | { toolCalls: readonly ToolCall[] };
 
 interface ModelMessage {
   role: string;
@@ -29,12 +25,9 @@ interface ModelRequest {
 }
 
 export interface ModelCall {
-  body: string;
   request: ModelRequest;
   receivedAt: number;
-  firstSentenceAt: number | null;
   finishedAt: number | null;
-  cancelledAt: number | null;
 }
 
 export interface FakeModel {
@@ -54,11 +47,6 @@ function messageText({ content }: ModelMessage): string {
   return Array.isArray(content) ? content.map((part: { text?: string }) => part.text ?? "").join("") : "";
 }
 
-/** What the app told the model before the conversation. */
-export function systemPrompt({ request }: ModelCall): string {
-  return request.messages.filter(({ role }) => role === "system").map(messageText).join("\n");
-}
-
 /** The question or message this request answers. */
 export function lastUserText({ request }: ModelCall): string {
   const last = request.messages.findLast(({ role }) => role === "user");
@@ -76,32 +64,19 @@ function chunk(delta: object, finishReason: string | null = null): string {
 }
 
 async function stream(response: ServerResponse, call: ModelCall, reply: Reply): Promise<void> {
-  if ("errorStatus" in reply) {
-    await delay(reply.thinkingMs ?? 0);
-    response.writeHead(reply.errorStatus, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: { message: "Scripted failure", type: "server_error" } }));
-    call.finishedAt = Date.now();
-    return;
-  }
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   response.flushHeaders();
-  await delay(reply.thinkingMs ?? 0);
   if ("toolCalls" in reply) {
     const calls = reply.toolCalls.map(({ name, args = {} }, index) => ({ index, id: `call-${call.receivedAt}-${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } }));
     call.finishedAt = Date.now();
     response.end(`${chunk({ role: "assistant", tool_calls: calls })}${chunk({}, "tool_calls")}data: [DONE]\n\n`);
     return;
   }
-  let sent = "";
   for (const word of reply.text.match(/\S+\s*|\n+/g) ?? []) {
     if (response.destroyed) return;
     response.write(chunk({ role: "assistant", content: word }));
-    sent += word;
-    // The voice client can only speak once a sentence has ended and the next one begins.
-    if (call.firstSentenceAt === null && /[.!?]\s/.test(sent)) call.firstSentenceAt = Date.now();
     await delay(reply.chunkMs ?? 40);
   }
-  call.firstSentenceAt ??= Date.now();
   call.finishedAt = Date.now();
   response.end(`${chunk({}, "stop")}data: [DONE]\n\n`);
 }
@@ -133,11 +108,8 @@ export async function startFakeModel(replyFor: (turn: number, call: ModelCall) =
       }
       return;
     }
-    const call: ModelCall = { body, request: parsed, receivedAt: Date.now(), firstSentenceAt: null, finishedAt: null, cancelledAt: null };
+    const call: ModelCall = { request: parsed, receivedAt: Date.now(), finishedAt: null };
     calls.push(call);
-    response.on("close", () => {
-      if (call.finishedAt === null) call.cancelledAt = Date.now();
-    });
     await stream(response, call, replyFor(calls.length - 1, call));
   });
   const listening = Promise.withResolvers<void>();

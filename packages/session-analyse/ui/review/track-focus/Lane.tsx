@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import uPlot from "uplot";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import type uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
+import { LanePlotContext } from "./lane-plot";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values"
 
 export interface AnnotationMarker {
@@ -16,7 +17,7 @@ export interface LaneSeries {
   dash?: number[];
 }
 
-export interface LaneHorizontalLine {
+interface LaneHorizontalLine {
   value: number;
   color: string;
   width?: number;
@@ -34,7 +35,7 @@ export interface LaneSegment {
   opacity?: number;
 }
 
-export interface LaneProps {
+interface LaneProps {
   height?: number;
   domain: [number, number];
   cornerFracs?: number[];
@@ -113,6 +114,7 @@ export function Lane({
   horizontalLines = [],
   segments = [],
 }: LaneProps) {
+  const Plot = useContext(LanePlotContext);
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const onCursorFracRef = useRef(onCursorFrac);
@@ -235,7 +237,7 @@ export function Lane({
       },
     };
 
-    const plot = new uPlot(opts, alignedData(series), container);
+    const plot = new Plot(opts, alignedData(series), container);
     plotRef.current = plot;
 
     const fracFromEvent = (event: PointerEvent) => {
@@ -297,7 +299,7 @@ export function Lane({
       plot.destroy();
       plotRef.current = null;
     };
-  }, [domain, fittedDomain, height, onRangeSelect, onZoomOut, series.length, styleKey, visibleRange?.end, visibleRange?.start]);
+  }, [Plot, domain, fittedDomain, height, onRangeSelect, onZoomOut, series.length, styleKey, visibleRange?.end, visibleRange?.start]);
 
   useEffect(() => {
     plotRef.current?.setData(alignedData(series));

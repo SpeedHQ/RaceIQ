@@ -9,7 +9,6 @@
     "./data/seed-db-reset": "./src/data/seed-db-reset.ts",
     "./data/seed-db-safety": "./src/data/seed-db-safety.ts",
     "./data/seed-snapshot": "./src/data/seed-snapshot.ts",
-    "./lib/compression": "./src/lib/compression.ts",
     "./tracks/track-coverage": "./src/tracks/track-coverage.ts",
     "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts",
     "./tracks/racing-line-corridors": "./src/tracks/racing-line-corridors.ts"
@@ -51,6 +50,7 @@
     "@raceiq/e2e-support": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*"
   },

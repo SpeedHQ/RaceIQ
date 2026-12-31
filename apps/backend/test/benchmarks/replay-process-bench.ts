@@ -12,13 +12,13 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
 import { runMitataBenchmarks } from "./mitata-harness";
 
-export const REPLAY_PARSE_ALIAS = "replay/parse 20,000 raw lap frames";
-export const REPLAY_RESOLVE_ALIAS = "replay/resolve 20,000 canonical envelopes";
-export const SEED_SCAN_ALIAS = "replay/full seed metadata scan";
-export const LATE_F1_ALIAS = "replay/late F1 lap";
-export const SAME_SESSION_ALIAS = "replay/two separated same-session laps";
-export const CROSS_SESSION_ALIAS = "replay/two cross-session laps";
-export const REPLAY_ALIASES = [REPLAY_PARSE_ALIAS, REPLAY_RESOLVE_ALIAS, SEED_SCAN_ALIAS, LATE_F1_ALIAS, SAME_SESSION_ALIAS, CROSS_SESSION_ALIAS] as const;
+const REPLAY_PARSE_ALIAS = "replay/parse 20,000 raw lap frames";
+const REPLAY_RESOLVE_ALIAS = "replay/resolve 20,000 canonical envelopes";
+const SEED_SCAN_ALIAS = "replay/full seed metadata scan";
+const LATE_F1_ALIAS = "replay/late F1 lap";
+const SAME_SESSION_ALIAS = "replay/two separated same-session laps";
+const CROSS_SESSION_ALIAS = "replay/two cross-session laps";
+const REPLAY_ALIASES = [REPLAY_PARSE_ALIAS, REPLAY_RESOLVE_ALIAS, SEED_SCAN_ALIAS, LATE_F1_ALIAS, SAME_SESSION_ALIAS, CROSS_SESSION_ALIAS] as const;
 
 const FRAME_COUNT = 20_000;
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
@@ -61,6 +61,7 @@ function scanMetadata(buf: Buffer, gameId: GameId): unknown[] {
   return result;
 }
 
+// fallow-ignore-next-line unused-export -- process-bench-child.ts calls this through a computed dynamic import
 export async function setup(): Promise<void> {
   initGameAdapters();
   initServerGameAdapters();
@@ -88,6 +89,7 @@ export async function setup(): Promise<void> {
   for (const item of cases) item.expected = digest(item.run());
 }
 
+// fallow-ignore-next-line unused-export -- process-bench-child.ts calls this through a computed dynamic import
 export function runIteration(): unknown {
   switch (selectedAlias()) {
     case REPLAY_PARSE_ALIAS:

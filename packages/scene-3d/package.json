@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./rendering/road-ribbon": "./src/rendering/road-ribbon.ts",
     "./wireframe-utils": "./src/wireframe-utils.ts",
     "./wireframe-data": "./src/wireframe-data.ts",
     "./suspension": "./src/suspension.ts",
@@ -48,7 +49,7 @@
     "meshoptimizer": "1.3.0"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
@@ -58,6 +59,6 @@
     "@raceiq/game-lmu-metadata": "workspace:*"
   },
   "peerDependencies": {
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   }
 }

@@ -12,7 +12,7 @@ interface TestPreloads {
   nonUnit: string[];
 }
 
-export interface TestOwner {
+interface TestOwner {
   name: string;
   root: string;
   testRoot?: string;

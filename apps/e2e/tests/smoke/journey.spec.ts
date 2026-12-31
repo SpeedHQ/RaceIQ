@@ -32,12 +32,18 @@ test.afterAll(async () => {
 
 test("telemetry packets move the live dashboard", async () => {
   await page.goto("/live", { waitUntil: "domcontentloaded" });
-  const driving = ingestF1Laps(server.udpPort, 3);
-  const currentLap = page.getByText("Current", { exact: true }).first().locator("xpath=..");
-  await expect(currentLap).toBeVisible();
   const seen = new Set<string>();
-  await expect.poll(async () => seen.add(await currentLap.innerText()).size, { intervals: [100] }).toBeGreaterThan(3);
-  await driving;
+  let watching = true;
+  // Three laps take under two seconds, which a busy machine can need to draw the page.
+  const driving = ingestF1Laps(server.udpPort, 3, undefined, undefined, undefined, undefined, { keepDriving: () => watching });
+  const currentLap = page.getByText("Current", { exact: true }).first().locator("xpath=..");
+  try {
+    await expect(currentLap).toBeVisible();
+    await expect.poll(async () => seen.add(await currentLap.innerText()).size, { intervals: [100] }).toBeGreaterThan(3);
+  } finally {
+    watching = false;
+    await driving;
+  }
 });
 
 test("completed laps are saved and listed", async () => {
@@ -59,7 +65,7 @@ test("a lap in its session opens in Analyse and returns to the session review", 
   await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Analyse Session", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/f125/sessions/${lap.sessionId}/analyse/debrief`));
+  await expect(page).toHaveURL(new RegExp(`/f125/sessions/${lap.sessionId}/analyse/debrief$`));
   await expect(page.getByTestId("session-debrief")).toBeVisible();
 });
 
@@ -87,18 +93,23 @@ test("a session exports and imports again", async () => {
   expect((await getSeededLaps(api, "f1-2025")).length, "imported laps join the original ones").toBeGreaterThan(laps.length);
 });
 
+async function openUnitSettings() {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // The sidebar stays open over the page while the pointer is on it.
+  await page.mouse.move(900, 400);
+  await page.getByRole("link", { name: "Units", exact: true }).click();
+}
+
 test("settings survive a restart", async () => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await openUnitSettings();
   await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
 
   await server.restart();
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Units" }).click();
+  await openUnitSettings();
   await expect(page.getByRole("button", { name: "Imperial" })).toHaveAttribute("aria-pressed", "true");
 });
 

@@ -1,5 +1,6 @@
 import type { RaceResultClaimEvidence, RaceResultEvidence, RaceResultSourceStatus } from "@raceiq/shared/racing/results/types";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { derivePitLedger, type PitServiceSignals } from "./pit-ledger";
 import type { PitEvent, RaceSourceObservation, ResultClassification } from "./types";
@@ -38,6 +39,34 @@ function pitSource(gameId: GameId, packet: TelemetryPacket): Record<string, unkn
   return { channel: "lmu.inPits", value: true };
 }
 
+function knownSessionType(value: string | null | undefined): string | null {
+  return value && value !== "unknown" ? value : null;
+}
+
+function continuousSessionType(gameId: GameId, packet: TelemetryPacket): string | null {
+  const reported = gameId === "acc" ? packet.acc?.sessionType : gameId === "lmu" ? packet.lmu?.sessionType : null;
+  return knownSessionType(reported) ?? knownSessionType(packet.acc?.acEvo?.sessionType);
+}
+
+function fastestGridLap(grid: readonly F1GridEntry[]): number | null {
+  let fastest: number | null = null;
+  for (const entry of grid) {
+    const candidate = positive(entry.bestLapTime);
+    if (candidate != null && (fastest == null || candidate < fastest)) fastest = candidate;
+  }
+  return fastest;
+}
+
+function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPacket["acc"]>, penaltyTime: number, sequence: number): PitEvent {
+  return {
+    eventType: "penalty", sequence,
+    lapNumber: positive(packet.LapNumber), elapsedSeconds: positive(packet.CurrentRaceTime),
+    durationSeconds: null, service: "unknown", tyreChange: null,
+    fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked",
+    source: { channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown", penaltyTime },
+  };
+}
+
 export class RaceSourceAccumulator {
   private packetCount = 0;
   private pitSignals: PitServiceSignals[] | undefined;
@@ -70,35 +99,8 @@ export class RaceSourceAccumulator {
 
   add(packet: TelemetryPacket): void {
     const index = this.packetCount++;
-    const inPit = pitStatus(this.gameId, packet);
-    if (inPit !== null) {
-      this.pitSignals ??= [];
-      if (inPit && this.inPit === false) {
-        this.pitSignals.push({
-          sequence: index + 1,
-          lapNumber: packet.LapNumber, elapsedSeconds: packet.CurrentRaceTime,
-          linkage: "linked", source: pitSource(this.gameId, packet),
-        });
-      }
-      this.inPit = inPit;
-    }
-
-    if (this.gameId === "acc" && packet.acc?.penalty != null) {
-      const { penalty, penaltyType, penaltyTime } = packet.acc;
-      const time = penaltyTime != null && Number.isFinite(penaltyTime) && penaltyTime > 0 ? penaltyTime : 0;
-      if (penalty > 0 && (penalty !== this.activePenalty || time > this.activePenaltyTime)) {
-        this.penalties.push({
-          eventType: "penalty", sequence: index + 1,
-          lapNumber: positive(packet.LapNumber), elapsedSeconds: positive(packet.CurrentRaceTime),
-          durationSeconds: null, service: "unknown", tyreChange: null,
-          fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked",
-          source: { channel: "acc.penalty", penalty, penaltyType: penaltyType ?? "unknown", penaltyTime: time },
-        });
-      }
-      this.activePenaltyTime = penalty === this.activePenalty ? Math.max(this.activePenaltyTime, time) : time;
-      this.activePenalty = penalty;
-      if (penalty === 0) this.activePenaltyTime = 0;
-    }
+    this.addPitStatus(packet, index);
+    if (this.gameId === "acc") this.addAccPenalty(packet, index);
 
     const position = positive(packet.RacePosition);
     if (position != null) this.livePosition = position;
@@ -107,53 +109,74 @@ export class RaceSourceAccumulator {
     }
     const compound = packet.f1?.tyreCompound ?? packet.acc?.tireCompound;
     if (this.tyreStrategy == null && compound != null && compound !== "") this.tyreStrategy = compound;
-    const fuel = packet.acc?.fuelPerLap;
-    if (this.fuelPerLap == null && fuel != null && Number.isFinite(fuel) && fuel > 0) this.fuelPerLap = fuel;
+    this.fuelPerLap ??= positive(packet.acc?.fuelPerLap);
 
-    if (this.gameId === "f1-2025") {
-      const f1 = packet.f1;
-      if (f1?.sessionType && f1.sessionType !== "unknown") {
-        this.sessionType = f1.sessionType;
-        this.sessionTypes.set(f1.sessionType.trim().toLowerCase(), f1.sessionType);
-      }
-      const observedClassification = classifyF1Result(f1?.resultStatus);
-      if (observedClassification) {
-        const observedAt = packet.TimestampMS ?? packet.CurrentRaceTime * 1000;
-        const source = f1?.resultSource === "final-classification" ? "final-classification" : "lap-data";
-        this.classificationClaims.push({
-          classification: observedClassification, source,
-          observedAt: Number.isFinite(observedAt) ? observedAt : index, sequence: index,
-        });
-        if (source === "final-classification") {
-          this.finalClassifications.add(observedClassification);
-          this.finalClassification = observedClassification;
-          this.finalPosition = position;
-          this.finalGridPosition = positive(f1?.gridPosition);
-          this.resultReason = f1?.resultReason ?? null;
-        } else {
-          this.liveClassifications.add(observedClassification);
-          this.liveClassification = observedClassification;
-        }
-      }
-      this.liveGridPosition = positive(f1?.gridPosition) ?? this.liveGridPosition;
-      const bestLap = positive(packet.BestLap);
-      if (bestLap != null && f1?.grid) {
-        let gridBest: number | null = null;
-        for (const entry of f1.grid) {
-          const candidate = positive(entry.bestLapTime);
-          if (candidate != null && (gridBest == null || candidate < gridBest)) gridBest = candidate;
-        }
-        if (gridBest != null) this.isFastestLap = bestLap <= gridBest;
-      }
-    } else if (packet.acc?.acEvo?.sessionType && packet.acc.acEvo.sessionType !== "unknown") {
-      this.sessionType = packet.acc.acEvo.sessionType;
+    if (this.gameId === "f1-2025") this.addF1(packet, position, index);
+    else this.sessionType = continuousSessionType(this.gameId, packet) ?? this.sessionType;
+  }
+
+  private addPitStatus(packet: TelemetryPacket, index: number): void {
+    const inPit = pitStatus(this.gameId, packet);
+    if (inPit === null) return;
+    this.pitSignals ??= [];
+    if (inPit && this.inPit === false) {
+      this.pitSignals.push({
+        sequence: index + 1,
+        lapNumber: packet.LapNumber, elapsedSeconds: packet.CurrentRaceTime,
+        linkage: "linked", source: pitSource(this.gameId, packet),
+      });
     }
-    if (this.gameId === "acc" && packet.acc?.sessionType && packet.acc.sessionType !== "unknown") {
-      this.sessionType = packet.acc.sessionType;
+    this.inPit = inPit;
+  }
+
+  private addAccPenalty(packet: TelemetryPacket, index: number): void {
+    if (packet.acc?.penalty == null) return;
+    const { penalty, penaltyTime } = packet.acc;
+    const time = positive(penaltyTime) ?? 0;
+    const isNewOrLonger = penalty !== this.activePenalty || time > this.activePenaltyTime;
+    if (penalty > 0 && isNewOrLonger) this.penalties.push(accPenaltyEvent(packet, packet.acc, time, index + 1));
+    this.activePenaltyTime = penalty === this.activePenalty ? Math.max(this.activePenaltyTime, time) : time;
+    this.activePenalty = penalty;
+    if (penalty === 0) this.activePenaltyTime = 0;
+  }
+
+  private addF1(packet: TelemetryPacket, position: number | null, index: number): void {
+    const f1 = packet.f1;
+    if (!f1) return;
+    const sessionType = knownSessionType(f1.sessionType);
+    if (sessionType != null) {
+      this.sessionType = sessionType;
+      this.sessionTypes.set(sessionType.trim().toLowerCase(), sessionType);
     }
-    if (this.gameId === "lmu" && packet.lmu?.sessionType && packet.lmu.sessionType !== "unknown") {
-      this.sessionType = packet.lmu.sessionType;
+    const gridPosition = positive(f1.gridPosition);
+    this.addF1Classification(packet, f1, position, gridPosition, index);
+    this.liveGridPosition = gridPosition ?? this.liveGridPosition;
+
+    const bestLap = positive(packet.BestLap);
+    if (bestLap == null || !f1.grid) return;
+    const gridBest = fastestGridLap(f1.grid);
+    if (gridBest != null) this.isFastestLap = bestLap <= gridBest;
+  }
+
+  private addF1Classification(packet: TelemetryPacket, f1: F1ExtendedData, position: number | null, gridPosition: number | null, index: number): void {
+    const classification = classifyF1Result(f1.resultStatus);
+    if (!classification) return;
+    const observedAt = packet.TimestampMS ?? packet.CurrentRaceTime * 1000;
+    const source = f1.resultSource === "final-classification" ? "final-classification" : "lap-data";
+    this.classificationClaims.push({
+      classification, source,
+      observedAt: Number.isFinite(observedAt) ? observedAt : index, sequence: index,
+    });
+    if (source === "lap-data") {
+      this.liveClassifications.add(classification);
+      this.liveClassification = classification;
+      return;
     }
+    this.finalClassifications.add(classification);
+    this.finalClassification = classification;
+    this.finalPosition = position;
+    this.finalGridPosition = gridPosition;
+    this.resultReason = f1.resultReason ?? null;
   }
 
   finish(): RaceSourceObservation {

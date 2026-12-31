@@ -106,6 +106,7 @@ const RULES: Record<string, Record<string, FieldDef>> = {
     "Rear Left Tyre Pressure": { paths: ["rearLeftTyrePressure"], step: { small: 0.1, medium: 0.3, large: 0.5 }, min: 20.5, max: 26.5, integer: false, unit: "psi" },
     "Rear Right Tyre Pressure": { paths: ["rearRightTyrePressure"], step: { small: 0.1, medium: 0.3, large: 0.5 }, min: 20.5, max: 26.5, integer: false, unit: "psi" },
   },
+  lmu: {},
 };
 
 /** Extracted per-car AC Evo ranges from the registered game adapter, addressed by slug or display name. */
@@ -114,8 +115,8 @@ export function getAcEvoCarRanges(carModel?: string): Record<string, SetupRange>
   return tryGetServerGame("ac-evo")?.setupRanges?.forCar(carModel) ?? null;
 }
 
-export type SetupCapabilityStatus = "adjustable" | "fixed" | "unavailable";
-export interface SetupCapability {
+type SetupCapabilityStatus = "adjustable" | "fixed" | "unavailable";
+interface SetupCapability {
   control: string;
   status: SetupCapabilityStatus;
   unit: string | null;
@@ -171,26 +172,6 @@ export function getSetupCapabilities(gameId: GameId, carModel?: string): SetupCa
     }));
   }
   return Object.entries(ranges).map(([control, range]) => capabilityFor(control, range));
-}
-
-/** Prompt-ready capability contract from the same rule/range catalog. */
-export function renderSetupCapabilityBlock(gameId: GameId, carModel?: string): string {
-  const capabilities = getSetupCapabilities(gameId, carModel);
-  const lines = capabilities.map((capability) => {
-    const labels = Object.entries(RULES[gameId] ?? {})
-      .filter(([, def]) => (def.rangeKey ?? def.paths[0]) === capability.control)
-      .map(([label]) => label);
-    const label = labels.length ? labels.join(" / ") : capability.control;
-    const values = capability.status === "adjustable"
-      ? `; ${capability.min}–${capability.max}; step ${capability.step}; unit ${capability.unit ?? "unknown"}`
-      : "";
-    return `  - ${label}: ${capability.status}${values}`;
-  });
-  return [
-    "=== SETUP CAPABILITIES (authoritative; omit fixed/unavailable controls and numeric targets without known units) ===",
-    "Game version: unknown; car version: unknown; track constraints: none established.",
-    ...lines,
-  ].join("\n");
 }
 
 /** Per-game rule table narrowed by extracted AC Evo per-car capabilities. */

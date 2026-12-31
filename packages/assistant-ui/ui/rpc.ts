@@ -7,10 +7,6 @@ import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chat
 const settingsClient = createRpcClient<ReturnType<typeof createSettingsRoutes>>();
 const speechClient = createRpcClient<ReturnType<typeof createLiveEngineerTtsRoutes>>();
 
-export function fetchCachedLapAnalysis(lapId: number) {
-  return client.api.laps[":id"].analyse.$post({ param: { id: String(lapId) }, query: { cacheOnly: "true" } });
-}
-
 export function deleteLapChatMessage(lapId: string, messageId: string) {
   return client.api.laps[":id"].chat.messages[":messageId"].$delete({ param: { id: lapId, messageId } });
 }

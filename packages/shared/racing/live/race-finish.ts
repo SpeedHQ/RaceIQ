@@ -2,7 +2,7 @@ import type { TelemetryPacket } from "../../telemetry/types";
 import type { LivePitData } from "./types";
 import { raceTimeLeftSeconds, raceTotalLaps } from "./race-time-left";
 
-export type RaceFinishFields = Pick<LivePitData, "raceTimeLeftSeconds" | "raceLapsRemaining" | "raceLapsRemainingSource" | "fuelToFinish" | "fuelToAdd" | "pitRequired">;
+type RaceFinishFields = Pick<LivePitData, "raceTimeLeftSeconds" | "raceLapsRemaining" | "raceLapsRemainingSource" | "fuelToFinish" | "fuelToAdd" | "pitRequired">;
 
 export const EMPTY_RACE_FINISH: RaceFinishFields = {
   raceTimeLeftSeconds: null,
@@ -13,7 +13,7 @@ export const EMPTY_RACE_FINISH: RaceFinishFields = {
   pitRequired: null,
 };
 
-export function currentLapFraction(packet: TelemetryPacket): number {
+function currentLapFraction(packet: TelemetryPacket): number {
   const reference = packet.LastLap > 0 ? packet.LastLap : packet.BestLap;
   if (!(reference > 0) || !(packet.CurrentLap > 0)) return 0;
   return Math.min(packet.CurrentLap / reference, 0.99);

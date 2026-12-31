@@ -40,10 +40,6 @@ export class LMURecorder implements LMURecorderContract {
     return this.writer?.recording ?? false;
   }
 
-  get frameCount(): number {
-    return this.writtenFrameCount;
-  }
-
   get path(): string | null {
     return this.recordingPath;
   }

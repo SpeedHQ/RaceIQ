@@ -23,7 +23,7 @@ export type FuelCalcInput = {
   capacity?: number;
 };
 
-export type FuelCalcResult = {
+type FuelCalcResult = {
   lapsToCover: number;
   fuelNeeded: number;
   fuelToAdd?: number;

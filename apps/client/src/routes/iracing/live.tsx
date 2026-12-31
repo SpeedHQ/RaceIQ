@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { IRacingLiveDashboard } from "@/components/iracing/IRacingLiveDashboard";
+import { LivePage } from "@/components/live/LivePage";
 
 export const Route = createFileRoute("/iracing/live")({
-  component: IRacingLiveDashboard,
+  component: () => <LivePage gameId="iracing" />,
 });

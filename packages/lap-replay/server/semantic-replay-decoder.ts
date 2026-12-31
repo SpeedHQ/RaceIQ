@@ -16,6 +16,7 @@ import { createLmuContextEncoder, encodeLmuContext } from "@raceiq/shared/teleme
 import type { ResolvedValue, SemanticSlot } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { ReplaySummaryResponse, SemanticReplayFrame, SuspensionStops, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import { suspensionIdleFromPackets, type SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import type { WorkerJob } from "@raceiq/worker-pool/job";
@@ -30,6 +31,7 @@ interface SemanticMetadataInput {
   nativeSectorStarts: number[] | null;
   unit: "metric" | "imperial";
   suspensionStops: SuspensionStops | null;
+  suspensionIdle: SuspensionIdle | null;
   parseError: string | null;
 }
 
@@ -59,7 +61,7 @@ export function nativeSectorStarts(gameId: GameId, firstPacket: TelemetryPacket 
   return (firstPacket && game.nativeSectors ? game.getNativeSectorLayout?.(firstPacket) : undefined)?.starts;
 }
 
-async function semanticReplayMetadata({ lapId, gameId, meta, packets, requestedSemanticIds, nativeSectorStarts: sectorStarts, unit, suspensionStops, parseError }: SemanticMetadataInput) {
+async function semanticReplayMetadata({ lapId, gameId, meta, packets, requestedSemanticIds, nativeSectorStarts: sectorStarts, unit, suspensionStops, suspensionIdle, parseError }: SemanticMetadataInput) {
   const processed = processLap(packets, gameId);
   const analysis = runInsightScanWithCoverage(processed.packets, gameId, resolveLapAnalysisContext(gameId, meta.trackId, processed.packets, await loadGeneratedRacingLineReference(gameId, meta.trackId, meta.carId)));
   restoreFrameIndices(analysis.insights, processed.sourceIndices);
@@ -68,6 +70,7 @@ async function semanticReplayMetadata({ lapId, gameId, meta, packets, requestedS
     sectorTimes: meta.sectorTimes ?? null, sectorStarts,
     insights: localizeInsightSpeeds(analysis.insights, unit), detectorCoverage: analysis.detectorCoverage, parseError,
     suspensionStops,
+    suspensionIdle: suspensionIdle ?? (getGame(gameId).suspensionThresholds.calibrateFromIdle ? suspensionIdleFromPackets(packets) : null),
   };
 }
 
@@ -99,7 +102,7 @@ async function encodeVerboseReplay(input: SemanticReplayInput, replayPackets: Te
   }, rawCapture);
   const metadata: Omit<SemanticLapTelemetry, "envelopes"> = await semanticReplayMetadata({
     lapId, gameId: source.gameId, meta, packets: replayPackets, requestedSemanticIds, nativeSectorStarts: nativeSectorStarts(source.gameId, replayPackets[0]) ?? null,
-    unit: input.unit, suspensionStops: input.suspensionStops, parseError,
+    unit: input.unit, suspensionStops: input.suspensionStops, suspensionIdle: input.suspensionIdle, parseError,
   });
   const head = JSON.stringify(metadata);
   return { ok: true, contentType: "application/json", body: new TextEncoder().encode(`${head.slice(0, -1)},"envelopes":[${envelopeJson.join(",")}]}`) };
@@ -144,7 +147,7 @@ async function encodeCompactReplay(input: SemanticReplayInput): Promise<Semantic
   }
   const metadata = await semanticReplayMetadata({
     lapId, gameId: source.gameId, meta, packets: replayPackets, requestedSemanticIds, nativeSectorStarts: sectorStarts ?? null,
-    unit: input.unit, suspensionStops: input.suspensionStops, parseError: lap.parseError ?? null,
+    unit: input.unit, suspensionStops: input.suspensionStops, suspensionIdle: input.suspensionIdle, parseError: lap.parseError ?? null,
   });
   return { ok: true, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, body: jsonBody(encoder.finish(metadata)) };
 }
@@ -162,21 +165,21 @@ export const semanticReplayJob: WorkerJob<SemanticReplayInput, SemanticReplayRes
   transfer: (result) => (result.ok ? [result.body.buffer as ArrayBuffer] : []),
 };
 
-/** What needs every frame of the lap: findings, detector coverage and the suspension stops they are shown with. */
+/** What needs every frame of the lap: findings, detector coverage and the suspension references they are shown with. */
 export const replaySummaryJob: WorkerJob<ReplaySummaryInput, ReplaySummaryResult> = {
   token: replaySummaryToken,
   prepareLap: true,
-  async run({ lapId, meta, unit, suspensionStops }) {
+  async run({ lapId, meta, unit, suspensionStops, suspensionIdle: sessionIdle }) {
     try {
       const lap = await getLapById(lapId, meta.processing);
       if (!lap) return { ok: false, status: 404, json: { error: "Lap not found" } };
       if (lap.parseError) return { ok: false, status: 422, json: { error: lap.parseError, parseError: lap.parseError } };
       const packets = getServerGame(lap.gameId).lapPolicy?.replayPackets?.(lap.telemetry) ?? lap.telemetry;
       if (packets.length === 0) throw new Error(`Lap ${lapId} has no replayable telemetry`);
-      const { insights, detectorCoverage } = await semanticReplayMetadata({
-        lapId, gameId: lap.gameId, meta, packets, requestedSemanticIds: [], nativeSectorStarts: null, unit, suspensionStops, parseError: null,
+      const { insights, detectorCoverage, suspensionIdle } = await semanticReplayMetadata({
+        lapId, gameId: lap.gameId, meta, packets, requestedSemanticIds: [], nativeSectorStarts: null, unit, suspensionStops, suspensionIdle: sessionIdle, parseError: null,
       });
-      return { ok: true, body: jsonBody({ insights, detectorCoverage, suspensionStops } satisfies ReplaySummaryResponse) };
+      return { ok: true, body: jsonBody({ insights, detectorCoverage, suspensionStops, suspensionIdle } satisfies ReplaySummaryResponse) };
     } catch (error) {
       return { ok: false, status: 422, json: { error: error instanceof Error ? error.message : "Unable to replay telemetry" } };
     }

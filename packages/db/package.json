@@ -4,6 +4,7 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
+    "./lap-selections": "./lap-selections.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -32,7 +33,8 @@
     "./test-preload": "./test-preload.ts",
     "./test-support/native-database-test": "./test-support/native-database-test.ts",
     "./test-support/migrations": "./test-support/migrations.ts",
-    "./experiment-run-queries": "./experiment-run-queries.ts"
+    "./experiment-run-queries": "./experiment-run-queries.ts",
+    "./migration-history": "./migration-history.ts"
   },
   "dependencies": {
     "@raceiq/game-sdk": "workspace:*",
@@ -41,7 +43,7 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

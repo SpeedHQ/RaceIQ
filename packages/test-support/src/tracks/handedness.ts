@@ -1,16 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export interface PlanPoint {
+interface PlanPoint {
   x: number;
   z: number;
 }
 
 /** Screen frame: X right, Z down. Clockwise is what a viewer of the drawn map sees. */
 export type DrawnDirection = "CW" | "CCW";
-export type TurnSide = "left" | "right";
+type TurnSide = "left" | "right";
 
-const TRACKS_DATA_DIR = resolve(import.meta.dir, "../../../shared/data/tracks");
+const PACKAGES_DIR = resolve(import.meta.dir, "../../..");
 
 function closedSegmentCount(line: readonly PlanPoint[]): number {
   const first = line[0];
@@ -19,7 +19,7 @@ function closedSegmentCount(line: readonly PlanPoint[]): number {
 }
 
 /** Shoelace sum over the implicitly closed polyline. Positive = clockwise with Z down. */
-export function signedArea(line: readonly PlanPoint[]): number {
+function signedArea(line: readonly PlanPoint[]): number {
   const count = closedSegmentCount(line);
   let sum = 0;
   for (let index = 0; index < count; index++) {
@@ -97,7 +97,7 @@ function distanceToSegmentSquared(point: PlanPoint, a: PlanPoint, b: PlanPoint):
  * Mean distance from each point to the closed polyline. Keeps the closest `keepFraction` of the
  * points so pit-lane and off-track excursions do not decide the verdict.
  */
-export function meanNearestDistance(points: readonly PlanPoint[], line: readonly PlanPoint[], keepFraction = 0.9): number {
+function meanNearestDistance(points: readonly PlanPoint[], line: readonly PlanPoint[], keepFraction = 0.9): number {
   const count = closedSegmentCount(line);
   if (points.length === 0 || count < 2) return Number.POSITIVE_INFINITY;
   const distances = points.map((point) => {
@@ -144,7 +144,7 @@ const MIN_TURN_RADIANS = 0.05;
  * angle over the arc [startFrac, endFrac] of the closed line. With Z down on screen a positive
  * (clockwise) turn is a right-hander. Null when the arc is essentially straight.
  */
-export function cornerTurnSign(line: readonly PlanPoint[], startFrac: number, endFrac: number): TurnSide | null {
+function cornerTurnSign(line: readonly PlanPoint[], startFrac: number, endFrac: number): TurnSide | null {
   const count = closedSegmentCount(line);
   if (count < 4) return null;
   const { cumulative, total } = cumulativeLengths(line, count);
@@ -171,7 +171,7 @@ export function cornerTurnSign(line: readonly PlanPoint[], startFrac: number, en
   return turn > 0 ? "right" : "left";
 }
 
-export interface LabelledCorner {
+interface LabelledCorner {
   number: number;
   startFrac: number;
   endFrac: number;
@@ -197,8 +197,8 @@ function readJson<T>(path: string): T | null {
 export function findGuideSlug(gameId: string, candidates: readonly string[]): string | null {
   for (const slug of candidates) {
     if (
-      existsSync(resolve(TRACKS_DATA_DIR, gameId, `${slug}-segments.json`))
-      && existsSync(resolve(TRACKS_DATA_DIR, "meta", `${slug}.json`))
+      existsSync(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/tracks`, `${slug}-segments.json`))
+      && existsSync(resolve(PACKAGES_DIR, "shared/data/tracks/meta", `${slug}.json`))
     ) return slug;
   }
   return null;
@@ -206,8 +206,8 @@ export function findGuideSlug(gameId: string, candidates: readonly string[]): st
 
 /** Corners whose guide text states left or right. Straights, chicane groups without a direction, and unnumbered segments are dropped. */
 export function labelledCorners(gameId: string, slug: string): LabelledCorner[] {
-  const segments = readJson<{ segments?: GuideSegment[] }>(resolve(TRACKS_DATA_DIR, gameId, `${slug}-segments.json`))?.segments ?? [];
-  const meta = readJson<{ corners?: GuideCorner[] }>(resolve(TRACKS_DATA_DIR, "meta", `${slug}.json`));
+  const segments = readJson<{ segments?: GuideSegment[] }>(resolve(PACKAGES_DIR, `game-${gameId}-metadata/assets/tracks`, `${slug}-segments.json`))?.segments ?? [];
+  const meta = readJson<{ corners?: GuideCorner[] }>(resolve(PACKAGES_DIR, "shared/data/tracks/meta", `${slug}.json`));
   const sides = new Map<number, TurnSide>();
   for (const corner of meta?.corners ?? []) {
     if (corner.direction === "left" || corner.direction === "right") sides.set(corner.number, corner.direction);
@@ -221,7 +221,7 @@ export function labelledCorners(gameId: string, slug: string): LabelledCorner[] 
   return corners;
 }
 
-export interface CornerAgreement {
+interface CornerAgreement {
   agree: number;
   total: number;
   ratio: number;

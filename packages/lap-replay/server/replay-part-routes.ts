@@ -62,7 +62,7 @@ async function openReplay(id: number, gameId: GameId, expectedRevision?: string)
   const ownedSource = withOwnedWindow(source, artifact);
   const identity = Bun.hash(JSON.stringify([
     id, recording, ownedSource.rawByteOffset, ownedSource.rawFrameCount, sliceIndexes.get(id), meta.carId, meta.trackId, meta.lapTime, meta.sectorTimes,
-    TELEMETRY_PARSER_VERSIONS[gameId], TELEMETRY_RESOLVER_VERSION, TELEMETRY_DERIVATION_VERSION, suspensionStops,
+    TELEMETRY_PARSER_VERSIONS[gameId], TELEMETRY_RESOLVER_VERSION, TELEMETRY_DERIVATION_VERSION, suspensionStops, meta.suspensionIdle,
   ])).toString(36);
   const wholeLap = inseparableRecordings.has(identity);
   const revision = wholeLap ? `${identity}-whole` : identity;
@@ -70,7 +70,7 @@ async function openReplay(id: number, gameId: GameId, expectedRevision?: string)
   const input: ReplayPartsInput = {
     lapId: id, meta, source: ownedSource, capture: artifact && { path: artifact.path, artifact: artifact.artifact }, semanticIds: replayPartSemanticIds(gameId), wholeLap,
   };
-  return { identity, revision, input, suspensionStops };
+  return { identity, revision, input, suspensionStops, suspensionIdle: meta.suspensionIdle };
 }
 
 async function layOut(revision: string, input: ReplayPartsInput, signal: AbortSignal): Promise<ReplayPartsLayout> {
@@ -116,8 +116,8 @@ export const replayPartRoutes = new Hono()
     throw replayChanged();
   })
   .get("/api/laps/:id/replay-summary", zValidator("param", IdParamSchema), zValidator("query", RevisionQuerySchema), async (c) => {
-    const { input: { lapId, meta }, suspensionStops } = await openReplay(c.req.valid("param").id, requestedGame(c.req.header("X-Game-Id")), c.req.valid("query").revision);
-    const result = await runWorkerJob(replaySummaryToken, { lapId, meta, unit: loadSettings().unit, suspensionStops }, { signal: c.req.raw.signal });
+    const { input: { lapId, meta }, suspensionStops, suspensionIdle } = await openReplay(c.req.valid("param").id, requestedGame(c.req.header("X-Game-Id")), c.req.valid("query").revision);
+    const result = await runWorkerJob(replaySummaryToken, { lapId, meta, unit: loadSettings().unit, suspensionStops, suspensionIdle }, { signal: c.req.raw.signal });
     if (!result.ok) throw new ReplayRequestError(result);
     return c.json(JSON.parse(new TextDecoder().decode(result.body)) as ReplaySummaryResponse);
   });

@@ -12,7 +12,7 @@ import type { LiveEngineerTtsEngine } from "./tts-engine";
 
 const previewLineIds: Record<string, true> = Object.fromEntries(fullLineCatalog.filter((line) => line.kind === "preview-line").map((line) => [line.lineId, true]));
 const RadioRenderBody = z.object({ text: z.string().min(1).max(500), radioStatic: z.boolean() });
-export interface LiveEngineerDevRouteOptions {
+interface LiveEngineerDevRouteOptions {
   broadcast: (message: Record<string, unknown>) => void;
 }
 export function createLiveEngineerDevRoutes({ broadcast }: LiveEngineerDevRouteOptions) {
@@ -75,7 +75,7 @@ liveEngineerRoutes.post("/api/dev/live-engineer/preview", async (c) => {
 return liveEngineerRoutes;
 }
 
-export interface LiveEngineerRadioRenderRouteOptions {
+interface LiveEngineerRadioRenderRouteOptions {
   synthesize: LiveEngineerTtsEngine["synthesize"];
 }
 

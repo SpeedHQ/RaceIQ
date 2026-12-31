@@ -1,7 +1,7 @@
 import { canHandleLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_HEADER_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { isLMUPartitionCompanion } from "../lmu/partition-format";
 
-export const LMU_SPARSE_MAGIC = Buffer.from("LMSD", "ascii");
+const LMU_SPARSE_MAGIC = Buffer.from("LMSD", "ascii");
 const LMU_SPARSE_CONTEXT_MAGIC = Buffer.from("LMS3", "ascii");
 const LMU_PARTITION_SPARSE_MAGIC = Buffer.from("LMP5", "ascii");
 const SHARED_MEMORY_BYTES = 324_820;

@@ -6,6 +6,7 @@ import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
 import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
 import { IRACING_LAP_DETECTOR_POLICY } from "@raceiq/game-iracing/lap-policy";
 import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
+import { RACE_ROOM_LAP_POLICY } from "@raceiq/game-raceroom/lap-policy";
 import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/sectors";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -24,6 +25,7 @@ const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
   iracing: IRACING_LAP_DETECTOR_POLICY,
   ams2: AMS2_LAP_DETECTOR_POLICY,
   lmu: LMU_LAP_DETECTOR_POLICY,
+  raceroom: RACE_ROOM_LAP_POLICY,
 };
 
 export function batchLapPolicy(gameId: GameId): LapDetectorPolicy {
@@ -35,18 +37,19 @@ const asPitCycleReason = (reason: string | null): PitCycleReason | null =>
 
 export type TelemetryBatchInput = TelemetryBatchFrame | { type: "segment-context"; completeLapStart?: boolean } | { type: "segment-context-end" } | { type: "segment-boundary" };
 export interface TelemetryBatchFrame { data: Buffer; rawByteOffset?: number; timestampMs?: number; frameTimeMs?: number }
-export interface TelemetryBatchLap {
+interface TelemetryBatchLap {
+  timingSource?: "native" | "derived-boundary" | null;
   classification: LapClassification | null;
   sessionKey: number; lapNumber: number; lapTime: number; packets: readonly TelemetryPacket[];
   sectors: number[] | null; valid: boolean; invalidReason: string | null;
   byteOffset: number | null; frameCount: number; complete: boolean;
 }
-export interface TelemetryBatchSession {
+interface TelemetryBatchSession {
   sessionKey: number; gameId: GameId; carId: string; trackId: string;
   sessionUID?: string;
 }
-export interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps: TelemetryBatchLap[] }
-export interface TelemetryBatchOptions {
+interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps: TelemetryBatchLap[] }
+interface TelemetryBatchOptions {
   now?: () => number; policies?: Partial<Record<GameId, LapDetectorPolicy>>;
   sectors?: SectorComputationOptions["sectors"];
 }
@@ -94,6 +97,9 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   }
   const parser = getGameParser(gameId), parserState = parser.createParserState();
   const parsed: { packet: TelemetryPacket; offset?: number }[] = [];
+  // Only F1 needs several source records for one packet, so its laps count records instead of packets.
+  const recordOrdinals = gameId === "f1-2025" ? new Map<TelemetryPacket, number>() : null;
+  let recordOrdinal = 0;
   let inContext = false;
   let completeLapStart = false;
   for (const input of frames) {
@@ -105,6 +111,8 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
     }
     const packet = parser.tryParse(input.data, parserState, input.timestampMs);
     if (inContext) continue;
+    if (packet) recordOrdinals?.set(packet, recordOrdinal);
+    recordOrdinal++;
     if (packet) {
       if (input.frameTimeMs !== undefined) (packet.extendedRaceIQ ??= {}).frameTimeMs = input.frameTimeMs;
       if (input.frameTimeMs !== undefined && (gameId === "acc" || gameId === "ac-evo")) packet.TimestampMS = input.frameTimeMs;
@@ -120,9 +128,10 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
     if (p.sessionUID !== undefined) value.sessionUID = p.sessionUID;
     return value;
   };
-  const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", lapPackets, lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
-    result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
+  const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null, nextLapPacket?: TelemetryPacket) => {
+    const timingSource = complete && nextLapPacket ? policy.timingSource?.(lapPackets, nextLapPacket) ?? null : null;
+    const sectors = complete && timingSource !== "derived-boundary" ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets, lapTime, { ...(options.sectors ? { sectors: options.sectors } : {}), policy, nextLapPacket }) : null;
+    result.laps.push({ timingSource, sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
   };
   const offsets = new Map<TelemetryPacket, number>();
   const packets = parsed.map(({ packet, offset }) => { if (offset !== undefined) offsets.set(packet, offset); return packet; });
@@ -165,12 +174,13 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       if (time < 10) return false;
       engine.trimRunningStartPackets();
       const pitReason = mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), policy.classifyPitCycle(s.lapBuffer, s.completedLapCount));
-      const detectedCategory = classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
+      const timingSource = policy.timingSource?.(s.lapBuffer, packet) ?? null;
+      const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
       const q = assessLapRecording(s.lapBuffer, time, { closed: !pitReason && detectedCategory !== "grid_start" });
-      const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount) ?? null;
-      const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
+      const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount, packet) ?? null;
+      const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
       const reason = s.invalidReason ?? policyReason ?? (!q.valid ? q.reason : null);
-      push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification);
+      push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification, packet);
       return true;
     },
     finalizeIncompleteLap: async (s, time) => {
@@ -193,7 +203,7 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   }, { bypassPacketRateFilter: true, policy });
   const feed = gameId === "iracing" ? new IRacingDetectorEngine({ now, feed: async (p, o) => engine.feed(p, o), flushStaleLap: async () => {}, finalizeCurrentSession: async () => { await engine.flushIncompleteLap(); await engine.finalizeCurrentSession(); } }) : null;
   if (feed && completeLapStart) feed.expectCompleteLapStart();
-  for (const p of packets) { const offset = offsets.get(p); if (feed) await feed.feed(p, offset); else await engine.feed(p, offset); }
+  for (const p of packets) { const offset = offsets.get(p); if (feed) await feed.feed(p, offset); else await engine.feed(p, offset, recordOrdinals?.get(p)); }
   if (feed) { await feed.flushIncompleteLap(); await feed.finalizeCurrentSession(); }
   else { await engine.flushIncompleteLap(); await engine.finalizeCurrentSession(); }
   return result;

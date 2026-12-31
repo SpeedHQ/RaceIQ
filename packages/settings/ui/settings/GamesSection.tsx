@@ -1,4 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { getAllGames } from "@raceiq/shared/games/registry";
@@ -14,7 +15,7 @@ export function GamesSection() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
-  const games = gameAdapters(featureFlags().gt7);
+  const games = gameAdapters(featureFlags());
   const visibleAdapters = new Set(getAllGames().map(game => game.id));
 
   function setVisible(gameId: string, visible: boolean) {
@@ -23,50 +24,36 @@ export function GamesSection() {
   }
 
   return (
-    <section>
-      <h2 id="games-heading" className="text-lg font-semibold text-app-text mb-1">{m.label_games()}</h2>
-      <p id="games-description" className="text-sm text-app-text-muted mb-4">{m.games_desc()}</p>
-      <ul aria-labelledby="games-heading" aria-describedby="games-description" className="divide-y divide-app-border rounded-md border border-app-border">
-        {games.map(({ id, displayName }) => {
-          const gameId = GameIdSchema.parse(id);
-          const labelId = `settings-game-${id}`;
-          const heading = <h3 id={labelId} className="font-medium text-app-text">{displayName}</h3>;
-          const toggle = visibleAdapters.has(id) && <Switch aria-labelledby={labelId} checked={!hiddenGames.includes(id)} onCheckedChange={(visible) => setVisible(id, visible)} />;
-          return (
-            <li key={id} className="px-5 py-3">
-              <section aria-labelledby={labelId}>
-                {id === "gt7" ? (
-                  <div className="flex items-center justify-between gap-4">
-                    {heading}
-                    {toggle}
-                  </div>
-                ) : (
-                  <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
-                )}
-                {id === "iracing" && <IRacingCapture />}
-              </section>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-6 space-y-3 border-t border-app-border pt-5">
-        <h3 className="text-base font-semibold text-app-text">{m.threshold_games_title()}</h3>
-        <TireThresholdControls />
-        <div className="mt-4 flex max-w-xl items-start justify-between gap-3 rounded border border-app-border-input bg-app-surface p-3">
-          <div className="min-w-0">
-            <h3 id="auto-race-plan-label" className="text-sm font-semibold text-app-text">{m.auto_race_plan_label()}</h3>
-            <p id="auto-race-plan-desc" className="mt-1 text-xs text-app-text-muted">{m.auto_race_plan_desc()}</p>
-          </div>
-          <Switch
-            aria-labelledby="auto-race-plan-label"
-            aria-describedby="auto-race-plan-desc"
-            checked={displaySettings.autoRacePlanEnabled ?? true}
-            disabled={saveSettings.isPending}
-            onCheckedChange={(enabled) => saveSettings.mutate({ autoRacePlanEnabled: enabled })}
-          />
-        </div>
-        <PitTimeFallbackControls />
+    <div className="space-y-9">
+      <div className="space-y-5">
+        <p id="games-description" className="text-app-detail text-app-text-secondary">{m.games_desc()}</p>
+        <ul aria-label={m.label_games()} aria-describedby="games-description" className="space-y-4">
+          {games.map(({ id, displayName }) => {
+            const toggle = visibleAdapters.has(id) && <Switch aria-label={displayName} checked={!hiddenGames.includes(id)} onCheckedChange={(visible) => setVisible(id, visible)} />;
+            return (
+              <li key={id}>
+                <section aria-label={displayName}>
+                  {id === "gt7"
+                    ? <SettingRow id={`game-${id}`} label={displayName}>{toggle}</SettingRow>
+                    : <GameInstallLocation gameId={GameIdSchema.parse(id)} name={displayName} toggle={toggle} />}
+                </section>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-    </section>
+      <IRacingCapture />
+      <TireThresholdControls />
+      <SettingRow id="auto-race-plan" label={m.auto_race_plan_label()} help={<span id="auto-race-plan-desc">{m.auto_race_plan_desc()}</span>}>
+        <Switch
+          aria-label={m.auto_race_plan_label()}
+          aria-describedby="auto-race-plan-desc"
+          checked={displaySettings.autoRacePlanEnabled ?? true}
+          disabled={saveSettings.isPending}
+          onCheckedChange={(enabled) => saveSettings.mutate({ autoRacePlanEnabled: enabled })}
+        />
+      </SettingRow>
+      <PitTimeFallbackControls />
+    </div>
   );
 }

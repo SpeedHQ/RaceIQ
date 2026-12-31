@@ -1,5 +1,6 @@
 import { getRacingLineCache, putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isGamePackReady } from "@raceiq/shared/platform/runtime/asset-packs";
 import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { invalidateLapInsights } from "../lap-analysis/metrics-store";
 import { log } from "../runtime/logger";
@@ -19,7 +20,7 @@ export interface RacingLineBuildJob {
   basisScope: RacingLineBasisScope;
 }
 
-export type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
+type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
 
 let runBuild: RacingLineBuildRunner | undefined;
 
@@ -94,8 +95,12 @@ export function isRacingLineBuildFailing(gameId: string, trackId: string, carId:
   return failed !== undefined && Date.now() - failed < FAILURE_COOLDOWN_MS;
 }
 
-/** Queues one build per key; jobs run one at a time and repeat requests while one is pending are ignored. */
+/**
+ * Queues one build per key; jobs run one at a time and repeat requests while one is pending are ignored.
+ * Without the game's current track files the result would be stored as unavailable for good, so nothing is queued.
+ */
 export function enqueueRacingLineBuild(gameId: GameId, trackId: string, carId: string, routeId?: string | null): void {
+  if (!isGamePackReady(gameId)) return;
   const key = jobKey(gameId, trackId, carId, routeId);
   if (queued.has(key)) return;
   const failed = failedAt.get(key);

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip storage, capture identity, import replay, session reprocessing, and orphan-file maintenance.
+Owns RaceIQ raw-session persistence: length-prefixed frame recording, compressed storage (zstd for bundles, gzip for single files), capture identity, import replay, session reprocessing, and orphan-file maintenance.
 
 ## Structure
 
@@ -11,7 +11,7 @@ Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip stora
 - `reprocess.ts` streams canonical `.bin`/`.bin.gz` frames (including sparse records) through the current lap detector, resets it at segment boundaries, and preserves lap-owned metadata where possible. MoTeC `.motec.zip` archives and retained iRacing `.ibt` recordings decode into packet-index sources without creating derived BIN files.
 - `reconcile.ts` replays pending sparse RaceIQ captures and original-format imports in bounded, ascending pages after HTTP startup. Database migration v67 marks pre-upgrade sessions pending, but legacy full-frame captures are excluded from playback and reprocessing.
 - `classification-migration.ts` owns durable historical inventory, processing versions, revision-bound status/list/retry operations, and recording outcomes. `classification-migration-worker.ts` streams each recording through the shared parser/detector and updates matched lap metadata without replacing rows.
-- `identity.ts` hashes decompressed capture content so raw and gzip storage represent the same input.
+- `identity.ts` hashes decompressed capture content so plain, gzip and zstd storage represent the same input.
 - `compressor.ts`, `cleanup.ts`, and `session-downsample.ts` coordinate post-capture maintenance. The Effect-owned scheduler orders compression, optional downsampling, deletion, and file cleanup; see the [scheduled recording maintenance guide](../../../docs/contributing/scheduled-recording-maintenance.md).
 - `split-manager.ts` drains queued split jobs through `split-runner.ts` and `split-windows.ts`; `split-migration.ts` owns startup split consent and status.
 - `live-recovery.ts` reconciles interrupted live captures. `live-recovery-replay.ts` replays their durable tail with a worker factory supplied by the host, and `live-source-reader.ts` reads bounded batches from the canonical source. Game codecs and the worker entry stay in `apps/backend/src/session-capture`.
@@ -19,10 +19,10 @@ Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip stora
 ## Boundaries and invariants
 
 - Capture bytes are an optional 12-byte metadata frame (`0xffffffff`, payload length `4`, frame count), followed by ordered `[uint32 LE length][payload]` records. Recovery readers can stop at truncated tails; reprocessing uses strict framing and rejects malformed or truncated captures before changing saved laps.
-- Gzip changes storage encoding only. Identity hashes, parsing, and reprocessing operate on decompressed bytes.
+- Compression changes storage encoding only. Identity hashes, parsing, and reprocessing operate on decompressed bytes.
 - Original-format imports retain their source representation. IBT source files remain byte-identical `.ibt` recordings; lap offsets address decoded packet indices, not BIN byte offsets. Capture splitting and downsampling must not rewrite original-format import sources.
-- Compression streams through a temporary gzip file and publishes it only after successful completion. The database path changes before the raw source is removed; failures preserve the source.
-- Background compression starts 30 minutes after a recording finishes. Live bundle `.bin` files are swapped for verified gzip bytes under the same name, without manifest or database changes. Manifest `byteLength`, `sha256`, and offsets describe decoded bytes; detect the encoding from gzip magic through `@raceiq/capture-formats/session/stored-file`, never from the file name. LMU opponent index dependencies are rebound after the swap. Older app versions cannot read compressed bundle laps.
+- Compression of a single-file recording streams through a temporary gzip file and publishes it only after successful completion. The database path changes before the raw source is removed; failures preserve the source.
+- Background compression starts 30 minutes after a recording finishes. Live bundle `.bin` files are swapped for verified zstd bytes under the same name, without manifest or database changes. Manifest `byteLength`, `sha256`, and offsets describe decoded bytes; detect the encoding from the leading bytes through `@raceiq/capture-formats/session/stored-file`, never from the file name. Files that older versions stored as gzip are converted too. A file that zstd does not shrink, or that does not decode to its manifest length, stays as it is. LMU opponent index dependencies are rebound after the swap. Older app versions cannot read compressed bundle laps.
 - Compression, capture cleanup, downsampling, reprocessing, and session/lap favourite updates share the maintenance lock. A cleanup/downsample plan rechecks references and favorites before changing a file; orphan cleanup acquires the same lock per file.
 - Automatic deletion and downsampling are off by default. When enabled together, deletion age must be strictly greater than downsample age. Downsampling protects favorite-shared files, excludes unsupported formats and unreliable timebases, and records an established target cap to avoid repeating equal/lower-rate work.
 - Historical reconciliation recomputes source-detected car/track identity, lap numbering, boundaries, times, validity, and sectors. It includes AC Evo Tourist timed attempts; it does not keep obsolete closed-circuit detections or infer missing layouts.

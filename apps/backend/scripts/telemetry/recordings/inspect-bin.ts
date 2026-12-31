@@ -5,13 +5,13 @@
  *   bun apps/backend/scripts/telemetry/recordings/inspect-bin.ts <path-to-bin> [--game <gameId>] [--no-import]
  *
  * Stages:
- *   1. Header: gzip detection, magic bytes, hex dump of first 64 bytes
+ *   1. Header: encoding detection, magic bytes, hex dump of first 64 bytes
  *   2. Game detection: filename + buffer sniffing
  *   3. Full import (unless --no-import): packet count, laps, car/track resolution
  */
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { isGzip, gunzipIfNeeded } from "@raceiq/tooling-data/lib/compression";
+import { decodeStoredBytes, detectStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { initServerGameAdapters } from "../../../src/games/init";
 import {
   importSessionBin,
@@ -36,11 +36,11 @@ initServerGameAdapters();
 
 // ── Stage 1: header ──────────────────────────────────────────────
 const raw = readFileSync(path);
-const isGz = isGzip(raw);
-const buf = gunzipIfNeeded(raw);
+const encoding = detectStoredEncoding(raw);
+const buf = decodeStoredBytes(raw);
 
 console.log(`=== ${basename(path)} ===`);
-console.log(`raw size:     ${raw.length} bytes${isGz ? " (gzip)" : ""}`);
+console.log(`raw size:     ${raw.length} bytes${encoding === "identity" ? "" : ` (${encoding})`}`);
 console.log(`decompressed: ${buf.length} bytes`);
 console.log(`first 64 bytes:`);
 for (let off = 0; off < Math.min(64, buf.length); off += 16) {

@@ -5,6 +5,7 @@ import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import { fmCarIndex } from "../server/fm-scene/car-glb";
 import { fmDirectoryOverride, fmDedupePath, fmGameRoots, fmTracksDirectory } from "../server/fm-scene/install";
 import { fmLayoutIndex, type FmLayout } from "../server/fm-scene/layouts";
+import { readTrackGeoFields } from "../server/fm-scene/track-geo";
 import { fmVenueDiagnostics, type FmVenueStats } from "../server/fm-scene/venue";
 import { fmSceneRoutes } from "../server/fm-scene-routes";
 import { FmArchive, FmDedupe } from "../server/fm-scene/index";
@@ -106,7 +107,7 @@ interface GlbJson {
 
 function carDimensionsByOrdinal(): Map<number, number> {
   const map = new Map<number, number>();
-  const path = join(import.meta.dir, "../../game-fm-2023-metadata/src/car-dimensions.csv");
+  const path = join(import.meta.dir, "../../game-fm-2023-metadata/assets/car-dimensions.csv");
   if (!existsSync(path)) return map;
   const lines = readFileSync(path, "utf8").trim().split(/\r?\n/);
   const header = lines.shift()?.split(",") ?? [];
@@ -213,19 +214,6 @@ function findInstallRoot(): string | undefined {
   return undefined;
 }
 
-function readGeoFields(data: Uint8Array): Record<string, { count: number; offset: number }> {
-  const head = new TextDecoder().decode(data.subarray(0, Math.min(4096, data.byteLength)));
-  const start = head.indexOf("MLPDataStart:");
-  const end = head.indexOf("MLPDataEnd:");
-  if (start < 0) throw new Error("Track.geo: MLPDataStart missing");
-  const fields: Record<string, { count: number; offset: number }> = {};
-  for (const line of head.substring(start, end > 0 ? end : 4096).split("\n")) {
-    const match = line.trim().match(/^(\w+):(\w+):(\d+):(\d+):\s+(\d+)$/);
-    if (match) fields[match[1]!] = { count: Number(match[3]), offset: Number(match[5]) };
-  }
-  return fields;
-}
-
 function readTrackGeo(root: string, layout: FmLayout, mirrorX: boolean): TrackGeo {
   const dedupePath = fmDedupePath(root);
   const dedupe = existsSync(dedupePath) ? FmDedupe.open(dedupePath) : undefined;
@@ -236,7 +224,8 @@ function readTrackGeo(root: string, layout: FmLayout, mirrorX: boolean): TrackGe
     if (!name) throw new Error("AI/Track.geo missing from ribbon zip");
     const data = archive.read(name);
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const fields = readGeoFields(data);
+    const fields = readTrackGeoFields(data);
+    if (!fields) throw new Error("Track.geo: MLPDataStart missing");
     const fx = fields.fWaypointX;
     const fy = fields.fWaypointY;
     const fz = fields.fWaypointZ;

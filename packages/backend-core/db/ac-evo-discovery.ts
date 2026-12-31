@@ -1,8 +1,7 @@
 import { injectDiscoveredAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { injectDiscoveredAcEvoTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
-import { and, eq } from "drizzle-orm";
-import { db, readDb } from "@raceiq/db";
+import { db } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { discoveredCars, discoveredTracks } from "@raceiq/db/schema";
@@ -39,18 +38,6 @@ export async function registerAcEvoTrack(trackName: string, trackConfiguration: 
   });
   injectDiscoveredAcEvoTracks([{ id, name, trackName: name, trackConfiguration: configuration }]);
   return id;
-}
-
-export async function getDiscoveredAcEvoTrackSource(
-  trackId: string,
-): Promise<{ trackName: string; trackConfiguration: string } | undefined> {
-  const row = await readDb.select({
-    trackName: discoveredTracks.trackName,
-    trackConfiguration: discoveredTracks.trackConfiguration,
-  }).from(discoveredTracks)
-    .where(and(eq(discoveredTracks.gameId, "ac-evo"), eq(discoveredTracks.trackId, trackId))).get();
-  if (!row?.trackName || row.trackConfiguration === null) return undefined;
-  return { trackName: row.trackName, trackConfiguration: row.trackConfiguration };
 }
 
 export async function hydrateDiscoveredAcEvoTracks(): Promise<void> {

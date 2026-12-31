@@ -14,7 +14,7 @@ export interface ComparedCorner {
   readonly end: number;
 }
 
-export interface CornerPassParams {
+interface CornerPassParams {
   readonly gameId: string;
   readonly trackId: string;
   readonly corner: ComparedCorner;
@@ -25,7 +25,7 @@ export interface CornerPassParams {
 
 export const cornerPassMetrics = ["seconds", "entrySpeed", "minSpeed", "exitSpeed", "brakingPointM", "throttlePointM"] as const;
 export type CornerPassMetric = (typeof cornerPassMetrics)[number];
-export type UncleanReason = "reversing" | "stationary" | "pit";
+type UncleanReason = "reversing" | "stationary" | "pit";
 
 export interface CornerPass extends Readonly<Record<CornerPassMetric, number | null>> {
   readonly lapNumber: number;

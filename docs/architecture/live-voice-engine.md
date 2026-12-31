@@ -130,7 +130,7 @@ Current production contract:
 - **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
 - **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
 
-The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) from `@raceiq/shared/platform/runtime/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
+The release gate requires `featureFlags().liveSpotterEngineer` from `@raceiq/shared/platform/runtime/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 
 ACC uses two concurrent sources:
 
@@ -172,6 +172,12 @@ The semantic coverage contract currently names these automatic events:
 Per-game support for each event is declared in the race event registry at `packages/live-engineer-core/src/race-events/`, which detects events independently of the Race Engineer; the callout rules live in `packages/live-engineer-core/src/race-engineer/policy/`. `bun run race-engineer:catalog` regenerates `docs/reference/race-engineer-coverage.html` and the matrix JSON from the registry and the policy, and `bun run race-engineer:catalog:check` fails when they are stale.
 
 The inventory distinguishes implemented detectors from unavailable families and production gates. Current implementations include source-backed session/position/lap, fuel/strategy, timing, car-health, weather/flags, and selected adjacent-opponent events in addition to opponent pace, positional spotter, and exact-pace response. Game-specific requirements in `RACE_EVENT_DETECTORS` and executable semantic mappings are authoritative; inventory membership alone promises neither a ready detector nor spoken output. Watched-opponent and rating capabilities remain unavailable without their required source and user-selection contracts.
+
+### Fuel warning baselining
+
+Volume-based fuel warnings arm from `fuel.remaining-volume` and treat `fuel.fuel-per-lap` as optional so the estimate can arrive after the session baseline. When a reliable estimate is present on the first active frame, the starting low/critical tier is latched to preserve startup and reconnect suppression. If the estimate is missing initially, the handler arms without tier latches; the first later reliable estimate is evaluated normally and may warn. Temporary loss of the per-lap estimate preserves warning latches and restarts any settling period. Invalid volume resets the baseline. FM-2023's laps-remaining warning path is unchanged.
+
+Known limitation: the handler cannot distinguish a reconnect whose estimate arrives after the first active frame from a continuous-session late-arriving estimate. Such a reconnect may therefore warn once its reliable estimate arrives. Reconnects with an immediately available estimate keep startup suppression.
 
 ### Damage announcements
 

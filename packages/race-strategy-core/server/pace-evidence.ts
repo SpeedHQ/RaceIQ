@@ -1,3 +1,4 @@
+import type { Row, Transaction } from "@libsql/client";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -14,7 +15,7 @@ const MIN_VALID_LAPS_FOR_CONFIDENCE = 5;
 const INVALID_WEIGHT = 0.3;
 const LIVE_SESSION_CLEAN_LAPS_FOR_FULL_WEIGHT = 5;
 
-export interface PaceEvidenceKey {
+interface PaceEvidenceKey {
   gameId: GameId;
   carId: string;
   trackId: string;
@@ -128,27 +129,33 @@ function recencyFactor(recordedAt: string, nowMs: number): number {
   return 0.5 ** (ageMs / HALF_LIFE_MS);
 }
 
-function solveSystem(matrix: number[][], vector: number[]): number[] | null {
-  const size = matrix.length;
-  const augmented = matrix.map((row, index) => [...row, vector[index]!]);
+// fallow-ignore-next-line complexity -- one elimination loop shared by the solver and the matrix inverse
+function reduceAugmented(augmented: number[][], size: number, width: number): boolean {
   for (let column = 0; column < size; column++) {
     let pivot = column;
     for (let row = column + 1; row < size; row++) {
       if (Math.abs(augmented[row]![column]!) > Math.abs(augmented[pivot]![column]!)) pivot = row;
     }
-    if (!Number.isFinite(augmented[pivot]![column]!) || Math.abs(augmented[pivot]![column]!) < 1e-12) return null;
+    if (!Number.isFinite(augmented[pivot]![column]!) || Math.abs(augmented[pivot]![column]!) < 1e-12) return false;
     [augmented[column], augmented[pivot]] = [augmented[pivot]!, augmented[column]!];
     const divisor = augmented[column]![column]!;
-    for (let index = column; index <= size; index++) augmented[column]![index] = augmented[column]![index]! / divisor;
+    for (let index = column; index < width; index++) augmented[column]![index] = augmented[column]![index]! / divisor;
     for (let row = 0; row < size; row++) {
       if (row === column) continue;
       const factor = augmented[row]![column]!;
       if (factor === 0) continue;
-      for (let index = column; index <= size; index++) {
+      for (let index = column; index < width; index++) {
         augmented[row]![index] = augmented[row]![index]! - factor * augmented[column]![index]!;
       }
     }
   }
+  return true;
+}
+
+function solveSystem(matrix: number[][], vector: number[]): number[] | null {
+  const size = matrix.length;
+  const augmented = matrix.map((row, index) => [...row, vector[index]!]);
+  if (!reduceAugmented(augmented, size, size + 1)) return null;
   return augmented.map((row) => row[size]!);
 }
 
@@ -158,24 +165,7 @@ function invertMatrix(matrix: number[][]): number[][] | null {
     ...row,
     ...Array.from({ length: size }, (_, column) => (index === column ? 1 : 0)),
   ]);
-  for (let column = 0; column < size; column++) {
-    let pivot = column;
-    for (let row = column + 1; row < size; row++) {
-      if (Math.abs(augmented[row]![column]!) > Math.abs(augmented[pivot]![column]!)) pivot = row;
-    }
-    if (!Number.isFinite(augmented[pivot]![column]!) || Math.abs(augmented[pivot]![column]!) < 1e-12) return null;
-    [augmented[column], augmented[pivot]] = [augmented[pivot]!, augmented[column]!];
-    const divisor = augmented[column]![column]!;
-    for (let index = column; index < size * 2; index++) augmented[column]![index] = augmented[column]![index]! / divisor;
-    for (let row = 0; row < size; row++) {
-      if (row === column) continue;
-      const factor = augmented[row]![column]!;
-      if (factor === 0) continue;
-      for (let index = column; index < size * 2; index++) {
-        augmented[row]![index] = augmented[row]![index]! - factor * augmented[column]![index]!;
-      }
-    }
-  }
+  if (!reduceAugmented(augmented, size, size * 2)) return null;
   return augmented.map((row) => row.slice(size));
 }
 
@@ -733,18 +723,8 @@ export function clearPaceEvidenceCache(): void {
   evidenceCache.clear();
 }
 
-async function loadFitLaps(key: PaceEvidenceKey): Promise<PaceFitLap[]> {
-  const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";
-  const args: (string | number | null)[] = [key.gameId, key.carId, key.trackId];
-  if (key.gameId === "fm-2023") args.push(key.pi);
-  const result = await readClient.execute({
-    sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
-      fuel_start, wear_start, recorded_at, damaged, status
-      FROM lap_conditions
-      WHERE status='ok' AND game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
-    args,
-  });
-  return result.rows.map((row) => ({
+function toFitLap(row: Row): PaceFitLap {
+  return {
     sessionId: Number(row.session_id),
     lapSeconds: Number(row.lap_seconds),
     valid: Number(row.valid) === 1,
@@ -755,8 +735,22 @@ async function loadFitLaps(key: PaceEvidenceKey): Promise<PaceFitLap[]> {
     wearStart: parseWheels<number>(row.wear_start),
     recordedAt: String(row.recorded_at),
     damaged: Number(row.damaged) === 1,
-    status: String(row.status) === "unavailable" ? "unavailable" : "ok",
-  }));
+    status: "ok",
+  };
+}
+
+async function loadFitLaps(key: PaceEvidenceKey, reader: Pick<Transaction, "execute"> = readClient): Promise<PaceFitLap[]> {
+  const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";
+  const args: (string | number | null)[] = [key.gameId, key.carId, key.trackId];
+  if (key.gameId === "fm-2023") args.push(key.pi);
+  const result = await reader.execute({
+    sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
+      fuel_start, wear_start, recorded_at, damaged, status
+      FROM lap_conditions
+      WHERE status='ok' AND game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
+    args,
+  });
+  return result.rows.map(toFitLap);
 }
 
 async function loadPitStops(key: PaceEvidenceKey): Promise<PitFitStop[]> {
@@ -780,6 +774,11 @@ async function loadPitStops(key: PaceEvidenceKey): Promise<PitFitStop[]> {
     tyresChanged: parseWheels<boolean>(row.tyres_changed),
     energyAdded: row.energy_added == null ? null : finite(Number(row.energy_added)),
   }));
+}
+
+/** Pace cells that include what a transaction wrote so far. They are not cached, because it may still be undone. */
+export async function getUncommittedPaceCells(key: PaceEvidenceKey, tx: Transaction): Promise<Pick<PaceEvidence, "cells">> {
+  return { cells: fitPaceCells(await loadFitLaps(key, tx), { sessionId: null, now: new Date() }) };
 }
 
 export async function getPaceEvidence(
@@ -833,7 +832,7 @@ function normalizedCompound(compound: string | null): string | null {
   return compound?.trim().toLowerCase() ?? null;
 }
 
-export function fittedCompoundOf(compounds: FourWheels<string | null> | null): string | null {
+function fittedCompoundOf(compounds: FourWheels<string | null> | null): string | null {
   return uniformCompound(compounds)?.compound ?? null;
 }
 
@@ -871,18 +870,6 @@ export async function getFittedCompoundEvidence(
       FROM lap_conditions WHERE status='ok' AND session_id=?`,
     args: [sessionId],
   });
-  const laps: PaceFitLap[] = result.rows.map((row) => ({
-    sessionId: Number(row.session_id),
-    lapSeconds: Number(row.lap_seconds),
-    valid: Number(row.valid) === 1,
-    classification: row.classification == null ? null : String(row.classification) as LapClassification,
-    compounds: parseWheels<string>(row.compounds),
-    wetness: row.wetness == null ? null : String(row.wetness) as WetnessBucket,
-    fuelStart: finite(row.fuel_start === null || row.fuel_start === undefined ? null : Number(row.fuel_start)),
-    wearStart: parseWheels<number>(row.wear_start),
-    recordedAt: String(row.recorded_at),
-    damaged: Number(row.damaged) === 1,
-    status: "ok",
-  }));
+  const laps = result.rows.map(toFitLap);
   return withFittedCompoundCell(evidence, laps, fitted, wetness);
 }

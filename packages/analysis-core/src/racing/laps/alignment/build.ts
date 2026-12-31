@@ -3,12 +3,13 @@ import { carriedLapFrames, lapClockSeconds, type CarriedLapFrames } from "../lap
 import { clamp } from "@raceiq/shared/core/numbers";
 import { hasWorldPositions, lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { spreadHeldDistances } from "./held-distance";
 import type { AlignedLapSet, AlignedLapTrace, WheelAverages, WheelTrace } from "./types";
 
 export interface AlignmentLapInput { lapId: number; lapNumber: number; lapTime: number; isValid: boolean; invalidReason?: string | null; telemetry: TelemetryPacket[]; /** Set when `telemetry` holds only the packets of an alignment window. */ firstPacketIndex?: number; sectorTimes?: number[] | null; sectorStarts?: number[] | null; }
 export interface LapSetAlignmentIndex { referenceLapId: number; nominalSpanMeters: number; distancesByLapId: Map<number, number[]>; factsByLapId: Map<number, LapAlignmentFacts>; }
 /** What aligning a part of a lap needs to know about the rest of it. */
-export interface LapAlignmentFacts {
+interface LapAlignmentFacts {
   /** Null when the lap clock stands still and time comes from summed timestamps. */
   readonly lapClock: { readonly origin: number; readonly carried: CarriedLapFrames | null } | null;
   /** Lowest and highest lap clock of each block of packets; null when the lap can only be aligned whole. */
@@ -22,7 +23,7 @@ export interface LapAlignmentFacts {
 /** The packets of a lap that a distance range is computed from, and the lap clock span that contains them. */
 export interface AlignmentWindow { readonly firstPacketIndex: number; readonly packetCount: number; readonly clockStart: number; readonly clockEnd: number; }
 const CLOCK_BLOCK_PACKETS = 64;
-export interface AlignmentOptions { trackLengthMeters?: number | null; gridStepMeters: number; distanceRangeMeters?: { start: number; end: number }; preparedIndex?: LapSetAlignmentIndex; }
+interface AlignmentOptions { trackLengthMeters?: number | null; gridStepMeters: number; distanceRangeMeters?: { start: number; end: number }; preparedIndex?: LapSetAlignmentIndex; }
 const corners = ["FL", "FR", "RL", "RR"] as const;
 const U32 = 4294967296;
 const rec = (p: TelemetryPacket) => p as unknown as Record<string, number | undefined>;
@@ -31,10 +32,22 @@ function raw(p: TelemetryPacket[]) { const first = p.find((x) => Number.isFinite
 function fractions(p: TelemetryPacket[], total: number) { const vals = p.map((x) => x.iracing?.lapDistancePct); if (vals.filter((x) => Number.isFinite(x)).length < 2) return null; let prev = 0, offset = 0; const out = vals.map((x) => { if (!Number.isFinite(x)) return prev; let n = x! + offset; if (n < prev - .5) { offset++; n = x! + offset; } n = clamp(n, prev, 1); prev = n; return n; }); const a = out[0] ?? 0, b = out.at(-1) ?? a; return b > a ? out.map((x) => (x - a) / (b - a) * total) : null; }
 function projected(p: TelemetryPacket[], reference: TelemetryPacket[], total: number) {
   const path = lapPath(reference);
-  const pts = path.x.map((x, i) => ({ x, z: path.z[i] })).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z) && (q.x !== 0 || q.z !== 0));
+  const recorded = raw(reference);
+  const pts = path.x.map((x, i) => ({ x, z: path.z[i], recorded: recorded[i]! })).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z) && (q.x !== 0 || q.z !== 0));
   if (pts.length < 20) return null;
   const cumulative = [0];
   for (let i = 1; i < pts.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  // Uniformly scaled path length drifts from the distance the game records, which segments and corners are measured in.
+  const hasRecorded = recorded.at(-1)! > 0;
+  let recordedSegment = 0;
+  const recordedAt = (progress: number) => {
+    if (!hasRecorded) return progress;
+    while (recordedSegment < pts.length - 2 && cumulative[recordedSegment + 1] < progress) recordedSegment++;
+    const from = cumulative[recordedSegment], length = cumulative[recordedSegment + 1] - from;
+    return interp(recordedByPoint, recordedSegment, recordedSegment + 1, length > 0 ? (progress - from) / length : 0);
+  };
+  const recordedByPoint = pts.map((point) => point.recorded);
+  spreadHeldDistances(recordedByPoint, cumulative);
   const result: number[] = [];
   let prev = 0;
   let segmentStart = 0;
@@ -67,8 +80,9 @@ function projected(p: TelemetryPacket[], reference: TelemetryPacket[], total: nu
     prev = Math.max(prev, Math.min(high, best));
     result.push(prev);
   }
-  const a = result[0] ?? 0, b = result.at(-1) ?? a;
-  return b > a ? result.map((x) => (x - a) / (b - a) * total) : null;
+  const distances = result.map(recordedAt);
+  const a = distances[0] ?? 0, b = distances.at(-1) ?? a;
+  return b > a ? distances.map((x) => (x - a) / (b - a) * total) : null;
 }
 function choose(inputs: AlignmentLapInput[], length?: number|null) { let best=0; for(let i=1;i<inputs.length;i++){ const a=inputs[best],b=inputs[i]; const aCompleted=a.invalidReason!=="incomplete"&&Number.isFinite(a.lapTime)&&a.lapTime>0,bCompleted=b.invalidReason!=="incomplete"&&Number.isFinite(b.lapTime)&&b.lapTime>0; if(aCompleted!==bCompleted){if(bCompleted)best=i;continue;} if(a.isValid!==b.isValid){if(b.isValid)best=i;continue;} const sa=span(a.telemetry),sb=span(b.telemetry); if(length&&length>0&&Math.abs(sb-length)!==Math.abs(sa-length)){if(Math.abs(sb-length)<Math.abs(sa-length))best=i;continue;}  if(sb>0&&(sa<=0||sb>sa))best=i; } return best; }
 export function prepareLapSetAlignmentIndex(inputs: AlignmentLapInput[], options: Omit<AlignmentOptions,"preparedIndex">): LapSetAlignmentIndex { const ri=choose(inputs,options.trackLengthMeters); const ref=inputs[ri]; const nominal=span(ref.telemetry)||Math.max(...inputs.map(x=>span(x.telemetry))); const canProject=nominal>0&&inputs.every(x=>hasWorldPositions(x.telemetry)); let ds=inputs.map(x=>canProject?projected(x.telemetry,ref.telemetry,nominal):null); if(ds.some(x=>!x)){ const fs=inputs.map(x=>fractions(x.telemetry,nominal)); ds=fs.some(x=>!x)?inputs.map(x=>raw(x.telemetry)):fs; } return {referenceLapId:ref.lapId,nominalSpanMeters:nominal,distancesByLapId:new Map(inputs.map((x,i)=>[x.lapId,ds[i]!])),factsByLapId:new Map(inputs.map((x)=>[x.lapId,describeLap(x)]))}; }

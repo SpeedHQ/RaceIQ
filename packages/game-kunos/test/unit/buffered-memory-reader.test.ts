@@ -43,6 +43,33 @@ function attachedReader(sessionIdOffset: number | null) {
   };
 }
 
+/** A running reader over a fake kernel32; `missing` names have no mapping, `unmappable` handles no view. */
+function connectingReader({ missing = [], unmappable = [] }: { missing?: string[]; unmappable?: number[] }) {
+  const reader = new BufferedKunosMemoryReader({
+    physicsSize: 8, graphicsSize: 8, staticSize: 8,
+    physicsName: "p", graphicsName: "g", staticName: "s",
+    sessionIdOffset: null, logPrefix: "Test",
+  });
+  const closed: number[] = [];
+  let pollingStarts = 0;
+  const internals = reader as unknown as Record<string, unknown> & { _connected: boolean; _tryConnect(): void };
+  internals._running = true;
+  internals._ffiPtr = (buf: Buffer) => buf;
+  internals._startPolling = () => { pollingStarts++; };
+  internals._kernel32 = {
+    symbols: {
+      OpenFileMappingW: (_access: number, _inherit: boolean, name: Buffer) => {
+        const mapping = name.toString("utf16le").replace("\0", "");
+        return missing.includes(mapping) ? 0 : ["p", "g", "s"].indexOf(mapping) + 1;
+      },
+      MapViewOfFile: (handle: number) => unmappable.includes(handle) ? 0 : handle * 10,
+      VirtualQuery: (_view: number, info: Buffer) => { info.writeBigUInt64LE(4096n, 24); return info.length; },
+      CloseHandle: (handle: number) => { closed.push(handle); },
+    },
+  };
+  return { internals, closed, pollingStarts: () => pollingStarts };
+}
+
 describe("BufferedKunosMemoryReader", () => {
   test("every poll returns the newest graphics page without skipping any", () => {
     const { reader } = attachedReader(4);
@@ -68,6 +95,32 @@ describe("BufferedKunosMemoryReader", () => {
     internals._refreshStatic();
     expect(counts().staticReads).toBe(2);
     expect(reader.getLatestBuffers().staticData).not.toBeNull();
+  });
+
+  test("connects by mapping each page to its own name and size", () => {
+    const { internals, closed, pollingStarts } = connectingReader({});
+    internals._tryConnect();
+    expect(internals._connected).toBe(true);
+    expect(internals).toMatchObject({
+      _physics: { handle: 1, view: 10, size: 8, readableBytes: 8 },
+      _graphics: { handle: 2, view: 20, size: 8, readableBytes: 8 },
+      _static: { handle: 3, view: 30, size: 8, readableBytes: 8 },
+    });
+    expect(closed).toEqual([]);
+    expect(pollingStarts()).toBe(1);
+  });
+
+  test("stays disconnected while a page is missing, and closes every handle when a view fails", () => {
+    const absent = connectingReader({ missing: ["g"] });
+    absent.internals._tryConnect();
+    expect(absent.internals._connected).toBe(false);
+    expect(absent.pollingStarts()).toBe(0);
+
+    const unviewable = connectingReader({ unmappable: [2] });
+    unviewable.internals._tryConnect();
+    expect(unviewable.internals._connected).toBe(false);
+    expect(unviewable.closed).toEqual([1, 2, 3]);
+    expect(unviewable.pollingStarts()).toBe(0);
   });
 
   test("copies only the mapped region and zero-fills the rest of an older, smaller section", () => {

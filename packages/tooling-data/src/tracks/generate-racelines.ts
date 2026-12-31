@@ -5,11 +5,14 @@
  * route tagged with `data-route`. Reruns replace the path in place; nothing else in the SVG changes.
  * Rerun after any boundary data change; the generated-racelines test fails while a corridor's line is missing.
  *
- * Usage: bun run tracks:racelines
+ * Usage: RACEIQ_GAME_PACKS_DIR=<raceiq-game-packs clone> bun run tracks:racelines
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { minimumCurvatureLine } from "@raceiq/shared/racing/tracks/racing-line";
+import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { packRepositoryPath, savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
 import { racingLineCorridors } from "./racing-line-corridors";
 
 const MARGIN = 1.2;
@@ -43,6 +46,8 @@ function withLine(svg: string, routeId: string | null, d: string): string {
   return `${svg.slice(0, lineStart)}${indent}${tag}\n${svg.slice(lineStart)}`;
 }
 
+packRepositoryPath({ kind: "asset", gameId: "", path: "" });
+const gameByFile = new Map<string, string>();
 const lines = new Map<string, Map<string, { routeId: string | null; d: string }>>();
 const counts = new Map<string, number>();
 for (const corridor of racingLineCorridors()) {
@@ -50,6 +55,7 @@ for (const corridor of racingLineCorridors()) {
   const solved = minimumCurvatureLine(corridor.leftEdge, corridor.rightEdge, { margin: MARGIN, closed: corridor.closed });
   const d = solved.points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(6)} ${p.z.toFixed(6)}`).join(" ");
   const { file, routeId } = corridor.source;
+  if (!relative(gameAssetsDir(corridor.gameId), file).startsWith("..")) gameByFile.set(file, corridor.gameId);
   const slot = `${routeId ?? ""}`;
   let fileLines = lines.get(file);
   if (!fileLines) lines.set(file, (fileLines = new Map()));
@@ -65,7 +71,9 @@ for (const [file, fileLines] of lines) {
   let svg = withStyleRule(original);
   for (const slot of [...fileLines.keys()].sort()) svg = withLine(svg, fileLines.get(slot)!.routeId, fileLines.get(slot)!.d);
   if (svg === original) continue;
-  writeFileSync(file, svg);
+  const gameId = gameByFile.get(file);
+  if (!gameId) throw new Error(`${file} belongs to no game that uses it`);
+  savePackRepositoryFile({ kind: "asset", gameId, path: relative(gameAssetsDir(gameId), file) }, svg);
   changed++;
 }
 

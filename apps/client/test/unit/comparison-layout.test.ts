@@ -8,7 +8,7 @@ describe("comparison map column sizing", () => {
   });
 
   test("reserves space for the AI sidebar when it is open", () => {
-    expect(clampCompareMapWidth(440, 1200, true)).toBe(344);
+    expect(clampCompareMapWidth(440, 1200, true)).toBe(318);
     expect(clampCompareMapWidth(700, 1000, true)).toBe(280);
   });
 

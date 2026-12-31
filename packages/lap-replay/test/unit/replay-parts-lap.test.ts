@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ReplaySession, SemanticLapTelemetry, SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { replayPartsLap } from "../../ui/replay-parts-lap";
+import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
+import { replayPartsLap, replayPartsPair } from "../../ui/replay-parts-lap";
+import { ScenePartsReceiver, ScenePartsSender } from "../../ui/spectate-scene-parts";
 import { buildSpectateChannels } from "../../ui/spectate-channels";
 import { readingFrameIndex } from "../../ui/spectate-frames";
-import { createSpectateController, prepareSpectateLap } from "../../ui/spectate-replay";
+import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap } from "../../ui/spectate-replay";
 import { loadedParts, splitReplay } from "../support/replay-parts";
 
 initGameAdapters();
@@ -64,6 +66,12 @@ function described(samples: readonly SpectateSample[]) {
 const session = (a: SpectateLap): ReplaySession => ({ gameId: "f1-2025", a, b: null, comparison: { lapA: { id: 1 } as ReplaySession["comparison"]["lapA"], lapB: null } });
 
 describe("a lap that loads in parts", () => {
+  test("keeps an iRacing car in view on an unknown track only when shown alone", () => {
+    const source = () => loadedParts(splitReplay({ ...recording(), envelopes: recording().envelopes.map((frame) => ({ ...frame, simulator: "iracing" as const, values: frame.values.filter(({ semanticId }) => !semanticId.startsWith("motion.position")) })) }, CUTS), [0, 1, 2]);
+    const sources = (lap: SpectateLap) => new Set(lap.samples.map(({ scenePose }) => scenePose?.source));
+    expect(sources(replayPartsLap(source(), { gameId: "iracing", projection: null }))).toEqual(new Set(["unplaced"]));
+    expect(sources(replayPartsPair([source(), source()], { gameId: "iracing", projection: null })[0])).toEqual(new Set([undefined]));
+  });
   test("equals the whole recording once every part has arrived, in any order", () => {
     const replay = recording();
     const whole = prepareSpectateLap(replay);
@@ -104,6 +112,89 @@ describe("a lap that loads in parts", () => {
     expect(repeated.inputTicks!.map((values) => values["motion.position-x"])).toEqual([(REPEATED_CLOCK_FRAME - 1) * 3, REPEATED_CLOCK_FRAME * 3]);
     expect(lap.samples.find(({ frameIndex }) => frameIndex === HELD_POSE_FRAME)).toBeDefined();
     expect(lap.motionSamples!.some(({ frameIndex }) => frameIndex === HELD_POSE_FRAME)).toBe(false);
+  });
+});
+
+/** Covers 0.52 s to 4.9 s of `recording`, between its samples and with both sides at another pace. */
+function comparisonOf(trace: "path" | "clock" | "empty"): ComparisonData {
+  const times = Array.from({ length: 110 }, (_, index) => 0.52 + index * 0.04);
+  const metres = times.map((time) => time * 60);
+  const position = (values: number[]) => trace === "path" ? values : [];
+  return {
+    lapA: { id: 1 }, lapB: { id: 2 },
+    traces: {
+      distance: metres.map((metre) => metre * 1.01),
+      elapsedTimeA: trace === "empty" ? times.map(() => Number.NaN) : times,
+      elapsedTimeB: trace === "empty" ? times.map(() => Number.NaN) : times.map((time) => time + 0.01),
+      positionXA: position(metres), positionZA: position(metres.map(() => 9.8)),
+      positionXB: position(metres), positionZB: position(metres.map(() => 10.3)),
+    },
+  } as unknown as ComparisonData;
+}
+
+function withValues(change: (frame: number) => Record<string, unknown>, simulator: SemanticLapTelemetry["envelopes"][number]["simulator"] = "f1-2025"): SemanticLapTelemetry {
+  const replay = recording();
+  const envelopes = replay.envelopes.map((envelope, frame) => {
+    const changed = change(frame);
+    const known = new Set(envelope.values.map(({ semanticId }) => semanticId));
+    const added = Object.entries(changed).filter(([id]) => !known.has(id)).map(([semanticId, value]) => ({ semanticId, value, unit: null, state: "ok" as const, freshness: "fresh" as const }));
+    return { ...envelope, simulator, values: [...envelope.values.map((entry) => entry.semanticId in changed ? { ...entry, value: changed[entry.semanticId] } : entry), ...added] };
+  });
+  return { ...replay, envelopes };
+}
+
+describe("a lap of a comparison that loads in parts", () => {
+  for (const trace of ["path", "clock", "empty"] as const) for (const side of ["a", "b"] as const) {
+    test(`equals the whole recording on side ${side} of a comparison with ${trace} traces`, () => {
+      const replay = withValues((frame) => ({ "timing.distance-traveled": 500 + Math.floor(frame / 8) * 24 }));
+      const comparison = comparisonOf(trace);
+      const whole = prepareSpectateLap(replay, comparison, side);
+      const lap = replayPartsLap(loadedParts(splitReplay(replay, [REPEATED_CLOCK_FRAME + 5]), [0, 1]), { ...OPTIONS, comparison, side });
+      expect(described(lap.samples)).toEqual(described(whole.samples));
+      expect(described(lap.motionSamples!)).toEqual(described(whole.motionSamples!));
+      expect(lap).toMatchObject({ duration: whole.duration, distance: whole.distance, hasProgress: whole.hasProgress, maximumGapSeconds: whole.maximumGapSeconds });
+      const distances = lap.samples.map(({ distance }) => distance);
+      if (trace !== "empty") {
+        expect(distances[0]).toBeNaN();
+        expect(distances.at(-1)).toBeNaN();
+        expect(distances[50]).toBeCloseTo(50 * 3 * 1.01, trace === "path" ? 6 : -1);
+      }
+    });
+  }
+
+  test("places both iRacing laps where the whole recordings place them", () => {
+    const located = (offset: number) => withValues((frame) => ({ "motion.latitude": 53 + offset + frame * 1e-5, "motion.longitude": -2 + frame * 2e-5 }), "iracing");
+    const replays = [located(0), located(0.0002)] as const;
+    const comparison = comparisonOf("clock");
+    const whole = placeIRacingSpectateLaps([prepareSpectateLap(replays[0], comparison, "a"), prepareSpectateLap(replays[1], comparison, "b")], null);
+    const sourceOf = (replay: SemanticLapTelemetry) => loadedParts(splitReplay(replay, CUTS), [0, 1, 2]);
+    const laps = replayPartsPair([sourceOf(replays[0]), sourceOf(replays[1])], { gameId: "iracing", projection: null, comparison });
+    for (const side of [0, 1] as const) {
+      expect(laps[side].samples.map(({ scenePose }) => scenePose)).toEqual(whole[side].samples.map(({ scenePose }) => scenePose));
+      expect(laps[side].samples[30]!.scenePose).toMatchObject({ source: "measured" });
+    }
+  });
+
+  test("reaches the renderer with both laps on the distances of the comparison", () => {
+    const comparison = comparisonOf("path");
+    const source = () => loadedParts(splitReplay(recording(), CUTS), [0, 1, 2]);
+    const [a, b] = replayPartsPair([source(), source()], { ...OPTIONS, comparison });
+    const received = new ScenePartsReceiver().receive(structuredClone(new ScenePartsSender().prepare({ gameId: "f1-2025", comparison, a, b }, null)));
+    expect(described(received.a.samples)).toEqual(described(a.samples));
+    expect(described(received.b!.samples)).toEqual(described(b.samples));
+  });
+
+  test("plays on to the end of the longer lap B after the parts replace the first load", () => {
+    const long = recording(), short = { ...long, envelopes: long.envelopes.slice(0, 101) };
+    const comparison = comparisonOf("path");
+    const sources = [loadedParts(splitReplay(short, CUTS), [0, 1, 2]), loadedParts(splitReplay(long, CUTS), [0, 1, 2])] as const;
+    const controller = createSpectateController(prepareSpectateLap(short, comparison, "a"), prepareSpectateLap(long, comparison, "b"));
+    controller.updateTelemetry(...replayPartsPair(sources, { ...OPTIONS, comparison }));
+    controller.setPositionLock(false);
+    controller.scrub(5.5);
+    expect(controller.getSnapshot()).toMatchObject({ time: 5.5, duration: 6, waiting: false });
+    expect(controller.getPlaybackUpdate().playableUntil).toBe(6);
+    controller.dispose();
   });
 });
 

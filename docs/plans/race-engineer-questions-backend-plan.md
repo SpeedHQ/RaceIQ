@@ -92,7 +92,7 @@ In `packages/backend-core/live-strategy/`:
 ### B7. End-to-end suite
 
 - Move the scripted model to shared support and add tool-call replies.
-- Add S1–S10 and S12–S15 to the default suite, and S11 to the voice suite.
+- Add S1–S10 and S12–S15 to the default suite. S11 is covered by unit and integration tests, see the [voice chat checklist](browser-smoke-only/VoiceChat.md).
 
 ## Order
 

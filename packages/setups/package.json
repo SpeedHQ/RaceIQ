@@ -18,7 +18,7 @@
     "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=setups"
   },
   "dependencies": {
-    "@hono/zod-validator": "0.9.1",
+    "@hono/zod-validator": "0.9.3",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/assistant-ui": "workspace:*",
@@ -32,23 +32,25 @@
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
-    "ai": "7.1.5",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
+    "ai": "7.1.21",
     "drizzle-orm": "^0.45.4",
-    "hono": "5.0.3",
-    "lucide-react": "^1.92.0",
+    "hono": "5.0.6",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4"
   },
   "raceiq": {

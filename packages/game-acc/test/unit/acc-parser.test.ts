@@ -37,14 +37,14 @@ describe("ACC parser", () => {
     const graphics = makeGraphicsBuf({ session: 1, flag: 2 });
     for (const [raw, expected] of [[0, false], [1, true], [2, null]] as const) {
       graphics.writeInt32LE(raw, GRAPHICS.isValidLap.offset);
-      const full = parseAccBuffers(physics, graphics, stat);
-      const compact = parseAccLapIndex(physics, graphics, stat, "", "");
-      expect(full?.acc?.isValidLap).toBe(expected);
-      expect(compact?.acc?.isValidLap).toBe(expected);
-      expect(compact?.acc?.sessionType).toBe(full?.acc?.sessionType);
-      expect(compact?.acc?.flagStatus).toBe(full?.acc?.flagStatus);
-      expect(full?.acc?.sessionType).toBe("qualifying");
-      expect(full?.acc?.flagStatus).toBe("yellow");
+      const full = parseAccBuffers(physics, graphics, stat)!.acc!;
+      const compact = parseAccLapIndex(physics, graphics, stat, "", "")!.acc!;
+      expect(full.isValidLap).toBe(expected);
+      expect(compact.isValidLap).toBe(expected);
+      expect(compact.sessionType).toBe(full.sessionType);
+      expect(compact.flagStatus).toBe(full.flagStatus);
+      expect(full.sessionType).toBe("qualifying");
+      expect(full.flagStatus).toBe("yellow");
     }
     const legacy = makeGraphicsBuf().subarray(0, 1320);
     expect(parseAccBuffers(physics, legacy, stat)?.acc?.isValidLap).toBeNull();

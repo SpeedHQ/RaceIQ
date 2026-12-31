@@ -38,7 +38,7 @@ export type EvaluationReason =
   | "auto"
   | "slower-than-cap";
 
-export interface EvaluationSelection<T> {
+interface EvaluationSelection<T> {
   /** The curated laps, fastest first. */
   chosen: T[];
   chosenIds: Set<number>;

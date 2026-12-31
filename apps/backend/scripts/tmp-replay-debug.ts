@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { readManifestChunks } from "./capture-manifest-chunks";
 import { initServerGameAdapters } from "../src/games/init";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer-core/live-engineer-replay";
@@ -11,10 +11,7 @@ initServerGameAdapters();
 
 const dir = process.argv[2]!;
 const filter = process.argv[3] ?? "gap-";
-const manifest = JSON.parse(readFileSync(resolve(dir, "capture-manifest.json"), "utf8")) as {
-  chunks: { path: string; firstOrdinal: number }[];
-};
-const chunks = [...manifest.chunks].sort((a, b) => a.firstOrdinal - b.firstOrdinal);
+const chunks = readManifestChunks(dir);
 const packets = chunks.flatMap((chunk) => readRecordedTelemetry("ac-evo", resolve(dir, chunk.path)).packets);
 const first = packets[0];
 const boundary = resolveTrackBoundaryReference("ac-evo", first?.trackId);

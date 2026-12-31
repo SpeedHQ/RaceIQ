@@ -15,7 +15,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 
 initServerGameAdapters();
 
-function nativeFrame(packetId: number, body: Buffer): Buffer {
+function nativeFrame(packetId: number, body: Buffer, frameNumber: number): Buffer {
   const frame = Buffer.alloc(F1_HEADER_SIZE + body.length);
   frame.writeUInt16LE(2025, 0);
   frame.writeUInt8(25, 2);
@@ -23,22 +23,25 @@ function nativeFrame(packetId: number, body: Buffer): Buffer {
   frame.writeUInt8(1, 5);
   frame.writeUInt8(packetId, 6);
   frame.writeBigUInt64LE(1n, 7);
+  frame.writeUInt32LE(frameNumber, 23);
   frame.writeUInt8(255, 28);
   body.copy(frame, F1_HEADER_SIZE);
   return frame;
 }
 
 async function capture(path: string, sessionCodes: number[]): Promise<void> {
-  const frames = [
-    nativeFrame(F1_PACKET_IDS.MOTION, Buffer.alloc(60)),
-    nativeFrame(F1_PACKET_IDS.LAP_DATA, Buffer.alloc(57)),
-    nativeFrame(F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60)),
-    ...sessionCodes.map((code) => {
-      const session = Buffer.alloc(125);
-      session.writeUInt8(code, 6);
-      return nativeFrame(F1_PACKET_IDS.SESSION, session);
-    }),
-  ];
+  const frames = sessionCodes.flatMap((code, index) => {
+    const session = Buffer.alloc(125);
+    session.writeUInt8(code, 6);
+    return [
+      nativeFrame(F1_PACKET_IDS.SESSION, session, index),
+      nativeFrame(F1_PACKET_IDS.LAP_DATA, Buffer.alloc(57), index),
+      nativeFrame(F1_PACKET_IDS.MOTION, Buffer.alloc(60), index),
+      nativeFrame(F1_PACKET_IDS.MOTION_EX, Buffer.alloc(237), index),
+      nativeFrame(F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60), index),
+      nativeFrame(F1_PACKET_IDS.CAR_STATUS, Buffer.alloc(55), index),
+    ];
+  });
   await Bun.write(path, Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame(), ...frames.flatMap((frame) => [encodeFrameLength(frame.length), frame])]));
 }
 

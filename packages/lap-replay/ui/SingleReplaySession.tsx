@@ -8,9 +8,10 @@ import type { ReplayOpponentMetadata, ReplayPartsLoading, ReplayPartsSource, Rep
 import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { replayPartsLap } from "./replay-parts-lap";
 import { lapFrame } from "./spectate-frames";
-import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
+import { createSpectateController, placeSoloIRacingLap, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { useCornerFocus } from "./corner-focus-react";
 import { SpectateView } from "./SpectateView";
+
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
@@ -29,7 +30,7 @@ export interface SingleReplaySessionProps {
   segments: readonly SpectateSegment[];
   trackLengthM?: number;
   initialFrame?: number;
-  ai: (headerTarget: HTMLDivElement | null) => ReactNode;
+  ai: () => ReactNode;
   aiOpen: boolean;
   onAiOpenChange: (open: boolean) => void;
   onController?: (controller: SpectateController | null) => void;
@@ -43,7 +44,7 @@ export function SingleReplaySession({ gameId, lap, replay, loading, outline, tra
     if ("list" in replay) return replayPartsLap(replay, { gameId, projection: trackProjection ?? null, trackLengthM });
     const prepared = prepareSpectateLap(replay);
     if (typeof trackLengthM === "number" && Number.isFinite(trackLengthM) && trackLengthM > 0) prepared.trackLengthM = trackLengthM;
-    return gameId === "iracing" ? placeIRacingSpectateLaps([prepared, prepared], trackProjection ?? null)[0] : prepared;
+    return gameId === "iracing" ? placeSoloIRacingLap(prepared, trackProjection ?? null) : prepared;
   }, [gameId, replay, trackLengthM, trackProjection]);
   const session = useMemo<ReplaySessionData>(() => ({
     gameId,

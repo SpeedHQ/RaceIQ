@@ -7,7 +7,7 @@ import { VISUAL_DIFF_COLOR_THRESHOLD, VISUAL_DIFF_MAX_PIXEL_RATIO } from "./visu
 
 type ChangeStatus = "added" | "changed" | "removed";
 
-export interface ScreenshotDiffOptions {
+interface ScreenshotDiffOptions {
   baseDir: string;
   currentDir: string;
   outDir: string;

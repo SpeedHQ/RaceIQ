@@ -23,9 +23,9 @@ function formatSize(bytes: number): string {
 export function IbtImportPreviewModal({ token, preview, importing, ownership, onOwnershipChange, onImport, onClose }: IbtImportPreviewModalProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && !importing && onClose()}>
-      <DialogContent size="md" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.analyse_import_preview_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_import_preview_title()}</DialogTitle>
           <p className="mt-1 text-xs text-app-text-muted truncate" title={preview.fileName}>
             {preview.fileName} · {formatSize(preview.fileSize)}
           </p>
@@ -41,11 +41,11 @@ export function IbtImportPreviewModal({ token, preview, importing, ownership, on
           </dd>
           <dt className="text-app-text-muted">{m.analyse_recording()}</dt>
           <dd className="text-app-text">
-            {formatDuration(preview.durationSeconds)} · {preview.recordCount.toLocaleString(getLocale())} rows at {preview.tickRate} Hz
+            {formatDuration(preview.durationSeconds)} · {m.ibt_rows({ count: preview.recordCount.toLocaleString(getLocale()), rate: preview.tickRate })}
           </dd>
           <dt className="text-app-text-muted">{m.analyse_driving()}</dt>
           <dd className="text-app-text">
-            {preview.drivingFrames.toLocaleString(getLocale())} on-track rows · max {preview.maxSpeedMph.toFixed(1)} mph
+            {m.ibt_driving_rows({ count: preview.drivingFrames.toLocaleString(getLocale()), speed: preview.maxSpeedMph.toFixed(1) })}
           </dd>
           <dt className="text-app-text-muted">{m.analyse_importable_laps()}</dt>
           <dd className="text-app-text font-medium">{preview.candidateLapCount}</dd>
@@ -61,13 +61,13 @@ export function IbtImportPreviewModal({ token, preview, importing, ownership, on
 
         <OwnershipChoice value={ownership} onChange={onOwnershipChange} disabled={importing} />
 
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <Button variant="app-ghost" size="app-sm" disabled={importing} onClick={onClose}>
             {preview.canImport ? m.analyse_import_cancel() : m.analyse_import_close()}
           </Button>
           {preview.canImport && token && (
             <Button variant="app-primary" size="app-sm" disabled={importing} onClick={onImport}>
-              {importing ? "Importing…" : `Import ${preview.candidateLapCount} ${preview.candidateLapCount === 1 ? "lap" : "laps"}`}
+              {importing ? m.analyse_importing() : preview.candidateLapCount === 1 ? m.ibt_import_lap() : m.ibt_import_laps({ count: preview.candidateLapCount })}
             </Button>
           )}
         </DialogFooter>

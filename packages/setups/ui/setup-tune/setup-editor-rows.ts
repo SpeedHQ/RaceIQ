@@ -1,6 +1,7 @@
 import type { SetupContentRow, SetupContentSection } from "@raceiq/shared/racing/setups/content";
 import { m } from "@raceiq/client-platform/messages";
-import { SETUP_EDITOR_GROUPS, type SetupPart } from "./setup-parts";
+import type { SetupEditorGroup } from "./setup-editor-adapter";
+import type { SetupPart } from "./setup-parts";
 
 export interface SetupCell {
   knob: string;
@@ -29,11 +30,11 @@ const CORNER_NAMES = [m.setup_editor_name_front_left, m.setup_editor_name_front_
 const SIDE_NAMES = [m.setup_editor_row_left, m.setup_editor_row_right];
 
 /** Lays a car's settings out as front/rear rows; a setting the car lacks at one end takes the full width under its own name. */
-export function setupEditorRows(sections: readonly SetupContentSection[]) {
+export function setupEditorRows(sections: readonly SetupContentSection[], editorGroups: readonly SetupEditorGroup[]) {
   const sources = new Map(sections.flatMap((section) => section.rows.flatMap((row) => (row.knob && !row.fixed ? [[row.knob, row] as const] : []))));
   const placed = new Set<string>();
   const groups: SetupRowGroup[] = [];
-  for (const group of SETUP_EDITOR_GROUPS) {
+  for (const group of editorGroups) {
     const rows: SetupRow[] = [];
     for (const row of group.rows) {
       const setting = row.label();
@@ -74,11 +75,18 @@ export function displayWithUnit(row: SetupContentRow, value: unknown): string {
   return typeof value === "number" ? `${displayValue(row, value)}${row.unit ?? ""}` : "\u2014";
 }
 
-/** The canonical value one step away, held inside the car's limits; undefined when there is nowhere to go. */
+/** Drops the unit from formatted text, for places that show it elsewhere or have no room. */
+export function withoutUnit(row: SetupContentRow, text: string): string {
+  return row.unit && text.endsWith(row.unit) ? text.slice(0, -row.unit.length) : text;
+}
+
+/** The canonical value one step away, stopping at the limit ahead; undefined when there is no room left. A value already past a limit can only step back toward it. */
 export function steppedValue(row: SetupContentRow, value: unknown, direction: 1 | -1): number | undefined {
   if (typeof value !== "number") return undefined;
   const scale = row.scale ?? 1;
   const shown = value * scale;
-  const next = Math.min(row.max ?? Infinity, Math.max(row.min ?? -Infinity, shown + direction * (row.step ?? 1)));
-  return Math.abs(next - shown) < 1e-9 ? undefined : Number((next / scale).toFixed(6));
+  const limit = direction === 1 ? row.max : row.min;
+  const room = limit === undefined ? Infinity : (limit - shown) * direction;
+  if (room < 1e-9) return undefined;
+  return Number(((shown + direction * Math.min(room, row.step ?? 1)) / scale).toFixed(6));
 }

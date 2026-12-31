@@ -63,8 +63,20 @@ function nativeAccumulator(sessionTime = 0, sessionUID = 1n): F1StateAccumulator
   return state;
 }
 
+/** A datagram the parser reads no values from. */
+const TYRE_SETS = 12;
+let nextFrame = 100;
+
+/** Sends one datagram in a frame of its own and returns the snapshot of that frame, without its other main packets. */
 function parseNative(state: F1StateAccumulator, packetId: number, data: Buffer, sessionTime: number, sessionUID = 1n): TelemetryPacket | null {
-  return f1Parser.tryParse(nativePacket(header(packetId, sessionTime, sessionUID), data), state);
+  const overallFrameIdentifier = nextFrame++;
+  const send = (id: number, bytes: Buffer, frameOffset = 0) => f1Parser.tryParse(
+    nativePacket({ ...header(id, sessionTime, sessionUID), overallFrameIdentifier: overallFrameIdentifier + frameOffset }, bytes), state);
+  send(packetId, data);
+  if (![F1_PACKET_IDS.MOTION, F1_PACKET_IDS.LAP_DATA, F1_PACKET_IDS.CAR_TELEMETRY, F1_PACKET_IDS.CAR_STATUS].some((id) => id === packetId)) {
+    send(F1_PACKET_IDS.LAP_DATA, Buffer.alloc(57));
+  }
+  return send(TYRE_SETS, Buffer.alloc(0), 1);
 }
 
 test("F1 damage packet retains player engine failure flags and leaves flags unavailable before damage", () => {
@@ -172,7 +184,7 @@ test("native session packet decodes current F1 25 session IDs and preserves unkn
     const state = nativeAccumulator();
     const session = Buffer.alloc(125);
     session.writeUInt8(code, 6);
-    const packet = f1Parser.tryParse(nativePacket(header(F1_PACKET_IDS.SESSION), session), state);
+    const packet = parseNative(state, F1_PACKET_IDS.SESSION, session, 10);
     return packet?.f1?.sessionType ?? "missing";
   };
 
@@ -189,14 +201,17 @@ test("F1 parser checkpoint encodes bigint identity and restores accumulated stat
   continuous.feed(header(0), frame(Buffer.alloc(60)));
   continuous.feed(header(1), frame(Buffer.alloc(9)));
   continuous.feed(header(2), frame(Buffer.alloc(57)));
+  continuous.feed(header(6), frame(Buffer.alloc(60)));
+  continuous.feed(header(13), frame(Buffer.alloc(237)));
   const restored = new F1StateAccumulator();
   restored.restoreCheckpoint(continuous.captureCheckpoint());
   const status = Buffer.alloc(55);
   status.writeFloatLE(55, 5);
   const expected = continuous.feed(header(7), frame(status));
   const actual = restored.feed(header(7), frame(status));
+  expect(expected).not.toBeNull();
   expect(actual).toEqual(expected);
-  expect(() => restored.restoreCheckpoint(Buffer.from('{"format":"raceiq:f1-2025-parser","version":2}'))).toThrow("Invalid or unsupported F1-2025 parser checkpoint");
+  expect(() => restored.restoreCheckpoint(Buffer.from('{"format":"raceiq:f1-2025-parser","version":3}'))).toThrow("Invalid or unsupported F1-2025 parser checkpoint");
 });
 
 test("F1 checkpoint rejects malformed nested fields before changing accumulator", () => {
@@ -241,6 +256,9 @@ test("F1 checkpoint preserves native start and freshness evidence; old v1 checkp
   expect(sessionPacket.f1?.safetyCarStatusUpdatedAt).toBe(2);
 
   const oldCheckpoint = JSON.parse(new TextDecoder().decode(state.captureCheckpoint()));
+  oldCheckpoint.version = 1;
+  delete oldCheckpoint.openFrame;
+  delete oldCheckpoint.lastFrame;
   delete oldCheckpoint.carStatusUpdatedAt;
   delete oldCheckpoint.sessionUpdatedAt;
   delete oldCheckpoint.seenStartLightsAt;
@@ -272,6 +290,7 @@ describe("F1 telemetry contract", () => {
     carTelemetry.writeUInt8(90, 32);
     carTelemetry.writeUInt8(88, 36);
     accumulator.feed(header(6), frame(carTelemetry));
+    accumulator.feed(header(13), frame(Buffer.alloc(237)));
 
     const carStatus = Buffer.alloc(55);
     carStatus.writeFloatLE(55, 5);
@@ -289,14 +308,11 @@ describe("F1 telemetry contract", () => {
   });
 
   test("reads player's raw lap-invalid flag into emitted telemetry", () => {
-    const accumulator = new F1StateAccumulator();
-    accumulator.feed(header(0), frame(Buffer.alloc(60)));
-    accumulator.feed(header(1), frame(Buffer.alloc(9)));
-    accumulator.feed(header(6), frame(Buffer.alloc(60)));
+    const state = nativeAccumulator();
     const lapData = Buffer.alloc(57);
     for (const raw of [0, 1] as const) {
       lapData.writeUInt8(raw, 37);
-      const packet = accumulator.feed(header(2), frame(lapData));
+      const packet = parseNative(state, F1_PACKET_IDS.LAP_DATA, lapData, 10 + raw);
       expect(packet?.f1?.currentLapInvalid).toBe(raw);
     }
   });
@@ -334,8 +350,10 @@ describe("F1 telemetry contract", () => {
           [6, telemetry],
           [7, status],
           [0, motion],
+          [2, Buffer.alloc(57)],
+          [13, Buffer.alloc(237)],
         ] as const) {
-          const packet = accumulator.feed({ ...header(packetId), sessionTime: time }, frame(data));
+          const packet = accumulator.feed({ ...header(packetId), sessionTime: time, overallFrameIdentifier: tick + 2 }, frame(data));
           if (packet) packets.push(packet);
         }
       }
@@ -388,6 +406,8 @@ describe("F1 telemetry contract", () => {
     accumulator.primeParserState(header(0), motion);
     accumulator.primeParserState(header(1), session);
     accumulator.primeParserState(header(2), lapData);
+    accumulator.primeParserState(header(13), frame(Buffer.alloc(237)));
+    accumulator.primeParserState(header(7), frame(Buffer.alloc(55)));
     expect(accumulator.feed(header(6), frame(Buffer.alloc(60)))).not.toBeNull();
   });
   // F1 25 UDP v3 semantics: FIA flag 3 is yellow; SafetyCar 1/2 are SC/VSC and 3 is formation (ADR0011).
@@ -550,5 +570,54 @@ describe("F1 telemetry contract", () => {
     expect(secondLap.f1?.vehicleFIAFlagsUpdatedAt).toBe(90);
     expect(secondLap.f1?.safetyCarStatusUpdatedAt).toBe(90);
     expect(classifyLapCategory([secondLap], null, undefined, true)).toBe("pace");
+  });
+});
+
+test("F1 snapshot before car status, damage and extended motion uses the documented fallbacks", () => {
+  const telemetry = Buffer.alloc(60);
+  telemetry.writeUInt16LE(180, 0);
+  const packet = parseNative(nativeAccumulator(), F1_PACKET_IDS.CAR_TELEMETRY, telemetry, 1)!;
+
+  expect(packet).toMatchObject({
+    EngineMaxRpm: 15000, EngineIdleRpm: 4000, Fuel: 0, Power: 0, DrsActive: 0, TyreCompound: 0,
+    TireWearFL: -1, TireWearRR: -1, AngularVelocityX: 0, TireSlipRatioFL: 0, TireSlipAngleRR: 0,
+    TireCombinedSlipFR: 0, SuspensionTravelMRL: 0, carId: "", Gear: 11,
+  });
+  expect(packet.WheelRotationSpeedFL).toBe(180 / 3.6 / 0.36);
+  expect(packet.FuelCapacity).toBeUndefined();
+  expect(packet.ErsStoreEnergy).toBeUndefined();
+  expect(packet.f1).toMatchObject({
+    drsAllowed: false, tyreCompound: "unknown", tyreVisualCompound: 0, tyreAge: 0, flagStatus: "invalid",
+    frontLeftWingDamage: 0, sidepodDamage: 0, lastS1: 0, lapSectors: {}, resultSource: "lap-data", grid: [],
+  });
+  expect(packet.f1!.vehicleFIAFlags).toBeUndefined();
+  expect(packet.f1!.tyresDamageFL).toBeUndefined();
+  expect(packet.f1!.motionEx).toBeUndefined();
+  expect(Object.keys(packet.f1!).slice(0, 4)).toEqual(["drsAllowed", "drsActivated", "drsZoneApproaching", "isSpectating"]);
+});
+
+test("F1 grid entries fall back to lap data where an old checkpoint has no completed lap", () => {
+  const checkpoint = JSON.parse(new TextDecoder().decode(nativeAccumulator().captureCheckpoint()));
+  checkpoint.participants = [{ driverId: 7, teamId: 2, name: "Driver" }];
+  checkpoint.lapData.allCars[0].currentLapNum = 4;
+  const parse = () => {
+    const state = new F1StateAccumulator();
+    state.restoreCheckpoint(Buffer.from(JSON.stringify(checkpoint)));
+    return parseNative(state, F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60), 1)!;
+  };
+
+  const withoutHistory = parse();
+  expect(withoutHistory.carId).toBe("2");
+  expect(withoutHistory.f1!.grid![0]).toMatchObject({
+    driverId: 7, isPlayer: true, classId: "0", className: "F1", completedLapNumber: 3, lapValidBitFlags: 0,
+    bestLapTime: 0, bestS1: 0, lastS3: 0, tyreCompound: "unknown", tyreAge: 0, posX: 0, speed: 0,
+  });
+  expect(withoutHistory.f1!.grid![0]!.lastLapValid).toBeUndefined();
+
+  checkpoint.driverHistory = [[0, { bestS1: 31, bestS2: 32, bestS3: 33, lastS1: 34, lastS2: 35, lastS3: 36, bestLapTime: 96 }]];
+  const withOldHistory = parse();
+  expect(withOldHistory.f1).toMatchObject({ lastS1: 34, lastS2: 35, lastS3: 36 });
+  expect(withOldHistory.f1!.grid![0]).toMatchObject({
+    completedLapNumber: 3, lapValidBitFlags: 0, lastLapValid: false, bestLapTime: 96, bestS1: 31, bestS2: 32, bestS3: 33, lastS1: 34,
   });
 });

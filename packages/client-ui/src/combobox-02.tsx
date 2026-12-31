@@ -1,5 +1,6 @@
 "use client";
 
+import { m } from "@raceiq/client-platform/messages";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   Combobox,
@@ -16,7 +17,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { useControlLabels } from "./control-labels";
 
-export interface Combobox02Option {
+interface Combobox02Option {
   value: string;
   label: string;
   group?: string;
@@ -27,7 +28,7 @@ export interface Combobox02Option {
   action?: ReactNode;
 }
 
-export interface Combobox02Props {
+interface Combobox02Props {
   id?: string;
   value: string;
   onChange: (value: string) => void;
@@ -146,7 +147,7 @@ function OptionsInput({ id, ariaLabel, ariaInvalid, ariaDescribedBy, disabled, p
     >
       <button
         type="button"
-        aria-label={open ? "Hide options" : "Show options"}
+        aria-label={open ? m.options_hide() : m.options_show()}
         aria-expanded={open}
         disabled={disabled}
         onClick={() => onOpenChange(!open)}
