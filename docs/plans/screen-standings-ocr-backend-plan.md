@@ -65,10 +65,11 @@ B2 and B3 can run in parallel after B1. The main session owns integration and ru
 ### B0: feasibility check, stop or go
 
 1. For each game, collect at least 20 full-screen race screenshots: 1080p, 1440p, 4K and ultrawide if available, SDR and HDR, bright and dark tracks, 1- and 2-digit positions, lapped cars, penalties, and gaps over 10 s and 60 s.
-2. Confirm the assumptions listed under "Board facts" in the contract. For Forza penalties, record video from the moment one appears until it is served, in both unit settings.
-3. Capture each game in borderless and full-screen modes with a throwaway program.
-4. Record a 30 s race clip for each game and label it. Compare single reads with voting, and tune the limits in contract rules 8 and 9 on it. Repeated errors, such as a missing apostrophe, are not expected to improve.
-5. Run recognition on the labelled images, and time it on a typical Windows PC.
+2. For AC Evo, record the leaderboard in at least three places on screen, and check whether its size, shape or number of rows can also change. Measure how far the box can be off before reads fail. If a driver cannot place it that accurately by hand, add automatic snapping to the board and update the plan first.
+3. Confirm the assumptions listed under "Board facts" in the contract. For Forza penalties, record video from the moment one appears until it is served, in both unit settings.
+4. Capture each game in borderless and full-screen modes with a throwaway program.
+5. Record a 30 s race clip for each game and label it. Compare single reads with voting, and tune the limits in contract rules 8 and 9 on it. Repeated errors, such as a missing apostrophe, are not expected to improve.
+6. Run recognition on the labelled images, and time it on a typical Windows PC.
 
 Go if capture works in the default display mode, no wrong gap passes the validation rules, and at least 95% of readable gaps pass. Decide for each game separately. The Forza screenshots must use the time interval, with one set in the distance interval. If a game fails, stop and report before building its part.
 
@@ -89,6 +90,7 @@ Add the contract types, with a schema for `ScreenStandingsRead`, and the setting
 - New `standings` module beside `radio`. Follow `radio/client.rs` for calling the backend.
 - Keep OCR free of Windows APIs, so its fixture tests run on every platform. Only the capture file is Windows-only.
 - Poll the config. While `capture` is false, hold no capture session and no loaded model.
+- Run a requested test on the snapshot in memory with the same layout and recognition code as live reads.
 - One layout per game. Forza: mask the crown before reading the name. AC Evo: read the gap color, find the penalty box by its red color, and set `offLap` from the name color once B0 confirms its meaning.
 - Bundle both recognition models and their license notice in the Windows installer. Record the size increase in the pull request.
 - Run on a below-normal priority thread. A failure is reported as a status and never stops the shell.

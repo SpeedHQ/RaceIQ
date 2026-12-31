@@ -61,7 +61,7 @@ type ScreenStandingsSettings = Record<ScreenStandingsGame, {
 interface NormalizedRect { x: number; y: number; width: number; height: number }
 ```
 
-The AC Evo region includes the penalty boxes, which sit outside the main table.
+The AC Evo region includes the penalty boxes, which sit outside the main table. AC Evo lets the driver move the leaderboard, so its place is never assumed: the default region is only a starting point. Each game has one fixed region shape, because rows and columns are cut at fixed ratios.
 
 ## Endpoints
 
@@ -69,14 +69,17 @@ The shell and the client use the backend's existing loopback server and access c
 
 | Operation | Caller | Purpose |
 |---|---|---|
-| `GET /api/live/screen-standings/config` | shell, every 2 s | `{ gameId, capture, region, snapshotRequestId }` |
+| `GET /api/live/screen-standings/config` | shell, every 2 s | `{ gameId, capture, region, snapshotRequestId, test }`, where `test` is `{ testId, requestId, region }` or null |
 | `POST /api/live/screen-standings/reads` | shell, at most 2 per second | one `ScreenStandingsRead` |
 | `PUT /api/live/screen-standings/snapshot/:requestId` | shell | PNG of the window, at most 10 MB |
 | `POST /api/live/screen-standings/snapshot` | client | returns `{ requestId }` |
 | `GET /api/live/screen-standings/snapshot/:requestId` | client | PNG, or 404 until it is ready |
+| `POST /api/live/screen-standings/snapshot/:requestId/test` | client | body `{ gameId, region }`; returns `{ testId }`. The config response carries the pending test to the shell |
+| `PUT /api/live/screen-standings/tests/:testId` | shell | a `ScreenStandingsRead` made from that snapshot |
+| `GET /api/live/screen-standings/tests/:testId` | client | the read, or 404 until it is ready |
 | `GET /api/live/screen-standings/status` | client | `ScreenStandingsStatus` |
 
-`capture` is true only when the setting is on, a region is set for that game, and a live race is running in it. Bad bodies return 400, an unknown snapshot id 404, and an oversized snapshot 413. The backend keeps one snapshot and drops it after 5 minutes.
+`capture` is true only when the setting is on, a region is set for that game, and a live race is running in it. Bad bodies return 400, an unknown snapshot id 404, and an oversized snapshot 413. The backend keeps one snapshot and one test, and drops them after 5 minutes. The shell keeps its copy of the latest snapshot in memory for the same time, so a test needs no second capture. An unknown test id returns 404.
 
 ```ts
 interface ScreenStandingsRead {
@@ -171,7 +174,7 @@ A 0.1 s step is too coarse for the normal limits. Screen gaps use a 60 s window,
 | A3 | On the labelled screenshot set, no wrong numeric gap is published, and at least 95% of readable gaps are |
 | A4 | A steadily closing gap is reported as closing; a constant gap is never reported as closing or opening |
 | A5 | With the setting off, or outside a live race in that game, nothing is captured |
-| A6 | The driver can choose the board region and see what RaceIQ reads before a race |
+| A6 | The driver can move and resize the board box, and see what RaceIQ reads from it before saving |
 | A7 | Capture and OCR use under 3% of total CPU on average, with no measurable frame rate loss in either game |
 | A9 | With the AC Evo example board and player position 4, the engineer gives 0.3 s to P3 and 10.1 s to P5, and describes P12 as traffic |
 | A10 | The engineer answers who has a penalty, with its time or type, and gives the penalty callout once |
@@ -208,15 +211,17 @@ A8 does not cover the driver's own AI provider: names in an engineer answer reac
 | E22 | Forza mini leaderboard interval set to distance | gaps rejected; status `unreadable`, and the settings text tells the driver to choose the time interval |
 | E23 | AC Evo shows lap times in the gap cells | the rest of the board is still used; those gaps expire under rule 10 until the gap returns |
 | E24 | AC Evo car in the pits with a penalty | the penalty is still found next to the `P` box |
+| E25 | Driver moves the AC Evo leaderboard after setup | rejected, not misread; status `unreadable` within 30 s, and the driver is offered the board area dialog |
+| E26 | Box is slightly off the board | **Test** shows missing or wrong rows before saving; during a race the validation rules still apply |
 | E12 | Model missing or fails to load | status `capture-failed`; telemetry and the rest of the engineer keep working |
 
 ## End-to-end scenarios
 
 | ID | Setup and action | Covers |
 |---|---|---|
-| T1 | Real backend, recorded Forza and AC Evo race replays, reads posted in step with it; ask the engineer for gaps and check callouts | A1, A4, A9, A10, A11, E1, E3, E4, E5, E10, E13, E14, E15, E16, E17, E18, E19, E20, E21, E22, E23, E24 |
+| T1 | Real backend, recorded Forza and AC Evo race replays, reads posted in step with it; ask the engineer for gaps and check callouts | A1, A4, A9, A10, A11, E1, E3, E4, E5, E10, E13, E14, E15, E16, E17, E18, E19, E20, E21, E22, E23, E24, E25 |
 | T2 | Windows: a test window shows the labelled screenshots; the real shell captures, reads and posts to a real backend, then plays the labelled race clips | A1, A2, A3, A9, A10, A12, E2, E13, E6, E7, E9, E12 |
-| T3 | Browser: turn the setting on, choose a region on a snapshot, see the preview, reload | A5, A6, E11 |
+| T3 | Browser: turn the setting on, move and resize the box on a snapshot with the mouse and the keyboard, test it, save, reload | A5, A6, E11, E26 |
 | T4 | Windows with each game: one full race, SDR and HDR, with CPU and frame rate measured with the feature on and off | A2, A7, E2, E8 |
 | T5 | T2 run with the data directory and outbound connections checked afterwards | A8 |
 
