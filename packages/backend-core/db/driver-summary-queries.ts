@@ -162,56 +162,70 @@ function addLap(target: Accumulator, row: SourceLap, attribution: Attribution): 
 }
 export type DriverSummaryLapFact = SourceLap;
 type ReducedDriverSummary = { summary: DriverSummary; context: DriverSummaryResponse["context"]; coverage: ProfileCoverage };
-function* reduceSourceFactSteps(rows: readonly DriverSummaryLapFact[]): Generator<void, { projection: ReducedDriverSummary; total: Accumulator }> {
-  const all = accumulator(), byGame = new Map<string, Accumulator>();
-  const context = { basis: "positive_lap_time" as const, other: { laps: 0, seconds: 0 }, mixed: { laps: 0, seconds: 0 }, unknown: { laps: 0, seconds: 0 } };
-  let identityComplete = true, driverComplete = true;
-  const sessions = new Map<number, { row: SourceLap; personalLap: boolean }>();
-  let durationPartial = false;
-  let processed = 0;
-  for (const row of rows) {
-    if (++processed % 256 === 0) yield;
-    if (row.ownership !== "mine") continue;
-    const attribution = sourceAttribution(row);
-    const session = sessions.get(row.sessionId) ?? { row, personalLap: dashboardHasSelfStint(row.sessionStints) };
-    session.personalLap ||= row.sessionHasPersonalLap === true || row.lapId !== null && attribution === "Self";
-    sessions.set(row.sessionId, session);
-    if ((row.lapId !== null && !row.lapGuid) || !row.originalActivityId) identityComplete = false;
-    if (row.lapId !== null && attribution === "Unknown") driverComplete = false;
-    if (attribution === "Other" || attribution === "Mixed" || attribution === "Unknown") {
-      if (row.lapId !== null && row.lapInPeriod !== false && row.lapTime > 0 && Number.isFinite(row.lapTime)) {
-        const bucket = attribution.toLowerCase() as "other" | "mixed" | "unknown";
-        context[bucket].laps++; context[bucket].seconds += row.lapTime;
-      }
-      continue;
-    }
-    if (!KNOWN_GAME_IDS.includes(row.gameId as GameId)) continue;
-    const game = byGame.get(row.gameId) ?? accumulator();
-    addLap(all, row, attribution); addLap(game, row, attribution); byGame.set(row.gameId, game);
+type SummaryReduction = {
+  all: Accumulator; byGame: Map<string, Accumulator>; context: DriverSummaryResponse["context"];
+  sessions: Map<number, { row: SourceLap; personalLap: boolean }>;
+  identityComplete: boolean; driverComplete: boolean; durationPartial: boolean;
+};
+function gameAccumulator({ byGame }: SummaryReduction, gameId: string): Accumulator {
+  const game = byGame.get(gameId) ?? accumulator();
+  byGame.set(gameId, game);
+  return game;
+}
+function reduceLapRow(reduction: SummaryReduction, row: SourceLap): void {
+  const attribution = sourceAttribution(row);
+  const session = reduction.sessions.get(row.sessionId) ?? { row, personalLap: dashboardHasSelfStint(row.sessionStints) };
+  session.personalLap ||= row.sessionHasPersonalLap === true || row.lapId !== null && attribution === "Self";
+  reduction.sessions.set(row.sessionId, session);
+  if ((row.lapId !== null && !row.lapGuid) || !row.originalActivityId) reduction.identityComplete = false;
+  if (row.lapId !== null && attribution === "Unknown") reduction.driverComplete = false;
+  if (attribution !== "Self") return addContextLap(reduction.context, row, attribution);
+  if (!KNOWN_GAME_IDS.includes(row.gameId as GameId)) return;
+  addLap(reduction.all, row, attribution);
+  addLap(gameAccumulator(reduction, row.gameId), row, attribution);
+}
+/** Laps driven by someone else, or by an unknown driver, only count as context. */
+function addContextLap(context: SummaryReduction["context"], row: SourceLap, attribution: Exclude<Attribution, "Self">): void {
+  if (row.lapId === null || row.lapInPeriod === false || !(row.lapTime > 0) || !Number.isFinite(row.lapTime)) return;
+  const bucket = context[attribution.toLowerCase() as "other" | "mixed" | "unknown"];
+  bucket.laps++; bucket.seconds += row.lapTime;
+}
+function reduceSessionDuration(reduction: SummaryReduction, row: SourceLap, personalLap: boolean): void {
+  if (row.sessionInPeriod === false || !KNOWN_GAME_IDS.includes(row.gameId as GameId)) return;
+  const duration = row.durationAttribution;
+  if (!personalLap && !duration?.selfObserved) return;
+  const measured = duration?.selfObserved && duration.coverage !== "unavailable";
+  for (const { metrics } of [reduction.all, gameAccumulator(reduction, row.gameId)]) {
+    if (measured) {
+      metrics.sessionsWithDuration++;
+      metrics.sessionTypeSeconds[classifySessionType(row.sessionType)] += duration.selfSeconds;
+    } else metrics.sessionsWithoutDuration++;
   }
-  for (const { row, personalLap } of sessions.values()) {
-    if (++processed % 256 === 0) yield;
-    if (row.sessionInPeriod === false || !KNOWN_GAME_IDS.includes(row.gameId as GameId)) continue;
-    const duration = row.durationAttribution;
-    if (!personalLap && !duration?.selfObserved) continue;
-    const game = byGame.get(row.gameId) ?? accumulator();
-    byGame.set(row.gameId, game);
-    const measured = duration?.selfObserved && duration.coverage !== "unavailable";
-    for (const target of [all, game]) {
-      if (measured) {
-        target.metrics.sessionsWithDuration++;
-        target.metrics.sessionTypeSeconds[classifySessionType(row.sessionType)] += duration.selfSeconds;
-      } else target.metrics.sessionsWithoutDuration++;
-    }
-    durationPartial ||= !measured || duration?.coverage !== "complete";
-    if (duration && (duration.unknownSeconds > 0 || duration.coverage !== "complete")) driverComplete = false;
-  }
-  const coverage: ProfileCoverage = {
+  reduction.durationPartial ||= !measured || duration?.coverage !== "complete";
+  if (duration && (duration.unknownSeconds > 0 || duration.coverage !== "complete")) reduction.driverComplete = false;
+}
+function summaryCoverage({ all, identityComplete, driverComplete, durationPartial }: SummaryReduction): ProfileCoverage {
+  return {
     identity: identityComplete ? "complete" : "partial",
     driverAttribution: driverComplete ? "complete" : "partial",
     sessionDuration: all.metrics.sessionsWithDuration === 0 ? "unavailable" : durationPartial ? "partial" : "complete",
     distance: all.distanceKnown ? (all.metrics.distanceMeters !== null ? "complete" : "unavailable") : "partial",
   };
+}
+function* reduceSourceFactSteps(rows: readonly DriverSummaryLapFact[]): Generator<void, { projection: ReducedDriverSummary; total: Accumulator }> {
+  const all = accumulator(), byGame = new Map<string, Accumulator>();
+  const context = { basis: "positive_lap_time" as const, other: { laps: 0, seconds: 0 }, mixed: { laps: 0, seconds: 0 }, unknown: { laps: 0, seconds: 0 } };
+  const reduction: SummaryReduction = { all, byGame, context, sessions: new Map(), identityComplete: true, driverComplete: true, durationPartial: false };
+  let processed = 0;
+  for (const row of rows) {
+    if (++processed % 256 === 0) yield;
+    if (row.ownership === "mine") reduceLapRow(reduction, row);
+  }
+  for (const { row, personalLap } of reduction.sessions.values()) {
+    if (++processed % 256 === 0) yield;
+    reduceSessionDuration(reduction, row, personalLap);
+  }
+  const coverage = summaryCoverage(reduction);
   if (!all.distanceKnown) all.metrics.distanceMeters = null;
   for (const stats of byGame.values()) if (!stats.distanceKnown) stats.metrics.distanceMeters = null;
   return { total: all, projection: { summary: { metrics: all.metrics,

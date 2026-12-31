@@ -127,6 +127,15 @@ describe("the driver of a live F1 session", () => {
     expect(await isOwn(adapter, online("21", 7))).toBe(true);
   });
 
+  test("a choice the driver confirms while a snapshot is still in use wins over the automatic one", async () => {
+    const adapter = live();
+    await adapter.getDriverBindings();
+    const confirmed = { ...binding(online("51", 8)), id: crypto.randomUUID() };
+    await upsertLocalGameBinding(confirmed);
+    const { bindings } = await adapter.getDriverBindings(online("51", 7));
+    expect(bindings.find((entry) => entry.gameId === "f1-2025")).toMatchObject(confirmed);
+  });
+
   test("is not recognized in an imported recording", async () => {
     for (const sourceOrigin of [undefined, { kind: "unknown" as const }, { kind: "portable_import" as const, originalActivityId: crypto.randomUUID() }]) {
       expect(await isOwn(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin }), online("31"))).toBe(false);

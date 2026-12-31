@@ -40,71 +40,97 @@ class OnlineLapSourceHeldError extends OnlineRecordingError {
   }
 }
 
+interface LapFraming {
+  clockAnchor: OnlineLapSource["clockAnchor"];
+  sawNativeFrame: boolean;
+  contextOpen: boolean;
+  sawLap: boolean;
+  sawTrailing: boolean;
+  ownedFrames: number;
+  trailingFrames: number;
+}
+type FrameScope = "context" | "lap" | "trailing_context";
+
+/** The anchor to write for this source record, or null when the lap already has the same one. */
+function acceptClockAnchor(framing: LapFraming, record: Extract<SessionCaptureRecord, { kind: "clock-anchor" }>): SessionCaptureRecord | null {
+  const { clockAnchor } = framing;
+  if (framing.sawNativeFrame || (clockAnchor &&
+      record.utcTimeMs - record.frameTimeMs !== clockAnchor.utcTimeMs - clockAnchor.frameTimeMs)) {
+    throw new OnlineRecordingError("unsupported_recording_format");
+  }
+  if (clockAnchor) return null;
+  framing.clockAnchor = record;
+  return record;
+}
+
+/** The anchor to write before this source record. Only frames and clock anchors may enter a public lap. */
+function nextClockAnchor(framing: LapFraming, source: OnlineLapSource, record: SessionCaptureRecord): SessionCaptureRecord | null {
+  if (record.kind === "clock-anchor") return acceptClockAnchor(framing, record);
+  if (record.kind !== "frame") throw new OnlineRecordingError("unsupported_recording_format");
+  framing.sawNativeFrame = true;
+  if (framing.clockAnchor || source.frameClock !== "capture_utc") return null;
+  if (record.frameTimeMs === undefined) throw new OnlineRecordingError("recording_not_ready");
+  framing.clockAnchor = { frameTimeMs: record.frameTimeMs, utcTimeMs: record.frameTimeMs };
+  return { kind: "clock-anchor", offset: 0, endOffset: 0, ...framing.clockAnchor };
+}
+
+/** Even a frame-local source needs explicit complete-lap-start framing, so a lap without context opens one too. */
+function openContext(framing: LapFraming, scope: FrameScope, offset: number): SessionCaptureRecord | null {
+  if (scope === "context" ? framing.sawLap : scope !== "lap" && scope !== "trailing_context") {
+    throw new OnlineRecordingError("unsupported_recording_format");
+  }
+  if (framing.sawLap || framing.contextOpen) return null;
+  framing.contextOpen = true;
+  return { kind: "segment-context", offset, endOffset: offset };
+}
+
+function closeContext(framing: LapFraming, scope: FrameScope, offset: number): SessionCaptureRecord | null {
+  if (scope === "context" || framing.sawLap) return null;
+  framing.contextOpen = false;
+  return { kind: "segment-context-end", offset, endOffset: offset };
+}
+
+function countScopedFrame(framing: LapFraming, scope: FrameScope): void {
+  if (scope === "context") return;
+  if (scope === "lap") {
+    if (framing.sawTrailing) throw new OnlineRecordingError("unsupported_recording_format");
+    framing.sawLap = true;
+    framing.ownedFrames++;
+    return;
+  }
+  if (!framing.sawLap) throw new OnlineRecordingError("unsupported_recording_format");
+  framing.sawTrailing = true;
+  framing.trailingFrames++;
+}
+
+function assertWholeLap({ sawLap, contextOpen, ownedFrames, trailingFrames }: LapFraming, window: OnlineLapSource["window"]): void {
+  if (!sawLap || contextOpen || ownedFrames !== window.frameCount || trailingFrames !== window.trailingContextFrameCount) {
+    throw new OnlineRecordingError("unsupported_recording_format");
+  }
+}
+
 /** Rewrap authoritative native context; no session scanning or lap slicing happens here. */
 async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<SessionCaptureRecord> {
-  let contextOpen = false, sawLap = false, sawTrailing = false;
-  let ownedFrames = 0, trailingFrames = 0;
-  let clockAnchor = source.clockAnchor;
-  let anchored = false, sawNativeFrame = false;
-  if (clockAnchor) {
-    yield { kind: "clock-anchor", offset: 0, endOffset: 0, ...clockAnchor };
-    anchored = true;
-  }
+  const framing: LapFraming = {
+    clockAnchor: source.clockAnchor, sawNativeFrame: false, contextOpen: false, sawLap: false, sawTrailing: false, ownedFrames: 0, trailingFrames: 0,
+  };
+  if (framing.clockAnchor) yield { kind: "clock-anchor", offset: 0, endOffset: 0, ...framing.clockAnchor };
   for await (const { record, scope } of iterateOnlineLapSourceRecords(source)) {
     // The authoritative source iterator supplies only genuine native records.
     // Opaque local checkpoints and private metadata never enter a public lap.
-    if (record.kind === "clock-anchor") {
-      if (sawNativeFrame || (clockAnchor &&
-          record.utcTimeMs - record.frameTimeMs !== clockAnchor.utcTimeMs - clockAnchor.frameTimeMs)) {
-        throw new OnlineRecordingError("unsupported_recording_format");
-      }
-      if (!anchored) {
-        clockAnchor = record;
-        anchored = true;
-        yield record;
-      }
-      continue;
-    }
-    if (record.kind !== "frame") throw new OnlineRecordingError("unsupported_recording_format");
-    if (!anchored && source.frameClock === "capture_utc") {
-      if (record.frameTimeMs === undefined) throw new OnlineRecordingError("recording_not_ready");
-      clockAnchor = { frameTimeMs: record.frameTimeMs, utcTimeMs: record.frameTimeMs };
-      yield { kind: "clock-anchor", offset: 0, endOffset: 0, ...clockAnchor };
-      anchored = true;
-    }
-    sawNativeFrame = true;
-    if (scope === "context") {
-      if (sawLap) throw new OnlineRecordingError("unsupported_recording_format");
-      if (!contextOpen) {
-        contextOpen = true;
-        yield { kind: "segment-context", offset: record.offset, endOffset: record.offset };
-      }
-    } else {
-      if (scope !== "lap" && scope !== "trailing_context") throw new OnlineRecordingError("unsupported_recording_format");
-      if (!sawLap) {
-        // Even a frame-local source needs explicit complete-lap-start framing.
-        if (!contextOpen) yield { kind: "segment-context", offset: record.offset, endOffset: record.offset };
-        yield { kind: "segment-context-end", offset: record.offset, endOffset: record.offset };
-        contextOpen = false;
-      }
-      if (scope === "lap") {
-        if (sawTrailing) throw new OnlineRecordingError("unsupported_recording_format");
-        sawLap = true;
-        ownedFrames++;
-      } else {
-        if (!sawLap) throw new OnlineRecordingError("unsupported_recording_format");
-        sawTrailing = true;
-        trailingFrames++;
-      }
-    }
+    const clockAnchor = nextClockAnchor(framing, source, record);
+    if (clockAnchor) yield clockAnchor;
+    if (record.kind !== "frame") continue;
+    const contextStart = openContext(framing, scope, record.offset);
+    if (contextStart) yield contextStart;
+    const contextEnd = closeContext(framing, scope, record.offset);
+    if (contextEnd) yield contextEnd;
+    countScopedFrame(framing, scope);
     // A genuine next-boundary frame closes the intended lap. It is not skipped
     // as decoder-only context and never changes its native time or participant.
     yield source.gameId === "f1-2025" ? { ...record, frame: restoreF1PacketSize(record.frame) } : record;
   }
-  if (!sawLap || contextOpen || ownedFrames !== source.window.frameCount ||
-      trailingFrames !== source.window.trailingContextFrameCount) {
-    throw new OnlineRecordingError("unsupported_recording_format");
-  }
+  assertWholeLap(framing, source.window);
 }
 
 async function readLapBatchInputs(bytes: Buffer): Promise<TelemetryBatchInput[]> {

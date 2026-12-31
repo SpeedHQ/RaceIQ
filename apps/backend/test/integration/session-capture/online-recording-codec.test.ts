@@ -25,6 +25,17 @@ describe("AC EVO recording sent to the leaderboard", () => {
     }
   });
 
+  test("a recording without frames, or with a clock anchor after its first frame or a second one, is refused", async () => {
+    const anchor: SessionCaptureRecord = { kind: "clock-anchor", offset: 0, endOffset: 0, frameTimeMs: 20_000, utcTimeMs: 20_000 };
+    const frame: SessionCaptureRecord = { kind: "frame", offset: 0, endOffset: 0, frame: nativeFrame(1), frameTimeMs: 20_000 };
+    const encode = (...items: SessionCaptureRecord[]) => encodeNativeOnlineRecording((async function* () { yield* items; })());
+    const kept = [...iterateSessionCaptureRecords(await encode(anchor, frame), 0, { strict: true })];
+    expect(kept.map(({ kind }) => kind)).toEqual(["clock-anchor", "frame"]);
+    for (const items of [[], [anchor], [frame, anchor], [anchor, anchor, frame]]) {
+      await expect(encode(...items)).rejects.toMatchObject({ code: "unsupported_recording_format" });
+    }
+  });
+
   test("compression stops at the size the leaderboard accepts", async () => {
     await expect(compressNativeOnlineRecording(randomBytes(MAX_ONLINE_UPLOAD_BYTES + 1))).rejects.toMatchObject({ code: "recording_too_large" });
   }, 30_000);

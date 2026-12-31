@@ -113,8 +113,9 @@ function matchesCapturedBinding(snapshot: CapturedDriverBinding, gameId: GameId,
     Number.isSafeInteger(snapshot.revision) && snapshot.revision > 0 && snapshot.revision === revision;
 }
 
-function matchesObservedSource(actor: NativeDriverActor, observation: DriverAttributionObservation): boolean {
-  const { gameId, source, sessionId, clockDomain } = observation;
+type ObservedSource = Pick<DriverAttributionObservation, "gameId" | "source" | "sessionId" | "clockDomain">;
+
+function matchesObservedSource(actor: NativeDriverActor, { gameId, source, sessionId, clockDomain }: ObservedSource): boolean {
   return !!gameId && actor.gameId === gameId && !!source && actor.source === source &&
     !!sessionId && actor.sessionId === sessionId && !!clockDomain && actor.clockDomain === clockDomain;
 }
@@ -180,6 +181,56 @@ export function makeDriverAttributionStint(
   };
 }
 
+function hasValidStintSource(stint: DriverAttributionStint): boolean {
+  if (!stint.gameId || !stint.source || !stint.sessionId || !stint.clockDomain || !Number.isFinite(stint.startMs)) return false;
+  if (stint.endMs !== null && (!Number.isFinite(stint.endMs) || stint.endMs <= stint.startMs)) return false;
+  return !stint.bindingSnapshot || matchesCapturedBinding(stint.bindingSnapshot, stint.gameId, stint.source, stint.bindingRevision);
+}
+
+function hasValidStintActor(stint: DriverAttributionStint): boolean {
+  const { actor, bindingRevision } = stint;
+  if (stint.attribution !== "Unknown" && (!actor || typeof bindingRevision !== "number" ||
+      !Number.isInteger(bindingRevision) || bindingRevision < 1)) return false;
+  return !actor || (matchesObservedSource(actor, stint) && !!actor.actorId && Number.isFinite(actor.observedAtMs) &&
+    (actor.bindingScope === "session" || actor.bindingScope === "installation"));
+}
+
+interface LapInterval { startMs: number; endMs: number; clockDomain: string }
+
+interface LapCoverage {
+  coveredUntil: number;
+  first: DriverAttributionStint | null;
+  sawSelf: boolean;
+  sawOther: boolean;
+  sawActorSwap: boolean;
+}
+
+function continuesCoverage(stint: DriverAttributionStint, endMs: number, coveredUntil: number, lap: LapInterval): boolean {
+  if (stint.clockDomain !== lap.clockDomain || stint.startMs > coveredUntil || endMs <= coveredUntil) return false;
+  if (stint.startMs < coveredUntil && coveredUntil !== lap.startMs) return false;
+  return Number.isFinite(stint.evidenceValidUntilMs) && stint.evidenceValidUntilMs >= Math.min(lap.endMs, endMs);
+}
+
+/** False when the stint leaves a gap, changes source, or does not know its driver. */
+function extendCoverage(coverage: LapCoverage, stint: DriverAttributionStint, lap: LapInterval): boolean {
+  const endMs = stint.endMs ?? lap.endMs;
+  if (stint.attribution === "Unknown" || !continuesCoverage(stint, endMs, coverage.coveredUntil, lap)) return false;
+  coverage.first ??= stint;
+  const { first } = coverage;
+  if (first.gameId !== stint.gameId || first.source !== stint.source || first.sessionId !== stint.sessionId) return false;
+  coverage.sawActorSwap ||= first.actor!.actorId !== stint.actor!.actorId;
+  coverage.sawSelf ||= stint.attribution === "Self";
+  coverage.sawOther ||= stint.attribution === "Other";
+  coverage.coveredUntil = Math.min(lap.endMs, endMs);
+  return true;
+}
+
+function coveredAttribution({ sawSelf, sawOther, sawActorSwap }: LapCoverage): LapDriverAttribution {
+  if (sawActorSwap || (sawSelf && sawOther)) return "Mixed";
+  if (sawSelf) return "Self";
+  return sawOther ? "Other" : "Unknown";
+}
+
 /** Classify complete lap interval; invalid clocks, gaps, overlaps, or Unknown remain Unknown. */
 export function classifyLapAttribution(
   stints: readonly DriverAttributionStint[],
@@ -190,51 +241,13 @@ export function classifyLapAttribution(
   if (!clockDomain || !Number.isFinite(lapStartMs) || !Number.isFinite(lapEndMs) || lapEndMs <= lapStartMs) {
     return "Unknown";
   }
-  let coveredUntil = lapStartMs;
-  let sawSelf = false;
-  let sawOther = false;
-  let sourceContext: DriverAttributionStint | null = null;
-  let firstActorId: string | null = null;
-  let sawActorSwap = false;
+  const lap: LapInterval = { startMs: lapStartMs, endMs: lapEndMs, clockDomain };
+  const coverage: LapCoverage = { coveredUntil: lapStartMs, first: null, sawSelf: false, sawOther: false, sawActorSwap: false };
   for (const stint of stints) {
-    if (!stint.gameId || !stint.source || !stint.sessionId || !stint.clockDomain ||
-        !Number.isFinite(stint.startMs) || (stint.endMs !== null &&
-        (!Number.isFinite(stint.endMs) || stint.endMs <= stint.startMs))) return "Unknown";
-    if (stint.bindingSnapshot && !matchesCapturedBinding(stint.bindingSnapshot, stint.gameId, stint.source, stint.bindingRevision)) return "Unknown";
-    if (stint.attribution !== "Unknown" &&
-        (!stint.actor || stint.actor.gameId !== stint.gameId || stint.actor.source !== stint.source ||
-          stint.actor.sessionId !== stint.sessionId || stint.actor.clockDomain !== stint.clockDomain ||
-          !stint.actor.actorId || typeof stint.bindingRevision !== "number" ||
-          !Number.isInteger(stint.bindingRevision) || stint.bindingRevision < 1)) {
-      return "Unknown";
-    }
-    if (stint.actor && (stint.actor.gameId !== stint.gameId || stint.actor.source !== stint.source ||
-        stint.actor.sessionId !== stint.sessionId || stint.actor.clockDomain !== stint.clockDomain ||
-        !stint.actor.actorId || !Number.isFinite(stint.actor.observedAtMs) ||
-        (stint.actor.bindingScope !== "session" && stint.actor.bindingScope !== "installation"))) {
-      return "Unknown";
-    }
+    if (!hasValidStintSource(stint) || !hasValidStintActor(stint)) return "Unknown";
     if (stint.endMs !== null && stint.endMs <= lapStartMs) continue;
-    if (stint.startMs >= lapEndMs) break;
-    const endMs = stint.endMs ?? lapEndMs;
-    if (stint.clockDomain !== clockDomain || stint.startMs > coveredUntil ||
-        !Number.isFinite(stint.evidenceValidUntilMs) ||
-        stint.evidenceValidUntilMs < Math.min(lapEndMs, endMs) || endMs <= coveredUntil ||
-        (stint.startMs < coveredUntil && coveredUntil !== lapStartMs)) return "Unknown";
-    if (stint.attribution === "Unknown") return "Unknown";
-    if (sourceContext && (sourceContext.gameId !== stint.gameId || sourceContext.source !== stint.source ||
-      sourceContext.sessionId !== stint.sessionId)) return "Unknown";
-    sourceContext ??= stint;
-    const actorId = stint.actor!.actorId;
-    if (firstActorId !== null && firstActorId !== actorId) sawActorSwap = true;
-    firstActorId ??= actorId;
-    sawSelf ||= stint.attribution === "Self";
-    sawOther ||= stint.attribution === "Other";
-    coveredUntil = Math.min(lapEndMs, endMs);
-    if (coveredUntil >= lapEndMs) {
-      if (sawActorSwap || (sawSelf && sawOther)) return "Mixed";
-      return sawSelf ? "Self" : sawOther ? "Other" : "Unknown";
-    }
+    if (stint.startMs >= lapEndMs || !extendCoverage(coverage, stint, lap)) return "Unknown";
+    if (coverage.coveredUntil >= lapEndMs) return coveredAttribution(coverage);
   }
   return "Unknown";
 }

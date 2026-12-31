@@ -74,8 +74,49 @@ const heldForUnreadableDriver = (accountId: string) => sql`s.game_id='ac-evo' AN
       AND fastest.ownership=s.ownership AND ${unreadableDriver}
     ORDER BY l.lap_time,l.id LIMIT 1)`;
 
+type UploadView = "queue" | "history";
+type UploadPageRow = UploadRow & { admittedAt: string; resultAt: string | null };
+
+const uploadViewFilter = (view: UploadView, accountId: string) => view === "queue"
+  ? sql`EXISTS(SELECT 1 FROM online_fastest_combo_laps w WHERE w.lap_id=l.id) AND ${sendableWhere} AND s.owner_user_id=${accountId}`
+  : sql`((l.online_account_id=${accountId} AND l.online_upload_result IS NOT NULL) OR (${heldForUnreadableDriver(accountId)}))`;
+
+const uploadViewOrder = (view: UploadView) => view === "queue"
+  ? sql`l.online_evaluated_at ASC,('lap:'||l.id) ASC`
+  : sql`COALESCE(l.online_result_at,l.online_evaluated_at) DESC,('lap:'||l.id) DESC`;
+
+function afterUploadBoundary(view: UploadView, boundary: { time: number; id: string } | null) {
+  if (!boundary) return sql``;
+  const time = new Date(boundary.time).toISOString();
+  return view === "queue"
+    ? sql`AND (l.online_evaluated_at>${time} OR (l.online_evaluated_at=${time} AND ('lap:'||l.id)>${boundary.id}))`
+    : sql`AND (COALESCE(l.online_result_at,l.online_evaluated_at)<${time} OR (COALESCE(l.online_result_at,l.online_evaluated_at)=${time} AND ('lap:'||l.id)<${boundary.id}))`;
+}
+
+function isSendable(row: UploadPageRow, installationId: string): boolean {
+  return eligible(row, installationId) && Number.isSafeInteger(row.lapId) && Number.isSafeInteger(row.lapTimeMs) && row.lapTimeMs > 0;
+}
+
+function toUploadItem(row: UploadPageRow): UploadItem {
+  const timestamp = row.resultAt ?? row.admittedAt;
+  return { id: `lap:${row.lapId}`, kind: "lap", gameId: row.gameId || null, lapId: row.lapId, lapGuid: row.lapGuid || null,
+    trackId: row.trackId || null, carId: row.carId || null, admittedAt: row.admittedAt, updatedAt: timestamp,
+    settledAt: row.result === null ? null : timestamp, attemptCount: null, nextAttemptAt: row.result === null ? row.retryAfter : null,
+    acceptedAt: row.uploadedAt, remoteJobId: row.remoteJobId, ...uploadProgress(row) };
+}
+
+const uploadRowBoundary = (row: UploadPageRow, view: UploadView) =>
+  ({ time: Date.parse(view === "queue" ? row.admittedAt : row.resultAt ?? row.admittedAt), id: `lap:${row.lapId}` });
+
+/** Null for a queued lap whose stored evidence no longer allows sending it. */
+function readUploadRow(row: UploadPageRow, view: UploadView, installationId: string): UploadItem | null {
+  if (view === "history") row.result ??= "unsupported_recording_format";
+  else if (!isSendable(row, installationId)) return null;
+  return toUploadItem(row);
+}
+
 /** Read stable, account-scoped lap queue/history rows for the public upload page. */
-export async function readLapUploadItems(accountId: string, view: "queue" | "history", boundary: { time: number; id: string } | null, limit: number): Promise<UploadItem[]> {
+export async function readLapUploadItems(accountId: string, view: UploadView, boundary: { time: number; id: string } | null, limit: number): Promise<UploadItem[]> {
   if (!accountId || await getLocalAccountOwner() !== accountId || !Number.isSafeInteger(limit) || limit < 1) return [];
   const boundedLimit = Math.min(limit, 101);
 
@@ -83,21 +124,16 @@ export async function readLapUploadItems(accountId: string, view: "queue" | "his
   const items: UploadItem[] = [];
   let scannedBoundary = boundary;
   while (items.length < boundedLimit) {
-    const rows = await readDb.all<UploadRow & { admittedAt: string; resultAt: string | null }>(sql`SELECT ${selectWinnerFields},${requestFields},l.online_evaluated_at AS admittedAt,l.online_result_at AS resultAt
+    const rows = await readDb.all<UploadPageRow>(sql`SELECT ${selectWinnerFields},${requestFields},l.online_evaluated_at AS admittedAt,l.online_result_at AS resultAt
       FROM laps l JOIN sessions s ON s.id=l.session_id
-      WHERE ${view === "queue" ? sql`EXISTS(SELECT 1 FROM online_fastest_combo_laps w WHERE w.lap_id=l.id) AND ${sendableWhere} AND s.owner_user_id=${accountId}` : sql`((l.online_account_id=${accountId} AND l.online_upload_result IS NOT NULL) OR (${heldForUnreadableDriver(accountId)}))`}
-        ${scannedBoundary ? view === "queue" ? sql`AND (l.online_evaluated_at>${new Date(scannedBoundary.time).toISOString()} OR (l.online_evaluated_at=${new Date(scannedBoundary.time).toISOString()} AND ('lap:'||l.id)>${scannedBoundary.id}))` : sql`AND (COALESCE(l.online_result_at,l.online_evaluated_at)<${new Date(scannedBoundary.time).toISOString()} OR (COALESCE(l.online_result_at,l.online_evaluated_at)=${new Date(scannedBoundary.time).toISOString()} AND ('lap:'||l.id)<${scannedBoundary.id}))` : sql``}
-      ORDER BY ${view === "queue" ? sql`l.online_evaluated_at ASC,('lap:'||l.id) ASC` : sql`COALESCE(l.online_result_at,l.online_evaluated_at) DESC,('lap:'||l.id) DESC`} LIMIT ${boundedLimit}`);
+      WHERE ${uploadViewFilter(view, accountId)}
+        ${afterUploadBoundary(view, scannedBoundary)}
+      ORDER BY ${uploadViewOrder(view)} LIMIT ${boundedLimit}`);
     if (rows.length === 0) break;
     for (const row of rows) {
-      scannedBoundary = { time: Date.parse(view === "queue" ? row.admittedAt : row.resultAt ?? row.admittedAt), id: `lap:${row.lapId}` };
-      if (view !== "history" && (!eligible(row, installationId) || !Number.isSafeInteger(row.lapId) || !Number.isSafeInteger(row.lapTimeMs) || row.lapTimeMs <= 0)) continue;
-      const timestamp = row.resultAt ?? row.admittedAt;
-      if (view === "history") row.result ??= "unsupported_recording_format";
-      items.push({ id: `lap:${row.lapId}`, kind: "lap", gameId: row.gameId || null, lapId: row.lapId, lapGuid: row.lapGuid || null,
-        trackId: row.trackId || null, carId: row.carId || null, admittedAt: row.admittedAt, updatedAt: timestamp,
-        settledAt: row.result === null ? null : timestamp, attemptCount: null, nextAttemptAt: row.result === null ? row.retryAfter : null,
-        acceptedAt: row.uploadedAt, remoteJobId: row.remoteJobId, ...uploadProgress(row) });
+      scannedBoundary = uploadRowBoundary(row, view);
+      const item = readUploadRow(row, view, installationId);
+      if (item) items.push(item);
       if (items.length === boundedLimit) break;
     }
     if (rows.length < boundedLimit) break;

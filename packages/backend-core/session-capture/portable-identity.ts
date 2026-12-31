@@ -308,40 +308,56 @@ export async function buildPortableCaptureIdentity(sessionId: number, bytes: Buf
   return validatePortableCoverage(identitySchema.parse(identity), nativeSource);
 }
 
+interface PortableWindowCursor {
+  readonly windows: readonly PortableLapIdentity[];
+  nextWindow: number;
+  ownedRemaining: number;
+  trailingRemaining: number;
+}
+
+function openPortableWindow(cursor: PortableWindowCursor, lap: PortableLapIdentity): void {
+  if (cursor.ownedRemaining > 0) throw new Error("Portable lap frame windows overlap");
+  const trailing = lap.trailingContextFrameCount ?? 0;
+  if (trailing !== 0 && trailing !== 1) throw new Error("Invalid portable completion context");
+  cursor.trailingRemaining = trailing;
+  cursor.ownedRemaining = lap.rawFrameCount - trailing;
+  if (cursor.ownedRemaining <= 0) throw new Error("Portable lap has no owned frames");
+  cursor.nextWindow++;
+}
+
+/** Lap offsets may start at the ACC Broadcast records that prefix their first frame. */
+function recordStartOffset(record: SessionCaptureRecord): number {
+  return record.kind === "frame" ? record.prefixOffset ?? record.offset : record.offset;
+}
+
+function acceptPortableRecord(cursor: PortableWindowCursor, record: SessionCaptureRecord): void {
+  if (record.kind === "acc-broadcast" || record.kind === "acc-broadcast-malformed") return;
+  const next = cursor.windows[cursor.nextWindow];
+  if (next && next.rawByteOffset < recordStartOffset(record)) throw new Error("Portable lap frame window is missing");
+  if (record.kind !== "frame") {
+    if (cursor.ownedRemaining > 0 || cursor.trailingRemaining > 0) throw new Error("Portable lap crosses a source boundary");
+    return;
+  }
+  if (cursor.ownedRemaining === 0 && cursor.trailingRemaining > 0) cursor.trailingRemaining--;
+  if (next && (next.rawByteOffset === record.offset || next.rawByteOffset === record.prefixOffset)) openPortableWindow(cursor, next);
+  if (cursor.ownedRemaining > 0) cursor.ownedRemaining--;
+}
+
 function inspectPortableWindows(bytes: Buffer, laps: readonly PortableLapIdentity[]): NativeSourceSummary {
   if (!containsSparseCaptureFrames(bytes)) throw new Error("Portable capture content identity mismatch");
-  const windows = [...laps].sort((a, b) => a.rawByteOffset - b.rawByteOffset);
+  const cursor: PortableWindowCursor = {
+    windows: [...laps].sort((a, b) => a.rawByteOffset - b.rawByteOffset), nextWindow: 0, ownedRemaining: 0, trailingRemaining: 0,
+  };
   const hash = createHash("sha256");
   let recordCount = 0;
-  let nextWindow = 0;
-  let ownedRemaining = 0;
-  let trailingRemaining = 0;
   let clockAnchor: NativeSourceSummary["clockAnchor"] = null;
   for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
     updateNativeRecordDigest(hash, record);
     recordCount++;
     if (record.kind === "clock-anchor") clockAnchor = { frameTimeMs: record.frameTimeMs, utcTimeMs: record.utcTimeMs };
-    const next = windows[nextWindow];
-    // Lap offsets may start at the ACC Broadcast records that prefix their first frame.
-    const startOffset = record.kind === "frame" ? record.prefixOffset ?? record.offset : record.offset;
-    if (record.kind === "acc-broadcast" || record.kind === "acc-broadcast-malformed") continue;
-    if (next && next.rawByteOffset < startOffset) throw new Error("Portable lap frame window is missing");
-    if (record.kind !== "frame") {
-      if (ownedRemaining > 0 || trailingRemaining > 0) throw new Error("Portable lap crosses a source boundary");
-      continue;
-    }
-    if (ownedRemaining === 0 && trailingRemaining > 0) trailingRemaining--;
-    if (next && (next.rawByteOffset === record.offset || next.rawByteOffset === record.prefixOffset)) {
-      if (ownedRemaining > 0) throw new Error("Portable lap frame windows overlap");
-      trailingRemaining = next.trailingContextFrameCount ?? 0;
-      if (trailingRemaining !== 0 && trailingRemaining !== 1) throw new Error("Invalid portable completion context");
-      ownedRemaining = next.rawFrameCount - trailingRemaining;
-      if (ownedRemaining <= 0) throw new Error("Portable lap has no owned frames");
-      nextWindow++;
-    }
-    if (ownedRemaining > 0) ownedRemaining--;
+    acceptPortableRecord(cursor, record);
   }
-  if (ownedRemaining > 0 || trailingRemaining > 0 || nextWindow !== windows.length) throw new Error("Portable lap frame window is truncated or missing");
+  if (cursor.ownedRemaining > 0 || cursor.trailingRemaining > 0 || cursor.nextWindow !== cursor.windows.length) throw new Error("Portable lap frame window is truncated or missing");
   const nativeRecordHash = `sha256:${hash.digest("hex")}`;
   return { sourceRecordCount: recordCount, nativeRecordHash, clockAnchor };
 }
@@ -444,6 +460,48 @@ interface RegisteredPortableCapture extends PortableCaptureRegistration { releas
 export async function importPortableCapture(bytesInput: Buffer, input: unknown, context: { gameId: GameId; carId: string; trackId: string; ownership?: "mine" | "others" }): Promise<RegisteredPortableCapture> {
   return withSessionCaptureMaintenanceLock(() => registerPortableCapture(bytesInput, input, context));
 }
+function assertPortableGame(bytes: Buffer, identity: PortableCaptureIdentity, gameId: GameId): void {
+  const detectedGame = detectGameIdFromBuffer(bytes);
+  if (detectedGame === gameId) return;
+  // A genuinely empty source has no native packet from which to infer a game.
+  // Keep its declared container context; never manufacture a lap or source identity.
+  if (identity.laps.length !== 0 || detectedGame !== null) throw new Error("Portable capture game identity cannot be verified");
+  for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
+    if (record.kind === "frame") throw new Error("Portable capture game identity cannot be verified");
+  }
+}
+async function findLocalOriginalSessions(identity: PortableCaptureIdentity): Promise<Set<number>> {
+  const sessionIds = new Set<number>();
+  for (const lap of identity.laps) {
+    if (!lap.lapGuid) continue;
+    const matches = await readDb.select({ sessionId: laps.sessionId }).from(laps).where(eq(laps.lapGuid, lap.lapGuid)).all();
+    for (const match of matches) sessionIds.add(match.sessionId);
+  }
+  if (identity.laps.length === 0 && identity.originalActivityId !== null && identity.sourceRevision !== null) {
+    const empty = await readClient.execute({
+      sql: `SELECT id FROM sessions WHERE original_activity_id=? AND original_source_revision=? AND owner_user_id IS ?
+          AND cloud_import_origin IS NULL AND cloud_import_lap_id IS NULL ORDER BY id`,
+      args: [identity.originalActivityId, identity.sourceRevision, identity.ownerUserId],
+    });
+    for (const row of empty.rows) sessionIds.add(Number(row.id));
+  }
+  return sessionIds;
+}
+/** Hold every local original against other writers; sessions deleted meanwhile leave the set. */
+async function admitLocalOriginals(sessionIds: Set<number>, releases: Map<number, () => void>): Promise<void> {
+  for (const sessionId of sessionIds) {
+    const release = beginSessionSourceMutation(sessionId);
+    releases.set(sessionId, release);
+    if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
+    if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+    const session = await readDb.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, sessionId)).get();
+    if (!session) {
+      release();
+      releases.delete(sessionId);
+      sessionIds.delete(sessionId);
+    }
+  }
+}
 async function registerPortableCapture(bytesInput: Buffer, input: unknown, context: { gameId: GameId; carId: string; trackId: string; ownership?: "mine" | "others" }): Promise<RegisteredPortableCapture> {
   const releases = new Map<number, () => void>();
   let handedOff = false;
@@ -456,52 +514,20 @@ async function registerPortableCapture(bytesInput: Buffer, input: unknown, conte
   };
   const bytes = decompressIfGzipSync(bytesInput);
   const identity = validatePortableCaptureIdentity(bytes, input);
-  const detectedGame = detectGameIdFromBuffer(bytes);
-  if (detectedGame !== context.gameId) {
-    // A genuinely empty source has no native packet from which to infer a game.
-    // Keep its declared container context; never manufacture a lap or source identity.
-    if (identity.laps.length !== 0 || detectedGame !== null) throw new Error("Portable capture game identity cannot be verified");
-    for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
-      if (record.kind === "frame") throw new Error("Portable capture game identity cannot be verified");
-    }
-  }
+  assertPortableGame(bytes, identity, context.gameId);
   const directory = resolveRecordingGameDirectory(context.gameId);
   const path = join(directory, `portable-${randomUUID()}.bin`);
-  const existingSessionIds = new Set<number>();
+  let admittedExistingSessionIds: Set<number>;
   try {
-    for (const lap of identity.laps) {
-      if (!lap.lapGuid) continue;
-      const matches = await readDb.select({ sessionId: laps.sessionId }).from(laps).where(eq(laps.lapGuid, lap.lapGuid)).all();
-      for (const match of matches) existingSessionIds.add(match.sessionId);
-    }
-    if (identity.laps.length === 0 && identity.originalActivityId !== null && identity.sourceRevision !== null) {
-      const empty = await readClient.execute({
-        sql: `SELECT id FROM sessions WHERE original_activity_id=? AND original_source_revision=? AND owner_user_id IS ?
-          AND cloud_import_origin IS NULL AND cloud_import_lap_id IS NULL ORDER BY id`,
-        args: [identity.originalActivityId, identity.sourceRevision, identity.ownerUserId],
-      });
-      for (const row of empty.rows) existingSessionIds.add(Number(row.id));
-    }
-    if (existingSessionIds.size > 1) throw new Error("Portable import overlaps multiple local originals");
-    for (const sessionId of existingSessionIds) {
-      const release = beginSessionSourceMutation(sessionId);
-      releases.set(sessionId, release);
-      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-      const session = await readDb.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, sessionId)).get();
-      if (!session) {
-        release();
-        releases.delete(sessionId);
-        existingSessionIds.delete(sessionId);
-      }
-    }
+    admittedExistingSessionIds = await findLocalOriginalSessions(identity);
+    if (admittedExistingSessionIds.size > 1) throw new Error("Portable import overlaps multiple local originals");
+    await admitLocalOriginals(admittedExistingSessionIds, releases);
     await mkdir(directory, { recursive: true });
     await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
   } catch (error) {
     releaseAll();
     throw error;
   }
-  const admittedExistingSessionIds = new Set(existingSessionIds);
   let used = false;
   let committed = false;
   const register = async (tx: Transaction): Promise<PortableCaptureRegistration> => {

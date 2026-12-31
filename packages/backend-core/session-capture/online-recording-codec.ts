@@ -58,6 +58,10 @@ type CanonicalFrame = { frame: Buffer; frameTimeMs?: number };
 
 type CaptureProgress = { frames: number; contextFrames: number; isInContext: boolean; hasContext: boolean; isAnchored: boolean };
 
+function newCaptureProgress(): CaptureProgress {
+  return { frames: 0, contextFrames: 0, isInContext: false, hasContext: false, isAnchored: false };
+}
+
 function assertCaptureHeader(bytes: Buffer): void {
   if (bytes.length < 12 || bytes.length > MAX_ONLINE_CAPTURE_BYTES ||
       bytes.readUInt32LE(0) !== META_FRAME_MAGIC || bytes.readUInt32LE(4) !== 4) {
@@ -114,7 +118,7 @@ function countFrame(progress: CaptureProgress): void {
 /** Deliberately accepts only expanded native frames and the documented metadata grammar. */
 async function* canonicalFrames(bytes: Buffer): AsyncGenerator<CanonicalFrame> {
   assertCaptureHeader(bytes);
-  const progress: CaptureProgress = { frames: 0, contextFrames: 0, isInContext: false, hasContext: false, isAnchored: false };
+  const progress = newCaptureProgress();
   let offset = 12;
   let lastYieldOffset = 12;
   let recordsSinceYield = 0;
@@ -141,47 +145,56 @@ async function* canonicalFrames(bytes: Buffer): AsyncGenerator<CanonicalFrame> {
   }
 }
 
+function encodeSegmentMarker(magic: number): Buffer {
+  const marker = Buffer.alloc(16);
+  marker.writeUInt32LE(META_FRAME_MAGIC, 0); marker.writeUInt32LE(8, 4);
+  marker.writeUInt32LE(magic, 8); marker.writeUInt32LE(1, 12);
+  return marker;
+}
+
+function encodeOnlineMarker(record: Exclude<SessionCaptureRecord, { kind: "frame" }>, progress: CaptureProgress): Buffer {
+  switch (record.kind) {
+    case "clock-anchor":
+      if (progress.isAnchored || progress.frames > 0) throw new OnlineRecordingError("unsupported_recording_format");
+      progress.isAnchored = true;
+      return encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
+    case "segment-context": return encodeSegmentMarker(SEGMENT_CONTEXT_MAGIC);
+    case "segment-context-end": return encodeSegmentMarker(SEGMENT_CONTEXT_END_MAGIC);
+    case "segment-boundary": return encodeSegmentMarker(SEGMENT_BOUNDARY_MAGIC);
+    default: throw new OnlineRecordingError("unsupported_recording_format");
+  }
+}
+
 /** Called only inside the dedicated Online worker, on the resolved lap artifact. */
 export async function encodeNativeOnlineRecording(
   records: AsyncIterable<SessionCaptureRecord>,
 ): Promise<Buffer> {
   const parts: Buffer[] = [encodeMetaFrame()];
-  let bytes = 12, frames = 0, batchBytes = 0, inputRecords = 0;
-  let anchored = false;
+  const progress = newCaptureProgress();
+  let bytes = 12, batchBytes = 0, inputRecords = 0;
   for await (const record of records) {
     if (++inputRecords % 256 === 0) await yieldToWorker();
-    let part: Buffer | undefined;
     if (record.kind === "frame") {
       assertNativeOnlineFrame(record.frame);
-      if (++frames > MAX_ONLINE_CAPTURE_FRAMES) throw new OnlineRecordingError("recording_too_large");
+      countFrame(progress);
       const prefix = encodeFrameLength(record.frame.length, record.frameTimeMs);
       bytes += prefix.length + record.frame.length;
       batchBytes += prefix.length + record.frame.length;
       parts.push(prefix, record.frame);
-    } else if (record.kind === "clock-anchor") {
-      if (anchored || frames > 0) throw new OnlineRecordingError("unsupported_recording_format");
-      anchored = true;
-      part = encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
-    } else if (record.kind === "segment-context" || record.kind === "segment-context-end" || record.kind === "segment-boundary") {
-      const magic = record.kind === "segment-context" ? SEGMENT_CONTEXT_MAGIC
-        : record.kind === "segment-context-end" ? SEGMENT_CONTEXT_END_MAGIC : SEGMENT_BOUNDARY_MAGIC;
-      part = Buffer.alloc(16);
-      part.writeUInt32LE(META_FRAME_MAGIC, 0); part.writeUInt32LE(8, 4);
-      part.writeUInt32LE(magic, 8); part.writeUInt32LE(1, 12);
     } else {
-      throw new OnlineRecordingError("unsupported_recording_format");
+      const marker = encodeOnlineMarker(record, progress);
+      bytes += marker.length;
+      batchBytes += marker.length;
+      parts.push(marker);
     }
-    bytes += part?.length ?? 0;
-    batchBytes += part?.length ?? 0;
     if (bytes > MAX_ONLINE_CAPTURE_BYTES) throw new OnlineRecordingError("recording_too_large");
-    if (part) parts.push(part);
-    if (batchBytes >= 1024 * 1024 || frames % 256 === 0) {
+    if (batchBytes >= 1024 * 1024 || progress.frames % 256 === 0) {
       batchBytes = 0;
       await yieldToWorker();
     }
   }
-  if (!frames) throw new OnlineRecordingError("unsupported_recording_format");
-  parts[0] = encodeMetaFrame(frames);
+  if (!progress.frames) throw new OnlineRecordingError("unsupported_recording_format");
+  parts[0] = encodeMetaFrame(progress.frames);
   return Buffer.concat(parts, bytes);
 }
 

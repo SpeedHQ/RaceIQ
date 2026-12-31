@@ -41,6 +41,30 @@ const AC_EVO_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "
 const F1_LOCAL_DRIVER_SOURCES: ReadonlySet<string> = new Set(["f1-2025-udp-local-controller", "f1-2025-udp-participant"]);
 const LMU_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "lmu-control:0", bindingScope: "installation" });
 
+const AC_EVO_ROLES: ReadonlySet<string> = new Set(["ac-evo-control:local-player", "ac-evo-control:other"]);
+const LMU_ROLES: ReadonlySet<string> = new Set(["lmu-control:0", "lmu-control:1", "lmu-control:2"]);
+
+/** AC EVO and LMU name a fixed local control role, so one binding serves every session. */
+function isInstallationRole(actor: NativeDriverActor): boolean {
+  if (actor.bindingScope !== "installation") return false;
+  if (actor.gameId === "ac-evo") return actor.source === "ac-evo-shared-memory" && AC_EVO_ROLES.has(actor.actorId);
+  return actor.gameId === "lmu" && actor.source === "lmu-shared-memory-player-scoring" && LMU_ROLES.has(actor.actorId);
+}
+
+function keepsExistingBinding(existing: GameIdentityBinding, actor: NativeDriverActor): boolean {
+  // An F1 identity names one session, so a choice the driver made in an earlier one says nothing about this one.
+  if (existing.confirmation === "user_confirmed" && actor.gameId !== "f1-2025") return true;
+  if (existing.sourceKind !== actor.source &&
+      !(F1_LOCAL_DRIVER_SOURCES.has(actor.source) && F1_LOCAL_DRIVER_SOURCES.has(existing.sourceKind))) return true;
+  // Another player ID later in the same F1 session, also after a restart, is not proven to be the same driver.
+  return actor.gameId === "f1-2025" && existing.nativeIdentity !== encodeNativeDriverBinding(actor) &&
+    existing.nativeIdentity.endsWith(`"sessionId":"${actor.sessionId}"}`);
+}
+
+function isStaleState(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "stale_state";
+}
+
 /** What the recorder knows about one lap file at one instant. Plain data, so it can cross a thread boundary. */
 export interface LiveLapSnapshot {
   readonly path: string;
@@ -151,6 +175,25 @@ export class RealDbAdapter implements DbAdapter {
     this.bindingSnapshotAt = -Infinity;
   }
 
+  private isLocalRole(actor: NativeDriverActor): boolean {
+    if (actor.gameId !== "f1-2025") return isInstallationRole(actor);
+    return F1_LOCAL_DRIVER_SOURCES.has(actor.source) && actor.bindingScope === "session" &&
+      (this.f1NativeIdentity?.sessionId !== actor.sessionId || this.f1NativeIdentity.actorId === actor.actorId);
+  }
+
+  /**
+   * Binds the SDK's defined local control role, not the currently observed actor.
+   * A current AI/remote observation stays Other; no synthetic Self observation is made.
+   */
+  private localRoleIdentity(actor: NativeDriverActor): string {
+    if (actor.gameId === "ac-evo") return AC_EVO_LOCAL_ROLE_IDENTITY;
+    if (actor.gameId === "lmu") return LMU_LOCAL_ROLE_IDENTITY;
+    if (this.f1NativeIdentity?.sessionId !== actor.sessionId) {
+      this.f1NativeIdentity = { sessionId: actor.sessionId, actorId: actor.actorId, value: encodeNativeDriverBinding(actor) };
+    }
+    return this.f1NativeIdentity.value;
+  }
+
   async getDriverBindings(actor?: NativeDriverActor | null): Promise<{ revision: number; bindings: GameIdentityBinding[] }> {
     // This wall clock only throttles DB reads; it is never attribution/source evidence.
     const now = performance.now();
@@ -163,35 +206,18 @@ export class RealDbAdapter implements DbAdapter {
     }
     const snapshotPromise = this.bindingSnapshot;
     const snapshot = await snapshotPromise;
-    const localRole = actor && (
-      (actor.gameId === "ac-evo" && actor.source === "ac-evo-shared-memory" &&
-        (actor.actorId === "ac-evo-control:local-player" || actor.actorId === "ac-evo-control:other") && actor.bindingScope === "installation") ||
-      (actor.gameId === "lmu" && actor.source === "lmu-shared-memory-player-scoring" &&
-        (actor.actorId === "lmu-control:0" || actor.actorId === "lmu-control:1" || actor.actorId === "lmu-control:2") && actor.bindingScope === "installation") ||
-      (actor.gameId === "f1-2025" && F1_LOCAL_DRIVER_SOURCES.has(actor.source) && actor.bindingScope === "session" &&
-        (this.f1NativeIdentity?.sessionId !== actor.sessionId || this.f1NativeIdentity.actorId === actor.actorId)));
-    if (!localRole || this.options.sourceOrigin?.kind !== "native_capture") return snapshot;
+    if (!actor || !this.isLocalRole(actor) || this.options.sourceOrigin?.kind !== "native_capture") return snapshot;
     const existing = snapshot.bindings.find((binding) => binding.gameId === actor.gameId);
-    // An F1 identity names one session, so a choice the driver made in an earlier one says nothing about this one.
-    if (existing && ((existing.confirmation === "user_confirmed" && actor.gameId !== "f1-2025") || (existing.sourceKind !== actor.source &&
-        !(F1_LOCAL_DRIVER_SOURCES.has(actor.source) && F1_LOCAL_DRIVER_SOURCES.has(existing.sourceKind))))) return snapshot;
-    // Another player ID later in the same F1 session, also after a restart, is not proven to be the same driver.
-    if (existing && actor.gameId === "f1-2025" && existing.nativeIdentity !== encodeNativeDriverBinding(actor) &&
-        existing.nativeIdentity.endsWith(`"sessionId":"${actor.sessionId}"}`)) return snapshot;
-    // Bind the SDK's defined local control role, not the currently observed actor.
+    if (existing && keepsExistingBinding(existing, actor)) return snapshot;
     // A current AI/remote observation stays Other; no synthetic Self observation is made.
-    if (actor.gameId === "f1-2025" && this.f1NativeIdentity?.sessionId !== actor.sessionId) {
-      this.f1NativeIdentity = { sessionId: actor.sessionId, actorId: actor.actorId, value: encodeNativeDriverBinding(actor) };
-    }
-    const nativeIdentity = actor.gameId === "ac-evo" ? AC_EVO_LOCAL_ROLE_IDENTITY
-      : actor.gameId === "lmu" ? LMU_LOCAL_ROLE_IDENTITY : this.f1NativeIdentity!.value;
+    const nativeIdentity = this.localRoleIdentity(actor);
     if (existing?.nativeIdentity === nativeIdentity) return snapshot;
     try {
       await upsertLocalGameBinding({ id: existing?.id ?? randomUUID(), gameId: actor.gameId,
         sourceKind: actor.source, nativeIdentity, confirmation: "native_verified", revision: (existing?.revision ?? 0) + 1 },
       { expectedSnapshotRevision: snapshot.revision, isCurrent: () => this.bindingSnapshot === snapshotPromise });
     } catch (error) {
-      if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "stale_state") throw error;
+      if (!isStaleState(error)) throw error;
       // A concurrent explicit confirmation wins; observe its actual row without retrying a write.
       this.invalidateDriverBindingSnapshot();
       return this.getDriverBindings();

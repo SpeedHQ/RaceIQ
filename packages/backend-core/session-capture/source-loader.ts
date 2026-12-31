@@ -721,48 +721,60 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
 async function resolveCaptureContextArtifact(manifestPath: string, chunkId: string): Promise<ResolvedCaptureArtifact> {
   return resolvePublishedCaptureArtifact(manifestPath, chunkId, false);
 }
+function assertManifestLayout(reference: CaptureArtifactReference, version: PublishedManifest["version"]): void {
+  if (!((reference.captureLayoutVersion === 1 && version === 3) || (reference.captureLayoutVersion === 2 && version === 4))) {
+    throw new Error("Capture layout version does not match manifest version");
+  }
+}
+function assertChunkIdentity(chunk: Chunk | ArchiveChunk, expectedLapId: number | undefined, referenceGuid: string | null | undefined): void {
+  const comparesGuid = Boolean(referenceGuid && chunk.lapGuid);
+  const guidMatches = comparesGuid && referenceGuid!.toLowerCase() === chunk.lapGuid!.toLowerCase();
+  // Reprocessed rows can use the immutable chunk only when its original GUID still matches.
+  if (expectedLapId != null && chunk.lapId !== String(expectedLapId) && !guidMatches) {
+    throw new Error(`Capture chunk ${chunk.id} lap ID mismatch: expected ${expectedLapId}, got ${chunk.lapId}`);
+  }
+  if (comparesGuid && !guidMatches) throw new Error(`Capture chunk ${chunk.id} original GUID disagrees with its lap record`);
+}
+function assertOwnedFrameWindow(chunk: Chunk | ArchiveChunk): void {
+  if (!chunk.lapId || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null) throw new Error(`Capture manifest lap chunk ${chunk.id} is missing owned frame window`);
+}
+async function resolveManifestArchive(manifestDirectory: string, manifest: ArchiveManifest, reference: CaptureArtifactReference | undefined): Promise<string> {
+  const path = resolve(manifestDirectory, manifest.archiveFile);
+  if (reference && (!reference.captureArchiveFile || resolve(reference.captureArchiveFile) !== path)) throw new Error("Capture archive reference does not match manifest archive");
+  const relativePath = relative(manifestDirectory, path);
+  if (relativePath !== manifest.archiveFile || isAbsolute(relativePath)) throw new Error("Capture archive must be the manifest sibling capture.bin.gz");
+  const [realDir, realPath] = await Promise.all([realpath(manifestDirectory), realpath(path)]);
+  const realRelative = relative(realDir, realPath);
+  if (realRelative !== manifest.archiveFile || isAbsolute(realRelative)) throw new Error("Capture archive escapes manifest directory");
+  await openCaptureArchive(path, manifest);
+  return path;
+}
+async function resolveChunkFile(manifestDirectory: string, chunk: Chunk): Promise<{ path: string; file: ReturnType<typeof Bun.file> }> {
+  if (isAbsolute(chunk.path)) throw new Error(`Capture chunk path must be relative: ${chunk.path}`);
+  const path = resolve(manifestDirectory, chunk.path);
+  if (escapesDirectory(relative(manifestDirectory, path))) throw new Error(`Capture chunk path escapes manifest directory: ${chunk.path}`);
+  const file = Bun.file(path);
+  if (!await file.exists()) throw new Error(`Capture chunk ${chunk.id} is missing: ${path}`);
+  const [realManifestDir, realChunkPath] = await Promise.all([realpath(manifestDirectory), realpath(path)]);
+  if (escapesDirectory(relative(realManifestDir, realChunkPath))) throw new Error(`Capture chunk path escapes manifest directory: ${chunk.path}`);
+  if (!await storedFileHasDecodedLength(path, chunk.byteLength)) throw new Error(`Capture chunk ${chunk.id} size mismatch: expected ${chunk.byteLength} decoded bytes, stored ${file.size}`);
+  return { path, file };
+}
 async function resolvePublishedCaptureArtifact(manifestPath: string, chunkId: string, lapOnly: boolean, expectedLapId?: number, reference?: CaptureArtifactReference): Promise<ResolvedCaptureArtifact> {
   const absoluteManifest = resolve(manifestPath);
   const manifest = await loadCaptureManifest(absoluteManifest);
-  if (reference && !((reference.captureLayoutVersion === 1 && manifest.version === 3) ||
-      (reference.captureLayoutVersion === 2 && manifest.version === 4))) {
-    throw new Error("Capture layout version does not match manifest version");
-  }
+  if (reference) assertManifestLayout(reference, manifest.version);
   const manifestIdentity = `${absoluteManifest}\0${manifestCache.get(absoluteManifest)!.key}\0${chunkId}`;
   const chunk = manifest.chunks.find((candidate) => candidate.id === chunkId && (!lapOnly || candidate.kind === "lap"));
   if (!chunk) throw new Error(`Capture manifest ${absoluteManifest} has no ${lapOnly ? "lap " : ""}chunk ${chunkId}`);
-  // Reprocessed rows can use the immutable chunk only when its original GUID still matches.
-  const lapGuidMatches = Boolean(reference?.lapGuid && chunk.lapGuid &&
-    reference.lapGuid.toLowerCase() === chunk.lapGuid.toLowerCase());
-  if (expectedLapId != null && chunk.lapId !== String(expectedLapId) && !lapGuidMatches) {
-    throw new Error(`Capture chunk ${chunkId} lap ID mismatch: expected ${expectedLapId}, got ${chunk.lapId}`);
-  }
-  if (reference?.lapGuid && chunk.lapGuid && reference.lapGuid.toLowerCase() !== chunk.lapGuid.toLowerCase()) {
-    throw new Error(`Capture chunk ${chunkId} original GUID disagrees with its lap record`);
-  }
-  if (lapOnly && (!chunk.lapId || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null)) throw new Error(`Capture manifest lap chunk ${chunkId} is missing owned frame window`);
+  assertChunkIdentity(chunk, expectedLapId, reference?.lapGuid);
+  if (lapOnly) assertOwnedFrameWindow(chunk);
+  const manifestDirectory = dirname(absoluteManifest);
   if (manifest.version === 4) {
-    const path = resolve(dirname(absoluteManifest), manifest.archiveFile);
-    if (reference && (!reference.captureArchiveFile || resolve(reference.captureArchiveFile) !== path)) throw new Error("Capture archive reference does not match manifest archive");
-    const relativePath = relative(dirname(absoluteManifest), path);
-    if (relativePath !== manifest.archiveFile || isAbsolute(relativePath)) throw new Error("Capture archive must be the manifest sibling capture.bin.gz");
-    const [realDir, realPath] = await Promise.all([realpath(dirname(absoluteManifest)), realpath(path)]);
-    const realRelative = relative(realDir, realPath);
-    if (realRelative !== manifest.archiveFile || isAbsolute(realRelative)) throw new Error("Capture archive escapes manifest directory");
-    await openCaptureArchive(path, manifest);
+    const path = await resolveManifestArchive(manifestDirectory, manifest, reference);
     return { path, artifact: { archivePath: path, entryName: (chunk as ArchiveChunk).entryName, manifest }, manifest, chunk, publicationIdentity: manifestIdentity };
   }
-  const legacy = chunk as Chunk;
-  if (isAbsolute(legacy.path)) throw new Error(`Capture chunk path must be relative: ${legacy.path}`);
-  const path = resolve(dirname(absoluteManifest), legacy.path);
-  const rel = relative(dirname(absoluteManifest), path);
-  if (rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(rel)) throw new Error(`Capture chunk path escapes manifest directory: ${legacy.path}`);
-  const file = Bun.file(path);
-  if (!await file.exists()) throw new Error(`Capture chunk ${chunkId} is missing: ${path}`);
-  const [realManifestDir, realChunkPath] = await Promise.all([realpath(dirname(absoluteManifest)), realpath(path)]);
-  const realRelative = relative(realManifestDir, realChunkPath);
-  if (realRelative === ".." || realRelative.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(realRelative)) throw new Error(`Capture chunk path escapes manifest directory: ${legacy.path}`);
-  if (!await storedFileHasDecodedLength(path, legacy.byteLength)) throw new Error(`Capture chunk ${chunkId} size mismatch: expected ${legacy.byteLength} decoded bytes, stored ${file.size}`);
+  const { path, file } = await resolveChunkFile(manifestDirectory, chunk as Chunk);
   return { path, manifest, chunk, publicationIdentity: `${manifestIdentity}\0${path}:${file.size}:${file.lastModified}` };
 }
 export async function loadSessionCapture(source: SessionCaptureSource): Promise<Buffer> {
