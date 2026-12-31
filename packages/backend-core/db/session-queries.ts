@@ -680,7 +680,7 @@ export async function getStaleSessions(
   return (await getAvailableStaleSessionRows(currentIds, reprocessableGameIds)).map((row) => row.id);
 }
 
-/** Single-file recordings of sessions older than the given age, except those that an unfinished split job reads. */
+/** Single-file recordings of sessions older than the given age. */
 export async function getSingleFileCaptures(olderThanMs: number): Promise<string[]> {
   const cutoff = new Date(Date.now() - olderThanMs).toISOString();
   const rows = await readDb.selectDistinct({ rawFile: sessions.rawFile })
@@ -689,11 +689,6 @@ export async function getSingleFileCaptures(olderThanMs: number): Promise<string
       and(
         sql`(${sessions.rawFile} LIKE '%.bin' OR ${sessions.rawFile} LIKE '%.bin.gz')`,
         sql`datetime(${sessions.createdAt}) < datetime(${cutoff})`,
-        notInArray(sessions.rawFile, readDb.select({ sourcePath: sessionCaptureSplitJobs.sourcePath })
-          .from(sessionCaptureSplitJobs).where(or(
-            eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
-            eq(sessionCaptureSplitJobs.status, "verifying"), eq(sessionCaptureSplitJobs.status, "publishing"),
-          ))),
       )
     )
     .all();

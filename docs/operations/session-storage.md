@@ -138,8 +138,8 @@ laps of a queued or running split are skipped until the split is published.
 Unreferenced files are compressed only when the user starts the compression.
 iRacing `.ibt` files stay byte-identical.
 
-When an active session, a pending recording migration, or an LMU opponent index
-that is still building makes a pass that the user started skip files, `POST /api/storage/compress` answers 409 `MOVE_ACTIVE` with the
+When an active session, a pending recording migration, a queued split, a busy
+worker pool, or an LMU opponent index that is still building makes a pass that the user started skip files, `POST /api/storage/compress` answers 409 `MOVE_ACTIVE` with the
 reason.
 
 ### Downgrades

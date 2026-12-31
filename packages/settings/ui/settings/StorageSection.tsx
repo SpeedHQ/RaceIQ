@@ -169,7 +169,7 @@ function StorageFilesSection({ stats: { data, isLoading, isError, refetch }, loc
       }
       return response.json();
     },
-    onSuccess: () => void refetch(),
+    onSettled: () => void refetch(),
   });
   const gameEntries = data?.byGame
     ? Object.entries(data.byGame).filter(([, stats]) => stats.binCount + stats.gzCount > 0)

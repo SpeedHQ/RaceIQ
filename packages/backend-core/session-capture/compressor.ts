@@ -56,6 +56,7 @@ const compressedBundles = new Map<string, string>();
 const RESLICE_BUDGET_MS = 60_000;
 const SESSION_ACTIVE = "A session is active. Recordings are compressed after it ends.";
 const INDEX_BUILDING = "Opponent laps of a recording are still being prepared. Compress it after that.";
+const WORK_PENDING = "Some recordings are still being prepared. Compress them after that.";
 const MIGRATION_PENDING = "Recordings are still being organized. Compress them after that.";
 type MaintenanceError = RecordingMaintenanceBusyError | RecordingMaintenanceIOError | RecordingMaintenanceValidationError;
 
@@ -203,7 +204,10 @@ async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly La
     if (stopsForSession()) return { ...progress, compressed: false };
     const outcome = await compressBundleFile(file, laps.get(file.path), progress);
     if (outcome === "recording") return { ...progress, compressed: false };
-    if (outcome === "unavailable") progress.compressed = false;
+    if (outcome === "unavailable") {
+      skipReason ??= WORK_PENDING;
+      progress.compressed = false;
+    }
   }
   await convertGzippedFiles(files.filter(({ encoding }) => encoding === "gzip"), laps, resliceDeadline, progress);
   for (const { path } of files) laps.delete(path);
@@ -214,7 +218,7 @@ async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly La
 async function isBundleIdle(manifestPath: string, sessionIds: number[], ageMs: number): Promise<boolean> {
   // Sessions record their start time; the manifest is last written when the recording is sealed.
   if (ageMs > 0 && Date.now() - (await stat(manifestPath)).mtimeMs < ageMs) return false;
-  return !await hasActiveCaptureWork(manifestPath, sessionIds);
+  return !await waitsForCaptureWork(manifestPath, sessionIds);
 }
 
 async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
@@ -274,6 +278,12 @@ async function compressBundles(ageMs: number, resliceDeadline: number): Promise<
       console.error(`[Compressor] Failed to compress capture bundle ${manifestPath}:`, err);
     }
   }
+}
+
+async function waitsForCaptureWork(rawFile: string, sessionIds: number[]): Promise<boolean> {
+  if (!await hasActiveCaptureWork(rawFile, sessionIds)) return false;
+  skipReason ??= WORK_PENDING;
+  return true;
 }
 
 /** Whether a live recording or a split job still owns the capture. */
@@ -390,7 +400,7 @@ async function describeSingleFileCapture(path: string): Promise<SingleFileCaptur
   // Layout 1 keeps the original of a published split. Other layouts read their files by stored position.
   if (rows.some((row) => (row.captureLayoutVersion ?? 1) !== 1 || row.captureArchiveFile != null)) return null;
   const sessionIds = rows.map(({ id }) => id);
-  if (sessionIds.length === 0 || await hasActiveCaptureWork(path, sessionIds)) return null;
+  if (sessionIds.length === 0 || await waitsForCaptureWork(path, sessionIds)) return null;
   return { path, sessionIds, gameId: rows[0]!.gameId, encoding };
 }
 
