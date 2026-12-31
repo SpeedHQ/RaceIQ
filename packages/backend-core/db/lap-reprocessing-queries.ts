@@ -7,7 +7,7 @@ import { clearSessionCaptureCache, loadCaptureManifest } from "../session-captur
 import type { DownsampleCaptureBundle } from "../session-capture/downsample-bundles";
 import { and, eq, isNotNull, or, inArray, sql } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
-import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers, timeAttackRuns } from "@raceiq/db/schema";
+import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, lapGuidReconciliation, originalActivitySourceLaps, timeAttackRuns } from "@raceiq/db/schema";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { Transaction } from "@libsql/client";
@@ -201,8 +201,9 @@ export async function commitSessionDownsampleCap(input: {
 
 export interface SessionReprocessLap {
   id: number; lapNumber: number; lapTime: number; isValid: boolean; isFavorite: boolean;
-  notes: string | null; tuneId: number | null;
+  notes: string | null; tuneId: number | null; lapGuid: string | null;
   rawByteOffset: number | null; rawFrameCount: number | null;
+  sourceFinishedAt: string | null;
   sectorTimes: number[] | null;
 }
 
@@ -216,8 +217,10 @@ export async function getLapsForSession(sessionId: number): Promise<SessionRepro
       isFavorite: laps.isFavorite,
       notes: laps.notes,
       tuneId: laps.tuneId,
+      lapGuid: laps.lapGuid,
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
+      sourceFinishedAt: laps.sourceFinishedAt,
       sectorTimes: laps.sectorTimes,
     })
     .from(laps)
@@ -282,8 +285,214 @@ export interface ReprocessLapReplacement {
   classification: LapClassification | null;
   versionIdentity?: TelemetryVersionIdentity;
   metrics?: LapMetricsValues;
+  lapGuid?: string | null;
+  captureChunkId?: string | null;
+  sourceFrameStart?: number | null;
+  sourceFrameCount?: number | null;
+  sourceFinishedAt?: string | null;
   /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
   timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
+}
+
+interface OriginalSourceBinding {
+  relinkLiveMember(replacement: ReprocessLapReplacement, lapId: number): Promise<void>;
+  bindOriginalGuid(lapId: number, sourceGuid: string): Promise<void>;
+}
+
+const nullableText = (value: unknown): string | null => value == null ? null : String(value);
+
+type LiveSourceMember = { generation: number; lapGuid: string };
+
+async function readLiveSourceMembers(transaction: Transaction, captureEpoch: string): Promise<Map<string, LiveSourceMember>> {
+  const membersByChunkId = new Map<string, LiveSourceMember>();
+  const members = await executeTransactionStatement(transaction, db.select({
+    generation: liveCaptureMembers.generation, descriptor: liveCaptureMembers.descriptor,
+  }).from(liveCaptureMembers).where(eq(liveCaptureMembers.captureEpoch, captureEpoch)));
+  for (const row of members.rows) {
+    const member: unknown = JSON.parse(String(row.descriptor));
+    if (!member || typeof member !== "object") throw new Error("Live source member descriptor is invalid");
+    const chunkId = "id" in member ? member.id : undefined;
+    const lapGuid = "lapGuid" in member ? member.lapGuid : undefined;
+    if (typeof chunkId !== "string" || typeof lapGuid !== "string") continue;
+    if (membersByChunkId.has(chunkId)) throw new Error(`Live source chunk ${chunkId} is duplicated`);
+    membersByChunkId.set(chunkId, { generation: Number(row.generation), lapGuid: lapGuid.toLowerCase() });
+  }
+  return membersByChunkId;
+}
+
+async function originalSourceBinding(
+  transaction: Transaction,
+  sessionId: number,
+  replacements: readonly ReprocessLapReplacement[],
+  options: { preserveOriginalSourceArtifacts?: boolean },
+): Promise<OriginalSourceBinding> {
+  const first = async (query: Parameters<typeof executeTransactionStatement>[1]) =>
+    (await executeTransactionStatement(transaction, query)).rows[0];
+  const sourceIdentity = replacements.some(({ lapGuid }) => lapGuid != null)
+    ? await first(db.select({
+      originalActivityId: sessions.originalActivityId, ownerUserId: sessions.ownerUserId,
+      sourceRevision: sessions.originalSourceRevision,
+    }).from(sessions).where(eq(sessions.id, sessionId)))
+    : undefined;
+  const originalActivityId = nullableText(sourceIdentity?.original_activity_id);
+  const ownerUserId = nullableText(sourceIdentity?.owner_user_id);
+  const sourceRevision = nullableText(sourceIdentity?.original_source_revision);
+  const liveCapture = options.preserveOriginalSourceArtifacts
+    ? await first(db.select({ captureEpoch: liveCaptures.captureEpoch }).from(liveCaptures).where(eq(liveCaptures.sessionId, sessionId)))
+    : undefined;
+  const captureEpoch = nullableText(liveCapture?.capture_epoch);
+  const liveMemberByChunkId = captureEpoch === null
+    ? new Map<string, LiveSourceMember>()
+    : await readLiveSourceMembers(transaction, captureEpoch);
+  const relinkLiveMember = async (replacement: ReprocessLapReplacement, lapId: number) => {
+    if (captureEpoch === null || !replacement.captureChunkId || !replacement.lapGuid) return;
+    const member = liveMemberByChunkId.get(replacement.captureChunkId);
+    if (!member || member.lapGuid !== replacement.lapGuid.toLowerCase()) {
+      throw new Error(`Live source chunk ${replacement.captureChunkId} does not match original lap GUID`);
+    }
+    await executeTransactionStatement(transaction, db.update(liveCaptureMembers).set({ lapId })
+      .where(and(eq(liveCaptureMembers.captureEpoch, captureEpoch), eq(liveCaptureMembers.generation, member.generation))));
+  };
+  const bindSourceActivity = async (guid: string) => {
+    const identity = await first(db.select().from(originalActivitySourceLaps).where(eq(originalActivitySourceLaps.lapGuid, guid)));
+    const boundActivityId = nullableText(identity?.original_activity_id);
+    const boundRevision = nullableText(identity?.source_revision);
+    if (identity && (nullableText(identity.owner_user_id) !== ownerUserId ||
+        (boundActivityId !== null && boundActivityId !== originalActivityId))) {
+      throw new Error("Original lap belongs to another source or owner");
+    }
+    if (boundRevision !== null && boundRevision !== sourceRevision) {
+      throw new Error("Original lap source revision conflicts with retained history");
+    }
+    if (!identity) {
+      await executeTransactionStatement(transaction, db.insert(originalActivitySourceLaps).values({
+        lapGuid: guid, originalActivityId, ownerUserId, sourceRevision,
+      }));
+    } else if (boundActivityId === null || boundRevision === null) {
+      await executeTransactionStatement(transaction, db.update(originalActivitySourceLaps).set({
+        originalActivityId: boundActivityId ?? originalActivityId,
+        sourceRevision: boundRevision ?? sourceRevision,
+      }).where(eq(originalActivitySourceLaps.lapGuid, guid)));
+    }
+  };
+  const bindOriginalGuid = async (lapId: number, sourceGuid: string) => {
+    const guid = sourceGuid.toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(guid)) {
+      throw new Error("Authoritative lap GUID is not canonical UUID");
+    }
+    if (!originalActivityId || !sourceRevision) {
+      throw new Error("Original lap GUID has no retained source identity");
+    }
+    const lap = await first(db.select({ lapGuid: laps.lapGuid }).from(laps).where(eq(laps.id, lapId)));
+    if (!lap) throw new Error("Lap row is missing");
+    const duplicateLap = await first(db.select({ id: laps.id }).from(laps)
+      .where(and(sql`lower(${laps.lapGuid}) = ${guid}`, sql`${laps.id} <> ${lapId}`)));
+    const duplicateMapping = await first(db.select({ id: lapGuidReconciliation.lapId }).from(lapGuidReconciliation)
+      .where(and(sql`lower(${lapGuidReconciliation.lapGuid}) = ${guid}`, sql`${lapGuidReconciliation.lapId} <> ${lapId}`)));
+    if (duplicateLap || duplicateMapping) throw new Error("Lap GUID identity conflicts with another original lap");
+    const mapping = await first(db.select().from(lapGuidReconciliation).where(eq(lapGuidReconciliation.lapId, lapId)));
+    const mappedSourceGuid = nullableText(mapping?.source_guid);
+    if (mappedSourceGuid !== null && mappedSourceGuid.toLowerCase() !== guid) {
+      throw new Error("Lap GUID provenance conflicts with existing source identity");
+    }
+    const existingGuid = nullableText(mapping?.lap_guid) ?? nullableText(lap.lap_guid);
+    if (existingGuid !== null && existingGuid.toLowerCase() !== guid) {
+      throw new Error("Lap GUID identity conflicts with existing original identity");
+    }
+    await executeTransactionStatement(transaction, db.update(laps).set({ lapGuid: guid }).where(eq(laps.id, lapId)));
+    await executeTransactionStatement(transaction, db.insert(lapGuidReconciliation)
+      .values({ lapId, lapGuid: guid, sourceGuid: guid, status: "resolved" })
+      .onConflictDoUpdate({
+        target: lapGuidReconciliation.lapId,
+        set: { lapGuid: guid, sourceGuid: guid, status: "resolved" },
+      }));
+    await bindSourceActivity(guid);
+  };
+  return { relinkLiveMember, bindOriginalGuid };
+}
+
+/** Stop publications of the old lap windows; a split job that still runs must not publish them. */
+async function withdrawSplitPublications(transaction: Transaction, sessionId: number, lapIds: number[], keepArtifacts: boolean | undefined): Promise<void> {
+  // Keep immutable original windows available for later retries and exact GUID-based source lookup.
+  if (!keepArtifacts) {
+    await executeTransactionStatement(transaction, db.delete(liveCaptureMembers).where(inArray(liveCaptureMembers.lapId, lapIds)));
+    await executeTransactionStatement(transaction, db.update(sessions).set({ captureLayoutVersion: null, captureManifestFile: null, captureArchiveFile: null }).where(eq(sessions.id, sessionId)));
+    await executeTransactionStatement(transaction, db.update(laps).set({ captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null }).where(eq(laps.sessionId, sessionId)));
+  }
+  await executeTransactionStatement(transaction, db.update(sessionCaptureSplitJobs).set({
+    jobId: randomUUID(), attemptId: sql`${sessionCaptureSplitJobs.attemptId} + 1`,
+    status: "failed", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`,
+    errorCode: "stale-publication", errorMessage: "Lap ownership changed during reprocessing",
+    stagingPath: null, updatedAt: new Date().toISOString(),
+  }).where(and(eq(sessionCaptureSplitJobs.sessionId, sessionId), or(
+    eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
+    eq(sessionCaptureSplitJobs.status, "verifying"), eq(sessionCaptureSplitJobs.status, "publishing"),
+    eq(sessionCaptureSplitJobs.status, "ready"),
+  ))));
+}
+
+function replacementValues(replacement: ReprocessLapReplacement) {
+  return {
+    lapNumber: replacement.lapNumber,
+    lapTime: replacement.lapTime,
+    isValid: replacement.isValid,
+    rawByteOffset: replacement.rawByteOffset,
+    rawFrameCount: replacement.rawFrameCount,
+    invalidReason: replacement.invalidReason,
+    sectorTimes: replacement.sectors,
+    nativeSectorTimes: replacement.nativeSectors ?? null,
+    classification: replacement.classification,
+    ...(replacement.captureChunkId !== undefined ? { captureChunkId: replacement.captureChunkId } : {}),
+    ...(replacement.sourceFrameStart !== undefined ? { sourceFrameStart: replacement.sourceFrameStart } : {}),
+    ...(replacement.sourceFrameCount !== undefined ? { sourceFrameCount: replacement.sourceFrameCount } : {}),
+    ...(replacement.sourceFinishedAt == null ? {} : { sourceFinishedAt: replacement.sourceFinishedAt }),
+    ...replacement.metrics,
+    ...replacement.versionIdentity,
+  };
+}
+
+async function writeReplacementLap(
+  transaction: Transaction,
+  sessionId: number,
+  previous: { rawByteOffset: number | null; rawFrameCount: number | null } | undefined,
+  replacement: ReprocessLapReplacement,
+): Promise<number> {
+  const values = replacementValues(replacement);
+  const { lapId } = replacement;
+  if (lapId === null) {
+    const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
+      sessionId,
+      ...values,
+      isFavorite: replacement.isFavorite,
+      tuneId: replacement.tuneId,
+      notes: replacement.notes,
+    }).returning({ id: laps.id }));
+    return Number(inserted.rows[0]!.id);
+  }
+  if (!previous || previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount) {
+    await executeTransactionStatement(transaction, db.update(laps).set({
+      driverAttribution: "Unknown", driverAttributionStints: null,
+      sourceClockDomain: null, sourceLapStartMs: null, sourceLapEndMs: null,
+    }).where(eq(laps.id, lapId)));
+  }
+  await executeTransactionStatement(transaction, db.update(laps).set(values).where(eq(laps.id, lapId)));
+  return lapId;
+}
+
+async function bindReplacementLap(transaction: Transaction, { relinkLiveMember, bindOriginalGuid }: OriginalSourceBinding, replacement: ReprocessLapReplacement, lapId: number): Promise<void> {
+  if (replacement.lapGuid) {
+    await bindOriginalGuid(lapId, replacement.lapGuid);
+  } else if (replacement.lapId === null) {
+    await executeTransactionStatement(transaction, db.insert(lapGuidReconciliation).values({
+      lapId, lapGuid: null, sourceGuid: null, status: "held_ambiguous",
+    }));
+  }
+  await relinkLiveMember(replacement, lapId);
+}
+
+async function writeTimeAttackRun(transaction: Transaction, lapId: number, run: NonNullable<ReprocessLapReplacement["timeAttackRun"]> | null): Promise<void> {
+  await executeTransactionStatement(transaction, db.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId)));
+  if (run) await executeTransactionStatement(transaction, db.insert(timeAttackRuns).values({ ...run, lapId, splitsMs: JSON.stringify(run.splitsMs) }));
 }
 
 /** Reconcile rows within the caller's transaction; return post-commit cache invalidation. */
@@ -292,6 +501,7 @@ export async function replaceLapsForSession(
   replacements: ReadonlyArray<ReprocessLapReplacement>,
   sessionIdentity: { carId: string; trackId: string } | undefined,
   transaction: Transaction,
+  options: { preserveOriginalSourceArtifacts?: boolean } = {},
 ): Promise<() => void> {
   const matchedIds = new Set(replacements.flatMap(({ lapId }) => lapId === null ? [] : [lapId]));
   const result = await transaction.execute({
@@ -304,11 +514,12 @@ export async function replaceLapsForSession(
     rawFrameCount: row.raw_frame_count == null ? null : Number(row.raw_frame_count),
     lapTime: Number(row.lap_time), isValid: Boolean(row.is_valid), sectorTimes: storedSectors(row.sector_times),
   }));
-  const ownershipChanged = Boolean(sessionIdentity) || rows.length !== replacements.length || replacements.some((replacement) => {
+  const identityChanged = rows.length !== replacements.length || replacements.some((replacement) => {
     const previous = replacement.lapId === null ? undefined : rows.find(({ id }) => id === replacement.lapId);
     return !previous || previous.lapNumber !== replacement.lapNumber ||
       previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount;
   });
+  const ownershipChanged = Boolean(sessionIdentity) || identityChanged;
   const deleted = rows.map(({ id }) => id).filter((id) => !matchedIds.has(id));
   const invalidated = [...matchedIds];
   const changedIds = replacements.flatMap((replacement) => {
@@ -318,21 +529,7 @@ export async function replaceLapsForSession(
       previous.lapTime !== replacement.lapTime || previous.isValid !== replacement.isValid ||
       !sameSectors(previous.sectorTimes, replacement.sectors)) ? [previous.id] : [];
   });
-  if (ownershipChanged) {
-    await executeTransactionStatement(transaction, db.delete(liveCaptureMembers).where(inArray(liveCaptureMembers.lapId, rows.map(({ id }) => id))));
-    await executeTransactionStatement(transaction, db.update(sessions).set({ captureLayoutVersion: null, captureManifestFile: null, captureArchiveFile: null }).where(eq(sessions.id, sessionId)));
-    await executeTransactionStatement(transaction, db.update(laps).set({ captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null }).where(eq(laps.sessionId, sessionId)));
-    await executeTransactionStatement(transaction, db.update(sessionCaptureSplitJobs).set({
-      jobId: randomUUID(), attemptId: sql`${sessionCaptureSplitJobs.attemptId} + 1`,
-      status: "failed", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`,
-      errorCode: "stale-publication", errorMessage: "Lap ownership changed during reprocessing",
-      stagingPath: null, updatedAt: new Date().toISOString(),
-    }).where(and(eq(sessionCaptureSplitJobs.sessionId, sessionId), or(
-      eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
-      eq(sessionCaptureSplitJobs.status, "verifying"), eq(sessionCaptureSplitJobs.status, "publishing"),
-      eq(sessionCaptureSplitJobs.status, "ready"),
-    ))));
-  }
+  if (ownershipChanged) await withdrawSplitPublications(transaction, sessionId, rows.map(({ id }) => id), options.preserveOriginalSourceArtifacts);
   const invalidate = async (ids: readonly number[]) => {
     for (const id of ids) {
       await executeTransactionStatement(transaction, db.delete(lapMetrics).where(eq(lapMetrics.lapId, id)));
@@ -353,41 +550,17 @@ export async function replaceLapsForSession(
     await executeTransactionStatement(transaction, db.delete(lineSpreadCache).where(eq(lineSpreadCache.experimentId, Number(row.experiment_id))));
   }
   await invalidate(rows.map(({ id }) => id));
+  if (identityChanged && rows.length > 0) {
+    await executeTransactionStatement(transaction, db.update(lapGuidReconciliation).set({ status: "held_ambiguous" })
+      .where(inArray(lapGuidReconciliation.lapId, rows.map(({ id }) => id))));
+  }
+  const sourceBinding = await originalSourceBinding(transaction, sessionId, replacements, options);
   for (const id of deleted) await executeTransactionStatement(transaction, db.delete(laps).where(eq(laps.id, id)));
   for (const replacement of replacements) {
-    const values = {
-      lapNumber: replacement.lapNumber,
-      lapTime: replacement.lapTime,
-      isValid: replacement.isValid,
-      rawByteOffset: replacement.rawByteOffset,
-      rawFrameCount: replacement.rawFrameCount,
-      invalidReason: replacement.invalidReason,
-      sectorTimes: replacement.sectors,
-      nativeSectorTimes: replacement.nativeSectors ?? null,
-      classification: replacement.classification,
-      ...replacement.metrics,
-      ...replacement.versionIdentity,
-    };
-    let lapId = replacement.lapId;
-    if (lapId !== null) {
-      await executeTransactionStatement(transaction, db.update(laps).set(values).where(eq(laps.id, lapId)));
-    } else {
-      const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
-        sessionId,
-        ...values,
-        isFavorite: replacement.isFavorite,
-        tuneId: replacement.tuneId,
-        notes: replacement.notes,
-      }).returning({ id: laps.id }));
-      lapId = Number(inserted.rows[0]!.id);
-      invalidated.push(lapId);
-    }
-    if (replacement.timeAttackRun !== undefined) {
-      await executeTransactionStatement(transaction, db.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId)));
-      if (replacement.timeAttackRun) {
-        await executeTransactionStatement(transaction, db.insert(timeAttackRuns).values({ ...replacement.timeAttackRun, lapId, splitsMs: JSON.stringify(replacement.timeAttackRun.splitsMs) }));
-      }
-    }
+    const lapId = await writeReplacementLap(transaction, sessionId, rows.find(({ id }) => id === replacement.lapId), replacement);
+    if (replacement.lapId === null) invalidated.push(lapId);
+    await bindReplacementLap(transaction, sourceBinding, replacement, lapId);
+    if (replacement.timeAttackRun !== undefined) await writeTimeAttackRun(transaction, lapId, replacement.timeAttackRun);
   }
   if (sessionIdentity) {
     await executeTransactionStatement(transaction, db.update(sessions).set(sessionIdentity).where(eq(sessions.id, sessionId)));

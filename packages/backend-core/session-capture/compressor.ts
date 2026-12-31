@@ -46,6 +46,7 @@ import { fileIdentity, withVerifiedGzip } from "./gzip-swap";
 import { loadCaptureManifest } from "./source-loader";
 import { findLapsToSlice, sliceLapFile, type LapSlicingOutcome, type LapToSlice } from "./lap-slicer";
 import { BUNDLE_TEMP_NAME, isKeptAsIs, UnreadableCaptureError, zstdCaptureFileInPlace } from "./zstd-swap";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { preserveLmuOpponentIndex, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const COMPRESSION_DELAY_MS = 30 * 60 * 1000;
@@ -82,28 +83,42 @@ async function writeCompressedFile(binPath: string): Promise<CompressedFile> {
   });
 }
 
-async function compressSessionGroup(ids: number[], binPath: string): Promise<void> {
-  const compressedFile = await writeCompressedFile(binPath);
+async function withSourceMutation<T>(sessionIds: readonly number[], operation: () => Promise<T>): Promise<T> {
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
-    await withDatabaseWrite(() => db.transaction(async (tx) => {
-      await tx.update(sessions).set({ rawFile: compressedFile.gzPath }).where(eq(sessions.rawFile, binPath)).run();
-      await tx.update(dashboardSummaryState).set({ captureReady: 0 }).where(inArray(dashboardSummaryState.sessionId, ids)).run();
-    }));
-  } catch (error) {
-    await rm(compressedFile.gzPath, { force: true }).catch((cleanupError) => {
-      console.error(`[Compressor] Failed to remove uncommitted target ${compressedFile.gzPath}:`, cleanupError);
-    });
-    throw error;
+    return await operation();
+  } finally {
+    releaseSources();
   }
-  const preserved = await republishPersistedDashboardCaptureFacts(ids);
-  if (!preserved) {
-    for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
-  }
+}
 
-  // After a power cut the database could otherwise point to the .bin again.
-  if (await flushDatabaseToDisk()) unlinkSync(binPath);
-  else console.warn(`[Compressor] ${binPath} stays until the next cleanup, because the database is in use`);
-  console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
+async function compressSessionGroup(binPath: string): Promise<void> {
+  const references = await readDb.select({ id: sessions.id }).from(sessions).where(eq(sessions.rawFile, binPath)).all();
+  const ids = references.map(({ id }) => id);
+  if (ids.length === 0) return;
+  await withSourceMutation(ids, async () => {
+    const compressedFile = await writeCompressedFile(binPath);
+    try {
+      await withDatabaseWrite(() => db.transaction(async (tx) => {
+        await tx.update(sessions).set({ rawFile: compressedFile.gzPath }).where(eq(sessions.rawFile, binPath)).run();
+        await tx.update(dashboardSummaryState).set({ captureReady: 0 }).where(inArray(dashboardSummaryState.sessionId, ids)).run();
+      }));
+    } catch (error) {
+      await rm(compressedFile.gzPath, { force: true }).catch((cleanupError) => {
+        console.error(`[Compressor] Failed to remove uncommitted target ${compressedFile.gzPath}:`, cleanupError);
+      });
+      throw error;
+    }
+    const preserved = await republishPersistedDashboardCaptureFacts(ids);
+    if (!preserved) {
+      for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
+    }
+
+    // After a power cut the database could otherwise point to the .bin again.
+    if (await flushDatabaseToDisk()) unlinkSync(binPath);
+    else console.warn(`[Compressor] ${binPath} stays until the next cleanup, because the database is in use`);
+    console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
+  });
 }
 
 /**
@@ -257,8 +272,12 @@ async function compressBundle(manifestPath: string, gameId: string, sessionIds: 
     return progress.replaced;
   };
   if (files.length > 0 || lapsToSlice.length > 0) {
-    if (gameId !== "lmu") await compressFiles();
-    else if (!await preserveLmuOpponentIndex(manifestPath, compressFiles)) return;
+    const finished = await withSourceMutation(sessionIds, async () => {
+      if (gameId === "lmu") return preserveLmuOpponentIndex(manifestPath, compressFiles);
+      await compressFiles();
+      return true;
+    });
+    if (!finished) return;
   }
   if (!progress.compressed) return;
   if (progress.sliced) {
@@ -370,11 +389,11 @@ async function runCompression(userTriggered = false): Promise<void> {
   });
 }
 
-async function groupCompressibleSessions(
+async function findCompressibleCaptures(
   candidates: Awaited<ReturnType<typeof getUncompressedSessions>>,
-): Promise<Map<string, number[]>> {
-  const groupedCandidates = new Map<string, number[]>();
-  for (const { id, rawFile } of candidates) {
+): Promise<Set<string>> {
+  const captures = new Set<string>();
+  for (const { rawFile } of candidates) {
     // A session's ordinary raw-file reference is expected; only protect
     // paths owned by live epochs or pending split work. The shared path set
     // also includes every sessions.raw_file, so consulting it here would
@@ -383,11 +402,9 @@ async function groupCompressibleSessions(
       .from(sessions).where(eq(sessions.rawFile, rawFile)).all();
     if (rows.some((row) => row.captureLayoutVersion != null || row.captureArchiveFile != null)) continue;
     if (await hasActiveCaptureWork(rawFile, rows.map((row) => row.id))) continue;
-    const ids = groupedCandidates.get(rawFile) ?? [];
-    if (!ids.includes(id)) ids.push(id);
-    groupedCandidates.set(rawFile, ids);
+    captures.add(rawFile);
   }
-  return groupedCandidates;
+  return captures;
 }
 
 async function findOrphanCaptures(
@@ -403,12 +420,12 @@ async function findOrphanCaptures(
     path.endsWith(".bin") && !dbPaths.has(path) && !protectedPaths.has(resolve(path)));
 }
 
-async function compressSessionGroups(groupedCandidates: ReadonlyMap<string, number[]>): Promise<void> {
-  for (const [rawFile, ids] of groupedCandidates) {
+async function compressSessionGroups(captures: ReadonlySet<string>): Promise<void> {
+  for (const rawFile of captures) {
     if (isSessionActive()) break;
     try {
       if (!existsSync(rawFile) || await readStoredEncoding(rawFile) !== "identity") continue;
-      await compressSessionGroup(ids, rawFile);
+      await compressSessionGroup(rawFile);
     } catch (err) {
       console.error(`[Compressor] Failed to compress capture ${rawFile}:`, err);
     }
@@ -430,19 +447,18 @@ async function compressOrphanFiles(orphanPaths: readonly string[]): Promise<void
 async function compressSingleFileCaptures(userTriggered: boolean, ageMs: number): Promise<void> {
   const protectedPaths = await loadReferencedCapturePaths();
   const candidates = await getUncompressedSessions(ageMs);
-  const groupedCandidates = await groupCompressibleSessions(candidates);
-  const dbPaths = new Set(groupedCandidates.keys());
+  const captures = await findCompressibleCaptures(candidates);
 
-  const orphanPaths = await findOrphanCaptures(userTriggered, dbPaths, protectedPaths);
+  const orphanPaths = await findOrphanCaptures(userTriggered, captures, protectedPaths);
 
-  const total = groupedCandidates.size + orphanPaths.length;
+  const total = captures.size + orphanPaths.length;
   if (total === 0) {
     console.debug("[Compressor] No sessions to compress");
     return;
   }
 
-  console.log(`[Compressor] Compressing ${candidates.length} session(s) across ${groupedCandidates.size} capture(s), ${orphanPaths.length} orphan file(s)…`);
-  await compressSessionGroups(groupedCandidates);
+  console.log(`[Compressor] Compressing ${candidates.length} session(s) across ${captures.size} capture(s), ${orphanPaths.length} orphan file(s)…`);
+  await compressSessionGroups(captures);
   await compressOrphanFiles(orphanPaths);
 }
 

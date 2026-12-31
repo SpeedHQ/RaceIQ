@@ -5,6 +5,8 @@ import { gzip, gzipSync, gunzip, gunzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
 import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type RecordedAccBroadcastBatch } from "../acc/broadcast-capture";
+export type { PortableCaptureIdentity, PortableLapIdentity } from "./original-source";
+export { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
 
 function isLmuSourceFrame(frame: Buffer): boolean {
   return isLmuSparseSourceFrame(frame);
@@ -20,6 +22,8 @@ export const SEGMENT_BOUNDARY_VERSION = 1;
 export const SEGMENT_CONTEXT_MAGIC = 0x58544753;
 export const SEGMENT_CONTEXT_VERSION = 1;
 export const SEGMENT_CONTEXT_END_MAGIC = 0x454e4353;
+export const SESSION_CLOCK_ANCHOR_MAGIC = 0x31414352;
+export const SESSION_CLOCK_ANCHOR_VERSION = 1;
 export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
 /** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
@@ -41,6 +45,7 @@ type ParserBootstrapRecord = {
 type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
 export type SessionCaptureRecord =
   | { kind: "frame"; offset: number; endOffset: number; prefixOffset?: number; frame: Buffer; frameTimeMs?: number }
+  | { kind: "clock-anchor"; offset: number; endOffset: number; frameTimeMs: number; utcTimeMs: number }
   | { kind: "segment-boundary"; offset: number; endOffset: number }
   | { kind: "segment-context"; offset: number; endOffset: number }
   | { kind: "segment-context-end"; offset: number; endOffset: number }
@@ -82,6 +87,43 @@ export function encodeSegmentContextEndFrame(): Buffer {
   frame.writeUInt32LE(SEGMENT_CONTEXT_END_MAGIC, 8);
   frame.writeUInt32LE(SEGMENT_CONTEXT_VERSION, 12);
   return frame;
+}
+/** Encode an actual clock pair, or an explicitly proven capture-UTC identity mapping. */
+export function encodeSessionClockAnchor(frameTimeMs: number, utcTimeMs: number): Buffer {
+  if (!Number.isSafeInteger(frameTimeMs) || frameTimeMs < 0 ||
+      !Number.isSafeInteger(utcTimeMs) || utcTimeMs < 0 || utcTimeMs > 253_402_300_799_999) {
+    throw new RangeError("Invalid session clock anchor");
+  }
+  const frame = Buffer.alloc(32);
+  frame.writeUInt32LE(META_FRAME_MAGIC, 0);
+  frame.writeUInt32LE(24, 4);
+  frame.writeUInt32LE(SESSION_CLOCK_ANCHOR_MAGIC, 8);
+  frame.writeUInt32LE(SESSION_CLOCK_ANCHOR_VERSION, 12);
+  frame.writeBigUInt64LE(BigInt(frameTimeMs), 16);
+  frame.writeBigUInt64LE(BigInt(utcTimeMs), 24);
+  return frame;
+}
+export function decodeSessionClockAnchorPayload(payload: Buffer): Omit<Extract<SessionCaptureRecord, { kind: "clock-anchor" }>, "offset" | "endOffset"> | null {
+  if (payload.length < 4 || payload.readUInt32LE(0) !== SESSION_CLOCK_ANCHOR_MAGIC) return null;
+  if (payload.length !== 24) throw new Error("Malformed session clock anchor");
+  if (payload.readUInt32LE(4) !== SESSION_CLOCK_ANCHOR_VERSION) throw new Error("Unsupported session clock anchor version");
+  const frameTimeMs = payload.readBigUInt64LE(8);
+  const utcTimeMs = payload.readBigUInt64LE(16);
+  if (frameTimeMs > BigInt(Number.MAX_SAFE_INTEGER) || utcTimeMs > BigInt(Number.MAX_SAFE_INTEGER) ||
+      utcTimeMs > 8_640_000_000_000_000n) throw new Error("Invalid session clock anchor");
+  return { kind: "clock-anchor", frameTimeMs: Number(frameTimeMs), utcTimeMs: Number(utcTimeMs) };
+}
+export function encodeSessionMetadataRecord(record: Exclude<SessionCaptureRecord, { kind: "frame" }>): Buffer {
+  switch (record.kind) {
+    case "clock-anchor": return encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
+    case "segment-boundary": return encodeSegmentBoundaryFrame();
+    case "segment-context": return encodeSegmentContextFrame();
+    case "segment-context-end": return encodeSegmentContextEndFrame();
+    case "parser-bootstrap": return encodeParserBootstrapFrame(record.gameId, record.payload);
+    case "acc-broadcast":
+    case "acc-broadcast-malformed":
+    case "metadata": return record.bytes;
+  }
 }
 export function encodeParserBootstrapFrame(gameId: ParserBootstrapGameId, payload: Uint8Array): Buffer {
   const gameCode = CAPTURE_GAME_IDS.indexOf(gameId) + 1;
@@ -188,6 +230,8 @@ type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
 class CaptureRecordState {
   pendingPrefixOffset: number | undefined = undefined;
   private previous: Buffer | null = null;
+  private sawFrame = false;
+  private sawClockAnchor = false;
   private checkpointOffset = -1;
   private checkpointIdentity: string | null = null;
   private checkpointKunosMagic = 0;
@@ -204,7 +248,13 @@ class CaptureRecordState {
     if (kind !== "segment-context") this.clearCheckpoint();
   }
 
+  enterClockAnchor(): void {
+    if (this.sawFrame || this.sawClockAnchor) throw new Error("Invalid or misplaced session clock anchor");
+    this.sawClockAnchor = true;
+  }
+
   decodeFrame(payload: Buffer, recordOffset: number): Buffer {
+    this.sawFrame = true;
     let frame = payload;
     if (isLmuSparseFrame(payload)) frame = this.decodeLmuDelta(payload, recordOffset);
     else if (isKunosSparseFrame(payload)) frame = this.decodeKunosDelta(payload, recordOffset);
@@ -289,12 +339,19 @@ export function segmentMarkerKind(payload: Buffer): SegmentMarkerKind | null {
 function metaRecordEnd(bytes: Buffer, offset: number): number {
   if (offset + 8 > bytes.length) return -1;
   const endOffset = offset + 8 + bytes.readUInt32LE(offset + 4);
-  return endOffset > bytes.length ? -1 : endOffset;
+  if (endOffset <= bytes.length) return endOffset;
+  if (bytes.length - (offset + 8) >= 4 && bytes.readUInt32LE(offset + 8) === SESSION_CLOCK_ANCHOR_MAGIC) throw new Error("Truncated session clock anchor");
+  return -1;
 }
 
 /** Applies a META record to `state`; returns its record only when `emit` is set and the marker is meaningful. */
-function readMetaRecord(state: CaptureRecordState, bytes: Buffer, offset: number, endOffset: number, emit: boolean): SessionCaptureRecord | null {
+function readMetaRecord(state: CaptureRecordState, bytes: Buffer, offset: number, endOffset: number, emit: boolean, strict: boolean): SessionCaptureRecord | null {
   const payload = bytes.subarray(offset + 8, endOffset);
+  const anchor = decodeSessionClockAnchorPayload(payload);
+  if (anchor) {
+    state.enterClockAnchor();
+    return emit ? { ...anchor, offset, endOffset } : null;
+  }
   if (isAccBroadcastPayload(payload)) {
     state.pendingPrefixOffset ??= offset;
     return emit ? accBroadcastRecord(payload, offset, endOffset, bytes.subarray(offset, endOffset)) : null;
@@ -302,18 +359,20 @@ function readMetaRecord(state: CaptureRecordState, bytes: Buffer, offset: number
   if (payload.length === MARKER_PAYLOAD_BYTES) {
     const kind = segmentMarkerKind(payload);
     if (kind) state.enterSegmentMarker(kind);
+    else if (strict && !isSparseCaptureFormatPayload(payload)) throw new Error(`Unknown capture segment marker at ${offset}`);
     return kind && emit ? { kind, offset, endOffset } : null;
   }
-  return readPlainMetaRecord(state, payload, bytes, offset, endOffset, emit);
+  return readPlainMetaRecord(state, payload, bytes, offset, endOffset, emit, strict);
 }
 
-function readPlainMetaRecord(state: CaptureRecordState, payload: Buffer, bytes: Buffer, offset: number, endOffset: number, emit: boolean): SessionCaptureRecord | null {
+function readPlainMetaRecord(state: CaptureRecordState, payload: Buffer, bytes: Buffer, offset: number, endOffset: number, emit: boolean, strict: boolean): SessionCaptureRecord | null {
   const bootstrap = decodeParserBootstrapPayload(payload);
   if (bootstrap) {
     state.clearCheckpoint();
     return emit ? { ...bootstrap, offset, endOffset } : null;
   }
   if (payload.length === META_FRAME_PAYLOAD_BYTES) return null;
+  if (strict) throw new Error(`Unknown capture metadata at ${offset}`);
   state.pendingPrefixOffset ??= offset;
   return emit ? { kind: "metadata", offset, endOffset, bytes: bytes.subarray(offset, endOffset) } : null;
 }
@@ -366,13 +425,14 @@ export function* iterateSessionCaptureRecords(
   requestedOffset = readRecorderFrameStreamStart(bytes),
   options: SessionFrameIterationOptions = {},
 ): Generator<SessionCaptureRecord> {
+  const { strict = false } = options;
   let offset = decodeStartOffset(bytes, requestedOffset, readRecorderFrameStreamStart(bytes));
   const state = new CaptureRecordState();
   while (offset + 4 <= bytes.length) {
     if (bytes.readUInt32LE(offset) === META_FRAME_MAGIC) {
       const endOffset = metaRecordEnd(bytes, offset);
       if (endOffset < 0) break;
-      const record = readMetaRecord(state, bytes, offset, endOffset, offset >= requestedOffset);
+      const record = readMetaRecord(state, bytes, offset, endOffset, offset >= requestedOffset, strict);
       if (record) yield record;
       offset = endOffset;
       continue;
@@ -386,7 +446,7 @@ export function* iterateSessionCaptureRecords(
     state.pendingPrefixOffset = undefined;
     offset = endOffset;
   }
-  if (offset < bytes.length && options.strict) throw new Error(`Truncated session capture record at ${offset}`);
+  if (offset < bytes.length && strict) throw new Error(`Truncated session capture record at ${offset}`);
 }
 
 /** Reads exact byte counts from a chunked stream and tracks the stream offset. */
@@ -493,8 +553,13 @@ function readStreamedMarker(state: CaptureRecordState, payload: Buffer, offset: 
   return null;
 }
 
-/** Unlike the buffer reader, strict streams reject unknown META records and lenient ones keep 4-byte metadata. */
+/** Unlike the buffer reader, lenient streams keep 4-byte metadata. */
 function readStreamedMetaRecord(state: CaptureRecordState, payload: Buffer, offset: number, endOffset: number, strict: boolean): SessionCaptureRecord | null {
+  const anchor = decodeSessionClockAnchorPayload(payload);
+  if (anchor) {
+    state.enterClockAnchor();
+    return { ...anchor, offset, endOffset };
+  }
   if (isAccBroadcastPayload(payload)) {
     state.pendingPrefixOffset ??= offset;
     return accBroadcastRecord(payload, offset, endOffset, metaRecordBytes(payload));
@@ -566,7 +631,7 @@ export function* iterateSessionImportFrames(bytes: Buffer): Generator<SessionImp
     else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
     else if (record.kind === "parser-bootstrap") yield { kind: record.kind, gameId: record.gameId, formatVersion: record.formatVersion, payload: record.payload };
     else if (record.kind === "frame") yield record.frame;
-    else yield { kind: "metadata", bytes: record.kind === "metadata" ? record.bytes : bytes.subarray(record.offset, record.endOffset) };
+    else if (record.kind !== "clock-anchor") yield { kind: "metadata", bytes: record.kind === "metadata" ? record.bytes : bytes.subarray(record.offset, record.endOffset) };
   }
 }
 export function* iterateSessionFrameRecords(

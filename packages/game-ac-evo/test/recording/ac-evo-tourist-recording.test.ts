@@ -13,6 +13,8 @@ import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
+import { NativeAttributionTracker } from "@raceiq/game-sdk/lap-detection/native-attribution";
+import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 
 const RECORDING_PARTS = [
   "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
@@ -24,6 +26,7 @@ let capture: Buffer;
 let fullFinishes: Finish[] = [];
 let compactFinishes: Finish[] = [];
 let detectedLaps: CapturedLap[] = [];
+let drivenStints: DriverAttributionStint[] = [];
 let detectedWindows: { packets: TelemetryPacket[]; lapTime: number; isValid: boolean }[] = [];
 
 type CaptureEvent =
@@ -83,6 +86,7 @@ async function replayFullDetector(): Promise<CapturedLap[]> {
   const laps: CapturedLap[] = [];
   let db = new CapturingDbAdapter();
   let detector = new LapDetectorAcEvo({ db, callbacks: { onLapComplete: (event) => detectedWindows.push(event) } });
+  let tracker = new NativeAttributionTracker();
   let cache = createAcEvoParserCache();
   for (const event of captureEvents(capture)) {
     if (event.kind === "segment-boundary") {
@@ -90,6 +94,7 @@ async function replayFullDetector(): Promise<CapturedLap[]> {
       laps.push(...db.laps);
       db = new CapturingDbAdapter();
       detector = new LapDetectorAcEvo({ db, callbacks: { onLapComplete: (lap) => detectedWindows.push(lap) } });
+      tracker = new NativeAttributionTracker();
       cache = createAcEvoParserCache();
       continue;
     }
@@ -97,10 +102,12 @@ async function replayFullDetector(): Promise<CapturedLap[]> {
     if (!packet || event.isContext) continue;
     if (!isAcEvoTouristLayout(packet)) throw new Error("Capture frame lost AC EVO tourist source identity");
     normalizeTelemetryPacket(packet);
+    tracker.observe(packet, [{ gameId: "ac-evo", source: "ac-evo-shared-memory", actorId: "ac-evo-control:local-player", revision: 1 }], event.timeMs);
     await detector.feed(packet, event.offset);
   }
   await detector.finalizeCurrentSession();
   laps.push(...db.laps);
+  drivenStints = tracker.stints;
   return laps;
 }
 
@@ -260,6 +267,15 @@ describe("AC EVO tourist source finish metadata", () => {
     }
     expect(compactFinishes.filter((finish) => finish.time === 401.277 || finish.time === 398.781).length).toBeGreaterThanOrEqual(2);
   });
+  test("driving a 0.9.1 lap is Self apart from the half-second stalls in the recording", () => {
+    const { source } = detectedLaps.find((lap) => lap.lapTime === 398.781)!.driverAttribution!;
+    const duringLap = drivenStints.filter((stint) => stint.startMs < source.endMs && stint.endMs! > source.startMs);
+    const drivenMs = duringLap.reduce((total, { attribution, startMs, endMs }) =>
+      total + (attribution === "Self" ? Math.min(endMs!, source.endMs) - Math.max(startMs, source.startMs) : 0), 0);
+    expect(drivenMs).toBeGreaterThan(395_000);
+    expect(duringLap.filter((stint) => stint.attribution !== "Self").every((stint) => stint.attribution === "Unknown" && stint.endMs! - stint.startMs < 600)).toBe(true);
+  });
+
   test("real detector persists only the two valid timed tourist finishes", async () => {
     const finished = detectedLaps.filter((lap) => lap.isValid && lap.invalidReason === null);
     expect(finished.map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);

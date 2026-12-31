@@ -65,6 +65,18 @@ Seed is idempotent. Seeded sessions retain live `source` metadata (`NULL`); seed
 
 A default seed (every game, no fixture overrides) into a `DATA_DIR` without a database is cached under `node_modules/.cache/raceiq-db-seed/`, keyed by the seed's code and fixtures. Later seeds with unchanged inputs restore that snapshot, including after `--clean`, and only rebuild the LMU opponent index. A snapshot holds no chat memory: a restore keeps the `chat-memory.db` already in `DATA_DIR` and adds the demo chats to it, as an import does. Capture files are hardlinked where the volume allows. Pass `--no-cache` to import the fixtures instead; CI never uses the cache.
 
+## Local Online services
+
+Source development uses the development leaderboard server set in `.env.development`. It never uses the production server or production credentials from the OS keystore.
+
+To run against a local server, start `apps/leaderboard` from the `online` repository and set its address:
+
+```dotenv
+RACEIQ_DEV_ONLINE_ORIGIN=http://127.0.0.1:8787
+```
+
+Remove the variable to turn RaceIQ Online off. Offline telemetry, recordings and the local dashboard work without it. Development sign-ins are kept in memory only.
+
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken
 Spa recording and retain the complete 22 October multiplayer recording:

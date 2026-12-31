@@ -13,7 +13,7 @@ import { closeSync, createReadStream, existsSync, fsyncSync, linkSync, openSync,
 import { createWriteStream } from "node:fs";
 import { createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
-import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
+import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame, encodeSessionClockAnchor, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { readStoredFile } from "@raceiq/capture-formats/session/stored-file";
 import { cutStreamedPieces, writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
@@ -503,6 +503,10 @@ function updateSemanticDigest(hash: Hash, value: unknown): void {
 
 function updateDigest(hash: Hash, record: SessionCaptureRecord, decoded?: IRacingSourceFrame): void {
   if (record.kind !== "frame") {
+    if (record.kind === "clock-anchor") {
+      hash.update(encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs));
+      return;
+    }
     hash.update(`marker:${record.kind}\0`);
     return;
   }
@@ -594,6 +598,9 @@ class DownsampleRewriter {
         return;
       case "parser-bootstrap":
         throw new DownsampleRecordingError("unsupported-format", "Checkpoint-initialized recordings cannot be downsampled");
+      case "clock-anchor":
+        this.writeMarker(record, encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs));
+        return;
       case "segment-boundary":
         this.writeMarker(record, encodeSegmentBoundaryFrame());
         this.startSegment();

@@ -7,7 +7,6 @@ import { setTuneAssignment, getTuneAssignment, getTuneAssignments, deleteTuneAss
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getCommunityTunes } from "@raceiq/db/community-tune-queries";
 import { syncCommunityTunes } from "@raceiq/backend-core/tunes/community-sync";
-import { ensureLaptimesReady, getLaptimes, syncLaptimes } from "@raceiq/backend-core/sync/laptimes";
 import { communityRowToCatalog, CarIdQuerySchema } from "./tune-shared";
 
 
@@ -48,21 +47,6 @@ export const tuneCatalogRoutes = new Hono()
   // POST /api/tunes/community/refresh — force a CDN sync now
   .post("/api/tunes/community/refresh", async (c) => {
     const result = await syncCommunityTunes({ force: true });
-    return c.json(result);
-  })
-
-  // GET /api/laptimes — community leaderboard reference lap times for the game
-  // named in the X-Game-Id header (no fallback: without a header, no times).
-  .get("/api/laptimes", async (c) => {
-    const gameId = c.req.header("x-game-id") as GameId | undefined;
-    if (!gameId) return c.json([]);
-    await ensureLaptimesReady();
-    return c.json(getLaptimes(gameId));
-  })
-
-  // POST /api/laptimes/refresh — force a CDN sync now
-  .post("/api/laptimes/refresh", async (c) => {
-    const result = await syncLaptimes({ force: true });
     return c.json(result);
   })
 

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test, type Mock } from "bun:test";
 import app from "../../../src/routes/index";
-import { httpAccess } from "../../../src/runtime/http-access";
+import { getHttpAccess } from "../../../src/runtime/http-access";
 
 const ASSET = "/api/ac-evo-assets/free-roam/eifel.map.svg";
+const httpAccess = getHttpAccess();
 const usesSessions = httpAccess.usesSessions;
 let authorize: Mock<typeof httpAccess.authorize>;
 

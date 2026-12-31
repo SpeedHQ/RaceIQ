@@ -14,7 +14,6 @@ Network-backed seed and guide collectors. Entry points under `packages/tooling-d
 - F1 sources retry failed requests up to three attempts with 2 s / 4 s backoff.
 - ACC keeps site request order and 400 ms car throttle; YouTube metadata uses five workers and 150 ms per-item delay.
 - F1Laps setup details use three workers and 300 ms per-item delay; track orchestration uses four workers.
-- Leaderboards use six workers with shared F1 retry policy.
 - Car Wiki page/image batches remain 50 requests per batch with 300 ms between batches; HTML fallback and image downloads remain capped at ten concurrent requests.
 
 `http.ts` owns retry/delay HTTP primitives; `pool.ts` owns bounded concurrency. Scraper adapters own source-specific headers and parsing. Output modules own merge/upsert behavior and generated artifact paths.

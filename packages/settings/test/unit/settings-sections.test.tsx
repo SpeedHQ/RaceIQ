@@ -156,8 +156,8 @@ test("settings without a section show General", async () => {
   expect(address()).toBe("/settings");
 });
 
-test.each(["nonsense", "live-engineer"])("the address of a section that is not there, %s, opens General", async (id) => {
-  setFeatureFlags({ ...releaseFlags, liveSpotterEngineer: false });
+test.each(["nonsense", "live-engineer", "online"])("the address of a section that is not there, %s, opens General", async (id) => {
+  setFeatureFlags({ ...releaseFlags, liveSpotterEngineer: false, leaderboard: false });
   answerRequests({});
   const { address } = await openSettingsPage(`/settings/${id}`);
   await section("General");

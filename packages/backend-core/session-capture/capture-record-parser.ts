@@ -1,6 +1,7 @@
 import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 import {
   decodeParserBootstrapPayload,
+  decodeSessionClockAnchorPayload,
   META_FRAME_MAGIC,
   readFramePrefix,
   SEGMENT_BOUNDARY_MAGIC,
@@ -52,6 +53,8 @@ function decodeAccBroadcastRecord(bytes: Buffer, payload: Buffer, offset: number
 function decodeMetadataRecord(pending: Buffer, byteLength: number, offset: number): SessionCaptureRecord | null {
   const payload = pending.subarray(8, byteLength);
   const endOffset = offset + byteLength;
+  const anchor = decodeSessionClockAnchorPayload(payload);
+  if (anchor) return { ...anchor, offset, endOffset };
   const magic = payload.length >= 4 ? payload.readUInt32LE(0) : null;
   if (magic === ACC_BROADCAST_CAPTURE_MAGIC) return decodeAccBroadcastRecord(pending.subarray(0, byteLength), payload, offset, endOffset);
   if (payload.length === 8) {
@@ -167,6 +170,8 @@ interface CaptureRecordParserOptions {
 export class CaptureRecordParser {
   private pending: Buffer = Buffer.alloc(0);
   private offset = 0;
+  private sawFrame = false;
+  private sawClockAnchor = false;
   private initialized = false;
   private prefixOffset: number | undefined = undefined;
   private unknownMetadataOffset = -1;
@@ -231,6 +236,10 @@ export class CaptureRecordParser {
 
   private trackMetadata(kind: SessionCaptureRecord["kind"], payloadLength: number, offset: number): void {
     switch (kind) {
+      case "clock-anchor":
+        if (this.sawFrame || this.sawClockAnchor) throw new Error("Invalid or misplaced session clock anchor");
+        this.sawClockAnchor = true;
+        break;
       case "segment-boundary":
       case "segment-context-end":
         this.chain.reset();
@@ -261,6 +270,7 @@ export class CaptureRecordParser {
     if (pending.length < byteLength) return undefined;
     this.pending = pending.subarray(byteLength);
     this.offset = offset + byteLength;
+    this.sawFrame = true;
     const frame = this.chain.accept(pending.subarray(prefix.prefixBytes, byteLength), offset);
     const prefixOffset = this.prefixOffset;
     this.prefixOffset = undefined;

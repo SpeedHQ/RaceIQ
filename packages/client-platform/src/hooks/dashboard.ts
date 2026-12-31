@@ -10,7 +10,7 @@ import { useGameId } from "../stores/game";
 
 export type PeriodKey = "today" | "week" | "month" | "year";
 const DASHBOARD_REFRESH_EVENT = "raceiq:dashboard-refresh";
-const dashboardQueryKeys = {
+export const dashboardQueryKeys = {
   all: ["dashboard"] as const,
   data: (gameId: GameId | null, period: PeriodKey, from: string, to: string) => ["dashboard", gameId, period, from, to] as const,
   recap: ["dashboard-recap"] as const,

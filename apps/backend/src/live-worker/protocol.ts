@@ -7,7 +7,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { EngineerLapInfo, EngineerLiveTool, EngineerPlan, EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import type { ExperimentRunEventKind, LiveSessionIdentity } from "@raceiq/backend-core/experiments/run-service";
-import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import type { NativeBindingCandidates, RemoteLiveState, ResolvedNativeBindingCandidate } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
@@ -23,6 +23,8 @@ export interface LiveWorkerData {
   authenticated: boolean;
   liveIssuesEnabled: boolean;
   inputs: LiveInputs;
+  /** Counts driver binding candidate changes for main and the Online worker. */
+  nativeSourceRevisionBuffer: SharedArrayBuffer;
 }
 
 /** Games read from shared memory. Forza and F1 arrive over UDP. */
@@ -53,6 +55,9 @@ export interface LiveWorkerCalls {
   recoverDeletedSessions(sessionIds: readonly number[]): Promise<boolean>;
   clearStrategyHistory(sessionId: number, driverKey: string): Promise<number>;
   awaitSessionCaptureClosed(sessionId: number): Promise<boolean>;
+  listNativeBindingCandidates(): Promise<NativeBindingCandidates>;
+  resolveNativeBindingCandidate(candidateId: string, expectedBindingRevision: number): Promise<ResolvedNativeBindingCandidate>;
+  consumeNativeBindingCandidate(candidateId: string, sourceRevision: number): Promise<void>;
   getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null>;
   startUdp(address: UdpAddress): Promise<number>;
   stopUdp(): Promise<void>;
@@ -99,6 +104,9 @@ export type WorkerToMain =
   | { type: "pipeline-event"; event: PipelineEvent }
   | { type: "strategy-history"; event: StrategyHistoryUpdatedMessage }
   | { type: "dashboard-updated" }
+  | { type: "online-sync" }
+  | { type: "native-bindings-changed"; sourceRevision: number }
+  | { type: "source-mutation"; sessionId: number; active: boolean }
   | { type: "driver-profile-lap"; gameId: GameId }
   | { type: "maintenance-lock-release"; lockId: number }
   | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }

@@ -52,9 +52,9 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       ...(name === "game-lmu" ? { testMatch: "browser/**/*.spec.ts" } : {}),
       dependencies: ["seeded-setup"],
       // Each worker owns its seeded server; order-dependent files opt into `describe.configure({ mode: "serial" })`.
-      fullyParallel: true,
+      fullyParallel: name !== "online",
       // Slowest measured test per project x4 (CI: 2 vCPU, one worker, tracing), at least 50s.
-      timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 60_000, "session-analyse": 200_000, setups: 120_000, overlays: 100_000, "game-lmu": 50_000 }[name],
+      timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 60_000, "session-analyse": 200_000, setups: 120_000, overlays: 100_000, "game-lmu": 50_000, online: 140_000 }[name],
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     })),
     {

@@ -6,6 +6,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
+import type { DriverAttributionStint, GameIdentityBinding } from "@raceiq/shared/driver-attribution";
 import { deleteSessionForImportRollback, enqueueSessionCaptureSplit, revokeUnreferencedLmuOpponentIndexes, updateSessionSource } from "../db/session-queries";
 import { finishesLap, splitTrailingRecord } from "../db/telemetry-replay-storage";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -61,12 +62,24 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     sessionSource?: string;
     rollbackFiles?: Iterable<string>;
   } = {}) {
-    super(options);
+    super({ ...options, sourceOrigin: { kind: "imported" } });
     this._sessionSource = options.sessionSource;
     for (const path of options.rollbackFiles ?? []) this.rawFiles.add(path);
   }
 
 
+  getDriverBindings(): Promise<{ revision: number; bindings: GameIdentityBinding[] }> {
+    // Legacy files have no captured binding history. Current bindings cannot
+    // retroactively identify their drivers; portable identities bypass replay.
+    return Promise.resolve({ revision: 0, bindings: [] });
+  }
+  setSessionDriverAttribution(sessionId: number, stints: readonly DriverAttributionStint[]): Promise<void> {
+    return super.setSessionDriverAttribution(sessionId, stints);
+  }
+  finalizeOriginalActivitySource(sessionId: number): Promise<void> {
+    // The inner offline adapter cannot attest a genuine native original.
+    return super.finalizeOriginalActivitySource(sessionId);
+  }
 
   async insertSession(
     carId: string,
@@ -108,7 +121,6 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     return id;
   }
 
-  // fallow-ignore-next-line unused-class-member -- called through the Pick<ImportCaptureAdapter> capture parameter in this file
   continueSessionOnNextInsert(): void {
     if (this.sessionIds.size === 0) {
       throw new Error("Cannot continue import segment before a session has started");
@@ -132,6 +144,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
       });
       return id;
     });
+    return this.trackLapWrite(pending);
+  }
+
+  private trackLapWrite(pending: Promise<number>): Promise<number> {
     this._pendingLapWrites.add(pending);
     void pending.then(
       () => this._pendingLapWrites.delete(pending),
@@ -141,6 +157,19 @@ export class ImportCaptureAdapter extends RealDbAdapter {
       },
     );
     return pending;
+  }
+
+  completeProvisionalLap(lapId: number, ...args: InsertLapParams): Promise<number> {
+    const [, , lapTime, isValid, , , , , , , classification] = args;
+    const pending = super.completeProvisionalLap(lapId, ...args).then((id) => {
+      const imported = this.laps.find((lap) => lap.lapId === id);
+      if (!imported) throw new Error("Retained imported provisional lap is missing");
+      imported.lapTime = lapTime;
+      imported.isValid = isValid;
+      imported.classification = classification;
+      return id;
+    });
+    return this.trackLapWrite(pending);
   }
   async deleteLap(lapId: number): Promise<void> {
     await super.deleteLap(lapId);
@@ -329,6 +358,7 @@ async function importTelemetrySource<T>(
         releaseImportOpponentSource = registerActiveLmuOpponentSource(recorder.path, "import");
       }
       await pipeline.flushSessionRecorder();
+      await pipeline.finalizeCurrentSession();
     } catch (error) {
       failure ??= error;
     }

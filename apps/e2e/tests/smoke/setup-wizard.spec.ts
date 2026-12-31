@@ -42,7 +42,9 @@ async function continueTo(page: Page, heading?: string) {
   const target = page.getByRole("heading", { level: 1, name: heading, exact: true });
   for (let step = 0; step < 14; step++) {
     if (heading && await target.isVisible()) return;
-    const button = page.getByRole("button", { name: /^(Get Started|Next|Skip for now|Finish)$/ });
+    const stayOffline = page.getByRole("button", { name: /^Stay offline/ });
+    if (await stayOffline.isVisible()) await stayOffline.click();
+    const button = page.getByRole("button", { name: /^(Get Started|Continue offline|Next|Skip for now|Finish)$/ });
     const isLast = await button.textContent() === "Finish";
     const before = await title.getAttribute("aria-label") ?? await title.innerText();
     await button.click();

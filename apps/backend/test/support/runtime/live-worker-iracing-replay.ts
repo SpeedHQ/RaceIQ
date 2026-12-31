@@ -62,6 +62,8 @@ function replaySnapshots({ stride, from, to, logging, sessions }: IRacingReplayP
   });
 }
 
+const PEEKED_VALUES = new Set<string | symbol>(["IsOnTrack", "SessionNum"]);
+
 /** Hands every recorded snapshot to the iRacing source exactly once. */
 export class IRacingReplayReader implements IRacingFrameReader {
   readonly exhausted: Promise<void>;
@@ -88,7 +90,7 @@ export class IRacingReplayReader implements IRacingFrameReader {
 
   /**
    * The source polls faster than it captures and keeps only the newest row, so a
-   * row stays on offer until the source reads its values.
+   * row stays on offer until the source reads more than the driver context it checks on every poll.
    */
   readLatest(): IRacingSdkSnapshot | null {
     const snapshot = this.snapshots[this.nextIndex];
@@ -96,15 +98,23 @@ export class IRacingReplayReader implements IRacingFrameReader {
     this.offered = true;
     const take = () => this.take();
     let taken = false;
+    const markTaken = () => {
+      if (taken) return;
+      taken = true;
+      take();
+    };
     return {
       ...snapshot,
-      get values() {
-        if (!taken) {
-          taken = true;
-          take();
-        }
-        return snapshot.values;
-      },
+      values: new Proxy(snapshot.values, {
+        get(values, key, receiver) {
+          if (!PEEKED_VALUES.has(key)) markTaken();
+          return Reflect.get(values, key, receiver);
+        },
+        ownKeys(values) {
+          markTaken();
+          return Reflect.ownKeys(values);
+        },
+      }),
     };
   }
 

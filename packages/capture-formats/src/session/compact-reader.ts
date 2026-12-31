@@ -1,4 +1,4 @@
-import { encodeMetaFrame, encodeSparseCaptureFormatFrame, META_FRAME_BYTES, type SessionCaptureRecord } from "./framing";
+import { encodeMetaFrame, encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame, META_FRAME_BYTES, type SessionCaptureRecord } from "./framing";
 import { encodeGenericSparseFrame, genericFrameIdentity } from "./generic-sparse";
 import {
   COMPACT_FILE_HEADER_BYTES, decodeChunkSections, decodeFileHeader, decodeIndex, GROUP_ENTRY_BYTES, isCompactCapture, MAX_RECORD_BYTES,
@@ -6,7 +6,7 @@ import {
   type ChunkSections, type CompactCaptureIndex, type CompactChunk,
 } from "./compact-format";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
-import { decodeMetaRecord, encodeMetaRecord } from "./meta-record";
+import { decodeMetaRecord } from "./meta-record";
 
 /** One chunk never covers more of the source than this, so a bad offset cannot cause a huge allocation. */
 const MAX_CHUNK_SOURCE_BYTES = 4 * MAX_RECORD_BYTES;
@@ -325,7 +325,7 @@ class SourceByteRestorer {
   writeRecord(output: Buffer, outputStart: number, record: SessionCaptureRecord): void {
     const at = record.offset - outputStart;
     if (record.kind !== "frame") {
-      encodeMetaRecord(record).copy(output, at);
+      encodeSessionMetadataRecord(record).copy(output, at);
       return;
     }
     const { frame, frameTimeMs, offset, endOffset } = record;

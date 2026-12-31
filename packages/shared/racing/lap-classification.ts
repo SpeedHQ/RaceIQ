@@ -1,4 +1,4 @@
-const LAP_CLASSIFICATIONS = [
+export const LAP_CLASSIFICATIONS = [
   "pace",
   "out_lap",
   "in_lap",

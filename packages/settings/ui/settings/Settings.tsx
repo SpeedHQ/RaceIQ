@@ -3,6 +3,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { Button } from "@raceiq/client-ui/button";
 import { LiveEngineerSection } from "@raceiq/live-engineer/ui";
+import { OnlineSection } from "@raceiq/online/ui";
 import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ComponentType, useEffect, useRef } from "react";
@@ -37,6 +38,7 @@ const SECTIONS: Record<SectionId, ComponentType> = {
   games: GamesSection,
   connection: ConnectionSection,
   storage: StorageSection,
+  online: OnlineSection,
   "live-engineer": RaceEngineerSection,
   ai: AiSection,
   access: AccessSection,
@@ -67,8 +69,9 @@ function SectionCard({ section, className }: { section: SectionId; className: st
   }, [target]);
 
   const Content = SECTIONS[section];
+  const hasOwnCards = section === "online";
   return (
-    <section ref={cardRef} aria-labelledby="settings-section" className={`max-h-full min-w-0 flex-col overflow-hidden rounded-app-card bg-app-card ${className}`}>
+    <section ref={cardRef} aria-labelledby="settings-section" className={`max-h-full min-w-0 flex-col overflow-hidden rounded-app-card ${hasOwnCards ? "" : "bg-app-card"} ${className}`}>
       <header className="flex min-h-9.5 shrink-0 items-center gap-1 px-4.5 pt-4.5 pb-2.5 @min-[640px]/workspace:px-5.5">
         <Link
           to="/settings"
@@ -79,7 +82,7 @@ function SectionCard({ section, className }: { section: SectionId; className: st
         </Link>
         <h2 ref={titleRef} id="settings-section" tabIndex={-1} className="text-xl font-semibold outline-none">{navLabels()[section]()}</h2>
       </header>
-      <div className="@container/settings min-h-0 overflow-y-auto overscroll-contain px-4.5 pt-1 pb-6 @min-[640px]/workspace:px-5.5">
+      <div className={`@container/settings min-h-0 overflow-y-auto overscroll-contain pt-1 pb-6 ${hasOwnCards ? "" : "px-4.5 @min-[640px]/workspace:px-5.5"}`}>
         <Content />
       </div>
     </section>
@@ -89,7 +92,8 @@ function SectionCard({ section, className }: { section: SectionId; className: st
 /** Without a section this shows General beside the list; a phone shows only the list. */
 export function Settings({ section }: { section?: string }) {
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
-  const isVisible = (id: SectionId) => id !== "live-engineer" || liveEngineerEnabled;
+  const onlineEnabled = useFeatureFlag("leaderboard");
+  const isVisible = (id: SectionId) => (id !== "live-engineer" || liveEngineerEnabled) && (id !== "online" || onlineEnabled);
   const current = section ?? "general";
   if (!isSectionId(current) || !isVisible(current)) return <Navigate to="/settings/$section" params={{ section: "general" }} replace />;
 

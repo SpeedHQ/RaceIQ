@@ -75,4 +75,4 @@ export const THREE_SESSIONS = trackLaps([
 ]);
 
 /** The desktop half of the laps view; the phone layout renders the same facts beside it. */
-export const desktopHalf = (container: HTMLElement) => container.querySelector("table")!.closest<HTMLElement>('[data-slot="tabs"]')!;
+export const desktopHalf = (container: HTMLElement) => container.querySelector("table")!.closest<HTMLElement>('[style*="--lap-toolbar-height"]')!;

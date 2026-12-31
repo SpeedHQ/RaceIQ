@@ -2000,7 +2000,7 @@ bun run test:affected-canary --commits 20
 |4|`assistant-ui`|18|10 are shared controls; the rest is transport, settings and stores|
 |5|`lap-replay`|23|`LoadingIndicator`, `SteeringWheel`, `AnalyseDataPanel`, `CompareAiPanel`, `TireDiagram`, `resolve-car-model`, `data/car-models`|
 |6|`overlays`|25|`RaceInfo`, `WeatherWidget`, `LiveTrackMap`, `CarDamageDiagram`, `WheelCard`; it also imports `stories/fakeData`, which must move out of stories|
-|7|`tracks-catalogue`|33|`AccTrackSetups`, `F125Leaderboard`, `TrackGuide`, `TrackSetups`, `DashboardInsights`|
+|7|`tracks-catalogue`|33|`AccTrackSetups`, `TrackGuide`, `TrackSetups`, `DashboardInsights`|
 |8|`sessions-page`|34|Import dialogs, `RaceResultLedger`, `SessionCleanupDialog` (also used by `settings`)|
 |9|`settings`|37|`ReleaseNotes`, `AccessSection`, `RecordingLayoutMigration`, `ClassificationMigration`, `SessionDownsampleDialog`|
 |10|`setups`|39|`AnalyseTrackPanel`, `F1SetupModal`, `SetupRangeBar`, experiment hooks|

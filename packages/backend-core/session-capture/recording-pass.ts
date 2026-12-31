@@ -3,8 +3,12 @@ import type { Stats } from "node:fs";
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Row, Transaction } from "@libsql/client";
-import { client, readClient } from "@raceiq/db";
+import { eq } from "drizzle-orm";
+import { Schema } from "effect";
+import { client, readClient, readDb } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { ManifestSchema, type Chunk, type Manifest } from "@raceiq/capture-splitting";
 import { isCompactCaptureFile } from "@raceiq/capture-formats/session/compact-reader";
 import { syncCreatedDirectories, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -14,6 +18,7 @@ import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { recordedLapSelection, recordedLapWindows } from "../db/session-queries";
 import { cacheDelete, LapPacketCollector } from "../db/telemetry-replay-storage";
 import { CaptureBundleWriter, type CaptureBundle } from "./capture-bundle-writer";
 import { detectCaptureLaps, type CaptureFrameRecord, type CaptureReplayRecorder } from "./capture-lap-detection";
@@ -179,6 +184,48 @@ async function storedBytes(session: RecordedSession): Promise<number> {
   return bytes;
 }
 
+/** Identity of an original recording, which its new files must keep so its laps can still be uploaded and reprocessed. */
+interface OriginalIdentity {
+  /** Empty unless the current manifest is the original one. */
+  manifest: Partial<Pick<Manifest, "sourceRevision" | "sourceClosed" | "originalActivityId" | "ownerUserId">>;
+  laps: ReadonlyMap<string, Partial<Chunk>>;
+  /** The current files hold an original lap that is no longer in the database. */
+  hasDeletedLaps: boolean;
+}
+
+async function readOriginalIdentity(session: RecordedSession): Promise<OriginalIdentity> {
+  const source = await readDb.select({ originalActivityId: sessions.originalActivityId, originalSourceRevision: sessions.originalSourceRevision })
+    .from(sessions).where(eq(sessions.id, session.id)).get();
+  const rows = await readDb.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, session.id)).all();
+  const current = session.captureManifestFile ? await loadCaptureManifest(session.captureManifestFile) : null;
+  const original = current?.version === 3 && current.originalActivityId !== undefined
+    && current.originalActivityId === source?.originalActivityId && current.sourceRevision === source.originalSourceRevision ? current : null;
+  const guids = new Set(rows.map((row) => row.lapGuid?.toLowerCase()));
+  return {
+    manifest: original ? {
+      sourceRevision: original.sourceRevision, originalActivityId: original.originalActivityId,
+      ...(original.sourceClosed === undefined ? {} : { sourceClosed: original.sourceClosed }),
+      ...(original.ownerUserId === undefined ? {} : { ownerUserId: original.ownerUserId }),
+    } : {},
+    laps: new Map(recordedLapWindows(rows, source).map(({ startByteOffset: _start, frameCount: _count, ...lap }) => (
+      [lap.lapId, { ...lap, sourceCoverageComplete: original !== null }]
+    ))),
+    hasDeletedLaps: original?.chunks.some(({ kind, lapGuid }) => kind === "lap" && lapGuid !== undefined && !guids.has(lapGuid.toLowerCase())) ?? false,
+  };
+}
+
+function withOriginalIdentity(bundle: CaptureBundle, identity: OriginalIdentity): CaptureBundle {
+  const { sourceRevision } = bundle.manifest;
+  const chunks = bundle.manifest.chunks.map((chunk) => {
+    const lap = chunk.lapId === undefined ? undefined : identity.laps.get(chunk.lapId);
+    return lap ? {
+      ...chunk, ...lap, sourceRevision,
+      sourceCoverageStart: chunk.firstOrdinal, sourceCoverageEnd: chunk.firstOrdinal + chunk.ownedFrameCount!,
+    } : chunk;
+  });
+  return { ...bundle, manifest: Schema.decodeSync(ManifestSchema)({ ...bundle.manifest, ...identity.manifest, chunks }) };
+}
+
 /** What a caller derives from the laps while the recording is read. */
 export interface RecordedLapConsumer {
   /** One lap as the app opens it. Laps come in the order they were driven. */
@@ -296,7 +343,8 @@ export async function readRecording(
   const { signal, onStep } = control;
   const directory = bundleDirectory(session);
   const staging = `${directory}.staging`;
-  const writer = rewrite === "never" ? null : new CaptureBundleWriter(staging, session.gameId);
+  const identity = rewrite === "never" ? null : await readOriginalIdentity(session);
+  const writer = !identity || (rewrite === "smaller" && identity.hasDeletedLaps) ? null : new CaptureBundleWriter(staging, session.gameId);
   const game = getServerGame(session.gameId);
   const capturingDb = new CapturingDbAdapter();
   const packets = new LapPacketCollector(game, (lapId, lapPackets) => consumer.lap?.(lapId, lapPackets));
@@ -316,7 +364,7 @@ export async function readRecording(
     if (!detection) signal.throwIfAborted();
     await reader.finish();
     if (!writer) return { capturingDb, rewritten: null };
-    const bundle = await writer.finish(randomUUID(), reader.tail);
+    const bundle = withOriginalIdentity(await writer.finish(identity!.manifest.sourceRevision ?? randomUUID(), reader.tail), identity!);
     if (rewrite === "smaller" && bundle.storedBytes >= await storedBytes(session)) return { capturingDb, rewritten: null };
     await saveManifest(staging, bundle);
     await onStep?.("written");

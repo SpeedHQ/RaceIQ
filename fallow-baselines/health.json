@@ -10403,11 +10403,6 @@
           "count": 1
         }
       },
-      "packages/tooling-data/src/scrapers/leaderboards/run.ts\u0000parseLeaderboard": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "packages/tooling-data/src/telemetry/ac-evo/scan-all-pages.ts\u0000handles": {
         "crap_moderate": {
           "count": 1
@@ -19520,11 +19515,6 @@
         "cyclomatic": 6,
         "cognitive": 7,
         "lines": 63
-      },
-      "packages/tooling-data/src/scrapers/leaderboards/run.ts\u0000parseLeaderboard": {
-        "cyclomatic": 6,
-        "cognitive": 8,
-        "lines": 13
       },
       "packages/tooling-data/src/telemetry/ac-evo/scan-all-pages.ts\u0000handles": {
         "cyclomatic": 5,

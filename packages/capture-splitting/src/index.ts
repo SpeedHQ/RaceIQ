@@ -10,7 +10,7 @@ import {
   PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { detectStoredEncoding, readStoredFile, storedFileHasDecodedLength, type StoredEncoding } from "@raceiq/capture-formats/session/stored-file";
-import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
+import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, LapProvenanceFields, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
 import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "./capture-member-writer";
 import { isNextLapWindow } from "./prepare";
@@ -227,7 +227,7 @@ export const splitCapture = (options: SplitOptions): Effect.Effect<PublishedMani
     const encoding = await readSourceEncoding(options.sourcePath, "FORMAT", "capture is too short");
     await mkdir(options.outputDirectory, { recursive: true });
     validateLapWindows(options.gameId, options.lapWindows);
-    const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, signal);
+    const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, options.sourceRevision, signal);
     try {
       await splitRecords(options, encoding, writer, signal);
       return await publishManifest(options, fileInfo.size, writer, signal);
@@ -324,14 +324,27 @@ const hasValidAuxiliaryContext = (manifest: PublishedManifest, chunk: PublishedC
     (chunk.trailingContextFrameCount ?? 0) <= maxTrailingFrames;
 };
 
+const isLapGuid = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+const hasProvenance = (chunk: PublishedChunk): boolean =>
+  (Object.keys(LapProvenanceFields) as (keyof typeof LapProvenanceFields)[]).some((field) => chunk[field] !== undefined);
+
+const hasValidProvenance = (chunk: PublishedChunk): boolean =>
+  !hasProvenance(chunk) || (
+    (chunk.lapGuid === undefined || isLapGuid(chunk.lapGuid)) &&
+    chunk.originalActivityId?.trim() !== "" && chunk.originalSourceRevision?.trim() !== "" &&
+    chunk.sourceCoverageStart !== undefined && chunk.sourceCoverageEnd !== undefined &&
+    chunk.sourceCoverageEnd > chunk.sourceCoverageStart && chunk.sourceCoverageComplete !== undefined && !!chunk.sourceRevision
+  );
+
 const verifyMemberOwner = ({ manifest, seenLapIds }: Verification, chunk: PublishedChunk, path: string, nativePrefixOffset: number | undefined): void => {
   const maxTrailingFrames = nativePrefixOffset === undefined ? 1 : MAX_CANDIDATE_SUFFIX_FRAMES;
   if (chunk.kind === "lap") {
-    if (!hasNewLapIdentity(chunk, seenLapIds) || !hasValidLapContext(chunk, manifest.gameId, maxTrailingFrames)) {
+    if (!hasNewLapIdentity(chunk, seenLapIds) || !hasValidLapContext(chunk, manifest.gameId, maxTrailingFrames) || !hasValidProvenance(chunk)) {
       throw new SplitFailure("VERIFY", `invalid or duplicate lap chunk: ${path}`);
     }
     seenLapIds.add(chunk.lapId!);
-  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
+  } else if (hasLapFields(chunk) || hasProvenance(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
     throw new SplitFailure("VERIFY", `auxiliary chunk has lap metadata: ${path}`);
   }
 };

@@ -47,6 +47,6 @@ export function createRaceStrategistAgent(tools: ToolsInput) {
     model: ({ requestContext }) => getModel("chat", requestContext),
     defaultOptions: () => ({ ...DEEPSEEK_AGENT_DEFAULTS, maxSteps: RACE_STRATEGIST_MAX_STEPS }),
     tools,
-    memory: getChatMemory(),
+    memory: () => getChatMemory(),
   });
 }

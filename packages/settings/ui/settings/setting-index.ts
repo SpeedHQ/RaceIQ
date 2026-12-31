@@ -47,6 +47,12 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "pitEnergySecondsPerFraction", section: "games", label: m.pit_fallback_energy_fraction, help: m.pit_fallback_desc },
   { id: "pitRepairSeconds", section: "games", label: m.pit_fallback_repair_seconds, help: m.pit_fallback_desc },
 
+  { id: "online-account", section: "online", label: m.online_account_title, help: m.online_signed_out_help },
+  { id: "online-sharing", section: "online", label: m.online_share_title, help: m.online_share_help, within: "online-account" },
+  { id: "online-setup-sharing", section: "online", label: m.online_setup_share_title, help: m.online_setup_share_help, within: "online-account" },
+  { id: "online-name", section: "online", label: m.online_name_title, help: m.online_name_help, within: "online-account" },
+  { id: "online-identity", section: "online", label: m.online_identity_title, help: m.online_identity_description },
+
   { id: "udp-port", section: "connection", label: m.label_udp_port, help: m.settings_connection_desc },
   { id: "ws-refresh-rate", section: "connection", label: m.settings_live_refresh_rate, help: m.settings_live_refresh_rate_desc },
   { id: "render-fps-cap", section: "connection", label: m.settings_render_frame_cap, help: m.settings_render_frame_cap_desc },

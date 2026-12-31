@@ -12,7 +12,7 @@
 import { resolve } from "node:path";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { getRunningGame } from "@raceiq/backend-core/games/running-game";
+import { getGameProcessStatus, getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
@@ -173,13 +173,23 @@ export class UdpListener {
     return telemetryPps;
   }
 
-  /** Logs game detection changes and finalizes the session if the game disconnects. */
+  /**
+   * Logs game detection changes and closes the recording source once the process monitor confirms the game exited.
+   * Silence and unknown or unmapped processes never close it.
+   */
   private trackGame(runningGame: ReturnType<typeof getRunningGame>): void {
-    if (this._lastDetectedGame?.id !== runningGame?.id) {
-      console.log(runningGame ? `[Game] ${runningGame.displayName} detected (state: ${runningGame.id})` : "[Game] state change to null");
-      this.source.gameChanged(runningGame?.id ?? null);
+    const prior = this._lastDetectedGame;
+    if (prior?.id === runningGame?.id) return;
+    if (prior && getGameProcessStatus(prior.id) === "absent") {
+      console.log(`[Game] tracked process exited: ${prior.id}`);
+      this.source.gameChanged(null);
+      this._lastDetectedGame = null;
     }
-    this._lastDetectedGame = runningGame;
+    if (runningGame) {
+      console.log(`[Game] ${runningGame.displayName} detected (state: ${runningGame.id})`);
+      this.source.gameChanged(runningGame.id);
+      this._lastDetectedGame = runningGame;
+    }
   }
 
   private trackRaceState(raceOn: boolean): void {

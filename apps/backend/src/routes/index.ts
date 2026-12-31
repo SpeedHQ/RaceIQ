@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
 import { IS_DEV, IS_E2E } from "@raceiq/runtime-config/env";
-import { hasDirectLocalAiAccess, httpAccess, isTrustedLocalRequest } from "../runtime/http-access";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { getHttpAccess, hasDirectLocalAiAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { udpListener } from "../runtime/udp-listener";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
 import { readCodexUsage } from "@raceiq/assistant/ai/codex-usage";
@@ -34,6 +35,8 @@ import { iracingRoutes } from "./games/iracing";
 import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
+import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
+import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
 import { gameDataRoutes } from "./game-data-routes";
 import { logbookRoutes } from "./logbook-routes";
@@ -42,12 +45,16 @@ import { voiceChatModelRoutes } from "../runtime/voice-chat";
 import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
+const onlineService = getOnlineService();
+const createOnlineRoutes = () => createOnlineApplicationRoutes(onlineService, onlineService, { isDev: IS_DEV, serverPort: Number(process.env.SERVER_PORT) || 3117 });
+
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
 import { raceEngineerAskRoutes } from "./race-engineer-ask-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
+    const httpAccess = getHttpAccess();
     const denied = await httpAccess.authorize(c.req.raw);
     if (denied) return denied;
     await next();
@@ -56,7 +63,7 @@ const app = new Hono()
   .use(
     "/*",
     cors({
-      origin: (origin, c) => (httpAccess.allowsOrigin(origin, c.req.raw) ? origin : ""),
+      origin: (origin, c) => (getHttpAccess().allowsOrigin(origin, c.req.raw) ? origin : ""),
       credentials: true,
       exposeHeaders: ["X-RaceIQ-CSRF"],
       // Studio needs its own headers; reflect them only for trusted origins.
@@ -66,7 +73,7 @@ const app = new Hono()
   .use("/*", errorLogger())
   .route("/", authRoutes)
   .route("/", createChatGptSubscriptionRoutes({
-    authorize: (request) => httpAccess.authorize(request),
+    authorize: (request) => getHttpAccess().authorize(request),
     isTrustedLocal: isTrustedLocalRequest,
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
@@ -107,7 +114,8 @@ const app = new Hono()
   .route("/", lmuSetupRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
-  .route("/", cacheRoutes);
+  .route("/", cacheRoutes)
+  .route("/", featureFlags().leaderboard ? createOnlineRoutes() : new Hono() as unknown as ReturnType<typeof createOnlineRoutes>);
 
 // Fixture import/replay routes stay unavailable in normal production. Compiled
 // Playwright runs opt in explicitly so they exercise the packaged server too.

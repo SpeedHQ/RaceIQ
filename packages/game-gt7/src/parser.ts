@@ -98,16 +98,13 @@ function captureParserCheckpoint(state: unknown): Uint8Array | null {
   return payload;
 }
 
-function restoreParserCheckpoint(_state: unknown, payload: Uint8Array): GT7ParserState | null {
-  if (payload.byteLength < 8 || payload.byteLength > 64 * 1024) return null;
+function restoreParserCheckpoint(_state: unknown, payload: Uint8Array): GT7ParserState {
   const bytes = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
-  if (bytes.readUInt32LE(0) !== CHECKPOINT_MAGIC) return null;
-  try {
+  if (bytes.length >= 8 && bytes.length <= 64 * 1024 && bytes.readUInt32LE(0) === CHECKPOINT_MAGIC) {
     const value: unknown = JSON.parse(bytes.toString("utf8", 4));
-    return isGT7ParserState(value) ? value : null;
-  } catch {
-    return null;
+    if (isGT7ParserState(value)) return value;
   }
+  throw new Error("Invalid GT7 parser checkpoint");
 }
 
 function nullableFinite(value: unknown): boolean {

@@ -29,6 +29,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 import { driverRoutes } from "../../../src/routes/driver-routes";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { recordFmSession, type RecordedFmLap } from "../../support/driver-profile/fm-recording";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -60,6 +61,7 @@ afterEach(async () => {
 
 async function record(...laps: RecordedFmLap[]) {
   const session = await recordFmSession(laps);
+  await attributeSessionToSelf(session.sessionId);
   sessions.push(session);
   return session;
 }
@@ -294,6 +296,7 @@ test("track segments edited while a worker is alive reach the next and the runni
     saveCorner("Before");
     saveTrackGeometry(slug, gameId, { segments: [{ key: "t1", startFrac: 0, endFrac: 1 }] });
     const session = await recordFmSession([{ frames: 90, coastFrames: 60 }], slug);
+    await attributeSessionToSelf(session.sessionId);
     sessions.push(session);
     install({ size: 1 });
     const cornerName = async (results: ReturnType<DriverLapRunner["run"]>) => (await results)[0]?.analysis?.metrics?.segmentStats[0]?.name;

@@ -2,6 +2,8 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
 /**
  * Session file cleanup for startup and scheduled maintenance.
  *
+ * Removes tiny `.bin` captures and orphaned `.bin`, `.bin.gz`, `.motec.zip`,
+ * and cloud-import setup attachments not referenced by session rows.
  * Removes unreferenced recording files and controlled legacy/indexed bundle artifacts.
  * Protects published references, shared sources, failed recordings that can be recovered, and active split attempts.
  */
@@ -81,7 +83,7 @@ export async function removeEmptyBundles(files: readonly string[]): Promise<void
 
 export async function loadReferencedCapturePaths(excludeCleanupPendingForManifest?: string): Promise<Set<string>> {
   const [sessionRows, jobRows, liveRows] = await Promise.all([
-    readDb.select({ id: sessions.id, gameId: sessions.gameId, rawFile: sessions.rawFile, archiveFile: sessions.captureArchiveFile, manifestFile: sessions.captureManifestFile }).from(sessions).all(),
+    readDb.select({ id: sessions.id, gameId: sessions.gameId, rawFile: sessions.rawFile, archiveFile: sessions.captureArchiveFile, manifestFile: sessions.captureManifestFile, setupPath: sessions.cloudImportSetupPath }).from(sessions).all(),
     readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId, sourcePath: sessionCaptureSplitJobs.sourcePath, stagingPath: sessionCaptureSplitJobs.stagingPath })
       .from(sessionCaptureSplitJobs).all(),
     readDb.select({ sourcePath: liveCaptures.sourcePath, archivePath: liveCaptures.archivePath, status: liveCaptures.status, committedArchiveLength: liveCaptures.committedArchiveLength })
@@ -94,6 +96,7 @@ export async function loadReferencedCapturePaths(excludeCleanupPendingForManifes
     if (row.rawFile) referenced.add(resolve(row.rawFile));
     if (row.archiveFile) referenced.add(resolve(row.archiveFile));
     if (row.manifestFile) referenced.add(resolve(row.manifestFile));
+    if (row.setupPath) referenced.add(resolve(row.setupPath));
     if (row.manifestFile) referenced.add(resolve(`${row.manifestFile}.recovery`));
     if (row.rawFile?.endsWith("capture-manifest.json")) referenced.add(resolve(`${row.rawFile}.recovery`));
     if (row.gameId === "lmu") {
@@ -142,11 +145,34 @@ export async function loadReferencedCapturePaths(excludeCleanupPendingForManifes
   return referenced;
 }
 
+const CLOUD_SETUP_FILE = /^cloud-[0-9a-f-]{36}\.setup$/;
+
+async function addOwnershipSetupFiles(files: string[], ownershipDirectory: string): Promise<void> {
+  for (const file of await readdir(ownershipDirectory, { withFileTypes: true }).catch(() => [])) {
+    if (file.isFile() && CLOUD_SETUP_FILE.test(file.name)) files.push(join(ownershipDirectory, file.name));
+  }
+}
+
 /**
  * Enumerate capture files in game subdirectories.
  * Shared with compression so both maintenance paths apply the same directory
  * and extension rules.
  */
+async function listCloudSetupFiles(): Promise<string[]> {
+  const root = resolveRecordingDirectory();
+  const files: string[] = [];
+  for (const game of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (!game.isDirectory()) continue;
+    const directory = join(root, game.name);
+    for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+      if (entry.isFile() && CLOUD_SETUP_FILE.test(entry.name)) files.push(join(directory, entry.name));
+      else if (entry.isDirectory() && (entry.name === "own" || entry.name === "others")) {
+        await addOwnershipSetupFiles(files, join(directory, entry.name));
+      }
+    }
+  }
+  return files;
+}
 export async function listSessionCaptureFiles(): Promise<string[]> {
   const sessionsDir = resolveRecordingDirectory();
   const captureFiles: string[] = [];
@@ -288,7 +314,7 @@ export async function cleanupOrphanSessionFiles(
     const sessionsDir = resolveRecordingDirectory();
     if (!existsSync(sessionsDir)) return 0;
 
-    const captureFiles = [...await listSessionCaptureFiles(), ...await listBundleFiles()];
+    const captureFiles = [...await listSessionCaptureFiles(), ...await listBundleFiles(), ...await listCloudSetupFiles()];
     let removed = 0;
     for (const filePath of await removableFiles(captureFiles, sessionsDir)) {
       if (sessionActive()) break;
