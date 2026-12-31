@@ -88,22 +88,19 @@ describe("Online account route safety", () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(await response.json()).toMatchObject({ ok: false, error: { code: "not_connected" } });
   });
-  test("name and channel changes take known values of the current account only", async () => {
+  test("name changes and downloads take known values of the current account only", async () => {
     const { service, routes } = setup();
     const state = await service.getState();
     const context = { expectedRevision: state.revision, accountEpoch: state.accountEpoch };
     for (const [path, input, wrong] of [
       ["/api/online/name", { displayName: "Ana" }, [{ displayName: "A" }, { displayName: "x".repeat(33) }, {}]],
-      ["/api/online/channels/connect", { platform: "twitch" }, [{ platform: "discord" }, { platform: "twitch", redirectUri: "http://127.0.0.1:1/" }]],
       ["/api/online/export", {}, [{ userId: "someone" }]],
-      ["/api/online/channels/disconnect", { platform: "twitch" }, [{ platform: "../../me" }]],
     ] as const) {
       for (const body of wrong) expect((await command(routes, path, { ...context, ...body })).status).toBe(400);
       expect((await command(routes, path, { ...context, ...input }, { Origin: "https://attacker.example" })).status).toBe(400);
       expect((await command(routes, path, { ...context, ...input, accountEpoch: "another-account" })).status).toBe(409);
       expect(await (await command(routes, path, { ...context, ...input })).json()).toMatchObject({ ok: false, error: { code: "not_connected" } });
     }
-    expect((await command(routes, "/api/online/channels/cancel", { ...context, accountEpoch: "another-account" })).status).toBe(409);
   });
   test("restart rotates epoch and preserves fail-closed state", async () => {
     const { directory, service } = setup();
@@ -152,9 +149,9 @@ describe("Online account route safety", () => {
     expect(state.consent.status).toBe("not_accepted");
     expect((await service.getState()).uploadAllowed).toBe(false);
   });
-  test.each(["auth", "channels"])("loopback %s callback rejects unexpected hosts and never reflects callback data", async (area) => {
+  test("loopback callback rejects unexpected hosts and never reflects callback data", async () => {
     const { routes } = setup();
-    const callback = `http://127.0.0.1:3117/api/online/${area}/callback?code=secret-code&state=secret-nonce`;
+    const callback = "http://127.0.0.1:3117/api/online/auth/callback?code=secret-code&state=secret-nonce";
     const rejectedHost = await routes.request(callback, {
       headers: { Host: "attacker.example", "Sec-Fetch-Site": "cross-site" },
     });

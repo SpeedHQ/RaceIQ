@@ -23,7 +23,6 @@ export interface OnlineWorkerPort extends RaceIqOnlinePort, OnlineLocalPort {
   consumeDashboardSignIn(input: { attemptId: string }): Promise<DashboardSignInCompletion>;
   cancelDashboardSignIn(input: { attemptId: string }): Promise<void>;
   handleAuthCallback(url: string): Promise<boolean>;
-  handleChannelCallback(url: string): Promise<boolean>;
   getLocalSummary(input: DashboardRequest): Promise<DriverSummaryResponse>;
   wake(): Promise<void>;
   stop(): Promise<void>;

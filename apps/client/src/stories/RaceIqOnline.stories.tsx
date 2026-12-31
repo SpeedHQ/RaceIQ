@@ -281,10 +281,6 @@ export const DeleteAccountFailed: Story = {
   },
 };
 const withIdentity = (change: Partial<OnlineIdentity>): OnlineState => ({ ...publicFixture, identity: { ...publicFixture.identity!, ...change } });
-const twitchChannel = { id: "1", name: "Preview on Twitch", url: "https://www.twitch.tv/preview" };
-const channelProblem = (code: OnlineErrorCode, platform: "youtube" | "twitch" = "twitch"): Story => ({
-  args: { state: withIdentity({ channelConnection: { status: "error", platform, error: { code, retryable: true, retryAfter: null } } }) },
-});
 export const EditName: Story = {
   args: { state: withIdentity({ nameChosen: true }) },
   play: async ({ canvasElement }) => {
@@ -309,14 +305,6 @@ export const NameTaken: Story = {
 };
 export const NameLocked: Story = { args: { state: withIdentity({ nameChosen: true, nextNameChangeAt: "2099-03-05T12:00:00Z" }) } };
 export const PickAName: Story = { args: { state: withIdentity({ signedInWithDiscord: false }) } };
-export const ChannelWaiting: Story = { args: { state: withIdentity({ channelConnection: { status: "waiting", platform: "twitch" } }) } };
-export const ChannelConnected: Story = { args: { state: withIdentity({ channels: { youtube: null, twitch: twitchChannel, kick: null } }) } };
-export const ChannelCancelled = channelProblem("channel_cancelled");
-export const ChannelFailed = channelProblem("channel_failed");
-export const ChannelExpired = channelProblem("channel_expired");
-export const ChannelOffline = channelProblem("offline");
-export const ChannelMissing = channelProblem("no_channel", "youtube");
-export const NoChannelsOffered: Story = { args: { state: withIdentity({ connectable: [] }) } };
 export const AccountBlocked: Story = {
   args: { state: { ...signedOutFixture, accountBlocked: true, connection: { status: "error", error: { code: "account_unavailable", retryable: false, retryAfter: null } } } },
 };

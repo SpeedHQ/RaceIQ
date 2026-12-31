@@ -1,33 +1,19 @@
 const PAGES = {
-  "sign-in": {
-    done: {
-      tab: "Signed in", title: "You're signed in.",
-      description: "Return to RaceIQ to review your sharing permissions. Nothing is shared until you confirm your choices.",
-      next: "Continue in RaceIQ", guidance: "Your next step is waiting in the app.",
-    },
-    failed: {
-      tab: "Sign-in incomplete", title: "Sign-in couldn't be completed.",
-      description: "RaceIQ couldn't finish connecting your account. The app shows what went wrong.",
-      next: "Start a fresh sign-in in RaceIQ",
-      guidance: "Return to the app and select Sign in again. If the service is unavailable, try again later. Reloading this page won't restart sign-in.",
-    },
+  done: {
+    tab: "Signed in", title: "You're signed in.",
+    description: "Return to RaceIQ to review your sharing permissions. Nothing is shared until you confirm your choices.",
+    next: "Continue in RaceIQ", guidance: "Your next step is waiting in the app.",
   },
-  channel: {
-    done: {
-      tab: "Channel connected", title: "Your channel is connected.",
-      description: "Connecting it doesn't publish anything.",
-      next: "Go back to RaceIQ", guidance: "Your channel is shown in Settings, under Online.",
-    },
-    failed: {
-      tab: "Channel not connected", title: "Your channel wasn't connected.",
-      description: "RaceIQ shows what went wrong.",
-      next: "Go back to RaceIQ", guidance: "Select Connect again in the app. Reloading this page won't help.",
-    },
+  failed: {
+    tab: "Sign-in incomplete", title: "Sign-in couldn't be completed.",
+    description: "RaceIQ couldn't finish connecting your account. The app shows what went wrong.",
+    next: "Start a fresh sign-in in RaceIQ",
+    guidance: "Return to the app and select Sign in again. If the service is unavailable, try again later. Reloading this page won't restart sign-in.",
   },
 };
 
-export function onlineAuthPage(purpose: keyof typeof PAGES, completed: boolean, nonce: string): string {
-  const { tab, title, description, next, guidance } = PAGES[purpose][completed ? "done" : "failed"];
+export function onlineAuthPage(completed: boolean, nonce: string): string {
+  const { tab, title, description, next, guidance } = PAGES[completed ? "done" : "failed"];
   return `<!doctype html>
 <html lang="en">
 <head>

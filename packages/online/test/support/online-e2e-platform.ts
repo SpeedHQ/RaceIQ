@@ -21,16 +21,11 @@ interface OnlineE2ESwitches {
   accountCheckFails: boolean;
   userId: string;
   policyVersion: string;
-  /** Answers `GET /v1/me` like a server from before names and channels. */
+  /** Answers `GET /v1/me` like a server from before names. */
   olderServer: boolean;
   signedInWith: "discord" | "google";
   takenNames: string[];
   nextNameChangeAt: string | null;
-  connectable: string[];
-  /** What the platform answers instead of a code. */
-  channelRefusal: "access_denied" | "no_channel" | "failed" | null;
-  /** Sends the driver to this address instead of the stand-in's own page. */
-  channelSignInUrl: string | null;
 }
 export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
   /** Ends every session the server handed out so far. */
@@ -39,9 +34,7 @@ export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
   sharingOff?: boolean;
 };
 
-type Platform = "youtube" | "twitch" | "kick";
-type Channel = { id: string; name: string; url: string };
-type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; chosenName: string | null; channels: Record<Platform, Channel | null> };
+type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; chosenName: string | null };
 type Upload = { id: string; userId: string; status: "reserved" | "waiting"; sha256: string; stored: boolean };
 type UploadRequest = { idempotencyKey: string; lapTimeMs: number; bytes: number; sha256: string };
 
@@ -63,13 +56,12 @@ export async function startOnlineE2EPlatform() {
   const switches: OnlineE2ESwitches = {
     invited: true, signUpsOpen: true, uploadsPaused: false, offline: false, cancelSignIn: false, accountBlocked: false, accountCheckFails: false,
     userId: "e2e-online-user", policyVersion: "2026-01",
-    olderServer: false, signedInWith: "discord", takenNames: [], nextNameChangeAt: null, connectable: ["youtube", "twitch", "kick"], channelRefusal: null, channelSignInUrl: null,
+    olderServer: false, signedInWith: "discord", takenNames: [], nextNameChangeAt: null,
   };
   const requests: Record<string, number> = {};
   const drivers = new Map<string, Driver>();
   const sessions = new Map<string, string>();
   const codes = new Map<string, { challenge: string; userId: string }>();
-  const channelCodes = new Map<string, { userId: string; platform: Platform }>();
   const uploads = new Map<string, Upload>();
   let origin = "";
 
@@ -80,15 +72,17 @@ export async function startOnlineE2EPlatform() {
   };
   const currentConsent = () => ({ termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion, acceptedAt: ACCEPTED_AT });
   const driverOf = (userId: string) => {
-    const driver = drivers.get(userId) ?? { consent: null, sharing: false, chosenName: null, channels: { youtube: null, twitch: null, kick: null } };
+    const driver = drivers.get(userId) ?? { consent: null, sharing: false, chosenName: null };
     drivers.set(userId, driver);
     return driver;
   };
   const profile = (userId: string) => {
-    const { consent, sharing, chosenName, channels } = driverOf(userId);
+    const { consent, sharing, chosenName } = driverOf(userId);
     const older = { userId, displayName: chosenName ?? DISPLAY_NAME, avatarUrl: null, invited: switches.invited, consent, sharing };
     return switches.olderServer ? older : {
-      ...older, email: "e2e@example.com", signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt, channels, connectable: switches.connectable,
+      ...older, email: "e2e@example.com", signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt,
+      // The real server also sends these for the website; RaceIQ ignores them.
+      channels: { youtube: null, twitch: { id: "1", name: "E2E Twitch channel", url: "https://www.twitch.tv/e2e" }, kick: null }, connectable: ["youtube", "twitch", "kick"],
     };
   };
   const uploadAnswer = ({ id, status }: Upload) => ({ id, status, reason: null, rank: null });
@@ -142,36 +136,6 @@ export async function startOnlineE2EPlatform() {
     driverOf(userId).chosenName = displayName;
     json(response, 200, profile(userId));
   };
-  const startChannel = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
-    const { platform, redirectUri, state } = await readJson<{ platform: Platform; redirectUri: string; state: string }>(request);
-    const redirect = URL.parse(redirectUri);
-    if (redirect?.protocol !== "http:" || redirect.hostname !== "127.0.0.1" || !redirect.port || !state || !switches.connectable.includes(platform)) {
-      return json(response, 400, { error: "invalid_request" });
-    }
-    const page = new URL("/channel-sign-in", origin);
-    page.search = new URLSearchParams({ userId, platform, redirectUri, state }).toString();
-    json(response, 200, { authorizationUrl: switches.channelSignInUrl ?? page.href });
-  };
-  const answerChannel = (url: URL, response: ServerResponse) => {
-    const redirect = new URL(url.searchParams.get("redirectUri")!);
-    redirect.searchParams.set("state", url.searchParams.get("state")!);
-    if (switches.channelRefusal) redirect.searchParams.set("error", switches.channelRefusal);
-    else {
-      const code = randomUUID();
-      channelCodes.set(code, { userId: url.searchParams.get("userId")!, platform: url.searchParams.get("platform") as Platform });
-      redirect.searchParams.set("code", code);
-    }
-    response.writeHead(302, { Location: redirect.href, "Cache-Control": "no-store" }).end();
-  };
-  const completeChannel = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
-    const { code } = await readJson<{ code: string }>(request);
-    const grant = channelCodes.get(code);
-    channelCodes.delete(code);
-    if (grant?.userId !== userId) return json(response, 400, { error: "invalid_code" });
-    const { channels } = driverOf(userId);
-    channels[grant.platform] = { id: `e2e-${grant.platform}`, name: `E2E ${grant.platform} channel`, url: `https://channels.example/${grant.platform}` };
-    json(response, 200, { channels });
-  };
   const requestUpload = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
     const lap = await readJson<UploadRequest>(request);
     const driver = driverOf(userId);
@@ -216,7 +180,6 @@ export async function startOnlineE2EPlatform() {
       termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion,
       termsUrl: "https://raceiq.example/terms", privacyUrl: "https://raceiq.example/privacy",
     });
-    if (name === "GET /channel-sign-in") return answerChannel(url, response);
     if (name === "GET /sign-in") return startSignIn(url, response);
     if (name === "POST /v1/auth/token") return exchangeCode(request, response);
     if (name === "POST /v1/accounts/gone") {
@@ -244,14 +207,6 @@ export async function startOnlineE2EPlatform() {
     if (name === "GET /v1/me") return json(response, 200, profile(userId));
     if (name === "PUT /v1/me/sharing") return setSharing(userId, request, response);
     if (name === "PUT /v1/me/name") return setName(userId, request, response);
-    if (name === "POST /v1/me/channels/connect") return startChannel(userId, request, response);
-    if (name === "POST /v1/me/channels/complete") return completeChannel(userId, request, response);
-    const removed = /^DELETE \/v1\/me\/channels\/(youtube|twitch|kick)$/.exec(name)?.[1] as Platform | undefined;
-    if (removed) {
-      const { channels } = driverOf(userId);
-      channels[removed] = null;
-      return json(response, 200, { channels });
-    }
     if (name === "POST /v1/uploads") return requestUpload(userId, request, response);
     if (/^DELETE \/v1\/laps\/[^/]+$/.test(name)) return void response.writeHead(204).end();
     const [, uploadId, complete] = /^(?:GET|POST) \/v1\/uploads\/([^/]+)(\/complete)?$/.exec(name) ?? [];

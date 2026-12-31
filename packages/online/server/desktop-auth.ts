@@ -34,7 +34,7 @@ function sortedQuery(url: URL): string {
 }
 
 /** Recognises the one browser return that answers this attempt, and not an older or forged one. */
-export function expectReturn(redirectUri: string) {
+function expectReturn(redirectUri: string) {
   if (!isSupportedReturnAddress(redirectUri)) throw new SignInError("unsupported_return_address");
   const expected = new URL(redirectUri);
   const state = randomToken();
@@ -49,7 +49,6 @@ export function expectReturn(redirectUri: string) {
     },
   };
 }
-export type ExpectedReturn = ReturnType<typeof expectReturn>;
 
 export function beginSignIn(api: Pick<WorkerApi, "signInUrl" | "exchangeCode">, redirectUri: string): SignInAttempt {
   const { state, owns } = expectReturn(redirectUri);

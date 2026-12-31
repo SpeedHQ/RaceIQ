@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import type { CancelSignInInput, ChannelInput, ConnectInput, ConsentInput, DisplayNameInput, OnlineMutationContext, PreferencesInput, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectInput, ConsentInput, DisplayNameInput, OnlineMutationContext, PreferencesInput, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "@raceiq/online/ui";
-import { RaceIqOnlineProvider, OnlineTransportFailure, isConnect, isConnectChannel, isOnlineCommandResult, isOnlineState, receiveOnlineResponse } from "@raceiq/online/ui";
+import { RaceIqOnlineProvider, OnlineTransportFailure, isConnect, isOnlineCommandResult, isOnlineState, receiveOnlineResponse } from "@raceiq/online/ui";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
@@ -28,9 +28,6 @@ export const raceIqOnlinePort: RaceIqOnlinePort = {
   acceptConsent: (input: ConsentInput) => call(client.api.online.consent.$put({ json: input }), isOnlineCommandResult, commandStatuses),
   setPreferences: (input: PreferencesInput) => call(client.api.online.preferences.$put({ json: input }), isOnlineCommandResult, commandStatuses),
   setDisplayName: (input: DisplayNameInput) => call(client.api.online.name.$put({ json: input }), isOnlineCommandResult, commandStatuses),
-  connectChannel: (input: ChannelInput) => call(client.api.online.channels.connect.$post({ json: input }), isConnectChannel, [202, ...failureStatuses]),
-  cancelChannel: (input: OnlineMutationContext) => call(client.api.online.channels.cancel.$post({ json: input }), isOnlineCommandResult, commandStatuses),
-  disconnectChannel: (input: ChannelInput) => call(client.api.online.channels.disconnect.$post({ json: input }), isOnlineCommandResult, commandStatuses),
   async exportAccount(input: OnlineMutationContext) {
     const response = await client.api.online.export.$post({ json: input });
     if (response.status === 200) return { ok: true, data: await response.text() };

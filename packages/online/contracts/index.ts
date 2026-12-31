@@ -16,7 +16,6 @@ export type OnlineErrorCode =
   | "unsupported_recording_format" | "recording_too_large" | "recording_not_ready"
   | "not_invited" | "uploads_paused" | "upload_in_progress" | "sign_ups_closed" | "not_found"
   | "name_taken" | "name_not_allowed" | "name_changed_recently"
-  | "no_channel" | "channel_cancelled" | "channel_failed" | "channel_expired"
   | "unpublish_failed" | "external_open_failed" | "internal_error";
 export type OnlineError = {
   code: OnlineErrorCode;
@@ -56,13 +55,6 @@ export type OnlinePublication = {
   status: "none" | "pending" | "complete" | "failed" | "unavailable";
   error: OnlineError | null;
 };
-export type ChannelPlatform = "youtube" | "twitch" | "kick";
-export type OnlineChannel = { id: string; name: string; url: string };
-export type OnlineChannels = Record<ChannelPlatform, OnlineChannel | null>;
-export type ChannelConnection =
-  | { status: "idle" }
-  | { status: "waiting"; platform: ChannelPlatform }
-  | { status: "error"; platform: ChannelPlatform; error: OnlineError };
 export type OnlineIdentity = {
   /** Private to the driver: never shared, logged or stored on this PC. */
   email: string | null;
@@ -72,10 +64,6 @@ export type OnlineIdentity = {
   nameChosen: boolean;
   /** Until then the server refuses another name. */
   nextNameChangeAt: string | null;
-  channels: OnlineChannels;
-  /** Platforms the server can connect. */
-  connectable: ChannelPlatform[];
-  channelConnection: ChannelConnection;
 };
 export type OnlineState = {
   contractVersion: 1;
@@ -110,10 +98,6 @@ export type ConsentInput = OnlineMutationContext & { acceptedPolicyVersions: Pol
 export type PreferencesInput = OnlineMutationContext & { preferences: OnlinePreferences };
 export type CancelSignInInput = OnlineMutationContext & { flowId: string };
 export type DisplayNameInput = OnlineMutationContext & { displayName: string | null };
-export type ChannelInput = OnlineMutationContext & { platform: ChannelPlatform };
-export type ConnectChannelResult =
-  | { ok: true; state: OnlineState; authorizationUrl: string }
-  | { ok: false; error: OnlineError; state: OnlineState };
 export type ExportAccountResult = { ok: true; data: string } | { ok: false; error: OnlineError; state: OnlineState };
 export type GameIdentityBinding = {
   id: string;
@@ -224,10 +208,6 @@ export interface RaceIqOnlinePort {
   setPreferences(input: PreferencesInput): Promise<OnlineCommandResult>;
   /** `null` goes back to the Discord name. */
   setDisplayName(input: DisplayNameInput): Promise<OnlineCommandResult>;
-  connectChannel(input: ChannelInput): Promise<ConnectChannelResult>;
-  /** Stops waiting for the browser, or forgets why connecting did not work. */
-  cancelChannel(input: OnlineMutationContext): Promise<OnlineCommandResult>;
-  disconnectChannel(input: ChannelInput): Promise<OnlineCommandResult>;
   /** Everything the server stores about the driver, as the text of a JSON file. */
   exportAccount(input: OnlineMutationContext): Promise<ExportAccountResult>;
   /** Deletes the online account and its laps. Local laps stay. */

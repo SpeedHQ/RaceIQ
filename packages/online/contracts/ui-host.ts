@@ -18,16 +18,6 @@ export interface OnlineMessages {
   online_block_service_unavailable: () => string;
   online_block_signed_out: () => string;
   online_cancel: () => string;
-  online_channel_cancel_platform: (input: { platform: string | number }) => string;
-  online_channel_connect: () => string;
-  online_channel_connect_platform: (input: { platform: string | number }) => string;
-  online_channel_disconnect: () => string;
-  online_channel_disconnect_platform: (input: { platform: string | number }) => string;
-  online_channel_not_connected: () => string;
-  online_channel_open_failed: () => string;
-  online_channel_waiting: () => string;
-  online_channels_help: () => string;
-  online_channels_title: () => string;
   online_confirm_policy: () => string;
   online_connect: () => string;
   online_connect_accept: () => string;
@@ -49,9 +39,6 @@ export interface OnlineMessages {
   online_error_auth_cancelled: () => string;
   online_error_auth_failed: () => string;
   online_error_capture_active: () => string;
-  online_error_channel_cancelled: () => string;
-  online_error_channel_expired: () => string;
-  online_error_channel_failed: () => string;
   online_error_consent_required: () => string;
   online_error_driver_identity_required: () => string;
   online_error_external_open_failed: () => string;
@@ -65,7 +52,6 @@ export interface OnlineMessages {
   online_error_name_changed_recently: () => string;
   online_error_name_not_allowed: () => string;
   online_error_name_taken: () => string;
-  online_error_no_channel: () => string;
   online_error_not_connected: () => string;
   online_error_not_found: () => string;
   online_error_not_invited: () => string;

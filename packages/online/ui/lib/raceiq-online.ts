@@ -1,5 +1,4 @@
-import { CHANNEL_PLATFORMS, isChannelPlatform, isChannelSignInUrl } from "../../contracts/channels";
-import type { ChannelConnection, ChannelPlatform, ConnectChannelResult, ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions, RaceIqOnlinePort } from "@raceiq/online/contracts";
 
 export type { RaceIqOnlinePort };
 
@@ -35,12 +34,8 @@ export function isSignInUrl(url: URL, authOrigin: string | null): boolean {
   const isTrusted = isLocalServer(url) || (authOrigin === null ? url.protocol === "https:" : url.origin === authOrigin);
   return isTrusted && !url.username && !url.password && url.pathname === "/sign-in";
 }
-/** Connecting a channel may only open that platform; the local server checks the address against its own settings as well. */
-export function isChannelUrl(url: URL, platform: ChannelPlatform): boolean {
-  return isChannelSignInUrl(url, platform) || (isLocalServer(url) && !url.username && !url.password);
-}
 const isEnum = <T extends string>(v: unknown, values: readonly T[]): v is T => values.some((candidate) => candidate === v);
-const errorCodes: readonly OnlineErrorCode[] = ["offline", "service_unavailable", "policy_unavailable", "policy_changed", "not_connected", "auth_failed", "auth_cancelled", "consent_required", "sharing_required", "stale_state", "invalid_request", "preferences_failed", "rate_limited", "unsupported_game", "unknown_track", "unknown_car", "ineligible_lap", "capture_active", "driver_identity_required", "mixed_driver_lap", "activity_identity_ambiguous", "activity_revision_conflict", "activity_owner_conflict", "lap_owner_conflict", "lap_identity_conflict", "f1_sanitization_failed", "validation_rejected", "account_unavailable", "unsupported_recording_format", "recording_too_large", "recording_not_ready", "not_invited", "uploads_paused", "upload_in_progress", "sign_ups_closed", "not_found", "name_taken", "name_not_allowed", "name_changed_recently", "no_channel", "channel_cancelled", "channel_failed", "channel_expired", "unpublish_failed", "external_open_failed", "internal_error"];
+const errorCodes: readonly OnlineErrorCode[] = ["offline", "service_unavailable", "policy_unavailable", "policy_changed", "not_connected", "auth_failed", "auth_cancelled", "consent_required", "sharing_required", "stale_state", "invalid_request", "preferences_failed", "rate_limited", "unsupported_game", "unknown_track", "unknown_car", "ineligible_lap", "capture_active", "driver_identity_required", "mixed_driver_lap", "activity_identity_ambiguous", "activity_revision_conflict", "activity_owner_conflict", "lap_owner_conflict", "lap_identity_conflict", "f1_sanitization_failed", "validation_rejected", "account_unavailable", "unsupported_recording_format", "recording_too_large", "recording_not_ready", "not_invited", "uploads_paused", "upload_in_progress", "sign_ups_closed", "not_found", "name_taken", "name_not_allowed", "name_changed_recently", "unpublish_failed", "external_open_failed", "internal_error"];
 const blocks: readonly OnlineSyncBlock[] = ["signed_out", "consent_required", "private", "preferences_unconfirmed", "offline", "service_unavailable", "account_unavailable"];
 function isError(v: unknown): v is OnlineError { return isRecord(v) && hasExactKeys(v, ["code", "retryable", "retryAfter"]) && isEnum(v.code, errorCodes) && typeof v.retryable === "boolean" && (v.retryAfter === null || isIso(v.retryAfter)); }
 function isVersions(v: unknown): v is PolicyVersions { return isRecord(v) && hasExactKeys(v, ["termsVersion", "privacyVersion"]) && isString(v.termsVersion) && isString(v.privacyVersion); }
@@ -68,17 +63,9 @@ function isSync(v: unknown): v is OnlineSync {
   return isRecord(v) && hasExactKeys(v, ["status", "blockedBy", "queued", "inFlight", "rejected", "lastSyncedAt", "lastError"]) && isEnum(v.status, ["idle", "running", "paused", "blocked"] as const) && (v.blockedBy === null || isEnum(v.blockedBy, blocks)) && count(v.queued) && count(v.inFlight) && count(v.rejected) && (v.lastSyncedAt === null || isIso(v.lastSyncedAt)) && (v.lastError === null || isError(v.lastError)) && ((v.status === "idle" || v.status === "running") ? v.blockedBy === null : v.blockedBy !== null);
 }
 function isPublication(v: unknown): v is OnlinePublication { return isRecord(v) && hasExactKeys(v, ["status", "error"]) && isEnum(v.status, ["none", "pending", "complete", "failed", "unavailable"] as const) && (v.error === null || isError(v.error)); }
-function isChannel(v: unknown): boolean { return v === null || isRecord(v) && hasExactKeys(v, ["id", "name", "url"]) && isString(v.id) && isString(v.name) && isHttpsUrl(v.url); }
-function isChannelConnection(v: unknown): v is ChannelConnection {
-  if (!isRecord(v)) return false;
-  if (v.status === "idle") return hasExactKeys(v, ["status"]);
-  if (v.status === "waiting") return hasExactKeys(v, ["status", "platform"]) && isChannelPlatform(v.platform);
-  return v.status === "error" && hasExactKeys(v, ["status", "platform", "error"]) && isChannelPlatform(v.platform) && isError(v.error);
-}
 function isIdentity(v: unknown): v is OnlineIdentity {
-  return isRecord(v) && hasExactKeys(v, ["email", "signedInWithDiscord", "nameChosen", "nextNameChangeAt", "channels", "connectable", "channelConnection"]) && isNullableString(v.email) && typeof v.signedInWithDiscord === "boolean" && typeof v.nameChosen === "boolean"
-    && (v.nextNameChangeAt === null || isIso(v.nextNameChangeAt)) && isRecord(v.channels) && hasExactKeys(v.channels, CHANNEL_PLATFORMS) && Object.values(v.channels).every(isChannel)
-    && Array.isArray(v.connectable) && v.connectable.every(isChannelPlatform) && isChannelConnection(v.channelConnection);
+  return isRecord(v) && hasExactKeys(v, ["email", "signedInWithDiscord", "nameChosen", "nextNameChangeAt"]) && isNullableString(v.email) && typeof v.signedInWithDiscord === "boolean" && typeof v.nameChosen === "boolean"
+    && (v.nextNameChangeAt === null || isIso(v.nextNameChangeAt));
 }
 function hasStateVersion(v: Record<string, unknown>): boolean {
   return v.contractVersion === 1 && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0 && isString(v.accountEpoch);
@@ -94,7 +81,6 @@ export function isOnlineState(v: unknown): v is OnlineState {
 }
 export function isOnlineCommandResult(v: unknown): v is OnlineCommandResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state"] : ["ok", "error", "state"]) && isOnlineState(v.state) && (v.ok ? !("error" in v) : isError(v.error)); }
 export function isConnect(v: unknown): v is ConnectResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state", "authorizationUrl", "flowId"] : ["ok", "state", "error"]) && isOnlineState(v.state) && (v.ok ? isString(v.authorizationUrl) && isString(v.flowId) : isError(v.error)); }
-export function isConnectChannel(v: unknown): v is ConnectChannelResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state", "authorizationUrl"] : ["ok", "state", "error"]) && isOnlineState(v.state) && (v.ok ? isString(v.authorizationUrl) : isError(v.error)); }
 type OnlineResponse = Pick<Response, "status" | "json">;
 export async function receiveOnlineResponse<T>(response: OnlineResponse, validate: (value: unknown) => value is T, expected: readonly number[]): Promise<T> {
   let value: unknown;

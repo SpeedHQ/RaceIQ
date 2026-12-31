@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { OnlineCommandResult, OnlineState } from "@raceiq/online/contracts";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "@raceiq/online/ui"
-import { isCurrentOnlineGeneration, isOnlineState, isOnlineStateRevisionCurrent, isChannelUrl, isSignInUrl, OnlineTransportFailure, receiveOnlineResponse } from "@raceiq/online/ui"
+import { isCurrentOnlineGeneration, isOnlineState, isOnlineStateRevisionCurrent, isSignInUrl, OnlineTransportFailure, receiveOnlineResponse } from "@raceiq/online/ui"
 
 const onlineState = (accountEpoch = "epoch-a", revision = 1): OnlineState => ({
   contractVersion: 1, revision, accountEpoch, service: "available",
@@ -48,29 +48,6 @@ describe("RaceIQ Online DTO and response validation", () => {
     expect(isSignInUrl(new URL(url), "https://online.example")).toBe(isAllowed);
   });
 
-  it.each([
-    ["https://accounts.google.com/o/oauth2", "youtube", true],
-    ["https://id.twitch.tv/oauth2", "twitch", true],
-    ["https://id.kick.com/oauth", "kick", true],
-    ["http://127.0.0.1:4100/channel-sign-in", "twitch", true],
-    ["https://id.twitch.tv/oauth2", "kick", false],
-    ["https://discord.com/oauth2", "youtube", false],
-    ["http://id.twitch.tv/oauth2", "twitch", false],
-    ["https://user:secret@id.twitch.tv/oauth2", "twitch", false],
-    ["javascript:alert(1)", "twitch", false],
-  ] as const)("connecting may open %s for %s: %p", (url, platform, isAllowed) => {
-    expect(isChannelUrl(new URL(url), platform)).toBe(isAllowed);
-  });
-
-  it("rejects channels with an address that is not HTTPS", () => {
-    const withChannel = (url: string) => ({ ...onlineState(), identity: {
-      email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null, connectable: ["twitch"], channelConnection: { status: "idle" },
-      channels: { youtube: null, kick: null, twitch: { id: "1", name: "Channel", url } },
-    } });
-    expect(isOnlineState(withChannel("https://twitch.tv/channel"))).toBe(true);
-    expect(isOnlineState(withChannel("javascript:alert(1)"))).toBe(false);
-  });
-
   it("accepts optional provider names and rejects invalid account fields", () => {
     const state = onlineState();
     const connected = (account: Record<string, unknown>) => ({ ...state, connection: { status: "connected", account } });
@@ -108,7 +85,7 @@ describe("RaceIQ Online DTO and response validation", () => {
       const state = onlineState();
       writeOnlineStateCache(state);
       expect(readOnlineStateCache()).toEqual(state);
-      const identity = { email: "driver@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null, channels: { youtube: null, twitch: null, kick: null }, connectable: [], channelConnection: { status: "idle" as const } };
+      const identity = { email: "driver@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null };
       writeOnlineStateCache({ ...state, identity });
       expect([...values.values()].join()).not.toContain("driver@example.com");
       expect(readOnlineStateCache()).toEqual({ ...state, identity: { ...identity, email: null } });

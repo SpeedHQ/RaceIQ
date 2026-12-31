@@ -32,16 +32,6 @@ Leaderboards show the new name after their next update. You can change your name
 
 If you signed in with Discord, **Use my Discord name** brings that name back. Your name here does not change when you rename yourself on Discord.
 
-## Connect your channels
-
-Connect Twitch or Kick to submit your channel to the creator spotlight on getraceiq.com. Connecting a channel does not publish anything by itself. You submit channels and YouTube videos on your account page at online.getraceiq.com.
-
-1. Open **Settings** → **Online**.
-2. Under **Your channels**, select **Connect** next to the platform.
-3. Finish in your browser. RaceIQ then shows your channel.
-
-Select **Disconnect** to remove a channel.
-
 ## Your email
 
 **Settings** → **Online** shows the email of your account. Only you can see it. It is never on a leaderboard.
@@ -72,6 +62,6 @@ Open **Settings** → **Online** and select **Download my data**. RaceIQ saves e
 2. Select **Delete my online account**.
 3. Read what is deleted, then select **Delete my online account** again.
 
-This deletes your profile, your shared laps, their recordings and your connected channels from the server. Your creator spotlight submissions are deleted within about a week. The laps on your PC stay.
+This deletes your account and everything in it from the server, including your profile, your shared laps and their recordings. The laps on your PC stay.
 
 If your account is blocked, you can still download your data and delete the account.

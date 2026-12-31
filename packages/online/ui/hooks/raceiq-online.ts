@@ -1,10 +1,10 @@
 
 import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { CancelledError, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CancelSignInInput, ChannelPlatform, ConnectChannelResult, ConnectInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferences, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "../../contracts/ui-host";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "../lib/raceiq-online-state-cache";
-import { isCurrentOnlineGeneration, isChannelUrl, isOnlineStateRevisionCurrent, isSignInUrl, OnlineTransportFailure } from "../lib/raceiq-online";
+import { isCurrentOnlineGeneration, isOnlineStateRevisionCurrent, isSignInUrl, OnlineTransportFailure } from "../lib/raceiq-online";
 import { queryKeys } from "./query-keys";
 
 interface Snapshot { state?: OnlineState; isCachedState: boolean; generation: number; signOutPending: boolean; accountHidden: boolean; mutations: number; commandError: OnlineError | null; transportError: OnlineTransportFailure | null; }
@@ -115,7 +115,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       if (!isVisible) return false;
       const current = query.state.data;
       if (current?.connection.status === "signing_in") return session.signInPollingUntil && Date.now() < session.signInPollingUntil ? 2_000 : 30_000;
-      return current?.sync.status === "running" || current?.publicationWithdrawal.status === "pending" || current?.identity?.channelConnection.status === "waiting" ? 2_000 : 30_000;
+      return current?.sync.status === "running" || current?.publicationWithdrawal.status === "pending" ? 2_000 : 30_000;
     },
     refetchIntervalInBackground: false,
     retry: (count, error) => count < 1 && error instanceof OnlineTransportFailure && error.retryable,
@@ -139,7 +139,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       return undefined;
     }
   };
-  const mutate = async <R extends OnlineCommandResult | ConnectResult | ConnectChannelResult>(action: () => Promise<R>, { allowObservedConnect = false, reportError = true } = {}): Promise<R | undefined> => {
+  const mutate = async <R extends OnlineCommandResult | ConnectResult>(action: () => Promise<R>, { allowObservedConnect = false, reportError = true } = {}): Promise<R | undefined> => {
     const generation = session.snapshot.generation;
     update(session, { mutations: session.snapshot.mutations + 1, commandError: null, transportError: null });
     try {
@@ -196,7 +196,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       return result;
     } finally { update(session, { mutations: Math.max(0, session.snapshot.mutations - 1) }); }
   };
-  const runCommand = async <R extends OnlineCommandResult | ConnectChannelResult>(request: (ctx: OnlineMutationContext) => Promise<R>, options?: { reportError: boolean }): Promise<R | undefined> => {
+  const runCommand = async (request: (ctx: OnlineMutationContext) => Promise<OnlineCommandResult>, options?: { reportError: boolean }): Promise<OnlineCommandResult | undefined> => {
     const ctx = context();
     if (!ctx || session.snapshot.isCachedState || session.snapshot.transportError || session.snapshot.state?.service !== "available" || session.snapshot.signOutPending || session.snapshot.accountHidden) return undefined;
     return mutate(() => request(ctx), options);
@@ -220,22 +220,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   };
   const setPreferences = (preferences: OnlinePreferences) => runCommand((ctx) => port.setPreferences({ ...ctx, preferences }));
   const setDisplayName = (displayName: string | null) => runCommand((ctx) => port.setDisplayName({ ...ctx, displayName }), { reportError: false });
-  const cancelChannel = () => runCommand((ctx) => port.cancelChannel(ctx), { reportError: false });
-  const disconnectChannel = (platform: ChannelPlatform) => runCommand((ctx) => port.disconnectChannel({ ...ctx, platform }), { reportError: false });
-  const connectChannel = async (platform: ChannelPlatform): Promise<OnlineCommandResult | undefined> => {
-    // Browsers only allow a new tab during the click itself, before the address is known.
-    const tab = openBlankTab();
-    const result = await runCommand((ctx) => port.connectChannel({ ...ctx, platform }), { reportError: false });
-    if (!result?.ok) { tab?.close(); return result; }
-    const url = URL.parse(result.authorizationUrl);
-    if (tab && !tab.closed && url && isChannelUrl(url, platform)) {
-      tab.location.replace(url.href);
-      return result;
-    }
-    tab?.close();
-    const cancelled = await cancelChannel();
-    return { ok: false, error: { code: "external_open_failed", retryable: true, retryAfter: null }, state: cancelled?.state ?? result.state };
-  };
   const exportAccount = async (): Promise<ExportAccountResult | undefined> => {
     const ctx = context();
     if (!ctx || !canAuthenticate) return undefined;
@@ -273,5 +257,5 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   const canAuthenticate = !!state && !snapshot.isCachedState && !transportError && !snapshot.signOutPending && !snapshot.accountHidden;
   const canMutate = !!state && canAuthenticate && state.service === "available" && state.connection.status === "connected" && state.policy.status === "available";
   const isCurrentContext = () => session.snapshot.generation === snapshot.generation && session.snapshot.state?.accountEpoch === state?.accountEpoch && session.snapshot.state?.revision === state?.revision && !session.snapshot.accountHidden && !session.snapshot.signOutPending;
-  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, isCurrentContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, connectChannel, cancelChannel, disconnectChannel, exportAccount, deleteAccount, removeSharedLap, signOut };
+  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, isCurrentContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, exportAccount, deleteAccount, removeSharedLap, signOut };
 }

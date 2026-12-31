@@ -1,9 +1,8 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import type { RaceIqOnlinePort,OnlineCommandResult } from "../contracts/index";
-import { CHANNEL_PLATFORMS } from "../contracts/channels";
 import type { OnlineWorkerPort } from "./worker-protocol";
 import { onlineAuthPage } from "./auth-page";
 import { createOnlineDataRoutes } from "./data-routes";
@@ -19,8 +18,7 @@ const consent = context.extend({ acceptedPolicyVersions: versions });
 const preferenceInput = context.extend({ preferences });
 const cancel = context.extend({ flowId: id });
 const displayName = context.extend({ displayName: z.string().trim().min(2).max(32).nullable() });
-const channel = context.extend({ platform: z.enum(CHANNEL_PLATFORMS) });
-const CALLBACK_PATHS = ["/api/online/auth/callback", "/api/online/channels/callback"];
+const CALLBACK_PATH = "/api/online/auth/callback";
 
 const trustedHosts: Record<string, true> = { localhost: true, "127.0.0.1": true, "[::1]": true, "raceiq.localhost": true };
 function trustedUrl(value: string): boolean {
@@ -31,22 +29,11 @@ function trustedUrl(value: string): boolean {
 }
 
 /** The factory also allows isolated runtime verification without replacing production handlers. */
-type OnlineRoutePort = RaceIqOnlinePort & Pick<OnlineWorkerPort, "handleAuthCallback" | "handleChannelCallback">;
+type OnlineRoutePort = RaceIqOnlinePort & Pick<OnlineWorkerPort, "handleAuthCallback">;
 export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: boolean; serverPort: number } = { isDev: process.env.NODE_ENV !== "production", serverPort: Number(process.env.SERVER_PORT) || 3117 }) {
   const validate = <T extends z.ZodType>(schema: T) => zValidator("json", schema, async (result, c) => {
     if (!result.success) return c.json({ ok: false, error: { code: "invalid_request", retryable: false, retryAfter: null }, state: await port.getState() } satisfies OnlineCommandResult, 400);
   });
-  const answerBrowser = async (c: Context, purpose: "sign-in" | "channel", handle: (url: string) => Promise<boolean>) => {
-    const nonce = crypto.randomUUID();
-    c.header("Referrer-Policy", "no-referrer");
-    c.header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
-    c.header("X-Content-Type-Options", "nosniff");
-    let handled = false;
-    if (c.req.header("Host") === `127.0.0.1:${options.serverPort}`) {
-      try { handled = await handle(c.req.url); } catch { /* Keep browser response generic. */ }
-    }
-    return c.html(onlineAuthPage(purpose, handled, nonce), handled ? 200 : 400);
-  };
   return new Hono()
     .use("/api/*", async (c, next) => {
       if (!c.req.path.startsWith("/api/online/") && c.req.path!=="/api/driver-bindings" && c.req.path!=="/api/driver-summary") return next();
@@ -66,7 +53,7 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
       const allowedOrigin = !origin || (trustedUrl(origin) && parsedOrigin?.origin === requestUrl.origin) || allowedDevOrigin;
       const callbackRequest = c.req.method === "GET" && requestUrl.hostname === "127.0.0.1"
         && Number(requestUrl.port) === options.serverPort
-        && CALLBACK_PATHS.includes(requestUrl.pathname);
+        && requestUrl.pathname === CALLBACK_PATH;
       if (!trustedUrl(c.req.url) || !allowedOrigin || (fetchSite === "cross-site" && !callbackRequest)) {
         return c.json({ ok: false, error: { code: "invalid_request", retryable: false, retryAfter: null }, state: await port.getState() } satisfies OnlineCommandResult, 400);
       }
@@ -81,8 +68,17 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
         : cause instanceof HTTPException && cause.status===400 ? "invalid_request" : "service_unavailable";
       return c.json({ok:false,error:{code,retryable:code==="service_unavailable",retryAfter:null}},onlineErrorStatus(code));
     })
-    .get("/api/online/auth/callback", (c) => answerBrowser(c, "sign-in", (url) => port.handleAuthCallback(url)))
-    .get("/api/online/channels/callback", (c) => answerBrowser(c, "channel", (url) => port.handleChannelCallback(url)))
+    .get(CALLBACK_PATH, async (c) => {
+      const nonce = crypto.randomUUID();
+      c.header("Referrer-Policy", "no-referrer");
+      c.header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+      c.header("X-Content-Type-Options", "nosniff");
+      let handled = false;
+      if (c.req.header("Host") === `127.0.0.1:${options.serverPort}`) {
+        try { handled = await port.handleAuthCallback(c.req.url); } catch { /* Keep browser response generic. */ }
+      }
+      return c.html(onlineAuthPage(handled, nonce), handled ? 200 : 400);
+    })
     .get("/api/online/state", async (c) => c.json(await port.getState()))
     .post("/api/online/connect", validate(connect), async (c) => {
       const result = await port.connect(c.req.valid("json"));
@@ -102,18 +98,6 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
     })
     .put("/api/online/name", validate(displayName), async (c) => {
       const result = await port.setDisplayName(c.req.valid("json"));
-      return c.json(result, result.ok ? 200 : onlineErrorStatus(result.error.code));
-    })
-    .post("/api/online/channels/connect", validate(channel), async (c) => {
-      const result = await port.connectChannel(c.req.valid("json"));
-      return c.json(result, result.ok ? 202 : onlineErrorStatus(result.error.code));
-    })
-    .post("/api/online/channels/cancel", validate(context), async (c) => {
-      const result = await port.cancelChannel(c.req.valid("json"));
-      return c.json(result, result.ok ? 200 : onlineErrorStatus(result.error.code));
-    })
-    .post("/api/online/channels/disconnect", validate(channel), async (c) => {
-      const result = await port.disconnectChannel(c.req.valid("json"));
       return c.json(result, result.ok ? 200 : onlineErrorStatus(result.error.code));
     })
     .post("/api/online/export", validate(context), async (c) => {

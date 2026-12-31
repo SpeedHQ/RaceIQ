@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import type {
-  CancelSignInInput, ChannelConnection, ChannelInput, ChannelPlatform, ConnectChannelResult, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput,
-  ExportAccountResult, OnlineChannels, OnlineCommandResult, OnlineConsent, OnlineError, OnlineIdentity, OnlineKeystore,
+  CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, DisplayNameInput,
+  ExportAccountResult, OnlineCommandResult, OnlineConsent, OnlineError, OnlineIdentity, OnlineKeystore,
   OnlineMutationContext, OnlinePolicy, OnlineState, OnlineSyncBlock, OnlineVisibility, PolicyVersions, PreferencesInput, RaceIqOnlinePort,
 } from "../contracts/index";
-import { isChannelPlatform, isChannelSignInUrl } from "../contracts/channels";
 import { OnlineAdapterError } from "./adapter-error";
 import { createDashboardSignIn } from "./dashboard-signin";
-import { createDesktopAuth, expectReturn, SignInError, type DesktopAuth, type ExpectedReturn, type SignInAttempt } from "./desktop-auth";
+import { createDesktopAuth, SignInError, type DesktopAuth, type SignInAttempt } from "./desktop-auth";
 import { sendLap, type SendLapInput, type SendLapResult } from "./send-lap";
 import { OnlineStateStorage } from "./state-storage";
 import { notifyOnlineSync } from "./sync-events";
@@ -22,12 +21,10 @@ const POLICY_RETRY_MS = 30_000;
 const ACCOUNT_MAX_AGE_MS = 10 * 60_000;
 const SIGN_IN_TTL_MS = 10 * 60_000;
 const STATE_ACCOUNT_MAX_AGE_MS = 30_000;
-const CHANNEL_RETURN_PATH = "/api/online/channels/callback";
 
 export interface OnlineAccountContext { accountId: string; accountEpoch: string; revision: number }
 type UploadStatus = { queued: number | null; inFlight: number | null; rejected: number | null; lastSyncedAt: string | null; lastError: OnlineError | null };
 type PendingSignIn = { flowId: string; attempt: SignInAttempt; timer: ReturnType<typeof setTimeout>; completing: boolean };
-type PendingChannel = { platform: ChannelPlatform; token: string; expected: ExpectedReturn; timer: ReturnType<typeof setTimeout>; completing: boolean };
 
 export type OnlineServiceOptions = {
   storage?: OnlineStateStorage;
@@ -53,7 +50,6 @@ export type RaceIqOnlineService = RaceIqOnlinePort & {
   consumeDashboardSignIn(input: { attemptId: string }): Promise<DashboardSignInCompletion>;
   cancelDashboardSignIn(input: { attemptId: string }): Promise<void>;
   handleAuthCallback(url: string): Promise<boolean>;
-  handleChannelCallback(url: string): Promise<boolean>;
   getUploadContext(): Promise<OnlineUploadContext | null>;
   isUploadContextCurrent(context: OnlineUploadContext): boolean;
   getUploadStatus(accountId: string): Promise<UploadStatus | null>;
@@ -81,11 +77,6 @@ function commandError(cause: unknown): OnlineError {
   if (!(cause instanceof OnlineAdapterError)) return error("internal_error", true);
   return { code: cause.code === "invalid_response" ? "internal_error" : cause.code, retryable: cause.retryable, retryAfter: cause.retryAfter };
 }
-const CHANNEL_REFUSALS: Record<string, OnlineError["code"]> = { access_denied: "channel_cancelled", no_channel: "no_channel" };
-function channelError(cause: unknown): OnlineError {
-  const reason = commandError(cause);
-  return reason.code === "invalid_request" || reason.code === "internal_error" ? error("channel_failed", true) : reason;
-}
 function signInError(cause: unknown): OnlineError {
   if (cause instanceof SignInError) {
     if (cause.code === "sign_ups_closed" || cause.code === "auth_cancelled") return error(cause.code, true);
@@ -102,13 +93,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   if (!options.baseUrl && !options.api && !options.onlineDisabled) throw new TypeError("Online service URL is required");
   const api = options.onlineDisabled ? null : options.api ?? createWorkerApi({ baseUrl: options.baseUrl!, fetch: options.fetch });
   const auth = api && (options.auth ?? createDesktopAuth({ api, redirectUri }));
-  const channelRedirectUri = new URL(CHANNEL_RETURN_PATH, redirectUri).href;
-  const isTrustedChannelUrl = (address: string, platform: ChannelPlatform) => {
-    const url = new URL(address);
-    // A leaderboard server on this PC, used in development and tests, also plays the platforms.
-    const local = options.baseUrl && new URL(options.baseUrl).hostname === "127.0.0.1" ? new URL(options.baseUrl).origin : null;
-    return isChannelSignInUrl(url, platform) || url.origin === local;
-  };
   const dashboardSignIn = api && createDashboardSignIn(api);
 
   const storage = options.storage ?? new OnlineStateStorage();
@@ -124,9 +108,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   let connection: OnlineState["connection"] = { status: "signed_out" };
   let invited: boolean | null = null;
   let accountBlocked = false;
-  let identity: Omit<OnlineIdentity, "channelConnection"> | null = null;
-  let pendingChannel: PendingChannel | null = null;
-  let channelConnection: ChannelConnection = { status: "idle" };
+  let identity: OnlineIdentity | null = null;
   let accountReadAt = 0;
   /** Also counts failed reads, unlike `accountReadAt`. */
   let accountCheckedAt = 0;
@@ -160,13 +142,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     signIn.attempt.cancel();
     signIn = null;
   };
-  const dropChannel = (next: ChannelConnection = { status: "idle" }) => {
-    if (pendingChannel) clearTimeout(pendingChannel.timer);
-    pendingChannel = null;
-    channelConnection = next;
-  };
   const resetAccount = () => {
-    dropChannel();
     identity = null;
     accountBlocked = false;
     persisted.profile = null; persisted.preferences = null; persisted.consent = null;
@@ -174,7 +150,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     invited = null;
   };
   const blockAccount = () => {
-    dropChannel();
     activeToken = null;
     accountBlocked = true;
     connection = { status: "error", error: error("account_unavailable") };
@@ -215,7 +190,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   const applyAccount = (me: WorkerProfile, readRevision = persisted.revision) => {
     const before = JSON.stringify([persisted, invited, identity]);
     const choicesUnchanged = readRevision === persisted.revision;
-    const { userId, avatarUrl, email, signedInWith, nameChosen, nextNameChangeAt, channels, connectable } = me;
+    const { userId, avatarUrl, email, signedInWith, nameChosen, nextNameChangeAt } = me;
     const displayName = choicesUnchanged || !persisted.profile ? me.displayName : persisted.profile.displayName;
     persisted.profile = { userId, displayName, avatarUrl };
     connection = { status: "connected", account: persisted.profile };
@@ -223,7 +198,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     accountBlocked = false;
     accountReadAt = accountCheckedAt = Date.now();
     if (choicesUnchanged) {
-      identity = { email, signedInWithDiscord: signedInWith === "discord", nameChosen, nextNameChangeAt, channels, connectable: connectable.filter(isChannelPlatform) };
+      identity = { email, signedInWithDiscord: signedInWith === "discord", nameChosen, nextNameChangeAt };
       persisted.consent = me.consent;
       if (me.consent && persisted.preferencePersistence !== "pending" && persisted.preferencePersistence !== "failed") {
         confirmVisibility(me.sharing ? "public" : "private");
@@ -384,7 +359,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     const blockedBy = statusUnavailable ? "service_unavailable" : accountSyncBlock(accountId, consent, preferences?.visibility);
     return structuredClone({
       contractVersion: 1, revision, accountEpoch, service, connection, invited, accountBlocked,
-      identity: connection.status === "connected" && identity ? { ...identity, channelConnection } : null,
+      identity: connection.status === "connected" ? identity : null,
       policy, consent, preferences,
       persistedPreferences: persisted.preferences, preferencePersistence: persisted.preferencePersistence,
       uploadAllowed: uploadContext() !== null,
@@ -406,7 +381,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   const changeAccount = async <T>(
     input: OnlineMutationContext,
     request: (server: WorkerApi, token: string) => Effect.Effect<T, OnlineAdapterError>,
-    apply: (answer: T, token: string) => void,
+    apply: (answer: T) => void,
     errorOf = commandError,
   ): Promise<OnlineCommandResult> => {
     if (stale(input)) return failure("stale_state");
@@ -418,21 +393,12 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     try {
       const answer = await withSession(token, request(api, token));
       if (epoch !== persisted.accountEpoch || activeToken !== token) return failure("stale_state");
-      apply(answer, token);
+      apply(answer);
       return succeed();
     } catch (cause) { return refuse(errorOf(cause)); }
   };
   /** A blocked driver has no confirmed token but may still download the data and delete the account. */
   const unconfirmedToken = async () => persisted.explicitlySignedOut || signIn ? null : activeToken ?? await readToken();
-  const applyChannels = (channels: OnlineChannels) => {
-    if (identity) identity = { ...identity, channels };
-    save();
-  };
-  const endChannel = (pending: PendingChannel, reason: OnlineError) => {
-    if (pendingChannel !== pending) return;
-    dropChannel({ status: "error", platform: pending.platform, error: reason });
-    try { save(); } catch { /* The reason still shows from memory. */ }
-  };
 
   const getAccountContext = async () => {
     await readSignedInPolicy();
@@ -538,7 +504,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       const attempt = auth.beginSignIn();
       const flowId = randomUUID();
       dropSignIn();
-      dropChannel();
       accountBlocked = false;
       const timer = setTimeout(() => {
         if (signIn?.flowId !== flowId) return;
@@ -661,53 +626,6 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     },
     async setDisplayName(input: DisplayNameInput) {
       return changeAccount(input, (server, token) => server.setName(token, input.displayName), (me) => applyAccount(me));
-    },
-    async connectChannel({ platform, ...input }: ChannelInput): Promise<ConnectChannelResult> {
-      const expected = expectReturn(channelRedirectUri);
-      let authorizationUrl = "";
-      const result = await changeAccount(input, (server, token) => server.connectChannel(token, { platform, redirectUri: channelRedirectUri, state: expected.state }).pipe(
-        Effect.filterOrFail((address) => isTrustedChannelUrl(address, platform), () => new OnlineAdapterError("invalid_response", false)),
-      ), (address, token) => {
-        authorizationUrl = address;
-        const timer = setTimeout(() => endChannel(pending, error("channel_expired", true)), SIGN_IN_TTL_MS);
-        timer.unref?.();
-        const pending: PendingChannel = { platform, token, expected, timer, completing: false };
-        dropChannel({ status: "waiting", platform });
-        pendingChannel = pending;
-        save();
-      }, channelError);
-      return result.ok ? { ...result, authorizationUrl } : result;
-    },
-    async handleChannelCallback(url: string): Promise<boolean> {
-      const pending = pendingChannel;
-      if (!api || !acceptingTransport || !pending || pending.completing || pending.token !== activeToken || !pending.expected.owns(url)) return false;
-      pending.completing = true;
-      const answer = new URL(url).searchParams;
-      const refusal = answer.get("error");
-      const code = answer.get("code");
-      if (refusal !== null || !code) {
-        endChannel(pending, error(CHANNEL_REFUSALS[refusal ?? ""] ?? "channel_failed", true));
-        return false;
-      }
-      try {
-        const channels = await withSession(pending.token, api.completeChannel(pending.token, code));
-        if (!acceptingTransport || pendingChannel !== pending || activeToken !== pending.token) return false;
-        dropChannel();
-        applyChannels(channels);
-        return true;
-      } catch (cause) {
-        endChannel(pending, channelError(cause));
-        return false;
-      }
-    },
-    async cancelChannel(input: OnlineMutationContext) {
-      if (stale(input)) return failure("stale_state");
-      dropChannel();
-      save();
-      return succeed();
-    },
-    async disconnectChannel({ platform, ...input }: ChannelInput) {
-      return changeAccount(input, (server, token) => server.removeChannel(token, platform), applyChannels, channelError);
     },
     async exportAccount(input: OnlineMutationContext): Promise<ExportAccountResult> {
       const isCurrent = () => acceptingTransport && input.accountEpoch === persisted.accountEpoch;

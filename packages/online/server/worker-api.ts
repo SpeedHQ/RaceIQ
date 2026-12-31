@@ -1,26 +1,20 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import type { ChannelPlatform } from "../contracts/index";
 import { OnlineAdapterError, type OnlineFailureCode } from "./adapter-error";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const TRANSFER_TIMEOUT_MS = 600_000;
 
 const PolicySchema = z.object({ termsVersion: z.string().min(1), privacyVersion: z.string().min(1), termsUrl: z.url({ protocol: /^https$/ }), privacyUrl: z.url({ protocol: /^https$/ }) });
-const ChannelSchema = z.object({ id: z.string(), name: z.string().min(1), url: z.url({ protocol: /^https$/ }) }).nullable().default(null);
-const ChannelsSchema = z.object({ youtube: ChannelSchema, twitch: ChannelSchema, kick: ChannelSchema });
-const ChannelsAnswerSchema = z.object({ channels: ChannelsSchema });
 const ProfileSchema = z.object({
   userId: z.string().min(1),
   displayName: z.string(),
   avatarUrl: z.url({ protocol: /^https$/ }).nullable(),
-  /** A server from before names and channels leaves these out. */
+  /** A server from before names leaves these out. */
   email: z.string().nullable().default(null),
   signedInWith: z.string().default("discord"),
   nameChosen: z.boolean().default(false),
   nextNameChangeAt: z.string().nullable().default(null),
-  channels: ChannelsSchema.default({ youtube: null, twitch: null, kick: null }),
-  connectable: z.array(z.string()).default([]),
   invited: z.boolean(),
   consent: z.object({ termsVersion: z.string(), privacyVersion: z.string(), acceptedAt: z.string() }).nullable(),
   sharing: z.boolean(),
@@ -119,10 +113,6 @@ export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globa
     me: (token: string) => call("GET", "/me", ProfileSchema, { token }),
     setSharing: (token: string, body: { sharing: boolean; termsVersion: string; privacyVersion: string }) => call("PUT", "/me/sharing", ProfileSchema, { token, body }),
     setName: (token: string, displayName: string | null) => call("PUT", "/me/name", ProfileSchema, { token, body: { displayName } }),
-    connectChannel: (token: string, body: { platform: ChannelPlatform; redirectUri: string; state: string }) =>
-      call("POST", "/me/channels/connect", z.object({ authorizationUrl: z.url() }), { token, body }).pipe(Effect.map(({ authorizationUrl }) => authorizationUrl)),
-    completeChannel: (token: string, code: string) => call("POST", "/me/channels/complete", ChannelsAnswerSchema, { token, body: { code } }).pipe(Effect.map(({ channels }) => channels)),
-    removeChannel: (token: string, platform: ChannelPlatform) => call("DELETE", `/me/channels/${platform}`, ChannelsAnswerSchema, { token }).pipe(Effect.map(({ channels }) => channels)),
     exportAccount: (token: string) => call("GET", "/me/export", z.record(z.string(), z.unknown()), { token }),
     deleteAccount: (token: string) => call("DELETE", "/me", z.object({ status: z.literal("deleting") }), { token }),
     goneAccounts: (userIds: string[]) => call("POST", "/accounts/gone", GoneSchema, { body: { userIds } }).pipe(Effect.map(({ gone }) => gone)),

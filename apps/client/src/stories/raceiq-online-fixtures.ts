@@ -1,4 +1,4 @@
-import type { ChannelPlatform, DriverBindingInput, DriverBindingsSnapshot, OnlineChannel, OnlineIdentity, OnlineState, OnlineCommandResult, RaceIqOnlinePort, OnlineError, OnlinePreferences, RemoveSharedLapInput, UploadItem, UploadPage } from "@raceiq/online/contracts";
+import type { DriverBindingInput, DriverBindingsSnapshot, OnlineIdentity, OnlineState, OnlineCommandResult, RaceIqOnlinePort, OnlineError, OnlinePreferences, RemoveSharedLapInput, UploadItem, UploadPage } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "@raceiq/online/contracts/ui-host";
 import { onlineUiHost } from "../features/online-host";
 
@@ -16,8 +16,7 @@ export const signedOutFixture: OnlineState = {
 export const publicFixture: OnlineState = {
   ...signedOutFixture, accountEpoch: "preview-account", connection: { status: "connected", account: { userId: "public-preview-driver", displayName: "Preview Driver", avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png" } }, invited: true,
   identity: {
-    email: "driver@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null, channels: { youtube: null, twitch: null, kick: null },
-    connectable: ["youtube", "twitch", "kick"], channelConnection: { status: "idle" },
+    email: "driver@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null,
   },
   consent: { status: "accepted", versions: fixturePolicy, acceptedAt: "2026-10-12T12:00:00Z" },
   preferences: { visibility: "public" }, persistedPreferences: { visibility: "public" },
@@ -73,9 +72,6 @@ function createOnlineFixturePort(initial: OnlineState, options: { transportFailu
   function identityWith(change: Partial<OnlineIdentity>): Partial<OnlineState> {
     return state.identity ? { identity: { ...state.identity, ...change } } : {};
   }
-  function channelsWith(platform: ChannelPlatform, channel: OnlineChannel | null) {
-    return state.identity ? { channels: { ...state.identity.channels, [platform]: channel } } : {};
-  }
   return {
     async getState() {
       options.onCall?.("getState");
@@ -102,13 +98,6 @@ function createOnlineFixturePort(initial: OnlineState, options: { transportFailu
       if (connection.status !== "connected") return result({});
       return result({ connection: { ...connection, account: { ...connection.account, displayName: input.displayName ?? "Preview Driver" } }, ...identityWith({ nameChosen: input.displayName !== null, nextNameChangeAt: "2099-03-05T12:00:00Z" }) });
     },
-    async connectChannel(input) {
-      options.onCall?.("connectChannel", input);
-      await wait();
-      return { ok: false, error: options.commandFailure ?? { code: "channel_failed", retryable: true, retryAfter: null }, state: structuredClone(state) };
-    },
-    async cancelChannel(input) { options.onCall?.("cancelChannel", input); await wait(); return result(identityWith({ channelConnection: { status: "idle" } })); },
-    async disconnectChannel(input) { options.onCall?.("disconnectChannel", input); await wait(); return result(identityWith(channelsWith(input.platform, null))); },
     async exportAccount(input) {
       options.onCall?.("exportAccount", input);
       await wait();

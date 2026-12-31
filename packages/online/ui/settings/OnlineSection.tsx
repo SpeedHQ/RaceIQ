@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useOnlineHost } from "../hooks/raceiq-online";
 import { onlineErrorMessage } from "../messages";
 import { AccountData } from "./AccountData";
-import { Channels } from "./Channels";
 import { DisplayNameForm } from "./DisplayNameForm";
 import { DriverIdentitySettings } from "./DriverIdentitySettings";
 import { PolicyLinks } from "./PolicyLinks";
@@ -205,7 +204,6 @@ export function OnlineSection() {
       {blocked && <BlockedAccountCard choices={choices} onDeleted={() => setDeleted(true)} />}
       {!connected && !blocked && <SignInCard choices={choices} />}
       <SharedLaps />
-      {connected && <Channels online={online} pending={pending} />}
       {connected && <AccountCard choices={choices} onDeleted={() => setDeleted(true)} />}
       <DriverIdentitySettings />
       {!connected && policy && <footer className="px-4.5 @min-[640px]/workspace:px-5.5"><PolicyLinks policy={policy} /></footer>}

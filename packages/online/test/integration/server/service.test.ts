@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "libsql";
-import type { ChannelPlatform, OnlineCommandResult, OnlineErrorCode, OnlineMutationContext, OnlineState, OnlineVisibility } from "../../../contracts/index";
+import type { OnlineCommandResult, OnlineErrorCode, OnlineMutationContext, OnlineState, OnlineVisibility } from "../../../contracts/index";
 import type { SendLapInput } from "../../../server/send-lap";
 import { createRaceIqOnlineService, type OnlineServiceOptions, type RaceIqOnlineService } from "../../../server/service";
 import { OnlineStateStorage } from "../../../server/state-storage";
@@ -569,132 +569,17 @@ describe("the display name", () => {
     expect(await service.getState()).toMatchObject({ connection: { status: "signed_out" }, identity: null });
   });
 
-  test("a server without names and channels still signs in and offers neither", async () => {
+  test("fields the server sends for the website only are ignored", async () => {
+    const { start } = await setup();
+    expect((await signIn(start())).identity).toEqual({ email: "e2e@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null });
+  });
+
+  test("a server without names still signs in", async () => {
     const { server, start } = await setup();
     server.control({ olderServer: true });
     expect((await signIn(start())).identity).toEqual({
-      email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null, channels: { youtube: null, twitch: null, kick: null }, connectable: [], channelConnection: { status: "idle" },
+      email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null,
     });
-  });
-});
-
-describe("connecting a channel", () => {
-  const begin = async (service: RaceIqOnlineService, platform: ChannelPlatform = "twitch") => service.connectChannel({ ...context(await service.getState()), platform });
-  const started = async (service: RaceIqOnlineService, platform?: ChannelPlatform) => {
-    const result = await begin(service, platform);
-    if (!result.ok) throw new Error(result.error.code);
-    return result;
-  };
-  const channelState = async (service: RaceIqOnlineService) => (await service.getState()).identity?.channelConnection;
-
-  test("shows the channel after the browser returns, once, and can disconnect it", async () => {
-    const { start, sent, server } = await setup();
-    const service = start();
-    await signIn(service);
-    const { state, authorizationUrl } = await started(service);
-    expect(state.identity?.channelConnection).toEqual({ status: "waiting", platform: "twitch" });
-    const callback = await answerOf(authorizationUrl);
-    expect(new URL(callback).pathname).toBe("/api/online/channels/callback");
-    expect(await service.handleAuthCallback(callback)).toBe(false);
-    expect(await service.handleChannelCallback(callback)).toBe(true);
-    expect(await service.handleChannelCallback(callback)).toBe(false);
-    expect(server.requests["POST /v1/me/channels/complete"]).toBe(1);
-    const connected = await service.getState();
-    expect(connected.identity).toMatchObject({ channels: { twitch: { name: "E2E twitch channel" }, youtube: null }, channelConnection: { status: "idle" } });
-    expect(await service.disconnectChannel({ ...context(connected), platform: "twitch" })).toMatchObject({ ok: true, state: { identity: { channels: { twitch: null } } } });
-    expect(sent.every(({ url }) => new URL(url).origin === server.origin)).toBe(true);
-  });
-
-  test("ignores a return with another state and keeps waiting for the real one", async () => {
-    const { start } = await setup();
-    const service = start();
-    await signIn(service);
-    const callback = await answerOf((await started(service)).authorizationUrl);
-    const forged = new URL(callback);
-    forged.searchParams.set("state", "x".repeat(43));
-    expect(await service.handleChannelCallback(forged.href)).toBe(false);
-    expect(await channelState(service)).toEqual({ status: "waiting", platform: "twitch" });
-    expect(await service.handleChannelCallback(callback)).toBe(true);
-  });
-
-  test.each([["access_denied", "channel_cancelled"], ["no_channel", "no_channel"], ["failed", "channel_failed"]] as const)("a browser that returns %s says %s", async (channelRefusal, code) => {
-    const { server, start } = await setup();
-    const service = start();
-    await signIn(service);
-    server.control({ channelRefusal });
-    expect(await service.handleChannelCallback(await answerOf((await started(service, "youtube")).authorizationUrl))).toBe(false);
-    expect(await channelState(service)).toMatchObject({ status: "error", platform: "youtube", error: { code } });
-    expect(server.requests["POST /v1/me/channels/complete"]).toBeUndefined();
-  });
-
-  test("losing the connection on the way back says so", async () => {
-    const { server, start } = await setup();
-    const service = start();
-    await signIn(service);
-    const callback = await answerOf((await started(service)).authorizationUrl);
-    server.control({ offline: true });
-    expect(await service.handleChannelCallback(callback)).toBe(false);
-    expect(await channelState(service)).toMatchObject({ status: "error", error: { code: "offline" } });
-  });
-
-  test.each(["https://discord.com/oauth2/authorize", "https://id.twitch.tv.evil.example/", "http://id.twitch.tv/oauth2", "https://user:secret@id.twitch.tv/", "https://id.kick.com/oauth"])("never opens %s for Twitch", async (channelSignInUrl) => {
-    const { server, start } = await setup();
-    const service = start();
-    await signIn(service);
-    server.control({ channelSignInUrl });
-    expect(errorCode(await begin(service))).toBe("channel_failed");
-    expect(await channelState(service)).toEqual({ status: "idle" });
-  });
-
-  test.each([["youtube", "https://accounts.google.com/o/oauth2/v2/auth"], ["twitch", "https://id.twitch.tv/oauth2/authorize"], ["kick", "https://id.kick.com/oauth/authorize"]] as const)("opens the page of %s", async (platform, channelSignInUrl) => {
-    const { server, start } = await setup();
-    const service = start();
-    await signIn(service);
-    server.control({ channelSignInUrl });
-    expect((await started(service, platform)).authorizationUrl).toBe(channelSignInUrl);
-  });
-
-  test("a return after 10 minutes is too late", async () => {
-    const { start } = await setup();
-    const service = start();
-    await signIn(service);
-    const timers = spyOn(globalThis, "setTimeout");
-    const { authorizationUrl } = await started(service);
-    const expire = timers.mock.calls.find(([, delay]) => delay === 600_000)?.[0] as () => void;
-    timers.mockRestore();
-    expire();
-    expect(await channelState(service)).toMatchObject({ status: "error", error: { code: "channel_expired" } });
-    expect(await service.handleChannelCallback(await answerOf(authorizationUrl))).toBe(false);
-  });
-
-  test("cancelling, starting again and signing out each end the open attempt", async () => {
-    const { start } = await setup();
-    const service = start();
-    await signIn(service);
-    const cancelled = await answerOf((await started(service)).authorizationUrl);
-    expect((await service.cancelChannel(context(await service.getState()))).ok).toBe(true);
-    expect(await service.handleChannelCallback(cancelled)).toBe(false);
-    const replaced = await answerOf((await started(service)).authorizationUrl);
-    const open = await answerOf((await started(service, "kick")).authorizationUrl);
-    expect(await service.handleChannelCallback(replaced)).toBe(false);
-    await service.signOut(context(await service.getState()));
-    expect(await service.handleChannelCallback(open)).toBe(false);
-    expect((await signIn(service)).identity).toMatchObject({ channels: { twitch: null, kick: null }, channelConnection: { status: "idle" } });
-    expect(await service.handleChannelCallback(open)).toBe(false);
-  });
-
-  test("signing out while the code is on its way shows no channel", async () => {
-    const { start, hold } = await setup();
-    const service = start();
-    await signIn(service);
-    const callback = await answerOf((await started(service)).authorizationUrl);
-    const gate = hold("POST /v1/me/channels/complete");
-    const completing = service.handleChannelCallback(callback);
-    await gate.reached;
-    await service.signOut(context(await service.getState()));
-    gate.release();
-    expect(await completing).toBe(false);
-    expect((await service.getState()).identity).toBeNull();
   });
 });
 

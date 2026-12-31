@@ -162,14 +162,10 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "acceptConsent":return service.acceptConsent(...request.args);
     case "setPreferences":return service.setPreferences(...request.args);
     case "setDisplayName":return service.setDisplayName(...request.args);
-    case "connectChannel":return service.connectChannel(...request.args);
-    case "cancelChannel":return service.cancelChannel(...request.args);
-    case "disconnectChannel":return service.disconnectChannel(...request.args);
     case "exportAccount":return service.exportAccount(...request.args);
     case "deleteAccount":return service.deleteAccount(...request.args);
     case "signOut":return service.signOut(...request.args);
     case "handleAuthCallback":return service.handleAuthCallback(...request.args);
-    case "handleChannelCallback":return service.handleChannelCallback(...request.args);
     case "getDriverBindings":return local.getDriverBindings(...request.args);
     case "setDriverBinding":return local.setDriverBinding(...request.args);
     case "getUploads":return local.getUploads(...request.args);
