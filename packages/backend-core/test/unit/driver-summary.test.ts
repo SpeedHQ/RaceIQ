@@ -23,7 +23,7 @@ function lap(overrides: Partial<DriverSummaryLapFact> = {}): DriverSummaryLapFac
   };
 }
 
-test("personal summary reuses positive-time eligibility and keeps non-personal context separate", () => {
+test("the driver summary counts every own lap and keeps laps by someone else separate", () => {
   const mixedStints = [stint("Self", 0, 50), stint("Other", 50, 100)];
   const result = reduceDriverSummaryFacts([
     lap(),
@@ -32,21 +32,21 @@ test("personal summary reuses positive-time eligibility and keeps non-personal c
     lap({ lapId: 4, lapGuid: "guid-4", carId: "car-a", lapTime: 40, valid: false, invalidReason: "incomplete" }),
     lap({ lapId: 5, lapGuid: "guid-5", lapTime: 45, lapAttribution: "Other", lapStints: [stint("Other")] }),
     lap({ lapId: 6, lapGuid: "guid-6", lapTime: 55, lapAttribution: "Mixed", lapStints: mixedStints }),
-    lap({ lapId: 7, lapGuid: "guid-7", lapTime: 65, lapAttribution: "Self", lapStints: [stint("Unknown")] }),
+    lap({ lapId: 7, lapGuid: "guid-7", carId: "car-b", trackId: "track-b", lapTime: 65, lapAttribution: "Unknown", lapStints: [stint("Unknown")] }),
   ]);
 
   assert.deepEqual(result.summary.metrics, {
-    laps: 4, positiveLaps: 4, validLaps: 3, drivenSeconds: 160, validSeconds: 120, distanceMeters: 3_000,
+    laps: 5, positiveLaps: 5, validLaps: 4, drivenSeconds: 225, validSeconds: 185, distanceMeters: 4_000,
     sessionTypeSeconds: { practice: 0, qualifying: 0, race: 0, unknown: 0 }, sessionsWithDuration: 0, sessionsWithoutDuration: 1,
   });
   assert.equal(result.summary.games[0]?.favoriteCar?.nativeId, "car-b");
   assert.deepEqual(result.summary.games[0]?.favoriteCar && {
     seconds: result.summary.games[0].favoriteCar.seconds, laps: result.summary.games[0].favoriteCar.laps,
-  }, { seconds: 60, laps: 2 });
+  }, { seconds: 125, laps: 3 });
   assert.deepEqual(result.context, {
-    basis: "positive_lap_time", other: { laps: 1, seconds: 45 }, mixed: { laps: 1, seconds: 55 }, unknown: { laps: 1, seconds: 65 },
+    basis: "positive_lap_time", other: { laps: 1, seconds: 45 }, mixed: { laps: 1, seconds: 55 }, unknown: { laps: 0, seconds: 0 },
   });
-  assert.equal(result.coverage.driverAttribution, "partial");
+  assert.equal(result.coverage.driverAttribution, "complete");
   assert.equal(result.coverage.sessionDuration, "unavailable");
 });
 test("historical source Self remains personal after unrelated current-session binding changes", () => {
