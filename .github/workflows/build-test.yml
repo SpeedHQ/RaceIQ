@@ -228,7 +228,7 @@ jobs:
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-4vcpu-8gmem
+      - mars-ubuntu-6vcpu-2gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
