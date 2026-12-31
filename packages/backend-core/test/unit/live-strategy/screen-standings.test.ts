@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import type { ScreenRow, ScreenStandingsGame, ScreenStandingsSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { ManagedRuntime } from "effect";
+import { TestClock } from "effect/testing";
 
 const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
 const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
@@ -29,16 +31,30 @@ const acEvo = (changes: Record<number, RowText> = {}): ScreenRow[] => [
 function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
   let nowMs = 1_000_000;
   let sequence = 0;
-  const live = new LiveScreenStandings({ now: () => nowMs, settings: () => settings });
+  const clock = ManagedRuntime.make(TestClock.layer());
+  const live = new LiveScreenStandings({ now: () => nowMs, settings: () => settings, runFork: (effect) => clock.runFork(effect) });
   const drive = (packet: Partial<TelemetryPacket> = {}) => live.observe({
     gameId, IsRaceOn: 1, RacePosition: position, LapNumber: 3, ...(gameId === "ac-evo" && { acc: { acEvo: { sessionType: "race" } } }), ...packet,
   } as TelemetryPacket);
   drive();
-  const wait = (ms: number, packet?: Partial<TelemetryPacket>) => { nowMs += ms; drive(packet); };
+  const wait = (ms: number, packet?: Partial<TelemetryPacket>) => {
+    for (let left = ms; left > 0; left -= 100) {
+      nowMs += Math.min(left, 100);
+      drive(packet);
+    }
+  };
   const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++ } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows });
-  const feed = (...reads: ScreenRow[][]) => { for (const rows of reads) { wait(500); read(rows); } return live.standings; };
+  let fed = 0;
+  /** Two reads half a second apart every 5 seconds, as the shell posts them. */
+  const feed = (...reads: ScreenRow[][]) => {
+    for (const rows of reads) {
+      wait(fed++ % 2 === 0 ? 4_500 : 500);
+      read(rows);
+    }
+    return live.standings;
+  };
   const gap = (at: number) => live.standings?.cars.find((car) => car.position === at)?.gapS ?? null;
-  return { live, drive, wait, read, feed, gap, silence: (ms: number) => { nowMs += ms; } };
+  return { live, clock, drive, wait, read, feed, gap, silence: (ms: number) => { nowMs += ms; } };
 }
 
 describe("Forza board", () => {
@@ -90,6 +106,24 @@ describe("Forza board", () => {
     expect(gap(8)).toBe(3);
     feed(forza({ gap: "+3.1" }));
     expect(gap(8)).toBe(3.1);
+  });
+
+  test("an outlier in either read of a pair is never shown, and good reads are used once two agree", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    const shown = ["+3.0", "+3.0", "+8.0", "+3.1", "+3.1", "+8.0", "+3.2", "+3.2"].map((value) => {
+      feed(forza({ gap: value }));
+      return gap(8);
+    });
+    expect(shown).toEqual([null, 3, 3, 3, 3.1, 3.1, 3.1, 3.2]);
+  });
+
+  test("a gap closing fast is followed by every pair of reads", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    for (let pair = 0; pair < 6; pair++) {
+      const value = 9 - pair;
+      feed(forza({ gap: `+${value.toFixed(1)}` }), forza({ gap: `+${(value - 0.1).toFixed(1)}` }));
+      expect(gap(8)).toBeCloseTo(value - 0.1, 5);
+    }
   });
 
   test("E20: a real jump is taken on the second agreeing read", () => {
@@ -155,6 +189,12 @@ describe("AC Evo board", () => {
     expect(board("ac-evo", 4).feed(rows, rows, rows)!.cars[0]).toMatchObject({ position: 3, gapS: null, penalty: { kind: "drive-through" } });
   });
 
+  test("the first pair of reads already gives names and penalties", () => {
+    const cars = board("ac-evo", 4).feed(acEvo(), acEvo())!.cars;
+    expect(cars.map(({ name }) => name)).toEqual(["Alex Example", "Sam Sample", "Kim Case", "Pat Lapped"]);
+    expect(cars.at(-1)!.penalty).toEqual({ kind: "time", seconds: 5 });
+  });
+
   test("a car number used by two rows gives neither a name", () => {
     const rows = acEvo({ 3: { carNumber: "11" } });
     const { cars } = board("ac-evo", 4).feed(rows, rows, rows)!;
@@ -174,11 +214,11 @@ describe("AC Evo board", () => {
     const { feed, wait } = board("ac-evo", 4);
     const penalized = acEvo({ 2: { penalty: "+5.0s" } });
     expect(feed(penalized, penalized)!.playerPenalty).toEqual({ kind: "time", seconds: 5 });
-    for (let step = 0; step < 8; step++) wait(500);
+    wait(13_000);
     expect(feed(acEvo(), acEvo())!.playerPenalty).toBeNull();
     const again = board("ac-evo", 4);
     again.feed(penalized, penalized);
-    for (let step = 0; step < 8; step++) again.wait(500);
+    again.wait(13_000);
     expect(again.feed(acEvo())?.playerPenalty ?? null).toBeNull();
   });
 
@@ -234,25 +274,154 @@ describe("reading gate", () => {
   });
 
   test("a gap in telemetry clears the cars even when nothing looked meanwhile", () => {
-    const { live, feed, wait } = board("fm-2023", 9);
+    const { live, feed, drive, silence } = board("fm-2023", 9);
     feed(forza(), forza());
-    wait(2_000);
+    silence(2_000);
+    drive();
     expect(live.standings).toBeNull();
   });
 
-  test("a position change starts over", () => {
-    const { live, feed, wait } = board("fm-2023", 9);
+  test("a position change hides the cars at once until the board is read again", () => {
+    const { live, feed, read, wait } = board("fm-2023", 9);
     feed(forza(), forza());
     wait(20, { RacePosition: 8 });
-    expect(live.standings).toBeNull();
+    expect([live.standings, live.penalties.length, live.state.latest]).toEqual([null, 0, null]);
+    const rows = [row({ position: "7", name: "Fast Fox", gap: "+0.6" }), row({ position: "8", name: "Me", gap: "--", isPlayer: true }), row({ position: "9", name: "Slow Snail", gap: "-0.4" })];
+    for (let index = 0; index < 2; index++) {
+      wait(100, { RacePosition: 8 });
+      read(rows);
+    }
+    expect(live.standings!.cars.map(({ position }) => position)).toEqual([7, 9]);
   });
 
-  test("values expire after 3 s, and an open gate without a usable read is unreadable", () => {
+  test("values survive one missed check and expire after 12 s, and an open gate without a usable read is unreadable", () => {
     const { live, feed, wait } = board("fm-2023", 9);
     feed(forza(), forza());
-    for (let step = 0; step < 29; step++) wait(100);
+    wait(11_900);
     expect([live.standings === null, live.state.unreadable]).toEqual([false, false]);
     wait(200);
     expect([live.standings, live.state.unreadable]).toEqual([null, true]);
+  });
+});
+
+describe("a check at once", () => {
+  const requests = (live: LiveScreenStandings) => live.state.readRequest;
+
+  test.each<[string, (wait: ReturnType<typeof board>["wait"], live: LiveScreenStandings) => void]>([
+    ["a position change", (wait) => wait(100, { RacePosition: 8 })],
+    ["a new lap", (wait) => wait(100, { LapNumber: 4 })],
+    ["a question", (_, live) => live.questionAsked()],
+  ])("%s asks for a read and reports it", (_, trigger) => {
+    const { live, wait, feed } = board("fm-2023", 9);
+    feed(forza(), forza());
+    const before = requests(live);
+    let changes = 0;
+    live.onChange = () => { changes++; };
+    wait(1_000);
+    expect([requests(live), changes]).toEqual([before, 0]);
+    trigger(wait, live);
+    expect([requests(live), changes]).toEqual([before + 1, 1]);
+  });
+
+  test("nothing is asked for while the gate is closed or the setting is off", () => {
+    const paused = board("fm-2023", 9);
+    paused.live.raceOff("fm-2023");
+    const before = requests(paused.live);
+    paused.live.questionAsked();
+    paused.wait(100, { IsRaceOn: 0, RacePosition: 8 });
+    const off = board("fm-2023", 9, { ...ON, "fm-2023": { enabled: false, region: REGION } });
+    off.live.questionAsked();
+    off.wait(100, { RacePosition: 8, LapNumber: 4 });
+    expect([requests(paused.live), requests(off.live)]).toEqual([before, 0]);
+  });
+
+  test("opening and closing the gate changes the request too", () => {
+    const { live, wait } = board("fm-2023", 9);
+    const before = requests(live);
+    live.raceOff("fm-2023");
+    expect([live.state.capture, requests(live)]).toEqual([false, before + 1]);
+    wait(100);
+    expect([live.state.capture, requests(live)]).toEqual([true, before + 2]);
+  });
+
+  test("while one request is unanswered, one more is kept for after it", () => {
+    const { live, wait, read } = board("fm-2023", 9);
+    const before = requests(live);
+    for (let index = 0; index < 4; index++) {
+      live.questionAsked();
+      wait(100);
+    }
+    expect(requests(live)).toBe(before + 1);
+    read(forza(), { capturedAgoMs: 200 });
+    expect(requests(live)).toBe(before + 2);
+    read(forza());
+    live.questionAsked();
+    expect(requests(live)).toBe(before + 3);
+    read(forza());
+    expect(requests(live)).toBe(before + 3);
+  });
+
+  test("a request the shell never answers does not block the next one", () => {
+    const { live, wait } = board("fm-2023", 9);
+    const before = requests(live);
+    live.questionAsked();
+    wait(2_000);
+    live.questionAsked();
+    expect(requests(live)).toBe(before + 2);
+  });
+
+  const isDone = async (waiting: Promise<void>) => {
+    let done = false;
+    void waiting.then(() => { done = true; });
+    await Bun.sleep(1);
+    return done;
+  };
+
+  test("a question waits for a read captured after it, and for the second one when the first is held", async () => {
+    const { live, feed, read, wait, gap } = board("fm-2023", 9);
+    feed(...["+3.0", "+3.0", "+3.0", "+3.0"].map((value) => forza({ gap: value })));
+    live.questionAsked();
+    const steady = live.questionRead();
+    wait(100);
+    read(forza({ gap: "+3.0" }), { capturedAgoMs: 200 });
+    expect(await isDone(steady)).toBe(false);
+    read(forza({ gap: "+3.1" }));
+    expect([await isDone(steady), gap(8)]).toEqual([true, 3.1]);
+
+    wait(4_000);
+    live.questionAsked();
+    const jumped = live.questionRead();
+    wait(100);
+    read(forza({ gap: "+8.0" }));
+    expect(await isDone(jumped)).toBe(false);
+    wait(500);
+    read(forza({ gap: "+8.1" }));
+    expect([await isDone(jumped), gap(8)]).toEqual([true, 8.1]);
+  });
+
+  test("a question waits one second at most, then uses what is still known", async () => {
+    const { live, feed, clock, wait, gap } = board("fm-2023", 9);
+    feed(forza(), forza());
+    live.questionAsked();
+    wait(300);
+    const waiting = live.questionRead();
+    await clock.runPromise(TestClock.adjust("699 millis"));
+    expect(await isDone(waiting)).toBe(false);
+    await clock.runPromise(TestClock.adjust("1 millis"));
+    expect([await isDone(waiting), gap(8)]).toEqual([true, 0.1]);
+    wait(700);
+    expect(await isDone(live.questionRead())).toBe(true);
+  });
+
+  test("nothing is waited for without a question, with the gate closed, or with the setting off", async () => {
+    const { live } = board("fm-2023", 9);
+    expect(await isDone(live.questionRead())).toBe(true);
+    live.questionAsked();
+    const waiting = live.questionRead();
+    live.raceOff("fm-2023");
+    expect([await isDone(waiting), await isDone(live.questionRead())]).toEqual([true, true]);
+    const off = board("fm-2023", 9, { ...ON, "fm-2023": { enabled: false, region: REGION } }).live;
+    off.questionAsked();
+    expect(await isDone(off.questionRead())).toBe(true);
   });
 });

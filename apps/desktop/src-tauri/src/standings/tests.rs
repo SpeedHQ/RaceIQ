@@ -7,10 +7,10 @@ use super::recognize::{decode, OcrText, Recognizer, NAME_MODEL};
 use super::worker::{Area, Failure, Screen, Shot, Timing, Worker};
 use image::{Rgb, RgbImage};
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Url;
@@ -54,7 +54,7 @@ fn the_models_open_again_after_they_were_released() {
     let board = Board::new(Game::Forza, &WHOLE_WINDOW, image.dimensions(), &image).unwrap();
     assert!(Recognizer::open(Path::new("no such folder")).is_err());
     for _ in 0..3 {
-        let rows = Recognizer::open(&models).unwrap().rows(&board, true).unwrap();
+        let rows = Recognizer::open(&models).unwrap().rows(&board).unwrap();
         assert_eq!(rows[3].gap.as_ref().unwrap().text, "-4.0");
         assert_eq!(rows[3].name.as_ref().unwrap().text, "slowtyre77");
     }
@@ -72,7 +72,7 @@ fn recognizes_every_character_of_both_boards() {
         // Forza shows `--` for the player, which can also read as nothing.
         let gap = |row: &Row| text(&row.gap).filter(|gap| gap != "--");
         recognizer
-            .rows(&board, true)
+            .rows(&board)
             .unwrap()
             .iter()
             .map(|row| {
@@ -223,47 +223,46 @@ fn a_snapshot_is_shrunk_until_the_backend_accepts_it() {
 
 type Requests = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// A loopback backend. `answer` gets the method with the last part of the path, and all requests so far.
+const HOLD: Duration = Duration::from_millis(30);
+
+/// A loopback backend. `answer` gets the method with the last part of the path, and all requests so
+/// far. Like the real one, it holds a config request with `after` until the config changes.
 struct FakeBackend {
     url: Url,
     requests: Requests,
 }
 
 impl FakeBackend {
-    fn start(answer: impl Fn(&str, &[(String, Value)]) -> Value + Send + 'static) -> Self {
+    fn start(answer: impl Fn(&str, &[(String, Value)]) -> Value + Send + Sync + 'static) -> Self {
+        Self::holding(HOLD, answer)
+    }
+
+    fn holding(hold: Duration, answer: impl Fn(&str, &[(String, Value)]) -> Value + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = Url::parse(&format!("http://{}/?from=launch", listener.local_addr().unwrap())).unwrap();
         let requests = Requests::default();
-        let seen = requests.clone();
+        let (seen, answer, last_config) = (requests.clone(), Arc::new(answer), Arc::new(Mutex::new(Value::Null)));
         std::thread::spawn(move || {
             for stream in listener.incoming() {
-                let mut stream = BufReader::new(stream.unwrap());
-                let mut line = String::new();
-                stream.read_line(&mut line).unwrap();
-                let mut parts = line.split(' ');
-                let method = parts.next().unwrap().to_owned();
-                let path = parts.next().unwrap().strip_prefix("/api/live/screen-standings/").unwrap().to_owned();
-                let mut length = 0;
-                loop {
-                    let mut header = String::new();
-                    stream.read_line(&mut header).unwrap();
-                    if header.trim().is_empty() {
-                        break;
+                let (seen, answer, last_config) = (seen.clone(), answer.clone(), last_config.clone());
+                std::thread::spawn(move || {
+                    let mut stream = BufReader::new(stream.unwrap());
+                    let (request, body) = receive(&mut stream);
+                    let hold = if request == "GET config" && !body.is_null() { hold } else { Duration::ZERO };
+                    seen.lock().unwrap().push((request.clone(), body));
+                    let deadline = Instant::now() + hold;
+                    let mut reply = answer(&request, &seen.lock().unwrap());
+                    while Instant::now() < deadline && reply == *last_config.lock().unwrap() {
+                        std::thread::sleep(Duration::from_millis(1));
+                        reply = answer(&request, &seen.lock().unwrap());
                     }
-                    let (name, value) = header.split_once(':').unwrap();
-                    if name.eq_ignore_ascii_case("content-length") {
-                        length = value.trim().parse().unwrap();
+                    if request == "GET config" {
+                        *last_config.lock().unwrap() = reply.clone();
                     }
-                }
-                let mut body = vec![0; length];
-                stream.read_exact(&mut body).unwrap();
-                let body = serde_json::from_slice(&body).unwrap_or_else(|_| json!(body.len()));
-                let request = format!("{method} {path}");
-                let mut seen = seen.lock().unwrap();
-                seen.push((request.clone(), body));
-                let reply = answer(&request, &seen).to_string();
-                drop(seen);
-                write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
+                    let reply = reply.to_string();
+                    // The worker may have stopped while its request was held.
+                    let _ = write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+                });
             }
         });
         Self { url, requests }
@@ -283,10 +282,40 @@ impl FakeBackend {
     }
 }
 
+/// Returns the method with the last part of the path, and the body, or `after` for a config request.
+fn receive(stream: &mut impl BufRead) -> (String, Value) {
+    let mut line = String::new();
+    stream.read_line(&mut line).unwrap();
+    let mut parts = line.split(' ');
+    let method = parts.next().unwrap();
+    let path = parts.next().unwrap().strip_prefix("/api/live/screen-standings/").unwrap();
+    let (path, after) = path.split_once("?after=").map_or((path, None), |(path, after)| (path, Some(after)));
+    let mut length = 0;
+    loop {
+        let mut header = String::new();
+        stream.read_line(&mut header).unwrap();
+        if header.trim().is_empty() {
+            break;
+        }
+        let (name, value) = header.split_once(':').unwrap();
+        if name.eq_ignore_ascii_case("content-length") {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; length];
+    stream.read_exact(&mut body).unwrap();
+    let body = if path == "config" {
+        after.map_or(Value::Null, |after| json!(after.parse::<u64>().unwrap()))
+    } else {
+        serde_json::from_slice(&body).unwrap_or_else(|_| json!(length))
+    };
+    (format!("{method} {path}"), body)
+}
+
 #[derive(Default)]
 struct ScreenLog {
     shots: Vec<Area>,
-    is_open: bool,
+    taken: Vec<Instant>,
     is_missing: bool,
 }
 
@@ -297,10 +326,10 @@ impl Screen for FakeScreen {
     fn shot(&mut self, _: Game, area: Area) -> Result<Shot, Failure> {
         let mut log = self.0.lock().unwrap();
         log.shots.push(area);
+        log.taken.push(Instant::now());
         if log.is_missing {
             return Err(Failure::WindowNotFound);
         }
-        log.is_open = true;
         let window = (192, 108);
         let size = match area {
             Area::Board(region) => region.pixels(window).map(|area| (area.width, area.height)).unwrap(),
@@ -309,20 +338,16 @@ impl Screen for FakeScreen {
         let image = Arc::new(RgbImage::from_pixel(size.0, size.1, WHITE));
         Ok(Shot { image, window, at: Instant::now() })
     }
-
-    fn release(&mut self) {
-        self.0.lock().unwrap().is_open = false;
-    }
 }
 
 struct FakeReader;
 
 impl Reader for FakeReader {
-    fn rows(&mut self, _: &Board, with_names: bool) -> Result<Vec<Row>, String> {
+    fn rows(&mut self, _: &Board) -> Result<Vec<Row>, String> {
         let text = |text: &str| Some(OcrText { text: text.into(), confidence: 0.5 });
         Ok(vec![Row {
             position: text("4"),
-            name: with_names.then(|| text("Test Driver")).flatten(),
+            name: text("Test Driver"),
             gap: text("+0.0"),
             car_number: None,
             gap_color: Some(GapColor::Green),
@@ -333,13 +358,27 @@ impl Reader for FakeReader {
     }
 }
 
+const QUICK: Timing =
+    Timing { check: Duration::from_millis(40), second_read: Duration::from_millis(5), retry: Duration::from_millis(20) };
+/// The next regular check never comes, so any further check was asked for.
+const ONE_CHECK: Timing = Timing { check: Duration::from_secs(3600), ..QUICK };
+
 fn run_worker<T>(
     backend: &FakeBackend,
     screen: &FakeScreen,
     open_reader: impl FnMut() -> Result<Box<dyn Reader>, String> + Send,
     check: impl FnOnce() -> T,
 ) -> T {
-    let timing = Timing { poll: Duration::from_millis(20), read: Duration::from_millis(5) };
+    run_worker_with(QUICK, backend, screen, open_reader, check)
+}
+
+fn run_worker_with<T>(
+    timing: Timing,
+    backend: &FakeBackend,
+    screen: &FakeScreen,
+    open_reader: impl FnMut() -> Result<Box<dyn Reader>, String> + Send,
+    check: impl FnOnce() -> T,
+) -> T {
     let (client, screen) = (Client::new(&backend.url), screen.clone());
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -357,7 +396,7 @@ fn open_fake_reader() -> Result<Box<dyn Reader>, String> {
 
 fn config(capture: bool, snapshot: Value, test: Value) -> Value {
     let region = json!({ "x": 0.0, "y": 0.5, "width": 0.25, "height": 0.25 });
-    json!({ "gameId": "ac-evo", "capture": capture, "region": region, "snapshot": snapshot, "test": test })
+    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "snapshot": snapshot, "test": test })
 }
 
 #[test]
@@ -369,27 +408,42 @@ fn nothing_is_captured_or_loaded_while_the_gate_is_closed() {
     assert!(screen.0.lock().unwrap().shots.is_empty());
 }
 
-#[test]
-fn reads_until_a_reply_closes_the_gate() {
-    let backend = FakeBackend::start(|request, seen| {
-        let reads = seen.iter().filter(|(name, _)| name == "POST reads").count();
+/// The gate stays open. The number is the config's `readRequest`.
+fn open_backend() -> (FakeBackend, Arc<AtomicU64>) {
+    let read_request = Arc::new(AtomicU64::new(7));
+    let current = read_request.clone();
+    let backend = FakeBackend::start(move |request, _| {
         if request == "POST reads" {
-            json!({ "capture": reads < 3 })
-        } else {
-            config(reads < 3, Value::Null, Value::Null)
+            return json!({ "capture": true });
         }
+        let mut config = config(true, Value::Null, Value::Null);
+        config["readRequest"] = json!(current.load(Ordering::SeqCst));
+        config
     });
+    (backend, read_request)
+}
+
+impl FakeBackend {
+    /// Waits until the worker had time to act on the current config.
+    fn settle(&self) {
+        self.wait_for("GET config", self.bodies("GET config").len() + 4);
+    }
+}
+
+#[test]
+fn each_check_is_two_reads_and_then_a_pause() {
+    let (backend, _) = open_backend();
     let screen = FakeScreen::default();
-    run_worker(&backend, &screen, open_fake_reader, || {
-        backend.wait_for("POST reads", 3);
-        let polls = backend.bodies("GET config").len();
-        backend.wait_for("GET config", polls + 3);
-        assert!(!screen.0.lock().unwrap().is_open);
-    });
+    let timing = Timing { check: Duration::from_millis(400), second_read: Duration::from_millis(50), ..QUICK };
+    run_worker_with(timing, &backend, &screen, open_fake_reader, || backend.wait_for("POST reads", 4));
+    let taken = screen.0.lock().unwrap().taken.clone();
+    assert!(taken[1] - taken[0] >= Duration::from_millis(45), "{taken:?}");
+    assert!(taken[2] - taken[0] >= Duration::from_millis(395), "{taken:?}");
+    assert!(taken[2] - taken[1] > taken[1] - taken[0], "{taken:?}");
+    assert!(taken[3] - taken[2] < Duration::from_millis(395), "{taken:?}");
+
     let reads = backend.bodies("POST reads");
-    assert_eq!(reads.len(), 3);
-    assert_eq!(reads.iter().map(|read| read["sequence"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 1, 2]);
-    assert_eq!(reads.iter().map(|read| read["rows"][0]["name"].is_null()).collect::<Vec<_>>(), [false, true, false]);
+    assert_eq!(reads.iter().map(|read| read["sequence"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 1, 2, 3]);
     let captured_ago = reads[1]["capturedAgoMs"].clone();
     let text = |text: &str| json!({ "text": text, "confidence": 0.5 });
     assert_eq!(
@@ -397,11 +451,97 @@ fn reads_until_a_reply_closes_the_gate() {
         json!({
             "version": 1, "gameId": "ac-evo", "sequence": 1, "capturedAgoMs": captured_ago,
             "rows": [{
-                "position": text("4"), "name": null, "gap": text("+0.0"), "carNumber": null,
+                "position": text("4"), "name": text("Test Driver"), "gap": text("+0.0"), "carNumber": null,
                 "gapColor": "green", "penalty": null, "offLap": null, "isPlayer": true,
             }],
         })
     );
+}
+
+#[test]
+fn a_reply_that_closes_the_gate_cancels_the_second_read() {
+    // The held config still says that the gate is open.
+    let backend = FakeBackend::holding(Duration::from_secs(60), |request, _| match request {
+        "POST reads" => json!({ "capture": false }),
+        _ => config(true, Value::Null, Value::Null),
+    });
+    let screen = FakeScreen::default();
+    run_worker(&backend, &screen, open_fake_reader, || {
+        backend.wait_for("POST reads", 1);
+        std::thread::sleep(Duration::from_millis(200));
+    });
+    assert_eq!(screen.0.lock().unwrap().shots.len(), 1);
+}
+
+#[test]
+fn a_config_that_closes_the_gate_cancels_the_second_read() {
+    let backend = FakeBackend::start(|request, seen| {
+        let was_read = seen.iter().any(|(name, _)| name == "POST reads");
+        if request == "POST reads" { json!({ "capture": true }) } else { config(!was_read, Value::Null, Value::Null) }
+    });
+    let screen = FakeScreen::default();
+    let timing = Timing { second_read: Duration::from_millis(500), ..ONE_CHECK };
+    run_worker_with(timing, &backend, &screen, open_fake_reader, || {
+        backend.wait_for("POST reads", 1);
+        std::thread::sleep(Duration::from_millis(700));
+    });
+    assert_eq!(screen.0.lock().unwrap().shots.len(), 1);
+}
+
+#[test]
+fn a_read_request_starts_a_check_at_once() {
+    let (backend, read_request) = open_backend();
+    run_worker_with(ONE_CHECK, &backend, &FakeScreen::default(), open_fake_reader, || {
+        backend.wait_for("POST reads", 2);
+        backend.settle();
+        assert_eq!(backend.bodies("POST reads").len(), 2);
+        read_request.store(8, Ordering::SeqCst);
+        backend.wait_for("POST reads", 4);
+        backend.settle();
+    });
+    assert_eq!(backend.bodies("POST reads").len(), 4);
+    let configs = backend.bodies("GET config");
+    assert_eq!((&configs[0], &configs[1], configs.last()), (&Value::Null, &json!(7), Some(&json!(8))));
+}
+
+#[test]
+fn requests_during_a_check_get_one_more_check() {
+    let (backend, read_request) = open_backend();
+    let timing = Timing { second_read: Duration::from_millis(500), ..ONE_CHECK };
+    run_worker_with(timing, &backend, &FakeScreen::default(), open_fake_reader, || {
+        backend.wait_for("POST reads", 1);
+        for request in [8, 9] {
+            read_request.store(request, Ordering::SeqCst);
+            backend.settle();
+        }
+        assert_eq!(backend.bodies("POST reads").len(), 1);
+        backend.wait_for("POST reads", 4);
+        backend.settle();
+    });
+    assert_eq!(backend.bodies("POST reads").len(), 4);
+}
+
+#[test]
+fn config_errors_are_retried_after_a_wait() {
+    let backend = FakeBackend::start(|_, _| Value::Null);
+    let timing = Timing { retry: Duration::from_millis(50), ..QUICK };
+    let started = Instant::now();
+    run_worker_with(timing, &backend, &FakeScreen::default(), open_fake_reader, || backend.wait_for("GET config", 4));
+    assert!(started.elapsed() >= Duration::from_millis(150));
+    assert!(backend.bodies("GET config").iter().all(Value::is_null));
+}
+
+#[test]
+fn a_held_config_request_does_not_delay_the_shutdown() {
+    let hold = Duration::from_secs(1);
+    let backend = FakeBackend::holding(hold, |_, _| config(false, Value::Null, Value::Null));
+    let stopping = run_worker(&backend, &FakeScreen::default(), open_fake_reader, || {
+        backend.wait_for("GET config", 2);
+        Instant::now()
+    });
+    assert!(stopping.elapsed() < hold / 2, "{:?}", stopping.elapsed());
+    std::thread::sleep(hold + Duration::from_millis(200));
+    assert_eq!(backend.bodies("GET config").len(), 2);
 }
 
 #[test]
@@ -424,7 +564,18 @@ fn a_test_reads_the_kept_snapshot_without_a_second_capture() {
     assert_eq!(read["rows"][0]["name"]["text"], "Test Driver");
     let log = screen.0.lock().unwrap();
     assert_eq!(log.shots, [Area::Window]);
-    assert!(!log.is_open);
+}
+
+#[test]
+fn a_sent_snapshot_is_not_taken_again() {
+    let request = json!({ "requestId": "s1", "gameId": "fm-2023" });
+    let backend = FakeBackend::start(move |_, _| config(false, request.clone(), Value::Null));
+    let screen = FakeScreen::default();
+    run_worker(&backend, &screen, open_fake_reader, || {
+        backend.wait_for("PUT snapshot/s1", 1);
+        backend.settle();
+    });
+    assert_eq!(screen.0.lock().unwrap().shots, [Area::Window]);
 }
 
 #[test]

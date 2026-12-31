@@ -32,6 +32,15 @@ test("a constant screen gap is never closing or opening, even when it steps betw
   expect([...trend((seconds) => seconds < 20 ? 3.24 : 3.26, 90)]).toEqual([null, "stable"]);
 });
 
+/** Two reads half a second apart every 5 seconds; the last accepted gap stands in between. */
+const checkedAt = (seconds: number) => Math.floor(seconds / 5) * 5 + (seconds % 5 >= 0.5 ? 0.5 : 0);
+
+test("a check every 5 seconds is enough for the trend", () => {
+  expect([...trend((seconds) => 5 - checkedAt(seconds) * 0.02, 60)]).toEqual([null, "closing"]);
+  expect([...trend((seconds) => checkedAt(seconds) % 5 === 0 ? 3.2 : 3.3, 120)]).toEqual([null, "stable"]);
+  expect([...trend((seconds) => Math.floor(seconds / 5) % 2 === 0 ? 3.2 : 3.3, 120)]).toEqual([null, "stable"]);
+});
+
 test("another car starts a new trend, and no board means no trend", () => {
   const tracker = new GapTrendTracker();
   const feed = (step: number, screen: ScreenGaps | null) => tracker.feedScreen(screen, step * 100, 90);

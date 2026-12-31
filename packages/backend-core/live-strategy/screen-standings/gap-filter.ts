@@ -2,7 +2,7 @@ import { ROUNDING } from "./validate";
 
 const LINE_GAPS = 5;
 const LINE_MIN_GAPS = 3;
-const LINE_MAX_AGE_MS = 5_000;
+const LINE_MAX_AGE_MS = 12_000;
 const LINE_TOLERANCE_S = 0.5;
 const AGREEMENT_S = 0.3;
 
@@ -25,6 +25,10 @@ function predictGap(gaps: readonly Gap[], atMs: number): number {
 export class GapFilter {
   private accepted: Gap[] = [];
   private held: Gap | null = null;
+
+  get isHolding(): boolean {
+    return this.held !== null;
+  }
 
   get latest(): Gap | null {
     return this.accepted.at(-1) ?? null;

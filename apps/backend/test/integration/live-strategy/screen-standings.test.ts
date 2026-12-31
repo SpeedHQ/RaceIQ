@@ -55,13 +55,14 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   let sequence = 0;
   let step = 0;
   const settings: ScreenStandingsSettings = { "fm-2023": { enabled: false, region: null }, "ac-evo": { enabled: false, region: null }, [gameId]: { enabled: isEnabled, region: REGION } };
-  const live = new LiveScreenStandings({ now: () => nowMs, settings: () => settings });
   const clock = ManagedRuntime.make(TestClock.layer());
+  const live = new LiveScreenStandings({ now: () => nowMs, settings: () => settings, runFork: (effect) => clock.runFork(effect) });
   let isTrusted = true;
   const service = new ScreenStandingsService({
-    live: { read: async (read) => live.read(read), state: async () => live.state },
+    live: { read: async (read) => live.read(read), state: async () => live.state, questionAsked: () => live.questionAsked() },
     settings: () => settings, runningGame: () => gameId, now: () => nowMs, runFork: (effect) => clock.runFork(effect),
   });
+  live.onChange = () => service.changed();
   const app = createScreenStandingsRoutes(Object.assign(service, { isTrustedLocalRequest: () => isTrusted }));
   const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), new CapturingWsAdapter(), {
     bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter(), engineerEnabled: true, screenStandings: live,
@@ -83,10 +84,12 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
     method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   }));
   const post = async (rows: ScreenRow[]) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows })).json() as Promise<{ capture: boolean }>;
-  /** Half a second of telemetry before every read, as the shell does it. */
+  let watched = 0;
+  /** Two reads half a second apart every 5 seconds, as the shell posts them. */
   const watch = async (...boards: ScreenRow[][]) => {
     for (const rows of boards) {
-      for (let packet = 0; packet < 5; packet++) await drive();
+      const packets = watched++ % 2 === 0 ? 45 : 5;
+      for (let packet = 0; packet < packets; packet++) await drive();
       await post(rows);
     }
   };
@@ -98,7 +101,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   const penalties = () => answerEngineerQuery(pipeline.engineerSession, "get_session_data", { search: "penalties" }, CONTEXT);
   const status = async () => (await (await send("/status", "GET")).json()) as ScreenStandingsStatus;
   const config = async () => (await (await send("/config", "GET")).json()) as ScreenStandingsConfig;
-  return { app, clock, pipeline, drive, watch, post, ask, penalties, send, status, config, wait: (ms: number) => { nowMs += ms; }, trust: (value: boolean) => { isTrusted = value; } };
+  return { app, clock, live, service, pipeline, drive, watch, post, ask, penalties, send, status, config, wait: (ms: number) => { nowMs += ms; }, trust: (value: boolean) => { isTrusted = value; } };
 }
 
 test("A1: Forza answers both gaps with names once the board is read", async () => {
@@ -113,7 +116,7 @@ test("A1: Forza answers both gaps with names once the board is read", async () =
 
 test("A4: a closing Forza gap is reported as closing by the live pipeline", async () => {
   const { watch, pipeline } = await race("fm-2023", 9);
-  await watch(...Array.from({ length: 80 }, (_, index) => forzaBoard(`+${(5 - index * 0.02).toFixed(1)}`)));
+  await watch(...Array.from({ length: 32 }, (_, index) => forzaBoard(`+${(5 - Math.floor(index / 2) * 5 * 0.02).toFixed(1)}`)));
   expect(pipeline.engineerSession!.history.latest!.gapTrend!.ahead).toMatchObject({ carId: "screen:8", direction: "closing" });
   expect(pipeline.engineerSession!.history.latest!.gapTrend!.behind).toMatchObject({ direction: "stable" });
 });
@@ -181,10 +184,72 @@ test("status follows the shell, the race and the board", async () => {
   await send("/problem", "PUT", { problem: "capture-failed" });
   expect((await status()).state).toBe("capture-failed");
   await send("/problem", "PUT", { problem: null });
-  await watch(...Array.from({ length: 7 }, () => [] as ScreenRow[]));
+  for (let pair = 0; pair < 4; pair++) {
+    await watch([], []);
+    await config();
+  }
   expect((await status()).state).toBe("unreadable");
   wait(1_000);
   expect((await status()).state).toBe("waiting-for-race");
+});
+
+test("A13: a question reads the board at once and the answer uses that read", async () => {
+  const { live, service, watch, drive, post, ask, config } = await race("fm-2023", 9);
+  await watch(forzaBoard("+3.0"), forzaBoard("+3.0"));
+  const { readRequest } = await config();
+  service.questionAsked();
+  expect((await config()).readRequest).toBe(readRequest + 1);
+  const waiting = live.questionRead();
+  await drive();
+  await post(forzaBoard("+2.8"));
+  await waiting;
+  expect(ask("next").data.gapS).toBe(2.8);
+});
+
+test("a held config request is answered when there is news, after 2 seconds, or when it ends", async () => {
+  const { app, service, clock, watch, drive, send, config } = await race("fm-2023", 9);
+  await watch(forzaBoard(), forzaBoard());
+  const settle = () => Bun.sleep(5);
+  const hold = async (signal?: AbortSignal) => {
+    const { readRequest } = await config();
+    const answer: { config: ScreenStandingsConfig | null } = { config: null };
+    void Promise.resolve(app.request(new Request(`http://localhost${ROUTE}/config?after=${readRequest}`, { signal }))).then(async (response) => { answer.config = await response.json() as ScreenStandingsConfig; });
+    await settle();
+    expect(answer.config).toBeNull();
+    return { answer, readRequest };
+  };
+  const newsAfter = async (change: () => unknown) => {
+    const { answer, readRequest } = await hold();
+    await change();
+    await settle();
+    return { ...answer.config!, isAskedAgain: answer.config?.readRequest !== readRequest };
+  };
+
+  expect(await newsAfter(() => service.questionAsked())).toMatchObject({ isAskedAgain: true });
+  await watch(forzaBoard());
+  expect(await newsAfter(() => drive({ LapNumber: 3 }))).toMatchObject({ isAskedAgain: true, capture: true });
+  expect(await newsAfter(() => drive({ IsRaceOn: 0 }))).toMatchObject({ capture: false });
+  let requestId = "";
+  expect((await newsAfter(async () => { ({ requestId } = await (await send("/snapshot", "POST", { gameId: "fm-2023" })).json() as { requestId: string }); })).snapshot).toEqual({ requestId, gameId: "fm-2023" });
+  await app.request(`${ROUTE}/snapshot/${requestId}`, { method: "PUT", headers: { "content-type": "image/png" }, body: PNG });
+  expect((await newsAfter(() => send(`/snapshot/${requestId}/test`, "POST", { gameId: "fm-2023", region: REGION }))).test).toMatchObject({ requestId });
+  expect(await newsAfter(() => clock.runPromise(TestClock.adjust("2 seconds")))).toMatchObject({ isAskedAgain: false });
+
+  // A change between two held requests answers the next one at once.
+  const { readRequest } = await config();
+  await send("/snapshot", "POST", { gameId: "fm-2023" });
+  expect(await (await send(`/config?after=${readRequest}`, "GET")).json()).toMatchObject({ snapshot: { gameId: "fm-2023" } });
+
+  const abort = new AbortController();
+  const left = await hold(abort.signal);
+  abort.abort();
+  await settle();
+  expect(left.answer.config).not.toBeNull();
+  const last = await hold();
+  service.close();
+  await settle();
+  expect(last.answer.config).not.toBeNull();
+  await clock.dispose();
 });
 
 test("snapshot and test go from the client to the shell and back, and are dropped after five minutes", async () => {

@@ -35,7 +35,7 @@ export type OcrText = z.infer<typeof OcrTextSchema>;
 
 const ScreenRowSchema = z.object({
   position: OcrTextSchema.nullable(),
-  /** Null when not read this time; names are read every other time. */
+  /** Null when the cell could not be read. */
   name: OcrTextSchema.nullable(),
   gap: OcrTextSchema.nullable(),
   /** AC Evo only. */
@@ -73,6 +73,8 @@ export interface ScreenStandingsConfig {
   gameId: ScreenStandingsGame | null;
   capture: boolean;
   region: NormalizedRect | null;
+  /** Changes when the board must be read at once. */
+  readRequest: number;
   snapshot: { requestId: string; gameId: ScreenStandingsGame } | null;
   test: { testId: string; requestId: string; gameId: ScreenStandingsGame; region: NormalizedRect } | null;
 }

@@ -62,6 +62,7 @@ export interface LiveWorkerCalls {
   engineerLapInfo(): Promise<EngineerLapInfo | null>;
   screenStandingsRead: ScreenStandingsLivePort["read"];
   screenStandingsState: ScreenStandingsLivePort["state"];
+  screenStandingsQuestion(): Promise<void>;
 }
 
 /** Operations the worker runs on the main thread. */
@@ -102,6 +103,8 @@ export type WorkerToMain =
   | { type: "pipeline-event"; event: PipelineEvent }
   | { type: "strategy-history"; event: StrategyHistoryUpdatedMessage }
   | { type: "dashboard-updated" }
+  /** The reading gate or the read request changed. */
+  | { type: "screen-standings-changed" }
   | { type: "driver-profile-lap"; gameId: GameId }
   | { type: "maintenance-lock-release"; lockId: number }
   | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }

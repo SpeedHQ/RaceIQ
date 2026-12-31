@@ -10,6 +10,7 @@ import { isTrustedLocalRequest } from "./http-access";
 const thisThread: ScreenStandingsLivePort = {
   read: async (read) => liveScreenStandings.read(read),
   state: async () => liveScreenStandings.state,
+  questionAsked: () => liveScreenStandings.questionAsked(),
 };
 
 let worker: ScreenStandingsLivePort | null = null;
@@ -19,14 +20,22 @@ export function setScreenStandingsWorker(port: ScreenStandingsLivePort | null): 
 const livePort = (): ScreenStandingsLivePort => worker && getRemoteLivePipeline()?.state.session ? worker : thisThread;
 
 const service = new ScreenStandingsService({
-  live: { read: (read) => livePort().read(read), state: () => livePort().state() },
+  live: { read: (read) => livePort().read(read), state: () => livePort().state(), questionAsked: () => livePort().questionAsked() },
   settings: () => loadSettings().screenStandings,
   runningGame: () => ScreenStandingsGameSchema.safeParse(getRunningGame()?.id).data ?? null,
 });
 
+liveScreenStandings.onChange = () => service.changed();
+
+/** The board of the running live worker may have changed. */
+export const screenStandingsChanged = (): void => service.changed();
+export const standingsQuestionAsked = (): void => service.questionAsked();
+/** Lets the desktop app's held requests end before the server stops. */
+export const closeScreenStandings = (): void => service.close();
+
 export const screenStandingsRoutes = createScreenStandingsRoutes({
   isTrustedLocalRequest: (request) => isTrustedLocalRequest(request),
-  config: () => service.config(),
+  config: (after, signal) => service.config(after, signal),
   read: (read) => service.read(read),
   status: (gameId) => service.status(gameId),
   setProblem: (problem) => service.setProblem(problem),

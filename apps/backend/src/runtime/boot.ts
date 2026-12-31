@@ -70,6 +70,7 @@ import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { assetPacks } from "./asset-packs";
 import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
 import { raceEngineerRadioEvents } from "./race-engineer";
+import { closeScreenStandings } from "./screen-standings";
 import { radioWorker } from "./radio";
 interface BootOptions {
   httpPort?: number;
@@ -221,6 +222,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
       void radioWorker.shutDown();
+      closeScreenStandings();
     },
     stopEventLoopMonitor,
     stopAssetPacks: () => assetPacks.stop(),

@@ -14,12 +14,14 @@ const NOT_FOUND = { error: "Not found" } as const;
 
 const GameBodySchema = z.object({ gameId: ScreenStandingsGameSchema });
 const GameQuerySchema = z.object({ gameId: ScreenStandingsGameSchema.optional() });
+const ConfigQuerySchema = z.object({ after: z.coerce.number().int().min(0).optional() });
 const ProblemBodySchema = z.object({ problem: ScreenStandingsProblemSchema.nullable() });
 
 /** Methods for one snapshot or test answer false or null when its id is unknown or it is not ready. */
 interface ScreenStandingsRoutesService {
   isTrustedLocalRequest(request: Request): boolean;
-  config(): Promise<ScreenStandingsConfig>;
+  /** Held until something changes when `after` is the current read request; an aborted request is released. */
+  config(after: number | null, signal: AbortSignal): Promise<ScreenStandingsConfig>;
   read(read: ScreenStandingsRead): Promise<{ capture: boolean }>;
   status(gameId: ScreenStandingsGame | null): Promise<ScreenStandingsStatus>;
   setProblem(problem: ScreenStandingsProblem | null): void;
@@ -37,7 +39,7 @@ export function createScreenStandingsRoutes(service: ScreenStandingsRoutesServic
       if (!service.isTrustedLocalRequest(c.req.raw)) return c.json({ error: "Only available on this PC" }, 403);
       await next();
     })
-    .get("/api/live/screen-standings/config", async (c) => c.json(await service.config()))
+    .get("/api/live/screen-standings/config", zValidator("query", ConfigQuerySchema), async (c) => c.json(await service.config(c.req.valid("query").after ?? null, c.req.raw.signal)))
     .post("/api/live/screen-standings/reads", zValidator("json", ScreenStandingsReadSchema), async (c) => c.json(await service.read(c.req.valid("json"))))
     .get("/api/live/screen-standings/status", zValidator("query", GameQuerySchema), async (c) => c.json(await service.status(c.req.valid("query").gameId ?? null)))
     .put("/api/live/screen-standings/problem", zValidator("json", ProblemBodySchema), (c) => {

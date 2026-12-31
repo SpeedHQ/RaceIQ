@@ -13,7 +13,7 @@ Drivers want to know whether they are catching the car ahead and whether the car
 | 1 | `timing.competitor.relative-gap` (iRacing) | nearest negative value, sign flipped | nearest positive value | car index (row index); pace car skipped |
 | 2 | `timing.gap-ahead-ms` / `timing.gap-behind-ms` (ACC, AC Evo) | `gap-ahead-ms / 1000` | `gap-behind-ms / 1000` | ACC: car index of `race.competitor.position` = player ± 1. AC Evo: none (`null`) |
 | 3 | `race.competitor.position` + `timing.competitor.gap-to-ahead` (F1 25) | player row's `gap-to-ahead` | row at position + 1, its `gap-to-ahead` | car index |
-| 4 | None of the above: the standings board read from the screen (Forza Motorsport, see the [screen standings contract](screen-standings-ocr-contract.md)) | board gap of position - 1 | board gap of position + 1 | `screen:<position>` |
+| 4 | None of the above: the standings board read from the screen (Forza Motorsport, see [ADR 0038](../adr/0038-read-standings-from-the-screen.md)) | board gap of position - 1 | board gap of position + 1 | `screen:<position>` |
 
 No source → `context.gapTrend` is absent.
 
@@ -57,7 +57,7 @@ Sign rule, both sides: **positive `closingSPerLap` = gap shrinking**. Ahead + cl
 - `closingSPerLap = -slope × referenceLapS`. `referenceLapS` = the player's last completed lap time when finite and > 0, else `null`.
 - `state: "waiting"` when a source exists but neither side has a valid gap this frame.
 
-Screen gaps are only shown to a tenth of a second, so they use a 60 s window, a 30 s minimum span and a stable limit of 0.004 s/s. They count as `stable` until the shown gap has moved by more than one tenth.
+Screen gaps are only shown to a tenth of a second, so they use a 60 s window, a 30 s minimum span and a stable limit of 0.004 s/s. The board is read [about every 5 s](../adr/0039-read-the-standings-board-when-it-matters.md), and the last accepted gap counts until the next read. Screen gaps are `stable` until the shown gap has moved by more than one tenth.
 
 ### Window reset (side's samples cleared, `direction` back to `null`)
 

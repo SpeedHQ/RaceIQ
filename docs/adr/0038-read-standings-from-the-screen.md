@@ -15,8 +15,6 @@ Reading in the shell keeps images in the process that captured them. Checking in
 
 ## Alternatives
 
-- **Match digit shapes instead of using a model:** about 30 times faster in an early test, but it misread small text and cannot read names. The model is fast enough for two reads per second.
+- **Match digit shapes instead of using a model:** about 30 times faster in an early test, but it misread small text and cannot read names. The model is fast enough. [ADR 0039](0039-read-the-standings-board-when-it-matters.md) decides when to read.
 - **Read the game's memory:** breaks with game updates and risks anti-cheat action.
 - **Send images to a cloud model:** too slow, costs money, and sends the driver's screen off the PC.
-
-Plan: [contract](../plans/screen-standings-ocr-contract.md), [backend and desktop shell](../plans/screen-standings-ocr-backend-plan.md), [UI](../plans/screen-standings-ocr-ui-plan.md)

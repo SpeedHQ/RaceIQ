@@ -4,25 +4,28 @@ import { GapFilter } from "./gap-filter";
 import type { Side, ValidatedCar, ValidatedRead } from "./validate";
 import { NameVote, PenaltyVote } from "./votes";
 
-export const READ_EXPIRES_MS = 3_000;
+/** Two missed checks. */
+export const READ_EXPIRES_MS = 12_000;
 
 interface CarVotes { name: NameVote; penalty: PenaltyVote }
+
+interface CarCells extends Pick<ValidatedCar, "name" | "penalty"> { carNumber: string | null }
 
 interface CarState {
   side: Side;
   offLap: boolean | null;
   gap: GapFilter;
   seenAtMs: number;
-  /** AC Evo: the number two reads in a row agreed on, and the newest one read. */
+  /** AC Evo: the number two reads in a row agreed on. */
   carNumber: string | null;
-  lastCarNumber: string | null;
+  lastCells: CarCells | null;
   /** Reads in a row without the confirmed number. */
   unconfirmedReads: number;
 }
 
 interface ReadContext { gameId: ScreenStandingsGame; playerPosition: number; capturedAtMs: number }
 
-/** Rules 8 to 11 of the screen standings contract: what a series of validated reads adds up to. */
+/** What a series of validated reads adds up to; see docs/adr/0038-read-standings-from-the-screen.md. */
 export class ScreenStandingsTracker {
   private gameId: ScreenStandingsGame | null = null;
   private playerPosition: number | null = null;
@@ -56,21 +59,24 @@ export class ScreenStandingsTracker {
   private addCar(car: ValidatedCar, carNumber: string | null, gameId: ScreenStandingsGame, atMs: number): void {
     const state = this.stateOf(car, atMs);
     state.gap.add(car.gapS, atMs);
-    if (gameId === "ac-evo") {
-      this.confirmNumber(car, state, carNumber);
-      if (carNumber !== state.carNumber) return;
-    }
+    const previous = state.lastCells;
+    const cells = state.lastCells = { carNumber, name: car.name, penalty: car.penalty };
+    const isNewlyConfirmed = gameId === "ac-evo" && this.confirmNumber(car, state, carNumber, previous?.carNumber ?? null);
+    if (gameId === "ac-evo" && carNumber !== state.carNumber) return;
     const key = this.keyOf(car.position, state);
     if (key === null) return;
     const votes = this.votesOf(key);
-    votes.name.add(car.name);
-    votes.penalty.add(car.penalty);
+    // The read before it showed the same number, so its cells belong to this car too.
+    for (const { name, penalty } of isNewlyConfirmed && previous ? [previous, cells] : [cells]) {
+      votes.name.add(name);
+      votes.penalty.add(penalty);
+    }
   }
 
   private stateOf({ position, side, offLap }: ValidatedCar, atMs: number): CarState {
     let state = this.cars.get(position);
     if (!state || state.side !== side) {
-      state = { side, offLap: null, gap: new GapFilter(), seenAtMs: atMs, carNumber: null, lastCarNumber: null, unconfirmedReads: 0 };
+      state = { side, offLap: null, gap: new GapFilter(), seenAtMs: atMs, carNumber: null, lastCells: null, unconfirmedReads: 0 };
       this.cars.set(position, state);
     }
     state.seenAtMs = atMs;
@@ -78,19 +84,18 @@ export class ScreenStandingsTracker {
     return state;
   }
 
-  private confirmNumber({ offLap }: ValidatedCar, state: CarState, carNumber: string | null): void {
-    const isRepeated = carNumber === state.lastCarNumber;
-    state.lastCarNumber = carNumber;
+  /** True when this read confirms another number than before. */
+  private confirmNumber({ offLap }: ValidatedCar, state: CarState, carNumber: string | null, previousNumber: string | null): boolean {
     if (carNumber !== null && carNumber === state.carNumber) {
       state.unconfirmedReads = 0;
-      return;
+      return false;
     }
-    if (carNumber !== null && isRepeated) {
+    if (carNumber !== null && carNumber === previousNumber) {
       for (const other of this.cars.values()) if (other.carNumber === carNumber) other.carNumber = null;
       state.unconfirmedReads = 0;
       state.carNumber = carNumber;
       state.offLap = offLap;
-      return;
+      return true;
     }
     state.unconfirmedReads++;
     // Another car may have taken this place, so it must not keep the old name and penalty.
@@ -98,6 +103,7 @@ export class ScreenStandingsTracker {
       state.carNumber = null;
       state.offLap = offLap;
     }
+    return false;
   }
 
   private votesOf(key: string): CarVotes {
@@ -122,6 +128,11 @@ export class ScreenStandingsTracker {
       const key = this.keyOf(position, state);
       return { position, state, votes: key === null ? undefined : this.votes.get(key) };
     });
+  }
+
+  /** False while the newest read holds a gap that the next one has to confirm. */
+  get isSettled(): boolean {
+    return ![...this.cars.values()].some(({ gap, seenAtMs }) => gap.isHolding && seenAtMs === this.lastReadAtMs);
   }
 
   /** Null until a gap or a penalty was accepted, and once none is left. */

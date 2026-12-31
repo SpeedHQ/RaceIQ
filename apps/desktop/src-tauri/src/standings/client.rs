@@ -1,4 +1,4 @@
-//! Talks to the backend. Endpoints: docs/plans/screen-standings-ocr-contract.md.
+//! Talks to the backend.
 
 #[cfg(any(windows, test))]
 use super::layout::{Game, Region};
@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use tauri::Url;
 
+/// Longer than the 2 seconds for which the backend may hold a config request.
 const TIMEOUT_SECONDS: u64 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -29,6 +30,8 @@ pub enum Problem {
 pub struct Config {
     pub game_id: Option<Game>,
     pub capture: bool,
+    /// Changes when the backend wants a check at once.
+    pub read_request: u64,
     pub region: Option<Region>,
     pub snapshot: Option<SnapshotRequest>,
     pub test: Option<TestRequest>,
@@ -52,21 +55,19 @@ pub struct TestRequest {
     pub region: Region,
 }
 
+#[derive(Clone)]
 pub struct Client {
     backend: Url,
 }
 
 impl Client {
     pub fn new(backend_url: &Url) -> Self {
-        let mut backend = backend_url.clone();
-        backend.set_query(None);
-        backend.set_fragment(None);
-        Self { backend }
+        Self { backend: backend_url.clone() }
     }
 
     fn send(&self, method: Method, path: &str, content_type: &str, body: Vec<u8>) -> Result<Response, String> {
-        let mut url = self.backend.clone();
-        url.set_path(&format!("/api/live/screen-standings/{path}"));
+        let url =
+            self.backend.join(&format!("/api/live/screen-standings/{path}")).map_err(|error| error.to_string())?;
         let response = minreq::Request::new(method, url.as_str())
             .with_header("Origin", self.backend.origin().ascii_serialization())
             .with_header("Content-Type", content_type)
@@ -93,8 +94,10 @@ impl Client {
 
 #[cfg(any(windows, test))]
 impl Client {
-    pub fn config(&self) -> Result<Config, String> {
-        let response = self.send(Method::Get, "config", "application/json", Vec::new())?;
+    /// With `after`, the backend holds the answer until something changed, for at most 2 seconds.
+    pub fn config(&self, after: Option<u64>) -> Result<Config, String> {
+        let path = after.map_or("config".to_owned(), |after| format!("config?after={after}"));
+        let response = self.send(Method::Get, &path, "application/json", Vec::new())?;
         serde_json::from_slice(response.as_bytes()).map_err(|error| error.to_string())
     }
 

@@ -1,7 +1,7 @@
 //! Reads the in-game standings board from the screen and sends its text to the backend.
 //!
 //! The backend decides when to read and what to believe. Pictures stay in memory here, except for
-//! the setup snapshot that the backend asks for. Contract: docs/plans/screen-standings-ocr-contract.md.
+//! the setup snapshot that the backend asks for. See docs/adr/0038 and 0039.
 
 #[cfg(windows)]
 mod capture;
@@ -63,7 +63,7 @@ fn run(app: &AppHandle, client: Client, stop: &AtomicBool) {
         let recognizer = recognize::Recognizer::open(directory.as_deref().map_err(Clone::clone)?)?;
         Ok(Box::new(recognizer) as Box<dyn read::Reader>)
     };
-    worker::Worker::new(client, capture::GameWindow::default(), open_reader, worker::Timing::default()).run(stop);
+    worker::Worker::new(client, capture::GameWindow, open_reader, worker::Timing::default()).run(stop);
 }
 
 #[cfg(windows)]

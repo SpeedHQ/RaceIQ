@@ -36,11 +36,11 @@ pub struct Row {
 }
 
 pub trait Reader {
-    fn rows(&mut self, board: &Board, with_names: bool) -> Result<Vec<Row>, String>;
+    fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String>;
 }
 
 impl Reader for Recognizer {
-    fn rows(&mut self, board: &Board, with_names: bool) -> Result<Vec<Row>, String> {
+    fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String> {
         let layout = board.game.layout();
         let columns = &layout.columns;
         let cells = |column: Column| (0..layout.rows.count).map(|row| board.cell(row, column)).collect::<Vec<Cell>>();
@@ -68,14 +68,10 @@ impl Reader for Recognizer {
                         (colors::gap_color(&gap), colors::purple_name(&name), penalty)
                     }
                 };
+                let name = if board.game == Game::Forza { colors::without_crown(name) } else { name.image };
                 Ok(Row {
                     position: self.read(&position.image, CellText::Number)?,
-                    name: if with_names {
-                        let name = if board.game == Game::Forza { colors::without_crown(name) } else { name.image };
-                        self.read(&name, CellText::Name)?
-                    } else {
-                        None
-                    },
+                    name: self.read(&name, CellText::Name)?,
                     gap: self.read(&gap.image, CellText::Gap)?,
                     car_number: match columns.car_number {
                         Some(column) => self.read(&board.cell(row, column).image, CellText::Number)?,

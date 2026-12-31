@@ -5,6 +5,7 @@ import {
   answerEngineerQuery, historyResult, isLapAsked, joinedLateNote, readEngineerBrief, readEngineerLapInfo,
   type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext,
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { lapDetector, liveEngineerSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
@@ -21,8 +22,14 @@ const RECENT_LAPS = 5;
 type LiveCalls = Pick<LiveWorkerCalls, "engineerBrief" | "engineerQuery" | "engineerLapInfo">;
 
 const thisThread: LiveCalls = {
-  engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
-  engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
+  engineerBrief: async (plan) => {
+    await liveScreenStandings.questionRead();
+    return readEngineerBrief(liveEngineerSession(), plan);
+  },
+  engineerQuery: async (tool, args, context) => {
+    await liveScreenStandings.questionRead();
+    return answerEngineerQuery(liveEngineerSession(), tool, args as never, context);
+  },
   engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
 };
 

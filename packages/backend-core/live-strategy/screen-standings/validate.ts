@@ -161,7 +161,7 @@ function validateAcEvo({ gameId, rows }: ScreenStandingsRead, placed: readonly P
 
 const NO_TELEMETRY_GAPS: TelemetryGaps = { ahead: null, behind: null };
 
-/** Rules 1 to 7 of the screen standings contract. Null rejects the whole read; text is never repaired. */
+/** Null rejects the whole read; text is never repaired. See docs/adr/0038-read-standings-from-the-screen.md. */
 export function validateScreenRead(read: ScreenStandingsRead, playerPosition: number, telemetry: TelemetryGaps = NO_TELEMETRY_GAPS): ValidatedRead | null {
   const placed = placedRows(read.rows);
   const player = placed?.find(({ position }) => position === playerPosition);

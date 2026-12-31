@@ -68,6 +68,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const send = (message: WorkerToMain): void => port.postMessage(message);
 
   forwardConsole(send);
+  liveScreenStandings.onChange = () => send({ type: "screen-standings-changed" });
 
   const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
   const disconnectLeases = configureDatabaseWriteWorkerTransport({
@@ -221,11 +222,18 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       return startUdp(address);
     },
     stopUdp,
-    engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
-    engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
+    engineerBrief: async (plan) => {
+      await liveScreenStandings.questionRead();
+      return readEngineerBrief(liveEngineerSession(), plan);
+    },
+    engineerQuery: async (tool, args, context) => {
+      await liveScreenStandings.questionRead();
+      return answerEngineerQuery(liveEngineerSession(), tool, args as never, context);
+    },
     engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
     screenStandingsRead: async (read) => liveScreenStandings.read(read),
     screenStandingsState: async () => liveScreenStandings.state,
+    screenStandingsQuestion: async () => liveScreenStandings.questionAsked(),
   };
 
   const start = async (): Promise<void> => {

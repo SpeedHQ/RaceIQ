@@ -7,18 +7,26 @@ import {
   type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenStandingsSettings,
 } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { Deferred, Effect, Fiber } from "effect";
 import { isRaceSession } from "../race-session";
 import { READ_EXPIRES_MS, ScreenStandingsTracker } from "./tracker";
 import { validateScreenRead, type TelemetryGaps } from "./validate";
 
 const PACKET_MAX_AGE_MS = 1_000;
 const GAME_LIVE_MS = 5_000;
+/** After this the shell probably failed to read, so the next reason to read asks again. */
+const REQUEST_MAX_AGE_MS = 2_000;
+const QUESTION_WAIT_MS = 1_000;
+
+export type RunFork = <A>(effect: Effect.Effect<A>) => Fiber.Fiber<A>;
 
 export interface ScreenStandingsLiveState {
   /** The supported game that sent telemetry in the last seconds. */
   gameId: ScreenStandingsGame | null;
-  /** The reading gate of the contract. */
+  /** The board should be read: telemetry shows the driver racing, and the setting is on. */
   capture: boolean;
+  /** Changes when the board must be read at once and when `capture` changes. */
+  readRequest: number;
   /** The gate has been open for a while without an accepted read. */
   unreadable: boolean;
   latest: ScreenStandings | null;
@@ -35,6 +43,7 @@ interface LatestPacket {
 interface LiveScreenStandingsDeps {
   now(): number;
   settings(): ScreenStandingsSettings;
+  runFork?: RunFork;
 }
 
 const gameOf = (gameId: GameId): ScreenStandingsGame | null => ScreenStandingsGameSchema.safeParse(gameId).data ?? null;
@@ -49,11 +58,19 @@ export class LiveScreenStandings {
   private readableAtMs = -Infinity;
   private lastSequence = -1;
   private lastArrivalMs = -Infinity;
+  private readRequest = 0;
+  /** The request without a read captured after it, and the newest reason to read since then. */
+  private openRequest: { atMs: number; againAtMs: number | null } | null = null;
+  private question: { atMs: number; settled: Deferred.Deferred<void> } | null = null;
+  private readonly runFork: RunFork;
+  /** Called when `readRequest` changes. */
+  onChange: (() => void) | null = null;
 
   private readonly deps: LiveScreenStandingsDeps;
 
   constructor(deps: LiveScreenStandingsDeps) {
     this.deps = deps;
+    this.runFork = deps.runFork ?? Effect.runFork;
   }
 
   settingsChanged(): void {
@@ -72,8 +89,11 @@ export class LiveScreenStandings {
       lap: packet.LapNumber,
       atMs: this.deps.now(),
     };
-    if (previous && (previous.gameId !== gameId || previous.position !== packet.RacePosition || packet.LapNumber < previous.lap)) this.tracker.clear();
-    this.refreshGate();
+    const isSameStream = previous?.gameId === gameId;
+    const hasMoved = previous !== null && previous.position !== packet.RacePosition;
+    if (previous && (!isSameStream || hasMoved || packet.LapNumber < previous.lap)) this.tracker.clear();
+    const isOpen = this.refreshGate();
+    if (isOpen && isSameStream && (hasMoved || packet.LapNumber > previous.lap)) this.requestRead();
   }
 
   /** Telemetry gaps to the nearest cars, which the board must agree with. */
@@ -107,13 +127,60 @@ export class LiveScreenStandings {
   private refreshGate(): boolean {
     const nowMs = this.deps.now();
     const isOpen = this.isGateOpen(nowMs);
-    if (isOpen) this.openedAtMs ??= nowMs;
-    else if (this.openedAtMs !== null) {
-      this.openedAtMs = null;
+    if (isOpen === (this.openedAtMs !== null)) return isOpen;
+    this.openedAtMs = isOpen ? nowMs : null;
+    if (!isOpen) {
       this.readableAtMs = -Infinity;
       this.tracker.clear();
+      this.openRequest = null;
+      this.settleQuestion();
     }
+    this.changeReadRequest();
     return isOpen;
+  }
+
+  /** Asks the shell for a check now. While one is on its way, at most one more is kept for after it. */
+  private requestRead(): void {
+    const nowMs = this.deps.now();
+    if (this.openRequest && nowMs - this.openRequest.atMs < REQUEST_MAX_AGE_MS) {
+      this.openRequest.againAtMs = nowMs;
+      return;
+    }
+    this.openRequest = { atMs: nowMs, againAtMs: null };
+    this.changeReadRequest();
+  }
+
+  private changeReadRequest(): void {
+    this.readRequest++;
+    this.onChange?.();
+  }
+
+  private answerRequest(capturedAtMs: number): void {
+    if (!this.openRequest || capturedAtMs < this.openRequest.atMs) return;
+    const { againAtMs } = this.openRequest;
+    this.openRequest = null;
+    if (againAtMs !== null && capturedAtMs < againAtMs) this.requestRead();
+  }
+
+  /** The driver starts a question, whose answer should use the board of this moment. */
+  questionAsked(): void {
+    this.settleQuestion();
+    if (!this.refreshGate()) return;
+    this.question = { atMs: this.deps.now(), settled: Deferred.makeUnsafe() };
+    this.requestRead();
+  }
+
+  private settleQuestion(): void {
+    if (this.question) Deferred.doneUnsafe(this.question.settled, Effect.void);
+    this.question = null;
+  }
+
+  /** Waits for the read the question asked for, until one second after the question. */
+  async questionRead(): Promise<void> {
+    if (!this.refreshGate() || !this.question) return;
+    const leftMs = this.question.atMs + QUESTION_WAIT_MS - this.deps.now();
+    if (leftMs <= 0) return;
+    await Effect.runPromise(Fiber.join(this.runFork(Deferred.await(this.question.settled).pipe(Effect.timeoutOption(leftMs), Effect.asVoid))));
   }
 
   read(read: ScreenStandingsRead): { capture: boolean } {
@@ -123,10 +190,12 @@ export class LiveScreenStandings {
     if (!isNewer || !packet || openedAtMs === null || read.gameId !== packet.gameId) return { capture };
     const capturedAtMs = this.deps.now() - read.capturedAgoMs;
     if (capturedAtMs < openedAtMs) return { capture };
+    this.answerRequest(capturedAtMs);
     const validated = validateScreenRead(read, packet.position, this.telemetryGaps);
     if (validated) {
       this.tracker.add(validated, { gameId: read.gameId, playerPosition: packet.position, capturedAtMs });
       if (validated.readable) this.readableAtMs = capturedAtMs;
+      if (this.question && capturedAtMs >= this.question.atMs && this.tracker.isSettled) this.settleQuestion();
     }
     return { capture };
   }
@@ -157,6 +226,7 @@ export class LiveScreenStandings {
     return {
       gameId: isGameLive ? this.packet!.gameId : null,
       capture,
+      readRequest: this.readRequest,
       unreadable: this.openedAtMs !== null && nowMs - Math.max(this.openedAtMs, this.readableAtMs) >= READ_EXPIRES_MS,
       latest: this.standings,
     };
