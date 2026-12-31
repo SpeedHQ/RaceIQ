@@ -28,6 +28,20 @@ function trustedUrl(value: string): boolean {
   } catch { return false; }
 }
 
+/**
+ * Same-origin desktop traffic and explicitly known local dev origins only.
+ * Never reflect arbitrary origins inherited from the app's development CORS.
+ */
+function allowsOrigin(origin: string | undefined, requestUrl: URL, isDev: boolean): boolean {
+  if (!origin) return true;
+  let parsedOrigin: URL;
+  try { parsedOrigin = new URL(origin); } catch { throw new HTTPException(400); }
+  if (trustedUrl(origin) && parsedOrigin.origin === requestUrl.origin) return true;
+  if (!isDev || parsedOrigin.protocol !== "http:" || parsedOrigin.port !== "1355") return false;
+  const devName = process.env.RACEIQ_DEV_PORTLESS_NAME ?? "raceiq";
+  return parsedOrigin.hostname === `${devName}.localhost` || parsedOrigin.hostname.endsWith(`.${devName}.localhost`);
+}
+
 /** The factory also allows isolated runtime verification without replacing production handlers. */
 type OnlineRoutePort = RaceIqOnlinePort & Pick<OnlineWorkerPort, "handleAuthCallback">;
 export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: boolean; serverPort: number } = { isDev: process.env.NODE_ENV !== "production", serverPort: Number(process.env.SERVER_PORT) || 3117 }) {
@@ -38,19 +52,8 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
     .use("/api/*", async (c, next) => {
       if (!c.req.path.startsWith("/api/online/") && c.req.path!=="/api/driver-bindings" && c.req.path!=="/api/driver-summary") return next();
       const requestUrl = new URL(c.req.url);
-      const origin = c.req.header("Origin");
       const fetchSite = c.req.header("Sec-Fetch-Site");
-      // Same-origin desktop traffic and explicitly known local dev origins only.
-      // Never reflect arbitrary origins inherited from the app's development CORS.
-      let parsedOrigin: URL | null = null;
-      if (origin) {
-        try { parsedOrigin = new URL(origin); } catch { throw new HTTPException(400); }
-      }
-      const devOrigin = parsedOrigin && options.isDev ? parsedOrigin : null;
-      const devName = process.env.RACEIQ_DEV_PORTLESS_NAME ?? "raceiq";
-      const allowedDevOrigin = devOrigin?.protocol === "http:" && devOrigin.port === "1355"
-        && (devOrigin.hostname === `${devName}.localhost` || devOrigin.hostname.endsWith(`.${devName}.localhost`));
-      const allowedOrigin = !origin || (trustedUrl(origin) && parsedOrigin?.origin === requestUrl.origin) || allowedDevOrigin;
+      const allowedOrigin = allowsOrigin(c.req.header("Origin"), requestUrl, options.isDev);
       const callbackRequest = c.req.method === "GET" && requestUrl.hostname === "127.0.0.1"
         && Number(requestUrl.port) === options.serverPort
         && requestUrl.pathname === CALLBACK_PATH;

@@ -166,6 +166,30 @@ async function doInsertLap(
   return { lapId, publishRun: runLink ? await recordLapInRun(runLink, lapId) : undefined };
 }
 
+type StoredLap = typeof laps.$inferSelect;
+type LapAttributionColumns = Pick<StoredLap, "driverAttribution" | "driverAttributionStints" | "sourceClockDomain" | "sourceLapStartMs" | "sourceLapEndMs">;
+type FinalizedLapFields = LapAttributionColumns & Pick<StoredLap, "rawFrameCount" | "lapTime" | "invalidReason" | "isValid">;
+
+function lapAttributionColumns(driverAttribution: LapAttribution | undefined): LapAttributionColumns {
+  return {
+    driverAttribution: driverAttribution?.attribution ?? "Unknown",
+    driverAttributionStints: driverAttribution ? [...driverAttribution.stints] : null,
+    sourceClockDomain: driverAttribution?.source.domain ?? null,
+    sourceLapStartMs: driverAttribution?.source.startMs ?? null,
+    sourceLapEndMs: driverAttribution?.source.endMs ?? null,
+  };
+}
+
+function finalizedLapChanged(stored: FinalizedLapFields, incoming: FinalizedLapFields): boolean {
+  return stored.rawFrameCount !== incoming.rawFrameCount || stored.lapTime !== incoming.lapTime ||
+    stored.invalidReason !== incoming.invalidReason || stored.isValid !== incoming.isValid ||
+    stored.driverAttribution !== incoming.driverAttribution ||
+    !isDeepStrictEqual(stored.driverAttributionStints, incoming.driverAttributionStints) ||
+    stored.sourceClockDomain !== incoming.sourceClockDomain ||
+    stored.sourceLapStartMs !== incoming.sourceLapStartMs ||
+    stored.sourceLapEndMs !== incoming.sourceLapEndMs;
+}
+
 /** Complete the exact retained provisional row; never delete, remint, or infer a GUID. */
 export async function updateCapturedLap(
   lapId: number,
@@ -193,14 +217,9 @@ export async function updateCapturedLap(
       if (!session) throw new Error(`Session ${sessionId} does not exist`);
       if (!previous || previous.sessionId !== sessionId || previous.lapNumber !== lapNumber ||
           previous.rawByteOffset !== rawByteOffset || rawFrameCount < (previous.rawFrameCount ?? 0)) throw new Error("Provisional lap source window changed");
+      const attributionColumns = lapAttributionColumns(driverAttribution);
       if (previous.onlineEvaluatedAt !== null) {
-        if (previous.rawFrameCount !== rawFrameCount || previous.lapTime !== lapTime ||
-            previous.invalidReason !== invalidReason || previous.isValid !== isValid ||
-            previous.driverAttribution !== (driverAttribution?.attribution ?? "Unknown") ||
-            !isDeepStrictEqual(previous.driverAttributionStints, driverAttribution ? [...driverAttribution.stints] : null) ||
-            previous.sourceClockDomain !== (driverAttribution?.source.domain ?? null) ||
-            previous.sourceLapStartMs !== (driverAttribution?.source.startMs ?? null) ||
-            previous.sourceLapEndMs !== (driverAttribution?.source.endMs ?? null)) throw new Error("Finalized lap source window changed");
+        if (finalizedLapChanged(previous, { rawFrameCount, lapTime, invalidReason, isValid, ...attributionColumns })) throw new Error("Finalized lap source window changed");
         return;
       }
       updatedLap = true;
@@ -208,11 +227,7 @@ export async function updateCapturedLap(
         lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectorTimes: sectors, nativeSectorTimes: nativeSectors, timingSource, classification,
         fuelPerLap: null, tyreWear: null, tyreCompound: null, captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null,
         onlineEvaluatedAt: previous.onlineEvaluatedAt ?? new Date().toISOString(),
-        driverAttribution: driverAttribution?.attribution ?? "Unknown",
-        driverAttributionStints: driverAttribution ? [...driverAttribution.stints] : null,
-        sourceClockDomain: driverAttribution?.source.domain ?? null,
-        sourceLapStartMs: driverAttribution?.source.startMs ?? null,
-        sourceLapEndMs: driverAttribution?.source.endMs ?? null,
+        ...attributionColumns,
         experimentId: null, experimentVersionId: null, experimentRunId: null, experimentOuting: null, ...runLink?.fields,
         ...versionIdentity,
       }).where(and(eq(laps.id, lapId), eq(laps.sessionId, sessionId), eq(laps.lapNumber, lapNumber),

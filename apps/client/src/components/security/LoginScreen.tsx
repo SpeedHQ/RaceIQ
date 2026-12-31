@@ -8,6 +8,12 @@ import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
 import { PasswordField, accessErrorMessage, accessFailure } from "@raceiq/settings/ui";
 
+function DiscordNotice({ complete, pending, error }: { complete: boolean; pending: boolean; error: string }) {
+  if (!complete) return error ? <p role="alert" className="text-sm text-status-danger">{error}</p> : null;
+  if (!pending && !error) return null;
+  return <p role={error ? "alert" : "status"}>{pending ? m.common_loading() : error}</p>;
+}
+
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
   const { status, refresh } = useDashboardAuth();
   const router = useRouter();
@@ -64,8 +70,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
         </CardHeader>
         <CardContent className="pt-1">
           {status.method === "discord" || discordComplete ? <div className="flex flex-col gap-5">
-            {discordError && !discordComplete && <p role="alert" className="text-sm text-status-danger">{discordError}</p>}
-            {discordComplete && (discordPending || discordError) && <p role={discordError ? "alert" : "status"}>{discordPending ? m.common_loading() : discordError}</p>}
+            <DiscordNotice complete={discordComplete} pending={discordPending} error={discordError} />
             {discordComplete && discordError && <Button variant="app-primary" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}>{m.online_connect()}</Button>}
             {discordComplete && <Button variant="outline" className="w-full" disabled={discordPending || discordCancelPending} onClick={async () => {
               setDiscordCancelPending(true);

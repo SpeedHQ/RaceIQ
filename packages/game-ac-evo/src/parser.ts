@@ -254,6 +254,59 @@ function hasGuid(words: AcEvoGuidWords): boolean {
   return (words[0] | words[1] | words[2] | words[3]) !== 0;
 }
 
+// Unsigned deltas handle signed int32 rollover, not backwards/reset counters.
+function packetDelta(previous: number | null, current: number): number {
+  return previous === null ? 0 : (current - previous) >>> 0;
+}
+
+function isContinuousCapture(captureAtMs: number | null, timestampMs: number, pagesAdvanced: boolean): boolean {
+  if (captureAtMs === null || !(timestampMs >= captureAtMs && timestampMs - captureAtMs <= DRIVER_EVIDENCE_MAX_AGE_MS)) return false;
+  return timestampMs > captureAtMs || !pagesAdvanced;
+}
+
+/** Whether the new pages extend the observed player without a reset, a swap or a page that changed without advancing. */
+function continuesDriverEvidence(
+  state: AcEvoDriverEvidenceState,
+  physicsDelta: number,
+  graphicsDelta: number,
+  isAIControlled: number,
+  playerCarIdWords: AcEvoGuidWords,
+  focusedCarIdWords: AcEvoGuidWords,
+  timestampMs: number,
+): boolean {
+  if (state.physicsPacketId === null || state.graphicsPacketId === null) return false;
+  if (physicsDelta >= 0x80000000 || graphicsDelta >= 0x80000000) return false;
+  if (!hasGuid(playerCarIdWords) || !hasGuid(focusedCarIdWords)) return false;
+  if (isAIControlled !== 0 && isAIControlled !== 1) return false;
+  if (state.playerCarIdWords !== playerCarIdWords) return false;
+  if (physicsDelta === 0 && state.isAIControlled !== isAIControlled) return false;
+  if (graphicsDelta === 0 && state.focusedCarIdWords !== focusedCarIdWords) return false;
+  return isContinuousCapture(state.captureAtMs, timestampMs, physicsDelta > 0 || graphicsDelta > 0);
+}
+
+function resolveDriverActor(
+  state: AcEvoDriverEvidenceState,
+  isAIControlled: number,
+  playerCarIdWords: AcEvoGuidWords,
+  focusedCarIdWords: AcEvoGuidWords,
+  observedAtMs: number,
+): NativeDriverActor {
+  const sameCar = playerCarIdWords[0] === focusedCarIdWords[0] &&
+    playerCarIdWords[1] === focusedCarIdWords[1] && playerCarIdWords[2] === focusedCarIdWords[2] &&
+    playerCarIdWords[3] === focusedCarIdWords[3];
+  const actorId = isAIControlled === 1 || !sameCar ? "ac-evo-control:other" : "ac-evo-control:local-player";
+  if (state.actor && state.actor.actorId === actorId && state.actor.observedAtMs === observedAtMs) return state.actor;
+  return {
+    gameId: "ac-evo",
+    source: "ac-evo-shared-memory",
+    actorId,
+    bindingScope: "installation",
+    sessionId: state.sessionId,
+    clockDomain: "ac-evo-capture-utc-ms",
+    observedAtMs,
+  };
+}
+
 function observeDriverEvidence(
   state: AcEvoDriverEvidenceState,
   physicsPacketId: number,
@@ -264,59 +317,33 @@ function observeDriverEvidence(
   timestampMs: number,
   liveSupportedLayout: boolean,
 ): NativeDriverActor | null {
-  // Unsigned deltas handle signed int32 rollover, not backwards/reset counters.
-  const physicsDelta = state.physicsPacketId === null ? 0 : (physicsPacketId - state.physicsPacketId) >>> 0;
-  const graphicsDelta = state.graphicsPacketId === null ? 0 : (graphicsPacketId - state.graphicsPacketId) >>> 0;
-  const physicsAdvanced = physicsDelta > 0 && physicsDelta < 0x80000000;
-  const graphicsAdvanced = graphicsDelta > 0 && graphicsDelta < 0x80000000;
-  const countersReset = physicsDelta >= 0x80000000 || graphicsDelta >= 0x80000000;
-  const hasClock = Number.isFinite(timestampMs) && timestampMs > 0;
-  const continuousCapture = hasClock && state.captureAtMs !== null &&
-    timestampMs >= state.captureAtMs && timestampMs - state.captureAtMs <= DRIVER_EVIDENCE_MAX_AGE_MS &&
-    (timestampMs > state.captureAtMs || (!physicsAdvanced && !graphicsAdvanced));
+  const physicsDelta = packetDelta(state.physicsPacketId, physicsPacketId);
+  const graphicsDelta = packetDelta(state.graphicsPacketId, graphicsPacketId);
   const playerChanged = state.playerCarIdWords !== playerCarIdWords;
-  const focusedChanged = state.focusedCarIdWords !== focusedCarIdWords;
-  const controlChanged = state.isAIControlled !== isAIControlled;
-  const conflictingPages = (!physicsAdvanced && controlChanged) ||
-    (!graphicsAdvanced && (playerChanged || focusedChanged));
-  const hasBaseline = state.physicsPacketId !== null && state.graphicsPacketId !== null;
+  const continuous = continuesDriverEvidence(
+    state, physicsDelta, graphicsDelta, isAIControlled, playerCarIdWords, focusedCarIdWords, timestampMs,
+  );
   state.physicsPacketId = physicsPacketId;
   state.graphicsPacketId = graphicsPacketId;
-  state.captureAtMs = hasClock ? timestampMs : null;
+  state.captureAtMs = Number.isFinite(timestampMs) && timestampMs > 0 ? timestampMs : null;
   state.isAIControlled = isAIControlled;
   state.playerCarIdWords = playerCarIdWords;
   state.focusedCarIdWords = focusedCarIdWords;
   if (playerChanged) state.sessionId = `ac-evo-player-car:${guidFromWords(playerCarIdWords)}`;
-  if (!liveSupportedLayout || !hasBaseline || !continuousCapture || countersReset ||
-      conflictingPages || playerChanged || !hasGuid(playerCarIdWords) || !hasGuid(focusedCarIdWords) ||
-      (isAIControlled !== 0 && isAIControlled !== 1)) {
+  if (!liveSupportedLayout || !continuous) {
     invalidateDriverEvidence(state);
     return null;
   }
-  if (physicsAdvanced) state.physicsObservedAtMs = timestampMs;
-  if (graphicsAdvanced) state.graphicsObservedAtMs = timestampMs;
+  if (physicsDelta > 0) state.physicsObservedAtMs = timestampMs;
+  if (graphicsDelta > 0) state.graphicsObservedAtMs = timestampMs;
   if (state.physicsObservedAtMs === null || state.graphicsObservedAtMs === null ||
       timestampMs - state.physicsObservedAtMs > DRIVER_EVIDENCE_MAX_AGE_MS ||
       timestampMs - state.graphicsObservedAtMs > DRIVER_EVIDENCE_MAX_AGE_MS) {
     state.actor = null;
     return null;
   }
-  const sameCar = playerCarIdWords[0] === focusedCarIdWords[0] &&
-    playerCarIdWords[1] === focusedCarIdWords[1] && playerCarIdWords[2] === focusedCarIdWords[2] &&
-    playerCarIdWords[3] === focusedCarIdWords[3];
-  const actorId = isAIControlled === 1 || !sameCar ? "ac-evo-control:other" : "ac-evo-control:local-player";
   const observedAtMs = Math.min(state.physicsObservedAtMs, state.graphicsObservedAtMs);
-  if (!state.actor || state.actor.actorId !== actorId || state.actor.observedAtMs !== observedAtMs) {
-    state.actor = {
-      gameId: "ac-evo",
-      source: "ac-evo-shared-memory",
-      actorId,
-      bindingScope: "installation",
-      sessionId: state.sessionId,
-      clockDomain: "ac-evo-capture-utc-ms",
-      observedAtMs,
-    };
-  }
+  state.actor = resolveDriverActor(state, isAIControlled, playerCarIdWords, focusedCarIdWords, observedAtMs);
   return state.actor;
 }
 
@@ -511,6 +538,26 @@ function readAcEvoExtendedData(
     timeOfDaySeconds: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_seconds.offset),
   };
 }
+function hasProvenIdentityLayout(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer, sharedMemoryVersion: string, acEvoVersion: string | undefined): boolean {
+  return sharedMemoryVersion === "1.0" && PROVEN_IDENTITY_VERSIONS.test(acEvoVersion ?? "") &&
+    physicsBuf.length === PHYSICS.SIZE &&
+    (graphicsBuf.length === GRAPHICS_EVO.SIZE || graphicsBuf.length === GRAPHICS_EVO.MAPPED_SIZE) &&
+    staticBuf.length === STATIC_EVO.SIZE;
+}
+
+function readCarPositions(graphicsBuf: Buffer, coordBase: number, carCount: number, xs: number[], ys: number[], zs: number[]): void {
+  for (let slot = 0; slot < carCount; slot++) {
+    xs.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    ys.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
+    zs.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
+  }
+}
+
+function canonicalGear(accGear: number): number {
+  if (accGear <= 0) return 0;
+  return accGear === 1 ? 11 : accGear - 1;
+}
+
 export function parseAcEvoBuffers(
   physicsBuf: Buffer,
   graphicsBuf: Buffer,
@@ -533,7 +580,7 @@ export function parseAcEvoBuffers(
   const brake = physicsBuf.readFloatLE(PHYSICS.brake.offset);
   const fuel = physicsBuf.readFloatLE(PHYSICS.fuel.offset);
   const maxFuel = graphicsBuf.readFloatLE(GRAPHICS_EVO.max_fuel.offset);
-  const accGear = physicsBuf.readInt32LE(PHYSICS.gear.offset);
+  const gear = canonicalGear(physicsBuf.readInt32LE(PHYSICS.gear.offset));
   const rpms = physicsBuf.readInt32LE(PHYSICS.rpms.offset);
   const steerAngle = physicsBuf.readFloatLE(PHYSICS.steerAngle.offset);
   const speedKmh = physicsBuf.readFloatLE(PHYSICS.speedKmh.offset);
@@ -722,11 +769,7 @@ export function parseAcEvoBuffers(
   const carPositionX: number[] = [];
   const carPositionY: number[] = [];
   const carPositionZ: number[] = [];
-  for (let slot = 0; slot < lobbyCarCount; slot++) {
-    carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
-    carPositionY.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
-    carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
-  }
+  readCarPositions(graphicsBuf, coordBase, lobbyCarCount, carPositionX, carPositionY, carPositionZ);
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
   const startingGround = staticBuf.readFloatLE(STATIC_EVO.starting_ground_temperature_c.offset);
@@ -738,10 +781,7 @@ export function parseAcEvoBuffers(
     carPositionX, carPositionY, carPositionZ, lobbyCarCount, engineMapLevel,
   );
   const sharedMemoryVersion = readCString(staticBuf, STATIC_EVO.sm_version.offset, STATIC_EVO.sm_version.size);
-  const supportedLayout = sharedMemoryVersion === "1.0" && PROVEN_IDENTITY_VERSIONS.test(baseExt.acEvoVersion ?? "") &&
-    physicsBuf.length === PHYSICS.SIZE &&
-    (graphicsBuf.length === GRAPHICS_EVO.SIZE || graphicsBuf.length === GRAPHICS_EVO.MAPPED_SIZE) &&
-    staticBuf.length === STATIC_EVO.SIZE;
+  const supportedLayout = hasProvenIdentityLayout(physicsBuf, graphicsBuf, staticBuf, sharedMemoryVersion, baseExt.acEvoVersion);
   const focusedCarIdWords = supportedLayout
     ? readGuidWords(graphicsBuf, GRAPHICS_EVO.focused_car_id_a.offset, cache.driverEvidence.focusedCarIdWords)
     : null;
@@ -769,7 +809,6 @@ export function parseAcEvoBuffers(
   }
 
   // --- Derived ---
-  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);

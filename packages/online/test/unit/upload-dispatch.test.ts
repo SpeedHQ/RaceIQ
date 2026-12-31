@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
+import { OnlineAdapterError } from "../../server/adapter-error";
 import { MAX_ONLINE_UPLOAD_BYTES } from "../../server/payload";
 import { sendLap } from "../../server/send-lap";
 import { createOnlineUploadDispatcher, type OnlineUploadRow, type OnlineUploadStorage } from "../../server/upload-dispatch";
@@ -14,7 +15,7 @@ const waiting = (id: string) => Response.json({ id, status: "waiting", reason: n
 const refusal = (status: number, error: string) => Response.json({ error, message: error }, { status });
 
 function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string; trackId?: string; failure?: string } = {}) {
-  const state = { row: { ...row, gameId: options.gameId ?? row.gameId, trackId: options.trackId ?? row.trackId } as OnlineUploadRow | null, now: Date.parse("2026-10-01T00:00:00Z"), revision: 1, fingerprint: "fp", prepared: 0 };
+  const state = { row: { ...row, gameId: options.gameId ?? row.gameId, trackId: options.trackId ?? row.trackId } as OnlineUploadRow | null, now: Date.parse("2026-10-01T00:00:00Z"), revision: 1, fingerprint: "fp", prepared: 0, isSharing: true };
   const requests: { method: string; path: string; authorization: string | null; body: Record<string, unknown> | null }[] = [];
   let onRequest = (_key: string): Response => Response.json({ id: "upload-1", status: "reserved", uploadUrl: "https://storage.test/file?signature=1", headers: {}, expiresAt: "2026-10-01T00:10:00Z" });
   let onFile = (): Response => new Response(null);
@@ -46,14 +47,16 @@ function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string
   };
   const dispatch = createOnlineUploadDispatcher({
     getContext: async () => ({ accountId: "owner", accountEpoch: "epoch", revision: state.revision }),
-    isAuthorized: () => true,
+    isAuthorized: () => state.isSharing,
     async prepareRecording() {
       state.prepared++;
       if (options.failure) throw Object.assign(new Error(options.failure), { code: options.failure });
       return { gameId: options.gameId === "f1-2025" ? "f1-2025" : "ac-evo", trackId: options.trackId ?? row.trackId, carId: row.carId, lapId: 1, lapTimeMs: 90_000, ownerUserId: "owner", lapGuid: "guid", originalActivityId: "activity",
         sourceRevision: "revision", sourceKind: "native_capture", recording: options.recording ?? new Uint8Array([1, 2]), fingerprint: state.fingerprint, setup: null, isSourceCurrent: async () => true };
     },
-    sendLap: (input) => Effect.runPromise(sendLap(api, "session-token", input)),
+    sendLap: (input) => Effect.runPromise(sendLap(api, "session-token", input)).catch((cause) => {
+      throw state.isSharing ? cause : new OnlineAdapterError("not_connected", true);
+    }),
   }, storage, () => state.now);
   return {
     dispatch, state, requests,
@@ -96,6 +99,17 @@ describe("online upload dispatcher", () => {
     expect((await h.dispatch(1)).status).toBe("success");
     const [first, second] = h.keys();
     expect(second).toBe(first!);
+  });
+
+  test("sharing switched off while a lap is sent cancels the upload without a wait, and it resumes later", async () => {
+    const h = harness();
+    h.storageAnswer(() => { h.state.isSharing = false; throw new TypeError("connection lost"); });
+    expect(await h.dispatch(1)).toEqual({ status: "skipped", error: null });
+    expect(h.state.row).toMatchObject({ result: null, retryAfter: null });
+    h.state.isSharing = true;
+    h.storageAnswer(() => new Response(null));
+    expect((await h.dispatch(1)).status).toBe("success");
+    expect(new Set(h.keys()).size).toBe(1);
   });
 
   test("a recording that changed since the first try gets a new key", async () => {

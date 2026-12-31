@@ -35,26 +35,37 @@ function acceptedStatus({ validation }: UploadItem, m: OnlineMessages): LapStatu
   return { icon: Check, text: m.online_lap_sent() };
 }
 
-function lapStatus(item: UploadItem, blockedBy: OnlineSyncBlock | null, m: OnlineMessages): LapStatus {
-  const because = (status: string, reason = item.error && onlineErrorMessage(item.error.code, m)) => reason ? m.online_lap_reason({ status, reason }) : status;
+function withReason(item: UploadItem, m: OnlineMessages, status: string, reason = item.error && onlineErrorMessage(item.error.code, m)): string {
+  return reason ? m.online_lap_reason({ status, reason }) : status;
+}
+
+/** The final outcome of a lap, or null while it is still on its way. */
+function outcomeStatus(item: UploadItem, m: OnlineMessages): LapStatus | null {
   if (item.delivery === "withdrawn" || item.publication === "withdrawn") return { icon: Undo2, text: m.online_delivery_withdrawn() };
   if (item.validation === "not_ranked" || item.refusalReason === "not_ranked") return { icon: X, text: m.online_lap_not_ranked() };
   if (item.delivery === "superseded") return { icon: Undo2, text: m.online_lap_replaced() };
-  if (item.delivery === "rejected" || item.validation === "rejected") return { icon: X, text: because(m.online_lap_not_accepted(), item.refusalReason ? refusalMessage(item.refusalReason, m) : undefined) };
+  if (item.delivery === "rejected" || item.validation === "rejected") return { icon: X, text: withReason(item, m, m.online_lap_not_accepted(), item.refusalReason ? refusalMessage(item.refusalReason, m) : undefined) };
   if (item.publication === "public") return { icon: Check, text: m.online_lap_on_board() };
-  if (item.publication === "failed") return { icon: X, text: because(m.online_lap_board_failed()) };
+  if (item.publication === "failed") return { icon: X, text: withReason(item, m, m.online_lap_board_failed()) };
+  return null;
+}
+
+function waitingStatus(item: UploadItem, m: OnlineMessages): LapStatus {
+  if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > Date.now()) return { icon: RotateCw, text: <>{m.online_upload_retry_at()} <OnlineTimestamp value={item.nextAttemptAt} /></> };
+  if (item.delivery === "retry_wait") return { icon: RotateCw, text: withReason(item, m, m.online_lap_retry()) };
+  return { icon: Clock, text: m.online_lap_waiting_send() };
+}
+
+function lapStatus(item: UploadItem, blockedBy: OnlineSyncBlock | null, m: OnlineMessages): LapStatus {
+  const outcome = outcomeStatus(item, m);
+  if (outcome) return outcome;
   switch (item.delivery) {
     case "accepted": return acceptedStatus(item, m);
     case "preparing":
     case "uploading": return { icon: CloudUpload, text: m.online_lap_sending() };
-    case "blocked": return { icon: Pause, text: because(m.online_lap_held(), item.error ? undefined : blockedBy && blockReason(blockedBy, m)) };
-    case "ambiguous": return { icon: CircleHelp, text: because(m.online_lap_unknown()) };
-    case "retry_wait":
-    case "awaiting":
-    case "queued":
-      if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > Date.now()) return { icon: RotateCw, text: <>{m.online_upload_retry_at()} <OnlineTimestamp value={item.nextAttemptAt} /></> };
-      if (item.delivery === "retry_wait") return { icon: RotateCw, text: because(m.online_lap_retry()) };
-      return { icon: Clock, text: m.online_lap_waiting_send() };
+    case "blocked": return { icon: Pause, text: withReason(item, m, m.online_lap_held(), item.error ? undefined : blockedBy && blockReason(blockedBy, m)) };
+    case "ambiguous": return { icon: CircleHelp, text: withReason(item, m, m.online_lap_unknown()) };
+    default: return waitingStatus(item, m);
   }
 }
 

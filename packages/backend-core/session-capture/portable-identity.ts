@@ -249,6 +249,19 @@ export async function loadFullOriginalPortableCapture(
   return { bytes: output, windows, sourceWindows };
 }
 
+async function readOriginalDuration(session: typeof sessions.$inferSelect): Promise<PortableCaptureIdentity["session"]["duration"]> {
+  if (session.verifiedOriginalDurationJson !== null) return durationSchema.parse(JSON.parse(session.verifiedOriginalDurationJson));
+  const measured = await readClient.execute({ sql: `SELECT d.duration_status,d.elapsed_seconds,d.duration_attribution_json
+        FROM dashboard_session_summaries d JOIN dashboard_summary_state st ON st.session_id=d.session_id
+        WHERE d.session_id=? AND d.source_revision=st.source_revision AND st.published_revision=st.source_revision
+          AND st.processor_version=? AND st.metadata_dirty=0 AND st.capture_dirty=0 AND st.deleted=0`,
+  args: [session.id, DASHBOARD_PROCESSOR_VERSION] });
+  const row = measured.rows[0];
+  if (!row || (row.duration_status !== "available" && row.duration_status !== "unavailable")) return null;
+  return durationSchema.parse({ status: row.duration_status, elapsedSeconds: row.elapsed_seconds,
+    attribution: dashboardDurationAttribution(row.duration_attribution_json) });
+}
+
 /** Exact saved identity/native attribution; no name/time matching or new IDs on export. */
 export async function buildPortableCaptureIdentity(sessionId: number, bytes: Buffer,
   exportedWindows: readonly { lapId: number; rawByteOffset: number; rawFrameCount: number; trailingContextFrameCount?: number }[]): Promise<PortableCaptureIdentity> {
@@ -279,22 +292,7 @@ export async function buildPortableCaptureIdentity(sessionId: number, bytes: Buf
   const nativeSource = inspectPortableWindows(bytes, metadata);
   const complete = proof !== null && retained?.rows[0]?.native_source_hash === nativeSource.nativeRecordHash
     && guids.length === proof.originalLapGuids.length && guids.every((guid, index) => guid === proof.originalLapGuids[index]);
-  let duration: PortableCaptureIdentity["session"]["duration"] = null;
-  if (complete) {
-    if (session.verifiedOriginalDurationJson !== null) duration = durationSchema.parse(JSON.parse(session.verifiedOriginalDurationJson));
-    else {
-      const measured = await readClient.execute({ sql: `SELECT d.duration_status,d.elapsed_seconds,d.duration_attribution_json
-        FROM dashboard_session_summaries d JOIN dashboard_summary_state st ON st.session_id=d.session_id
-        WHERE d.session_id=? AND d.source_revision=st.source_revision AND st.published_revision=st.source_revision
-          AND st.processor_version=? AND st.metadata_dirty=0 AND st.capture_dirty=0 AND st.deleted=0`,
-        args: [sessionId, DASHBOARD_PROCESSOR_VERSION] });
-      const row = measured.rows[0];
-      if (row && (row.duration_status === "available" || row.duration_status === "unavailable")) {
-        duration = durationSchema.parse({ status: row.duration_status, elapsedSeconds: row.elapsed_seconds,
-          attribution: dashboardDurationAttribution(row.duration_attribution_json) });
-      }
-    }
-  }
+  const duration = complete ? await readOriginalDuration(session) : null;
   const identity: PortableCaptureIdentity = {
     schemaVersion: 1, originalActivityId: session.originalActivityId, ownerUserId: session.ownerUserId,
     sourceRevision: session.originalSourceRevision ?? proof?.sourceRevision ?? null,
@@ -348,30 +346,41 @@ function inspectPortableWindows(bytes: Buffer, laps: readonly PortableLapIdentit
   return { sourceRecordCount: recordCount, nativeRecordHash, clockAnchor };
 }
 
-function validatePortableCoverage(identity: PortableCaptureIdentity, nativeSource: NativeSourceSummary): PortableCaptureIdentity {
-  const savedAnchor = identity.session.clockAnchor;
-  if (nativeSource.clockAnchor) {
-    if (savedAnchor && (savedAnchor.frameTimeMs !== nativeSource.clockAnchor.frameTimeMs || savedAnchor.utcTimeMs !== nativeSource.clockAnchor.utcTimeMs)) {
+function adoptCapturedClockAnchor(session: PortableCaptureIdentity["session"], captured: NativeSourceSummary["clockAnchor"]): void {
+  const savedAnchor = session.clockAnchor;
+  if (captured) {
+    if (savedAnchor && (savedAnchor.frameTimeMs !== captured.frameTimeMs || savedAnchor.utcTimeMs !== captured.utcTimeMs)) {
       throw new Error("Portable clock anchor conflicts with captured source metadata");
     }
-    identity.session.clockAnchor = nativeSource.clockAnchor;
+    session.clockAnchor = captured;
   }
-  if (identity.session.frameClock === "capture_utc" && identity.session.clockAnchor
-    && identity.session.clockAnchor.frameTimeMs !== identity.session.clockAnchor.utcTimeMs) throw new Error("Portable UTC frame-clock mapping conflicts with its source anchor");
+  if (session.frameClock === "capture_utc" && session.clockAnchor
+    && session.clockAnchor.frameTimeMs !== session.clockAnchor.utcTimeMs) throw new Error("Portable UTC frame-clock mapping conflicts with its source anchor");
+}
+function validateLapIdentities(laps: readonly PortableLapIdentity[]): Set<string> {
   const guids = new Set<string>();
-  for (const lap of identity.laps) {
+  for (const lap of laps) {
     if (lap.lapGuid !== null && (lap.lapGuid !== lap.lapGuid.toLowerCase() || guids.has(lap.lapGuid))) throw new Error("Duplicate or noncanonical portable lap GUID");
     if (lap.lapGuid) guids.add(lap.lapGuid);
     if (lap.sourceLapStartMs !== null && lap.sourceLapEndMs !== null && lap.sourceLapEndMs < lap.sourceLapStartMs) throw new Error("Portable native lap interval is invalid");
   }
+  return guids;
+}
+function hasCompleteOriginalSource(identity: PortableCaptureIdentity, nativeSource: NativeSourceSummary, guids: ReadonlySet<string>): boolean {
+  const source = identity.originalSource;
+  if (!identity.originalActivityId || identity.ownership !== "mine" || !source) return false;
+  return source.sourceRecordCount === nativeSource.sourceRecordCount
+    && source.nativeRecordHash === nativeSource.nativeRecordHash
+    && identity.sourceRevision === source.sourceRevision
+    && guids.size === identity.laps.length && source.originalLapGuids.length === guids.size
+    && identity.laps.every((lap) => lap.lapGuidStatus === "resolved")
+    && new Set(source.originalLapGuids).size === guids.size && source.originalLapGuids.every((guid) => guids.has(guid));
+}
+function validatePortableCoverage(identity: PortableCaptureIdentity, nativeSource: NativeSourceSummary): PortableCaptureIdentity {
+  adoptCapturedClockAnchor(identity.session, nativeSource.clockAnchor);
+  const guids = validateLapIdentities(identity.laps);
   if (identity.representation.kind === "original") {
-    const source = identity.originalSource;
-    if (!identity.originalActivityId || identity.ownership !== "mine" || !source || source.sourceRecordCount !== nativeSource.sourceRecordCount
-      || source.nativeRecordHash !== nativeSource.nativeRecordHash
-      || identity.sourceRevision !== source.sourceRevision
-      || guids.size !== identity.laps.length || source.originalLapGuids.length !== guids.size
-      || identity.laps.some((lap) => lap.lapGuidStatus !== "resolved")
-      || new Set(source.originalLapGuids).size !== guids.size || source.originalLapGuids.some((guid) => !guids.has(guid))) throw new Error("Portable original source membership is incomplete");
+    if (!hasCompleteOriginalSource(identity, nativeSource, guids)) throw new Error("Portable original source membership is incomplete");
   } else {
     if (identity.originalSource !== null) throw new Error("Transformed portable capture cannot claim complete original coverage");
     if (identity.laps.length === 0) throw new Error("Empty portable capture requires complete original source proof");

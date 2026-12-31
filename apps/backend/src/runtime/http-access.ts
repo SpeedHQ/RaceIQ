@@ -263,6 +263,15 @@ function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, ne
     }
   }
 
+  function isSignInCallback(request: Request, url: URL, host: string | null): boolean {
+    if (request.method !== "GET") return false;
+    if (url.pathname === "/api/auth/discord/callback") return true;
+    return url.protocol === "http:"
+      && url.hostname === "127.0.0.1" && url.port === String(port)
+      && host === `127.0.0.1:${port}` && !url.username && !url.password
+      && url.pathname === "/api/online/auth/callback";
+  }
+
   async function authorizeUncached(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
     const host = request.headers.get("host");
@@ -272,16 +281,12 @@ function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, ne
     if (host && host.toLowerCase() !== url.host.toLowerCase()) {
       return new Response("Forbidden", { status: 403 });
     }
-    const discordAuthCallback = request.method === "GET" && url.pathname === "/api/auth/discord/callback";
-    const onlineAuthCallback = discordAuthCallback || (request.method === "GET" && url.protocol === "http:"
-      && url.hostname === "127.0.0.1" && url.port === String(port)
-      && host === `127.0.0.1:${port}` && !url.username && !url.password
-      && url.pathname === "/api/online/auth/callback");
-    if (!onlineAuthCallback && auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
+    const signInCallback = isSignInCallback(request, url, host);
+    if (!signInCallback && auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });
-    if (!origin && !onlineAuthCallback && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
-    if (onlineAuthCallback) return;
+    if (!origin && !signInCallback && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
+    if (signInCallback) return;
     // Browser preflight carries no credentials. Only trusted origins get past
     // the checks above; the subsequent actual request still needs authentication.
     // End preflight here: never forward an unauthenticated OPTIONS request

@@ -57,6 +57,17 @@ export function matchesNativeRecord(outputRecord: SessionCaptureRecord, sourceRe
   return true;
 }
 
+function encodeNativeMarker(record: Exclude<SessionCaptureRecord, { kind: "frame" }>): Buffer {
+  if ("bytes" in record) return record.bytes;
+  switch (record.kind) {
+    case "segment-boundary": return encodeSegmentBoundaryFrame();
+    case "segment-context": return encodeSegmentContextFrame();
+    case "segment-context-end": return encodeSegmentContextEndFrame();
+    case "clock-anchor": return encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
+    default: return encodeParserBootstrapFrame(record.gameId, record.payload);
+  }
+}
+
 // Hash.update consumes bytes synchronously; no async boundary exposes this scratch buffer.
 const nativeDigestMetadata = Buffer.allocUnsafe(14);
 export function updateNativeRecordDigest(hash: Hash, record: SessionCaptureRecord): void {
@@ -68,12 +79,7 @@ export function updateNativeRecordDigest(hash: Hash, record: SessionCaptureRecor
     hash.update(nativeDigestMetadata);
     hash.update(record.frame);
   } else {
-    const marker = "bytes" in record ? record.bytes : record.kind === "segment-boundary" ? encodeSegmentBoundaryFrame()
-      : record.kind === "segment-context" ? encodeSegmentContextFrame()
-      : record.kind === "segment-context-end" ? encodeSegmentContextEndFrame()
-      : record.kind === "clock-anchor" ? encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs)
-      : encodeParserBootstrapFrame(record.gameId, record.payload);
-    hash.update(marker);
+    hash.update(encodeNativeMarker(record));
   }
 }
 export interface StreamingMemberDescriptor {

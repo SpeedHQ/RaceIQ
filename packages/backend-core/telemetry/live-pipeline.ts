@@ -66,6 +66,10 @@ import { NativeAttributionTracker, NativeBindingCandidateCache, nativeDriverBind
 import type { DriverActorBinding, NativeDriverActor } from "@raceiq/shared/driver-attribution";
 type CaptureObservationEntry = { observation: DashboardCaptureObservation; rawFile: string | null };
 type RecordingSession = { sessionId: number; gameId: GameId; sessionUID?: string; directCapture?: DirectCaptureRecording };
+function isF1SessionRotation(previous: RecordingSession | null, next: SessionState): boolean {
+  return previous?.gameId === "f1-2025" && next.gameId === "f1-2025" &&
+    !!previous.sessionUID && !!next.sessionUID && previous.sessionUID !== next.sessionUID;
+}
 type CapturedParserSource = {
   awaitingDetector?: boolean;
   parserSequence: number; epoch: number; locator: ParserReplayLocator | null;
@@ -1122,6 +1126,11 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private async _switchNativeAttribution(): Promise<void> {
+    await this._closeNativeAttribution();
+    if (this._processingPacket) this._attributionTracker.observe(this._processingPacket, this._processingDriverBindings, this._processingTimestamp);
+  }
+
   private _buildCallbacks(): LapDetectorCallbacks {
     return {
       onSessionStart: async (session) => {
@@ -1131,8 +1140,7 @@ export class LiveTelemetryPipeline {
           throw new SessionSourceMutationActiveError(session.sessionId);
         }
         if (this._attributionSessionId !== null && this._attributionSessionId !== session.sessionId) {
-          await this._closeNativeAttribution();
-          if (this._processingPacket) this._attributionTracker.observe(this._processingPacket, this._processingDriverBindings, this._processingTimestamp);
+          await this._switchNativeAttribution();
         }
         this._attributionSessionId = session.sessionId;
         // Reserve durable ownership before exposing an empty session to startup cleanup.
@@ -1141,8 +1149,7 @@ export class LiveTelemetryPipeline {
         const previousCapture = previousSession
           ? this._dashboardCaptureObservations.get(previousSession.sessionId) ?? null
           : null;
-        const confirmedF1SessionRotation = previousSession?.gameId === "f1-2025" && session.gameId === "f1-2025" &&
-          !!previousSession.sessionUID && !!session.sessionUID && previousSession.sessionUID !== session.sessionUID;
+        const confirmedF1SessionRotation = isF1SessionRotation(previousSession, session);
         if (previousSession && previousSession.sessionId !== session.sessionId) {
           previousCapture?.observation.finishSegment();
         }
@@ -1326,6 +1333,14 @@ export class LiveTelemetryPipeline {
     this._attributionTracker.invalidate();
   }
 
+  /** Queued historical frames must not inherit a later user confirmation. */
+  private _bindingsAtIngress(gameId: GameId): DriverActorBinding[] | undefined {
+    if (this._driverBindingRevision < 0) return undefined;
+    const queued = this._ingressBarrier || this._queuedPacketBytes > 0
+      || (this._lapDetectorGameId && this._lapDetectorGameId !== gameId);
+    return queued ? this._driverBindings : undefined;
+  }
+
   /**
    * Shared telemetry processing pipeline used by every telemetry source.
    *
@@ -1338,10 +1353,7 @@ export class LiveTelemetryPipeline {
     frameTimeMs ??= captured?.timestampMs;
     this._nativeBindingCandidates?.observeSource(packet, getNativeSourceClock(packet, frameTimeMs), frameTimeMs);
     const evidenceEpoch = this._driverEvidenceEpochs.get(packet.gameId) ?? 0;
-    // Queued historical frames must not inherit a later user confirmation.
-    const bindingsAtIngress = this._driverBindingRevision >= 0 && (this._ingressBarrier ||
-      this._queuedPacketBytes > 0 || (this._lapDetectorGameId && this._lapDetectorGameId !== packet.gameId))
-      ? this._driverBindings : undefined;
+    const bindingsAtIngress = this._bindingsAtIngress(packet.gameId);
     const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (nativeFrame?.length ?? 0);
     const locator = captured?.locator ?? null;
     const history = this._queuedPacketHistory;

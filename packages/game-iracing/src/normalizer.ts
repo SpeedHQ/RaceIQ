@@ -417,6 +417,20 @@ function resolveDrivers(frame: IRacingSourceFrame, state?: IRacingParserState | 
   return state.drivers;
 }
 
+/** Native driver evidence stays withheld until the frame after an invalidation carries a new source session. */
+function isDriverEvidenceCurrent(state: IRacingParserState | null | undefined): boolean {
+  const invalidatedSession = state ? invalidatedDriverSessions.get(state) : undefined;
+  if (!state || invalidatedSession === undefined) return true;
+  if (state.source.session === invalidatedSession) return false;
+  invalidatedDriverSessions.delete(state);
+  return true;
+}
+
+function nativeLapFraction(values: Record<string, IRacingValue>): number {
+  const fraction = scalar(values, "LapDistPct", Number.NaN);
+  return fraction >= 0 && fraction <= 1 ? fraction : Number.NaN;
+}
+
 export function normalizeIRacingFrame(
   frame: IRacingSourceFrame,
   state?: IRacingParserState | null,
@@ -426,8 +440,7 @@ export function normalizeIRacingFrame(
   const rawLap = Math.max(0, Math.trunc(scalar(values, "Lap", 0)));
   const nativeLapDistance = scalar(values, "LapDist", Number.NaN);
   const lapDistanceM = nativeLapDistance >= 0 ? nativeLapDistance : Number.NaN;
-  const nativeLapFraction = scalar(values, "LapDistPct", Number.NaN);
-  const lapDistancePct = nativeLapFraction >= 0 && nativeLapFraction <= 1 ? nativeLapFraction : Number.NaN;
+  const lapDistancePct = nativeLapFraction(values);
   const sessionTime = Math.max(0, scalar(values, "SessionTime", 0));
   const sdkCurrentLapTime = Math.max(
     0,
@@ -435,9 +448,7 @@ export function normalizeIRacingFrame(
   );
   const sdkLastLapTime = Math.max(0, scalar(values, "LapLastLapTime", 0));
   const sessionKey = `${session.subSessionId}:${session.sessionId}:${session.sessionNum}`;
-  const invalidatedSession = state ? invalidatedDriverSessions.get(state) : undefined;
-  const driverEvidenceCurrent = invalidatedSession === undefined || state?.source.session !== invalidatedSession;
-  if (state && invalidatedSession !== undefined && driverEvidenceCurrent) invalidatedDriverSessions.delete(state);
+  const driverEvidenceCurrent = isDriverEvidenceCurrent(state);
   const driverActor = driverEvidenceCurrent && "sessionInfo" in frame && typeof frame.sessionInfo === "string"
     ? iracingActorFromSessionInfo(
       frame.sessionInfo,

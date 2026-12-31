@@ -252,6 +252,39 @@ function createDashboardExecute(database: InstanceType<typeof Database>): Dashbo
   };
 }
 
+function personalSessionDuration(session: Row) {
+  const duration = dashboardOwnDuration(session.duration_attribution_json, session.driver_attribution_stints,
+    session.duration_status === "available" ? nullableNumber(session.elapsed_seconds) : null);
+  return {
+    seconds: duration?.selfObserved && duration.coverage !== "unavailable" ? duration.selfSeconds : null,
+    coverage: duration?.coverage ?? "unavailable",
+  };
+}
+
+function hasCurrentSummary(session: Row): boolean {
+  return session.metadata_dirty === 0 && session.deleted === 0
+    && session.processor_version === DASHBOARD_PROCESSOR_VERSION && session.summary_processor_version === DASHBOARD_PROCESSOR_VERSION
+    && session.published_revision === session.source_revision && session.summary_source_revision === session.source_revision;
+}
+
+/** Pages through a session's laps until one is self-driven. Returns null when that needs more than `remainingLaps`. */
+function findSelfDrivenLap(execute: DashboardExecute, session: Row, remainingLaps: number): { found: boolean; remainingLaps: number } | null {
+  let lastLapId = 0;
+  for (;;) {
+    const page = execute({
+      sql: `SELECT id,driver_attribution_stints,source_clock_domain,source_lap_start_ms,source_lap_end_ms
+            FROM main.laps WHERE session_id=? AND id>? ORDER BY id LIMIT ?`,
+      args: [n(session.id), lastLapId, Math.min(256, remainingLaps + 1)],
+    }).rows;
+    if (page.length > remainingLaps) return null;
+    remainingLaps -= page.length;
+    if (!page.length) return { found: false, remainingLaps };
+    lastLapId = n(page[page.length - 1]!.id);
+    if (page.some((lap) => dashboardLapAttribution(lap.driver_attribution_stints, session.driver_attribution_stints,
+      lap.source_clock_domain, lap.source_lap_start_ms, lap.source_lap_end_ms) === "Self")) return { found: true, remainingLaps };
+  }
+}
+
 /**
  * Fills the interval's personal sessions for the connection-local views. Returns the laps still
  * available to later raw reads, or null when classification needs more than the limit.
@@ -274,29 +307,17 @@ function selectPersonalSessions(database: InstanceType<typeof Database>, { execu
   const insertSession = database.prepare("INSERT INTO temp.dashboard_personal_sessions VALUES (?,?,?,?)");
   let remainingLaps = MAX_FALLBACK_LAPS;
   for (const row of sessions) {
-    const duration = dashboardOwnDuration(row.duration_attribution_json, row.driver_attribution_stints,
-      row.duration_status === "available" ? nullableNumber(row.elapsed_seconds) : null);
-    const personalDuration = duration?.selfObserved && duration.coverage !== "unavailable" ? duration.selfSeconds : null;
-    const current = row.metadata_dirty === 0 && row.deleted === 0
-      && row.processor_version === DASHBOARD_PROCESSOR_VERSION && row.summary_processor_version === DASHBOARD_PROCESSOR_VERSION
-      && row.published_revision === row.source_revision && row.summary_source_revision === row.source_revision;
-    let eligible = (current && n(row.lap_count) > 0) || personalDuration !== null
+    const duration = personalSessionDuration(row);
+    const current = hasCurrentSummary(row);
+    let eligible = (current && n(row.lap_count) > 0) || duration.seconds !== null
       || dashboardHasSelfStint(row.driver_attribution_stints);
-    let lastLapId = 0;
-    while (!eligible && !current) {
-      const page = execute({
-        sql: `SELECT id,driver_attribution_stints,source_clock_domain,source_lap_start_ms,source_lap_end_ms
-            FROM main.laps WHERE session_id=? AND id>? ORDER BY id LIMIT ?`,
-        args: [n(row.id), lastLapId, Math.min(256, remainingLaps + 1)],
-      }).rows;
-      if (page.length > remainingLaps) return null;
-      remainingLaps -= page.length;
-      if (!page.length) break;
-      lastLapId = n(page[page.length - 1]!.id);
-      eligible = page.some((lap) => dashboardLapAttribution(lap.driver_attribution_stints, row.driver_attribution_stints,
-        lap.source_clock_domain, lap.source_lap_start_ms, lap.source_lap_end_ms) === "Self");
+    if (!eligible && !current) {
+      const search = findSelfDrivenLap(execute, row, remainingLaps);
+      if (!search) return null;
+      eligible = search.found;
+      remainingLaps = search.remainingLaps;
     }
-    if (eligible) insertSession.run(n(row.id), personalDuration, duration?.coverage ?? "unavailable",
+    if (eligible) insertSession.run(n(row.id), duration.seconds, duration.coverage,
       classifySessionType(row.session_type == null ? null : String(row.session_type)));
   }
   return remainingLaps;

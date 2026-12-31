@@ -149,6 +149,19 @@ function stop():Promise<void>{
   return stopPromise;
 }
 host.on("close", () => { void stop().catch(cause => console.error("[OnlineWorker] Shutdown failed:", cause)); });
+type LocalWorkerRequest=Extract<WorkerRequest,{method:"getDriverBindings"|"setDriverBinding"|"getUploads"|"removeSharedLap"|"getLocalSummary"|"wake"|"stop"}>;
+function dispatchLocal(request:LocalWorkerRequest):unknown{
+  switch(request.method){
+    case "getDriverBindings":return local.getDriverBindings(...request.args);
+    case "setDriverBinding":return local.setDriverBinding(...request.args);
+    case "getUploads":return local.getUploads(...request.args);
+    case "removeSharedLap":return local.removeSharedLap(...request.args);
+    case "getLocalSummary":return buildLocalDriverSummary(...request.args);
+    case "wake":notifyOnlineSync();return;
+    case "stop":return stop();
+    default:{const exhaustive:never=request;throw new Error(String(exhaustive));}
+  }
+}
 async function dispatch(request:WorkerRequest):Promise<unknown>{
   if(stopping&&request.method!=="stop")throw new Error("service_unavailable");
   switch(request.method){
@@ -166,14 +179,7 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "deleteAccount":return service.deleteAccount(...request.args);
     case "signOut":return service.signOut(...request.args);
     case "handleAuthCallback":return service.handleAuthCallback(...request.args);
-    case "getDriverBindings":return local.getDriverBindings(...request.args);
-    case "setDriverBinding":return local.setDriverBinding(...request.args);
-    case "getUploads":return local.getUploads(...request.args);
-    case "removeSharedLap":return local.removeSharedLap(...request.args);
-    case "getLocalSummary":return buildLocalDriverSummary(...request.args);
-    case "wake":notifyOnlineSync();return;
-    case "stop":return stop();
-    default:{const exhaustive:never=request;throw new Error(String(exhaustive));}
+    default:return dispatchLocal(request);
   }
 }
 host.on("message",(message:WorkerRequest|HostResponse|NativeBindingsChanged)=>{

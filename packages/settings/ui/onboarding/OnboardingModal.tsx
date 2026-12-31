@@ -132,6 +132,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const questions = questionsFor(choice === "discord" || stepId === "online-permissions");
   const step = questions.findIndex(({ id }) => id === stepId) + 1;
   const question = step > 0 ? questions[step - 1] : undefined;
+  const questionId = question?.id;
   function goTo(id: string) {
     setStepId(id);
     showStepInAddress(id);
@@ -155,8 +156,8 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const [signInStarting, setSignInStarting] = useState(false);
   const saveSettings = useSaveSettings();
   const { needsLayout, storageBusy } = useStorageLock(returning);
-  const { packageBusy, skipsPackage } = useVoicePackStep(question?.id === "live-engineer");
-  const isGamesStep = question?.id === "games";
+  const { packageBusy, skipsPackage } = useVoicePackStep(questionId === "live-engineer");
+  const isGamesStep = questionId === "games";
   const gameChoice = useGameChoice(isGamesStep);
   const navigationBusy = storageBusy || packageBusy || gameChoice.saving || profileSaving;
   const afterGames = step > questions.findIndex(({ id }) => id === "games") + 1;
@@ -205,15 +206,15 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     return skipsPackage ? m.live_engineer_package_skip() : m.common_next();
   }
   function continueButton() {
-    if (question?.id === "account") return accessButton();
-    if (question?.id === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
+    if (questionId === "account") return accessButton();
+    if (questionId === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
     return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{nextLabel()}</WizardButton>;
   }
-  const notice = needsLayout && question?.id !== "storage" && <RecordingLayoutMigration compact />;
+  const notice = needsLayout && questionId !== "storage" && <RecordingLayoutMigration compact />;
   // The permissions step has its own buttons: it saves the sharing choice.
   const navigation = stepId !== "online-permissions" && (
     <div data-slot="onboarding-footer" className="fixed inset-x-0 bottom-0 z-10 shrink-0 bg-app-bg px-[max(0.875rem,calc(50cqw-340px))] py-2.5 @min-[1000px]/onboarding:static @min-[1000px]/onboarding:bg-transparent @min-[1000px]/onboarding:p-0">
-      {question?.id === "finish" && saveSettings.isError && <p role="alert" className="mb-2 text-app-subtext text-status-danger">{m.label_failed_to_save()}</p>}
+      {questionId === "finish" && saveSettings.isError && <p role="alert" className="mb-2 text-app-subtext text-status-danger">{m.label_failed_to_save()}</p>}
       <div className="flex items-center justify-between gap-3.5">
         <WizardButton disabled={navigationBusy} onClick={back}>{m.common_back()}</WizardButton>
         {continueButton()}

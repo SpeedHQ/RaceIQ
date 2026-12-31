@@ -113,33 +113,45 @@ function matchesCapturedBinding(snapshot: CapturedDriverBinding, gameId: GameId,
     Number.isSafeInteger(snapshot.revision) && snapshot.revision > 0 && snapshot.revision === revision;
 }
 
-/** Missing, stale, invalid, unbound, or conflicting facts stay Unknown. */
-export function resolveDriverAttribution(
-  observation: DriverAttributionObservation,
-): ResolvedDriverAttribution {
-  const { actor, gameId, source, sessionId, clockDomain, observedAtMs, bindings, maxAgeMs } = observation;
-  if (!actor || !gameId || actor.gameId !== gameId || !source || actor.source !== source ||
-      !sessionId || actor.sessionId !== sessionId || !clockDomain || actor.clockDomain !== clockDomain ||
-      !Number.isFinite(observedAtMs) || !Number.isFinite(maxAgeMs) || maxAgeMs < 0 ||
-      !Number.isFinite(actor.observedAtMs) || actor.observedAtMs > observedAtMs ||
-      observedAtMs - actor.observedAtMs > maxAgeMs || !actor.actorId ||
-      (actor.evidenceExpiresAtMs !== undefined &&
-        (!Number.isFinite(actor.evidenceExpiresAtMs) || observedAtMs > actor.evidenceExpiresAtMs)) ||
-      (actor.bindingScope !== "session" && actor.bindingScope !== "installation")) {
-    return { attribution: "Unknown", bindingRevision: null };
-  }
+function matchesObservedSource(actor: NativeDriverActor, observation: DriverAttributionObservation): boolean {
+  const { gameId, source, sessionId, clockDomain } = observation;
+  return !!gameId && actor.gameId === gameId && !!source && actor.source === source &&
+    !!sessionId && actor.sessionId === sessionId && !!clockDomain && actor.clockDomain === clockDomain;
+}
+
+function hasFreshActorEvidence(actor: NativeDriverActor, observedAtMs: number, maxAgeMs: number): boolean {
+  if (!Number.isFinite(observedAtMs) || !Number.isFinite(maxAgeMs) || maxAgeMs < 0) return false;
+  if (!Number.isFinite(actor.observedAtMs) || actor.observedAtMs > observedAtMs ||
+      observedAtMs - actor.observedAtMs > maxAgeMs) return false;
+  return actor.evidenceExpiresAtMs === undefined ||
+    (Number.isFinite(actor.evidenceExpiresAtMs) && observedAtMs <= actor.evidenceExpiresAtMs);
+}
+
+/** The single valid binding for the actor's source and session; several candidates are ambiguous. */
+function findActorBinding(actor: NativeDriverActor, bindings: readonly DriverActorBinding[]): DriverActorBinding | null {
   let binding: DriverActorBinding | null = null;
   for (const candidate of bindings) {
     if (candidate.gameId !== actor.gameId || candidate.source !== actor.source ||
         (candidate.sessionId !== undefined && candidate.sessionId !== actor.sessionId) ||
         (actor.bindingScope === "session" && candidate.sessionId !== actor.sessionId)) continue;
-    if (binding) return { attribution: "Unknown", bindingRevision: null };
+    if (binding) return null;
     binding = candidate;
   }
-  if (!binding) return { attribution: "Unknown", bindingRevision: null };
-  if (!binding.actorId || !Number.isInteger(binding.revision) || binding.revision < 1) {
+  if (!binding || !binding.actorId || !Number.isInteger(binding.revision) || binding.revision < 1) return null;
+  return binding;
+}
+
+/** Missing, stale, invalid, unbound, or conflicting facts stay Unknown. */
+export function resolveDriverAttribution(
+  observation: DriverAttributionObservation,
+): ResolvedDriverAttribution {
+  const { actor, gameId, source, observedAtMs, bindings, maxAgeMs } = observation;
+  if (!actor || !actor.actorId || !matchesObservedSource(actor, observation) || !hasFreshActorEvidence(actor, observedAtMs, maxAgeMs) ||
+      (actor.bindingScope !== "session" && actor.bindingScope !== "installation")) {
     return { attribution: "Unknown", bindingRevision: null };
   }
+  const binding = findActorBinding(actor, bindings);
+  if (!binding) return { attribution: "Unknown", bindingRevision: null };
   if (binding.snapshot && !matchesCapturedBinding(binding.snapshot, gameId, source, binding.revision)) {
     return { attribution: "Unknown", bindingRevision: null };
   }

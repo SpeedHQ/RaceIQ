@@ -32,6 +32,22 @@ interface InitializationLapRow {
   recordingInstallationId: string | null;
 }
 
+function isSelfDrivenWholeLap(row: InitializationLapRow): boolean {
+  if (!row.stintsJson || row.clockDomain === null || row.lapStartMs === null || row.lapEndMs === null) return false;
+  let stints: unknown;
+  try { stints = JSON.parse(row.stintsJson); } catch { return false; }
+  return Array.isArray(stints) && !stints.some((stint) => stint === null || typeof stint !== "object") &&
+    isWholeLapSelf(stints, row.lapStartMs, row.lapEndMs, row.clockDomain);
+}
+
+function countsForFastestCombo(row: InitializationLapRow, installationId: string | null): boolean {
+  return row.invalidReason !== "incomplete" && row.isValid === 1 && isPaceLap(row.classification) &&
+    row.recordingOrigin === "native_capture" && !!installationId && row.recordingInstallationId === installationId &&
+    row.attribution === "Self" && Number.isSafeInteger(row.lapTimeMs) && row.lapTimeMs > 0 &&
+    !!row.gameId && !!row.trackId && row.trackId !== "-1" && !!row.carId && row.carId !== "-1" &&
+    isSelfDrivenWholeLap(row);
+}
+
 /** Bounded one-time initialization; live finalization handles rows inserted after the cursor. */
 export async function initializeOnlineFastestLapWinners(batchSize = 200): Promise<{ processed: number; complete: boolean }> {
   if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new RangeError("Online initialization batch size must be positive");
@@ -54,18 +70,9 @@ export async function initializeOnlineFastestLapWinners(batchSize = 200): Promis
     }
     const installationId = rows.some((row) => row.recordingOrigin === "native_capture") ? getRecordingInstallationId() : null;
     for (const row of rows) {
-      const provisional = row.invalidReason === "incomplete";
       const marker = await tx.update(laps).set({ onlineEvaluatedAt: new Date().toISOString() })
         .where(and(eq(laps.id, row.id), isNull(laps.onlineEvaluatedAt), sql`${laps.invalidReason} IS NOT 'incomplete'`)).run();
-      if (Number(marker.rowsAffected) !== 1 || provisional || row.isValid !== 1 || !isPaceLap(row.classification) ||
-          row.recordingOrigin !== "native_capture" || !installationId || row.recordingInstallationId !== installationId ||
-          row.attribution !== "Self" || !Number.isSafeInteger(row.lapTimeMs) || row.lapTimeMs <= 0 ||
-          !row.gameId || !row.trackId || row.trackId === "-1" || !row.carId || row.carId === "-1" ||
-          !row.stintsJson || row.clockDomain === null || row.lapStartMs === null || row.lapEndMs === null) continue;
-      let stints: unknown;
-      try { stints = JSON.parse(row.stintsJson); } catch { continue; }
-      if (!Array.isArray(stints) || stints.some((stint) => stint === null || typeof stint !== "object") ||
-          !isWholeLapSelf(stints, row.lapStartMs, row.lapEndMs, row.clockDomain)) continue;
+      if (Number(marker.rowsAffected) !== 1 || !countsForFastestCombo(row, installationId)) continue;
       await tx.run(fastestLapUpsert(row.gameId, row.trackId, row.carId, row.id, row.lapTimeMs));
     }
     const lastId = rows.at(-1)!.id;

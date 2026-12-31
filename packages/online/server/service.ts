@@ -510,6 +510,18 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     });
   };
 
+  const failSignIn = async (cause: unknown, token: string | null, isCurrent: () => boolean): Promise<void> => {
+    if (isCurrent()) activeToken = null;
+    let cleared = true;
+    try {
+      if (token && await getSecret(ONLINE_SESSION_SECRET) === token) await clearToken();
+    } catch { cleared = false; }
+    if (token) await endServerSession(token);
+    if (!isCurrent()) return;
+    dropSignIn();
+    connection = { status: "error", error: cleared ? signInError(cause) : error("internal_error", true) };
+    try { save(); } catch { /* The account stays blocked in memory. */ }
+  };
   const getAccountContext = async () => {
     await readSignedInPolicy();
     const maxAge = persisted.unconfirmedOptOut ? STATE_ACCOUNT_MAX_AGE_MS : ACCOUNT_MAX_AGE_MS;
@@ -670,16 +682,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         dropSignIn();
         return true;
       } catch (cause) {
-        if (isCurrent()) activeToken = null;
-        let cleared = true;
-        try {
-          if (token && await getSecret(ONLINE_SESSION_SECRET) === token) await clearToken();
-        } catch { cleared = false; }
-        if (token) await endServerSession(token);
-        if (!isCurrent()) return false;
-        dropSignIn();
-        connection = { status: "error", error: cleared ? signInError(cause) : error("internal_error", true) };
-        try { save(); } catch { /* The account stays blocked in memory. */ }
+        await failSignIn(cause, token, isCurrent);
         return false;
       }
     },

@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "f4158bed095edab7f64ec90fa2791e13e2a6934398ece632a0a4fcd26beb56e6"
+    "contentHash": "f0f4894e7d3ea190603a5d077408c28a9b6ef41f259834e20c470306bfe41656"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -27158,7 +27158,7 @@
             "AC-Evo.Physics.gear"
           ],
           "freshness": "continuous",
-          "normalization": "gear => accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1",
+          "normalization": "gear => canonicalGear(physicsBuf.readInt32LE(PHYSICS.gear.offset))",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -27174,7 +27174,7 @@
               "AC-Evo.Physics.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "5a733bd685a479b880210f94782083fe464da09b35388c50787b02c313739219"
+            "codeHash": "32b67172bcff777dd675462501122c77423a19ad163ff90ba62ceb5a602d42c4"
           }
         },
         "iracing": {

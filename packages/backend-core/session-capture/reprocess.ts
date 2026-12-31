@@ -297,6 +297,22 @@ async function withOriginalSource(ctx: ReprocessContext): Promise<ReprocessConte
   return { ...ctx, source: { ...ctx.source, buffer: capture.bytes }, existingLaps, original: { capture, publishedGuids } };
 }
 
+function assertCompleteReplay(
+  sessionId: number,
+  original: OriginalReprocessSource,
+  localGuids: ReadonlySet<string>,
+  matchedGuids: ReadonlySet<string>,
+): void {
+  for (const guid of localGuids) {
+    if (!matchedGuids.has(guid)) throw new Error(`Session ${sessionId} replay omitted surviving original lap GUID ${guid}`);
+  }
+  for (const guid of original.capture.sourceWindows.keys()) {
+    if (!original.publishedGuids.has(guid) && !matchedGuids.has(guid)) {
+      throw new Error(`Session ${sessionId} replay omitted uncommitted original artifact GUID ${guid}`);
+    }
+  }
+}
+
 function mapOriginalLaps(
   sessionId: number,
   original: OriginalReprocessSource,
@@ -322,14 +338,7 @@ function mapOriginalLaps(
     if (original.publishedGuids.has(guid) && !localGuids.has(guid)) continue;
     guidByLap.set(detected, guid);
   }
-  for (const guid of localGuids) {
-    if (!matchedGuids.has(guid)) throw new Error(`Session ${sessionId} replay omitted surviving original lap GUID ${guid}`);
-  }
-  for (const guid of original.capture.sourceWindows.keys()) {
-    if (!original.publishedGuids.has(guid) && !matchedGuids.has(guid)) {
-      throw new Error(`Session ${sessionId} replay omitted uncommitted original artifact GUID ${guid}`);
-    }
-  }
+  assertCompleteReplay(sessionId, original, localGuids, matchedGuids);
   return guidByLap;
 }
 
@@ -459,6 +468,15 @@ function findMatchingLap(detected: CapturedLap, candidatesLaps: readonly Session
   return candidates[0]?.lap;
 }
 
+function sourceWindowFields(sourceWindow: OriginalCaptureWindow | undefined): Pick<ReprocessLapReplacement, "captureChunkId" | "sourceFrameStart" | "sourceFrameCount"> {
+  if (!sourceWindow) return {};
+  return {
+    ...(sourceWindow.captureChunkId ? { captureChunkId: sourceWindow.captureChunkId } : {}),
+    ...(sourceWindow.sourceFrameStart !== undefined ? { sourceFrameStart: sourceWindow.sourceFrameStart } : {}),
+    ...(sourceWindow.sourceFrameCount !== undefined ? { sourceFrameCount: sourceWindow.sourceFrameCount } : {}),
+  };
+}
+
 function buildReplacement(
   detected: CapturedLap,
   preserved: SessionReprocessLap | undefined,
@@ -483,9 +501,7 @@ function buildReplacement(
     nativeSectors: detected.nativeSectors ?? null,
     classification: detected.classification,
     lapGuid: originalGuid,
-    ...(sourceWindow?.captureChunkId ? { captureChunkId: sourceWindow.captureChunkId } : {}),
-    ...(sourceWindow?.sourceFrameStart !== undefined ? { sourceFrameStart: sourceWindow.sourceFrameStart } : {}),
-    ...(sourceWindow?.sourceFrameCount !== undefined ? { sourceFrameCount: sourceWindow.sourceFrameCount } : {}),
+    ...sourceWindowFields(sourceWindow),
     sourceFinishedAt: preserved?.sourceFinishedAt ?? null,
     versionIdentity,
     metrics: detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),

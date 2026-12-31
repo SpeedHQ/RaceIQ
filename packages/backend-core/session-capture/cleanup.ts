@@ -145,6 +145,14 @@ export async function loadReferencedCapturePaths(excludeCleanupPendingForManifes
   return referenced;
 }
 
+const CLOUD_SETUP_FILE = /^cloud-[0-9a-f-]{36}\.setup$/;
+
+async function addOwnershipSetupFiles(files: string[], ownershipDirectory: string): Promise<void> {
+  for (const file of await readdir(ownershipDirectory, { withFileTypes: true }).catch(() => [])) {
+    if (file.isFile() && CLOUD_SETUP_FILE.test(file.name)) files.push(join(ownershipDirectory, file.name));
+  }
+}
+
 /**
  * Enumerate capture files in game subdirectories.
  * Shared with compression so both maintenance paths apply the same directory
@@ -157,12 +165,9 @@ async function listCloudSetupFiles(): Promise<string[]> {
     if (!game.isDirectory()) continue;
     const directory = join(root, game.name);
     for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
-      if (entry.isFile() && /^cloud-[0-9a-f-]{36}\.setup$/.test(entry.name)) files.push(join(directory, entry.name));
+      if (entry.isFile() && CLOUD_SETUP_FILE.test(entry.name)) files.push(join(directory, entry.name));
       else if (entry.isDirectory() && (entry.name === "own" || entry.name === "others")) {
-        const ownershipDirectory = join(directory, entry.name);
-        for (const file of await readdir(ownershipDirectory, { withFileTypes: true }).catch(() => [])) {
-          if (file.isFile() && /^cloud-[0-9a-f-]{36}\.setup$/.test(file.name)) files.push(join(ownershipDirectory, file.name));
-        }
+        await addOwnershipSetupFiles(files, join(directory, entry.name));
       }
     }
   }

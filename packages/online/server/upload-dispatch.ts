@@ -130,18 +130,22 @@ export function createOnlineUploadDispatcher(port: OnlineUploadDispatchPort, sto
       return yield* Effect.fail(new OnlineAdapterError("upload_in_progress", true));
     });
 
+    /** Null leaves the failure to the lap's own rules. */
+    const handleAdapterError = (cause: OnlineAdapterError, error: OnlineError): Effect.Effect<OnlineUploadAttemptResult, unknown> | null => {
+      if (cause.code === "activity_revision_conflict" || (cause.code === "not_connected" && !isAuthorized())) return Effect.succeed(SKIPPED);
+      const accountWait = ACCOUNT_WAIT_MS[cause.code];
+      if (accountWait !== undefined) {
+        pause = { accountEpoch: context.accountEpoch, revision: context.revision, until: now() + accountWait };
+        return Effect.succeed<OnlineUploadAttemptResult>({ status: "retry", error: { ...error, retryAfter: Number.isFinite(accountWait) ? at(accountWait) : null } });
+      }
+      if (cause.code === "upload_in_progress") return hold(IN_PROGRESS_WAIT_MS, error);
+      return cause.code === "unsupported_game" ? hold(GAME_CLOSED_WAIT_MS, error) : null;
+    };
+
     return yield* send.pipe(Effect.catch((cause): Effect.Effect<OnlineUploadAttemptResult, unknown> => {
       const error = getOnlineRecordingError(cause);
-      if (cause instanceof OnlineAdapterError) {
-        if (cause.code === "activity_revision_conflict" || (cause.code === "not_connected" && !isAuthorized())) return Effect.succeed(SKIPPED);
-        const accountWait = ACCOUNT_WAIT_MS[cause.code];
-        if (accountWait !== undefined) {
-          pause = { accountEpoch: context.accountEpoch, revision: context.revision, until: now() + accountWait };
-          return Effect.succeed<OnlineUploadAttemptResult>({ status: "retry", error: { ...error, retryAfter: Number.isFinite(accountWait) ? at(accountWait) : null } });
-        }
-        if (cause.code === "upload_in_progress") return hold(IN_PROGRESS_WAIT_MS, error);
-        if (cause.code === "unsupported_game") return hold(GAME_CLOSED_WAIT_MS, error);
-      }
+      const handled = cause instanceof OnlineAdapterError ? handleAdapterError(cause, error) : null;
+      if (handled) return handled;
       if (error.code === "recording_too_large" || error.code === "mode_not_allowed") return settle({ result: error.code }, { status: "rejected", error });
       if (cause instanceof OnlineAdapterError) return hold(LAP_WAIT_MS, error);
       return hold(error.retryable ? IN_PROGRESS_WAIT_MS : UNUSABLE_RECORDING_WAIT_MS, error);

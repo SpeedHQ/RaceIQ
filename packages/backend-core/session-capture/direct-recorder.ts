@@ -26,6 +26,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
+type LapAttributionRow = Pick<typeof laps.$inferSelect, "sourceClockDomain" | "sourceLapStartMs" | "sourceLapEndMs" | "driverAttribution" | "driverAttributionStints">;
 type OriginalSessionIdentity = Pick<typeof sessions.$inferSelect, "originalActivityId" | "ownerUserId" | "originalSourceRevision" | "nativeCaptureOrigin">;
 
 interface DirectCaptureRecordingOptions {
@@ -848,6 +849,16 @@ export class DirectCaptureRecording {
     return part.retainedBoundarySuccessor ? { trailingContextFrameCount: 1 } : {};
   }
 
+  private lapAttributionFields(lap: LapAttributionRow | undefined): Partial<Chunk> {
+    return {
+      ...(lap?.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
+      ...(lap?.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
+      ...(lap?.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+      ...(lap?.driverAttribution ? { driverAttribution: lap.driverAttribution } : {}),
+      ...(lap?.driverAttributionStints ? { driverAttributionStints: lap.driverAttributionStints } : {}),
+    };
+  }
+
   private async lapSourceIdentity(part: Part, owner: Owner, lapId: number, session: OriginalSessionIdentity | null | undefined): Promise<Partial<Chunk>> {
     // Offline preparation has no database; its laps carry no original identity.
     const lap = this.sessionId === null || this.preparedLap ? undefined : await db.select({
@@ -863,11 +874,7 @@ export class DirectCaptureRecording {
       ...(lap?.lapGuid ? { lapGuid: lap.lapGuid } : {}),
       ...(session?.originalActivityId ? { originalActivityId: session.originalActivityId } : {}),
       ...(originalSourceRevision == null ? {} : { originalSourceRevision }),
-      ...(lap?.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
-      ...(lap?.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
-      ...(lap?.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
-      ...(lap?.driverAttribution ? { driverAttribution: lap.driverAttribution } : {}),
-      ...(lap?.driverAttributionStints ? { driverAttributionStints: lap.driverAttributionStints } : {}),
+      ...this.lapAttributionFields(lap),
       sourceCoverageStart: part.firstOrdinal, sourceCoverageEnd: part.firstOrdinal + owner.count,
       sourceCoverageComplete: true, sourceRevision: this.manifestRevision,
     };
@@ -894,15 +901,10 @@ export class DirectCaptureRecording {
     });
   }
 
-  private async buildManifestSnapshot(sourceClosed = false): Promise<Manifest> {
+  private async publishableChunks(session: OriginalSessionIdentity | null | undefined): Promise<{ chunks: Chunk[]; sourceEnd: number; recordEnd: number }> {
     const chunks: Chunk[] = [];
     let sourceEnd = META_FRAME_BYTES;
     let recordEnd = 0;
-    const session = this.sessionId === null || this.preparedLap ? null : await db.select({
-      originalActivityId: sessions.originalActivityId, ownerUserId: sessions.ownerUserId,
-      originalSourceRevision: sessions.originalSourceRevision,
-      nativeCaptureOrigin: sessions.nativeCaptureOrigin,
-    }).from(sessions).where(eq(sessions.id, this.sessionId)).get();
     for (const part of this.parts.values()) {
       if (this.gameId === "raceroom" && part.records === 0) continue;
       if (!isPublishable(part) || (part.retainedBoundarySuccessor && !isPublishable(part.retainedBoundarySuccessor))) break;
@@ -910,6 +912,16 @@ export class DirectCaptureRecording {
       sourceEnd = part.sourceEnd;
       recordEnd = part.firstOrdinal + part.records;
     }
+    return { chunks, sourceEnd, recordEnd };
+  }
+
+  private async buildManifestSnapshot(sourceClosed = false): Promise<Manifest> {
+    const session = this.sessionId === null || this.preparedLap ? null : await db.select({
+      originalActivityId: sessions.originalActivityId, ownerUserId: sessions.ownerUserId,
+      originalSourceRevision: sessions.originalSourceRevision,
+      nativeCaptureOrigin: sessions.nativeCaptureOrigin,
+    }).from(sessions).where(eq(sessions.id, this.sessionId)).get();
+    const { chunks, sourceEnd, recordEnd } = await this.publishableChunks(session);
     this.manifest = Schema.decodeSync(ManifestSchema)({
       version: 3, gameId: this.gameId, sourceRevision: this.manifestRevision,
       ...(session?.originalActivityId ? { originalActivityId: session.originalActivityId, ownerUserId: session.ownerUserId } : {}),

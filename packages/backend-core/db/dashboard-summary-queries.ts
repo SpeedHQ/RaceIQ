@@ -522,6 +522,16 @@ async function insertSessionContribution(tx: DashboardTransaction, { sessionId, 
   }
 }
 
+function dashboardIdentity(session: DbRow | null): Pick<SessionContribution, "gameId" | "carKey" | "trackKey"> {
+  if (!session) return { gameId: "", carKey: null, trackKey: null };
+  const gameId = String(session.game_id);
+  return {
+    gameId,
+    carKey: dashboardCarIdentity(gameId as GameId, stringOrNull(session.car_id)),
+    trackKey: dashboardTrackIdentity(gameId as GameId, stringOrNull(session.track_id)),
+  };
+}
+
 /** Build exact session/day/time contributions, then atomically replace them iff candidate revision remains current. */
 export async function publishDashboardSession(
   candidate: DashboardPublicationCandidate,
@@ -536,21 +546,19 @@ export async function publishDashboardSession(
   }
   const priorResult = await readClient.execute({ sql: "SELECT * FROM dashboard_session_summaries WHERE session_id=?", args: [sessionId] });
   const prior = priorResult.rows[0] as DbRow | undefined;
-  const gameId = session ? String(session.game_id) : "";
-  const carKey = session ? dashboardCarIdentity(gameId as GameId, stringOrNull(session.car_id)) : null;
-  const trackKey = session ? dashboardTrackIdentity(gameId as GameId, stringOrNull(session.track_id)) : null;
+  const identity = dashboardIdentity(session);
 
   let capture = PENDING_CAPTURE;
   if (evidence) capture = captureFromEvidence(evidence);
-  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, trackKey, session);
+  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, identity.trackKey, session);
 
   const isIncluded = session !== null && !candidate.deleted && isPersonalSession(session);
-  const contribution = isIncluded ? await readSessionContribution(session, { gameId, carKey, trackKey }, capture) : null;
+  const contribution = isIncluded ? await readSessionContribution(session, identity, capture) : null;
   const createdAtMs = session ? timestamp(session.created_at) : 0;
   const racePosition = session ? confirmedRacePosition(session) : 0;
   if (contribution && racePosition > 0 && isSelfDriven(contribution, session, capture)) {
     addPodium(dayContributionAt(contribution, createdAtMs), racePosition);
-    addPodium(timeBucketAt(contribution.timeBuckets, gameId, createdAtMs), racePosition);
+    addPodium(timeBucketAt(contribution.timeBuckets, identity.gameId, createdAtMs), racePosition);
   }
 
   const published = await withDatabaseTransaction(client, async (tx) => {

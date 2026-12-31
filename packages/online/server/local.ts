@@ -20,6 +20,14 @@ interface OnlineLocalPlatform {
   validateNativeDriverBinding(proof: NativeBindingProof): boolean;
 }
 
+function readUploadCursor(cursor:string,owner:string|null,accountEpoch:string,view:"queue"|"history"):UploadPageBoundary {
+  try {
+    const value:unknown=JSON.parse(Buffer.from(cursor,"base64url").toString("utf8"));
+    if(!value||typeof value!=="object"||!("owner"in value)||value.owner!==owner||!("epoch"in value)||value.epoch!==accountEpoch||!("view"in value)||value.view!==view||!("time"in value)||typeof value.time!=="number"||!Number.isSafeInteger(value.time)||!("id"in value)||typeof value.id!=="string") throw new Error();
+    return {time:value.time,id:value.id};
+  } catch { throw Object.assign(new Error("invalid_request"),{code:"invalid_request",status:400}); }
+}
+
 export function createOnlineLocalPort(service:RaceIqOnlineService,trustedBindings:TrustedNativeBindingsPort,platform:OnlineLocalPlatform):OnlineLocalPort {
   return {
     async getDriverBindings(){
@@ -55,14 +63,7 @@ export function createOnlineLocalPort(service:RaceIqOnlineService,trustedBinding
       if(input.accountEpoch!==state.accountEpoch || input.expectedRevision!==state.revision) throw Object.assign(new Error("stale_state"),{code:"stale_state",status:409});
       if(!Number.isSafeInteger(input.limit)||input.limit<1||input.limit>100) throw Object.assign(new Error("invalid_request"),{code:"invalid_request",status:400});
       const owner=await platform.getLocalAccountOwner();
-      let boundary:{time:number;id:string}|null=null;
-      if(input.cursor) {
-        try {
-          const value:unknown=JSON.parse(Buffer.from(input.cursor,"base64url").toString("utf8"));
-          if(!value||typeof value!=="object"||!("owner"in value)||value.owner!==owner||!("epoch"in value)||value.epoch!==state.accountEpoch||!("view"in value)||value.view!==input.view||!("time"in value)||typeof value.time!=="number"||!Number.isSafeInteger(value.time)||!("id"in value)||typeof value.id!=="string") throw new Error();
-          boundary={time:value.time,id:value.id};
-        } catch { throw Object.assign(new Error("invalid_request"),{code:"invalid_request",status:400}); }
-      }
+      const boundary=input.cursor?readUploadCursor(input.cursor,owner,state.accountEpoch,input.view):null;
       const items:UploadItem[]=owner?await platform.readLapUploadItems(owner,input.view,boundary,input.limit+1):[];
       const time=(item:UploadItem)=>Date.parse(input.view==="history"?item.settledAt??item.updatedAt:item.admittedAt);
       items.sort((a,b)=>(time(a)-time(b)||a.id.localeCompare(b.id))*(input.view==="history"?-1:1));

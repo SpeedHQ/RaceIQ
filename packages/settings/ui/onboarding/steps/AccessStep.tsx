@@ -26,11 +26,38 @@ function SignInPreview({ passwordLength }: { passwordLength: number }) {
 
 export type AccessChoice = "discord" | "offline";
 
-/** Without `offersOnline` the step only asks how this PC is protected. */
-export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOnline: boolean; choice: AccessChoice | null; onChoose: (choice: AccessChoice) => void; error: string }) {
+type AccessDraft = { protected: boolean; passwordLength: number };
+
+/** Asks how this PC is protected, or shows what is already set. A `heading` separates it from the choice above. */
+function OfflineAccess({ heading, onDraftChange }: { heading?: { title: string; help: string }; onDraftChange: (draft: AccessDraft) => void }) {
   const { status, refresh } = useDashboardAuth();
   const { submitContainer, next } = useStepFrame();
-  const [draft, setDraft] = useState({ protected: true, passwordLength: 0 });
+  if (!status.pending) return <p className="rounded-2xl bg-app-card-raised px-4.5 py-4 text-app-subtext text-app-text">{status.protected ? m.access_protected() : m.access_unprotected()} {m.access_configured()}</p>;
+  return (
+    <section className="space-y-4.5">
+      {heading && (
+        <div>
+          <h2 className="text-xl font-semibold text-app-text">{heading.title}</h2>
+          <p className="mt-1.5 text-app-text-secondary">{heading.help}</p>
+        </div>
+      )}
+      <AccessSetupForm
+        setup
+        protectedAccess={status.protected}
+        overridden={status.overrides.includes("SERVER_PASSWORD")}
+        submitContainer={submitContainer}
+        language={getLocale()}
+        onDraftChange={onDraftChange}
+        onComplete={async () => { await refresh(); next(); }}
+      />
+    </section>
+  );
+}
+
+/** Without `offersOnline` the step only asks how this PC is protected. */
+export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOnline: boolean; choice: AccessChoice | null; onChoose: (choice: AccessChoice) => void; error: string }) {
+  const { status } = useDashboardAuth();
+  const [draft, setDraft] = useState<AccessDraft>({ protected: true, passwordLength: 0 });
   const signedInWithDiscord = status.method === "discord";
   const showsBoard = offersOnline && (signedInWithDiscord || choice !== "offline");
   const accessTitle = status.pending ? m.ob_access_title() : m.access_title();
@@ -56,25 +83,7 @@ export function AccessStep({ offersOnline, choice, onChoose, error }: { offersOn
             ]}
           />
         )}
-      {!signedInWithDiscord && choice === "offline" && (status.pending ? (
-        <section className="space-y-4.5">
-          {offersOnline && (
-            <div>
-              <h2 className="text-xl font-semibold text-app-text">{accessTitle}</h2>
-              <p className="mt-1.5 text-app-text-secondary">{accessHelp}</p>
-            </div>
-          )}
-          <AccessSetupForm
-            setup
-            protectedAccess={status.protected}
-            overridden={status.overrides.includes("SERVER_PASSWORD")}
-            submitContainer={submitContainer}
-            language={getLocale()}
-            onDraftChange={setDraft}
-            onComplete={async () => { await refresh(); next(); }}
-          />
-        </section>
-      ) : <p className="rounded-2xl bg-app-card-raised px-4.5 py-4 text-app-subtext text-app-text">{status.protected ? m.access_protected() : m.access_unprotected()} {m.access_configured()}</p>)}
+      {!signedInWithDiscord && choice === "offline" && <OfflineAccess heading={offersOnline ? { title: accessTitle, help: accessHelp } : undefined} onDraftChange={setDraft} />}
       {error && <p role="alert" className="text-app-subtext text-status-danger">{error}</p>}
     </StepFrame>
   );

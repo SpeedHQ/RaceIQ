@@ -425,13 +425,14 @@ export function* iterateSessionCaptureRecords(
   requestedOffset = readRecorderFrameStreamStart(bytes),
   options: SessionFrameIterationOptions = {},
 ): Generator<SessionCaptureRecord> {
+  const { strict = false } = options;
   let offset = decodeStartOffset(bytes, requestedOffset, readRecorderFrameStreamStart(bytes));
   const state = new CaptureRecordState();
   while (offset + 4 <= bytes.length) {
     if (bytes.readUInt32LE(offset) === META_FRAME_MAGIC) {
       const endOffset = metaRecordEnd(bytes, offset);
       if (endOffset < 0) break;
-      const record = readMetaRecord(state, bytes, offset, endOffset, offset >= requestedOffset, options.strict ?? false);
+      const record = readMetaRecord(state, bytes, offset, endOffset, offset >= requestedOffset, strict);
       if (record) yield record;
       offset = endOffset;
       continue;
@@ -445,7 +446,7 @@ export function* iterateSessionCaptureRecords(
     state.pendingPrefixOffset = undefined;
     offset = endOffset;
   }
-  if (offset < bytes.length && options.strict) throw new Error(`Truncated session capture record at ${offset}`);
+  if (offset < bytes.length && strict) throw new Error(`Truncated session capture record at ${offset}`);
 }
 
 /** Reads exact byte counts from a chunked stream and tracks the stream offset. */

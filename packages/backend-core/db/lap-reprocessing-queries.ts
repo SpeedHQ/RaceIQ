@@ -301,6 +301,25 @@ interface OriginalSourceBinding {
 
 const nullableText = (value: unknown): string | null => value == null ? null : String(value);
 
+type LiveSourceMember = { generation: number; lapGuid: string };
+
+async function readLiveSourceMembers(transaction: Transaction, captureEpoch: string): Promise<Map<string, LiveSourceMember>> {
+  const membersByChunkId = new Map<string, LiveSourceMember>();
+  const members = await executeTransactionStatement(transaction, db.select({
+    generation: liveCaptureMembers.generation, descriptor: liveCaptureMembers.descriptor,
+  }).from(liveCaptureMembers).where(eq(liveCaptureMembers.captureEpoch, captureEpoch)));
+  for (const row of members.rows) {
+    const member: unknown = JSON.parse(String(row.descriptor));
+    if (!member || typeof member !== "object") throw new Error("Live source member descriptor is invalid");
+    const chunkId = "id" in member ? member.id : undefined;
+    const lapGuid = "lapGuid" in member ? member.lapGuid : undefined;
+    if (typeof chunkId !== "string" || typeof lapGuid !== "string") continue;
+    if (membersByChunkId.has(chunkId)) throw new Error(`Live source chunk ${chunkId} is duplicated`);
+    membersByChunkId.set(chunkId, { generation: Number(row.generation), lapGuid: lapGuid.toLowerCase() });
+  }
+  return membersByChunkId;
+}
+
 async function originalSourceBinding(
   transaction: Transaction,
   sessionId: number,
@@ -322,21 +341,9 @@ async function originalSourceBinding(
     ? await first(db.select({ captureEpoch: liveCaptures.captureEpoch }).from(liveCaptures).where(eq(liveCaptures.sessionId, sessionId)))
     : undefined;
   const captureEpoch = nullableText(liveCapture?.capture_epoch);
-  const liveMemberByChunkId = new Map<string, { generation: number; lapGuid: string }>();
-  if (captureEpoch !== null) {
-    const members = await executeTransactionStatement(transaction, db.select({
-      generation: liveCaptureMembers.generation, descriptor: liveCaptureMembers.descriptor,
-    }).from(liveCaptureMembers).where(eq(liveCaptureMembers.captureEpoch, captureEpoch)));
-    for (const row of members.rows) {
-      const member: unknown = JSON.parse(String(row.descriptor));
-      if (!member || typeof member !== "object") throw new Error("Live source member descriptor is invalid");
-      const chunkId = "id" in member ? member.id : undefined;
-      const lapGuid = "lapGuid" in member ? member.lapGuid : undefined;
-      if (typeof chunkId !== "string" || typeof lapGuid !== "string") continue;
-      if (liveMemberByChunkId.has(chunkId)) throw new Error(`Live source chunk ${chunkId} is duplicated`);
-      liveMemberByChunkId.set(chunkId, { generation: Number(row.generation), lapGuid: lapGuid.toLowerCase() });
-    }
-  }
+  const liveMemberByChunkId = captureEpoch === null
+    ? new Map<string, LiveSourceMember>()
+    : await readLiveSourceMembers(transaction, captureEpoch);
   const relinkLiveMember = async (replacement: ReprocessLapReplacement, lapId: number) => {
     if (captureEpoch === null || !replacement.captureChunkId || !replacement.lapGuid) return;
     const member = liveMemberByChunkId.get(replacement.captureChunkId);
@@ -345,6 +352,28 @@ async function originalSourceBinding(
     }
     await executeTransactionStatement(transaction, db.update(liveCaptureMembers).set({ lapId })
       .where(and(eq(liveCaptureMembers.captureEpoch, captureEpoch), eq(liveCaptureMembers.generation, member.generation))));
+  };
+  const bindSourceActivity = async (guid: string) => {
+    const identity = await first(db.select().from(originalActivitySourceLaps).where(eq(originalActivitySourceLaps.lapGuid, guid)));
+    const boundActivityId = nullableText(identity?.original_activity_id);
+    const boundRevision = nullableText(identity?.source_revision);
+    if (identity && (nullableText(identity.owner_user_id) !== ownerUserId ||
+        (boundActivityId !== null && boundActivityId !== originalActivityId))) {
+      throw new Error("Original lap belongs to another source or owner");
+    }
+    if (boundRevision !== null && boundRevision !== sourceRevision) {
+      throw new Error("Original lap source revision conflicts with retained history");
+    }
+    if (!identity) {
+      await executeTransactionStatement(transaction, db.insert(originalActivitySourceLaps).values({
+        lapGuid: guid, originalActivityId, ownerUserId, sourceRevision,
+      }));
+    } else if (boundActivityId === null || boundRevision === null) {
+      await executeTransactionStatement(transaction, db.update(originalActivitySourceLaps).set({
+        originalActivityId: boundActivityId ?? originalActivityId,
+        sourceRevision: boundRevision ?? sourceRevision,
+      }).where(eq(originalActivitySourceLaps.lapGuid, guid)));
+    }
   };
   const bindOriginalGuid = async (lapId: number, sourceGuid: string) => {
     const guid = sourceGuid.toLowerCase();
@@ -377,26 +406,7 @@ async function originalSourceBinding(
         target: lapGuidReconciliation.lapId,
         set: { lapGuid: guid, sourceGuid: guid, status: "resolved" },
       }));
-    const identity = await first(db.select().from(originalActivitySourceLaps).where(eq(originalActivitySourceLaps.lapGuid, guid)));
-    const boundActivityId = nullableText(identity?.original_activity_id);
-    const boundRevision = nullableText(identity?.source_revision);
-    if (identity && (nullableText(identity.owner_user_id) !== ownerUserId ||
-        (boundActivityId !== null && boundActivityId !== originalActivityId))) {
-      throw new Error("Original lap belongs to another source or owner");
-    }
-    if (boundRevision !== null && boundRevision !== sourceRevision) {
-      throw new Error("Original lap source revision conflicts with retained history");
-    }
-    if (!identity) {
-      await executeTransactionStatement(transaction, db.insert(originalActivitySourceLaps).values({
-        lapGuid: guid, originalActivityId, ownerUserId, sourceRevision,
-      }));
-    } else if (boundActivityId === null || boundRevision === null) {
-      await executeTransactionStatement(transaction, db.update(originalActivitySourceLaps).set({
-        originalActivityId: boundActivityId ?? originalActivityId,
-        sourceRevision: boundRevision ?? sourceRevision,
-      }).where(eq(originalActivitySourceLaps.lapGuid, guid)));
-    }
+    await bindSourceActivity(guid);
   };
   return { relinkLiveMember, bindOriginalGuid };
 }

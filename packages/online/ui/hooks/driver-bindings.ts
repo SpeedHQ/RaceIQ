@@ -1,6 +1,10 @@
 import { CancelledError, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DriverBindingInput, DriverBindingsSnapshot } from "@raceiq/online/contracts";
+import type { DriverBindingInput, DriverBindingsSnapshot, OnlineState } from "@raceiq/online/contracts";
 import { useOnlineHost, useRaceIqOnline } from "./raceiq-online";
+
+function isInputForState(input: DriverBindingInput | undefined, state: OnlineState | undefined): boolean {
+  return input?.accountEpoch === state?.accountEpoch && input?.expectedRevision === state?.revision;
+}
 
 /** Candidates are opaque current-source receipts, never editable native identity descriptors. */
 export function useDriverBindings() {
@@ -36,7 +40,7 @@ export function useDriverBindings() {
     },
     retry: false,
   });
-  const currentMutation = confirmation.variables?.accountEpoch === state?.accountEpoch && confirmation.variables?.expectedRevision === state?.revision;
+  const currentMutation = isInputForState(confirmation.variables, state);
   return {
     ...query,
     data: enabled && !query.isError ? query.data : undefined,

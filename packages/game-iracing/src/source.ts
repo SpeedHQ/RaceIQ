@@ -163,6 +163,47 @@ export class IRacingTelemetrySource {
     }
   }
 
+  private observeDriverActivity(active: boolean, frameTimeMs: number): void {
+    this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
+    if (!active) this.ingest?.invalidateParserDriverEvidence("iracing", frameTimeMs);
+    this.nativeDriverActive = active;
+  }
+
+  private sessionContextChanged(snapshot: IRacingSdkSnapshot, sessionNum: number): boolean {
+    return !this.cachedSession || this.cachedSessionInfoUpdate !== snapshot.sessionInfoUpdate ||
+      this.cachedSessionInfo !== snapshot.sessionInfo || this.cachedSessionNum !== sessionNum;
+  }
+
+  private refreshSession(snapshot: IRacingSdkSnapshot, sessionNum: number, frameTimeMs: number): IRacingSessionSnapshot {
+    const session = parseIRacingSessionInfo(
+      snapshot.sessionInfo,
+      sessionNum,
+    );
+    const driverUserId = parseIRacingDriverUserId(snapshot.sessionInfo);
+    if (driverUserId !== this.nativeDriverUserId || !this.cachedSession ||
+      session.sessionId !== this.cachedSession.sessionId || session.subSessionId !== this.cachedSession.subSessionId ||
+      session.sessionNum !== this.cachedSession.sessionNum || session.carId !== this.cachedSession.carId ||
+      session.trackId !== this.cachedSession.trackId) this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
+    this.nativeDriverUserId = driverUserId;
+    this.cachedSessionInfoUpdate = snapshot.sessionInfoUpdate;
+    this.cachedSessionInfo = snapshot.sessionInfo;
+    this.cachedSessionNum = sessionNum;
+    this.cachedSession = session;
+    return session;
+  }
+
+  private adoptIdentity(session: IRacingSessionSnapshot): boolean {
+    const identityKey = [
+      session.carId,
+      session.carName,
+      session.trackId,
+      session.trackName,
+    ].join("\0");
+    if (identityKey === this.cachedIdentityKey) return false;
+    this.cachedIdentityKey = identityKey;
+    return true;
+  }
+
   async pollOnce(): Promise<boolean> {
     try {
       const latest = this.reader.readLatest();
@@ -176,13 +217,8 @@ export class IRacingTelemetrySource {
       const sessionNum = Math.trunc(numeric(snapshot.values, "SessionNum", 0));
       const active = snapshot.values.IsOnTrack === true || snapshot.values.IsOnTrack === 1;
       const activeChanged = this.nativeDriverActive !== active;
-      const contextChanged = !this.cachedSession || this.cachedSessionInfoUpdate !== snapshot.sessionInfoUpdate ||
-        this.cachedSessionInfo !== snapshot.sessionInfo || this.cachedSessionNum !== sessionNum;
-      if (activeChanged) {
-        this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
-        if (!active) this.ingest?.invalidateParserDriverEvidence("iracing", frameTimeMs);
-        this.nativeDriverActive = active;
-      }
+      const contextChanged = this.sessionContextChanged(snapshot, sessionNum);
+      if (activeChanged) this.observeDriverActivity(active, frameTimeMs);
       if (this.running && !this.captureRateLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz()) &&
         !activeChanged && !contextChanged) return false;
       this.pendingSnapshot = null;
@@ -191,42 +227,15 @@ export class IRacingTelemetrySource {
       } catch (error) {
         this.logSourceError(error);
       }
+      let session = this.cachedSession;
       let identity: IRacingSessionSnapshot | undefined;
-      if (
-        !this.cachedSession ||
-        this.cachedSessionInfoUpdate !== snapshot.sessionInfoUpdate ||
-        this.cachedSessionInfo !== snapshot.sessionInfo ||
-        this.cachedSessionNum !== sessionNum
-      ) {
-        const session = parseIRacingSessionInfo(
-          snapshot.sessionInfo,
-          sessionNum,
-        );
-        const driverUserId = parseIRacingDriverUserId(snapshot.sessionInfo);
-        if (driverUserId !== this.nativeDriverUserId || !this.cachedSession ||
-          session.sessionId !== this.cachedSession.sessionId || session.subSessionId !== this.cachedSession.subSessionId ||
-          session.sessionNum !== this.cachedSession.sessionNum || session.carId !== this.cachedSession.carId ||
-          session.trackId !== this.cachedSession.trackId) this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
-        this.nativeDriverUserId = driverUserId;
-        this.cachedSessionInfoUpdate = snapshot.sessionInfoUpdate;
-        this.cachedSessionInfo = snapshot.sessionInfo;
-        this.cachedSessionNum = sessionNum;
-        this.cachedSession = session;
-
-        const identityKey = [
-          session.carId,
-          session.carName,
-          session.trackId,
-          session.trackName,
-        ].join("\0");
-        if (identityKey !== this.cachedIdentityKey) {
-          this.cachedIdentityKey = identityKey;
-          identity = session;
-        }
+      if (!session || this.sessionContextChanged(snapshot, sessionNum)) {
+        session = this.refreshSession(snapshot, sessionNum, frameTimeMs);
+        if (this.adoptIdentity(session)) identity = session;
       }
       const frame: IRacingSourceFrameV3 = {
         schemaVersion: 3,
-        session: this.cachedSession,
+        session,
         values: snapshot.values,
         sessionInfo: snapshot.sessionInfo,
         sessionInfoUpdate: snapshot.sessionInfoUpdate,

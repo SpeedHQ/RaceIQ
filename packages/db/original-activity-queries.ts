@@ -20,33 +20,42 @@ function canonicalGuids(value: unknown): string[] | null {
   if (new Set(value).size !== value.length) return null;
   return [...value].sort();
 }
+type SourceRows = Awaited<ReturnType<Transaction["execute"]>>["rows"];
+
+function hasUniqueRawStarts(rows: SourceRows): boolean {
+  const rawStarts = new Set<number>();
+  for (const row of rows) {
+    if (typeof row.raw_byte_offset !== "number" || !(Number(row.raw_frame_count) > 0)) continue;
+    if (rawStarts.has(row.raw_byte_offset)) return false;
+    rawStarts.add(row.raw_byte_offset);
+  }
+  return true;
+}
+function hasDisjointSourceIntervals(rows: SourceRows): boolean {
+  const intervals: { domain: string; start: number; end: number }[] = [];
+  for (const row of rows) {
+    if (row.source_clock_domain === null || row.source_lap_start_ms === null || row.source_lap_end_ms === null) continue;
+    if (typeof row.source_clock_domain !== "string" || !row.source_clock_domain
+      || typeof row.source_lap_start_ms !== "number" || !Number.isFinite(row.source_lap_start_ms)
+      || typeof row.source_lap_end_ms !== "number" || !Number.isFinite(row.source_lap_end_ms)
+      || row.source_lap_end_ms < row.source_lap_start_ms) return false;
+    intervals.push({ domain: row.source_clock_domain, start: row.source_lap_start_ms, end: row.source_lap_end_ms });
+  }
+  intervals.sort((a, b) => a.domain < b.domain ? -1 : a.domain > b.domain ? 1 : a.start - b.start || a.end - b.end);
+  let previous: typeof intervals[number] | undefined;
+  for (const interval of intervals) {
+    if (previous?.domain === interval.domain && previous.end > interval.start) return false;
+    previous = interval;
+  }
+  return true;
+}
 async function membership(tx: Transaction, sessionId: number): Promise<string[] | null> {
   const result = await tx.execute({ sql: `SELECT l.lap_guid,r.lap_guid AS reconciled_guid,r.source_guid,r.status,
       l.raw_byte_offset,l.raw_frame_count,l.source_clock_domain,l.source_lap_start_ms,l.source_lap_end_ms
     FROM laps l LEFT JOIN lap_guid_reconciliation r ON r.lap_id=l.id WHERE l.session_id=? ORDER BY l.lap_guid`, args: [sessionId] });
   if (result.rows.some((row) => row.status !== "resolved" || row.lap_guid !== row.reconciled_guid
     || (row.source_guid !== null && row.source_guid !== row.lap_guid))) return null;
-  const rawStarts = new Set<number>();
-  const intervals: { domain: string; start: number; end: number }[] = [];
-  for (const row of result.rows) {
-    if (typeof row.raw_byte_offset === "number" && Number(row.raw_frame_count) > 0) {
-      if (rawStarts.has(row.raw_byte_offset)) return null;
-      rawStarts.add(row.raw_byte_offset);
-    }
-    if (row.source_clock_domain !== null && row.source_lap_start_ms !== null && row.source_lap_end_ms !== null) {
-      if (typeof row.source_clock_domain !== "string" || !row.source_clock_domain
-        || typeof row.source_lap_start_ms !== "number" || !Number.isFinite(row.source_lap_start_ms)
-        || typeof row.source_lap_end_ms !== "number" || !Number.isFinite(row.source_lap_end_ms)
-        || row.source_lap_end_ms < row.source_lap_start_ms) return null;
-      intervals.push({ domain: row.source_clock_domain, start: row.source_lap_start_ms, end: row.source_lap_end_ms });
-    }
-  }
-  intervals.sort((a, b) => a.domain < b.domain ? -1 : a.domain > b.domain ? 1 : a.start - b.start || a.end - b.end);
-  let previous: typeof intervals[number] | undefined;
-  for (const interval of intervals) {
-    if (previous?.domain === interval.domain && previous.end > interval.start) return null;
-    previous = interval;
-  }
+  if (!hasUniqueRawStarts(result.rows) || !hasDisjointSourceIntervals(result.rows)) return null;
   return canonicalGuids(result.rows.map((row) => row.lap_guid));
 }
 
@@ -167,6 +176,29 @@ export async function bindOriginalActivityNativeSourceHash(sessionId: number, na
   });
 }
 
+function hasDurableCoverage(row: SourceRows[number], originalLapCount: number): boolean {
+  if (row.representation_origin === "native_capture") {
+    return row.closed_activity_id === row.original_activity_id && row.closed_revision === row.source_revision
+      && Number(row.closed_gap_count) === 0 && row.closed_gap_count !== null && originalLapCount === Number(row.closed_lap_count);
+  }
+  return row.representation_origin === "verified_portable" && typeof row.native_source_hash === "string" && /^sha256:[0-9a-f]{64}$/.test(row.native_source_hash);
+}
+
+async function verifiedSourceProof(tx: Transaction, sessionId: number, row: SourceRows[number], allowDeletedOriginalLaps: boolean | undefined): Promise<OriginalActivitySourceProof | null> {
+  let expected: string[] | null = null;
+  try { expected = canonicalGuids(JSON.parse(String(row.original_lap_guids_json))); } catch { /* Invalid footprint is not proof. */ }
+  const actual = await membership(tx, sessionId);
+  if (!expected || !actual || !hasDurableCoverage(row, expected.length)) return null;
+  const originalLapGuids = expected;
+  const membershipValid = allowDeletedOriginalLaps
+    ? actual.every((guid) => originalLapGuids.includes(guid))
+    : JSON.stringify(originalLapGuids) === JSON.stringify(actual);
+  if (!membershipValid) return null;
+  return { schemaVersion: 1, originalActivityId: String(row.original_activity_id), sourceRevision: String(row.source_revision),
+    originalLapGuids, coverage: "complete", origin: row.representation_origin === "native_capture" ? "native_capture" : "verified_portable",
+    ownerUserId: row.owner_user_id == null ? null : String(row.owner_user_id) };
+}
+
 /** Missing/deleted/resegmented or partially restored representations stay held; footprint remains. */
 export async function readOriginalActivitySourceProof(sessionId: number, options: { includeBorrowed?: boolean; allowDeletedOriginalLaps?: boolean } = {}): Promise<OriginalActivitySourceProof | null> {
   const tx = await readClient.transaction("read");
@@ -181,24 +213,7 @@ export async function readOriginalActivitySourceProof(sessionId: number, options
       WHERE r.session_id=? AND (?=1 OR s.ownership='mine') AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL
         AND s.downsampled_frequency_hz IS NULL`, args: [sessionId, options.includeBorrowed ? 1 : 0] });
     const row = result.rows[0];
-    let proof: OriginalActivitySourceProof | null = null;
-    if (row) {
-      let expected: string[] | null = null;
-      try { expected = canonicalGuids(JSON.parse(String(row.original_lap_guids_json))); } catch { /* Invalid footprint is not proof. */ }
-      const actual = await membership(tx, sessionId);
-      const durableCoverage = row.representation_origin === "native_capture"
-        ? row.closed_activity_id === row.original_activity_id && row.closed_revision === row.source_revision
-          && Number(row.closed_gap_count) === 0 && row.closed_gap_count !== null && expected?.length === Number(row.closed_lap_count)
-        : row.representation_origin === "verified_portable" && typeof row.native_source_hash === "string" && /^sha256:[0-9a-f]{64}$/.test(row.native_source_hash);
-      const membershipValid = expected && actual && (options.allowDeletedOriginalLaps
-        ? actual.every((guid) => expected!.includes(guid))
-        : JSON.stringify(expected) === JSON.stringify(actual));
-      if (membershipValid && durableCoverage && expected !== null) {
-        proof = { schemaVersion: 1, originalActivityId: String(row.original_activity_id), sourceRevision: String(row.source_revision),
-          originalLapGuids: expected, coverage: "complete", origin: row.representation_origin === "native_capture" ? "native_capture" : "verified_portable",
-          ownerUserId: row.owner_user_id == null ? null : String(row.owner_user_id) };
-      }
-    }
+    const proof = row ? await verifiedSourceProof(tx, sessionId, row, options.allowDeletedOriginalLaps) : null;
     await tx.commit();
     return proof;
   } catch (error) { await tx.rollback(); throw error; }

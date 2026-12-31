@@ -543,6 +543,18 @@ type LapResultRow = FreeRoamRunRow & {
 
 export type LapWithTelemetry = LapMeta & { gameId: GameId; telemetry: TelemetryPacket[]; parseError?: string };
 
+function lapSourceDetails(row: LapResultRow): Pick<LapMeta, "sourceAuthorDisplayName" | "recordedAt" | "totalTimeMs" | "sectorTimesMs" | "sourceAuthorUserId" | "ownership" | "source"> {
+  return {
+    sourceAuthorDisplayName: row.sourceAuthorDisplayName ?? null,
+    recordedAt: row.recordedAt ?? null,
+    totalTimeMs: row.totalTimeMs ?? null,
+    sectorTimesMs: row.sectorTimesMs ?? null,
+    sourceAuthorUserId: row.sourceAuthorUserId ?? null,
+    ownership: row.ownership === "others" ? "others" : "mine",
+    source: (row.source as "motec" | "cloud-import" | null) ?? null,
+  };
+}
+
 export function buildLapResult(
   row: LapResultRow,
   telemetry: TelemetryPacket[]
@@ -562,13 +574,7 @@ export function buildLapResult(
     carId: row.carId,
     trackId: row.trackId,
     createdAt: row.createdAt,
-    sourceAuthorDisplayName: row.sourceAuthorDisplayName ?? null,
-    recordedAt: row.recordedAt ?? null,
-    totalTimeMs: row.totalTimeMs ?? null,
-    sectorTimesMs: row.sectorTimesMs ?? null,
-    sourceAuthorUserId: row.sourceAuthorUserId ?? null,
-    ownership: row.ownership === "others" ? "others" : "mine",
-    source: (row.source as "motec" | "cloud-import" | null) ?? null,
+    ...lapSourceDetails(row),
     tuneId: row.tuneId ?? undefined,
     tuneName: row.tuneName ?? undefined,
     gameId: decodeGameId(row.gameId),

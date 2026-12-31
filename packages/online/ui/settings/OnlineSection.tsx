@@ -37,19 +37,32 @@ function Notice({ role, children, action }: { role: "alert" | "status"; children
   );
 }
 
-function Notices({ choices, connected }: { choices: SharingChoices; connected: boolean }) {
+function CommandFailure({ choices }: { choices: SharingChoices }) {
   const { Button, m } = useOnlineHost();
-  const { online, state, pending, failure } = choices;
+  const { online, pending, failure } = choices;
   const { commandError } = online;
   const retryReady = useRetryReady(commandError?.retryAfter);
-  const unreachable = !!online.transportError || online.isCachedState;
-  const connectionError = state?.connection.status === "error" ? state.connection.error : null;
   function retry() {
     if (!commandError) return;
     if (commandError.code === "preferences_failed") void choices.retrySave();
     else if (SIGN_IN_AGAIN.includes(commandError.code)) void online.connect();
     else if (REFRESH.includes(commandError.code)) void online.refresh();
   }
+  if (!failure || online.transportError) return null;
+  return (
+    <Notice role="alert" action={commandError?.retryable && <Button variant="app-outline" className={PILL} disabled={!retryReady || pending} onClick={retry}>{m.online_retry()}</Button>}>
+      <p>{failure}</p>
+      {commandError?.retryAfter && <p>{m.online_retry_after({ timestamp: commandError.retryAfter })}</p>}
+    </Notice>
+  );
+}
+
+function Notices({ choices, connected }: { choices: SharingChoices; connected: boolean }) {
+  const { Button, m } = useOnlineHost();
+  const { online, state, pending } = choices;
+  const { commandError } = online;
+  const unreachable = !!online.transportError || online.isCachedState;
+  const connectionError = state?.connection.status === "error" ? state.connection.error : null;
   return <>
     {online.isPending && !state && <Notice role="status">{m.online_loading()}</Notice>}
     {unreachable && (
@@ -58,12 +71,7 @@ function Notices({ choices, connected }: { choices: SharingChoices; connected: b
       </Notice>
     )}
     {!unreachable && state && state.service !== "available" && <Notice role="status">{state.service === "offline" ? m.online_error_offline() : m.online_service_unavailable()}</Notice>}
-    {failure && !online.transportError && (
-      <Notice role="alert" action={commandError?.retryable && <Button variant="app-outline" className={PILL} disabled={!retryReady || pending} onClick={retry}>{m.online_retry()}</Button>}>
-        <p>{failure}</p>
-        {commandError?.retryAfter && <p>{m.online_retry_after({ timestamp: commandError.retryAfter })}</p>}
-      </Notice>
-    )}
+    <CommandFailure choices={choices} />
     {connectionError && !state?.accountBlocked && connectionError.code !== commandError?.code && <Notice role="alert">{onlineErrorMessage(connectionError.code, m)}</Notice>}
     {connected && state?.policy.status === "unavailable" && <Notice role="alert">{m.online_policy_unavailable()}</Notice>}
   </>;

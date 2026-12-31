@@ -323,6 +323,26 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     return this.currentSession;
   }
 
+  private assessCompletedLap(lapTime: number, newLapFirstPacket: TelemetryPacket) {
+    // Native pit evidence tags completed lap windows independently of quality.
+    const pitReason = mergePitCycleReason(
+      this.currentPitCycleReason,
+      this.lapPolicy.classifyPitCycle(this.lapBuffer, this.completedLapCount),
+    );
+    const timingSource = this.lapPolicy.timingSource?.(this.lapBuffer, newLapFirstPacket) ?? null;
+    const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount, newLapFirstPacket) ?? null;
+    const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
+    const quality = assessLapRecording(this.lapBuffer, lapTime, { closed: !pitReason && detectedCategory !== "grid_start" });
+    const invalidReason =
+      this.invalidReason ??
+      policyReason ??
+      (!quality.valid ? quality.reason : null);
+    const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
+    const valid = this.lapIsValid && policyReason === null && quality.valid;
+    const isPartial = isPartialLapReason(policyReason) || isPartialLapReason(quality.reason);
+    return { timingSource, invalidReason, classification, valid, isPartial };
+  }
+
   private async onLapComplete(newLapFirstPacket: TelemetryPacket): Promise<boolean> {
 
     if (!this.currentSession || this.lapBuffer.length === 0) return false;
@@ -381,21 +401,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       const lapNum = this.currentLapNumber;
       const packetCount = this.lapBuffer.length;
 
-      // Native pit evidence tags completed lap windows independently of quality.
-      const pitReason = mergePitCycleReason(
-        this.currentPitCycleReason,
-        this.lapPolicy.classifyPitCycle(this.lapBuffer, this.completedLapCount),
-      );
-      const timingSource = this.lapPolicy.timingSource?.(this.lapBuffer, newLapFirstPacket) ?? null;
-      const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount, newLapFirstPacket) ?? null;
-      const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
-      const quality = assessLapRecording(this.lapBuffer, lapTime, { closed: !pitReason && detectedCategory !== "grid_start" });
-      const invalidReason =
-        this.invalidReason ??
-        policyReason ??
-        (!quality.valid ? quality.reason : null);
-      const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
-      const valid = this.lapIsValid && policyReason === null && quality.valid;
+      const { timingSource, invalidReason, classification, valid, isPartial } = this.assessCompletedLap(lapTime, newLapFirstPacket);
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
         lapNumber: this.currentLapNumber,
@@ -427,7 +433,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         lapDistStart: this.lapBuffer[0].DistanceTraveled,
         lapTime,
         isValid: valid,
-        isPartial: isPartialLapReason(policyReason) || isPartialLapReason(quality.reason),
+        isPartial,
         classification,
         sectors,
       });

@@ -769,18 +769,30 @@ export async function loadSessionCapture(source: SessionCaptureSource): Promise<
   const loaded = await loadSessionSource(source); if (loaded.kind === "packets") throw new Error("Session source contains canonical packets, not BIN frames"); return loaded.buffer;
 }
 
+async function resolveUnchangedContextArtifact(part: SessionCapturePart, manifestPath: string): Promise<ResolvedCaptureArtifact> {
+  const { chunk } = part;
+  const resolved = await resolveCaptureContextArtifact(manifestPath, chunk.id);
+  if (resolved.manifest.sourceRevision !== part.manifestSourceRevision ||
+      resolved.chunk.sourceStart !== chunk.sourceStart || resolved.chunk.sourceEnd !== chunk.sourceEnd ||
+      resolved.chunk.sourceByteStart !== chunk.sourceByteStart || resolved.chunk.sourceByteEnd !== chunk.sourceByteEnd ||
+      resolved.chunk.recordCount !== chunk.recordCount || resolved.chunk.parserBootstrapHash !== chunk.parserBootstrapHash) {
+    throw new Error("Original capture source changed");
+  }
+  return resolved;
+}
+
+function assertParserContext(record: SessionCaptureRecord, expectedHash: string): void {
+  if (record.kind !== "parser-bootstrap" || createHash("sha256").update(record.payload).digest("hex") !== expectedHash) {
+    throw new Error("Original capture parser context is unavailable");
+  }
+}
+
 /** Original records only; synthetic member priming and trailing duplicates are excluded. */
 export async function* iterateOriginalCapturePartRecords(part: SessionCapturePart): AsyncGenerator<SessionCaptureRecord> {
   let capture = part.capture;
   let chunk = part.chunk;
   if (part.manifestPath) {
-    const resolved = await resolveCaptureContextArtifact(part.manifestPath, chunk.id);
-    if (resolved.manifest.sourceRevision !== part.manifestSourceRevision ||
-        resolved.chunk.sourceStart !== chunk.sourceStart || resolved.chunk.sourceEnd !== chunk.sourceEnd ||
-        resolved.chunk.sourceByteStart !== chunk.sourceByteStart || resolved.chunk.sourceByteEnd !== chunk.sourceByteEnd ||
-        resolved.chunk.recordCount !== chunk.recordCount || resolved.chunk.parserBootstrapHash !== chunk.parserBootstrapHash) {
-      throw new Error("Original capture source changed");
-    }
+    const resolved = await resolveUnchangedContextArtifact(part, part.manifestPath);
     chunk = resolved.chunk;
     capture = { ...capture, rawFile: resolved.path, artifact: resolved.artifact };
   }
@@ -792,9 +804,7 @@ export async function* iterateOriginalCapturePartRecords(part: SessionCapturePar
     if (start !== undefined && record.offset < start) continue;
     if (start === undefined && first && chunk.parserBootstrapHash) {
       first = false;
-      if (record.kind !== "parser-bootstrap" || createHash("sha256").update(record.payload).digest("hex") !== chunk.parserBootstrapHash) {
-        throw new Error("Original capture parser context is unavailable");
-      }
+      assertParserContext(record, chunk.parserBootstrapHash);
       continue;
     }
     first = false;

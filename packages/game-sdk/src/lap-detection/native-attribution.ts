@@ -35,15 +35,16 @@ function decodeNativeDriverBinding(nativeIdentity: string): NativeBindingDescrip
       ...(value.bindingScope === "session" && "sessionId" in value && typeof value.sessionId === "string" ? { sessionId: value.sessionId } : {}) };
   } catch { return null; }
 }
+function validF1Descriptor(source: string, descriptor: NativeBindingDescriptor): boolean {
+  if (descriptor.bindingScope !== "session" || !descriptor.sessionId || !/^[1-9]\d*$/.test(descriptor.sessionId)) return false;
+  if (source === "f1-2025-udp-local-controller") return descriptor.actorId === `${descriptor.sessionId}:local-player`;
+  if (source !== "f1-2025-udp-participant") return false;
+  const prefix = `${descriptor.sessionId}:network:`;
+  const networkId = descriptor.actorId.startsWith(prefix) ? descriptor.actorId.slice(prefix.length) : "";
+  return /^(?:0|[1-9]\d{0,2})$/.test(networkId) && Number(networkId) < 255;
+}
 function validSourceDescriptor(gameId: string, source: string, descriptor: NativeBindingDescriptor): boolean {
-  if (gameId === "f1-2025") {
-    if (descriptor.bindingScope !== "session" || !descriptor.sessionId || !/^[1-9]\d*$/.test(descriptor.sessionId)) return false;
-    if (source === "f1-2025-udp-local-controller") return descriptor.actorId === `${descriptor.sessionId}:local-player`;
-    if (source !== "f1-2025-udp-participant") return false;
-    const prefix = `${descriptor.sessionId}:network:`;
-    const networkId = descriptor.actorId.startsWith(prefix) ? descriptor.actorId.slice(prefix.length) : "";
-    return /^(?:0|[1-9]\d{0,2})$/.test(networkId) && Number(networkId) < 255;
-  }
+  if (gameId === "f1-2025") return validF1Descriptor(source, descriptor);
   if (descriptor.bindingScope !== "installation") return false;
   if (gameId === "ac-evo") return source === "ac-evo-shared-memory" && descriptor.actorId === "ac-evo-control:local-player";
   if (gameId === "lmu") return source === "lmu-shared-memory-player-scoring" && descriptor.actorId === "lmu-control:0";
@@ -74,31 +75,33 @@ export function nativeDriverBindings(bindings: readonly GameIdentityBinding[]): 
   return result;
 }
 
-/** Recorder UTC is explicit source evidence, not simulator elapsed time or replay wall time. */
-export function getNativeSourceClock(packet: TelemetryPacket, explicitFrameTimeMs?: number): NativeSourceClock | null {
-  const actor = packet.driverActor;
-  const sessionId = (packet.gameId === "ac-evo" ? actor?.sessionId ?? packet.sessionUID : packet.sessionUID ?? actor?.sessionId) ??
-    ((packet.gameId === "acc" || packet.gameId === "ac-evo") ? `${packet.gameId}:capture-observation` : undefined);
-  if (!sessionId) return null;
-  let domain: string;
-  let atMs: number | undefined;
-  if (packet.gameId === "f1-2025" || packet.gameId === "iracing") {
-    domain = `${packet.gameId === "f1-2025" ? "f1-2025" : "iracing"}-session:${sessionId}`;
-    atMs = packet.CurrentRaceTime * 1000;
-  } else if (packet.gameId === "ac-evo") {
-    domain = "ac-evo-capture-utc-ms";
-    atMs = packet.acc?.acEvo?.sourceCaptureUtcMs ?? explicitFrameTimeMs ?? packet.extendedRaceIQ?.frameTimeMs;
-  } else if (packet.gameId === "lmu") {
-    domain = `lmu-session:${sessionId}`;
+function nativeSourceSessionId(packet: TelemetryPacket): string | undefined {
+  const actorSessionId = packet.driverActor?.sessionId;
+  if (packet.gameId === "ac-evo") return actorSessionId ?? packet.sessionUID ?? "ac-evo:capture-observation";
+  return packet.sessionUID ?? actorSessionId ?? (packet.gameId === "acc" ? "acc:capture-observation" : undefined);
+}
+function nativeClockDomain(gameId: GameId, sessionId: string): string {
+  if (gameId === "f1-2025" || gameId === "iracing" || gameId === "lmu") return `${gameId}-session:${sessionId}`;
+  return gameId === "ac-evo" ? "ac-evo-capture-utc-ms" : `${gameId}-capture-epoch-ms`;
+}
+function nativeSourceTimeMs(packet: TelemetryPacket, explicitFrameTimeMs: number | undefined): number | undefined {
+  if (packet.gameId === "f1-2025" || packet.gameId === "iracing") return packet.CurrentRaceTime * 1000;
+  if (packet.gameId === "lmu") {
     // Actual SDK telemetry session time; never reinterpret wrapper UTC as SDK elapsed time.
     const elapsedTime = packet.lmu?.elapsedTime;
-    atMs = elapsedTime === null || elapsedTime === undefined ? undefined : elapsedTime * 1000;
-  } else {
-    domain = `${packet.gameId}-capture-epoch-ms`;
-    atMs = explicitFrameTimeMs ?? packet.extendedRaceIQ?.frameTimeMs;
+    return elapsedTime === null || elapsedTime === undefined ? undefined : elapsedTime * 1000;
   }
+  const recordedMs = explicitFrameTimeMs ?? packet.extendedRaceIQ?.frameTimeMs;
+  return packet.gameId === "ac-evo" ? packet.acc?.acEvo?.sourceCaptureUtcMs ?? recordedMs : recordedMs;
+}
+
+/** Recorder UTC is explicit source evidence, not simulator elapsed time or replay wall time. */
+export function getNativeSourceClock(packet: TelemetryPacket, explicitFrameTimeMs?: number): NativeSourceClock | null {
+  const sessionId = nativeSourceSessionId(packet);
+  if (!sessionId) return null;
+  const atMs = nativeSourceTimeMs(packet, explicitFrameTimeMs);
   if (atMs === undefined || !Number.isFinite(atMs) || atMs < 0) return null;
-  return { domain, atMs, sessionId, source: actor?.source ?? `${packet.gameId}-native-unavailable` };
+  return { domain: nativeClockDomain(packet.gameId, sessionId), atMs, sessionId, source: packet.driverActor?.source ?? `${packet.gameId}-native-unavailable` };
 }
 
 interface Observation {
@@ -147,24 +150,25 @@ function appendInterval(stints: DriverAttributionStint[], stint: DriverAttributi
 function appendObservedIntervals(stints: DriverAttributionStint[], previous: Observation, next: Observation): boolean {
   const stint = interval(previous, next);
   if (!stint) return false;
-  if (previous.actor && next.actor && previous.actor.actorId !== next.actor.actorId) {
-    const boundary = next.actor.observedAtMs;
-    if (next.attribution === "Unknown" || boundary < previous.clock.atMs || boundary > next.clock.atMs ||
-      next.sequence !== previous.sequence + 1 || next.clock.atMs - previous.clock.atMs > MAX_SOURCE_GAP_MS) {
-      stint.attribution = "Unknown";
-    } else {
-      if (boundary > previous.clock.atMs) {
-        const before = interval(previous, { ...next, clock: { ...next.clock, atMs: boundary } });
-        if (before) appendInterval(stints, before);
-      }
-      if (boundary < next.clock.atMs) {
-        const after = interval({ ...next, clock: { ...next.clock, atMs: boundary }, sequence: next.sequence - 1 }, next);
-        if (after) appendInterval(stints, after);
-      }
-      return true;
-    }
+  if (!previous.actor || !next.actor || previous.actor.actorId === next.actor.actorId) {
+    appendInterval(stints, stint);
+    return true;
   }
-  appendInterval(stints, stint);
+  const boundary = next.actor.observedAtMs;
+  if (next.attribution === "Unknown" || boundary < previous.clock.atMs || boundary > next.clock.atMs ||
+    next.sequence !== previous.sequence + 1 || next.clock.atMs - previous.clock.atMs > MAX_SOURCE_GAP_MS) {
+    stint.attribution = "Unknown";
+    appendInterval(stints, stint);
+    return true;
+  }
+  if (boundary > previous.clock.atMs) {
+    const before = interval(previous, { ...next, clock: { ...next.clock, atMs: boundary } });
+    if (before) appendInterval(stints, before);
+  }
+  if (boundary < next.clock.atMs) {
+    const after = interval({ ...next, clock: { ...next.clock, atMs: boundary }, sequence: next.sequence - 1 }, next);
+    if (after) appendInterval(stints, after);
+  }
   return true;
 }
 
@@ -192,13 +196,13 @@ export class NativeAttributionTracker {
       clock.sessionId = this.previous.clock.sessionId;
       clock.source = this.previous.clock.source;
     }
-    if (this.previous && this.previous.clock.sessionId === clock.sessionId && this.previous.clock.domain === clock.domain &&
-      clock.atMs < this.previous.clock.atMs) { this.reset = true; this.sourceComplete = false; }
+    const elapsedMs = this.previous && this.previous.clock.sessionId === clock.sessionId && this.previous.clock.domain === clock.domain
+      ? clock.atMs - this.previous.clock.atMs : 0;
+    if (elapsedMs < 0) { this.reset = true; this.sourceComplete = false; }
     const sourceKey = `${clock.domain}\\0${clock.sessionId}`;
     if (this.sourceKey !== null && this.sourceKey !== sourceKey) this.reset = false;
     this.sourceKey = sourceKey;
-    if (this.previous && this.previous.clock.sessionId === clock.sessionId && this.previous.clock.domain === clock.domain &&
-      clock.atMs - this.previous.clock.atMs > MAX_SOURCE_GAP_MS) this.sourceComplete = false;
+    if (elapsedMs > MAX_SOURCE_GAP_MS) this.sourceComplete = false;
     const actor = !this.reset && packet.IsRaceOn === 1 ? packet.driverActor ?? null : null;
     const maxAgeMs = nativeDriverEvidenceMaxAgeMs(packet.gameId);
     const resolved = resolveDriverAttribution({ gameId: packet.gameId, source: clock.source, sessionId: clock.sessionId,
@@ -212,6 +216,21 @@ export class NativeAttributionTracker {
   }
 }
 
+/** Null when an observation is missing or the source clock breaks between two packets. */
+function joinObservedStints(first: Observation, packets: readonly TelemetryPacket[], boundary: TelemetryPacket | undefined): DriverAttributionStint[] | null {
+  const stints: DriverAttributionStint[] = [];
+  let previous = first;
+  for (let index = 1; index <= packets.length; index++) {
+    const packet = index === packets.length ? boundary : packets[index];
+    if (!packet) continue;
+    const next = observations.get(packet);
+    if (!next) return null;
+    if (!appendObservedIntervals(stints, previous, next) && next.clock.atMs !== previous.clock.atMs) return null;
+    previous = next;
+  }
+  return stints;
+}
+
 /** Capture before asynchronous writes; later rebinding cannot rewrite captured evidence. */
 export function captureLapDriverAttribution(packets: readonly TelemetryPacket[], boundary?: TelemetryPacket, wholeStartObserved = true): {
   stints: DriverAttributionStint[];
@@ -222,26 +241,16 @@ export function captureLapDriverAttribution(packets: readonly TelemetryPacket[],
   const last = (boundary ?? packets.at(-1)) && observations.get((boundary ?? packets.at(-1))!);
   if (!first || !last || first.clock.domain !== last.clock.domain || first.clock.sessionId !== last.clock.sessionId ||
     last.clock.atMs <= first.clock.atMs) return null;
+  const source = { domain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs };
   if (!wholeStartObserved) return {
-    attribution: "Unknown", source: { domain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs },
+    attribution: "Unknown", source,
     stints: [{ gameId: first.gameId, source: first.clock.source, sessionId: first.clock.sessionId,
       clockDomain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs,
       evidenceValidUntilMs: last.clock.atMs, actor: null, attribution: "Unknown", bindingRevision: first.bindingRevision,
       ...(first.bindingSnapshot ? { bindingSnapshot: first.bindingSnapshot } : {}) }],
   };
-  const stints: DriverAttributionStint[] = [];
-  let previous = first;
-  for (let index = 1; index <= packets.length; index++) {
-    const packet = index === packets.length ? boundary : packets[index];
-    if (!packet) continue;
-    const next = observations.get(packet);
-    if (!next) return { stints: [], attribution: "Unknown", source: { domain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs } };
-    if (!appendObservedIntervals(stints, previous, next) && next.clock.atMs !== previous.clock.atMs) {
-      return { stints: [], attribution: "Unknown", source: { domain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs } };
-    }
-    previous = next;
-  }
-  const source = { domain: first.clock.domain, startMs: first.clock.atMs, endMs: last.clock.atMs };
+  const stints = joinObservedStints(first, packets, boundary);
+  if (!stints) return { stints: [], attribution: "Unknown", source };
   return { stints, attribution: classifyLapAttribution(stints, source.startMs, source.endMs, source.domain), source };
 }
 
@@ -264,6 +273,24 @@ interface CandidateObservation {
   progressAtMs: number;
   resetPending: boolean;
   f1SessionUID: bigint | null;
+}
+
+function isLiveActorEvidence(packet: TelemetryPacket, actor: NativeDriverActor, clock: NativeSourceClock): boolean {
+  return Number.isFinite(clock.atMs) && clock.atMs >= 0 &&
+    packet.IsRaceOn === 1 && actor.gameId === packet.gameId &&
+    actor.source === clock.source && actor.sessionId === clock.sessionId && actor.clockDomain === clock.domain &&
+    Number.isFinite(actor.observedAtMs) && actor.observedAtMs <= clock.atMs &&
+    clock.atMs - actor.observedAtMs <= nativeDriverEvidenceMaxAgeMs(actor.gameId) &&
+    (actor.evidenceExpiresAtMs === undefined ||
+      (Number.isFinite(actor.evidenceExpiresAtMs) && clock.atMs <= actor.evidenceExpiresAtMs)) &&
+    actor.actorId.length <= 128 && actor.sessionId.length <= 512 && actor.clockDomain.length <= 512;
+}
+function continuesObservation(previous: CandidateObservation, packet: TelemetryPacket, actor: NativeDriverActor, clock: NativeSourceClock): boolean {
+  return previous.actor.gameId === actor.gameId && previous.actor.source === actor.source &&
+    previous.actor.actorId === actor.actorId && previous.actor.bindingScope === actor.bindingScope &&
+    previous.actor.sessionId === actor.sessionId && previous.clock.domain === clock.domain &&
+    previous.carId === packet.carId && previous.trackId === packet.trackId &&
+    previous.sessionUID === packet.sessionUID && previous.sessionType === packet.f1?.sessionType;
 }
 
 /** Main-host live native observations only. Host receipt expiry is not a native source clock. */
@@ -355,54 +382,47 @@ export class NativeBindingCandidateCache {
       frame.readUInt8(F1_HEADER_SIZE + 14) !== 0 || frame.readUInt8(F1_HEADER_SIZE + 15) !== 0)) this.invalidate();
   }
 
+  private startObservation(packet: TelemetryPacket, actor: NativeDriverActor, clock: NativeSourceClock, receivedAtMs: number): void {
+    const nativeIdentity = encodeNativeDriverBinding(actor);
+    if (!validateNativeDriverBinding({ gameId: actor.gameId, sourceKind: actor.source, nativeIdentity })) {
+      if (this.observation) this.invalidate();
+      return;
+    }
+    this.observation = { actor, clock, nativeIdentity, carId: packet.carId, trackId: packet.trackId,
+      sessionUID: packet.sessionUID, sessionType: packet.f1?.sessionType, progressAtMs: receivedAtMs, resetPending: false,
+      f1SessionUID: actor.gameId === "f1-2025" ? BigInt(actor.sessionId) : null };
+    this.candidate = null;
+    this.consumed = false;
+    this.changed();
+  }
+
+  private advanceObservation(observation: CandidateObservation, actor: NativeDriverActor, clock: NativeSourceClock, receivedAtMs: number): void {
+    if (clock.atMs < observation.clock.atMs) {
+      observation.resetPending = true;
+      this.candidate = null;
+      this.consumed = false;
+      this.changed();
+    } else if (clock.atMs > observation.clock.atMs) {
+      observation.resetPending = false;
+      observation.progressAtMs = receivedAtMs;
+    }
+    observation.actor = actor;
+    observation.clock = clock;
+  }
+
   /** Called synchronously at parsed ingress, before queue barriers or binding DB awaits. */
   observeSource(packet: TelemetryPacket, clock: NativeSourceClock | null, receivedAtMs?: number): void {
     const now = this.controlNow();
     receivedAtMs ??= now;
     if (!this.acceptsReceipt(packet.gameId, receivedAtMs, now)) return;
     const actor = packet.driverActor;
-    if (!actor || !clock || !Number.isFinite(clock.atMs) || clock.atMs < 0 ||
-      packet.IsRaceOn !== 1 || actor.gameId !== packet.gameId ||
-      actor.source !== clock.source || actor.sessionId !== clock.sessionId || actor.clockDomain !== clock.domain ||
-      !Number.isFinite(actor.observedAtMs) || actor.observedAtMs > clock.atMs ||
-      clock.atMs - actor.observedAtMs > nativeDriverEvidenceMaxAgeMs(actor.gameId) ||
-      (actor.evidenceExpiresAtMs !== undefined &&
-        (!Number.isFinite(actor.evidenceExpiresAtMs) || clock.atMs > actor.evidenceExpiresAtMs)) ||
-      actor.actorId.length > 128 || actor.sessionId.length > 512 || actor.clockDomain.length > 512) {
+    if (!actor || !clock || !isLiveActorEvidence(packet, actor, clock)) {
       if (this.observation) this.invalidate();
       return;
     }
     const previous = this.observation;
-    const same = previous && previous.actor.gameId === actor.gameId && previous.actor.source === actor.source &&
-      previous.actor.actorId === actor.actorId && previous.actor.bindingScope === actor.bindingScope &&
-      previous.actor.sessionId === actor.sessionId && previous.clock.domain === clock.domain &&
-      previous.carId === packet.carId && previous.trackId === packet.trackId &&
-      previous.sessionUID === packet.sessionUID && previous.sessionType === packet.f1?.sessionType;
-    if (!same) {
-      const nativeIdentity = encodeNativeDriverBinding(actor);
-      if (!validateNativeDriverBinding({ gameId: actor.gameId, sourceKind: actor.source, nativeIdentity })) {
-        if (previous) this.invalidate();
-        return;
-      }
-      this.observation = { actor, clock, nativeIdentity, carId: packet.carId, trackId: packet.trackId,
-        sessionUID: packet.sessionUID, sessionType: packet.f1?.sessionType, progressAtMs: receivedAtMs, resetPending: false,
-        f1SessionUID: actor.gameId === "f1-2025" ? BigInt(actor.sessionId) : null };
-      this.candidate = null;
-      this.consumed = false;
-      this.changed();
-    } else {
-      if (clock.atMs < previous.clock.atMs) {
-        previous.resetPending = true;
-        this.candidate = null;
-        this.consumed = false;
-        this.changed();
-      } else if (clock.atMs > previous.clock.atMs) {
-        previous.resetPending = false;
-        previous.progressAtMs = receivedAtMs;
-      }
-      previous.actor = actor;
-      previous.clock = clock;
-    }
+    if (previous && continuesObservation(previous, packet, actor, clock)) this.advanceObservation(previous, actor, clock, receivedAtMs);
+    else this.startObservation(packet, actor, clock, receivedAtMs);
   }
 
   private current(now: number): { observation: CandidateObservation; expiresAtMs: number } | null {

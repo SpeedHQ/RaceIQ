@@ -107,8 +107,7 @@ async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<Sessio
   }
 }
 
-/** Uses the same native detector integration as service processing, not packet-count guesses. */
-async function assertIntendedLap(gameId: LeaderboardGameId, bytes: Buffer, source: OnlineLapSource, lapTimeMs: number) {
+async function readLapBatchInputs(bytes: Buffer): Promise<TelemetryBatchInput[]> {
   const inputs: TelemetryBatchInput[] = [];
   let count = 0;
   for (const record of iterateSessionCaptureRecords(bytes, 12, { strict: true })) {
@@ -124,6 +123,12 @@ async function assertIntendedLap(gameId: LeaderboardGameId, bytes: Buffer, sourc
     else throw new OnlineRecordingError("unsupported_recording_format");
     if (++count % 256 === 0) await yieldToWorker();
   }
+  return inputs;
+}
+
+/** Uses the same native detector integration as service processing, not packet-count guesses. */
+async function assertIntendedLap(gameId: LeaderboardGameId, bytes: Buffer, source: OnlineLapSource, lapTimeMs: number) {
+  const inputs = await readLapBatchInputs(bytes);
   const parser = getServerGame(gameId);
   const result = await processTelemetryBatch(gameId, inputs, {
     parser,
@@ -143,8 +148,23 @@ async function assertIntendedLap(gameId: LeaderboardGameId, bytes: Buffer, sourc
   }
 }
 
+function sameSourceTiming(left: OnlineLapSource, right: OnlineLapSource): boolean {
+  return left.frameClock === right.frameClock &&
+    left.clockAnchor?.frameTimeMs === right.clockAnchor?.frameTimeMs &&
+    left.clockAnchor?.utcTimeMs === right.clockAnchor?.utcTimeMs &&
+    left.window.startByteOffset === right.window.startByteOffset &&
+    left.window.frameCount === right.window.frameCount &&
+    left.window.trailingContextFrameCount === right.window.trailingContextFrameCount &&
+    left.sourceClock.domain === right.sourceClock.domain && left.sourceClock.startMs === right.sourceClock.startMs &&
+    left.sourceClock.endMs === right.sourceClock.endMs;
+}
+
+function sameBinding(a: OnlineLapSource["capturedBinding"], b: OnlineLapSource["capturedBinding"]): boolean {
+  return a.id === b.id && a.gameId === b.gameId && a.sourceKind === b.sourceKind &&
+    a.nativeIdentity === b.nativeIdentity && a.confirmation === b.confirmation && a.revision === b.revision;
+}
+
 function sameSource(left: OnlineLapSource, right: OnlineLapSource) {
-  const a = left.capturedBinding, b = right.capturedBinding;
   return left.lapId === right.lapId && left.lapGuid === right.lapGuid &&
     left.sessionId === right.sessionId &&
     left.gameId === right.gameId && left.carId === right.carId && left.trackId === right.trackId &&
@@ -152,16 +172,7 @@ function sameSource(left: OnlineLapSource, right: OnlineLapSource) {
     left.publicationIdentity === right.publicationIdentity && left.lapNumber === right.lapNumber &&
     left.lapTime === right.lapTime && left.totalTimeMs === right.totalTimeMs &&
     left.recordedAt === right.recordedAt && left.createdAt === right.createdAt &&
-    left.frameClock === right.frameClock &&
-    left.clockAnchor?.frameTimeMs === right.clockAnchor?.frameTimeMs &&
-    left.clockAnchor?.utcTimeMs === right.clockAnchor?.utcTimeMs &&
-    left.window.startByteOffset === right.window.startByteOffset &&
-    left.window.frameCount === right.window.frameCount &&
-    left.window.trailingContextFrameCount === right.window.trailingContextFrameCount &&
-    left.sourceClock.domain === right.sourceClock.domain && left.sourceClock.startMs === right.sourceClock.startMs &&
-    left.sourceClock.endMs === right.sourceClock.endMs &&
-    a.id === b.id && a.gameId === b.gameId && a.sourceKind === b.sourceKind &&
-    a.nativeIdentity === b.nativeIdentity && a.confirmation === b.confirmation && a.revision === b.revision;
+    sameSourceTiming(left, right) && sameBinding(left.capturedBinding, right.capturedBinding);
 }
 
 async function readReadySource(lapId: number): Promise<OnlineLapSource> {
