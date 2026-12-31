@@ -16,12 +16,12 @@ function rowsOf({ cars, playerPosition }: StandingsBoard): ScreenRow[] {
 
 function drawWindow(board: StandingsBoard): string {
   const { window, region, rows, columns } = SCREEN_STANDINGS_LAYOUTS[board.gameId];
-  const text = (x: number, y: number, value: string | undefined, color = "white") => `<text x="${region.x + x}" y="${region.y + y + rows.height * 0.75}" fill="${color}" font-family="sans-serif" font-size="${rows.height * 0.65}">${value ?? ""}</text>`;
+  const text = (x: number, y: number, value: string | undefined) => `<text x="${region.x + x}" y="${region.y + y + rows.height * 0.75}" fill="Canvas" font-family="sans-serif" font-size="${rows.height * 0.65}">${value ?? ""}</text>`;
   const drawn = rowsOf(board).slice(0, rows.count).map((row, index) => {
     const y = rows.top + index * rows.step;
-    return text(columns.position![0]!, y, row.position?.text) + text(columns.name![0]!, y, row.name?.text, row.isPlayer ? "skyblue" : "white") + text(columns.gap![0]!, y, row.gap?.text) + text(columns.penalty![0]!, y, row.penalty?.text, "tomato");
+    return text(columns.position![0]!, y, row.position?.text) + text(columns.name![0]!, y, row.name?.text) + text(columns.gap![0]!, y, row.gap?.text) + text(columns.penalty![0]!, y, row.penalty?.text);
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${window.width}" height="${window.height}"><rect width="100%" height="100%" fill="slategray"/><rect x="${region.x}" y="${region.y}" width="${region.width}" height="${region.height}" fill="black"/>${drawn.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${window.width}" height="${window.height}"><rect width="100%" height="100%" fill="GrayText"/><rect x="${region.x}" y="${region.y}" width="${region.width}" height="${region.height}" fill="CanvasText"/>${drawn.join("")}</svg>`;
 }
 
 /** Answers like the backend while the desktop app reads `board`. */
