@@ -1,6 +1,6 @@
 import { controlLabels, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
-import type { ChannelInput, ConnectInput, DisplayNameInput, OnlineCommandResult, OnlineErrorCode, OnlineIdentity, OnlineState, PreferencesInput, UploadItem } from "@raceiq/online/contracts";
+import type { ConnectInput, DisplayNameInput, OnlineCommandResult, OnlineErrorCode, OnlineIdentity, OnlineState, PreferencesInput, UploadItem } from "@raceiq/online/contracts";
 import { OnlineSection, RaceIqOnlineProvider } from "@raceiq/online/ui";
 import { expect, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
@@ -20,8 +20,7 @@ const signedOut: OnlineState = {
   publicationWithdrawal: { status: "none", error: null },
 };
 const identity: OnlineIdentity = {
-  email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null, channels: { youtube: null, twitch: null, kick: null },
-  connectable: ["twitch", "youtube"], channelConnection: { status: "idle" },
+  email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null,
 };
 const connected: OnlineState = {
   ...signedOut,
@@ -43,7 +42,7 @@ const acceptedLap: UploadItem = { ...lap, delivery: "accepted", validation: "val
 
 const refuse = (state: OnlineState, code: OnlineErrorCode): OnlineCommandResult => ({ ok: false, state, error: { code, retryable: true, retryAfter: null } });
 
-type Answers = Partial<Record<"exportAccount" | "acceptConsent" | "setPreferences" | "setDisplayName" | "connectChannel" | "cancelChannel" | "disconnectChannel" | "deleteAccount" | "removeSharedLap", (state: OnlineState) => Promise<OnlineCommandResult>>>;
+type Answers = Partial<Record<"exportAccount" | "acceptConsent" | "setPreferences" | "setDisplayName" | "deleteAccount" | "removeSharedLap", (state: OnlineState) => Promise<OnlineCommandResult>>>;
 
 /** Each command answers with the next state, like the local server; `answers` replaces one of them. */
 function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: UploadItem[]; history?: UploadItem[] } = {}, answers: Answers = {}) {
@@ -71,12 +70,6 @@ function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: Up
         connection: { status: "connected", account: { userId: "driver", displayName: displayName ?? "Discord Driver", avatarUrl: null } },
         identity: { ...state.identity!, nameChosen: displayName !== null, nextNameChangeAt: "2099-03-05T12:00:00Z" },
       })),
-      connectChannel: async (input: ChannelInput) => {
-        const result = await command("connectChannel", ({ platform }: ChannelInput) => ({ identity: { ...state.identity!, channelConnection: { status: "waiting", platform } } }))(input as never);
-        return result.ok ? { ...result, authorizationUrl: "https://id.twitch.tv/oauth2/authorize" } : result;
-      },
-      cancelChannel: command("cancelChannel", () => ({ identity: { ...state.identity!, channelConnection: { status: "idle" } } })),
-      disconnectChannel: command("disconnectChannel", ({ platform }: ChannelInput) => ({ identity: { ...state.identity!, channels: { ...state.identity!.channels, [platform]: null } } })),
       exportAccount: async (input: unknown) => {
         calls.push(["exportAccount", input]);
         return answers.exportAccount ? answers.exportAccount(state) : { ok: true, data: "{}" };
@@ -289,51 +282,6 @@ test("a driver without a name of their own is asked to pick one", async () => {
   expect(await screen.findByText("Pick a name so other drivers recognize you.")).toBeDefined();
 });
 
-test("connecting a channel opens the platform once and waits, and can be cancelled", async () => {
-  const { user, calls } = renderOnline(<OnlineSection />, sharing);
-  const opened: string[] = [];
-  const open = spyOn(window, "open").mockReturnValue({ closed: false, close() {}, location: { replace(url: string) { opened.push(url); } } } as unknown as Window);
-  try {
-    await user.click(await screen.findByRole("button", { name: "Connect Twitch" }));
-    expect(await screen.findByText("Finish in your browser. RaceIQ then continues by itself.")).toBeDefined();
-  } finally { open.mockRestore(); }
-  expect(opened).toEqual(["https://id.twitch.tv/oauth2/authorize"]);
-  await user.click(screen.getByRole("button", { name: "Cancel connecting Twitch" }));
-  expect(await screen.findByRole("button", { name: "Connect Twitch" })).toBeDefined();
-  expect(calls.map(([name]) => name)).toEqual(["connectChannel", "cancelChannel"]);
-});
-
-test("a blocked browser tab ends the attempt and says so", async () => {
-  const { user, calls } = renderOnline(<OnlineSection />, sharing);
-  const open = spyOn(window, "open").mockReturnValue(null);
-  try {
-    await user.click(await screen.findByRole("button", { name: "Connect Twitch" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Your browser did not open. Try again.");
-  } finally { open.mockRestore(); }
-  expect(calls.map(([name]) => name)).toEqual(["connectChannel", "cancelChannel"]);
-});
-
-test.each([
-  ["no_channel", "This Google account has no YouTube channel. Try again with the account that owns your channel."],
-  ["channel_cancelled", "You cancelled. Nothing was connected."],
-  ["channel_failed", "The channel could not be connected. Try again."],
-  ["channel_expired", "This took too long. Try again."],
-] as const)("a connection that ended with %s says why and can be tried again", async (code, text) => {
-  renderOnline(<OnlineSection />, { ...sharing, identity: { ...identity, channelConnection: { status: "error", platform: "youtube", error: { code, retryable: true, retryAfter: null } } } });
-  expect((await screen.findByRole("alert")).textContent).toBe(text);
-  expect(screen.getByRole("button", { name: "Connect YouTube" })).toBeDefined();
-});
-
-test("shows a connected channel even when its platform is no longer offered, and disconnects it", async () => {
-  const channels = { ...identity.channels, kick: { id: "1", name: "Ana on Kick", url: "https://kick.com/ana" } };
-  const { user, calls } = renderOnline(<OnlineSection />, { ...sharing, identity: { ...identity, channels, connectable: [] } });
-  expect((await screen.findByRole("link", { name: "Ana on Kick" })).getAttribute("href")).toBe("https://kick.com/ana");
-  expect(screen.queryByRole("button", { name: "Connect Twitch" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Disconnect Kick" }));
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Ana on Kick" })).toBeNull());
-  expect(calls).toMatchObject([["disconnectChannel", { platform: "kick" }]]);
-});
-
 test("a driver downloads their data as a file", async () => {
   const { user, calls } = renderOnline(<OnlineSection />, sharing);
   const files: Blob[] = [];
@@ -361,7 +309,7 @@ test("a blocked driver can still download the data and delete the account", asyn
   expect(await screen.findByRole("button", { name: "Download my data" })).toBeDefined();
   expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Delete my online account" }));
-  expect(screen.getByRole("group", { name: "Delete your online account?", description: /spotlight submissions within about a week/ })).toBeDefined();
+  expect(screen.getByRole("group", { name: "Delete your online account?", description: /We delete your account and everything in it/ })).toBeDefined();
   await user.click(screen.getByRole("button", { name: "Delete my online account" }));
   await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["deleteAccount"]));
 });
