@@ -79,17 +79,17 @@ export function createOnlineUploadFollower<Account extends { accountId: string }
   }));
 }
 
-export type OnlineUploadCoordinatorService = {
+type OnlineUploadCoordinatorService = {
   getUploadContext: () => Promise<OnlineUploadContext | null>;
   isUploadContextCurrent: (context: OnlineUploadContext) => boolean;
   scan: (context: OnlineUploadContext) => Promise<void>;
   follow: () => Promise<void>;
 };
 
-export type OnlineUploadCoordinatorTestOptions = {
+type OnlineUploadCoordinatorTestOptions = {
   readonly reconciliationInterval?: Duration.Input;
 };
-export interface OnlineUploadCoordinator { readonly ready: Promise<void>; readonly completion: Promise<void>; stop(): Promise<void> }
+interface OnlineUploadCoordinator { readonly ready: Promise<void>; readonly completion: Promise<void>; stop(): Promise<void> }
 
 export function startOnlineUploadCoordinator(
   service: OnlineUploadCoordinatorService,

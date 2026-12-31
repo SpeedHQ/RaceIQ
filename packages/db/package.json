@@ -47,7 +47,6 @@
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "@raceiq/capture-formats": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/online": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",

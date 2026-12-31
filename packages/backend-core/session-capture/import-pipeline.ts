@@ -121,7 +121,6 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     return id;
   }
 
-  // fallow-ignore-next-line unused-class-member -- called through the Pick<ImportCaptureAdapter> capture parameter in this file
   continueSessionOnNextInsert(): void {
     if (this.sessionIds.size === 0) {
       throw new Error("Cannot continue import segment before a session has started");
@@ -145,6 +144,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
       });
       return id;
     });
+    return this.trackLapWrite(pending);
+  }
+
+  private trackLapWrite(pending: Promise<number>): Promise<number> {
     this._pendingLapWrites.add(pending);
     void pending.then(
       () => this._pendingLapWrites.delete(pending),
@@ -166,12 +169,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
       imported.classification = classification;
       return id;
     });
-    this._pendingLapWrites.add(pending);
-    void pending.then(() => this._pendingLapWrites.delete(pending), (error) => {
-      this._pendingLapWrites.delete(pending);
-      this._lapWriteFailure ??= error;
-    });
-    return pending;
+    return this.trackLapWrite(pending);
   }
   async deleteLap(lapId: number): Promise<void> {
     await super.deleteLap(lapId);

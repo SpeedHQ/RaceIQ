@@ -2,8 +2,8 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 
-export type OnlineWorkerTestBarrier = "before_projection_cas" | "after_selection_commit_before_outbox" | "before_upload_transport" | "before_recording_source_publish" | "before_recovery_source_publish" | "before_recovery_state_commit" | "after_recovery_state_commit" | "before_reprocess_resume" | "after_reprocess_claim_before_rebuild" | "before_reprocess_source_complete" | "after_outbox_admission_before_projection_ack";
-export type OnlineWorkerTestEvent = "projection_backfill_batch" | "recording_readiness_recovery_batch" | "projection_candidate_page" | "projection_preparation" | "projection_evaluation_committed" | "outbox_reconciled" | "recording_source_checked" | "barrier_reached";
+type OnlineWorkerTestBarrier = "before_projection_cas" | "after_selection_commit_before_outbox" | "before_upload_transport" | "before_recording_source_publish" | "before_recovery_source_publish" | "before_recovery_state_commit" | "after_recovery_state_commit" | "before_reprocess_resume" | "after_reprocess_claim_before_rebuild" | "before_reprocess_source_complete" | "after_outbox_admission_before_projection_ack";
+type OnlineWorkerTestEvent = "projection_backfill_batch" | "recording_readiness_recovery_batch" | "projection_candidate_page" | "projection_preparation" | "projection_evaluation_committed" | "outbox_reconciled" | "recording_source_checked" | "barrier_reached";
 type OnlineWorkerTestFields = {
   gameId?: string;
   trackId?: string;
@@ -21,7 +21,7 @@ function enabled(): boolean {
 }
 
 /** Bounded test-only trace. Never include account IDs, identities, paths, or payload data. */
-export function traceOnlineWorkerTestEvent(event: OnlineWorkerTestEvent, fields: OnlineWorkerTestFields = {}): void {
+function traceOnlineWorkerTestEvent(event: OnlineWorkerTestEvent, fields: OnlineWorkerTestFields = {}): void {
   if (!enabled()) return;
   console.info(`[RACEIQ_ONLINE_TEST]${JSON.stringify({ event, ...fields })}`);
 }

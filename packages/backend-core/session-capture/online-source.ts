@@ -30,7 +30,7 @@ export class OnlineLapSourceError extends Error {
 }
 
 /** Private worker input, never a renderer/read-model DTO. */
-export type OnlineSourceContextPart = SessionCapturePart;
+type OnlineSourceContextPart = SessionCapturePart;
 
 /** One immutable published lap artifact; whole-activity completeness is a separate proof. */
 export interface OnlineLapSource {
@@ -64,9 +64,9 @@ export interface OnlineLapSource {
   readonly contextParts: readonly OnlineSourceContextPart[];
 }
 
-export type OnlineLapSourceResult = { readonly kind: "ready"; readonly source: OnlineLapSource } |
+type OnlineLapSourceResult = { readonly kind: "ready"; readonly source: OnlineLapSource } |
   { readonly kind: "held"; readonly reason: OnlineLapSourceHoldReason };
-export interface OnlineLapSourceRecord {
+interface OnlineLapSourceRecord {
   readonly record: SessionCaptureRecord;
   readonly scope: "context" | "lap" | "trailing_context";
 }

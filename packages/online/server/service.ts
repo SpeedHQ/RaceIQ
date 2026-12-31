@@ -22,7 +22,7 @@ const ACCOUNT_MAX_AGE_MS = 10 * 60_000;
 const SIGN_IN_TTL_MS = 10 * 60_000;
 const STATE_ACCOUNT_MAX_AGE_MS = 30_000;
 
-export interface OnlineAccountContext { accountId: string; accountEpoch: string; revision: number }
+interface OnlineAccountContext { accountId: string; accountEpoch: string; revision: number }
 type UploadStatus = { queued: number | null; inFlight: number | null; rejected: number | null; lastSyncedAt: string | null; lastError: OnlineError | null };
 type PendingSignIn = { flowId: string; attempt: SignInAttempt; timer: ReturnType<typeof setTimeout>; completing: boolean };
 

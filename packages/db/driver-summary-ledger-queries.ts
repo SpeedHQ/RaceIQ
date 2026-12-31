@@ -1,10 +1,10 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import { db, readDb } from "./index";
 import { laps, sessions } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 
-export type LapDriverAttribution = "Self" | "Other" | "Mixed" | "Unknown";
+type LapDriverAttribution = "Self" | "Other" | "Mixed" | "Unknown";
 
 export async function replaceSessionDriverAttributionStints(
   sessionId: number,
@@ -31,22 +31,4 @@ export async function setLapDriverAttribution(
     driverAttributionStints: [...stints], driverAttribution: attribution,
     sourceClockDomain: source.domain, sourceLapStartMs: source.startMs, sourceLapEndMs: source.endMs,
   }).where(eq(laps.id, lapId)).run());
-}
-
-/** Preserve a known original identity; only capture code assigns a new original activity ID. */
-export async function bindSessionOriginalActivityId(sessionId: number, originalActivityId: string): Promise<void> {
-  if (!originalActivityId.trim()) throw new Error("Original activity identity is required");
-  const result = await withDatabaseWrite(() => db.update(sessions).set({ originalActivityId })
-    .where(and(
-      eq(sessions.id, sessionId), sql`${sessions.originalActivityId} IS NULL`,
-      sql`${sessions.cloudImportOrigin} IS NULL AND ${sessions.cloudImportLapId} IS NULL`,
-    )).run());
-  if (result.rowsAffected === 0) {
-    const row = await readDb.select({ originalActivityId: sessions.originalActivityId }).from(sessions)
-      .where(eq(sessions.id, sessionId)).get();
-    if (!row) throw Object.assign(new Error("Session not found"), { code: "not_found" });
-    if (row.originalActivityId !== originalActivityId) {
-      throw Object.assign(new Error("Original activity identity cannot be reassigned"), { code: "activity_identity_conflict" });
-    }
-  }
 }

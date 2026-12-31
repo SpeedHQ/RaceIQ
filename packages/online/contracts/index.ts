@@ -107,11 +107,11 @@ export type GameIdentityBinding = {
   confirmation: "native_verified" | "user_confirmed";
   revision: number;
 };
-export type DeliveryStatus =
+type DeliveryStatus =
   | "awaiting" | "queued" | "preparing" | "uploading" | "retry_wait" | "blocked" | "ambiguous"
   | "accepted" | "rejected" | "withdrawn" | "superseded";
-export type ValidationStatus = "not_requested" | "pending" | "held" | "validated" | "rejected" | "not_ranked" | "unavailable";
-export type PublicationStatus = "not_requested" | "pending" | "public" | "withdrawn" | "failed" | "unavailable";
+type ValidationStatus = "not_requested" | "pending" | "held" | "validated" | "rejected" | "not_ranked" | "unavailable";
+type PublicationStatus = "not_requested" | "pending" | "public" | "withdrawn" | "failed" | "unavailable";
 export type UploadItem = {
   id: string;
   kind: "lap";
@@ -171,7 +171,7 @@ export type DriverSummary = {
     favoriteTrack: FavoriteEntity | null;
   }[];
 };
-export type LocalDriverContext = {
+type LocalDriverContext = {
   basis: "positive_lap_time";
   other: { laps: number; seconds: number };
   mixed: { laps: number; seconds: number };
@@ -191,7 +191,7 @@ export type DriverBindingInput = OnlineMutationContext & {
   confirmedByUser:true;
 };
 export type DriverBindingsSnapshot = { revision: number; bindings: GameIdentityBinding[];candidates:GameIdentityCandidate[] };
-export type UploadPageInput = OnlineMutationContext & { view: "queue" | "history"; cursor: string | null; limit: number };
+type UploadPageInput = OnlineMutationContext & { view: "queue" | "history"; cursor: string | null; limit: number };
 export type RemoveSharedLapInput = OnlineMutationContext & { remoteJobId: string };
 export interface OnlineLocalPort {
   getDriverBindings(): Promise<DriverBindingsSnapshot>;

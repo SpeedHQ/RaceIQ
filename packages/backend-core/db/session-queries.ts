@@ -35,6 +35,7 @@ import { wsManager } from "../runtime/websocket-manager";
 import type { SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import type { PublishedManifest, LapWindow } from "@raceiq/capture-splitting";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
+import { storedLapProvenance } from "./live-capture-queries";
 import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
@@ -111,14 +112,7 @@ async function notifySessionCaptureSplitStatus(sessionId: number): Promise<void>
 function captureLapWindow(lap: RecordedLap, source: RecordedSource | undefined): LapWindow {
   return {
     lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount!,
-    ...(lap.lapGuid == null ? {} : { lapGuid: lap.lapGuid }),
-    ...(source?.originalActivityId == null ? {} : { originalActivityId: source.originalActivityId }),
-    ...(source?.originalSourceRevision == null ? {} : { originalSourceRevision: source.originalSourceRevision }),
-    ...(lap.driverAttribution == null ? {} : { driverAttribution: lap.driverAttribution }),
-    ...(lap.driverAttributionStints == null ? {} : { driverAttributionStints: lap.driverAttributionStints }),
-    ...(lap.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
-    ...(lap.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
-    ...(lap.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+    ...storedLapProvenance(lap, source),
   };
 }
 

@@ -165,7 +165,7 @@ export async function startOnlineWorker(nativeBindings:NativeBindingHostControl)
     throw new OnlineWorkerUnavailable();
   }
 }
-export function stopOnlineWorker(): Promise<void> {
+function stopOnlineWorker(): Promise<void> {
   endStartup();
   if (stopPromise) return stopPromise;
   const wasAvailable = available;

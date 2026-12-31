@@ -4,21 +4,10 @@ import { db, readDb } from "./index";
 import { onlineRecordingSources } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 
-export interface OnlineRecordingSourceState {
+interface OnlineRecordingSourceState {
   generation: number;
   reprocessPending: boolean;
   reprocessToken: string | null;
-}
-
-/** Advance source revision without stealing an active reprocess lock. */
-export async function revokeOnlineRecordingSource(sessionId: number): Promise<number> {
-  await withDatabaseWrite(() => db.insert(onlineRecordingSources).values({ sessionId, generation: 1 })
-    .onConflictDoUpdate({ target: onlineRecordingSources.sessionId, set: { generation: sql`${onlineRecordingSources.generation}+1` } }).run(),
-  undefined, "online-recording-source-revoke");
-  const row = await readDb.select({ generation: onlineRecordingSources.generation })
-    .from(onlineRecordingSources).where(eq(onlineRecordingSources.sessionId, sessionId)).get();
-  if (!row) throw new Error(`Recording source lock ${sessionId} disappeared`);
-  return row.generation;
 }
 
 /** Admit a source mutation only when no reprocess token owns this source. */

@@ -19,7 +19,7 @@ const StateSchema = z.object({
   oldSessionCleared: z.boolean(),
 }).strict();
 
-export type PersistedOnlineState = z.infer<typeof StateSchema>;
+type PersistedOnlineState = z.infer<typeof StateSchema>;
 
 function initial(): PersistedOnlineState {
   return { version: 2, accountEpoch: randomUUID(), revision: 0, profile: null, preferences: null,

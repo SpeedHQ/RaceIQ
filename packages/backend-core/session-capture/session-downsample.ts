@@ -18,8 +18,7 @@ import { isSessionActive } from "../telemetry/live-pipeline";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import { listSessionCaptureFiles, loadReferencedCapturePaths, removeEmptyBundles } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
-import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
-import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { compactDownsampleSession, discardDownsampleBundles, downsampleSourceFiles, prepareDownsampleReplacement, type DownsampleReplacement } from "./downsample-bundles";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
@@ -480,13 +479,8 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
     if (sourceState === null) return { kind: "skipped", skip: { sessionIds, reason: "missing" } };
     const rewriteIdentity = `${request.targetHz}:${planned.size}:${sourceState.ino}:${sourceState.mtimeMs}`;
     if (notSmallerSources.get(planned.path) === rewriteIdentity) return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
-    const releases: Array<() => void> = [];
+    const releaseSources = await acquireSessionSourceMutations(sessionIds);
     try {
-      for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
-      for (const sessionId of sessionIds) {
-        if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-        if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-      }
     const currentPlan = await buildSessionDownsamplePlan(request, { onlyPath: planned.path });
     const group = currentPlan.groups.find((candidate) => candidate.path === planned.path);
     if (!group) {
@@ -624,7 +618,7 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       throw error;
     }
     } finally {
-      for (const release of releases.reverse()) release();
+      releaseSources();
     }
   });
 }

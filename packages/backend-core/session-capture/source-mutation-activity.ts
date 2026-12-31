@@ -1,3 +1,5 @@
+import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
+
 const activeBySession = new Map<number, symbol>();
 let observer: ((sessionId: number, active: boolean) => void) | null = null;
 
@@ -28,6 +30,24 @@ export function beginSessionSourceMutation(sessionId: number): () => void {
     activeBySession.delete(sessionId);
     observer?.(sessionId, false);
   };
+}
+
+export async function acquireSessionSourceMutations(sessionIds: readonly number[]): Promise<() => void> {
+  const releases: Array<() => void> = [];
+  const releaseAll = () => {
+    for (const release of releases.reverse()) release();
+  };
+  try {
+    for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
+    for (const sessionId of sessionIds) {
+      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
+      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+    }
+    return releaseAll;
+  } catch (error) {
+    releaseAll();
+    throw error;
+  }
 }
 
 /** Main-host metadata proof for work that can invalidate a session's source artifacts. */

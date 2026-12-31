@@ -21,7 +21,7 @@ function call<T>(request: Promise<Pick<Response, "status" | "json">>, validate: 
 }
 const commandStatuses = [200, 400, 401, 403, 404, 409, 429, 500, 503] as const;
 const failureStatuses = [400, 401, 403, 404, 409, 429, 500, 503] as const;
-export const raceIqOnlinePort: RaceIqOnlinePort = {
+const raceIqOnlinePort: RaceIqOnlinePort = {
   getState: () => call(client.api.online.state.$get(), isOnlineState, [200]),
   connect: (input: ConnectInput) => call(client.api.online.connect.$post({ json: input }), isConnect, [202, ...failureStatuses]),
   cancelSignIn: (input: CancelSignInInput) => call(client.api.online.connect.cancel.$post({ json: input }), isOnlineCommandResult, commandStatuses),

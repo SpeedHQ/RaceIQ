@@ -19,6 +19,44 @@ import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
 import { fastestLapUpsert } from "@raceiq/db/online-fastest-lap-queries";
 
+interface LapAttribution {
+  stints: readonly DriverAttributionStint[];
+  attribution: LapDriverAttribution;
+  source: { domain: string; startMs: number; endMs: number };
+}
+
+type LapWriteParams = [
+  sessionId: number,
+  lapNumber: number,
+  lapTime: number,
+  isValid: boolean,
+  rawByteOffset: number | null,
+  rawFrameCount: number,
+  profileId?: number | null,
+  tuneId?: number | null,
+  invalidReason?: string | null,
+  sectors?: number[] | null,
+  classification?: LapClassification | null,
+  versionIdentity?: TelemetryVersionIdentity,
+  nativeSectors?: number[] | null,
+  timingSource?: "native" | "derived-boundary" | null,
+  driverAttribution?: LapAttribution,
+];
+
+function countsForFastestLap(
+  session: Pick<typeof sessions.$inferSelect, "gameId" | "trackId" | "carId" | "recordingOrigin" | "recordingInstallationId">,
+  lapTimeMs: number,
+  isValid: boolean,
+  classification: LapClassification | null,
+  driverAttribution: LapAttribution | undefined,
+): boolean {
+  return isValid && isPaceLap(classification) && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
+    session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
+    session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
+    driverAttribution?.attribution === "Self" &&
+    isWholeLapSelf(driverAttribution.stints, driverAttribution.source.startMs, driverAttribution.source.endMs, driverAttribution.source.domain);
+}
+
 export async function updateLapNotes(id: number, notes: string | null): Promise<void> {
   await withDatabaseWrite(() => db.update(laps).set({ notes }).where(eq(laps.id, id)).run());
 }
@@ -43,25 +81,9 @@ export async function updateLapValidity(id: number, isValid: boolean, invalidRea
  * the fastest-5 rule silently re-excluding it on the next lap save.
  */
 
-export function insertLap(
-  sessionId: number,
-  lapNumber: number,
-  lapTime: number,
-  isValid: boolean,
-  rawByteOffset: number | null,
-  rawFrameCount: number,
-  profileId: number | null = null,
-  tuneId: number | null = null,
-  invalidReason: string | null = null,
-  sectors: number[] | null = null,
-  classification: LapClassification | null = null,
-  versionIdentity?: TelemetryVersionIdentity,
-  nativeSectors: number[] | null = null,
-  timingSource: "native" | "derived-boundary" | null = null,
-  driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
-): Promise<number> {
-  const trip = liveTripOf(sessionId);
-  return withDatabaseWrite(() => doInsertLap(trip, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution), undefined, "lap.insert")
+export function insertLap(...args: LapWriteParams): Promise<number> {
+  const trip = liveTripOf(args[0]);
+  return withDatabaseWrite(() => doInsertLap(trip, ...args), undefined, "lap.insert")
     .then(async ({ lapId, publishRun }) => {
       await publishRun?.().catch(reportRunFailure);
       return lapId;
@@ -82,21 +104,9 @@ function recordLapInRun(runLink: LapRunLink, lapId: number): Promise<(() => Prom
 
 async function doInsertLap(
   trip: Trip | undefined,
-  sessionId: number,
-  lapNumber: number,
-  lapTime: number,
-  isValid: boolean,
-  rawByteOffset: number | null,
-  rawFrameCount: number,
-  profileId: number | null,
-  tuneId: number | null,
-  invalidReason: string | null,
-  sectors: number[] | null,
-  classification: LapClassification | null,
-  versionIdentity?: TelemetryVersionIdentity,
-  nativeSectors: number[] | null = null,
-  timingSource: "native" | "derived-boundary" | null = null,
-  driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
+  ...[sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId = null, tuneId = null,
+    invalidReason = null, sectors = null, classification = null, versionIdentity, nativeSectors = null, timingSource = null,
+    driverAttribution]: LapWriteParams
 ): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
   const runLink = await linkLapToRun(sessionId, trip, { lapTime, isValid, invalidReason, classification });
   const lapId = await db.transaction(async (tx) => {
@@ -148,11 +158,7 @@ async function doInsertLap(
       lapGuid, originalActivityId: session.originalActivityId, ownerUserId: session.ownerUserId, sourceRevision: session.originalSourceRevision,
     }).run();
     const lapTimeMs = Math.round(lapTime * 1000);
-    if (invalidReason !== "incomplete" && isValid && isPaceLap(classification) && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
-        session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
-        session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
-        driverAttribution?.attribution === "Self" &&
-        isWholeLapSelf(driverAttribution.stints, driverAttribution.source.startMs, driverAttribution.source.endMs, driverAttribution.source.domain)) {
+    if (invalidReason !== "incomplete" && countsForFastestLap(session, lapTimeMs, isValid, classification, driverAttribution)) {
       await tx.run(fastestLapUpsert(session.gameId, session.trackId, session.carId, result.id, lapTimeMs));
     }
     return result.id;
@@ -162,14 +168,10 @@ async function doInsertLap(
 
 /** Complete the exact retained provisional row; never delete, remint, or infer a GUID. */
 export async function updateCapturedLap(
-  lapId: number, sessionId: number, lapNumber: number, lapTime: number, isValid: boolean,
-  rawByteOffset: number | null, rawFrameCount: number, profileId: number | null,
-  tuneId: number | null, invalidReason: string | null, sectors: number[] | null,
-  classification: LapClassification | null,
-  versionIdentity?: TelemetryVersionIdentity,
-  nativeSectors: number[] | null = null,
-  timingSource: "native" | "derived-boundary" | null = null,
-  driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
+  lapId: number,
+  ...[sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId = null, tuneId = null,
+    invalidReason = null, sectors = null, classification = null, versionIdentity, nativeSectors = null, timingSource = null,
+    driverAttribution]: LapWriteParams
 ): Promise<number> {
   const trip = liveTripOf(sessionId);
   let updatedLap = false;
@@ -217,11 +219,7 @@ export async function updateCapturedLap(
         sql`${laps.rawByteOffset} IS ${rawByteOffset}`, eq(laps.isValid, false))).returning({ id: laps.id }).get();
       if (!updated) throw new Error("Provisional lap source window changed");
       const lapTimeMs = Math.round(lapTime * 1000);
-      if (previous.onlineEvaluatedAt === null && isValid && isPaceLap(classification) && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
-          session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
-          session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
-          driverAttribution?.attribution === "Self" &&
-          isWholeLapSelf(driverAttribution.stints, driverAttribution.source.startMs, driverAttribution.source.endMs, driverAttribution.source.domain)) {
+      if (previous.onlineEvaluatedAt === null && countsForFastestLap(session, lapTimeMs, isValid, classification, driverAttribution)) {
         await tx.run(fastestLapUpsert(session.gameId, session.trackId, session.carId, lapId, lapTimeMs));
       }
       await tx.delete(lapMetrics).where(eq(lapMetrics.lapId, lapId));

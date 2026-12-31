@@ -1,5 +1,5 @@
 import type { OnlineErrorCode } from "../contracts/index";
-export type OnlineCommandStatus=200|202|400|401|403|404|409|429|500|503;
+type OnlineCommandStatus=200|202|400|401|403|404|409|429|500|503;
 const STATUS_BY_CODE: Partial<Record<OnlineErrorCode, OnlineCommandStatus>> = {
   invalid_request: 400, unsupported_game: 400, unknown_track: 400, unknown_car: 400, ineligible_lap: 400, name_not_allowed: 400,
   not_connected: 401, auth_failed: 401, auth_cancelled: 401,

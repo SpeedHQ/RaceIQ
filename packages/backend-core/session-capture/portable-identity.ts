@@ -402,6 +402,15 @@ async function insertPortableLap(tx: Transaction, sessionId: number, lap: Portab
   return lapId;
 }
 
+async function registerPortableOriginal(tx: Transaction, sessionId: number, identity: PortableCaptureIdentity): Promise<boolean> {
+  if (identity.representation.kind !== "original" || !identity.originalSource || !identity.originalActivityId) return false;
+  await registerVerifiedPortableOriginalInTransaction(tx, sessionId, {
+    schemaVersion: 1, originalActivityId: identity.originalActivityId, sourceRevision: identity.originalSource.sourceRevision,
+    originalLapGuids: identity.originalSource.originalLapGuids, ownerUserId: identity.ownerUserId, coverage: "complete", origin: "verified_portable",
+  }, identity.originalSource.nativeRecordHash);
+  return true;
+}
+
 async function preservePortableSourceFacts(tx: Transaction, sessionId: number, identity: PortableCaptureIdentity): Promise<void> {
   const duration = identity.representation.kind === "original" && identity.originalSource ? identity.session.duration : null;
   const prior = (await tx.execute({ sql: "SELECT native_capture_origin,capture_format_version,capture_frame_clock,capture_clock_anchor_json FROM sessions WHERE id=?", args: [sessionId] })).rows[0];
@@ -553,12 +562,8 @@ async function registerPortableCapture(bytesInput: Buffer, input: unknown, conte
         const classification = known ? lapClassificationSchema.parse(known.classification) : lap.classification ?? null;
         result.push({ lapId, sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification, carId: context.carId, trackId: context.trackId });
       }
-      if (identity.representation.kind === "original" && identity.originalSource && identity.originalActivityId) {
+      if (await registerPortableOriginal(tx, sessionId, identity)) {
         // Restore source bytes, but never repair ambiguous lap identity or reassign ownership.
-        await registerVerifiedPortableOriginalInTransaction(tx, sessionId, {
-          schemaVersion: 1, originalActivityId: identity.originalActivityId, sourceRevision: identity.originalSource.sourceRevision,
-          originalLapGuids: identity.originalSource.originalLapGuids, ownerUserId: identity.ownerUserId, coverage: "complete", origin: "verified_portable",
-        }, identity.originalSource.nativeRecordHash);
         await tx.execute({ sql: `UPDATE sessions SET raw_file=?,capture_layout_version=NULL,capture_manifest_file=NULL,capture_archive_file=NULL,
           downsampled_frequency_hz=NULL,capture_format_version=1 WHERE id=?`, args: [path, sessionId] });
         for (const [index, imported] of result.entries()) {
@@ -580,10 +585,7 @@ async function registerPortableCapture(bytesInput: Buffer, input: unknown, conte
       const lapId = await insertPortableLap(tx, sessionId, lap, identity);
       result.push({ lapId, sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification: lap.classification ?? null, carId: context.carId, trackId: context.trackId });
     }
-    if (identity.representation.kind === "original" && identity.originalSource && identity.originalActivityId) {
-      await registerVerifiedPortableOriginalInTransaction(tx, sessionId, { schemaVersion: 1, originalActivityId: identity.originalActivityId, sourceRevision: identity.originalSource.sourceRevision,
-        originalLapGuids: identity.originalSource.originalLapGuids, ownerUserId: identity.ownerUserId, coverage: "complete", origin: "verified_portable" }, identity.originalSource.nativeRecordHash);
-    }
+    await registerPortableOriginal(tx, sessionId, identity);
     await preservePortableSourceFacts(tx, sessionId, identity);
     used = true;
     return { packetCount: identity.laps.reduce((sum, lap) => sum + lap.rawFrameCount, 0), laps: result, sessionIds: [sessionId] };

@@ -19,8 +19,7 @@ import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { enqueueLmuOpponentIndex, invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { canonicalFilesystemPath, hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
-import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
-import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 
 export type RecordingDirectoryMoveStatus = { operationId: string | null; state: "idle" | "moving" | "complete" | "error"; phase: "copying" | "committing" | "removing-sources" | null; completedFiles: number; totalFiles: number; directory: string; code: string | null; error: string | null };
 type Entry = { source: string; destination: string; size: number; sha256: string; published: boolean; publication?: { dev: string; ino: string } };
@@ -517,18 +516,8 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     entries.push({ source, destination: resolve(newDirectory, relative(oldDirectory, source)), ...digest, published: false });
   }
   const journal: Journal = { version: 1, operationId, oldDirectory, newDirectory, oldSetting: setting, entries, references };
-  const releases: Array<() => void> = [];
   const sessionIds = [...new Set(references.map((reference) => reference.sessionId))].sort((a, b) => a - b);
-  try {
-    for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
-    for (const sessionId of sessionIds) {
-      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-    }
-  } catch (error) {
-    for (const release of releases.reverse()) release();
-    throw error;
-  }
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
   const temporaryFiles: string[] = [];
   let referencesTouched = false;
@@ -555,7 +544,7 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     throw error;
   }
   } finally {
-    for (const release of releases.reverse()) release();
+    releaseSources();
   }
 }
 

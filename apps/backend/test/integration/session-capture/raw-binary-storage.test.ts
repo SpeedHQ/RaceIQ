@@ -20,7 +20,7 @@ import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-captur
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
-import { readOnlineRecordingSource, revokeOnlineRecordingSource, claimOnlineRecordingSourceReprocess, releaseOnlineRecordingSourceReprocess } from "@raceiq/db/online-recording-source-queries";
+import { readOnlineRecordingSource, claimOnlineRecordingSourceReprocess, releaseOnlineRecordingSourceReprocess } from "@raceiq/db/online-recording-source-queries";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";

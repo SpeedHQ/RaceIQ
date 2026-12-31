@@ -7,7 +7,7 @@ import { releaseLocalAccountOwnerSql } from "./migrations";
 import { getRecordingInstallationId } from "./recording-origin";
 import { isWholeLapSelf, type DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 
-export interface OnlineUploadWinner {
+interface OnlineUploadWinner {
   lapId: number;
   gameId: string;
   trackId: string;
@@ -26,9 +26,9 @@ interface OnlineLapRequestState {
   uploadedAt: string | null;
   retryAfter: string | null;
 }
-export interface OnlineLapUpload extends OnlineUploadWinner, OnlineLapRequestState {}
-export interface OnlineUploadWinnerPage { items: OnlineUploadWinner[]; nextCursor: number | null }
-export interface RetainedOnlineLapRequest {
+interface OnlineLapUpload extends OnlineUploadWinner, OnlineLapRequestState {}
+interface OnlineUploadWinnerPage { items: OnlineUploadWinner[]; nextCursor: number | null }
+interface RetainedOnlineLapRequest {
   accountId: string;
   idempotencyKey: string;
   payloadFingerprint: string;

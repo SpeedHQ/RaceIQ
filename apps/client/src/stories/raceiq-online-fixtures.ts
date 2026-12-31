@@ -3,7 +3,7 @@ import type { OnlineUiHost } from "@raceiq/online/contracts/ui-host";
 import { onlineUiHost } from "../features/online-host";
 
 // Presentation fixtures only. Never imported by production components or adapters.
-export const fixturePolicy = { termsVersion: "preview-terms-1", privacyVersion: "preview-privacy-1" };
+const fixturePolicy = { termsVersion: "preview-terms-1", privacyVersion: "preview-privacy-1" };
 export const signedOutFixture: OnlineState = {
   contractVersion: 1, revision: 1, accountEpoch: "preview-signed-out", service: "available",
   connection: { status: "signed_out" }, invited: null, accountBlocked: false, identity: null,

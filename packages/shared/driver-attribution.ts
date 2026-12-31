@@ -1,6 +1,6 @@
 import type { GameId } from "./games/ids";
 
-export type DriverAttribution = "Self" | "Other" | "Unknown";
+type DriverAttribution = "Self" | "Other" | "Unknown";
 export type LapDriverAttribution = DriverAttribution | "Mixed";
 
 /** Measured duration allocation; source-clock coverage stays distinct from raw elapsed time. */
@@ -54,7 +54,7 @@ export interface CapturedDriverBinding {
   readonly revision: number;
 }
 
-export interface ResolvedDriverAttribution {
+interface ResolvedDriverAttribution {
   attribution: DriverAttribution;
   bindingRevision: number | null;
   bindingSnapshot?: CapturedDriverBinding;
@@ -88,7 +88,7 @@ export interface DriverAttributionStint {
   bindingSnapshot?: CapturedDriverBinding;
 }
 
-export interface DriverAttributionObservation {
+interface DriverAttributionObservation {
   actor: NativeDriverActor | null;
   gameId: GameId;
   source: string;
@@ -99,7 +99,7 @@ export interface DriverAttributionObservation {
   maxAgeMs: number;
 }
 
-export interface DriverAttributionStintInput extends DriverAttributionObservation {
+interface DriverAttributionStintInput extends DriverAttributionObservation {
   startMs: number;
   endMs: number | null;
   evidenceValidUntilMs: number;

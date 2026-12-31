@@ -161,7 +161,7 @@ function addLap(target: Accumulator, row: SourceLap, attribution: Attribution): 
   }
 }
 export type DriverSummaryLapFact = SourceLap;
-export type ReducedDriverSummary = { summary: DriverSummary; context: DriverSummaryResponse["context"]; coverage: ProfileCoverage };
+type ReducedDriverSummary = { summary: DriverSummary; context: DriverSummaryResponse["context"]; coverage: ProfileCoverage };
 function* reduceSourceFactSteps(rows: readonly DriverSummaryLapFact[]): Generator<void, { projection: ReducedDriverSummary; total: Accumulator }> {
   const all = accumulator(), byGame = new Map<string, Accumulator>();
   const context = { basis: "positive_lap_time" as const, other: { laps: 0, seconds: 0 }, mixed: { laps: 0, seconds: 0 }, unknown: { laps: 0, seconds: 0 } };

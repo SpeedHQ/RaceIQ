@@ -46,8 +46,7 @@ import { fileIdentity, withVerifiedGzip } from "./gzip-swap";
 import { loadCaptureManifest } from "./source-loader";
 import { findLapsToSlice, sliceLapFile, type LapSlicingOutcome, type LapToSlice } from "./lap-slicer";
 import { BUNDLE_TEMP_NAME, isKeptAsIs, UnreadableCaptureError, zstdCaptureFileInPlace } from "./zstd-swap";
-import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
-import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { preserveLmuOpponentIndex, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const COMPRESSION_DELAY_MS = 30 * 60 * 1000;
@@ -85,16 +84,11 @@ async function writeCompressedFile(binPath: string): Promise<CompressedFile> {
 }
 
 async function withSourceMutation<T>(sessionIds: readonly number[], operation: () => Promise<T>): Promise<T> {
-  const releases: Array<() => void> = [];
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
-    for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
-    for (const sessionId of sessionIds) {
-      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-    }
     return await operation();
   } finally {
-    for (const release of releases.reverse()) release();
+    releaseSources();
   }
 }
 

@@ -21,7 +21,7 @@ type Row = Record<string, unknown>;
 const n = (value: unknown): number => Number(value ?? 0);
 const nullableNumber = (value: unknown): number | null => value == null ? null : Number(value);
 const instant = (value: string): number => Date.parse(value);
-export interface DashboardRankingFacts {
+interface DashboardRankingFacts {
   seconds: number;
   laps: number;
   gameId: string;

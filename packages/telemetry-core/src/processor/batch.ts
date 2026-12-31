@@ -24,14 +24,14 @@ export interface TelemetryBatchBootstrap {
   completeLapStart?: boolean;
 }
 export type TelemetryBatchInput = TelemetryBatchFrame | TelemetryBatchBootstrap | { type: "segment-context"; completeLapStart?: boolean } | { type: "segment-context-end" } | { type: "segment-boundary" };
-export interface TelemetryBatchLap {
+interface TelemetryBatchLap {
   timingSource?: "native" | "derived-boundary" | null;
   classification: LapClassification | null;
   sessionKey: number; lapNumber: number; lapTime: number; packets: readonly TelemetryPacket[];
   sectors: number[] | null; valid: boolean; invalidReason: string | null;
   byteOffset: number | null; frameCount: number; complete: boolean;
 }
-export interface TelemetryBatchSession {
+interface TelemetryBatchSession {
   sessionKey: number; gameId: GameId; carId: string; trackId: string;
   sessionUID?: string;
 }

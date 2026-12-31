@@ -1,6 +1,4 @@
-import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions, RaceIqOnlinePort } from "@raceiq/online/contracts";
-
-export type { RaceIqOnlinePort };
+import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions } from "@raceiq/online/contracts";
 
 export class OnlineTransportFailure extends Error implements OnlineTransportError {
   readonly kind = "transport";

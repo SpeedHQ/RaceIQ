@@ -1,7 +1,7 @@
 import type { NativeDriverActor, NativeDriverSourceCapability } from "@raceiq/shared/driver-attribution";
 
 /** F1's selected participant carries human/AI control state and network ID; neither is a RaceIQ account. */
-export const f1DriverAttributionCapability: NativeDriverSourceCapability = {
+const f1DriverAttributionCapability: NativeDriverSourceCapability = {
   gameId: "f1-2025",
   source: "f1-2025-udp-participant",
   nativeActorEvidence: "participants[playerCarIndex].aiControlled=human + networkId",

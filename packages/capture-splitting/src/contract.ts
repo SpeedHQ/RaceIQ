@@ -7,7 +7,6 @@ export const MAX_CAPTURE_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7", "raceroom"]);
 export type GameId = typeof GameId.Type;
 export const SourceDescriptorSchema = Schema.Struct({ path: Schema.String, revision: Schema.String });
-export type SourceDescriptor = typeof SourceDescriptorSchema.Type;
 
 /**
  * Games whose direct captures record every trailing context frame on each chunk,
@@ -17,7 +16,7 @@ export const TRAILING_CONTEXT_GAME_IDS: ReadonlySet<GameId> = new Set<GameId>(["
 /** Frames a direct capture can retain while a running-start candidate is pending. */
 export const MAX_CANDIDATE_SUFFIX_FRAMES = 1_200;
 
-export const DriverActorSchema = Schema.Struct({
+const DriverActorSchema = Schema.Struct({
   gameId: GameId,
   source: Schema.String,
   actorId: Schema.String,
@@ -27,7 +26,7 @@ export const DriverActorSchema = Schema.Struct({
   observedAtMs: Schema.Finite,
   evidenceExpiresAtMs: Schema.optional(Schema.Finite),
 });
-export const DriverAttributionStintSchema = Schema.Struct({
+const DriverAttributionStintSchema = Schema.Struct({
   gameId: GameId,
   source: Schema.String,
   sessionId: Schema.String,
@@ -47,7 +46,6 @@ export const DriverAttributionStintSchema = Schema.Struct({
     revision: PositiveInt,
   })),
 });
-export type DriverAttributionStint = typeof DriverAttributionStintSchema.Type;
 
 export const LapProvenanceFields = {
   lapGuid: Schema.optional(Schema.String),

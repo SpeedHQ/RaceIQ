@@ -702,7 +702,7 @@ export function resolveLiveLapCaptureArtifact(
     chunk, publicationIdentity: `${snapshot.captureEpoch}\0${snapshot.generation}\0${chunk.id}\0${chunk.memberOffset}:${chunk.compressedByteLength}:${chunk.byteLength}`,
   };
 }
-export interface ResolvedCaptureArtifact {
+interface ResolvedCaptureArtifact {
   path: string;
   artifact?: SessionCaptureSource["artifact"];
   manifest: PublishedManifest;
@@ -718,7 +718,7 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
   return resolvePublishedCaptureArtifact(manifestPath, chunkId, true, expectedLapId, reference);
 }
 /** Apply the same path, symlink, size, and archive checks to actual native context members. */
-export async function resolveCaptureContextArtifact(manifestPath: string, chunkId: string): Promise<ResolvedCaptureArtifact> {
+async function resolveCaptureContextArtifact(manifestPath: string, chunkId: string): Promise<ResolvedCaptureArtifact> {
   return resolvePublishedCaptureArtifact(manifestPath, chunkId, false);
 }
 async function resolvePublishedCaptureArtifact(manifestPath: string, chunkId: string, lapOnly: boolean, expectedLapId?: number, reference?: CaptureArtifactReference): Promise<ResolvedCaptureArtifact> {

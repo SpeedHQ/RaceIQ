@@ -8,7 +8,7 @@ import { withDatabaseTransaction, withDatabaseWrite } from "@raceiq/db/write-coo
 import type { OnlineWorkerPort } from "@raceiq/online/server/worker-protocol";
 
 export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
-export type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; callbackOrigin: string; mayClaimOwner: boolean; revision: number; expiresAt: number; complete?: boolean; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
+type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; callbackOrigin: string; mayClaimOwner: boolean; revision: number; expiresAt: number; complete?: boolean; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
 const FLOW_SECONDS = 10 * 60;
 const MAX_DISCORD_ATTEMPTS = 256;
 
@@ -207,6 +207,7 @@ export class DashboardAuth {
     if (this.discordMode && !this.ownerId && !mayClaimOwner) throw new AccessError("sign_in_on_pc_first", 403);
   }
   /** `local` means the request was proven to come from this PC. */
+  // fallow-ignore-next-line unused-class-member -- auth-routes.ts calls this through getDashboardAuth()
   async beginDiscordSignIn(input: { callbackUrl: string; flow: string; origin: string; request: Request; local?: boolean; language?: string }) {
     const row = await this.read();
     await this.refreshDiscordOwner();
@@ -239,6 +240,7 @@ export class DashboardAuth {
       throw new AccessError("provider_unavailable", 503);
     }
   }
+  // fallow-ignore-next-line unused-class-member -- auth-routes.ts calls this through getDashboardAuth()
   async completeDiscordSignIn(callbackId: string, callbackUrl: string) {
     const attempt = [...this.discordAttempts.values()].find((entry) => entry.callbackId === callbackId);
     if (!attempt || !attempt.workerAttemptId || attempt.complete || attempt.expiresAt <= Date.now()) throw new AccessError("invalid_completion");
@@ -414,7 +416,6 @@ export class DashboardAuth {
     if (this.discordMode && !this.envPassword) throw new AccessError("discord_login_required", 409);
     return this.issueSession(request, await this.verify(password));
   }
-  // fallow-ignore-next-line unused-class-member -- called through the auth instance in routes/auth-routes.ts
   async logout(request: Request) {
     const token = /(?:^|;\s*)raceiq_session=([a-f0-9]{64})(?:;|$)/.exec(request.headers.get("cookie") ?? "")?.[1];
     if (token) await withDatabaseWrite(() => this.database.execute({ sql: "DELETE FROM dashboard_sessions WHERE token_hash = ?", args: [digest(token)] }));

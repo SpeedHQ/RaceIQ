@@ -7,6 +7,23 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { cacheDelete } from "./telemetry-replay-storage";
 
+type LapProvenanceRow = Pick<typeof laps.$inferSelect,
+  "lapGuid" | "driverAttribution" | "driverAttributionStints" | "sourceClockDomain" | "sourceLapStartMs" | "sourceLapEndMs">;
+type SourceProvenanceRow = Pick<typeof sessions.$inferSelect, "originalActivityId" | "originalSourceRevision">;
+
+export function storedLapProvenance(lap: LapProvenanceRow, source: SourceProvenanceRow | undefined) {
+  return {
+    ...(lap.lapGuid == null ? {} : { lapGuid: lap.lapGuid }),
+    ...(source?.originalActivityId == null ? {} : { originalActivityId: source.originalActivityId }),
+    ...(source?.originalSourceRevision == null ? {} : { originalSourceRevision: source.originalSourceRevision }),
+    ...(lap.driverAttribution == null ? {} : { driverAttribution: lap.driverAttribution }),
+    ...(lap.driverAttributionStints == null ? {} : { driverAttributionStints: lap.driverAttributionStints }),
+    ...(lap.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
+    ...(lap.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
+    ...(lap.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+  };
+}
+
 export interface LiveCaptureIdentity { sessionId: number; captureEpoch: string; attempt: string; }
 interface LiveCaptureProgress {
   sequence: number;
@@ -179,14 +196,7 @@ export async function commitLiveCaptureMember(input: LiveMemberCommit): Promise<
         (member.ownedFrameCount !== expected.frameCount && !(member.trailingContextFrameCount === 1 && member.ownedFrameCount === expected.frameCount - 1))) return false;
     member = Schema.decodeSync(LiveArchiveMemberSchema)({
       ...member,
-      ...(lap.lapGuid == null ? {} : { lapGuid: lap.lapGuid }),
-      ...(lap.originalActivityId == null ? {} : { originalActivityId: lap.originalActivityId }),
-      ...(lap.originalSourceRevision == null ? {} : { originalSourceRevision: lap.originalSourceRevision }),
-      ...(lap.driverAttribution == null ? {} : { driverAttribution: lap.driverAttribution }),
-      ...(lap.driverAttributionStints == null ? {} : { driverAttributionStints: lap.driverAttributionStints }),
-      ...(lap.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
-      ...(lap.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
-      ...(lap.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+      ...storedLapProvenance(lap, lap),
       sourceCoverageStart: member.sourceStart, sourceCoverageEnd: member.sourceStart + member.ownedFrameCount!,
       sourceCoverageComplete: true, sourceRevision: input.identity.captureEpoch,
     });

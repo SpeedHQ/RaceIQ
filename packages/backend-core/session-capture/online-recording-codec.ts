@@ -13,8 +13,8 @@ import { MAX_ONLINE_UPLOAD_BYTES, UPLOAD_GAME_ID } from "@raceiq/online/server/p
 import { isWholeLapSelf, type GameIdentityBinding } from "@raceiq/shared/driver-attribution";
 import { NativeAttributionTracker, getNativeSourceClock, nativeDriverBindings } from "@raceiq/game-sdk/lap-detection/native-attribution";
 
-export const MAX_ONLINE_CAPTURE_BYTES = 512 * 1024 * 1024;
-export const MAX_ONLINE_CAPTURE_FRAMES = 1_000_000;
+const MAX_ONLINE_CAPTURE_BYTES = 512 * 1024 * 1024;
+const MAX_ONLINE_CAPTURE_FRAMES = 1_000_000;
 const MAX_RECORD_BYTES = 16 * 1024 * 1024;
 const MAX_CONTEXT_FRAMES = 2;
 
@@ -32,7 +32,7 @@ export class OnlineRecordingError extends Error {
   }
 }
 
-export function assertNativeOnlineFrame(frame: Buffer): void {
+function assertNativeOnlineFrame(frame: Buffer): void {
   const triplet = frame.length >= 24 && frame.readUInt32LE(0) === ACEVO_PACKED_MAGIC ? unpackTriplet(frame) : null;
   if (!triplet || !triplet.physics.length || !triplet.graphics.length || !triplet.staticData.length ||
       24 + triplet.physics.length + triplet.graphics.length + triplet.staticData.length !== frame.length) {
@@ -216,7 +216,7 @@ export async function compressNativeOnlineRecording(bytes: Uint8Array): Promise<
   return output;
 }
 
-export interface NativeOnlineDriverContext {
+interface NativeOnlineDriverContext {
   trackId: string;
   carId: string;
   sourceClockDomain: string;

@@ -68,7 +68,9 @@
     "packages/game-ams2/test-support/generate-fixtures.ts",
     "packages/game-lmu/test/support/derive-opponents-fixture.ts",
     // Marketing asset exporters run by hand with `bun packages/tooling-marketing/src/marketing/<script>.ts`.
-    "packages/tooling-marketing/src/marketing/export-*.ts"
+    "packages/tooling-marketing/src/marketing/export-*.ts",
+    // Run by hand with an output path to refresh the RaceIQ online game list.
+    "packages/game-catalogs/scripts/export-online-metadata.ts"
   ],
   // Fallow skips **/build/** by default; tooling-build keeps first-party build scripts there.
   "ignorePatterns": ["!packages/tooling-build/src/build/**"],

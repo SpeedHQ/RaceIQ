@@ -4,8 +4,7 @@ import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
-  encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame,
-  encodeSegmentContextFrame, encodeSessionClockAnchor, encodeSparseCaptureFormatFrame, type SessionCaptureRecord,
+  encodeMetaFrame, encodeParserBootstrapFrame, encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { ChunkSchema, type Chunk, type GameId, type LapWindow } from "./contract";
@@ -28,17 +27,6 @@ export const isSourceNote = (record: SessionCaptureRecord): record is SourceNote
 
 /** Records that may sit between a lap's last frame and its completion frame. */
 export const isHeldBack = (record: SessionCaptureRecord): record is HeldBackRecord => isContextMarker(record) || isSourceNote(record);
-
-const markerBytes = (record: Exclude<SessionCaptureRecord, FrameRecord>): Buffer => {
-  if (isSourceNote(record)) return record.bytes;
-  switch (record.kind) {
-    case "clock-anchor": return encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs);
-    case "segment-boundary": return encodeSegmentBoundaryFrame();
-    case "segment-context": return encodeSegmentContextFrame();
-    case "segment-context-end": return encodeSegmentContextEndFrame();
-    case "parser-bootstrap": return encodeParserBootstrapFrame(record.gameId, record.payload);
-  }
-};
 
 const writeFailure = (error: unknown) =>
   new SplitFailure("IO", error instanceof Error ? error.message : String(error), { cause: error });
@@ -121,7 +109,7 @@ export class CaptureMemberWriter {
       this.frameCount++;
     } else {
       if (record.kind === "segment-boundary" || record.kind === "segment-context-end" || record.kind === "parser-bootstrap") this.encoder.reset();
-      await this.write(markerBytes(record));
+      await this.write(encodeSessionMetadataRecord(record));
     }
     this.countRecord(record.endOffset);
   }
@@ -147,7 +135,7 @@ export class CaptureMemberWriter {
   async writeHeldBackRecords(): Promise<void> {
     for (const record of this.heldBackRecords) {
       await this.openMember(null, record);
-      await this.write(markerBytes(record));
+      await this.write(encodeSessionMetadataRecord(record));
       this.countRecord(record.endOffset);
     }
     this.heldBackRecords.length = 0;

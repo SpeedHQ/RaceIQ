@@ -42,7 +42,7 @@ type ParserBootstrapRecord = {
   formatVersion: number;
   payload: Buffer;
 };
-export type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
+type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
 export type SessionCaptureRecord =
   | { kind: "frame"; offset: number; endOffset: number; prefixOffset?: number; frame: Buffer; frameTimeMs?: number }
   | { kind: "clock-anchor"; offset: number; endOffset: number; frameTimeMs: number; utcTimeMs: number }

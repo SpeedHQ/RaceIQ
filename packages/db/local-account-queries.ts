@@ -48,17 +48,6 @@ export async function claimLocalAccountOwner(onlineUserId:string,guard?:{isCurre
   }));
 }
 
-export async function listLocalGameBindings(): Promise<GameIdentityBinding[]> {
-  return readDb.select({
-    id: localGameBindings.id,
-    gameId: localGameBindings.gameId,
-    sourceKind: localGameBindings.sourceKind,
-    nativeIdentity: localGameBindings.nativeIdentity,
-    confirmation: localGameBindings.confirmation,
-    revision: localGameBindings.revision,
-  }).from(localGameBindings).orderBy(localGameBindings.gameId).all();
-}
-
 export async function getLocalGameBindingSnapshot(): Promise<{ revision: number; bindings: GameIdentityBinding[] }> {
   const tx = await readClient.transaction("read");
   try {
@@ -84,7 +73,7 @@ export async function getLocalGameBindingSnapshot(): Promise<{ revision: number;
   }
 }
 
-export interface GameBindingMutationGuard {expectedSnapshotRevision:number;isCurrent():boolean}
+interface GameBindingMutationGuard {expectedSnapshotRevision:number;isCurrent():boolean}
 /** Binding revisions are monotonic per game; each committed mutation advances the global snapshot revision atomically. */
 export async function upsertLocalGameBinding(binding: GameIdentityBinding,guard?:GameBindingMutationGuard): Promise<void> {
   if (!binding.id || !binding.gameId || !binding.sourceKind || !binding.nativeIdentity

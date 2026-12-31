@@ -100,20 +100,23 @@ export const SignedOut: Story = { args: { state: signedOutFixture } };
 export const Public: Story = { args: { state: publicFixture } };
 export const Private: Story = { args: { state: privateFixture } };
 export const PreferencesFailed: Story = { args: { state: preferencesFailedFixture } };
+async function signedInWithSharingLocked(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText("Preview Driver")).toBeVisible();
+  await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
+  return canvas;
+}
+
 export const CloudUnavailableWithAccount: Story = {
   args: { state: connectedServiceUnavailableFixture, settingsShell: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Preview Driver")).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
+    await signedInWithSharingLocked(canvasElement);
   },
 };
 export const ConsentRequiredDuringOutage: Story = {
   args: { state: connectedConsentRequiredUnavailableFixture, settingsShell: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Preview Driver")).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: m.online_share_title() })).toBeDisabled();
+    const canvas = await signedInWithSharingLocked(canvasElement);
     await expect(canvas.getByRole("button", { name: m.online_connect_accept() })).toBeDisabled();
   },
 };

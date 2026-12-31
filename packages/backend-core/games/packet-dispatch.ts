@@ -121,7 +121,7 @@ export function subscribeParserSource(listener: ParserSourceListener): () => voi
   };
 }
 
-export interface ParserDriverEvidenceInvalidation {
+interface ParserDriverEvidenceInvalidation {
   gameId: GameId;
   /** Explicit source capture clock when available; never synthesized at replay. */
   timestampMs?: number;

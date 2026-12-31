@@ -24,7 +24,7 @@ export interface DashboardMetricTotals {
   /** Track and car combinations whose best valid lap in the interval beats every earlier one. */
   newPersonalBests: number;
 }
-export interface DashboardLapMetricFlags {
+interface DashboardLapMetricFlags {
   positive: boolean;
   favouriteEligible: boolean;
   valid: boolean;

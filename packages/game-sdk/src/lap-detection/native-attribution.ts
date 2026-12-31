@@ -6,13 +6,13 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { classifyLapAttribution, resolveDriverAttribution, type CapturedDriverBinding, type DriverActorBinding, type DriverAttributionStint, type LapDriverAttribution, type NativeDriverActor } from "@raceiq/shared/driver-attribution";
 
-export interface NativeSourceClock {
+interface NativeSourceClock {
   domain: string;
   atMs: number;
   sessionId: string;
   source: string;
 }
-export interface NativeBindingDescriptor {
+interface NativeBindingDescriptor {
   schemaVersion: 1;
   actorId: string;
   bindingScope: "session" | "installation";
@@ -24,7 +24,7 @@ export function encodeNativeDriverBinding(actor: NativeDriverActor): string {
   return JSON.stringify({ schemaVersion: 1, actorId: actor.actorId, bindingScope: actor.bindingScope,
     ...(actor.bindingScope === "session" ? { sessionId: actor.sessionId } : {}) } satisfies NativeBindingDescriptor);
 }
-export function decodeNativeDriverBinding(nativeIdentity: string): NativeBindingDescriptor | null {
+function decodeNativeDriverBinding(nativeIdentity: string): NativeBindingDescriptor | null {
   try {
     const value: unknown = JSON.parse(nativeIdentity);
     if (!value || typeof value !== "object" || !("schemaVersion" in value) || value.schemaVersion !== 1 ||
@@ -114,7 +114,7 @@ interface Observation {
 const observations = new WeakMap<TelemetryPacket, Observation>();
 const MAX_EVIDENCE_AGE_MS = 2_000;
 /** Official F1 25 PARTICIPANTS cadence is five seconds; allow one second of jitter. */
-export const F1_PARTICIPANT_EVIDENCE_MAX_AGE_MS = 6_000;
+const F1_PARTICIPANT_EVIDENCE_MAX_AGE_MS = 6_000;
 export function nativeDriverEvidenceMaxAgeMs(gameId: GameId): number {
   return gameId === "ac-evo" ? 500
     : gameId === "f1-2025" ? F1_PARTICIPANT_EVIDENCE_MAX_AGE_MS : MAX_EVIDENCE_AGE_MS;
@@ -245,6 +245,7 @@ export function captureLapDriverAttribution(packets: readonly TelemetryPacket[],
   return { stints, attribution: classifyLapAttribution(stints, source.startMs, source.endMs, source.domain), source };
 }
 
+// fallow-ignore-next-line unused-type -- declaration files name this type
 export interface NativeBindingCandidateEvidence extends GameIdentityCandidate {
   nativeIdentity: string;
   bindingRevision: number;

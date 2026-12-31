@@ -4,7 +4,7 @@ import { createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform
 const PRODUCTION_ORIGIN = "https://online.getraceiq.com";
 const DEVELOPMENT_ORIGIN = "https://raceiq-leaderboard-dev.snazzieops.workers.dev";
 
-export type OnlinePlatform =
+type OnlinePlatform =
   | { kind: "production"; baseUrl: string }
   | { kind: "disabled" }
   | (OnlineTestPlatform & { kind: "local"; fetch: typeof globalThis.fetch; keystore: OnlineKeystore });

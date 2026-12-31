@@ -13,7 +13,7 @@ export function isSupportedReturnAddress(address: string): boolean {
     && !url.username && !url.password && !url.hash && !SIGN_IN_RESULT_PARAMETERS.some((key) => url.searchParams.has(key));
 }
 
-export interface DashboardSignInInput { callbackUrl: string }
+interface DashboardSignInInput { callbackUrl: string }
 export interface DashboardSignInAttempt { attemptId: string; authorizationUrl: string; expiresAt: number }
 export interface DashboardSignInCompletion { userId: string }
 export interface OnlineWorkerPort extends RaceIqOnlinePort, OnlineLocalPort {
@@ -61,6 +61,5 @@ export type HostResponse = { type: "host-response"; requestId: string } & (
 export type NativeBindingsChanged = {type:"native-bindings-changed";sourceRevision:number};
 export class OnlineWorkerUnavailable extends Error {
   readonly code = "service_unavailable";
-  readonly status = 503;
   constructor() { super("Online worker unavailable"); }
 }

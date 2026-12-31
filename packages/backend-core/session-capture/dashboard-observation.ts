@@ -14,7 +14,7 @@ const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1
 
 type TimeDomain = "utc" | "simulator";
 
-export interface DashboardSourceAttributionObservation {
+interface DashboardSourceAttributionObservation {
   sessionId: string;
   clockDomain: string;
   sourceTimeMs: number;

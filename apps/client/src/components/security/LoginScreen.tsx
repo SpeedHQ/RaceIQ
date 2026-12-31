@@ -6,7 +6,7 @@ import { loadDashboardAuth, useDashboardAuth } from "@raceiq/client-platform/rpc
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
-import { PasswordField, accessErrorMessage } from "@raceiq/settings/ui";
+import { PasswordField, accessErrorMessage, accessFailure } from "@raceiq/settings/ui";
 
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
   const { status, refresh } = useDashboardAuth();
@@ -25,10 +25,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     setDiscordError("");
     try {
       const response = await client.api.auth.discord.finish.$post({ json: {} });
-      if (!response.ok) {
-        const body = await response.json();
-        throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
-      }
+      if (!response.ok) throw await accessFailure(response);
       const result = await response.json();
       if (result.status === "pending") throw new Error("request_failed");
       const updated = await loadDashboardAuth();
@@ -49,10 +46,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     setDiscordError("");
     try {
       const response = await client.api.auth.discord.start.$post({ json: {} });
-      if (!response.ok) {
-        const body = await response.json();
-        throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
-      }
+      if (!response.ok) throw await accessFailure(response);
       const { authorizationUrl } = await response.json();
       window.location.assign(authorizationUrl);
     } catch (failure) {
@@ -77,10 +71,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
               setDiscordCancelPending(true);
               try {
                 const response = await client.api.auth.discord.cancel.$post({ json: {} });
-                if (!response.ok) {
-                  const body = await response.json();
-                  throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
-                }
+                if (!response.ok) throw await accessFailure(response);
                 if (status.pending) await router.navigate({ to: "/onboarding", search: { welcome: true, step: undefined, redirect: returnPath } });
                 else await router.navigate({ href: returnPath });
               } catch (failure) {
@@ -96,10 +87,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
             setError("");
             try {
               const response = await client.api.auth.login.$post({ json: { password } });
-              if (!response.ok) {
-                const body = await response.json();
-                throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
-              }
+              if (!response.ok) throw await accessFailure(response);
               setPassword("");
               await refresh();
             } catch (failure) {

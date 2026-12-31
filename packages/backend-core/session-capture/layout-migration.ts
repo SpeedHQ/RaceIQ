@@ -16,8 +16,7 @@ import { canonicalFilesystemPath, expectedDestination, inside, isCapture, journa
 import type { Journal, JournalEntry, LayoutMigrationProgress } from "./layout-migration-journal";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, recoverRecordingDirectoryMove, relocateRecordingDirectoryUnderReservation } from "./relocate-recordings";
 import { reserveRecordingStorageOperationWhenIdle } from "./storage-activity";
-import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
-import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { isSessionActive } from "./session-activity";
 
 import { clearSessionCaptureCache } from "./source-loader";
@@ -273,17 +272,12 @@ async function migrateEntry(journal: Journal, entry: JournalEntry): Promise<void
   await rmdir(dirname(entry.source)).catch(() => undefined);
 }
 async function migrateOwnedEntry(journal: Journal, entry: JournalEntry): Promise<void> {
-  const releases: Array<() => void> = [];
   const sessionIds = [...new Set(entry.references.map((reference) => reference.sessionId))];
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
-    for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
-    for (const sessionId of sessionIds) {
-      if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
-      if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
-    }
     await migrateEntry(journal, entry);
   } finally {
-    for (const release of releases.reverse()) release();
+    releaseSources();
   }
 }
 export async function startLayoutMigration(directory?: string): Promise<void> {

@@ -4,13 +4,13 @@ import type { UploadPageBoundary } from "./upload-dispatch";
 import { notifyOnlineSync } from "./sync-events";
 import { getOnlineRecordingError } from "./payload";
 import type { NativeBindingProof,NativeBindingCandidateSnapshot } from "./worker-protocol";
-export interface TrustedNativeBindingsPort {
+interface TrustedNativeBindingsPort {
   listCandidates():Promise<NativeBindingCandidateSnapshot>;
   resolveCandidate(candidateId:string,expectedBindingRevision:number):Promise<NativeBindingProof|null>;
   isCurrent(proof:NativeBindingProof):boolean;
   consumeCandidate(proof:NativeBindingProof):Promise<void>;
 }
-export interface OnlineLocalPlatform {
+interface OnlineLocalPlatform {
   readLapUploadItems(accountId:string,view:"queue"|"history",boundary:UploadPageBoundary|null,limit:number):Promise<UploadItem[]>;
   getAcceptedOnlineLap(accountId:string,remoteJobId:string):Promise<{lapId:number}|null>;
   setOnlineLapServerState(lapId:number,remoteJobId:string,state:{status:"removed";reason:null;rank:null},nextCheckAt:null):Promise<boolean>;
