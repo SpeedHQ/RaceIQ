@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { useSettings } from "@raceiq/client-platform/hooks/settings";
+import type { LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 type DisplaySettings = ReturnType<typeof useSettings>["displaySettings"];
 type SavedModel = { provider: string; model: string };
-type SavedAnalysis = SavedModel & { thinkingBudget: number | null; reasoningLevel: OpenAiReasoningLevel };
+type SavedAnalysis = SavedModel & { thinkingBudget: number | null; reasoningLevel: OpenAiReasoningLevel; localReasoning: LocalReasoningSelection | null };
 type SavedChat = SavedAnalysis & { subscriptionReasoningLevel: OpenAiReasoningLevel | null };
 type SavedDriverProfile = SavedModel & { backgroundEnabled: boolean; thinkingBudget: number | null; maxOutputTokens: number };
 type DriverProfileSettings = {
@@ -15,7 +16,8 @@ type DriverProfileSettings = {
   driverProfileMaxOutputTokens?: number;
 };
 
-const geminiBudget = (provider: string, budget: number | null | undefined) => provider === "gemini" ? (budget ?? null) : null;
+/** Kept for Gemini models that cannot think, so the budget is still there when the driver goes back to one that can. */
+export const geminiBudget = (provider: string, budget: number | null | undefined) => provider === "gemini" ? (budget ?? null) : null;
 
 function savedAnalysis(settings: DisplaySettings): SavedAnalysis {
   const provider = settings.aiProvider ?? "";
@@ -24,6 +26,7 @@ function savedAnalysis(settings: DisplaySettings): SavedAnalysis {
     model: settings.aiModel ?? "",
     thinkingBudget: geminiBudget(provider, settings.aiThinkingBudget),
     reasoningLevel: settings.aiReasoningLevel ?? "medium",
+    localReasoning: settings.aiLocalReasoning,
   };
 }
 
@@ -34,6 +37,7 @@ function savedChat(settings: DisplaySettings): SavedChat {
     model: settings.chatModel ?? "",
     thinkingBudget: geminiBudget(provider, settings.chatThinkingBudget),
     reasoningLevel: settings.chatReasoningLevel ?? "medium",
+    localReasoning: settings.chatLocalReasoning,
     subscriptionReasoningLevel: settings.chatSubscriptionReasoningLevel ?? null,
   };
 }
@@ -78,32 +82,47 @@ function useModelDraft<Saved extends SavedModel>(saved: Saved) {
   return { provider, setProvider, model, setModel, apiKey, apiKeyRef, setApiKey, saveError, setSaveError, baseline, setBaseline, restoreOnce };
 }
 
+/** A model draft with thinking settings. The checked local choice belongs to one model on one server. */
+function useThinkingDraft<Saved extends SavedAnalysis>(saved: Saved, savedBudget: number | null | undefined) {
+  const draft = useModelDraft(saved);
+  const [thinkingBudget, setThinkingBudget] = useState<number | null>(savedBudget ?? null);
+  const [reasoningLevel, setReasoningLevel] = useState<OpenAiReasoningLevel>(saved.reasoningLevel);
+  const [localReasoning, setLocalReasoning] = useState<LocalReasoningSelection | null>(saved.localReasoning);
+  const setModel = (value: string) => {
+    draft.setModel(value);
+    if (value !== draft.model) setLocalReasoning(null);
+  };
+  const dropLocalReasoning = () => {
+    setLocalReasoning(null);
+    draft.setBaseline((previous) => ({ ...previous, localReasoning: null }));
+  };
+  const restoreOnce = (loaded: Saved): boolean => {
+    if (!draft.restoreOnce(loaded)) return false;
+    setThinkingBudget(loaded.thinkingBudget);
+    setReasoningLevel(loaded.reasoningLevel);
+    setLocalReasoning(loaded.localReasoning);
+    return true;
+  };
+  return { ...draft, setModel, restoreOnce, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel, localReasoning, setLocalReasoning, dropLocalReasoning };
+}
+
 export function useAnalysisDraft(settings: DisplaySettings, settingsLoaded: boolean) {
   const saved = savedAnalysis(settings);
-  const draft = useModelDraft(saved);
-  const [thinkingBudget, setThinkingBudget] = useState<number | null>(settings.aiThinkingBudget ?? null);
-  const [reasoningLevel, setReasoningLevel] = useState(saved.reasoningLevel);
+  const draft = useThinkingDraft(saved, settings.aiThinkingBudget);
   useEffect(() => {
-    if (!settingsLoaded || !draft.restoreOnce(saved)) return;
-    setThinkingBudget(saved.thinkingBudget);
-    setReasoningLevel(saved.reasoningLevel);
-  }, [settingsLoaded, settings.aiProvider, settings.aiModel, settings.aiThinkingBudget, settings.aiReasoningLevel]);
-  return { ...draft, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel };
+    if (settingsLoaded) draft.restoreOnce(saved);
+  }, [settingsLoaded, settings.aiProvider, settings.aiModel, settings.aiThinkingBudget, settings.aiReasoningLevel, settings.aiLocalReasoning]);
+  return draft;
 }
 
 export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean) {
   const saved = savedChat(settings);
-  const draft = useModelDraft(saved);
-  const [thinkingBudget, setThinkingBudget] = useState<number | null>(settings.chatThinkingBudget ?? null);
-  const [reasoningLevel, setReasoningLevel] = useState(saved.reasoningLevel);
+  const draft = useThinkingDraft(saved, settings.chatThinkingBudget);
   const [subscriptionReasoningLevel, setSubscriptionReasoningLevel] = useState(saved.subscriptionReasoningLevel);
   useEffect(() => {
-    if (!settingsLoaded || !draft.restoreOnce(saved)) return;
-    setThinkingBudget(saved.thinkingBudget);
-    setReasoningLevel(saved.reasoningLevel);
-    setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
-  }, [settingsLoaded, settings.chatProvider, settings.chatModel, settings.chatThinkingBudget, settings.chatReasoningLevel, settings.chatSubscriptionReasoningLevel]);
-  return { ...draft, thinkingBudget, setThinkingBudget, reasoningLevel, setReasoningLevel, subscriptionReasoningLevel, setSubscriptionReasoningLevel };
+    if (settingsLoaded && draft.restoreOnce(saved)) setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
+  }, [settingsLoaded, settings.chatProvider, settings.chatModel, settings.chatThinkingBudget, settings.chatReasoningLevel, settings.chatSubscriptionReasoningLevel, settings.chatLocalReasoning]);
+  return { ...draft, subscriptionReasoningLevel, setSubscriptionReasoningLevel };
 }
 
 export function useAutoTuneDraft(settings: DisplaySettings, settingsLoaded: boolean) {

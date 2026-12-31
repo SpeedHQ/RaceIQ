@@ -10,7 +10,7 @@ import { savedSettings } from "../support/settings-page";
 
 const CURRENT = "C:/RaceIQ/sessions";
 const CHOSEN = "D:/Laps";
-const STORAGE_STEP = featureFlags().liveSpotterEngineer ? 9 : 8;
+const STORAGE_STEP = featureFlags().liveSpotterEngineer ? 10 : 9;
 const MOVE = "/api/storage/recording-directory";
 const PICKER = "/api/storage/select-directory";
 
@@ -50,7 +50,7 @@ test("finishing setup saves only that it is done and leaves the recording folder
   const { calls } = serveStorage();
   const onComplete = mock(async () => {});
   const { user } = await renderAccessPage(() => <OnboardingModal initialStep={STORAGE_STEP + 1} onComplete={onComplete} />);
-  await user.click(await screen.findByRole("button", { name: /^(Next|Finish)$/ }));
+  await user.click(await screen.findByRole("button", { name: "Finish" }));
   await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
   expect(calls.filter(({ method }) => method !== "GET").map(({ path, body }) => [path, body])).toEqual([["/api/settings", { onboardingComplete: true }]]);
 });

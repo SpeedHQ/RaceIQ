@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
 
-export const COMPARE_BODY_VIEWS = ["spectate", "compare", "time-loss"] as const;
+export const COMPARE_BODY_VIEWS = ["summary", "spectate", "compare", "time-loss"] as const;
 export type CompareBodyView = (typeof COMPARE_BODY_VIEWS)[number];
 
 export type CompareSearch = {
@@ -20,6 +20,8 @@ export type CompareSearch = {
   cursor?: number;
   ai?: number;
   view?: CompareBodyView;
+  /** 1 while the laps are still being picked, also when both are chosen. */
+  pick?: 1;
 };
 export function compareTrackFromSearch(track: unknown, layoutValue: unknown): string | undefined {
   const layout = parseOptionalIdentityKey(layoutValue);
@@ -45,7 +47,7 @@ type TuneSearch = {
   view?: TuneView;
 };
 
-type TuneReviewView = "overview" | "issues" | "track" | "time-loss" | `s${number}`;
+type TuneReviewView = "overview" | "issues" | "track" | "time-loss" | "coaching" | `s${number}`;
 type TuneReviewSearch = {
   laps?: string;
   lap?: number;
@@ -88,6 +90,7 @@ export function liveDashboardForGame(gameId: GameId): LiveDashboard {
       return "iracing";
     case "ams2":
     case "gt7":
+    case "raceroom":
       return "forza";
     case "lmu":
       return "lmu";
@@ -114,6 +117,7 @@ export function validateCompareSearch(search: Record<string, unknown>): CompareS
     cursor: parseOptionalNumber(search.cursor),
     ai: parseOptionalNumber(search.ai),
     view: COMPARE_BODY_VIEWS.find((view) => view === search.view),
+    pick: search.pick === 1 || search.pick === "1" ? 1 : undefined,
   };
 }
 
@@ -127,7 +131,7 @@ export function validateTuneSearch(search: Record<string, unknown>): TuneSearch 
   };
 }
 export function validateTuneReviewSearch(search: Record<string, unknown>): TuneReviewSearch {
-  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || search.view === "time-loss" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
+  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || search.view === "time-loss" || search.view === "coaching" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
   const requestedTab = search.tab ?? search.trackTab;
   const tab =
     requestedTab === "consistency" ||

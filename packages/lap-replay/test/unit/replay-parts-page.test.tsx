@@ -1,4 +1,4 @@
-import { answerRequests, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
+import { answerRequests, fireEvent, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { useLapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import { isPlaying, page, Replay, replayStage, replayTime, seekTo } from "../support/corner-replay";
@@ -53,8 +53,9 @@ test("the lap plays with only its first part; what needs the whole lap waits for
   const { stage, serve } = openPage();
   serve(0);
   await screen.findByText("Loading the rest of the lap...");
-  expect(screen.getByText(WAITING_FOR_LAP)).toBeDefined();
   expect(screen.getByLabelText("Packet").textContent).toMatch(/\d/);
+  fireEvent.click(screen.getByRole("button", { name: "Timings" }));
+  expect(screen.getByText(WAITING_FOR_LAP)).toBeDefined();
   screen.getByRole("button", { name: "Play replay" }).click();
   stage.run(1);
   expect(replayTime()).toBeGreaterThan(0.8);

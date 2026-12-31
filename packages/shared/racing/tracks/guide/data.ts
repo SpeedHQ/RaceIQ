@@ -3,30 +3,33 @@
  *
  * Uses the same platform/runtime/data-paths SHARED_DIR resolution as track storage, so
  * compiled binaries read guides from data/ next to the executable. The
- * permanent cache includes negative lookups. Guide prose is the only user-visible
- * English left in the AI prompt path that a translator cannot reach from code,
- * which is why it is data rather than a TS literal.
+ * permanent caches include negative lookups.
  *
- * Locale overlays (packages/shared/data/tracks/guides-<locale>/) are read here but not yet
- * authored — nothing in the app passes a locale today. The merge is kept
- * deliberately small and honest so the shape can't drift before the first
- * translation lands.
+ * Translations live in guides/<locale>/ and are for display only. They load
+ * through a separate function so that AI prompts, which use loadTrackGuide,
+ * always get the English guide.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { SHARED_DIR } from "../../../platform/runtime/data-paths";
-import type { TrackGuideCornerFile, TrackGuideFile } from "./types";
+import { sharedTracksDir } from "../../../platform/runtime/game-catalog";
+import type { LocaleCode } from "../../../platform/i18n/locales";
+import type { TrackGuideCornerFile, TrackGuideFile, TrackGuideTranslationFile } from "./types";
+import { str, validateTrackGuide } from "./validate";
 
-/** Base-locale guides. One file per layout slug, id === filename stem. */
+/** English guides. One file per layout slug, id === filename stem. */
 const GUIDES_DIR = resolve(SHARED_DIR, "tracks", "guides");
 
-/** Overlay dir for a non-base locale. Sibling of GUIDES_DIR, same filenames. */
-function overlayDir(locale: string): string {
-  return resolve(SHARED_DIR, "tracks", `guides-${locale}`);
+interface LocalizedTrackGuide {
+  locale: LocaleCode;
+  guide: TrackGuideFile;
 }
 
-/** Keyed `${locale}:${slug}`. Permanent — guides are read-only bundled data. */
+/** Keyed by folder and slug. Permanent — a game's data never changes while running. */
 const guideCache = new Map<string, TrackGuideFile | null>();
+
+/** Keyed by folder, locale and slug. */
+const translationCache = new Map<string, LocalizedTrackGuide>();
 
 let slugCache: string[] | null = null;
 
@@ -52,139 +55,183 @@ export function listTrackGuideSlugs(): string[] {
   return slugCache;
 }
 
+/** The guides folder that owns `slug` for a game; without a game, the built-in one. */
+function guidesDir(slug: string, gameId: string | undefined): string {
+  return resolve(sharedTracksDir(slug, gameId), "guides");
+}
+
 /**
- * Load one guide, optionally overlaid with a translation.
+ * Load one English guide, from the installed data of `gameId` when it has the track.
  *
  * Returns null when the slug ships no guide — the common case, most layouts
  * have none. Throws when a guide exists but is malformed: this is committed
  * data validated in CI, so a bad file is a build bug, not a runtime condition
  * to degrade around.
  */
-export function loadTrackGuide(slug: string, locale = "en"): TrackGuideFile | null {
-  if (!slug) return null;
-  const cacheKey = `${locale}:${slug}`;
-  const hit = guideCache.get(cacheKey);
+export function loadTrackGuide(slug: string, gameId?: string): TrackGuideFile | null {
+  // A slug can be a name the model typed; "de/spa" must not open a translation.
+  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  const file = resolve(guidesDir(slug, gameId), `${slug}.json`);
+  const hit = guideCache.get(file);
   if (hit !== undefined) return hit;
 
-  const raw = readJson(resolve(GUIDES_DIR, `${slug}.json`));
-  let guide = raw === null ? null : validateTrackGuide(raw, slug);
-  if (guide && locale !== "en") guide = applyOverlay(guide, readJson(resolve(overlayDir(locale), `${slug}.json`)));
-
-  guideCache.set(cacheKey, guide);
+  const text = readText(file);
+  const guide = text === null ? null : validateTrackGuide(JSON.parse(text), slug);
+  // Typed names that match nothing are not kept, so they cannot grow the cache.
+  if (guide || listTrackGuideSlugs().includes(slug)) guideCache.set(file, guide);
   return guide;
 }
 
-function readJson(path: string): unknown {
-  let text: string;
+/** The guide in `locale` when a valid translation ships, otherwise the English guide. */
+export function loadLocalizedTrackGuide(base: TrackGuideFile, locale: LocaleCode, gameId?: string): LocalizedTrackGuide {
+  if (locale === "en") return { locale, guide: base };
+  const file = resolve(guidesDir(base.id, gameId), locale, `${base.id}.json`);
+  const hit = translationCache.get(file);
+  if (hit) return hit;
+
+  const localized = localizeTrackGuide(base, readText(file), locale);
+  translationCache.set(file, localized);
+  return localized;
+}
+
+function readText(path: string): string | null {
   try {
-    text = readFileSync(path, "utf-8");
+    return readFileSync(path, "utf-8");
   } catch {
-    return null; // absent is normal — most layouts ship no guide, no locale is translated yet
+    return null; // absent is normal — most layouts ship no guide, most locales no translation
   }
-  return JSON.parse(text) as unknown;
+}
+
+function parseTranslation(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Merge a translation over the base guide.
+ * Put a translation's prose on the English guide. `text` is the translation
+ * file's content, or null when there is no file.
  *
- * Prose only, joined on corner `key`: the overlay can never add, drop, or
- * reorder corners, change `numbers`, or touch `priorityCorners`. A partial
- * overlay is fine and falls back to English field by field, so a
- * work-in-progress translation degrades to mixed-language rather than to a
- * broken guide.
+ * All or nothing: a missing or invalid translation gives the whole English
+ * guide, never a mix of two languages. Names, numbers and `priorityCorners`
+ * always come from `base`, which is shared with the prompt builders.
  */
-function applyOverlay(base: TrackGuideFile, raw: unknown): TrackGuideFile {
-  if (!raw || typeof raw !== "object") return base;
-  const o = raw as Partial<TrackGuideFile>;
-  const byKey = new Map<string, Partial<TrackGuideCornerFile>>();
-  for (const c of o.corners ?? []) {
-    if (c && typeof c.key === "string") byKey.set(c.key, c);
-  }
+export function localizeTrackGuide(base: TrackGuideFile, text: string | null, locale: LocaleCode): LocalizedTrackGuide {
+  const raw = text === null ? null : parseTranslation(text);
+  if (trackGuideTranslationIssues(base, raw, locale).length > 0) return { locale: "en", guide: base };
+  const translation = raw as TrackGuideTranslationFile;
+  const byKey = new Map(translation.corners.map((corner) => [corner.key, corner]));
   return {
-    ...base,
-    character: str(o.character) ?? base.character,
-    corners: base.corners.map((c) => {
-      const t = byKey.get(c.key);
-      if (!t) return c;
-      return {
-        ...c,
-        name: str(t.name) ?? c.name,
-        type: str(t.type) ?? c.type,
-        technique: str(t.technique) ?? c.technique,
-        trap: str(t.trap) ?? c.trap,
-      };
-    }),
+    locale,
+    guide: {
+      ...base,
+      character: translation.character,
+      corners: base.corners.map((corner) => {
+        const { type, technique, trap } = byKey.get(corner.key)!;
+        return { ...corner, type, technique, trap };
+      }),
+    },
   };
 }
 
-function str(v: unknown): string | null {
-  return typeof v === "string" && v.trim() !== "" ? v : null;
+type Report = (message: string) => void;
+
+const TRANSLATION_FIELDS = new Set(["id", "locale", "character", "corners"]);
+const CORNER_FIELDS = new Set(["key", "name", "numbers", "type", "technique", "trap"]);
+
+/** Every rule a translation breaks, each naming the locale, slug and corner. Empty when it is valid. */
+export function trackGuideTranslationIssues(base: TrackGuideFile, raw: unknown, locale: LocaleCode): string[] {
+  const issues: string[] = [];
+  const report: Report = (message) => issues.push(`${locale}/${base.id}: ${message}`);
+  if (!isRecord(raw)) {
+    report("not an object");
+    return issues;
+  }
+  reportUnknownFields(raw, TRANSLATION_FIELDS, report);
+  if (raw.id !== base.id) report(`id ${JSON.stringify(raw.id)} does not match the guide`);
+  if (raw.locale !== locale) report(`locale ${JSON.stringify(raw.locale)} does not match the folder`);
+  const names = base.corners.map((corner) => corner.name);
+  reportProse("character", base.character, raw.character, names, report);
+  if (Array.isArray(raw.corners)) reportCorners(base.corners, raw.corners, names, report);
+  else report("corners must be an array");
+  return issues;
 }
 
-/**
- * Assert an authored guide is well-formed, and narrow it.
- *
- * Hand-rolled rather than zod, following `validateFacts` in
- * packages/shared/racing/tracks/curation/segment-align-validate.ts — this repo validates committed track data with
- * plain code. Unlike `validateFacts` (which collects issues for a report) this
- * throws on the first problem: there is no partial-credit rendering of a guide.
- */
-function validateTrackGuide(raw: unknown, slug: string): TrackGuideFile {
-  const bad = (msg: string): never => {
-    throw new Error(`track guide ${slug}: ${msg}`);
-  };
-  if (!raw || typeof raw !== "object") return bad("not an object");
-  const g = raw as Record<string, unknown>;
-
-  if (g.id !== slug) bad(`id ${JSON.stringify(g.id)} does not match filename`);
-  if (g.locale !== "en") bad(`locale must be "en" (got ${JSON.stringify(g.locale)}) — translations live in guides-<locale>/`);
-  if (!str(g.character)) bad("character is empty");
-  if (g.sources !== undefined && !str(g.sources)) bad("sources is present but empty");
-  if (g.notes !== undefined && !str(g.notes)) bad("notes is present but empty");
-
-  if (!Array.isArray(g.corners) || g.corners.length === 0) bad("no corners");
-  const corners = g.corners as unknown[];
-  const keys = new Set<string>();
-  for (const [i, entry] of corners.entries()) {
-    const at = (m: string) => bad(`corner ${i}: ${m}`);
-    if (!entry || typeof entry !== "object") at("not an object");
-    const c = entry as Record<string, unknown>;
-    for (const field of ["key", "name", "type", "technique", "trap"] as const) {
-      if (!str(c[field])) at(`${field} is empty`);
-    }
-    const key = c.key as string;
-    if (keys.has(key)) at(`duplicate key ${JSON.stringify(key)}`);
-    keys.add(key);
-    if (c.numbers !== undefined) validateNumbers(c.numbers, at);
+function reportCorners(base: TrackGuideCornerFile[], corners: unknown[], names: string[], report: Report): void {
+  const byKey = new Map<unknown, Record<string, unknown>>();
+  const baseKeys = new Set<unknown>(base.map((corner) => corner.key));
+  for (const [index, corner] of corners.entries()) {
+    if (!isRecord(corner)) report(`corner ${index}: not an object`);
+    else if (!baseKeys.has(corner.key)) report(`corner ${JSON.stringify(corner.key)}: not in the English guide`);
+    else if (byKey.has(corner.key)) report(`corner ${JSON.stringify(corner.key)}: listed twice`);
+    else byKey.set(corner.key, corner);
   }
 
-  if (!Array.isArray(g.priorityCorners)) bad("priorityCorners must be an array");
-  const seen = new Set<string>();
-  for (const p of g.priorityCorners as unknown[]) {
-    if (typeof p !== "string" || !keys.has(p)) {
-      bad(`priorityCorners entry ${JSON.stringify(p)} matches no corner key`);
-      continue;
-    }
-    if (seen.has(p)) bad(`priorityCorners lists ${JSON.stringify(p)} twice`);
-    seen.add(p);
+  const order = [...byKey.keys()];
+  const expectedOrder = base.filter((corner) => byKey.has(corner.key));
+  for (const [index, corner] of expectedOrder.entries()) {
+    if (order[index] !== corner.key) report(`corner "${corner.key}": out of order`);
   }
 
-  return raw as TrackGuideFile;
+  for (const corner of base) {
+    const at: Report = (message) => report(`corner "${corner.key}": ${message}`);
+    const translated = byKey.get(corner.key);
+    if (translated) reportCorner(corner, translated, names, at);
+    else at("missing");
+  }
 }
 
-/**
- * Turn numbers join into packages/shared/data/tracks/meta/<slug>.json, which is itself sorted
- * and dupe-free — an unsorted or duplicated list here means the anchor was
- * transcribed wrong, and would render a nonsense label like "Turn (4-2)".
- */
-function validateNumbers(value: unknown, at: (m: string) => never): void {
-  if (!Array.isArray(value) || value.length === 0) at("numbers is present but empty");
-  const nums = value as unknown[];
-  let prev = 0;
-  for (const n of nums) {
-    if (!Number.isInteger(n) || (n as number) < 1) at(`turn ${JSON.stringify(n)} is not a positive integer`);
-    if ((n as number) === prev) at(`turn ${n} listed twice`);
-    if ((n as number) < prev) at(`turn ${n} out of order`);
-    prev = n as number;
+function reportCorner(base: TrackGuideCornerFile, corner: Record<string, unknown>, names: string[], report: Report): void {
+  reportUnknownFields(corner, CORNER_FIELDS, report);
+  if (corner.name !== base.name) report(`name must stay ${JSON.stringify(base.name)}`);
+  if (JSON.stringify(corner.numbers) !== JSON.stringify(base.numbers)) report(`numbers must stay ${JSON.stringify(base.numbers) ?? "absent"}`);
+  for (const field of ["type", "technique", "trap"] as const) reportProse(field, base[field], corner[field], names, report);
+}
+
+function reportUnknownFields(value: Record<string, unknown>, allowed: Set<string>, report: Report): void {
+  for (const field of Object.keys(value)) {
+    if (!allowed.has(field)) report(`field ${JSON.stringify(field)} is not allowed`);
   }
+}
+
+function reportProse(field: string, english: string, value: unknown, names: string[], report: Report): void {
+  const translated = str(value);
+  if (translated === null) {
+    report(`${field} is empty`);
+    return;
+  }
+  const expected = turnTokens(english);
+  const actual = turnTokens(translated);
+  if (expected !== actual) report(`${field} must keep the turn tokens "${expected}" (got "${actual}")`);
+  for (const name of names) {
+    if (containsWord(english, name) && !keepsName(translated, name)) report(`${field} must keep ${JSON.stringify(name)}`);
+  }
+}
+
+function turnTokens(text: string): string {
+  return (text.match(/\bT\d+/g) ?? []).sort().join(" ");
+}
+
+/** The word "Turn" is translated in prose, so for "Turn 16" only the number must survive. */
+function keepsName(translated: string, name: string): boolean {
+  const turn = /^Turn (\d+(?:-\d+)?)$/.exec(name);
+  return turn ? containsTurnNumber(translated, turn[1]) : containsWord(translated, name, "\\p{N}");
+}
+
+/** Whether `text` has `turn` as a number of its own, not as part of a decimal or as a distance, speed or percentage. */
+function containsTurnNumber(text: string, turn: string): boolean {
+  const measured = "[.,]\\d|\\s?(?:%|°|(?:km|cm|mm|m|mi|mph|ft)(?![\\p{L}\\p{N}]))";
+  return new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])${turn}(?![\\p{L}\\p{N}]|${measured})`, "u").test(text);
+}
+
+/** `notAfter` is what may not follow `word`; allow letters there to accept a grammatical suffix ("Parabolican"). */
+function containsWord(text: string, word: string, notAfter = "\\p{L}\\p{N}"): boolean {
+  const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![${notAfter}])`, "u").test(text);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

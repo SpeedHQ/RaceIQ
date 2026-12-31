@@ -6,6 +6,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { lapMetrics, laps, sessions } from "@raceiq/db/schema";
+import { isGamePackReady } from "@raceiq/shared/platform/runtime/asset-packs";
 import { trackSegmentsRevision } from "@raceiq/shared/racing/tracks/storage/meta";
 import { getLapById, getLapMetaForProfileScope, getLapsByIds, type LapWithTelemetry } from "../db/lap-read-queries";
 import { loadGeneratedRacingLineReference, resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
@@ -75,10 +76,15 @@ function rowToMetrics(row: MetricsRow): LapMetrics | null {
 }
 
 async function persist(metrics: LapMetrics, isCurrent: () => boolean = () => true): Promise<void> {
+  await withDatabaseWrite(async () => isCurrent() && lapMetricsWrite(metrics).run());
+}
+
+/** Statement that saves the metrics of a lap, for callers that write them with other rows. */
+export function lapMetricsWrite(metrics: LapMetrics) {
   const insights = JSON.stringify(metrics.insights);
   const unavailableDetectors = JSON.stringify(metrics.unavailableDetectors);
   const segmentStats = JSON.stringify(metrics.segmentStats);
-  await withDatabaseWrite(async () => isCurrent() && db
+  return db
     .insert(lapMetrics)
     .values({
       lapId: metrics.lapId,
@@ -99,7 +105,7 @@ async function persist(metrics: LapMetrics, isCurrent: () => boolean = () => tru
         segmentStats,
         computedAt: metrics.computedAt,
       },
-    }).run());
+    });
 }
 
 async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecordedLap>, isCurrent: () => boolean = () => true): Promise<void> {
@@ -111,16 +117,23 @@ async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecord
   }).where(eq(lapMetrics.lapId, lapId)).run());
 }
 
-async function scanLap(lap: LapWithTelemetry): Promise<ReturnType<typeof scanRecordedLap>> {
+type AnalyzedLap = Pick<LapWithTelemetry, "id" | "gameId" | "trackId" | "carId" | "telemetry">;
+
+async function scanLap(lap: AnalyzedLap): Promise<ReturnType<typeof scanRecordedLap>> {
   return scanRecordedLap(lap.telemetry, lap.gameId, lap.trackId, await loadGeneratedRacingLineReference(lap.gameId, lap.trackId, lap.carId));
 }
 
-function measureLap(lap: LapWithTelemetry, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
+function measureLap(lap: AnalyzedLap, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
   return computeLapMetrics(lap.id, lap.telemetry, lap.gameId, lap.trackId, resolveLapSegments(lap.gameId, lap.trackId), scan);
 }
 
 function localizeMetrics(metrics: LapMetrics): LapMetrics {
   return { ...metrics, insights: localizeInsightSpeeds(metrics.insights, loadSettings().unit) };
+}
+
+/** Works out everything the metrics table stores about a decoded lap. */
+export async function computeStoredLapMetrics(lap: AnalyzedLap): Promise<LapMetrics> {
+  return localizeMetrics(measureLap(lap, await scanLap(lap)));
 }
 
 /** Detector output for one lap in stored units; `metrics` is set only when a full row was requested. */
@@ -152,11 +165,22 @@ function withLapWork<T>(lapIds: readonly number[], work: () => Promise<T>): Prom
   return result;
 }
 
+/** Laps whose game has its current track files. Results for other laps lack track data, so they are returned but not stored. */
+async function lapsWithTrackFiles(lapIds: readonly number[]): Promise<Set<number>> {
+  const rows = await readDb.select({ lapId: laps.id, gameId: sessions.gameId })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .where(inArray(laps.id, [...lapIds]))
+    .all();
+  return new Set(rows.filter(({ gameId }) => isGamePackReady(gameId)).map(({ lapId }) => lapId));
+}
+
 async function computeMissingMetrics(lapId: number, existing?: MetricsRow): Promise<LapMetrics | null> {
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
+  const storable = isGamePackReady(lap.gameId);
   const metrics = localizeMetrics(measureLap(lap, (existing && rowScan(existing)) ?? undefined));
-  await persist(metrics);
+  if (storable) await persist(metrics);
   return metrics;
 }
 
@@ -180,15 +204,16 @@ async function rerunLapInsights(lapId: number, existing?: MetricsRow): Promise<L
   const row = existing ?? await readDb.select().from(lapMetrics).where(eq(lapMetrics.lapId, lapId)).get();
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
+  const storable = isGamePackReady(lap.gameId);
   const scan = await scanLap(lap);
   if (row) {
-    await persistInsights(lapId, scan);
+    if (storable) await persistInsights(lapId, scan);
     const refreshed = { ...row, insightVersion: STATIC_LAP_ANALYSIS_VERSION, insights: JSON.stringify(scan.insights), unavailableDetectors: JSON.stringify(scan.unavailableDetectors), computedAt: new Date().toISOString() };
     const hit = rowToMetrics(refreshed);
     if (hit) return hit;
   }
   const metrics = localizeMetrics(measureLap(lap, scan));
-  await persist(metrics);
+  if (storable) await persist(metrics);
   return metrics;
 }
 
@@ -228,8 +253,9 @@ export async function getOrComputeLapMetricsBatch(lapIds: number[]): Promise<Map
       const current = await readDb.select().from(lapMetrics).where(eq(lapMetrics.lapId, lap.id)).get();
       const hit = current ? rowToMetrics(current) : null;
       if (hit) return hit;
+      const storable = isGamePackReady(lap.gameId);
       const computed = localizeMetrics(measureLap(lap, (current && rowScan(current)) ?? undefined));
-      await persist(computed);
+      if (storable) await persist(computed);
       return computed;
     });
     output.set(lap.id, metrics);
@@ -282,7 +308,8 @@ interface LapAnalysisRequest {
  * Current insights for a group of laps, calling `analyze` once with the laps that have no current row.
  * Concurrent callers for the same lap share the first caller's stored result.
  * Laps `analyze` leaves out are absent from the output.
- * Results are returned but not stored when the generated line or track segments changed during `analyze`, so the next read recomputes them.
+ * Results are returned but not stored when the generated line or track segments changed during `analyze`, or when the game has no current
+ * track files, so the next read recomputes them.
  */
 export function getOrAnalyzeLapInsights(
   lapIds: readonly number[],
@@ -299,12 +326,15 @@ export function getOrAnalyzeLapInsights(
     }
     const missing = ids.filter((id) => !output.has(id));
     if (missing.length === 0) return output;
+    const storable = await lapsWithTrackFiles(missing);
     const invalidations = insightInvalidations;
     const segments = trackSegmentsRevision();
     const isCurrent = () => invalidations === insightInvalidations && segments === trackSegmentsRevision();
     for (const [lapId, { scan, metrics }] of await analyze(missing.map((lapId) => ({ lapId, includeMetrics: !stored.has(lapId) })))) {
-      if (metrics) await persist(localizeMetrics(metrics), isCurrent);
-      else await persistInsights(lapId, scan, isCurrent);
+      if (storable.has(lapId)) {
+        if (metrics) await persist(localizeMetrics(metrics), isCurrent);
+        else await persistInsights(lapId, scan, isCurrent);
+      }
       output.set(lapId, localizeInsightSpeeds(scan.insights, loadSettings().unit));
     }
     return output;
@@ -330,7 +360,7 @@ export async function backfillLapInsights(options: {
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit)));
   const afterLapId = options.afterLapId ?? 0;
   const stale = or(isNull(lapMetrics.lapId), ne(lapMetrics.insightVersion, STATIC_LAP_ANALYSIS_VERSION));
-  const candidates = await readDb.select({ lapId: laps.id })
+  const candidates = await readDb.select({ lapId: laps.id, gameId: sessions.gameId })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .leftJoin(lapMetrics, eq(lapMetrics.lapId, laps.id))
@@ -348,6 +378,10 @@ export async function backfillLapInsights(options: {
   let skipped = 0;
   let errors = 0;
   for (const candidate of candidates) {
+    if (!isGamePackReady(candidate.gameId)) {
+      skipped++;
+      continue;
+    }
     try {
       const insights = options.force
         ? await recomputeLapInsights(candidate.lapId)

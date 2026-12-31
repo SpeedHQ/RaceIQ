@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import type { TireTemperatureReading } from "../tire-temperature-profile";
 import { brakeTempColor, tireTempColor } from "../vehicle-dynamics";
-import { makeWheelGeometries, threeColor, THREE_COLORS } from "../wireframe-utils";
+import { makeTreadMarkGeometries, makeWheelGeometries, threeColor, THREE_COLORS } from "../wireframe-utils";
 
 type WheelGeometries = {
   tire: THREE.BufferGeometry;
@@ -17,6 +17,7 @@ export type WheelResource = {
   geometries: WheelGeometries;
   meshes: THREE.Mesh[];
   materials: THREE.MeshBasicMaterial[];
+  treadMarks: THREE.MeshBasicMaterial;
   curb: THREE.Mesh;
   puddle: THREE.Mesh;
 };
@@ -26,6 +27,8 @@ type WheelResourceConfig = {
   brakeTemp: number; side: "left" | "right"; isRear: boolean; onCurb: boolean; puddleDepth: number;
   tireRadius?: number; tireWidth?: number;
 };
+
+const WHITE = new THREE.Color(1, 1, 1);
 
 /** Allocates retained wheel meshes. Call disposeWheelResource when wheel size changes or scene is disposed. */
 export function createWheelResource(tireRadius = 0.34, tireWidth = 0.3): WheelResource {
@@ -50,15 +53,20 @@ export function createWheelResource(tireRadius = 0.34, tireWidth = 0.3): WheelRe
   const brakeGeometry = new THREE.CylinderGeometry(tireRadius * 0.5, tireRadius * 0.5, 0.02, 24);
   const brake = mesh(brakeGeometry, { color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthTest: false });
   brake.rotation.x = Math.PI / 2; brake.position.z = (tireWidth * 0.6) * (root.position.x < 0 ? -1 : 1);
+  const treadMarks = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false });
+  const treadMeshes = makeTreadMarkGeometries(tireRadius, tireWidth).map((geometry) => {
+    const mark = new THREE.Mesh(geometry, treadMarks); mark.renderOrder = 11; spin.add(mark);
+    return mark;
+  });
   const curbGeometry = new THREE.RingGeometry(tireRadius + 0.02, tireRadius + 0.1, 16);
   const curbMaterial = new THREE.MeshBasicMaterial({ color: THREE_COLORS.surfaceContact, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
   const curb = new THREE.Mesh(curbGeometry, curbMaterial); curb.rotation.x = Math.PI / 2; curb.position.y = -tireRadius; root.add(curb);
   const puddleGeometry = new THREE.CircleGeometry(tireRadius + 0.04, 16);
   const puddleMaterial = new THREE.MeshBasicMaterial({ color: THREE_COLORS.surfaceWet, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
   const puddle = new THREE.Mesh(puddleGeometry, puddleMaterial); puddle.rotation.x = Math.PI / 2; puddle.position.y = -tireRadius; root.add(puddle);
-  meshes.push(curb, puddle);
-  materials.push(curbMaterial, puddleMaterial);
-  return { root, pivot, spin, geometries, meshes, materials, curb, puddle };
+  meshes.push(...treadMeshes, curb, puddle);
+  materials.push(treadMarks, curbMaterial, puddleMaterial);
+  return { root, pivot, spin, geometries, meshes, materials, treadMarks, curb, puddle };
 }
 
 /** Updates transforms/materials without replacing meshes or GPU buffers. */
@@ -92,6 +100,9 @@ export function updateWheelResource(resource: WheelResource, config: WheelResour
     band.visible = true;
     (band.material as THREE.MeshBasicMaterial).color.copy(reading.value == null ? THREE_COLORS.appTextDim : threeColor(tireTempColor(reading.value, config.temperatureThresholds)));
   }
+  const middleBand = resource.meshes[3];
+  const tireColor = (middleBand.visible ? middleBand : resource.meshes[0]).material as THREE.MeshBasicMaterial;
+  resource.treadMarks.color.copy(tireColor.color).lerp(WHITE, 0.35);
   const carcassMesh = resource.meshes[2 + resource.geometries.surfaceBands.length];
   const coreMesh = resource.meshes[3 + resource.geometries.surfaceBands.length];
   carcassMesh.visible = carcass != null; coreMesh.visible = core != null;

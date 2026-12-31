@@ -21,6 +21,7 @@
     "./hooks/dashboard": "./src/hooks/dashboard.ts",
     "./hooks/dashboard-cars": "./src/hooks/dashboard-cars.ts",
     "./hooks/feature-flags": "./src/hooks/feature-flags.ts",
+    "./hooks/game-packs": "./src/hooks/game-packs.ts",
     "./hooks/laps": "./src/hooks/laps.ts",
     "./hooks/opponents": "./src/hooks/opponents.ts",
     "./hooks/racing-line": "./src/hooks/racing-line.ts",
@@ -59,6 +60,9 @@
     "./stores/pipeline-events": "./src/stores/pipeline-events.ts",
     "./stores/telemetry": "./src/stores/telemetry.ts",
     "./stores/ui": "./src/stores/ui.ts",
+    "./stores/update": "./src/stores/update.ts",
+    "./track-photo/TrackPhoto": "./src/track-photo/TrackPhoto.tsx",
+    "./track-photo/placement": "./src/track-photo/placement.ts",
     "./transport/websocket-url": "./src/transport/websocket-url.ts"
   },
   "scripts": {

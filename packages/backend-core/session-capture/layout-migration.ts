@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { replaceFile } from "@raceiq/capture-formats/session/durable-directory";
 import { eq } from "drizzle-orm";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps, sessions } from "@raceiq/db/schema";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
@@ -261,7 +261,11 @@ async function migrateEntry(journal: Journal, entry: JournalEntry): Promise<void
   for (const target of entry.destinations) if (await fileHash(target) !== entry.digest) throw new Error(`Published recording changed: ${target}`);
   for (const reference of entry.references) for (const lap of await readDb.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, reference.sessionId)).all()) cacheDelete(lap.id);
   clearSessionCaptureCache();
-  if (sourceExists) await unlink(entry.source);
+  if (sourceExists) {
+    // After a power cut the database could otherwise point to the source again.
+    if (!await flushDatabaseToDisk()) throw new Error("The database is in use, so the old recording was kept. Try again");
+    await unlink(entry.source);
+  }
   entry.cutover = true;
   progress.migrated++;
   await rmdir(dirname(entry.source)).catch(() => undefined);

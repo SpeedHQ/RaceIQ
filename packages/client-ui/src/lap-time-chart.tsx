@@ -20,6 +20,7 @@ export function LapTimeChart({
   height,
   yTicks = 3,
   maxLaps = 10,
+  bare = false,
 }: {
   sessionLaps: LapMeta[];
   /** Optional fixed height. If omitted the chart fills its parent via flex. */
@@ -29,6 +30,8 @@ export function LapTimeChart({
   /** Maximum number of laps shown. X-axis step is anchored to this so existing
    *  dots don't shift as new laps arrive. Default 10. */
   maxLaps?: number;
+  /** Leaves out the title bar and divider lines, for a parent that is already a card. The chart itself is unchanged. */
+  bare?: boolean;
 }) {
   const laps = useMemo(() => {
     return [...sessionLaps]
@@ -173,26 +176,26 @@ export function LapTimeChart({
   }, [laps, yTicks, maxLaps, resizeTick]);
 
   return (
-    <div className="h-full flex flex-col border-b border-app-border">
-      <div className="shrink-0 p-2 border-b border-app-border flex items-center justify-between">
+    <div className={`h-full flex flex-col ${bare ? "" : "border-b border-app-border"}`}>
+      {!bare && <div className="shrink-0 p-2 border-b border-app-border flex items-center justify-between">
         <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.laptime_title()}</h2>
-      </div>
-      <div className="flex-1 min-h-0 relative p-2" ref={containerRef} style={height ? { height: height + 16 } : undefined}>
-        {laps.length === 0 && <div className="absolute inset-2 flex items-center justify-center rounded bg-app-surface/40 text-app-text-dim text-sm">{m.laptime_empty_state()}</div>}
+      </div>}
+      <div className={`flex-1 min-h-0 relative ${bare ? "" : "p-2"}`} ref={containerRef} style={height ? { height: height + 16 } : undefined}>
+        {laps.length === 0 && <div className={`absolute flex items-center justify-center ${bare ? "inset-0 text-app-text-secondary" : "inset-2 rounded bg-app-surface/40 text-app-text-dim text-sm"}`}>{m.laptime_empty_state()}</div>}
         <canvas
           ref={canvasRef}
           data-visual-ready={laps.length > 0 ? "pending" : "ready"}
           style={{
             position: "absolute",
-            inset: 8,
-            width: "calc(100% - 16px)",
-            height: "calc(100% - 16px)",
+            inset: bare ? 0 : 8,
+            width: bare ? "100%" : "calc(100% - 16px)",
+            height: bare ? "100%" : "calc(100% - 16px)",
             display: laps.length > 0 ? "block" : "none",
           }}
-          className="rounded bg-app-surface/40"
+          className={bare ? undefined : "rounded bg-app-surface/40"}
         />
       </div>
-      <div className="shrink-0 p-2 border-t border-app-border/50">
+      <div className={bare ? `shrink-0 ${laps.length === 0 ? "invisible" : ""}` : "shrink-0 p-2 border-t border-app-border/50"}>
         <div className="flex gap-3 flex-wrap">
           <div className="flex items-center gap-1">
             <div className="w-3 h-0.5 rounded" style={{ backgroundColor: "var(--app-accent)" }} />

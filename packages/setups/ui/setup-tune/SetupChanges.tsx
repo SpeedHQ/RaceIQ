@@ -5,7 +5,10 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import type { SetupEditorAdapter } from "./setup-editor-adapter";
 import { type SetupCell, steppedValue, withoutUnit } from "./setup-editor-rows";
 
-export const SETUP_PANEL = "border border-app-border";
+export const SETUP_CARD = "min-w-0 rounded-app-card bg-app-card px-4 py-5 @xl/editor:px-[22px]";
+const CARD_HEADING = "text-app-heading font-semibold";
+const NOTE = "text-app-detail text-app-text-muted";
+const NUDGE = "h-[34px] flex-1 !rounded-full bg-app-card-raised text-app-text hover:bg-app-selected";
 
 export interface SetupChange { cell: SetupCell; from: number; to: number }
 
@@ -13,50 +16,59 @@ function ChangeRow({ change, formatValue, onRestore }: { change: SetupChange; fo
   const { cell, from, to } = change;
   return (
     <li>
-      <button type="button" className="flex min-h-10 w-full flex-wrap items-center gap-x-3 border-b border-app-border px-3 text-left text-app-detail hover:bg-app-surface" title={m.setup_editor_restore({ setting: cell.name, value: formatValue(cell.source, from) })} onClick={() => onRestore(change)}>
-        <span className="grow">{cell.name}</span>
-        <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-app-text-muted">{withoutUnit(cell.source, formatValue(cell.source, from))}<MoveRight aria-hidden="true" className="size-4" /><span className="text-app-text">{formatValue(cell.source, to)}</span></span>
+      <button type="button" className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 rounded-lg px-2 py-[7px] text-left hover:bg-app-card-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" title={m.setup_editor_restore({ setting: cell.name, value: formatValue(cell.source, from) })} onClick={() => onRestore(change)}>
+        <span className="grow text-app-text-secondary">{cell.name}</span>
+        <span className="flex items-center gap-1.5 tabular-nums text-app-text-muted">{withoutUnit(cell.source, formatValue(cell.source, from))}<MoveRight aria-hidden="true" className="size-4 shrink-0" /><span className="font-semibold text-app-accent">{formatValue(cell.source, to)}</span></span>
       </button>
     </li>
   );
 }
 
-function ChangeList({ changes, unsaved, formatValue, onRestore }: { changes: readonly SetupChange[]; unsaved: boolean; formatValue: SetupEditorAdapter["formatValue"]; onRestore: (change: SetupChange) => void }) {
-  return (
-    <section aria-label={m.setup_editor_changes()} className={cn(SETUP_PANEL, "mb-4 flex min-h-0 flex-col rounded")}>
-      <ul className="min-h-0 overflow-y-auto">
-        {changes.map((change) => (
-          <ChangeRow key={change.cell.knob} change={change} formatValue={formatValue} onRestore={onRestore} />
-        ))}
-      </ul>
-      <p className="flex min-h-13 shrink-0 items-center justify-between px-3"><span className="text-app-title text-status-success tabular-nums">{changes.length}</span>{unsaved && <span className="text-app-detail text-app-text-muted">{m.setup_editor_not_saved()}</span>}</p>
-    </section>
-  );
+function changeStatus(count: number, unsaved: boolean, fromFile: boolean): string {
+  if (count === 0 && !unsaved) return fromFile ? m.setup_editor_unchanged() : "";
+  const state = unsaved ? m.setup_editor_not_saved() : m.setup_editor_edited();
+  return count === 0 ? state : `${count} \u00b7 ${state}`;
 }
 
 /** What was changed so far, and buttons that nudge the selected setting. */
-export function SetupChanges({ changes, selected, selectedValue, unsaved, formatValue, onRestore, onStep }: {
+export function SetupChanges({ changes, selected, selectedValue, unsaved, fromFile, formatValue, onRestore, onStep }: {
   changes: readonly SetupChange[];
   selected: SetupCell | undefined;
   selectedValue: unknown;
   unsaved: boolean;
+  /** Changes are counted from the setup file the player started with. */
+  fromFile: boolean;
   formatValue: SetupEditorAdapter["formatValue"];
   onRestore: (change: SetupChange) => void;
   onStep: (cell: SetupCell, direction: 1 | -1) => void;
 }) {
   return (
-    <aside className="order-3 flex shrink-0 flex-col justify-end p-4 @5xl/editor:min-h-0 @5xl/editor:pb-6 @5xl/editor:pl-6">
-      {changes.length === 0 && <p className="mb-4 border-l-2 border-app-text pl-3 text-app-body leading-relaxed">{m.setup_editor_hint()}</p>}
-      {changes.length > 0 && <ChangeList changes={changes} unsaved={unsaved} formatValue={formatValue} onRestore={onRestore} />}
+    <section aria-label={m.setup_editor_changes()} className={cn(SETUP_CARD, "flex min-h-0 flex-col")}>
+      <div className="flex shrink-0 items-baseline justify-between gap-3">
+        <h2 className={CARD_HEADING}>{m.setup_editor_changes()}</h2>
+        <span className={NOTE}>{changeStatus(changes.length, unsaved, fromFile)}</span>
+      </div>
+      {changes.length === 0
+        ? <p className={`mt-2 ${NOTE}`}>{m.setup_editor_hint()}</p>
+        : <ul className="mt-2 min-h-0 overflow-y-auto -mx-2 [scrollbar-width:thin]">{changes.map((change) => <ChangeRow key={change.cell.knob} change={change} formatValue={formatValue} onRestore={onRestore} />)}</ul>}
       {selected && (
-        <div className={cn(SETUP_PANEL, "rounded")}>
-          <p className="border-b border-app-border px-4 py-2 text-app-detail">{selected.name}</p>
-          <div className="flex gap-2 p-3">
-            <Button type="button" variant="app-outline" size="app-md" disabled={steppedValue(selected.source, selectedValue, -1) === undefined} onClick={() => onStep(selected, -1)}>{m.setup_editor_less()}</Button>
-            <Button type="button" variant="app-outline" size="app-md" disabled={steppedValue(selected.source, selectedValue, 1) === undefined} onClick={() => onStep(selected, 1)}>{m.setup_editor_more()}</Button>
+        <div className="mt-3 shrink-0">
+          <p className={NOTE}>{selected.name}</p>
+          <div className="mt-2 flex gap-2">
+            <Button variant="app-ghost" className={NUDGE} disabled={steppedValue(selected.source, selectedValue, -1) === undefined} onClick={() => onStep(selected, -1)}>{m.setup_editor_less()}</Button>
+            <Button variant="app-ghost" className={NUDGE} disabled={steppedValue(selected.source, selectedValue, 1) === undefined} onClick={() => onStep(selected, 1)}>{m.setup_editor_more()}</Button>
           </div>
         </div>
       )}
-    </aside>
+    </section>
+  );
+}
+
+export function LapTimeCard() {
+  return (
+    <section aria-label={m.setup_editor_lap_time()} className={cn(SETUP_CARD, "shrink-0")}>
+      <h2 className={CARD_HEADING}>{m.setup_editor_lap_time()}</h2>
+      <p className={`mt-2 ${NOTE}`}>{m.setup_editor_lap_time_none()}</p>
+    </section>
   );
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePanelLayout } from "@raceiq/client-platform/hooks/settings";
 import type { ReplayPanelLayout, ReplayPanelPage } from "@raceiq/shared/platform/runtime/display-settings";
-import { adoptNewPresets, withActivePage } from "./panel-dock";
-import { parseLayout, readLocalLayout, writeLocalLayout, type SpectateWorkspacePanel, type WorkspacePagePreset } from "./workspace-layout";
+import { adoptNewPresets, resetPanelLayout, withActivePage } from "./panel-dock";
+import { parseLayout, readLocalLayout, removeLocalLayout, writeLocalLayout, type SpectateWorkspacePanel, type WorkspacePagePreset } from "./workspace-layout";
 
 /** Desktop layout lives in host settings, mirrored in a browser cache so first paint already has it. */
 export function useWorkspaceLayout({ storageKey, defaultLayout, panels, pagePresets }: {
@@ -37,6 +37,12 @@ export function useWorkspaceLayout({ storageKey, defaultLayout, panels, pagePres
   const flushLayout = () => {
     if (!editSnapshot.current) commitDesktop(desktopRef.current);
   };
+  const resetLayout = () => {
+    // Removed first, so neither old copy can come back when the browser refuses the write that follows.
+    removeLocalLayout(storageKey);
+    removeLocalLayout(desktopCacheKey);
+    applyDesktop(resetPanelLayout(desktopRef.current));
+  };
 
   useLayoutEffect(() => {
     if (!savedLoaded || loadedKey.current === storageKey) return;
@@ -54,7 +60,7 @@ export function useWorkspaceLayout({ storageKey, defaultLayout, panels, pagePres
     if (adopted !== desktopRef.current) applyDesktop(adopted);
   }, [desktopLayout, pagePresets, storageKey, applyDesktop]);
 
-  return { desktopLayout, desktopRef, editSnapshot, panelsRef, commitDesktop, applyDesktop, persistLayout, flushLayout };
+  return { loaded: savedLoaded, desktopLayout, desktopRef, editSnapshot, panelsRef, commitDesktop, applyDesktop, persistLayout, flushLayout, resetLayout };
 }
 export type WorkspaceLayoutStore = ReturnType<typeof useWorkspaceLayout>;
 

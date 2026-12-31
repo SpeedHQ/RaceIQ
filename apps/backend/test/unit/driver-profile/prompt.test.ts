@@ -16,6 +16,10 @@ const trait = (id: DriverTrait["id"], score: number | null): DriverTrait => ({
   delta: null,
   unavailableReason: score === null ? "not-enough-evidence" : null,
   topDetector: null,
+  minimum: { score: 10, week: 10 },
+  samplesNeeded: null,
+  weeks: [],
+  findings: [],
 });
 
 const overview: DriverProfileOverview = {

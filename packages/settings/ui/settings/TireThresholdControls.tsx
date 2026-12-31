@@ -6,7 +6,8 @@ import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
-import { Label } from "@raceiq/client-ui/label";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { TireThresholdOverrides, TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
@@ -38,29 +39,28 @@ function CompoundPicker({ gameId, compound, compoundOptions, locked, onCompound 
     onCompound(value);
     setCustomCompound("");
   }
-  return <div>
-    <Label htmlFor={`tire-compound-${gameId}`} className="text-app-text-secondary">{m.threshold_compound_label()}</Label>
-    <select id={`tire-compound-${gameId}`} aria-label={m.threshold_compound_label()} value={compound} disabled={locked} onChange={(event) => onCompound(event.target.value)} className="mt-1.5 h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text">
-      {compoundOptions.map((option) => <option key={option} value={option}>{option === "default" ? m.threshold_default_compound() : compoundLabel(option, m)}</option>)}
-    </select>
-    <div className="mt-2 flex gap-2">
-      <Input aria-label={m.threshold_custom_compound_label()} placeholder={m.threshold_custom_compound_placeholder()} value={customCompound} disabled={locked} onChange={(event) => setCustomCompound(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomCompound(); } }} />
-      <Button type="button" variant="app-outline" size="app-sm" disabled={locked || !customCompound.trim()} onClick={addCustomCompound}>{m.threshold_add_compound()}</Button>
-    </div>
-  </div>;
+  return <>
+    <SettingRow id="tire-compound" htmlFor={`tire-compound-${gameId}`} label={m.threshold_compound_label()}>
+      <NativeSelect id={`tire-compound-${gameId}`} value={compound} disabled={locked} onChange={(event) => onCompound(event.target.value)} className="w-65 max-w-full">
+        {compoundOptions.map((option) => <option key={option} value={option}>{option === "default" ? m.threshold_default_compound() : compoundLabel(option, m)}</option>)}
+      </NativeSelect>
+    </SettingRow>
+    <SettingRow id="tire-custom-compound" htmlFor={`tire-custom-compound-${gameId}`} label={m.threshold_custom_compound_label()}>
+      <Input id={`tire-custom-compound-${gameId}`} placeholder={m.threshold_custom_compound_placeholder()} value={customCompound} disabled={locked} onChange={(event) => setCustomCompound(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomCompound(); } }} className="w-65 max-w-full" />
+      <Button type="button" variant="outline" className="!rounded-full" disabled={locked || !customCompound.trim()} onClick={addCustomCompound}>{m.threshold_add_compound()}</Button>
+    </SettingRow>
+  </>;
 }
 
 function ThresholdInputs({ gameId, draft, locked, onChange }: { gameId: GameId; draft: Draft | null; locked: boolean; onChange(patch: Partial<Draft>): void }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-    <div>
-      <Label htmlFor={`tire-cliff-${gameId}`} className="text-app-text-secondary">{m.threshold_cliff_label()}</Label>
-      <Input id={`tire-cliff-${gameId}`} aria-label={m.threshold_cliff_label()} type="number" min="0" max="100" value={draft?.cliffPct ?? ""} disabled={locked} onChange={(event) => onChange({ cliffPct: event.target.value })} />
-    </div>
-    <div>
-      <Label htmlFor={`tire-dead-${gameId}`} className="text-app-text-secondary">{m.threshold_dead_label()}</Label>
-      <Input id={`tire-dead-${gameId}`} aria-label={m.threshold_dead_label()} type="number" min="0" max="100" value={draft?.deadPct ?? ""} disabled={locked} onChange={(event) => onChange({ deadPct: event.target.value })} />
-    </div>
-  </div>;
+  return <>
+    <SettingRow id="tire-cliff" htmlFor={`tire-cliff-${gameId}`} label={m.threshold_cliff_label()}>
+      <Input id={`tire-cliff-${gameId}`} type="number" min="0" max="100" value={draft?.cliffPct ?? ""} disabled={locked} onChange={(event) => onChange({ cliffPct: event.target.value })} className="w-24 tabular-nums" />
+    </SettingRow>
+    <SettingRow id="tire-dead" htmlFor={`tire-dead-${gameId}`} label={m.threshold_dead_label()}>
+      <Input id={`tire-dead-${gameId}`} type="number" min="0" max="100" value={draft?.deadPct ?? ""} disabled={locked} onChange={(event) => onChange({ deadPct: event.target.value })} className="w-24 tabular-nums" />
+    </SettingRow>
+  </>;
 }
 
 function draftValidity(draft: Draft | null, savedOverride: TireThresholds | undefined) {
@@ -90,20 +90,18 @@ function useThresholdPersistence() {
 
 function ThresholdMessages({ invalid, error, saved }: { invalid: boolean; error: boolean; saved: boolean }) {
   return <>
-    {invalid && <p role="alert" className="text-xs text-status-danger">{m.threshold_validation_error()}</p>}
-    {error && <p role="alert" className="text-xs text-status-danger">{m.threshold_save_failed()}</p>}
-    {saved && <p role="status" className="text-xs text-app-text-muted">{m.threshold_saved()}</p>}
+    {invalid && <p role="alert" className="text-app-detail text-status-danger">{m.threshold_validation_error()}</p>}
+    {error && <p role="alert" className="text-app-detail text-status-danger">{m.threshold_save_failed()}</p>}
+    {saved && <p role="status" className="text-app-detail text-app-text-secondary">{m.threshold_saved()}</p>}
   </>;
 }
 
 function GamePicker({ gameId, locked, onGame }: { gameId: GameId; locked: boolean; onGame(gameId: GameId): void }) {
-  const games = getAllGames();
-  return <div>
-    <Label htmlFor="tire-threshold-game" className="text-app-text-secondary">{m.threshold_game_label()}</Label>
-    <select id="tire-threshold-game" aria-label={m.threshold_game_label()} value={gameId} disabled={locked} onChange={(event) => onGame(event.target.value as GameId)} className="mt-1.5 h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text">
-      {games.map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
-    </select>
-  </div>;
+  return <SettingRow id="tire-game" htmlFor="tire-threshold-game" label={m.threshold_game_label()}>
+    <NativeSelect id="tire-threshold-game" value={gameId} disabled={locked} onChange={(event) => onGame(event.target.value as GameId)} className="w-65 max-w-full">
+      {getAllGames().map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
+    </NativeSelect>
+  </SettingRow>;
 }
 
 export function TireThresholdControls() {
@@ -139,17 +137,16 @@ export function TireThresholdControls() {
   }
 
   return (
-    <div className="mt-4 max-w-xl space-y-3 rounded border border-app-border-input bg-app-surface p-3">
-      <h3 className="text-sm font-semibold text-app-text">{m.threshold_settings_title()}</h3>
+    <SettingGroup title={m.threshold_games_title()} description={m.threshold_settings_title()}>
       <GamePicker gameId={gameId} locked={locked} onGame={(next) => { setGameId(next); setCompound("default"); }} />
       <CompoundPicker gameId={gameId} compound={compound} compoundOptions={compoundOptions} locked={locked} onCompound={setCompound} />
-      <p className="text-xs text-app-text-muted">{m.threshold_effective_values({ cliff: effective.cliffPct, dead: effective.deadPct })}</p>
+      <p className="text-app-detail text-app-text-secondary">{m.threshold_effective_values({ cliff: effective.cliffPct, dead: effective.deadPct })}</p>
       <ThresholdInputs gameId={gameId} draft={draft} locked={locked} onChange={editDraft} />
       <ThresholdMessages invalid={invalid} error={status.error} saved={status.saved} />
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="app-outline" size="app-sm" disabled={locked || !savedOverride} onClick={() => void status.persist(withoutOverride(overrides, gameId, compound), false)}>{m.threshold_reset()}</Button>
-        <Button type="button" variant="app-primary" size="app-sm" disabled={locked || invalid || !changed} onClick={() => void save()}>{status.pending ? m.common_saving() : m.common_save()}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" className="!rounded-full" disabled={locked || invalid || !changed} onClick={() => void save()}>{status.pending ? m.common_saving() : m.common_save()}</Button>
+        <Button type="button" variant="destructive-outline" className="!rounded-full" disabled={locked || !savedOverride} onClick={() => void status.persist(withoutOverride(overrides, gameId, compound), false)}>{m.threshold_reset()}</Button>
       </div>
-    </div>
+    </SettingGroup>
   );
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { saveLapConditions, LAP_CONDITIONS_DERIVATION_VERSION } from "@raceiq/race-strategy-core/server";
+import { saveLapConditions, lapConditionsVersion } from "@raceiq/race-strategy-core/server";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -536,7 +536,7 @@ async function seedLapConditions(identity: Identity, sessionId: number, compound
       wearEnd: null,
       recordedAt: NOW,
       status: "ok",
-      derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+      derivationVersion: lapConditionsVersion(identity.gameId),
       damaged: false,
     });
   }

@@ -11,7 +11,7 @@ export function createSuspensionSpringResource(scene: THREE.Scene): SuspensionSp
 const scratchAxis = new THREE.Vector3(), scratchU = new THREE.Vector3(), scratchV = new THREE.Vector3();
 const AXIS_Z = new THREE.Vector3(0, 0, 1), AXIS_X = new THREE.Vector3(1, 0, 0);
 /** Coil and rod follow the wheel-to-body axis, so a rotated car carries its springs with it. */
-export function updateSuspensionSpringResource(resource: SuspensionSpringResource, camera: THREE.PerspectiveCamera, bodyPos: [number, number, number], wheelPos: [number, number, number], suspTravel: number, suspThresholds: number[], viewportHeight: number): void {
+export function updateSuspensionSpringResource(resource: SuspensionSpringResource, camera: THREE.PerspectiveCamera, bodyPos: [number, number, number], wheelPos: [number, number, number], suspTravel: number, suspThresholds: readonly number[], viewportHeight: number): void {
   const pts = [];
   const tint = threeColor(suspensionColor(suspTravel, suspThresholds));
   const coils = 6, segments = coils * 12, radius = 0.032;

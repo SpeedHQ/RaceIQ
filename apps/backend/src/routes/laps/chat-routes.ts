@@ -14,10 +14,6 @@ import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
 import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
-import { getAnalysis } from "@raceiq/db/analysis-queries";
-import { sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
-import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
-import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
@@ -41,6 +37,7 @@ import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
 const ChatMessageParamsSchema = IdParamSchema.extend({
   messageId: z.string().min(1).max(256).regex(/^\S+$/),
@@ -58,7 +55,6 @@ type LapChatAgentStreamBoundary = {
 
 type ChatRouteOverrides = Partial<{
   getLapById: typeof getLapById;
-  getAnalysis: typeof getAnalysis;
   loadSettings: typeof loadSettings;
   resolveLapCorners: typeof resolveLapCorners;
   buildChatSystemPrompt: typeof buildChatSystemPrompt;
@@ -72,7 +68,6 @@ type ChatRouteOverrides = Partial<{
 
 export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   const loadLap = overrides.getLapById ?? getLapById;
-  const loadAnalysis = overrides.getAnalysis ?? getAnalysis;
   const settingsLoader = overrides.loadSettings ?? loadSettings;
   const resolveCorners = overrides.resolveLapCorners ?? resolveLapCorners;
   const promptBuilder = overrides.buildChatSystemPrompt ?? buildChatSystemPrompt;
@@ -120,7 +115,6 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
 
     // Load tune if linked
     let parsedTune: Tune | undefined;
-    let linkedTune: { id: number; gameId: string; carId: string; trackId: string | null; settings: unknown } | undefined;
     if (lap.tuneId) {
       const dbTune = await getDbTune(lap.tuneId);
       if (dbTune && dbTune.gameId === lap.gameId && dbTune.carId === lap.carId &&
@@ -129,13 +123,6 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
           const candidate = parseTuneRow(dbTune);
           if (candidate.settings && typeof candidate.settings === "object" && !Array.isArray(candidate.settings)) {
             parsedTune = candidate as unknown as Tune;
-            linkedTune = {
-              id: dbTune.id,
-              gameId: dbTune.gameId,
-              carId: dbTune.carId,
-              trackId: dbTune.trackId,
-              settings: candidate.settings,
-            };
           }
         } catch (error) {
           // An unreadable stored setup is unavailable, not a reason to fail text chat.
@@ -144,22 +131,8 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       }
     }
 
-    const setupContext = setupContextForLap({
-      id: Number(id),
-      gameId: lap.gameId,
-      carId: lap.carId,
-      trackId: lap.trackId,
-      carSetup: lap.carSetup,
-      telemetry: lap.telemetry,
-    }, undefined, linkedTune);
-    const cached = await loadAnalysis(id);
-    let analysisJson = cached?.staleReason ? undefined : cached?.analysis;
-    if (analysisJson) {
-      const sanitized = sanitizeAnalystOutput(analysisJson, setupContext, { requireMatchingProvenance: true });
-      analysisJson = sanitized.success && isCurrentLapReport(sanitized.data) ? JSON.stringify(sanitized.data) : undefined;
-    }
     // Build chat prompt
-    const systemPrompt = promptBuilder(lap, lap.telemetry, corners, settings.unit, settings.temperatureUnit, parsedTune, analysisJson, settings.language);
+    const systemPrompt = promptBuilder(lap, lap.telemetry, corners, settings.unit, settings.temperatureUnit, parsedTune, settings.language);
     // Provider/key/model plumbing — inlined from the old startChatStream
     // helper (removed, was the NDJSON transport's shared provider setup)
     // since this route now speaks the AI SDK v5 UI-message-stream
@@ -182,7 +155,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     }
     await configureProvider(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
     const threadId = await activeThread(chatThreadId(id));
-    await saveSystemPrompt(threadId, systemPrompt);
+    await saveSystemPrompt(threadId, systemPrompt, lap.gameId);
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id], lap.gameId, lap.trackId);
@@ -230,7 +203,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       });
     } catch (err: unknown) {
       console.error("[Chat] Stream failed:", err instanceof Error ? err.message : "Unknown provider error");
-      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : null;
+      const recovery = chatProvider === "chatgpt-subscription" ? chatGptRecoveryMessage(err) : unsupportedOperationMessage(err);
       return c.json({ error: recovery ?? "Chat request failed. Check provider settings and retry." }, recovery ? 409 : 500);
     }
   })

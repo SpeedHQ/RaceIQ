@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { readFileSync, renameSync } from "node:fs";
+import { gzipSync, zstdDecompressSync } from "node:zlib";
 import { readLapRange } from "@raceiq/backend-core/db/lap-range-queries";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { getLapSliceIndex, saveLapSliceIndex } from "@raceiq/backend-core/db/lap-slice-index-queries";
@@ -10,8 +10,9 @@ import { cacheDelete, sliceCacheGet } from "@raceiq/backend-core/db/telemetry-re
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
-import { encodeGzipMember, locateGzipMembers } from "@raceiq/capture-formats/session/sliced-gzip";
-import { readStoredFile } from "@raceiq/capture-formats/session/stored-file";
+import { decodeStoredBytes, readStoredFile } from "@raceiq/capture-formats/session/stored-file";
+import { locateZstdPieces } from "@raceiq/capture-formats/session/zstd-pieces";
+import { writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -31,7 +32,8 @@ import type { RecordedCapture, RecordedLap } from "../../support/session-capture
 const SETUP_MS = 90_000;
 const RANDOM_WINDOWS = 200;
 const RANDOM_SEED = 20_261_225;
-const MAX_FILE_GROWTH = 0.03;
+/** Both limits are shares of the lap compressed as one gzip stream, as the first versions stored it. */
+const MAX_FILE_SHARE = 1;
 const MAX_INDEX_SHARE = 0.02;
 
 type SpecialCase = "delayed finish" | "running start" | "cleared timer" | "pit stop" | "segment context" | "opponents";
@@ -50,14 +52,14 @@ interface ParityCase {
   /** Reprocessing this recording changes a lap window, which leaves every lap of a live-recorded session unreadable. */
   readonly reprocessLosesLaps?: true;
   /** Runs on the plain lap files before they are compressed. */
-  readonly prepare?: (laps: readonly RecordedLap[]) => void;
+  readonly prepare?: (laps: readonly RecordedLap[]) => Promise<void>;
 }
 
 const F1_PACKET_ID_OFFSET = 6;
 const F1_FRAME_IDENTIFIER_OFFSET = 19;
 
-/** Rewrites a lap in members that begin before each packet of a moment, once for every packet type the lap has. */
-function cutInsideF1Moments({ path, chunk }: RecordedLap): void {
+/** Rewrites a lap in pieces that begin before each packet of a moment, once for every packet type the lap has. */
+async function cutInsideF1Moments({ path, chunk }: RecordedLap): Promise<void> {
   const decoded = readFileSync(path);
   const cutByType = new Map<number, number>();
   let previousMoment = -1;
@@ -71,8 +73,9 @@ function cutInsideF1Moments({ path, chunk }: RecordedLap): void {
   }
   expect(cutByType.size).toBeGreaterThanOrEqual(8);
   const offsets = [0, ...[...cutByType.values()].sort((a, b) => a - b)];
-  writeFileSync(path, Buffer.concat(offsets.map((offset, slice) =>
-    encodeGzipMember(decoded.subarray(offset, offsets[slice + 1] ?? decoded.length), slice === 0 ? decoded.length : undefined))));
+  const pieces = offsets.map((offset, slice) => decoded.subarray(offset, offsets[slice + 1] ?? decoded.length));
+  await writeVerifiedZstd(`${path}.cut`, decoded.length, pieces);
+  renameSync(`${path}.cut`, path);
 }
 
 const NO_RECORDER_CLOCK = "Lap timestamps need whole-lap repair";
@@ -106,7 +109,7 @@ const CASES: readonly ParityCase[] = [
 
 let pool: WorkerPool;
 beforeAll(() => {
-  initGameAdapters(true);
+  initGameAdapters({ gt7: true });
   initServerGameAdapters();
   registerGt7TestGame();
   pool = createBackendWorkerPool({ size: 2 });
@@ -138,8 +141,9 @@ async function loadLaps(capture: RecordedCapture): Promise<LoadedLap[]> {
 async function expectSmallFileAndIndex({ recorded: { lapId, path }, original }: LoadedLap): Promise<void> {
   const stored = readFileSync(path);
   const index = await getLapSliceIndex(lapId);
-  expect(stored.length / gzipSync(original).length - 1).toBeLessThanOrEqual(MAX_FILE_GROWTH);
-  expect(index!.payload!.length / stored.length).toBeLessThanOrEqual(MAX_INDEX_SHARE);
+  const gzipLength = gzipSync(original).length;
+  expect(stored.length / gzipLength).toBeLessThanOrEqual(MAX_FILE_SHARE);
+  expect(index!.payload!.length / gzipLength).toBeLessThanOrEqual(MAX_INDEX_SHARE);
 }
 
 describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as const))("%s", (_name, item) => {
@@ -150,7 +154,7 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
   beforeAll(async () => {
     capture = await prepareCapture(item.recording);
     laps = await loadLaps(capture);
-    item.prepare?.(capture.laps);
+    await item.prepare?.(capture.laps);
     await runUserCompressionNow();
     sliced = [];
     for (const [position, lap] of laps.entries()) if (!item.wholeLaps?.[position]) sliced.push({ lap, source: await requireSlices(lap.recorded.lapId) });
@@ -165,13 +169,12 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
     expect(laps.length).toBeGreaterThan(0);
     for (const { recorded: { path }, original } of laps) {
       const stored = readFileSync(path);
-      expect(gunzipSync(stored).equals(original)).toBe(true);
-      expect(Buffer.from(Bun.gunzipSync(stored)).equals(original)).toBe(true);
+      expect(zstdDecompressSync(stored).equals(original)).toBe(true);
       const chunks: Uint8Array[] = [];
       for await (const chunk of readStoredFile(path)) chunks.push(chunk);
       expect(Bun.SHA256.hash(Buffer.concat(chunks), "hex")).toBe(Bun.SHA256.hash(original, "hex"));
     }
-    for (const { lap, source } of sliced) expect(locateGzipMembers(readFileSync(lap.recorded.path))).toHaveLength(source.index.slices.length);
+    for (const { lap, source } of sliced) expect(locateZstdPieces(readFileSync(lap.recorded.path))).toHaveLength(source.index.slices.length);
   });
 
   test("a whole lap has the same packets after slicing", async () => {
@@ -371,14 +374,15 @@ describe.each(CASES.map((item) => [`${item.game} ${item.recording}`, item] as co
   }
 
   if (item.covers?.includes("opponents")) {
-    test("opponents are complete after slicing and left out of ranges", async () => {
+    test("a saved lap holds the player only, whole and by range", async () => {
       for (const { lap: { recorded: { lapId }, before } } of sliced) {
         const whole = await loadWholeLap(lapId);
-        expect(whole.telemetry.every(({ lmu, lmuContext }) => lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] !== undefined))).toBe(true);
+        expect(whole.telemetry.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
         expectSamePackets(whole.telemetry, before.telemetry, 0, `lap ${lapId}`);
         const range = await readRange(lapId, { axis: "distance", start: 0, end: 1 });
-        expect(range).toMatchObject({ source: "slices", opponentsOmitted: true });
-        expect(range.packets.every(({ lmu, lmuContext }) => !lmuContext!.competitors && LMU_OPPONENT_FIELDS.every((field) => lmu![field] === undefined))).toBe(true);
+        expect(range.source).toBe("slices");
+        expect(range.runs).toHaveLength(1);
+        expectSamePackets(range.packets, whole.telemetry, range.firstPacketIndex!, `lap ${lapId} range`);
       }
     });
   }
@@ -441,7 +445,7 @@ test("dense full-rate LMU frames are sliced within the size limits and keep ever
     await runUserCompressionNow();
     const source = await requireSlices(recorded.lapId);
     expect(source.index.slices.length).toBeGreaterThanOrEqual(10);
-    expect(gunzipSync(readFileSync(recorded.path)).equals(original)).toBe(true);
+    expect(decodeStoredBytes(readFileSync(recorded.path)).equals(original)).toBe(true);
     const after = await loadWholeLap(recorded.lapId);
     expect(after.telemetry.length).toBe(before.telemetry.length);
     expectSamePackets(after.telemetry, before.telemetry, 0, "dense lap");
@@ -482,7 +486,7 @@ describe("gt7 generated frames", () => {
         expect(laps.length).toBeGreaterThanOrEqual(2);
         await runUserCompressionNow();
         for (const { recorded: { lapId, path }, original, before, packets } of laps) {
-          expect(gunzipSync(readFileSync(path)).equals(original)).toBe(true);
+          expect(decodeStoredBytes(readFileSync(path)).equals(original)).toBe(true);
           expect(await getLapSliceIndex(lapId)).toBeUndefined();
           expectSamePackets((await withFixedClock(() => loadWholeLap(lapId))).telemetry, before.telemetry, 0, `lap ${lapId}`);
           const positions = wholeLapPositions(before, "time");

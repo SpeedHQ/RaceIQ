@@ -36,7 +36,7 @@ import { deleteThreadGenerations, requestedThreadId } from "../chat-threads";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
-import { toClientAiError } from "@raceiq/assistant/ai/provider-error";
+import { toClientAiError, unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 const inputsAnalysisRunKey = (idA: number, idB: number) =>
   `inputs:${idA}:${idB}`;
 
@@ -269,7 +269,7 @@ export const comparisonRoutes = new Hono()
     await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
 
     const threadId = await resolveActiveThread(compareChatThreadId(id1, id2));
-    await ensureSystemPrompt(threadId, systemPrompt);
+    await ensureSystemPrompt(threadId, systemPrompt, lapA.gameId);
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId, lapA.trackId);
@@ -303,7 +303,8 @@ export const comparisonRoutes = new Hono()
     } catch (err: any) {
       console.error("[CompareChat] Stream failed:", err.message);
       if (chatProvider === "chatgpt-subscription") return c.json({ error: toClientAiError(err).message }, 409);
-      return c.json({ error: "Chat request failed. Check provider settings and retry." }, 500);
+      const unsupported = unsupportedOperationMessage(err);
+      return c.json({ error: unsupported ?? "Chat request failed. Check provider settings and retry." }, unsupported ? 409 : 500);
     }
   })
 

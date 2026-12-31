@@ -1,6 +1,7 @@
 import { answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { IRacingIncidentReport } from "@raceiq/shared/racing/sessions/iracing-incidents";
+import { m } from "@raceiq/client-platform/messages";
 import { lapMeta, openReview, sessionRoutes } from "../support/review-page";
 
 afterEach(() => { mock.restore(); });
@@ -98,17 +99,50 @@ test("only the Analyse view carries the chosen laps", async () => {
   const { location, user } = await openReview("/acc/sessions/7/analyse/debrief");
   await screen.findByRole("navigation", { name: "Analyse" });
   const at = () => { const { pathname, search } = location(); return [pathname.split("/").at(-1), (search as { laps?: string }).laps, currentLinks()]; };
-  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Coaching", "Time loss", "Analyse"]);
+  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Coaching", "Consistency", "Analyse"]);
   expect(at()).toEqual(["debrief", undefined, ["Debrief"]]);
   await user.click(screen.getByRole("link", { name: "Analyse" }));
   await user.click(within(await screen.findByRole("dialog", { name: "Choose laps to analyse" })).getByRole("button", { name: "Analyse" }));
   await waitFor(() => expect(at()).toEqual(["track", "101", ["Analyse"]]));
-  for (const [name, path] of [["Time loss", "time-loss"], ["Coaching", "coaching"], ["Debrief", "debrief"]] as const) {
+  for (const [name, path] of [["Consistency", "time-loss"], ["Coaching", "coaching"], ["Debrief", "debrief"]] as const) {
     await user.click(screen.getByRole("link", { name }));
     await waitFor(() => expect(at()).toEqual([path, undefined, [name]]));
   }
-  await user.click(screen.getByRole("button", { name: "← Session" }));
+  await user.click(screen.getByRole("button", { name: "Back to Sessions" }));
   expect(location().pathname).toBe("/acc/sessions");
+});
+
+test("the AI chat opens about the focus lap and gives the focus back however it closes", async () => {
+  answerRequests(sessionRoutes([lapMeta(101)]));
+  const { user } = await openReview("/acc/sessions/7/analyse/debrief");
+  const button = await screen.findByRole("button", { name: "AI chat" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+
+  await user.click(button);
+  const panel = screen.getByRole("complementary", { name: "AI chat" });
+  expect(await within(panel).findByText("Chat about lap 101, Fixture Ring, Fixture car")).toBeDefined();
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(panel);
+
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("complementary", { name: "AI chat" })).toBeNull();
+  expect(document.activeElement).toBe(button);
+
+  await user.click(button);
+  expect(within(screen.getByRole("complementary", { name: "AI chat" })).queryByRole("button", { name: /close/i })).toBeNull();
+  await user.click(button);
+  expect(screen.queryByRole("complementary", { name: "AI chat" })).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+test("resizing the AI chat saves the width the single lap view uses", async () => {
+  const calls = answerRequests(sessionRoutes([lapMeta(101)], { "PUT /api/settings/panel-layouts/replay-panel-width": {} }));
+  const { user } = await openReview("/acc/sessions/7/analyse/debrief");
+  await user.click(await screen.findByRole("button", { name: "AI chat" }));
+  Object.defineProperty(document.querySelector("[data-session-review]"), "clientWidth", { value: 1400 });
+  screen.getByRole("separator").focus();
+  await user.keyboard("{ArrowLeft}");
+  await waitFor(() => expect(calls.find(({ method }) => method === "PUT")?.body.widths).toEqual({ "replay-ai-panel": 396 }));
 });
 
 const incidents: IRacingIncidentReport = {
@@ -130,6 +164,6 @@ test("iRacing sessions offer no coaching view", async () => {
   answerRequests(sessionRoutes([lapMeta(101)]));
   await openReview("/iracing/sessions/7/analyse/track", {}, "iracing");
   await screen.findByRole("navigation", { name: "Analyse" });
-  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Time loss", "Analyse"]);
+  expect(analyseLinks().map((link) => link.textContent)).toEqual(["Debrief", "Consistency", "Analyse"]);
   expect(screen.queryByRole("region", { name: "Incident report" })).toBeNull();
 });

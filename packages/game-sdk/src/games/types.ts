@@ -72,6 +72,12 @@ export interface ServerGameAdapter extends GameAdapter {
 
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
+  /**
+   * For games that send one frame in several datagrams: the frame still being received, as far as it is known.
+   * Does not change `state`. The single record kept after a lap can be the first datagram of a frame, and it
+   * must still show the finished lap.
+   */
+  openFrameSnapshot?(state: unknown): TelemetryPacket | null;
 
   /** Create per-game parser state (e.g. F1's multi-packet accumulator). null = stateless. */
   createParserState(): unknown;

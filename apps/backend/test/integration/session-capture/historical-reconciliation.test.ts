@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { client, db } from "@raceiq/db";
+import { migrations } from "@raceiq/db/migrations";
+import { getLapMetaById } from "@raceiq/backend-core/db/lap-read-queries";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
@@ -12,9 +14,14 @@ import { commitLapReconciliation } from "../../support/reconcile-laps";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { updateLapRawIndex } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { suspensionIdleFromPackets, type SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import {
   decompressIfGzipSync,
+  iterateSessionFrames,
 } from "@raceiq/capture-formats/session/framing";
+import { GRAPHICS_EVO, PHYSICS } from "@raceiq/capture-formats/ac-evo/structs";
+import { ACEVO_PACKED_MAGIC, packTriplet, unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { copyAcEvoTouristCapture, seedCaptureFrames } from "../../support/seed-capture";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -26,6 +33,7 @@ initGameAdapters();
 initServerGameAdapters();
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
+const EVO_RECORDING = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const createdSessions: number[] = [];
 const directories: string[] = [];
 const createdProfiles: number[] = [];
@@ -112,6 +120,8 @@ describe("stale session replay", () => {
       const session = await db.select().from(sessions).where(eq(sessions.id, expected.sessionId)).get();
       expect(session).toMatchObject({ carId: expected.carId, trackId: expected.trackId, notes: "keep session note", isFavorite: true });
       expect(session?.lapDetectorVersion).not.toBeNull();
+      if (session?.gameId === "ac-evo") [0.39, 0.37, 0.52, 0.53].forEach((parked, corner) => expect(Math.abs(session.suspensionIdle!.norm[corner]! - parked)).toBeLessThan(0.03));
+      else expect(session?.suspensionIdle).toBeNull();
       const lap = await db.select().from(laps).where(eq(laps.id, expected.lapId)).get();
       expect(lap).toMatchObject({
         sessionId: expected.sessionId, lapNumber: expected.lapNumber, notes: "keep lap note", isFavorite: true,
@@ -157,6 +167,63 @@ describe("stale session replay", () => {
     expect(await manual.json()).toEqual({ error: message });
     expect(await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all()).toEqual(saved);
   }, { timeout: 180_000 });
+
+  test("startup calibrates the suspension of a session recorded before parked heights were stored", async () => {
+    const session = await createSession("ac-evo", await captureCopy("ac-evo", EVO_RECORDING), 1);
+    await reprocessSession(session.id);
+    const flying = await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.lapNumber).get();
+    if (!flying) throw new Error("Committed capture did not produce expected lap");
+    await db.update(sessions).set({ suspensionIdle: null }).where(eq(sessions.id, session.id)).run();
+    expect((await replayStaleSessions()).scanned).toBe(0);
+    expect((await getLapMetaById(flying.id))?.suspensionIdle).toBeNull();
+
+    const [, markStale] = migrations.find(({ name }) => name === "session suspension idle")!.sql;
+    await client.execute(markStale!);
+    expect(await replayStaleSessions()).toMatchObject({ scanned: 1, reprocessed: 1, failed: 0 });
+
+    const calibrated = await getLapMetaById(flying.id);
+    [0.39, 0.37, 0.53, 0.53].forEach((parked, corner) => expect(Math.abs(calibrated!.suspensionIdle!.norm[corner]! - parked)).toBeLessThan(0.03));
+    expect((await replayStaleSessions()).scanned).toBe(0);
+  }, { timeout: 180_000 });
+
+  test("a recording cut short fills a missing parked height but never replaces a stored one", async () => {
+    const session = await createSession("ac-evo", await captureCopy("ac-evo", EVO_RECORDING), 1);
+    await reprocessSession(session.id);
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 900, lapTime: 101.5, isValid: true, rawByteOffset: 2_000_000_000, rawFrameCount: 100,
+    }).run();
+    const whole = { travelM: [-0.034, -0.039, -0.02, -0.016], norm: [0.16, 0.11, 0.3, 0.34] } satisfies SuspensionIdle;
+    const replayWith = async (suspensionIdle: SuspensionIdle | null) => {
+      await db.update(sessions).set({ suspensionIdle }).where(eq(sessions.id, session.id)).run();
+      await expect(reprocessSession(session.id)).rejects.toThrow("recording ends before lap 900");
+      return (await db.select().from(sessions).where(eq(sessions.id, session.id)).get())!.suspensionIdle;
+    };
+    expect(await replayWith(whole)).toEqual(whole);
+    const filled = await replayWith(null);
+    [0.39, 0.37, 0.53, 0.53].forEach((parked, corner) => expect(Math.abs(filled!.norm[corner]! - parked)).toBeLessThan(0.03));
+  }, { timeout: 180_000 });
+
+  test("a replay that detects no laps leaves the parked height alone", async () => {
+    const first = Buffer.from(iterateSessionFrames(decompressIfGzipSync(Buffer.from(readFileSync(EVO_RECORDING)))).next().value!);
+    const { carOrdinal, trackOrdinal, physics, graphics, staticData } = unpackTriplet(first)!;
+    physics.writeFloatLE(0, PHYSICS.speedKmh.offset);
+    const parked = Array.from({ length: 200 }, (_, index) => {
+      physics.writeInt32LE(index + 1, PHYSICS.packetId.offset);
+      // The lap clock restarts just before the recording ends, which discards the frames before it as a pre-lap wait.
+      graphics.writeInt32LE(index < 195 ? 10_000 : 0, GRAPHICS_EVO.current_lap_time_ms.offset);
+      return packTriplet(ACEVO_PACKED_MAGIC, carOrdinal, trackOrdinal, physics, graphics, staticData);
+    });
+    const game = getServerGame("ac-evo");
+    const parserState = game.createParserState();
+    expect(suspensionIdleFromPackets(parked.flatMap((frame) => game.tryParse(frame, parserState) ?? []))).not.toBeNull();
+
+    const converted = await convertSeedFramesToSparse("ac-evo", parked);
+    directories.push(dirname(converted.path));
+    const session = await createSession("ac-evo", converted.path, 1);
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 7, lapTime: 401.277 }).run();
+    await expect(reprocessSession(session.id)).rejects.toThrow("replay detected no laps");
+    expect((await db.select().from(sessions).where(eq(sessions.id, session.id)).get())!.suspensionIdle).toBeNull();
+  }, { timeout: 60_000 });
 
   test("a complete recording still drops a saved lap the detector no longer finds", async () => {
     const session = await createSession("acc", await captureCopy("acc", "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz"), 1);

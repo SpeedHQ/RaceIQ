@@ -783,9 +783,9 @@ const oppInput = (game: GameId, values: Values, ms = 1_000, options: FrameOption
 const run = (trigger: RaceEventDetectFunction<PreviousValueState>, state: PreviousValueState, input: RaceEventInputV1) => asList(trigger(input, state));
 
 const SILENT_GAMES: Record<"lap" | "multiclass" | "spotter", readonly GameId[]> = {
-  lap: ["fm-2023", "ac-evo", "ams2", "gt7"],
-  multiclass: ["fm-2023", "f1-2025", "ac-evo", "iracing", "lmu", "ams2", "gt7"],
-  spotter: ["fm-2023", "f1-2025", "acc", "ac-evo", "lmu", "ams2", "gt7"],
+  lap: ["fm-2023", "ac-evo", "ams2", "gt7", "raceroom"],
+  multiclass: ["fm-2023", "f1-2025", "ac-evo", "iracing", "lmu", "ams2", "gt7", "raceroom"],
+  spotter: ["fm-2023", "f1-2025", "acc", "ac-evo", "lmu", "ams2", "gt7", "raceroom"],
 };
 const firedFor = (game: GameId, family: keyof typeof SILENT_GAMES, drafts: Draft[]): Draft[] => (SILENT_GAMES[family].includes(game) ? [] : drafts);
 

@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo } from "react";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
@@ -223,16 +224,16 @@ export function ConsistencyLanes({
                     <ChartTooltip rows={[]} />
                     <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                       <div>
-                        consistency: <span style={{ color: scoreColorValue }}>{score == null ? "—" : score.toFixed(0)}</span>
+                        {m.trackfocus_consistency_score()}: <span style={{ color: scoreColorValue }}>{score == null ? "—" : score.toFixed(0)}</span>
                       </div>
                       <div>
-                        Δ worst:{" "}
+                        Δ {m.trackfocus_worst()}:{" "}
                         <span style={{ color: worstDelta != null && worstDelta > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>
                           {worstDelta != null ? `${worstDelta >= 0 ? "+" : ""}${worstDelta.toFixed(3)}s` : "—"}
                         </span>
                       </div>
                       <div>
-                        speed: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
+                        {m.trackfocus_speed()}: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
                       </div>
                     </div>
                   </div>
@@ -243,7 +244,7 @@ export function ConsistencyLanes({
         );
       })}
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Speed (km/h)</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_speed_title()}</div>
         <Lane
           bgFill="transparent"
           height={120}
@@ -275,10 +276,10 @@ export function ConsistencyLanes({
                       <ChartTooltip rows={[]} />
                       <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                         <div>
-                          primary: <span className="text-app-accent">{bestSpeed != null ? `${bestSpeed.toFixed(0)}km/h` : "—"}</span>
+                          {m.trackfocus_primary()}: <span className="text-app-accent">{bestSpeed != null ? `${bestSpeed.toFixed(0)}km/h` : "—"}</span>
                         </div>
                         <div>
-                          spread: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
+                          {m.trackfocus_spread()}: <span className="text-app-text-muted">{hasSpeed ? `${minSpeed.toFixed(0)}–${maxSpeed.toFixed(0)}km/h` : "—"}</span>
                         </div>
                       </div>
                     </div>
@@ -289,7 +290,7 @@ export function ConsistencyLanes({
         />
       </div>
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Δ time vs primary (s, cumulative)</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_time_delta()}</div>
         <Lane
           bgFill="transparent"
           height={100}
@@ -320,11 +321,11 @@ export function ConsistencyLanes({
                 <ChartTooltip rows={[]} />
                 <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                   <div>
-                    Δ worst:{" "}
+                    Δ {m.trackfocus_worst()}:{" "}
                     <span style={{ color: worst != null && worst > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{worst != null ? `${worst >= 0 ? "+" : ""}${worst.toFixed(3)}s` : "—"}</span>
                   </div>
                   <div>
-                    Δ avg: <span style={{ color: avg > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{`${avg >= 0 ? "+" : ""}${avg.toFixed(3)}s`}</span>
+                    Δ {m.trackfocus_average()}: <span style={{ color: avg > 0 ? "var(--delta-loss)" : "var(--delta-gain)" }}>{`${avg >= 0 ? "+" : ""}${avg.toFixed(3)}s`}</span>
                   </div>
                 </div>
               </div>
@@ -334,22 +335,22 @@ export function ConsistencyLanes({
       </div>
       <div>
         <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          Race line spread (m)
+          {m.trackfocus_line_spread()}
           {hasLineSpread && (
             <span
               className="font-mono tabular-nums normal-case tracking-normal"
               style={{ color: scoreColor(lineSpread!.consistencyScore) }}
-              title={`Racing-line consistency — 100 = laps trace the same line. Mean spread ${lineSpread!.overallSpreadM.toFixed(2)}m over ${lineSpread!.lapCount} clean laps.`}
+              title={m.trackfocus_line_help({ spread: lineSpread!.overallSpreadM.toFixed(2), laps: lineSpread!.lapCount })}
             >
-              {lineSpread!.consistencyScore}% consistent
+              {m.trackfocus_line_score({ score: lineSpread!.consistencyScore })}
             </span>
           )}
           {hasLineSpread && lineSpread!.lowTrust && (
             <span
               className="px-1 py-px rounded text-app-micro font-normal normal-case tracking-normal bg-app-surface-alt border border-app-border text-app-text-dim"
-              title={`Average racing-line spread exceeds ${LINE_SPREAD_THRESHOLD_M}m — the line varies notably lap-to-lap.`}
+              title={m.trackfocus_line_unsteady_help({ limit: LINE_SPREAD_THRESHOLD_M })}
             >
-              inconsistent line
+              {m.trackfocus_line_unsteady()}
             </span>
           )}
         </div>
@@ -378,16 +379,16 @@ export function ConsistencyLanes({
                 <div className="space-y-1">
                   <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                     <div>
-                      spread: <span style={{ color: spreadColor(spreadM) }}>{spreadM.toFixed(2)}m</span>
+                      {m.trackfocus_spread()}: <span style={{ color: spreadColor(spreadM) }}>{spreadM.toFixed(2)}m</span>
                     </div>
-                    <div className="text-app-text-dim">over {lineSpread!.lapCount} clean laps</div>
+                    <div className="text-app-text-dim">{m.trackfocus_over_laps({ count: lineSpread!.lapCount })}</div>
                   </div>
                 </div>
               );
             }}
           />
         ) : (
-          <div className="h-[90px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No race line data</div>
+          <div className="h-[90px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_line()}</div>
         )}
       </div>
     </div>

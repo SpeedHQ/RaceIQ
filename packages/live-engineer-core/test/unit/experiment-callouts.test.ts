@@ -6,7 +6,7 @@ const run: ExperimentRunView = {
   id: 12, revision: 7, experimentId: 4, experimentName: "M4 GT3", gameId: "ac-evo",
   version: { id: 31, label: "v2", kind: "setup", setupFileName: null, bestLapSec: null },
   comparedVersion: null, state: "recording", pauseReason: null, endReason: null,
-  targetLaps: 5, cleanLaps: 2, unassignedLapIds: [], lastLap: null, changes: [],
+  targetLaps: 5, cleanLaps: 2, outing: 1, inPits: null, outings: [], unassignedLapIds: [], lastLap: null, changes: [],
   verdict: null, verdictDeltaSec: null, startedAt: "2026-12-23T10:00:00.000Z", endedAt: null,
 };
 

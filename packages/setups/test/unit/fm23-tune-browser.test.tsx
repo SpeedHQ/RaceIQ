@@ -15,7 +15,7 @@ const community = { id: "community-1", name: "Road America Circuit", author: "Gu
 async function openFm23() {
   const own: { id: number; name: string }[] = [];
   const add = (name: string) => {
-    const tune = { id: own.length + 1, name, author: "Me", category: "circuit", carId: "2860", trackId: null, description: "", settings, bestLapTime: null };
+    const tune = { id: own.length + 1, name, author: "Me", category: "circuit", carId: "2860", trackId: null, description: "", settings, bestLapTime: null, lapStats: { lapCount: 0, tracks: [] } };
     own.push(tune);
     return tune;
   };
@@ -28,7 +28,7 @@ async function openFm23() {
     "POST /api/tunes/community/refresh": () => ({ synced: true, count: 1, version: null }),
   });
   const page = await openPage(Fm23TuneBrowser, "/fm23/setups");
-  await screen.findByText(community.name);
+  await screen.findByRole("heading", { name: community.name });
   const input = page.container.querySelector<HTMLInputElement>('input[type="file"]')!;
   return { ...page, calls, created: () => calls.filter(({ method, path }) => method === "POST" && path === "/api/tunes").map(({ body }) => body!), load: (name: string, content: unknown) => pickFile(input, page.user, name, JSON.stringify(content)) };
 }
@@ -49,7 +49,7 @@ test("a JSON file becomes a setup of yours, with the units it names", async () =
 test("duplicating your setup adds the copy to the list", async () => {
   const { user, load } = await openFm23();
   await load("circuit.json", { name: "Imported", settings });
-  await user.click(await screen.findByText("Imported"));
+  await user.click(await screen.findByRole("button", { name: /^Imported/ }));
   await user.click(screen.getByRole("button", { name: m.tune_duplicate() }));
   expect(await screen.findByText("Imported (copy)")).toBeDefined();
 });
@@ -65,7 +65,6 @@ test("a JSON file without every section adds nothing", async () => {
 
 test("a cloned community setup joins your list, and refresh asks for the newest catalogue", async () => {
   const { user, calls } = await openFm23();
-  await user.click(screen.getByText(community.name));
   await user.click(screen.getByRole("button", { name: m.browser_clone_garage() }));
   expect(await screen.findByText(`${community.name} (copy)`)).toBeDefined();
   const lists = () => calls.filter(({ path }) => path === "/api/catalog/tunes").length;

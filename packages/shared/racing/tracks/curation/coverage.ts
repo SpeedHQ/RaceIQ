@@ -27,13 +27,17 @@ const GAME_LABELS: Record<GameId, string> = {
   iracing: "iRacing (iracing)",
   lmu: "Le Mans Ultimate (lmu)",
   ams2: "Automobilista 2 (ams2)",
+  raceroom: "RaceRoom (raceroom)",
   gt7: "Gran Turismo 7 (gt7)",
 };
 
 /** Order rows are rendered in — stable output so the committed table diffs cleanly. */
 // iRacing exposes lap distance but not a stable world-space centerline through
 // its live SDK, so it does not participate in centerline-curation coverage.
-const GAME_ORDER: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo"];
+const GAME_ORDER: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "lmu"];
+
+/** Track slugs from game catalogs, for games whose track files are not named after the slug (LMU). */
+type CatalogTrackSlugs = Partial<Record<GameId, readonly string[]>>;
 
 /**
  * Centerline basename → track slug.
@@ -77,9 +81,12 @@ interface CoverageRow {
 }
 
 /** Per-game curated-roster coverage, in `GAME_ORDER`. */
-export function curatedCoverage(): CoverageRow[] {
+export function curatedCoverage(catalogSlugs: CatalogTrackSlugs): CoverageRow[] {
   const curated = new Set(listCuratedSlugs());
   const perGame = new Map<GameId, Set<string>>();
+  for (const [gameId, slugs] of Object.entries(catalogSlugs) as [GameId, readonly string[]][]) {
+    perGame.set(gameId, new Set(slugs));
+  }
   for (const c of listAllCenterlines()) {
     const slug = canonicalSlug(c.gameId, c.slug);
     let set = perGame.get(c.gameId);
@@ -126,7 +133,7 @@ function cell(n: number, total: number, stale = 0): string {
 }
 
 /** Markdown table body committed into CLAUDE.md between the coverage markers. */
-export function renderCoverageTable(rows: CoverageRow[] = curatedCoverage()): string {
+export function renderCoverageTable(rows: CoverageRow[]): string {
   const lines = [
     "| Game | Tracks | Curated roster | Meta human-verified | Segments human-verified | Not yet curated |",
     "|------|--------|----------------|---------------------|-------------------------|-----------------|",
@@ -161,7 +168,7 @@ function mark(state: VerifyState): string {
  * corner count) per game, so a roster can be shared while geometry cannot. That
  * is why the Segments column is signed off per game and Meta is not.
  */
-export function renderDetailTables(rows: CoverageRow[] = curatedCoverage()): string {
+export function renderDetailTables(rows: CoverageRow[]): string {
   const out: string[] = [];
   for (const r of rows) {
     out.push(

@@ -63,7 +63,7 @@ Specs that validate analyst output import the pure schema from `@raceiq/backend-
 
 Seeded Analyse readiness checks use the lap timeline rather than data-panel headings. iRacing renders recorded telemetry as definition lists, input meters, and wheel tables instead of the shared 3D/2D vehicle panel; assertions must read the individual channel value from that layout. Committed iRacing recording replay exercises stream delivery and reconnect, but does not count as fresh live SDK telemetry, so the live dashboard remains in its waiting state.
 
-Comparison routes default to Spectate. Track-catalog navigation checks wait for its named time-delta status; saved Compare chat checks assert the expanded AI Analysis control and visible panel rather than the former AI Compare heading.
+Comparison routes default to Spectate. Track-catalog navigation checks wait for its named time-delta status; saved Compare chat checks assert the expanded AI chat control and visible panel rather than the former AI Compare heading.
 
 
 ## Release-tag to main upgrade smoke

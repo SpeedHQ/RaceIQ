@@ -60,6 +60,7 @@ Git hooks run the locale, catalog, typecheck, shard and lint checks on commit, a
 - **User-facing text uses Paraglide messages** in `packages/client-platform/messages/`, in every supported locale.
 - Reuse components from `apps/client/src/components/` and `packages/client-ui/` before you write new ones. `shadcn add` writes to `packages/client-ui/src/`; add the control to the package's `exports`. Controls take their text from `ControlLabelsProvider`.
 - Import other workspaces by package name (`@raceiq/shared/...`). `@/*` works only in `apps/client`.
+- **Checksums** for damaged or changed bytes use `checksum` or `RunningChecksum` from `@raceiq/shared/platform/runtime/checksum`. Use SHA-256 only for forgery protection and stored identities ([ADR 0035](docs/adr/0035-xxh3-for-checksums.md)).
 - Do not read `node_modules/` sources. Use manifests, the lockfile and official documentation.
 
 ## Data rules

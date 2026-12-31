@@ -69,6 +69,8 @@ export function createSpeechModelService(options: SpeechModelServiceOptions): Sp
   const installing = new Set<VoiceChatModelId>();
   const errors = new Map<VoiceChatModelId, string>();
   const received = new Map<string, number>();
+  /** Archive bytes to download and unpack, and what is done of them, for the running install. */
+  const work = { total: 0, unpacked: 0, stage: "downloading" as "downloading" | "unpacking" };
   let queue = Promise.resolve();
 
   const hasRuntime = () => isComplete(runtimePath);
@@ -76,16 +78,30 @@ export function createSpeechModelService(options: SpeechModelServiceOptions): Sp
   const hasVad = () => hasSize(speechModelPaths(root, "parakeet-110m").vad, vad.bytes);
   const isInstalled = (model: VoiceChatModelId) => hasRuntime() && hasVad() && hasModelFiles(model);
 
-  function downloadBytes(model: VoiceChatModelId): number {
+  function missingFiles(model: VoiceChatModelId): { name: string; bytes: number }[] {
     const missing: { name: string; bytes: number }[] = [];
     if (!hasRuntime()) missing.push(...(runtime ?? []).map((item) => ({ name: item.package, bytes: item.bytes })));
     if (!hasVad()) missing.push(vad);
     if (!hasModelFiles(model)) missing.push(models[model]);
-    return missing.reduce((total, item) => total + Math.max(0, item.bytes - (received.get(item.name) ?? 0)), 0);
+    return missing;
+  }
+  const downloadBytes = (model: VoiceChatModelId) =>
+    missingFiles(model).reduce((total, item) => total + Math.max(0, item.bytes - (received.get(item.name) ?? 0)), 0);
+
+  function startWork(model: VoiceChatModelId): void {
+    work.total = missingFiles(model).reduce((total, item) => total + item.bytes * (item.name === vad.name ? 1 : 2), 0);
+    work.unpacked = 0;
+    work.stage = "downloading";
+  }
+  function progress(): NonNullable<VoiceChatModelStatus["progress"]> {
+    const done = [...received.values()].reduce((total, bytes) => total + bytes, work.unpacked);
+    // Files are still checked and moved into place after the last byte is unpacked.
+    return { stage: work.stage, percent: work.total ? Math.min(99, Math.floor((done / work.total) * 100)) : 0 };
   }
 
   const download = (url: string, name: string, asset: { sha256: string; bytes: number }, path: string) =>
     attempt(async (signal) => {
+      work.stage = "downloading";
       // One controller instead of AbortSignal.any, whose signal can be collected while a silent download waits on it.
       const controller = new AbortController();
       const cancel = () => controller.abort(signal.reason);
@@ -120,10 +136,17 @@ export function createSpeechModelService(options: SpeechModelServiceOptions): Sp
 
   const extract = (archive: string, destination: string) =>
     attempt(async (signal) => {
+      work.stage = "unpacking";
       await mkdir(destination, { recursive: true });
       // Git for Windows puts a GNU tar on PATH that reads "C:" as a remote host.
       const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-      const child = Bun.spawn([tar, "-xf", archive, "-C", destination], { stdin: "ignore", stdout: "ignore", stderr: "pipe", signal, windowsHide: true });
+      const contents = Bun.file(archive).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          work.unpacked += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      }));
+      const child = Bun.spawn([tar, archive.endsWith(".bz2") ? "-xjf" : "-xzf", "-", "-C", destination], { stdin: contents, stdout: "ignore", stderr: "pipe", signal, windowsHide: true });
       const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
       if (code !== 0) throw new Error(`Speech download extraction failed: ${stderr.trim() || `tar exited ${code}`}`);
     });
@@ -235,7 +258,7 @@ export function createSpeechModelService(options: SpeechModelServiceOptions): Sp
     const base = { language: current, model };
     if (!runtime) return { ...base, state: "unsupported", downloadBytes: 0 };
     const remaining = downloadBytes(model);
-    if (installing.has(model)) return { ...base, state: "installing", downloadBytes: remaining };
+    if (installing.has(model)) return { ...base, state: "installing", downloadBytes: remaining, progress: progress() };
     if (isInstalled(model)) return { ...base, state: "installed", downloadBytes: 0 };
     const error = errors.get(model);
     return { ...base, state: "missing", downloadBytes: remaining, ...(error ? { error } : {}) };
@@ -249,7 +272,7 @@ export function createSpeechModelService(options: SpeechModelServiceOptions): Sp
       if (runtime && !installing.has(model) && !isInstalled(model)) {
         installing.add(model);
         errors.delete(model);
-        void enqueue(staged((staging) => ensureRuntime(staging).pipe(Effect.andThen(ensureModel(model, staging)))))
+        void enqueue(staged((staging) => Effect.sync(() => startWork(model)).pipe(Effect.andThen(ensureRuntime(staging)), Effect.andThen(ensureModel(model, staging)))))
           .catch((error: unknown) => { errors.set(model, error instanceof Error ? error.message : String(error)); })
           .finally(() => { installing.delete(model); });
       }

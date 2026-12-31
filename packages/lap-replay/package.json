@@ -74,14 +74,17 @@
     "@raceiq/e2e-support": "workspace:*",
     "@raceiq/test-dom": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
       "nonUnit": [
+        "@raceiq/test-support/data/preload-recording-fixtures",
         "@raceiq/backend-core/runtime/test-preload"
       ]
     }

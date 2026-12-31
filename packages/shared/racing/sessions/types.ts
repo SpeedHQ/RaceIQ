@@ -27,6 +27,7 @@ export type ProcessingMetadata =
   | { state: "failed"; stage: ProcessingStage; error: string };
 
 export interface LapMeta extends Partial<TelemetryVersionIdentity> {
+  timingSource?: "native" | "derived-boundary" | null;
   processing: ProcessingMetadata;
   id: number;
   sessionId: number;
@@ -64,6 +65,8 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   // Explicit tuning-test (setup version) link (migration v29). Null when the lap
   // predates head tracking or was driven with no head set.
   experimentVersionId?: number | null;
+  /** Trip out of the pits inside the test that collected this lap, from 1. */
+  experimentOuting?: number | null;
   // User flag (migration v30): true = manually excluded from the tuning
   // aggregate. Undefined/false = included.
   experimentExcluded?: boolean;

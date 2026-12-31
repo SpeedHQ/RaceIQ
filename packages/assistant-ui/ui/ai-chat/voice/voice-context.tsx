@@ -19,7 +19,7 @@ export interface VoiceControls {
   close(): void;
 }
 
-const VoiceContext = createContext<VoiceControls | null>(null);
+export const VoiceContext = createContext<VoiceControls | null>(null);
 
 export function useVoiceControls(): VoiceControls | null {
   return useContext(VoiceContext);

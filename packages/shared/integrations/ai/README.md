@@ -18,6 +18,8 @@ Shared AI prompt utilities for chat, setup guidance, and UI-facing diagnostics.
   - `contextWindowFor`
 - `providers.ts`
   - `AI_PROVIDERS`, `AiProvider`, and `isAiProvider` define browser-safe provider metadata.
+- `tool-widgets.ts`
+  - `TOOL_WIDGET_SCHEMAS` describes the chat tool results that the UI shows as cards.
 
 ## Browser vs Node boundary
 - All modules are pure and can run in browser bundles.

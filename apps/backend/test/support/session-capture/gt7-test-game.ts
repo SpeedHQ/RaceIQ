@@ -8,7 +8,7 @@ import { getServerGame, registerServerGame } from "@raceiq/game-sdk/games/regist
 export function registerGt7TestGame(): void {
   registerServerGame({
     ...getServerGame("fm-2023"),
-    ...gameAdapters(true).find(({ id }) => id === "gt7")!,
+    ...gameAdapters({ gt7: true }).find(({ id }) => id === "gt7")!,
     parserStateIsFrameLocal: false,
     processNames: [],
     trackGeometry: undefined,

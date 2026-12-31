@@ -13,10 +13,12 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
 import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSessionSectors, dashboardSummaryState } from "@raceiq/db/schema";
+import { hasCaptureFailure, removeCaptureFailure } from "../session-capture/capture-failure";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionEventBoundary, SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -403,6 +405,12 @@ export async function fillSessionSourceEventId(sessionId: number, sourceEventId:
     .where(and(eq(sessions.id, sessionId), isNull(sessions.sourceEventId))).run());
 }
 
+/** One parked height per session, so all its laps share the same suspension colors. */
+export async function saveSessionSuspensionIdle(sessionId: number, suspensionIdle: SuspensionIdle, options: { onlyIfMissing?: boolean } = {}): Promise<void> {
+  await withDatabaseWrite(() => db.update(sessions).set({ suspensionIdle })
+    .where(and(eq(sessions.id, sessionId), options.onlyIfMissing ? isNull(sessions.suspensionIdle) : undefined)).run());
+}
+
 export async function setSessionEventBoundary(id: number, eventBoundary: SessionEventBoundary | null): Promise<boolean> {
   return withSessionCaptureMaintenanceLock(() => withDatabaseWrite(async () => {
     const result = await db.update(sessions).set({ eventBoundary }).where(eq(sessions.id, id)).run();
@@ -680,6 +688,7 @@ async function unlinkOwnedSessionRawFile(rawFile: string | null): Promise<void> 
   if (stillReferenced || jobReference || liveReference) return;
   try {
     if (existsSync(rawFile)) unlinkSync(rawFile);
+    removeCaptureFailure(rawFile);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
@@ -840,7 +849,7 @@ export async function getSessionIdHighWater(): Promise<number> {
 
 export async function deleteEmptySessions(options: { activeSessionId?: number; throughSessionId?: number } = {}): Promise<number> {
   const outcome = await withSessionCaptureMaintenanceLock(async () => {
-    const empties = await readDb.select({ id: sessions.id })
+    const empties = await readDb.select({ id: sessions.id, rawFile: sessions.rawFile })
       .from(sessions)
       .leftJoin(laps, eq(laps.sessionId, sessions.id))
       .where(and(
@@ -852,7 +861,7 @@ export async function deleteEmptySessions(options: { activeSessionId?: number; t
       .groupBy(sessions.id)
       .having(sql`count(${laps.id}) = 0`)
       .all();
-    const candidateIds = empties.filter(({ id }) => id !== options.activeSessionId).map(({ id }) => id);
+    const candidateIds = empties.filter(({ id, rawFile }) => id !== options.activeSessionId && !(rawFile && hasCaptureFailure(rawFile))).map(({ id }) => id);
     if (candidateIds.length === 0) return { deleted: 0, indexSourcePaths: [] as string[] };
     const activeJobs = await readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId })
       .from(sessionCaptureSplitJobs)
@@ -1100,6 +1109,42 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
   return result;
 }
 
+const currentSummaryFilters = [
+  eq(dashboardSessionSummaries.evidenceVersion, DASHBOARD_PROCESSOR_VERSION),
+  eq(dashboardSummaryState.captureDirty, 0),
+  eq(dashboardSummaryState.deleted, 0),
+  eq(dashboardSummaryState.sourceRevision, dashboardSummaryState.publishedRevision),
+  eq(dashboardSummaryState.processorVersion, DASHBOARD_PROCESSOR_VERSION),
+];
+
+/** RaceRoom sector lines differ between layouts, so only sessions with the same native layout are compared. */
+async function bestNativeLayoutSectors(
+  session: { id: number; carId: string; trackId: string },
+  layoutKey: string,
+  sectorCount: number,
+): Promise<Array<number | null>> {
+  const rows = await readDb.select({ sectorIndex: dashboardSessionSectors.sectorIndex, bestSeconds: dashboardSessionSectors.bestSeconds })
+    .from(dashboardSessionSectors)
+    .innerJoin(dashboardSessionSummaries, eq(dashboardSessionSummaries.sessionId, dashboardSessionSectors.sessionId))
+    .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSectors.sessionId))
+    .innerJoin(sessions, eq(sessions.id, dashboardSessionSectors.sessionId))
+    .where(and(
+      eq(sessions.gameId, "raceroom"), eq(sessions.ownership, "mine"),
+      eq(sessions.carId, session.carId), eq(sessions.trackId, session.trackId),
+      sql`${sessions.id} != ${session.id}`,
+      eq(dashboardSessionSectors.layoutKey, layoutKey),
+      eq(dashboardSessionSummaries.sectorLayoutKey, layoutKey),
+      ...currentSummaryFilters,
+    )).all();
+  const best = new Array<number | null>(sectorCount).fill(null);
+  for (const { sectorIndex, bestSeconds } of rows) {
+    if (sectorIndex < 0 || sectorIndex >= sectorCount || bestSeconds <= 0) continue;
+    const prior = best[sectorIndex];
+    if (prior == null || bestSeconds < prior) best[sectorIndex] = bestSeconds;
+  }
+  return best;
+}
+
 /**
  * Fetch-only data needed for a session recap: the session row, its laps, the
  * track's length (metres, null when no outline), and the best valid lap time
@@ -1108,6 +1153,32 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
  *
  * Returns null when the session doesn't exist or its gameId doesn't match.
  */
+
+async function raceRoomRecapSummary(sessionId: number) {
+  return await readDb.select({
+    trackLengthMeters: dashboardSessionSummaries.trackLengthMeters,
+    sectorLayoutKey: dashboardSessionSummaries.sectorLayoutKey,
+    sectorCount: dashboardSessionSummaries.sectorCount,
+  }).from(dashboardSessionSummaries)
+    .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSummaries.sessionId))
+    .where(and(eq(dashboardSessionSummaries.sessionId, sessionId), ...currentSummaryFilters)).get() ?? null;
+}
+
+function recapTrackLength(gameId: GameId, trackId: string): number | null {
+  if (gameId === "lmu" && trackId) return (getLMUTrack(trackId)?.lengthKm ?? 0) * 1_000 || null;
+  return getTrackLengthMeters(gameId, trackId);
+}
+
+function bestPositiveSectors(rows: readonly { sectorTimes: number[] | null }[], sectorCount: number): Array<number | null> {
+  const best: Array<number | null> = [];
+  for (const { sectorTimes } of rows) {
+    if (sectorTimes?.length !== sectorCount) continue;
+    sectorTimes.forEach((time, index) => {
+      if (time > 0 && time < (best[index] ?? Infinity)) best[index] = time;
+    });
+  }
+  return best;
+}
 
 export async function getSessionRecapData(
   id: number,
@@ -1148,9 +1219,8 @@ export async function getSessionRecapData(
     .orderBy(laps.lapNumber)
     .all();
 
-  const trackLengthM = gameId === "lmu" && sessionRow.trackId
-    ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
-    : getTrackLengthMeters(gameId, sessionRow.trackId);
+  const nativeSummary = gameId === "raceroom" && sessionRow.ownership === "mine" ? await raceRoomRecapSummary(id) : null;
+  const trackLengthM = nativeSummary?.trackLengthMeters ?? recapTrackLength(gameId, sessionRow.trackId);
   const sessionSectorCount = recapSectorCount(lapRows);
   const otherSessionPaceLapFilters = [
     eq(sessions.trackId, sessionRow.trackId),
@@ -1170,29 +1240,25 @@ export async function getSessionRecapData(
     .limit(1)
     .get();
 
-  const otherSectorRows = await readDb.select({ sectorTimes: laps.sectorTimes })
-    .from(laps)
-    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
-    .where(
-      and(
-        ...otherSessionPaceLapFilters,
-        sql`${laps.sectorTimes} IS NOT NULL`,
-      ),
-    )
-    .all();
-  const allTimeBestSectors = otherSectorRows.reduce<Array<number | null>>(
-    (best, row) => {
-      if (row.sectorTimes?.length !== sessionSectorCount) return best;
-      for (let index = 0; index < (row.sectorTimes?.length ?? 0); index++) {
-        const time = row.sectorTimes![index];
-        if (time > 0 && (best[index] === undefined || best[index] === null || time < best[index]!)) {
-          best[index] = time;
-        }
-      }
-      return best;
-    },
-    [],
-  );
+  let allTimeBestSectors: Array<number | null> = [];
+  if (gameId === "raceroom") {
+    const layoutKey = nativeSummary?.sectorLayoutKey;
+    if (nativeSummary && layoutKey && nativeSummary.sectorCount === sessionSectorCount) {
+      allTimeBestSectors = await bestNativeLayoutSectors({ id, carId: sessionRow.carId, trackId: sessionRow.trackId }, layoutKey, sessionSectorCount);
+    }
+  } else {
+    const otherSectorRows = await readDb.select({ sectorTimes: laps.sectorTimes })
+      .from(laps)
+      .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+      .where(
+        and(
+          ...otherSessionPaceLapFilters,
+          sql`${laps.sectorTimes} IS NOT NULL`,
+        ),
+      )
+      .all();
+    allTimeBestSectors = bestPositiveSectors(otherSectorRows, sessionSectorCount);
+  }
 
   return {
     session: {

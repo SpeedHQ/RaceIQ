@@ -1,11 +1,13 @@
+import { useMemo } from "react";
 import { getGame } from "@raceiq/shared/games/registry"
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import { resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { WeightShiftRadar } from "./WeightShiftRadar";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { resolveTireStatuses, tractionMetricFor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { tireTemperatureReadings } from "@raceiq/scene-3d/tire-temperature-profile"
-import { normalizeSuspensionTravel } from "@raceiq/scene-3d/suspension";
+import { normalizeSuspensionTravel, suspensionCornerThresholds } from "@raceiq/scene-3d/suspension";
 import { steeringTopDownDegrees } from "@raceiq/scene-3d/wireframe-utils";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -25,10 +27,11 @@ const numeric = (frame: SemanticAnalysisFrame, id: string): number | null => {
 
 type EstimatedSlipAngles = readonly [number | null, number | null, number | null, number | null];
 
-function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAngles }: { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles }) {
+function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAngles, suspensionIdle }: { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles; suspensionIdle?: SuspensionIdle | null }) {
   const units = useUnits();
   const adapter = getGame(gameId);
   const analysis = resolveAnalysisTelemetry(adapter);
+  const suspensionThresholds = useMemo(() => suspensionCornerThresholds(adapter.suspensionThresholds.values, suspensionIdle?.norm), [adapter, suspensionIdle]);
   const temperatureBinding = analysis.tireTemperature.source !== "unavailable" && analysis.tireTemperature.binding?.kind === "value"
     ? analysis.tireTemperature.binding
     : undefined;
@@ -89,7 +92,8 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
       <div className="shrink-0 pt-6">
         <SuspBar
           norm={normalized ?? 0}
-          thresholds={adapter.suspensionThresholds.values}
+          thresholds={suspensionThresholds[index]!}
+          calibrated={suspensionIdle != null}
           mmTravel={showMillimeters && meters !== null ? meters * 1000 : undefined}
           mmMode={adapter.suspensionThresholds.millimeterMode ?? "absolute"}
         />
@@ -121,8 +125,8 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
           {wheel(3, "right")}
         </div>
       </div>
-      {/* Wheel centers sit at SVG y=55; exclude the readouts below each axle. */}
-      {readable && <div className="absolute top-[calc(25%+55px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 justify-center">
+      {/* Wheel centers sit at SVG y=55; exclude the readouts below each axle, and clear the front suspension values. */}
+      {readable && <div className="absolute top-[calc(25%+61px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 justify-center">
         <WeightShiftRadar frame={frame} gameId={gameId} compact />
       </div>}
     </div>
@@ -132,7 +136,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
 /**
  * TireDiagram — Arranges canonical telemetry in a front/rear axle layout.
  */
-export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; gameId?: never } | { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; view?: never }) & { readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles }) {
+export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; gameId?: never } | { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; view?: never }) & { readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles; suspensionIdle?: SuspensionIdle | null }) {
   if (props.view) {
     const { view } = props;
     const values: SemanticAnalysisFrame["values"] = {
@@ -156,7 +160,7 @@ export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; ga
       "suspension.suspension-travel-m": view.tires.suspensionTravelM && Object.values(view.tires.suspensionTravelM),
       "brakes.brake-temp": view.tires.brakeTemperatureC && Object.values(view.tires.brakeTemperatureC),
     };
-    return <SemanticTireDiagram frame={{ values, states: {}, freshness: {} }} gameId={view.simulator} readable={props.readable} />;
+    return <SemanticTireDiagram frame={{ values, states: {}, freshness: {} }} gameId={view.simulator} readable={props.readable} suspensionIdle={props.suspensionIdle} />;
   }
-  return <SemanticTireDiagram frame={props.frame} gameId={props.gameId} readable={props.readable} estimatedSlipAngles={props.estimatedSlipAngles} />;
+  return <SemanticTireDiagram frame={props.frame} gameId={props.gameId} readable={props.readable} estimatedSlipAngles={props.estimatedSlipAngles} suspensionIdle={props.suspensionIdle} />;
 }

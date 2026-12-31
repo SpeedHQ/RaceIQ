@@ -8,7 +8,8 @@ import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import type { AssetPacksMessage, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import { watchGamePacks } from "@raceiq/client-platform/hooks/game-packs";
 import type { ServerStatus } from "@raceiq/client-platform/stores/telemetry";
 import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -267,6 +268,14 @@ function applyInvalidationMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
+/** Returns true when the message updated the progress of an app update or its asset packs. */
+function applyDownloadMessage(data: Record<string, unknown>): boolean {
+  if (data.type === "update-progress") telemetryStore.actions.setUpdateProgress({ stage: data.stage as "complete" | "downloading" | "installing" | "reconnecting", percent: Number(data.percent ?? 0) });
+  else if (data.type === "asset-packs") telemetryStore.actions.setGamePacks(data.packs as AssetPacksMessage["packs"]);
+  else return false;
+  return true;
+}
+
 /** Returns true when the message updated server or telemetry state. */
 function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   if (data.type === "status") {
@@ -275,8 +284,7 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   } else if (data.type === "telemetry-idle") {
     telemetryStore.actions.clearTelemetry(true);
     devTelemetryStore.actions.setPacket(null);
-  } else if (data.type === "update-progress") telemetryStore.actions.setUpdateProgress({ stage: data.stage as "complete" | "downloading" | "installing" | "reconnecting", percent: Number(data.percent ?? 0) });
-  else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
+  } else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
   else if (data.type === "session-laps") telemetryStore.actions.setSessionLaps(data.laps as LapMeta[]);
   else if (data.type === "classification-migration-status") {
     const { type: __ignored, ...status } = data;
@@ -291,9 +299,9 @@ const VERSION_REQUEST_TIMEOUT_MS = 10_000;
 function fetchVersionInfo(signal: AbortSignal) {
   return client.api.version
     .$get(undefined, { init: { signal } })
-    .then((r) => r.json())
+    .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
-      if (!signal.aborted) telemetryStore.actions.setVersionInfo(d as unknown as VersionInfo);
+      if (d && !signal.aborted) telemetryStore.actions.setVersionInfo(d as unknown as VersionInfo);
     })
     .catch(() => {});
 }
@@ -413,7 +421,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
             flushPendingFrame();
           }
           if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
-          if (applyTelemetryStatusMessage(data)) return;
+          if (applyTelemetryStatusMessage(data) || applyDownloadMessage(data)) return;
           if (data.type === "update-available") {
             telemetryStore.actions.setUpdateAvailable(data.version as string);
             startVersionRequest();
@@ -504,6 +512,8 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       }
     });
 
+    const unwatchGamePacks = watchGamePacks(queryClient);
+
     connect();
 
     const interval = setInterval(() => {
@@ -518,6 +528,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
       unsubscribeLmuContext.unsubscribe();
+      unwatchGamePacks();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();

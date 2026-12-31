@@ -121,7 +121,8 @@ async function validateChunk(path: string, chunk: Manifest["chunks"][number], ga
       trailingFrames++;
       trailingFrame ??= record;
       // Older auxiliary chunks lost their duplicate boundary frame count.
-      if (chunk.kind === "auxiliary" && chunk.trailingContextFrameCount === undefined && trailingFrames === 1) legacyTrailingFrame = record;
+      if (trailingFrames === 1 && ((chunk.kind === "auxiliary" && chunk.trailingContextFrameCount === undefined) ||
+          (gameId === "raceroom" && chunk.trailingContextFrameCount === 1))) legacyTrailingFrame = record;
       continue;
     }
     if (recordCount === 0 && record.offset !== chunk.sourceRecordByteOffset) fail(`Chunk ${chunk.id} source offset is not record-aligned`);

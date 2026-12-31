@@ -227,7 +227,7 @@ export const ComposerAddAttachment: FC = () => {
           side="bottom"
           variant="ghost"
           size="icon"
-          className="aui-composer-add-attachment hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-md p-1 text-xs font-semibold"
+          className="aui-composer-add-attachment size-9 !rounded-full text-app-text-muted hover:bg-app-selected hover:text-app-text pointer-coarse:size-11"
           aria-label={m.ai_chat_add_attachment()}
         />
       }

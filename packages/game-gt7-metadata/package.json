@@ -2,7 +2,21 @@
   "name": "@raceiq/game-gt7-metadata",
   "private": true,
   "type": "module",
-  "exports": { "./index": "./src/index.ts", "./tracks": "./src/tracks.ts", "./track-signatures.json": "./src/track-signatures.json" },
-  "dependencies": { "@raceiq/shared": "workspace:*" },
-  "scripts": { "typecheck": "bun check --project tsconfig.json" }
+  "exports": {
+    "./index": "./src/index.ts",
+    "./tracks": "./src/tracks.ts"
+  },
+  "imports": {
+    "#catalog-data": {
+      "types": "./src/catalog-data.browser.ts",
+      "browser": "./src/catalog-data.browser.ts",
+      "default": "./src/catalog-data.server.ts"
+    }
+  },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "bun check --project tsconfig.json"
+  }
 }

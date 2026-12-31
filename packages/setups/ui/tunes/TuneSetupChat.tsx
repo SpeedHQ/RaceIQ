@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 
 /**
@@ -35,34 +36,68 @@ export function TuneSetupChat({
   headVersionId,
   extendedContext,
   keyTerms,
+  composerText,
+  onComposerTextUsed,
+  onStaleHead,
+  ...page
 }: {
   sessionId: number;
   headVersionId: number | null;
   /** Supplemental review detail; server branch evidence remains authoritative. */
   extendedContext?: string | null;
   keyTerms: (string | null | undefined)[];
-}) {
+  /** Load the experiment again here. The refused message then stays on screen and can be sent with the new version. */
+  onStaleHead?: () => void;
+} & Pick<ComponentProps<typeof ChatPanel>, "closed" | "headerActions" | "onChanged" | "composerText" | "onComposerTextUsed">) {
   const queryClient = useQueryClient();
+  const [running, setRunning] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [thread, setThread] = useState({ head: headVersionId, key: headVersionId });
+  const body = { headVersionId, ...(extendedContext ? { extendedContext } : {}) };
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+
+  // The new head arrives while the turn that made it is still streaming. A
+  // remount seeds the chat from cached history, so it waits until the turn has
+  // ended and its saved messages are loaded. After a refused message the chat
+  // stays as it is, because that message is not in the history.
+  useEffect(() => {
+    if (running || headVersionId === thread.head) return;
+    if (refused) {
+      setRefused(false);
+      setThread(({ key }) => ({ head: headVersionId, key }));
+      return;
+    }
+    let current = true;
+    void queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] }).then(() => {
+      if (current) setThread({ head: headVersionId, key: headVersionId });
+    });
+    return () => { current = false; };
+  }, [headVersionId, queryClient, refused, running, sessionId, thread.head]);
 
   return (
     <ChatPanel
+      {...page}
       kind="experiment"
       keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
+      composerText={composerText}
+      onComposerTextUsed={onComposerTextUsed}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}
       historyQueryKey={["experiment-chat-history", sessionId]}
-      remountKey={`${sessionId}:${headVersionId ?? "none"}`}
+      remountKey={`${sessionId}:${thread.key ?? "none"}`}
       compactThreadId={`tune-session-${sessionId}`}
-      extraBody={{ headVersionId, ...(extendedContext ? { extendedContext } : {}) }}
+      extraBody={() => bodyRef.current}
+      onRunningChange={setRunning}
+      onHeadChecked={onStaleHead && ((stale) => {
+        setRefused(stale);
+        if (stale) onStaleHead();
+      })}
       onFinish={() => {
         queryClient.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
         queryClient.invalidateQueries({ queryKey: ["experiment", sessionId] });
-        // A branching turn changes headVersionId, which is part of ChatPanel's
-        // remount key — the runtime remounts and reseeds from persisted
-        // history. Refetch that history too, or the remount reseeds from the
-        // STALE cache (missing this turn + the server-posted branch notes) and
-        // the thread appears to vanish until a manual refresh.
-        queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] });
+        // Joins the fetch a new head waits for instead of cancelling it.
+        queryClient.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] }, { cancelRefetch: false });
       }}
     />
   );

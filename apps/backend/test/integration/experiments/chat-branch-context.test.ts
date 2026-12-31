@@ -257,6 +257,37 @@ describe("experiment chat branch context", () => {
     }
   });
 
+  test("a thinking choice the model no longer offers is refused and frees the chat", async () => {
+    const sessionId = await createSession("chat-thinking");
+    const head = await createExperimentVersion({ experimentId: sessionId, version: 1, label: "thinking-head", parentVersionId: null });
+    await setSessionHead(sessionId, head);
+    const localEndpoint = "http://127.0.0.1:1239/v1";
+    const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
+      ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint,
+      chatLocalReasoning: { endpoint: localEndpoint, model: "fake", option: "on" },
+    });
+    const generated: string[] = [];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!init?.body) return Response.json({ models: [{ key: "fake", capabilities: {} }] });
+      generated.push(String(input));
+      return new Response("Unexpected", { status: 500 });
+    }) as typeof fetch);
+    try {
+      const response = await new Hono().route("/", tuneChatRoutes).request(`/api/experiments/${sessionId}/chat`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ headVersionId: head, messages: [{ id: `thinking-${sessionId}`, role: "user", parts: [{ type: "text", text: "Too much oversteer." }] }] }),
+      });
+      expect([response.status, await response.json()]).toEqual([409, {
+        error: "This model no longer offers Thinking: On. Choose Model default in Settings → AI and retry.",
+      }]);
+      expect(getActiveRun(tuneSessionThreadId(sessionId))).toBeUndefined();
+      expect(generated).toEqual([]);
+    } finally {
+      fetchSpy.mockRestore();
+      settingsSpy.mockRestore();
+    }
+  });
+
   test("provider failure releases reserved admission and preserves accepted turns", async () => {
     const sessionId = await createSession("chat-provider-release");
     const head = await createExperimentVersion({ experimentId: sessionId, version: 1, label: "provider-head", parentVersionId: null });

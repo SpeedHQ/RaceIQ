@@ -13,6 +13,5 @@ export function useSessionPageSlice(list: ReturnType<typeof useSessionList>, vie
   const pageEvents = useMemo(() => paginateSessions(eventItems, visiblePage).items, [eventItems, visiblePage]);
 
   const filteredCount = view === "events" ? eventItems.length : filteredSessionCount;
-  const highlightFirst = visiblePage === 0;
-  return { itemCount, totalPages, visiblePage, pageItems, pageEvents, filteredCount, highlightFirst };
+  return { itemCount, totalPages, visiblePage, pageItems, pageEvents, filteredCount };
 }

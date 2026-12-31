@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { Schema } from "effect";
 import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { ManifestSchema, MAX_CAPTURE_MANIFEST_BYTES, type Manifest } from "@raceiq/capture-splitting";
+import { recordLmuOpponentIndexMetrics } from "./test-instrumentation";
 
 export type LmuOpponentRetention = {
   opponentRetention: "retained" | "removed" | "not-recorded";
@@ -74,6 +75,7 @@ async function verifyCompanion(
     await checkAdmission(admission);
     return cached.checked;
   }
+  recordLmuOpponentIndexMetrics({ companionOpens: 1 });
   const checked = (async () => {
     const digest = createHash("sha256");
     for await (const chunk of readStoredFile(path)) {

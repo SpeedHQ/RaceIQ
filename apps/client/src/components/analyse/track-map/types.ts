@@ -38,6 +38,13 @@ export interface TrackMapBoundaries {
 }
 
 export type TrackZoomBehavior = "default" | "zoomed" | "disabled";
+/** Another car on the track, in the same coordinates as the outline. */
+export interface TrackCompetitor extends Point {
+  id: number;
+  racePosition?: number;
+  carNumber?: string;
+}
+
 export interface TrackMapSource {
   gameId?: GameId;
   telemetry: SemanticAnalysisFrame[];
@@ -52,6 +59,7 @@ export interface TrackMapSource {
 
 export interface TrackMapProps extends TrackMapSource {
   cursorIdx: number;
+  competitors?: readonly TrackCompetitor[];
   highlights?: TrackHighlight[] | null;
   showRaceLine?: boolean;
   showInputs?: boolean;

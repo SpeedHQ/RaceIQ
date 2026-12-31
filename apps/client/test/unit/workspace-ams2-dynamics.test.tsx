@@ -1,4 +1,4 @@
-import { render, screen, within } from "@raceiq/test-dom";
+import { fireEvent, render, screen, within } from "@raceiq/test-dom";
 import { expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -23,8 +23,10 @@ test("AMS2 dynamics show estimated slip, traction and grip for every wheel and s
     expect(cells(row)).toHaveLength(4);
     for (const text of cells(row)) expect(text).toMatch(format);
   }
-  const notes = screen.getAllByRole("tooltip").map((note) => note.textContent!);
-  const ratio = notes.find((note) => note.includes("AMS2 does not output tire slip ratio"))!;
-  expect(ratio).toContain("two slowest wheels");
-  expect(notes.some((note) => note.includes(DISCLOSURE))).toBe(true);
+  const notesOf = (label: RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    return screen.getAllByRole("tooltip").map((note) => note.textContent).join("\n");
+  };
+  expect(notesOf(/^Ratio/)).toContain("two slowest wheels");
+  expect(notesOf(/^Angle/)).toContain(DISCLOSURE);
 });

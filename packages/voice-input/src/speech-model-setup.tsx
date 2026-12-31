@@ -2,14 +2,14 @@ import { formatBytes } from "@raceiq/client-platform/format/format-bytes";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
+import { InstallProgress } from "./install-progress";
 import type { SpeechModel } from "./speech-model";
 
 const MODEL_STATES = {
   installed: "ai_voice_model_installed",
-  installing: "ai_voice_model_installing",
   unsupported: "ai_voice_model_unsupported",
   missing: "ai_voice_model_missing",
-} as const satisfies Record<VoiceChatModelStatus["state"], keyof typeof m>;
+} as const satisfies Record<Exclude<VoiceChatModelStatus["state"], "installing">, keyof typeof m>;
 
 interface SpeechModelSetupProps {
   model: SpeechModel;
@@ -21,7 +21,8 @@ export function SpeechModelSetup(props: SpeechModelSetupProps) {
   const { model: { status, failed } } = props;
   return (
     <div className="flex flex-wrap items-center justify-center gap-2" aria-live="polite">
-      {status && (
+      {status?.state === "installing" && <InstallProgress status={status} />}
+      {status && status.state !== "installing" && (
         <p>
           {status.downloadBytes > 0 && `${m.ai_voice_model_size({ size: formatBytes(status.downloadBytes) })} · `}
           {m[MODEL_STATES[status.state]]()}

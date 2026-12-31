@@ -9,7 +9,7 @@ afterEach(() => mock.restore());
 
 const RUN: ExperimentRunView = {
   id: 7, revision: 1, experimentId: 5, experimentName: "Front end", gameId: "ac-evo", version: { id: 31, label: "v1", kind: "setup", setupFileName: "Quali.carsetup", bestLapSec: null },
-  comparedVersion: null, state: "recording", pauseReason: null, endReason: null, targetLaps: 3, cleanLaps: 0, unassignedLapIds: [], lastLap: null, changes: [],
+  comparedVersion: null, state: "recording", pauseReason: null, endReason: null, targetLaps: 3, cleanLaps: 0, outing: 1, inPits: null, outings: [], unassignedLapIds: [], lastLap: null, changes: [],
   verdict: null, verdictDeltaSec: null, startedAt: "2026-01-01T00:00:00Z", endedAt: null,
 };
 
@@ -24,7 +24,7 @@ test("the list of experiments shows how far the open run is, until the run ends"
   const { user } = await openPage(() => <ExperimentList gameId="ac-evo" onOpen={() => {}} />);
   expect(await screen.findByText("0 of 3 clean laps")).toBeDefined();
   expect(screen.getByRole("heading", { name: "Front end · v1" })).toBeDefined();
-  expect(await screen.findByText("Finish run: 3 laps left")).toBeDefined();
+  expect(await screen.findAllByText("Finish run: 3 laps left")).not.toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "End run" }));
   await waitFor(() => expect(screen.queryByText("0 of 3 clean laps")).toBeNull());
   expect(screen.queryByText(/^Finish run/)).toBeNull();

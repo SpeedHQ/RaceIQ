@@ -23,6 +23,7 @@
     "apps/backend/test/support/radio-worker/{arrival-client,tone-pocket-tts}.ts",
     "packages/live-engineer/test/support/fake-pocket-tts.ts",
     "apps/backend/test/support/convert-lmu-fixture.ts",
+    "apps/backend/test/support/session-capture/killed-f1-pass.ts",
     // Run directly with `bun apps/backend/scripts/tmp-*.ts` while debugging live telemetry.
     "apps/backend/scripts/tmp-*.ts",
     // Run directly with `bun packages/live-engineer-replay-tests/scripts/capture-moment.ts` to record a fixture slice.
@@ -47,13 +48,13 @@
     "packages/tooling-data/src/telemetry/{ac-evo,acc,recordings}/*.ts",
     "packages/tooling-data/src/tracks/{migrate-track-guides,migrate-track-meta,migrate-variant-corner-names,snapshot-track-guides}.ts",
     // model-eval.ts spawns these by file name; docs/research documents lap-question-eval.
-    "apps/backend/scripts/quality/{coaching-luna-eval,compare-luna-eval,run-model-eval,subscription-model-eval,lap-question-eval}.ts",
+    "apps/backend/scripts/quality/{coaching-luna-eval,compare-luna-eval,run-model-eval,lap-question-eval}.ts",
     // run-bench-ci.ts, a documented bench command, spawns the comparator and process bench by path.
     "apps/backend/scripts/quality/bench-compare.ts",
     // Benchmarks are run by path or spawned as child processes and workers by the bench that owns them.
     "apps/backend/test/benchmarks/*.bench.ts",
     "apps/backend/test/benchmarks/{replay-process-bench,process-bench-child,dashboard-contention-child,dashboard-read-model-process,dashboard-read-model-smoke,direct-lap-recording-worker,recorder-handoff-worker,pipeline-stages-memory-smoke}.ts",
-    "packages/tooling/quality/{replay-io-bench,run-bench-ci,test-updater}.ts",
+    "packages/tooling/quality/{replay-io-bench,run-bench-ci}.ts",
     "packages/tooling/quality/replay-load-bench.mjs",
     // Playwright finds these through testDir in apps/client/playwright.config.ts.
     "apps/client/src/stories/*.snapshot.ts",

@@ -26,6 +26,8 @@ export type AuthStatus = {
   overrides: string[];
   language: string;
   onboardingComplete: boolean;
+  /** The client must show the wizard; with `onboardingComplete` it is a returning driver. */
+  setupDue: boolean;
   features: ReleaseFeatureFlags;
   network: { hosts: string[]; origins: string[]; originsEnabled: boolean } | null;
   interfaces: { name: string; address: string; tailnet: boolean }[];
@@ -95,10 +97,10 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/import-ibt/commit": { $post: Endpoint<{ json: { token: string; ownership: SessionOwnership } }> };
   "/api/laps/replay-window": { $post: Endpoint<{ json: ReplayWindowRequest }, ReplayWindowResponse> };
   "/api/laps/:id": { $delete: Endpoint<Id> };
-  "/api/laps/:id/analyse": { $post: Endpoint<Id & { query: { regenerate?: "true" | "false"; cacheOnly?: "true" | "false" } }> };
   "/api/laps/:id/chat/messages/:messageId": { $delete: Endpoint<{ param: { id: string; messageId: string } }> };
   "/api/laps/:id/experiment-excluded": { $post: Endpoint<Id & { json: { excluded: boolean } }> };
   "/api/laps/:id/favorite": { $patch: Endpoint<Id & { json: { favorite: boolean } }> };
+  "/api/laps/:id/causes": { $get: Endpoint<Id> };
   "/api/laps/:id/issues": { $get: Endpoint<Id> };
   "/api/laps/:id/notes": { $patch: Endpoint<Id & { json: { notes: string | null } }> };
   "/api/laps/:id/opponent-comparison": { $post: Endpoint<Id & { json: OpponentComparisonRequest }> };

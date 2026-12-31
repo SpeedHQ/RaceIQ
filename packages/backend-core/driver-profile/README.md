@@ -11,6 +11,7 @@ Build deterministic, game-scoped driver fingerprints from stored laps and genera
 - `trend.ts` normalizes pace within game/car/track contexts and compares recent and previous windows.
 - `fingerprint.ts` assembles the stable persisted fingerprint contract.
 - `overview.ts` builds the Driver page overview: six traits over two 90-day windows, strength and next focus, faults and weekly pace. It is pure; `now`, laps and cached findings are inputs.
+- `findings.ts` maps every finding to one trait and counts it for the Driver page: previous period, time loss, stint split and example. It is pure.
 - `prompt.ts` renders the 90-day overview (measured traits, faults, pace) for the profiler.
 - `runner.ts` handles provider setup, deduplication, stale-result rejection, persistence, and background batching.
 - `math.ts` contains shared deterministic numeric helpers.
@@ -23,7 +24,11 @@ Database access, telemetry decoding, AI providers, settings, and HTTP routing st
 
 ## Overview
 
-`GET /api/drivers/profile/overview` follows `docs/plans/driver-profile-overview-contract.md`. It reads career rollups, lap metadata, race results and current-version cached findings; it never decodes telemetry or calls a model. A lap without cached findings is unanalysed, and a detector that could not run is never counted as clean. It is separate from the fingerprint, so persisted AI runs are unaffected.
+`GET /api/drivers/profile/overview` follows `docs/plans/driver-profile-overview-contract.md`; `docs/plans/driver-page-contract.md` adds the weeks, findings and missing samples of each trait. It reads career rollups, lap metadata, race results and current-version cached findings; it never decodes telemetry or calls a model. A lap without cached findings is unanalysed, and a detector that could not run is never counted as clean. It is separate from the fingerprint, so persisted AI runs are unaffected.
+
+## Corner repeatability
+
+Turn spreads over many laps come from a separate rebuildable store. See [Driver corner analytics](../../../docs/architecture/driver-corner-analytics.md).
 
 ## Testing
 

@@ -19,6 +19,8 @@ const fetchTrackGuideStep = createStep({
   description: "Look up expert track knowledge for the circuit being analysed",
   inputSchema: z.object({
     trackName: z.string().describe("Display name or ID of the track"),
+    trackSlug: z.string().optional().describe("Shared slug of the driven layout"),
+    gameId: z.string().optional().describe("Game the laps were driven in"),
   }),
   outputSchema: z.object({
     trackName: z.string(),
@@ -26,9 +28,10 @@ const fetchTrackGuideStep = createStep({
     hasGuide: z.boolean(),
   }),
   execute: async ({ inputData }) => {
-    const guide = buildTrackGuideContext(inputData.trackName);
+    const { trackName, trackSlug, gameId } = inputData;
+    const guide = buildTrackGuideContext(trackName, trackSlug ? { slug: trackSlug, gameId } : undefined);
     return {
-      trackName: inputData.trackName,
+      trackName,
       trackGuide: guide,
       hasGuide: guide.length > 0,
     };
@@ -72,6 +75,8 @@ export const compareAnalyseWorkflow = createWorkflow({
   id: "compare-analyse",
   inputSchema: z.object({
     trackName: z.string().describe("Track display name or identifier"),
+    trackSlug: z.string().optional().describe("Shared slug of the driven layout"),
+    gameId: z.string().optional().describe("Game the laps were driven in"),
   }),
   outputSchema: z.object({
     analysis: z.string(),

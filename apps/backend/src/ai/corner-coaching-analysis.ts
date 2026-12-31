@@ -43,7 +43,7 @@ async function sessionCornerReferences(target: Recorded, roster: readonly LapMet
       let cues = new Map<string, Passage["cues"]>();
       if (faster.length) {
         try {
-          cues = new Map(compareEvidence({ ...target, gameId }, { ...lap, gameId }, segments, false, { target: "A", coastCorners: coasts }).rows.map(row => [row.name, row.cues ?? null]));
+          cues = new Map(compareEvidence({ ...target, gameId }, { ...lap, gameId }, segments, false, { coastCorners: coasts }).rows.map(row => [row.name, row.cues ?? null]));
         } catch {
           continue;
         }

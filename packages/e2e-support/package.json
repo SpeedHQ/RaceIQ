@@ -21,6 +21,7 @@
     "./config/runtime": "./src/config/runtime.ts",
     "./server/available-ports": "./src/server/available-ports.ts",
     "./server/f1-laps": "./src/server/f1-laps.ts",
+    "./server/fixture-release": "./src/server/fixture-release.ts",
     "./server/isolated-server": "./src/server/isolated-server.ts",
     "./server/seed-screenshot-data": "./src/server/seed-screenshot-data.ts",
     "./server/seeded-database": "./src/server/seeded-database.ts",
@@ -35,7 +36,8 @@
     "./support/session-fixtures": "./src/support/session-fixtures.ts",
     "./support/tunes": "./src/support/tunes.ts",
     "./support/seeded/recordings": "./src/support/seeded/recordings.ts",
-    "./support/route-health": "./src/support/route-health.ts"
+    "./support/route-health": "./src/support/route-health.ts",
+    "./server/catalog-pack": "./src/server/catalog-pack.ts"
   },
   "scripts": {
     "lint": "oxlint .",

@@ -2,6 +2,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { Button } from "@raceiq/client-ui/button";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { useEffect, useState } from "react";
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { CodexUsage as CodexUsageResult } from "../../contracts";
@@ -30,17 +31,13 @@ function CodexUsage() {
   const locale = getLocale();
 
   return (
-    <section aria-label={m.ai_codex_usage()} className="space-y-1 border-t border-app-border pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="text-sm font-medium text-app-text">{m.ai_codex_usage()}</h4>
-          <p className="text-xs text-app-text-muted">{m.ai_codex_usage_scope()}</p>
-        </div>
-        <Button size="app-sm" variant="app-ghost" disabled={usage.isPending} onClick={() => usage.mutate()}>
+    <div className="space-y-2">
+      <SettingRow id="codex-usage" label={m.ai_codex_usage()} help={m.ai_codex_usage_scope()}>
+        <Button variant="outline" className="!rounded-full" disabled={usage.isPending} onClick={() => usage.mutate()}>
           {m.ai_codex_usage_refresh()}
         </Button>
-      </div>
-      <div aria-live="polite" className="text-xs text-app-text-muted">
+      </SettingRow>
+      <div aria-live="polite" className="text-app-detail text-app-text-secondary">
         {usage.isPending ? <p>{m.common_loading()}</p> : guidance ? <p>{guidance}</p> : usage.data?.status === "available" && (
           <ul className="space-y-1">
             {usage.data.windows.map((window, index) => (
@@ -61,7 +58,7 @@ function CodexUsage() {
           </ul>
         )}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -125,48 +122,52 @@ export function ChatGptAccountSetup() {
   const pending = state?.attempt?.status === "pending" ? state.attempt : null;
 
   return (
-    <div className="space-y-2 px-3 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-medium text-app-text">ChatGPT</h3>
-          <p className="text-xs text-app-text-muted">{m.ai_chatgpt_limit()}</p>
-          <a className="text-xs text-app-text-muted underline" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">{m.ai_chatgpt_usage()}</a>
-        </div>
-        {!pending && (
-          <Button size="app-sm" variant="app-ghost" data-oai-siwc-button="" disabled={mutation.isPending}
-            onClick={() => mutation.mutate({ kind: "connect", id: null })}>{m.ai_chatgpt_continue()}</Button>
+    <>
+      <div className="space-y-3">
+        <SettingRow
+          id="chatgpt-account"
+          label="ChatGPT"
+          help={<>
+            <p>{m.ai_chatgpt_limit()}</p>
+            <a className="underline underline-offset-2" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">{m.ai_chatgpt_usage()}</a>
+          </>}
+        >
+          {!pending && (
+            <Button variant="outline" className="!rounded-full" data-oai-siwc-button="" disabled={mutation.isPending}
+              onClick={() => mutation.mutate({ kind: "connect", id: null })}>{m.ai_chatgpt_continue()}</Button>
+          )}
+        </SettingRow>
+        {pending && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="status" className="text-app-detail text-app-text-secondary">{m.ai_chatgpt_pending()}</p>
+            {launch?.id === pending.id && (
+              <a data-oai-siwc-button="" className="text-app-detail text-app-text underline" href={launch.url} target="_blank" rel="noreferrer">{m.ai_chatgpt_continue()}</a>
+            )}
+            <Button size="app-sm" variant="app-ghost" disabled={mutation.isPending}
+              onClick={() => mutation.mutate({ kind: "cancel", id: pending.id })}>{m.common_cancel()}</Button>
+          </div>
         )}
+        {state?.accounts.map((entry) => (
+          <div key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="min-w-0 break-all text-app-detail text-app-text">{entry.label}</p>
+            {entry.id === state.activeAccountId && <span className="text-app-detail text-app-text-secondary">{m.ai_configured()}</span>}
+            {entry.session === "connected" ? (
+              <>
+                {entry.id !== state.activeAccountId && <Button size="app-sm" variant="app-ghost" disabled={!!pending || mutation.isPending}
+                  onClick={() => mutation.mutate({ kind: "activate", id: entry.id })}>{m.ai_chatgpt_continue()}</Button>}
+                <Button size="app-sm" variant="app-ghost" disabled={!!pending || mutation.isPending}
+                  onClick={() => mutation.mutate({ kind: "signOut", id: entry.id })}>{m.ai_chatgpt_sign_out()}</Button>
+              </>
+            ) : (
+              <Button size="app-sm" variant="app-ghost" data-oai-siwc-button="" disabled={!!pending || mutation.isPending}
+                onClick={() => mutation.mutate({ kind: "connect", id: entry.id })}>{m.ai_chatgpt_continue()}</Button>
+            )}
+          </div>
+        ))}
+        {(mutation.isError || query.isError || state?.attempt?.status === "failed") && <p role="alert" className="text-app-detail text-app-text">{m.ai_chatgpt_failed()}</p>}
+        {revocationWarning && <p role="status" className="text-app-detail text-app-text">{m.ai_chatgpt_revocation()}</p>}
       </div>
-      {pending && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-xs text-app-text-muted">{m.ai_chatgpt_pending()}</p>
-          {launch?.id === pending.id && (
-            <a data-oai-siwc-button="" className="text-xs text-app-text underline" href={launch.url} target="_blank" rel="noreferrer">{m.ai_chatgpt_continue()}</a>
-          )}
-          <Button size="app-sm" variant="app-ghost" disabled={mutation.isPending}
-            onClick={() => mutation.mutate({ kind: "cancel", id: pending.id })}>{m.common_cancel()}</Button>
-        </div>
-      )}
-      {state?.accounts.map((entry) => (
-        <div key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2">
-          <p className="min-w-0 break-all text-xs text-app-text">{entry.label}</p>
-          {entry.id === state.activeAccountId && <span className="text-xs text-app-text-muted">{m.ai_configured()}</span>}
-          {entry.session === "connected" ? (
-            <>
-              {entry.id !== state.activeAccountId && <Button size="app-sm" variant="app-ghost" disabled={!!pending || mutation.isPending}
-                onClick={() => mutation.mutate({ kind: "activate", id: entry.id })}>{m.ai_chatgpt_continue()}</Button>}
-              <Button size="app-sm" variant="app-ghost" disabled={!!pending || mutation.isPending}
-                onClick={() => mutation.mutate({ kind: "signOut", id: entry.id })}>{m.ai_chatgpt_sign_out()}</Button>
-            </>
-          ) : (
-            <Button size="app-sm" variant="app-ghost" data-oai-siwc-button="" disabled={!!pending || mutation.isPending}
-              onClick={() => mutation.mutate({ kind: "connect", id: entry.id })}>{m.ai_chatgpt_continue()}</Button>
-          )}
-        </div>
-      ))}
-      {(mutation.isError || query.isError || state?.attempt?.status === "failed") && <p role="alert" className="text-xs text-app-text">{m.ai_chatgpt_failed()}</p>}
-      {revocationWarning && <p role="status" className="text-xs text-app-text">{m.ai_chatgpt_revocation()}</p>}
       <CodexUsage />
-    </div>
+    </>
   );
 }

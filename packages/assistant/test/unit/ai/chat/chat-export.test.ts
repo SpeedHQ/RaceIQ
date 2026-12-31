@@ -10,9 +10,14 @@ test("ensureSystemPrompt stores prompt in thread metadata only once", async () =
     async createThread(input) { state.thread = { id: input.threadId, title: "", metadata: input.metadata }; },
     async updateThread(input) { state.thread = { id: input.id, title: input.title, metadata: input.metadata }; },
   };
-  await ensureSystemPrompt("thread", "system instructions", memory);
-  await ensureSystemPrompt("thread", "changed", memory);
-  expect(state.thread?.metadata?.raceiqSystemPrompt).toBe("system instructions");
+  await ensureSystemPrompt("thread", "system instructions", undefined, memory);
+  await ensureSystemPrompt("thread", "changed", undefined, memory);
+  expect(state.thread?.metadata).toEqual({ raceiqSystemPrompt: "system instructions" });
+
+  state.thread!.metadata = { ...state.thread!.metadata, base: "lap-1", generation: 2 };
+  await ensureSystemPrompt("thread", "changed", "acc", memory);
+  await ensureSystemPrompt("thread", "changed", "lmu", memory);
+  expect(state.thread?.metadata).toEqual({ raceiqSystemPrompt: "system instructions", raceiqGameId: "acc", base: "lap-1", generation: 2 });
 });
 
 test("chat export and hydration preserve raw ordered parts", () => {

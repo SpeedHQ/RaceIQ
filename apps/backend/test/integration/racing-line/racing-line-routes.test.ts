@@ -22,8 +22,11 @@ import {
   getRacingLine,
   importRacingLineFixture,
   pollRacingLine,
+  runRacingLineBuildsInline,
   type ImportedFixture,
 } from "../../support/racing-line-fixtures";
+
+runRacingLineBuildsInline();
 
 type Ready = Extract<PersonalRacingLine, { status: "ready" }>;
 

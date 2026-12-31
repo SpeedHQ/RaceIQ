@@ -154,8 +154,8 @@ function finishCiRun(path: string, passed: boolean): void {
 
 const stepSummary = runsSuites && !dryRun ? process.env.GITHUB_STEP_SUMMARY : undefined;
 if (runsSuites) assertEveryTestHasSuite(root);
-// Turbo hashes the fixture pin, not files taken from a local raceiq-fixtures checkout.
-if (process.env.RACEIQ_FIXTURES_DIR) {
+// Turbo hashes the pins, not files taken from a local raceiq-fixtures or raceiq-game-packs checkout.
+if (process.env.RACEIQ_FIXTURES_DIR || process.env.RACEIQ_GAME_PACKS_DIR) {
   args = args.filter((arg) => arg !== "--force" && arg !== "--no-cache");
   args.push("--force", "--no-cache");
 }

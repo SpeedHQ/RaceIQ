@@ -1,6 +1,6 @@
 import { getGame } from '@raceiq/shared/games/registry';
 import type { GameId } from '@raceiq/shared/games/ids';
-import type { AnalysisTelemetryMetric, TelemetryModel } from '@raceiq/shared/games/types';
+import type { AnalysisTelemetryMetric, AnalysisTelemetryModel, TelemetryModel } from '@raceiq/shared/games/types';
 import type { TelemetryPacket } from '@raceiq/shared/telemetry/types';
 import { INSIGHT_DETECTORS, INSIGHT_ORDER, type LapDetectorCoverage, type LapAnalysisContext, type LapInsight } from './types';
 
@@ -36,7 +36,7 @@ const lacksWheelSamples = (channels: InsightChannels) => channels.wheelRotation 
 /** A later rule replaces the reason of an earlier one for the same detector. */
 const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
   {
-    orders: [INSIGHT_ORDER.overload], reason: "Continuous direct suspension-travel channel unavailable",
+    orders: [INSIGHT_ORDER.overload, INSIGHT_ORDER.imbalance], reason: "Continuous direct suspension-travel channel unavailable",
     applies: (channels) => !channels.physicalSuspensionStroke,
   },
   {
@@ -81,7 +81,7 @@ const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
     applies: (channels) => channels.gameId === "f1-2025" && !channels.f1Sampled,
   },
   {
-    orders: [INSIGHT_ORDER.lockups, INSIGHT_ORDER.wheelspin, INSIGHT_ORDER.brakeTractionLoss, INSIGHT_ORDER.throttleTractionLoss, INSIGHT_ORDER.steeringSawing],
+    orders: [INSIGHT_ORDER.lockups, INSIGHT_ORDER.wheelspin, INSIGHT_ORDER.brakeTractionLoss, INSIGHT_ORDER.throttleTractionLoss, INSIGHT_ORDER.throttleMicroLifts],
     reason: "Wheel-rotation samples unavailable in this lap",
     applies: lacksWheelSamples,
   },
@@ -94,11 +94,7 @@ const UNAVAILABLE_RULES: readonly UnavailableRule[] = [
     applies: (channels) => lacksWheelSamples(channels) && !channels.nativeTractionControl,
   },
   {
-    orders: [INSIGHT_ORDER.lateBrakingOvershoot, INSIGHT_ORDER.understeerScrub], reason: "Direct physical tire slip-angle telemetry unavailable",
-    applies: (channels) => !channels.physicalSlipAngles,
-  },
-  {
-    orders: [INSIGHT_ORDER.steeringSawing], reason: "Wheel-rotation evidence for rear slip unavailable",
+    orders: [INSIGHT_ORDER.throttleMicroLifts], reason: "Wheel-rotation evidence for rear slip unavailable",
     applies: (channels) => !channels.wheelRotation,
   },
   {
@@ -140,8 +136,10 @@ function hasPedalInputs(packet: TelemetryPacket): boolean {
   return Number.isFinite(packet.CurrentLap) && Number.isFinite(packet.Accel) && Number.isFinite(packet.Brake) && Number.isFinite(packet.Speed);
 }
 
+const NATIVE_ABS_GAMES: ReadonlySet<GameId> = new Set<GameId>(["acc", "ac-evo"]);
+
 function hasNativeAbs(telemetry: readonly TelemetryPacket[], gameId: GameId): boolean {
-  return (gameId === "acc" || gameId === "ac-evo") && telemetry.some((packet) => Number.isFinite(packet.acc?.absIntervention));
+  return NATIVE_ABS_GAMES.has(gameId) && telemetry.some((packet) => Number.isFinite(packet.acc?.absIntervention));
 }
 
 function hasTractionControlActivity(context: LapAnalysisContext | undefined): boolean {
@@ -152,22 +150,32 @@ function hasTractionControlIntervention(context: LapAnalysisContext | undefined)
   return context?.tractionControlIntervention?.some((value) => Number.isFinite(value)) ?? false;
 }
 
-export function readInsightChannels(telemetry: readonly TelemetryPacket[], gameId: GameId, context: LapAnalysisContext | undefined): InsightChannels {
+type LapChannel =
+  | "wheelRotationSampled" | "suspensionTravelSampled" | "nativeAbs" | "nativeTractionControlActive"
+  | "nativeTractionControl" | "f1Sampled" | "pedalInputsSampled";
+
+function declaredChannels(gameId: GameId): Omit<InsightChannels, LapChannel> {
   const model = getGame(gameId).telemetry;
-  const analysis = model.analysis;
-  const wheelRotation = isContinuousDirect(analysis?.wheelRotation);
-  const nativeTractionControlActive = hasTractionControlActivity(context);
+  const analysis: Partial<AnalysisTelemetryModel> = model.analysis ?? {};
   return {
     gameId,
     telemetry: model,
-    primaryTemperature: isContinuousDirect(analysis?.tireTemperature),
-    separateCoreTemperature: isDirectlyBound(analysis?.tireTemperature, "tire.temperature.core") ? undefined : model.tireCarcassTemperature,
+    primaryTemperature: isContinuousDirect(analysis.tireTemperature),
+    separateCoreTemperature: isDirectlyBound(analysis.tireTemperature, "tire.temperature.core") ? undefined : model.tireCarcassTemperature,
     surfaceProfile: model.tireSurfaceProfile?.freshness === "continuous",
-    wheelRotation,
-    wheelRotationSampled: wheelRotation && telemetry.some((packet) => Number.isFinite(packet.WheelRotationSpeedFL) && Number.isFinite(packet.WheelRotationSpeedFR)),
-    tirePressure: isContinuousDirect(analysis?.tirePressure),
-    physicalSlipAngles: isDirectlyBound(analysis?.slipAngle, "tires.tire-slip-angle"),
-    physicalSuspensionStroke: isContinuousDirect(analysis?.suspensionTravel) && isDirectlyBound(analysis?.suspensionTravel, "suspension.norm-suspension-travel"),
+    wheelRotation: isContinuousDirect(analysis.wheelRotation),
+    tirePressure: isContinuousDirect(analysis.tirePressure),
+    physicalSlipAngles: isDirectlyBound(analysis.slipAngle, "tires.tire-slip-angle"),
+    physicalSuspensionStroke: isContinuousDirect(analysis.suspensionTravel) && isDirectlyBound(analysis.suspensionTravel, "suspension.norm-suspension-travel"),
+  };
+}
+
+export function readInsightChannels(telemetry: readonly TelemetryPacket[], gameId: GameId, context: LapAnalysisContext | undefined): InsightChannels {
+  const declared = declaredChannels(gameId);
+  const nativeTractionControlActive = hasTractionControlActivity(context);
+  return {
+    ...declared,
+    wheelRotationSampled: declared.wheelRotation && telemetry.some((packet) => Number.isFinite(packet.WheelRotationSpeedFL) && Number.isFinite(packet.WheelRotationSpeedFR)),
     suspensionTravelSampled: telemetry.some(hasSuspensionTravel),
     nativeAbs: hasNativeAbs(telemetry, gameId),
     nativeTractionControlActive,
@@ -185,6 +193,21 @@ export function unavailableReasons(channels: InsightChannels): Record<number, st
     for (const order of rule.orders) reasons[order] = rule.reason;
   }
   return reasons;
+}
+
+/** Detectors this game can never supply, assuming a lap contains everything the game is able to send. */
+export function unsupportedDetectors(gameId: GameId): string[] {
+  const reasons = unavailableReasons({
+    ...declaredChannels(gameId),
+    wheelRotationSampled: true,
+    suspensionTravelSampled: true,
+    nativeAbs: NATIVE_ABS_GAMES.has(gameId),
+    nativeTractionControlActive: true,
+    nativeTractionControl: true,
+    f1Sampled: true,
+    pedalInputsSampled: true,
+  });
+  return INSIGHT_DETECTORS.flatMap((detector, order) => (reasons[order] ? [detector.id] : []));
 }
 
 function reportsDetector(insight: LapInsight, detectorId: string, order: number): boolean {

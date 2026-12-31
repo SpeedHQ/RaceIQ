@@ -38,13 +38,12 @@ export function auditGroundedCompare(prompt: string, report: InputsCompareResult
       if (facts[i] !== expected) throw Error(`Incorrect ${label}: ${row.name}`);
     }
     const measured = evidence.find(e => e.name === row.name);
-    const target = winner === "A" ? "B" : "A";
     const cue = measured?.cue;
     const observation = measured?.coastAfterBrake && (!cue || cue.kind === "brake") ? "You coasted after releasing the brake, then reapplied throttle while turning. " : "";
     const tip = report.coaching.find(t => t.tip === row.name);
     if (!cue) {
       if (observation) {
-        if (row.action !== `${observation}Keep the same brake marker and check whether the coast repeats. [${target}: ${row.name}]` || tip?.detail !== row.action || tip.targetLap !== target) throw Error(`Wrong detector-only experiment: ${row.name}`);
+        if (row.action !== `${observation}Keep the same brake marker and check whether the coast repeats. [A: ${row.name}]` || tip?.detail !== row.action || tip.targetLap !== "A") throw Error(`Wrong detector-only experiment: ${row.name}`);
         picks++;
         continue;
       }
@@ -56,8 +55,8 @@ export function auditGroundedCompare(prompt: string, report: InputsCompareResult
     const instruction = cue.kind === "brake"
       ? `Try braking ${magnitude} m ${cue.changeM > 0 ? "later" : "earlier"} than your current marker.`
       : `Try a line ${magnitude} m ${cue.changeM > 0 ? "wider" : "tighter"} at ${phase}.`;
-    const sourceTag = `[${target}→${winner} @ ${cue.atM} m: Δ ${cue.changeM > 0 ? "+" : ""}${cue.changeM} m]`;
-    if (row.action !== `${observation}${row.name}: ${instruction} ${sourceTag}` || tip?.detail !== row.action || tip.targetLap !== target) throw Error(`Wrong direction, magnitude, phase or driver: ${row.name}`);
+    const sourceTag = `[A→B @ ${cue.atM} m: Δ ${cue.changeM > 0 ? "+" : ""}${cue.changeM} m]`;
+    if (row.action !== `${observation}${row.name}: ${instruction} ${sourceTag}` || tip?.detail !== row.action || tip.targetLap !== "A") throw Error(`Wrong direction, magnitude, phase or driver: ${row.name}`);
     picks++;
   }
   if (picks !== report.coaching.length || report.verdict !== verdict + (missingTime ? " Missing segment times cannot locate a gain." : "")) throw Error("Unsupported coaching or verdict");

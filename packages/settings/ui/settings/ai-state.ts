@@ -1,3 +1,4 @@
+import type { LocalModelReasoning, LocalReasoningOption } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 type ProviderInfo = { id: string; name: string };
@@ -12,6 +13,16 @@ export type ProviderSetupState = {
 };
 export type ModelInfo = { id: string; name: string };
 
+export interface LocalReasoningState {
+  visible: boolean;
+  reasoning: LocalModelReasoning | null;
+  value: LocalReasoningOption | null;
+  loading: boolean;
+  checking: boolean;
+  problem: string | null;
+  choose: (option: LocalReasoningOption | null) => void;
+}
+
 type KeyInfo = { label: string; placeholder: string; helpText: string; helpUrl?: string };
 
 export interface AiAnalysisState {
@@ -23,6 +34,7 @@ export interface AiAnalysisState {
   setThinkingBudget: (value: number | null) => void;
   reasoningLevel: OpenAiReasoningLevel;
   setReasoningLevel: (value: OpenAiReasoningLevel) => void;
+  localReasoning: LocalReasoningState;
   apiKey: string;
   setApiKey: (value: string) => void;
   keyInfo?: KeyInfo;
@@ -54,6 +66,7 @@ export interface AiChatState {
   setChatThinkingBudget: (value: number | null) => void;
   chatReasoningLevel: OpenAiReasoningLevel;
   setChatReasoningLevel: (value: OpenAiReasoningLevel) => void;
+  localReasoning: LocalReasoningState;
   chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
   setChatSubscriptionReasoningLevel: (value: OpenAiReasoningLevel | null) => void;
   chatApiKey: string;
@@ -132,6 +145,11 @@ export interface AiDriverProfileState {
   clearDriverProfileKey: (provider: string) => Promise<void>;
   handleDriverProfileSave: () => Promise<void>;
   driverProfileSaveError: string | null;
+}
+
+/** A local server's list also says which thinking options the picked model has. */
+export function refreshAfterModelChange(provider: string, refreshModels: AsyncAction): void {
+  if (provider === "openai-compatible") refreshModels.mutate();
 }
 
 export const GEMINI_THINKING_BUDGET_OPTIONS = [

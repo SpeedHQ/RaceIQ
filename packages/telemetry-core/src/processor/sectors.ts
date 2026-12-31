@@ -1,6 +1,7 @@
 import { DEFAULT_SECTORS, getTrackSectorsByName } from "@raceiq/shared/racing/tracks/sectors";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
-import { TRACK_NAME_BY_ORDINAL } from "./generated-sector-ordinal-map";
+import { parseCsvLine } from "@raceiq/shared/core/csv";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TrackSectors } from "@raceiq/shared/racing/tracks/sectors";
 
@@ -72,18 +73,34 @@ export interface SectorComputationOptions {
   policy: SectorPolicy | undefined;
   /** Optional host-resolved geometry sectors; otherwise packaged RaceIQ ordinal fallback. */
   sectors?: TrackSectors;
+  nextLapPacket?: TelemetryPacket;
 }
 
-/** Resolve the legacy FM ordinal catalog without loading runtime catalog files. */
-function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors {
-  const trackName = TRACK_NAME_BY_ORDINAL[ordinal];
-  return trackName ? getTrackSectorsByName(trackName) : DEFAULT_SECTORS;
+/** Sectors of the legacy FM ordinals. Built when this module loads, because laps are computed while telemetry arrives. */
+const sectorsByOrdinal = new Map(readCatalogText("fm-2023", "tracks.csv").split(/\r?\n/).slice(1).flatMap((line): [number, TrackSectors][] => {
+  const [ordinal, name] = parseCsvLine(line);
+  return ordinal && name ? [[Number(ordinal), getTrackSectorsByName(name)]] : [];
+}));
+
+function computeRaceRoomSectors(packets: readonly TelemetryPacket[], lapTime: number, next: SectorComputationOptions["nextLapPacket"]): number[] | null {
+  const last = packets.at(-1);
+  const cumulative = last && next?.LapNumber === last.LapNumber + 1 ? next.raceroom?.previousSectorTimes : undefined;
+  if (cumulative?.length === 3) {
+    const [first, second, finish] = cumulative as [number, number, number];
+    if (first > 0 && first < second && second < finish && Math.abs(finish - lapTime) <= 0.001)
+      return [first, second - first, finish - second];
+  }
+  return computeNativeSectorTimeline(packets, lapTime, packet => {
+    const data = packet.raceroom;
+    return data && { starts: data.sectorStarts, lapFraction: data.lapFraction };
+  })?.times ?? null;
 }
 
 /** Pure sector computation. Explicit host geometry sectors take precedence over packaged fallback. */
-export function computeLapSectors(trackId: string, packets: readonly TelemetryPacket[], lapTime: number, options: SectorComputationOptions): number[] | null {
+export function computeLapSectors(trackId: string, gameId: TelemetryPacket["gameId"], packets: readonly TelemetryPacket[], lapTime: number, options: SectorComputationOptions): number[] | null {
   if (packets.length < 50) return null;
-  const packagedSectors = /^\d+$/.test(trackId) ? getPackagedTrackSectorsByOrdinal(Number(trackId)) : DEFAULT_SECTORS;
+  if (gameId === "raceroom") return computeRaceRoomSectors(packets, lapTime, options.nextLapPacket);
+  const packagedSectors = /^\d+$/.test(trackId) ? sectorsByOrdinal.get(Number(trackId)) ?? DEFAULT_SECTORS : DEFAULT_SECTORS;
   const geometry = options.sectors ?? packagedSectors;
   const resolved = options.policy?.resolveSectors?.(packets, lapTime, geometry);
   if (resolved !== undefined) return resolved;

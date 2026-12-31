@@ -24,7 +24,7 @@ export function IssuePill({ issue, onHover }: { issue: TuneIssue; onHover?: (fra
       onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(issue.distanceFrac!)}
       onBlur={() => onHover(null)}
-      className="!w-full !justify-start !px-1.5 !py-1 flex items-start gap-2 text-left text-sm hover:bg-app-surface-hover cursor-pointer"
+      className="!w-full !justify-start !px-1.5 !py-1 flex items-start gap-2 text-left text-sm whitespace-normal hover:bg-app-surface-hover cursor-pointer"
     >
       {content}
     </Button>

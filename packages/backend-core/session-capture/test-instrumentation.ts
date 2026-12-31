@@ -11,10 +11,14 @@ interface ParserInstrumentation {
 
 export interface LmuOpponentIndexInstrumentation extends ParserInstrumentation {
   playerPacketsDecoded: number;
-  blocksWritten: number;
+  artifactsWritten: number;
   bytesWritten: number;
   framesWritten: number;
-  blocksRead: number;
+  /** Opponent lap files read. */
+  artifactsRead: number;
+  playerArtifactsRead: number;
+  /** Times an opponent companion file was opened. */
+  companionOpens: number;
   bytesRead: number;
   framesDecoded: number;
   buildDurationMs: number;
@@ -34,14 +38,14 @@ function empty(): ParserInstrumentation {
 }
 
 type IndexCounters = Pick<LmuOpponentIndexInstrumentation,
-  "sourceFramesScanned" | "blocksWritten" | "bytesWritten" | "framesWritten" |
-  "blocksRead" | "bytesRead" | "framesDecoded" | "buildDurationMs" |
+  "sourceFramesScanned" | "artifactsWritten" | "bytesWritten" | "framesWritten" |
+  "artifactsRead" | "playerArtifactsRead" | "companionOpens" | "bytesRead" | "framesDecoded" | "buildDurationMs" |
   "processCpuUserMicros" | "processCpuSystemMicros" | "peakProcessRssBytes">;
 
 function emptyIndexCounters(): IndexCounters {
   return {
-    sourceFramesScanned: 0, blocksWritten: 0, bytesWritten: 0, framesWritten: 0,
-    blocksRead: 0, bytesRead: 0, framesDecoded: 0, buildDurationMs: 0,
+    sourceFramesScanned: 0, artifactsWritten: 0, bytesWritten: 0, framesWritten: 0,
+    artifactsRead: 0, playerArtifactsRead: 0, companionOpens: 0, bytesRead: 0, framesDecoded: 0, buildDurationMs: 0,
     processCpuUserMicros: 0, processCpuSystemMicros: 0, peakProcessRssBytes: 0,
   };
 }
@@ -97,10 +101,12 @@ export function recordLmuOpponentIndexMetrics(
 ): void {
   if (!enabled) return;
   if (metrics.sourceFramesScanned !== undefined) indexCounters.sourceFramesScanned += metrics.sourceFramesScanned;
-  if (metrics.blocksWritten !== undefined) indexCounters.blocksWritten += metrics.blocksWritten;
+  if (metrics.artifactsWritten !== undefined) indexCounters.artifactsWritten += metrics.artifactsWritten;
   if (metrics.bytesWritten !== undefined) indexCounters.bytesWritten += metrics.bytesWritten;
   if (metrics.framesWritten !== undefined) indexCounters.framesWritten += metrics.framesWritten;
-  if (metrics.blocksRead !== undefined) indexCounters.blocksRead += metrics.blocksRead;
+  if (metrics.artifactsRead !== undefined) indexCounters.artifactsRead += metrics.artifactsRead;
+  if (metrics.playerArtifactsRead !== undefined) indexCounters.playerArtifactsRead += metrics.playerArtifactsRead;
+  if (metrics.companionOpens !== undefined) indexCounters.companionOpens += metrics.companionOpens;
   if (metrics.bytesRead !== undefined) indexCounters.bytesRead += metrics.bytesRead;
   if (metrics.framesDecoded !== undefined) indexCounters.framesDecoded += metrics.framesDecoded;
   if (metrics.buildDurationMs !== undefined) indexCounters.buildDurationMs += metrics.buildDurationMs;

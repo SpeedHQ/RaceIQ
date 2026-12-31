@@ -355,9 +355,13 @@ export const resourceRoutes = new Hono()
     // Recompute sector times
     const packets = lap.telemetry;
     let sectors: number[] | null = null;
-    if (packets.length >= 50 && lap.trackId) {
+    if (lap.gameId === "raceroom") {
+      // The game's own sector times come from the first frame of the next lap, which this lap does not hold.
+      sectors = lap.sectorTimes ?? null;
+    } else if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
+        lap.gameId,
         packets,
         lap.lapTime,
         { sectors: resolveTrack(lap.gameId, lap.trackId).sectors, policy: getServerGame(lap.gameId).lapPolicy },

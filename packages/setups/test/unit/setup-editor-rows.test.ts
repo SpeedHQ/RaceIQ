@@ -73,4 +73,18 @@ describe("steppedValue", () => {
     expect(steppedValue(index, 0, -1)).toBeUndefined();
     expect(steppedValue(index, 0, 1)).toBe(1);
   });
+
+  test.each([
+    { at: "above", value: 8, lower: 7, higher: undefined },
+    { at: "just above", value: 6.4, lower: 5.4, higher: undefined },
+    { at: "exactly at the maximum of", value: 6, lower: 5, higher: undefined },
+    { at: "inside", value: 5, lower: 4, higher: 6 },
+    { at: "less than a step inside", value: 5.5, lower: 4.5, higher: 6 },
+    { at: "exactly at the minimum of", value: 2, lower: undefined, higher: 3 },
+    { at: "just below", value: 1.6, lower: undefined, higher: 2.6 },
+    { at: "below", value: -5, lower: undefined, higher: -4 },
+  ])("a value $at the range never jumps across it", ({ value, lower, higher }) => {
+    const wing = row("rearWing", { min: 2, max: 6, step: 1 });
+    expect([steppedValue(wing, value, -1), steppedValue(wing, value, 1)]).toEqual([lower, higher]);
+  });
 });

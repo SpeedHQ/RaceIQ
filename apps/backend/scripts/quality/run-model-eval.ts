@@ -10,12 +10,9 @@ import { sessions, laps } from "@raceiq/db/schema";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
-import { bindReportLap } from "@raceiq/assistant/mastra/tools/lap-evidence";
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { buildCompareEngineerRunOptions, buildLapAnalysisRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
+import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
-import { MODEL_EVAL_FIXTURES, loadParsedModelEvalFixture, buildModelEvalDatasetDefinitions, syncModelEvalDataset, type ModelEvalGroundTruth } from "./model-eval-datasets";
+import { MODEL_EVAL_FIXTURES, loadParsedModelEvalFixture, buildModelEvalDatasetDefinition, syncModelEvalDataset, type ModelEvalGroundTruth } from "./model-eval-datasets";
 import { modelEvalModelIds } from "./model-eval-config";
 import { RequestContext } from "@mastra/core/request-context";
 import { candidateLifecycleCommands } from "./model-eval-lifecycle";
@@ -75,18 +72,13 @@ const response = await fetch(`${baseURL}/models`);
 if (!response.ok) throw new Error(`Model eval preflight failed: HTTP ${response.status}`);
 await initDb(); initGameAdapters(); initServerGameAdapters();
 const parsed = await loadParsedModelEvalFixture(fixture);
-const fixtureLaps = [parsed.analystLap, ...parsed.compareLaps];
 await db.insert(sessions).values({ carId: parsed.carId, trackId: parsed.trackId, gameId: parsed.config.gameId, ownership: "mine" }).onConflictDoNothing().run();
-for (const lap of fixtureLaps) {
+for (const lap of parsed.compareLaps) {
   if (typeof lap.id !== "number" || lap.id <= 0) throw new Error(`Model eval fixture ${fixture.id} missing persisted lap ID`);
   await db.insert(laps).values({ id: lap.id, sessionId: 1, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, rawByteOffset: lap.rawByteOffset, rawFrameCount: lap.rawFrameCount, profileId: lap.profileId, tuneId: lap.tuneId, invalidReason: lap.invalidReason, sectorTimes: lap.sectors }).onConflictDoNothing().run();
 }
-const reportLapId = parsed.analystLap.id as number;
-const reportLap = await getLapById(reportLapId);
-if (!reportLap) throw new Error(`Model eval fixture ${fixture.id} lap ${reportLapId} not readable`);
-const reportInsights = (await getOrComputeLapMetrics(reportLapId))?.insights ?? [];
-const definitions = await buildModelEvalDatasetDefinitions(parsed, REPEAT_COUNT);
-const synced = await Promise.all(definitions.map(definition => syncModelEvalDataset(mastra, definition)));
+const definition = await buildModelEvalDatasetDefinition(parsed, REPEAT_COUNT);
+const { dataset, version } = await syncModelEvalDataset(mastra, definition);
 const sourceVersionResult = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
 const sourceVersion = sourceVersionResult.exitCode === 0 ? new TextDecoder().decode(sourceVersionResult.stdout).trim() : "";
 if (!sourceVersion) throw new Error("Model eval setup failed: unable to resolve sourceVersion");
@@ -96,8 +88,6 @@ for (const modelId of modelIds) {
     const result = Bun.spawnSync(command, { stdout: "ignore", stderr: "pipe" });
     if (command[1] === "load" && result.exitCode !== 0) throw new Error(`Model eval candidate setup failed: could not load ${modelId}`);
   }
-  for (let index = 0; index < synced.length; index++) {
-  const definition = definitions[index]; const { dataset, version } = synced[index];
   const modelConfig = { provider: "openai-compatible", model: modelId, localEndpoint: baseURL }; const model = getMastraModelId(modelConfig);
   const requestContext = new RequestContext(); requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, model); const experimentRequestContext = { [RESOLVED_AI_MODEL_CONTEXT_KEY]: model };
   const lapIds = [...new Set(definition.items.flatMap(item => (item.groundTruth as ModelEvalGroundTruth).lapIds))];
@@ -108,21 +98,18 @@ for (const modelId of modelIds) {
   const originalModel = patchableAgent.model;
   const originalDefaultOptions = patchableAgent.getDefaultOptions;
   // Mastra copies the experiment's plain requestContext record into a fresh RequestContext per item and
-  // resolves the model with that instance, so lap scope and the report lap can only be bound here.
+  // resolves the model with that instance, so lap scope can only be bound here.
   patchableAgent.model = ({ requestContext: itemContext }: { requestContext: RequestContext }) => {
     if (!scopedContexts.has(itemContext)) {
       scopedContexts.add(itemContext);
       bindLapScope(itemContext, lapIds, parsed.config.gameId);
-      if (definition.targetId === "lap-analyst") bindReportLap(itemContext, reportLap, reportInsights);
     }
     return model;
   };
   // Mastra experiments call the agent without per-item generate options, so production run options ride in as
   // agent defaults. Items are prebuilt full-report prompts, so compare uses InputsCompareSchema instead of the
   // per-request focus schema.
-  const runOptions = definition.targetId === "lap-analyst"
-    ? buildLapAnalysisRunOptions({ provider: modelConfig.provider, model: modelId, structuringModel: model })
-    : buildCompareEngineerRunOptions({ provider: modelConfig.provider, model: modelId, schema: InputsCompareSchema });
+  const runOptions = buildCompareEngineerRunOptions({ provider: modelConfig.provider, model: modelId, schema: InputsCompareSchema });
   patchableAgent.getDefaultOptions = () => runOptions;
   try {
     const instructions = await agent.getInstructions({ requestContext: requestContext as never });
@@ -134,18 +121,17 @@ for (const modelId of modelIds) {
     patchableAgent.model = originalModel;
     patchableAgent.getDefaultOptions = originalDefaultOptions;
   }
-}
   Bun.spawnSync(["lms", "unload", modelId], { stdout: "ignore", stderr: "ignore" });
 }
 if (judgeEnabled) {
   Bun.spawnSync(["lms", "unload", "--all"], { stdout: "ignore", stderr: "ignore" });
   if (Bun.spawnSync(["lms", "load", judgeModel, "--context-length", "131072", "--parallel", "1", "--yes"], { stdout: "ignore", stderr: "pipe" }).exitCode !== 0) throw new Error(`Model eval judge setup failed: could not load ${judgeModel}`);
   const correctness = await mastra.datasets.create({ id: `raceiq-model-eval-correctness-${experimentSetId}`, name: `RaceIQ correctness ${experimentSetId}`, targetType: "workflow", targetIds: [], scorerIds: ["telemetry-correctness"] });
-  for (const experiment of experiments) { const target = definitions.findIndex(definition => definition.targetId === experiment.agent); const results = await synced[target].dataset.listExperimentResults({ experimentId: experiment.id, page: 0, perPage: 1000 }); for (const result of results.results ?? []) if (result.output != null) await correctness.addItem({ input: { answer: result.output }, groundTruth: result.groundTruth, metadata: { candidateExperimentId: experiment.id, candidateResultId: String(result.id), candidateItemId: result.itemId, modelId: experiment.modelId, agent: experiment.agent, caseId: result.metadata?.caseId, repeat: result.metadata?.repeat } }); }
+  for (const experiment of experiments) { const results = await dataset.listExperimentResults({ experimentId: experiment.id, page: 0, perPage: 1000 }); for (const result of results.results ?? []) if (result.output != null) await correctness.addItem({ input: { answer: result.output }, groundTruth: result.groundTruth, metadata: { candidateExperimentId: experiment.id, candidateResultId: String(result.id), candidateItemId: result.itemId, modelId: experiment.modelId, agent: experiment.agent, caseId: result.metadata?.caseId, repeat: result.metadata?.repeat } }); }
   const correctnessSummary = await correctness.startExperiment({ task: ({ input }) => (input as { answer: unknown }).answer, scorers: ["telemetry-correctness"], metadata: { experimentSetId, phase: "correctness", judgeModel }, grouping: { experimentSetId, comparisonId: correctness.id, variantId: `correctness@${experimentSetId}` }, maxConcurrency: 1, maxRetries: 0, itemTimeout: 300_000 });
   console.log(`Correctness experiment ${correctnessSummary.experimentId}: ${correctnessSummary.status}`);
 }
-const report = await buildModelRecommendation(mastra, experimentSetId, definitions.reduce((count, definition) => count + definition.items.length, 0), compareToExperimentSetId);
+const report = await buildModelRecommendation(mastra, experimentSetId, definition.items.length, compareToExperimentSetId);
 const outDir = resolve(process.cwd(), "packages/test-fixtures/artifacts/model-evals"); await mkdir(outDir, { recursive: true });
 const stem = `${modelIds.map(m => m.replace(/[^A-Za-z0-9._-]+/g, "-")).join("__")}__${experimentSetId}`;
 await Bun.write(`${outDir}/${stem}.json`, JSON.stringify(report, null, 2));

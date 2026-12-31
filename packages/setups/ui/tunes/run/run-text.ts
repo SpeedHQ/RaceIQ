@@ -1,7 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 
-export function isRunComplete(run: ExperimentRunView): boolean {
+function isRunComplete(run: ExperimentRunView): boolean {
   return run.state === "ended" || (run.state === "recording" && run.version != null && run.cleanLaps >= run.targetLaps);
 }
 

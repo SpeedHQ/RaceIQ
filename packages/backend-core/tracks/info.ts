@@ -54,7 +54,7 @@ export function resolveTrack(gameId: string | undefined, trackId: string | null 
   const id = trackId ?? null;
   const slug = gameId && id != null ? (tryGetServerGame(gameId)?.getSharedTrackName?.(id) ?? undefined) : undefined;
 
-  const facts = slug ? loadTrackFacts(slug) : null;
+  const facts = slug ? loadTrackFacts(slug, gameId) : null;
   const geometry = slug && gameId ? loadTrackGeometry(slug, gameId) : null;
   const segments = slug && gameId && id != null ? loadTrackSegments(slug, gameId, id) : [];
   const sectors = geometry?.sectors ?? { s1End: 1 / 3, s2End: 2 / 3 };

@@ -194,7 +194,7 @@ export class KunosLapDetector implements ILapDetector {
     this.traceLap(traceGameId, "lap-boundary-start", { sessionId: traceSessionId, lapNumber: lapNum, lapTimeMs: Math.round(lapTime * 1_000), frames: packets.length });
     const { isValid, invalidReason, classification } = this.assessLap(capture, traceGameId, this.isOpenRouteLap(packets));
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStartedAt, valid: isValid, reason: invalidReason });
-    const sectors = await computeLapSectors(session.trackId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
+    const sectors = await computeLapSectors(session.trackId, session.gameId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
     const beatsSessionBest = session.bestLapTime === 0 || lapTime < session.bestLapTime;
     if (isValid && isPaceLap(classification) && beatsSessionBest) session.bestLapTime = lapTime;
     if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });

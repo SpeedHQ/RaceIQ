@@ -8,6 +8,7 @@ import { insertSession } from "@raceiq/backend-core/db/session-queries";
 import { createExperiment } from "@raceiq/db/experiment-queries";
 import { endRun, getOpenRunView, observeLiveSession, pauseOpenRunOnStartup, startRun } from "@raceiq/backend-core/experiments/run-service";
 import { createSetupsRoutes } from "@raceiq/setups/server";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getSetupsBaseDir, resolveGuardedSetupFile } from "../../../../src/setups/file-guard";
 import { captureF1SetupFromLaps } from "../../../../src/experiments/setup-lineage";
 import { loadArmComparison } from "../../../../src/experiments/comparison/load";
@@ -34,7 +35,7 @@ describe("lap ↔ experiment explicit link", () => {
   const liveSession = async () => {
     const sessionId = await insertSession("1", "2", "acc", "practice");
     createdSessionIds.push(sessionId);
-    await observeLiveSession({ sessionId, gameId: "acc", carId: "1", trackId: "2" });
+    await observeLiveSession({ sessionId, gameId: "acc", carId: "1", trackId: "2" }, { gameId: "acc", LapNumber: 1, CurrentLap: 0 } as TelemetryPacket);
     return sessionId;
   };
 

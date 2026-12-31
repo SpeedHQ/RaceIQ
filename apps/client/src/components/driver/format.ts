@@ -31,7 +31,7 @@ const REASONS: Record<DriverTraitUnavailableReason, () => string> = {
   "unsupported-by-game": m.driver_reason_unsupported,
 };
 
-export function reasonText(trait: DriverTrait): string {
+function reasonText(trait: DriverTrait): string {
   return REASONS[trait.unavailableReason ?? "not-enough-evidence"]();
 }
 
@@ -39,6 +39,14 @@ export function changeMark(delta: number | null): string {
   if (delta === null) return m.driver_new();
   if (delta === 0) return "±0";
   return `${delta > 0 ? "▲" : "▼"} ${formatNumber(Math.abs(delta))}`;
+}
+
+export function changeText(delta: number | null): string {
+  if (delta === null) return m.driver_new();
+  if (delta === 0) return m.driver_strength_unchanged();
+  const points = formatNumber(Math.abs(delta));
+  if (delta > 0) return delta === 1 ? m.driver_strength_up_one() : m.driver_strength_up_other({ points });
+  return delta === -1 ? m.driver_strength_down_one() : m.driver_strength_down_other({ points });
 }
 
 function changeSpoken(delta: number | null): string {
@@ -54,7 +62,11 @@ export function traitSpoken(trait: DriverTrait): string {
   return m.driver_trait_summary({ trait: name, score: formatNumber(trait.current.score), change: changeSpoken(trait.delta) });
 }
 
-export function changeTone(trait: DriverTrait): "good" | "bad" | "neutral" {
+export type Tone = "good" | "bad" | "neutral";
+
+export const TONE_TEXT: Record<Tone, string> = { good: "text-severity-nominal", bad: "text-severity-critical", neutral: "text-app-text-muted" };
+
+export function changeTone(trait: DriverTrait): Tone {
   if (trait.id === "trail-braking" || trait.delta === null || trait.delta === 0) return "neutral";
   return trait.delta > 0 ? "good" : "bad";
 }

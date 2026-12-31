@@ -249,10 +249,10 @@ function BrakeDisc({ cx, temperature, isRear, outerSide, scale: { tempFn, tempUn
     <g fill={brakeTempColor(temperature, isRear)}>
       <rect x={barX} y={cy - 16} width={7} height={32} />
       {readable ? <g textAnchor={textAnchor} fontFamily="var(--font-mono)">
-        <text x={textX} y={cy - 5} fontSize={9}>BRK</text>
+        <text x={textX} y={cy - 5} fontSize={9}>{m.wheel_brake_short()}</text>
         <text x={textX} y={cy + 8} fontSize={12} fontWeight="var(--font-weight-bold)">{tempFn(temperature).toFixed(0)}°{tempUnit}</text>
       </g> : <text x={textX} y={cy + 3} textAnchor={textAnchor} fontSize={8} fontWeight="var(--font-weight-bold)" fontFamily="var(--font-mono)">
-        BRK {tempFn(temperature).toFixed(0)}°{tempUnit}
+        {m.wheel_brake_short()} {tempFn(temperature).toFixed(0)}°{tempUnit}
       </text>}
     </g>
   );
@@ -330,12 +330,12 @@ export function WheelCard({
         {/* Theme-owned curb and puddle surface indicators */}
         {onRumble && (
           <text x={cx} y={curbY} textAnchor="middle" fill="var(--track-curb-right)" fontSize={7} fontWeight="var(--font-weight-bold)" fontFamily="var(--font-mono)">
-            CURB
+            {m.analyse_dynamics_curb()}
           </text>
         )}
         {puddleDepth > 0 && (
           <text x={cx} y={wetY} textAnchor="middle" fill="var(--surface-wet)" fontSize={7} fontWeight="var(--font-weight-bold)" fontFamily="var(--font-mono)">
-            WET {(puddleDepth * 100).toFixed(0)}%
+            {m.analyse_dynamics_wet()} {(puddleDepth * 100).toFixed(0)}%
           </text>
         )}
       </svg>

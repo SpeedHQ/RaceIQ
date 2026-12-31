@@ -14,6 +14,7 @@ How to write a test and where it goes. Write a unit test unless a rule below sen
 
 - Put the test in the package that owns the code it checks, not in the package whose page shows it.
 - Before you write a new file, look for one that already tests the same module and add to it.
+- Do not test translated text. `bun run lint` rejects text written straight into a component, and `bun run i18n:check-keys` finds missing translations. Names, units and codes that stay the same in every language go in the rule's `allow` list in `.oxlintrc.json`.
 - Helpers go in `test/support`, small text fixtures in `test/fixtures`. Recordings live outside this repository; see [test fixtures](../../packages/test-fixtures/README.md).
 
 ## How to write a test

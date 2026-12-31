@@ -6,11 +6,22 @@ Short version: **curated geometry is the source of truth. The detector is a fall
 
 ## The hierarchy
 
+Corner, track and car data is edited in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), not here. The files below `packages/shared/data/tracks`, `packages/game-<id>/assets` and `packages/game-<id>-metadata/assets` are downloaded copies that Git ignores; `shared/tracks/` and `<id>/` in that repository hold the originals.
+
+To curate, clone that repository and point the commands on this page at the clone:
+
+```bash
+export RACEIQ_GAME_PACKS_DIR=../raceiq-game-packs
+bun run tracks:segments --track spa --write
+```
+
+They write to the clone and to the copy in this checkout. Without `RACEIQ_GAME_PACKS_DIR` they stop before they write. Then [publish the change](development.md#track-maps-images-and-data). Installed copies of RaceIQ use the new data the first time they start after downloading the game's files.
+
 Four layers, highest wins. Each one may be partial; lower layers fill the gaps.
 
 | Rank | Layer | File | Authored by |
 |------|-------|------|-------------|
-| 1 | **Curated geometry** | `packages/shared/data/tracks/<gameId>/<slug>-segments.json` | human, per game |
+| 1 | **Curated geometry** | `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json` | human, per game |
 | 2 | **Curated roster** (names, numbers, direction, groups) | `packages/shared/data/tracks/meta/<slug>.json` | human, shared across games |
 | 3 | **Detect hints** (nudges for the fallback detector) | `packages/shared/data/tracks/detect-hints.json` | human |
 | 4 | **Fallback detector** | `detectCornerRegions()` in `packages/shared/racing/tracks/curation/segment-align-detect.ts` | code |
@@ -21,7 +32,7 @@ A circuit's corner names and numbering are a property of the *circuit* — Spa's
 
 Where a corner physically *is* depends on the game's centerline, which differs per title (different digitisation, different granularity, sometimes a racing line rather than a centerline). So geometry is keyed by `gameId` + slug.
 
-ACC geometry comes only from `packages/game-acc/assets/tracks/<slug>.track.svg`. Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
+ACC geometry comes only from `packages/game-acc/assets/tracks/<slug>.track.svg`, which is downloaded from [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs) ([how to change it](development.md#track-maps-images-and-data)). Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
 
 ## The fallback detector
 
@@ -59,22 +70,22 @@ Three claims, weakest to strongest. They are tracked separately because each say
 ### The ledger
 
 Sign-offs live in one file, `packages/shared/data/tracks/verified.json`, keyed by the **path of
-the file signed**:
+the file signed** in raceiq-game-packs:
 
 ```json
 {
-  "packages/shared/data/tracks/meta/suzuka.json": {
+  "shared/tracks/meta/suzuka.json": {
     "hash": "95778f6106d2",
     "date": "2026-07-27",
     "by": "aaronc",
     "note": "official Suzuka circuit map"
   },
-  "packages/shared/data/tracks/f1-2025/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
+  "f1-2025/tracks/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
 }
 ```
 
-The path is the whole record of *what* was checked — `meta/` entries are rosters,
-`<gameId>/*-segments.json` entries are that game's geometry. `by` is a person,
+The path is the whole record of *what* was checked — `shared/tracks/meta/` entries are rosters,
+`<gameId>/tracks/*-segments.json` entries are that game's geometry. `by` is a person,
 never a tool. `note` is what they checked it against.
 
 Entries are **hash-bound**: `hash` is a short sha256 of the file at sign-off, so
@@ -99,8 +110,9 @@ Generated — do not hand-edit. This doc is the only place the numbers live; CLA
 | Forza Motorsport (fm-2023) | 71 | 68/71 (96%) | 0/71 (0%) | 0/71 (0%) | daytona-oval, fujimi-kaido, fujimi-kaido-r |
 | F1 25 (f1-2025) | 24 | 24/24 (100%) | 0/24 (0%) | 0/24 (0%) | — |
 | ACC (acc) | 25 | 25/25 (100%) | 0/25 (0%) | 0/25 (0%) | — |
-| AC Evo (ac-evo) | 36 | 23/36 (64%) | 0/36 (0%) | 0/36 (0%) | austin-club, austin-national, donington-national, fuji-short, oulton-park-fosters, paul-ricard-1c-v2, paul-ricard-3a, paul-ricard-3c, spielberg-national, suzuka-east, suzuka-west, watkins-glen-inner-loop, watkins-glen-s-inner-loop |
-| **Total** | **156** | **140/156 (90%)** | **0/156 (0%)** | **0/156 (0%)** | |
+| AC Evo (ac-evo) | 36 | 25/36 (69%) | 0/36 (0%) | 0/36 (0%) | austin-club, donington-national, fuji-short, oulton-park-fosters, paul-ricard-1c-v2, paul-ricard-3c, spielberg-national, suzuka-east, suzuka-west, watkins-glen-inner-loop, watkins-glen-s-inner-loop |
+| Le Mans Ultimate (lmu) | 26 | 26/26 (100%) | 0/26 (0%) | 0/26 (0%) | — |
+| **Total** | **182** | **168/182 (92%)** | **0/182 (0%)** | **0/182 (0%)** | |
 <!-- track-coverage:end -->
 
 Both verified columns read 0 on purpose. Sebring and Suzuka were curated carefully
@@ -293,13 +305,13 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 
 #### AC Evo (ac-evo)
 
-23/36 (64%) curated · 0/36 (0%) meta-verified · 0/36 (0%) segments-verified
+25/36 (69%) curated · 0/36 (0%) meta-verified · 0/36 (0%) segments-verified
 
 | Track | Curated roster | Meta verified | Segments verified |
 |-------|----------------|---------------|-------------------|
 | austin | ✅ | — | — |
 | austin-club | — | — | — |
-| austin-national | — | — | — |
+| austin-national | ✅ | — | — |
 | brands-hatch | ✅ | — | — |
 | brands-hatch-indy | ✅ | — | — |
 | donington | ✅ | — | — |
@@ -319,7 +331,7 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 | oulton-park-fosters | — | — | — |
 | paul-ricard | ✅ | — | — |
 | paul-ricard-1c-v2 | — | — | — |
-| paul-ricard-3a | — | — | — |
+| paul-ricard-3a | ✅ | — | — |
 | paul-ricard-3c | — | — | — |
 | road-atlanta | ✅ | — | — |
 | sebring | ✅ | — | — |
@@ -333,6 +345,39 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 | watkins-glen-inner-loop | — | — | — |
 | watkins-glen-s | ✅ | — | — |
 | watkins-glen-s-inner-loop | — | — | — |
+
+#### Le Mans Ultimate (lmu)
+
+26/26 (100%) curated · 0/26 (0%) meta-verified · 0/26 (0%) segments-verified
+
+| Track | Curated roster | Meta verified | Segments verified |
+|-------|----------------|---------------|-------------------|
+| austin | ✅ | — | — |
+| austin-national | ✅ | — | — |
+| bahrain-endurance | ✅ | — | — |
+| bahrain-outer | ✅ | — | — |
+| bahrain-paddock | ✅ | — | — |
+| catalunya-no-chicane | ✅ | — | — |
+| daytona | ✅ | — | — |
+| fuji | ✅ | — | — |
+| imola | ✅ | — | — |
+| interlagos | ✅ | — | — |
+| laguna-seca | ✅ | — | — |
+| le-mans | ✅ | — | — |
+| lusail | ✅ | — | — |
+| lusail-short | ✅ | — | — |
+| monza | ✅ | — | — |
+| paul-ricard | ✅ | — | — |
+| paul-ricard-1a-v2-short | ✅ | — | — |
+| paul-ricard-3a | ✅ | — | — |
+| portimao | ✅ | — | — |
+| sakhir | ✅ | — | — |
+| sebring | ✅ | — | — |
+| sebring-school | ✅ | — | — |
+| silverstone | ✅ | — | — |
+| silverstone-s | ✅ | — | — |
+| silverstone-s2 | ✅ | — | — |
+| spa | ✅ | — | — |
 <!-- track-detail:end -->
 
 ### Signing off

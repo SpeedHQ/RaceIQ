@@ -1,8 +1,8 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardCarTotal, DashboardTrackBest } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useCarImageSource } from "@raceiq/client-platform/hooks/game-packs";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
@@ -25,12 +25,12 @@ export function GameHomePage({ gameId }: { gameId: GameId }) {
   const isEmpty = state === "ready" && response?.totals.laps === 0;
   return <div className="home-dash game-dash">
     <header className="dash-header">
-      <div className="game-brand"><img src={brand.logo} alt="" /><h1>{brand.name}</h1></div>
+      <div className="game-brand"><img src={brand.logo} alt="" /><h1 className="sr-only">{brand.name}</h1></div>
       <PeriodSwitch period={period} onPeriodChange={onPeriodChange} />
     </header>
     {state === "error" && <p role="alert" className="game-error">{m.home_insights_analytics_error()}</p>}
     <div className="dash-grid game-grid">
-      <LatestActivityPanel {...props} />
+      <LatestActivityPanel {...props}>{!isEmpty && <TotalsStrip {...data} imperial={imperial} />}</LatestActivityPanel>
       {isEmpty ? <>
         <Panel span={12} className="game-empty">
           <b role="heading" aria-level={2}>{period === "today" ? m.home_dash_game_empty_title({ game: brand.name }) : m.home_dash_game_empty_title_period({ game: brand.name })}</b>
@@ -40,7 +40,6 @@ export function GameHomePage({ gameId }: { gameId: GameId }) {
         <PersonalBestsPanel {...props} />
         <ActivityPanel {...data} span={5} />
       </> : <>
-        <TotalsStrip {...data} imperial={imperial} />
         <PersonalBestsPanel {...props} />
         <CarsPanel {...props} />
         <CleanLapsPanel {...data} span={4} filled />
@@ -101,12 +100,10 @@ function CarsPanel({ gameId, response, imperial, carName }: GameHomeProps) {
 
 function CarRow({ car, gameId, imperial, name }: { car: DashboardCarTotal; gameId: GameId; imperial: boolean; name: string }) {
   const catalogCar = useDashboardCar(gameId, car.identity, true);
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const imageUrl = catalogCar?.imageUrl || catalogCar?.specs?.imageUrl;
+  const image = useCarImageSource(gameId, catalogCar?.imageUrl || catalogCar?.specs?.imageUrl);
   const usage = [formatDriven(car.seconds), formatLaps(car.laps), formatDistance(car.distanceMeters, imperial)].join(", ");
-  const hasImage = !!imageUrl && imageUrl !== failedUrl;
-  return <li data-no-image={!hasImage || undefined}>
-    {hasImage && <span className="game-car-frame"><CarArt key={imageUrl} className="game-car-thumb" gameId={gameId} src={imageUrl} onError={() => setFailedUrl(imageUrl)} /></span>}
+  return <li data-no-image={!image.src || undefined}>
+    {image.src && <span className="game-car-frame"><CarArt key={image.key} className="game-car-thumb" gameId={gameId} src={image.src} onError={image.onError} /></span>}
     <div>
       <b>{name}</b>
       <p>{usage}</p>

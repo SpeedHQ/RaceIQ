@@ -70,7 +70,8 @@ type BarrierName =
   | "before-publication-reference-swap"
   | "after-publication-reference-swap"
   | "before-publication-state-write"
-  | "reconciliation-deferred";
+  | "reconciliation-deferred"
+  | "before-opponent-response";
 type BarrierReply = "release" | "fail";
 
 interface DurableState {
@@ -721,6 +722,12 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
   return resolveLmuOpponentIndexStatus(source);
 }
 
+/** Status for a request that has already read opponent files; a removal during that read shows up here. */
+export async function recheckLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
+  await waitAtTestBarrier("before-opponent-response", source.rawFile);
+  return resolveLmuOpponentIndexStatus(source);
+}
+
 type LmuOpponentSourceDescription = Pick<DurableState, "sourceRevision" | "sourceDependencies">;
 type ReferencingSessionRow = Pick<SourceRow, "id" | "rawFile" | "captureManifestFile">;
 
@@ -1146,7 +1153,7 @@ function recordBuildMetrics(
   recordLmuOpponentIndexMetrics({
     sourceFramesScanned: metrics.sourceFramesScanned,
     framesDecoded: metrics.nativeFramesDecoded,
-    blocksWritten: result?.stats.blocksWritten ?? 0,
+    artifactsWritten: result?.stats.artifactsWritten ?? 0,
     bytesWritten: result?.stats.bytesWritten ?? 0,
     buildDurationMs: metrics.buildDurationMs,
     processCpuUserMicros: metrics.processCpuUserMicros,

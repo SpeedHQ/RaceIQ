@@ -96,7 +96,7 @@ In Forza Motorsport, AC Evo, Automobilista 2 and Gran Turismo 7, RaceIQ can't sh
 
 ## Overlays on top of your game
 
-Overlays can draw widgets directly over your game, without OBS. This needs **RaceIQ Desktop** on Windows. It is a separate download from the standalone server. See [Install on Windows](../installation/windows.md).
+Overlays can draw widgets directly over your game, without OBS. This needs RaceIQ on Windows. See [Install on Windows](../installation/windows.md).
 
 1. Open RaceIQ Desktop and click **Overlays** in the sidebar, then **Game overlay**.
 2. Under **On-screen overlays**, select **Start overlays**. The status changes to **Running**.

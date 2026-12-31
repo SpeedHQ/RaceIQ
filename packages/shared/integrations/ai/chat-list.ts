@@ -20,12 +20,18 @@ interface TuneSummary {
   seq: number;
   name: string;
   carName: string;
+  trackId: string | null;
   gameId: string;
 }
 
 export interface ChatRow {
   threadId: string;
   type: "analyse" | "compare" | "tune";
+  /** First message the driver typed, shortened; null when they typed no text. */
+  question: string | null;
+  /** Every lap of the chat, also deleted ones; empty for an experiment. */
+  lapIds: number[];
+  /** The laps of `lapIds` that still exist, in the same order. */
   laps: ChatLapSummary[];
   /** Present for type === "tune". */
   tune?: TuneSummary;

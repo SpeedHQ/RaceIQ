@@ -1,3 +1,4 @@
+import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -153,7 +154,7 @@ export function TrackDebugCanvas({
                 overlayMode === "sectors" ? "map-sectors-active" : "bg-app-surface-alt/80 border-app-border-input text-app-text-secondary hover:text-app-text"
               }`}
             >
-              {overlayMode === "sectors" ? "Sectors" : "Segments"}
+              {overlayMode === "sectors" ? m.trackdetail_sectors() : m.track_detail_segments()}
             </Button>
           </>
         )}

@@ -4,6 +4,9 @@ import type { DrawTrackOptions, PitLine, Point } from "@raceiq/shared/racing/tra
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { resizeCanvasToRect } from "./canvas-size";
+import type { WorldRect } from "../track-photo/placement";
+
+const LARGE_MAP_PADDING = 20;
 
 export function isPitLine(value: unknown): value is PitLine {
   if (!value || typeof value !== "object" || !("kind" in value) || !("points" in value)) return false;
@@ -49,6 +52,25 @@ export function drawPitLines(ctx: Pick<CanvasRenderingContext2D, "beginPath" | "
     ctx.stroke();
   }
 }
+
+export function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "var(--track-position-outline)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  const label = racePosition !== undefined && Number.isFinite(racePosition) && racePosition > 0 ? String(racePosition) : fallbackLabel;
+  if (label === undefined) return;
+  ctx.fillStyle = text;
+  ctx.font = "bold 9px var(--font-sans)";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y + 0.5);
+  ctx.textBaseline = "alphabetic";
+}
+
 interface LabelCandidate {
   text: string;
   color: string;
@@ -184,6 +206,16 @@ function highlightAlpha(hasHighlight: boolean, highlighted: boolean, normal: num
   return highlighted ? 1 : 0.2;
 }
 
+/** World rectangle `drawTrack` shows on a large map of this size. */
+export function trackView(outline: Point[], width: number, height: number, zoom: number, pan: { x: number; z: number }): WorldRect | null {
+  const bounds = pointBounds(outline);
+  if (!bounds) return null;
+  const toCanvas = trackProjection(bounds, width, height, LARGE_MAP_PADDING, zoom, pan);
+  const [left, top] = toCanvas(0, 0);
+  const scale = toCanvas(1, 0)[0] - left;
+  return { x: (width / 2 - left) / scale, z: (height / 2 - top) / scale, width: width / scale, height: height / scale };
+}
+
 function trackProjection({ minX, maxX, minZ, maxZ }: NonNullable<ReturnType<typeof pointBounds>>, w: number, h: number, padding: number, zoom = 1, pan = { x: 0, z: 0 }): ToCanvas {
   const rangeX = maxX - minX || 1;
   const rangeZ = maxZ - minZ || 1;
@@ -301,7 +333,7 @@ function segmentColors(segments: TrackSegments): string[] {
   return segments.map(({ type }) => type === "corner" ? TRACK_CORNER_COLOR_VARS[cornerIdx++ % TRACK_CORNER_COLOR_VARS.length] : TRACK_STRAIGHT_COLOR_VARS[straightIdx++ % TRACK_STRAIGHT_COLOR_VARS.length]);
 }
 
-const segmentStart = (segment: TrackSegments[number], pointCount: number) => Math.round(segment.startFrac * pointCount);
+const segmentStart = (segment: TrackSegments[number], pointCount: number) => Math.min(Math.round(segment.startFrac * pointCount), pointCount - 1);
 const segmentEnd = (segment: TrackSegments[number], pointCount: number) => Math.min(Math.round(segment.endFrac * pointCount), pointCount - 1);
 
 function drawSegmentBands(ctx: CanvasRenderingContext2D, outline: Point[], toCanvas: ToCanvas, large: boolean, segments: TrackSegments, colors: string[], highlights: readonly number[]): void {
@@ -417,7 +449,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
 
   const bounds = pointBounds(outline);
   if (!bounds) return;
-  const toCanvas = trackProjection(bounds, w, h, large ? 20 : 12, options.zoom, options.pan);
+  const toCanvas = trackProjection(bounds, w, h, large ? LARGE_MAP_PADDING : 12, options.zoom, options.pan);
 
   if (edges) drawEdges(ctx, edges, toCanvas);
   drawOutline(ctx, outline, large, toCanvas);

@@ -1,4 +1,4 @@
-import { act, answerRequests, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
+import { act, answerRequests, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
@@ -207,7 +207,7 @@ describe("voice that cannot start leaves typing usable", () => {
     model = { status: MISSING, afterInstall: { ...MISSING, error: "connection refused" } };
     const page = await open();
     await page.user.click(button(m.ai_voice_start()));
-    expect((await screen.findByText(new RegExp(m.ai_voice_model_missing()))).textContent).toContain("482");
+    expect((await screen.findByText(m.ai_voice_model_missing())).parentElement!.textContent).toContain("482");
     expect(screen.queryByRole("button", { name: m.ai_voice_begin() })).toBeNull();
     await page.user.click(button(m.ai_voice_install()));
     expect((await screen.findByRole("alert")).textContent).toBe(m.ai_voice_install_failed({ reason: "connection refused" }));
@@ -215,6 +215,15 @@ describe("voice that cannot start leaves typing usable", () => {
     expect(devices.tracks).toEqual([]);
     await typedChatWorks(page);
   });
+});
+
+test("installing the speech model shows its stage and how far it is", async () => {
+  model = { status: MISSING, afterInstall: { ...MISSING, state: "installing", downloadBytes: 0, progress: { stage: "unpacking", percent: 72 } } };
+  const page = await open();
+  await page.user.click(button(m.ai_voice_start()));
+  await page.user.click(await screen.findByRole("button", { name: m.ai_voice_install() }));
+  expect((await screen.findByRole("progressbar")).getAttribute("aria-valuenow")).toBe("72");
+  expect(screen.getByText(m.ai_voice_model_unpacking())).toBeDefined();
 });
 
 test("without the speech engine the answer stays on screen, the reason is shown and voice keeps listening", async () => {
@@ -316,4 +325,65 @@ test("speaking over a reply that started after the chat opened cancels it on the
   await ask("What about turn three?", 2);
   const order = calls.map(({ method, path }) => `${method} ${path}`).filter((call) => call === CHAT || call === CANCEL_RUN);
   expect(order).toEqual([CHAT, CANCEL_RUN, CHAT]);
+});
+
+test("words show as a question while they are heard, then are sent once", async () => {
+  await startVoice(await open());
+  const heard = () => document.querySelector('[data-slot="aui_partial-question"]')?.textContent;
+  act(() => {
+    devices.receive({ type: "speech-start", utterance: 1 });
+    devices.receive({ type: "partial", utterance: 1, text: "Where do I" });
+  });
+  expect(heard()).toBe("Where do I");
+  act(() => devices.receive({ type: "partial", utterance: 1, text: "Where do I lose time?" }));
+  expect(heard()).toBe("Where do I lose time?");
+  expect(sent(CHAT)).toEqual([]);
+  act(() => devices.receive({ type: "final", utterance: 1, text: "Where do I lose time?" }));
+  await waitFor(() => expect(sent(CHAT)).toHaveLength(1));
+  expect(heard()).toBeUndefined();
+  expect(await screen.findAllByText("Where do I lose time?")).toHaveLength(1);
+});
+
+test("push to talk listens only while its button or key is held", async () => {
+  settings = { ...settings, aiChatVoiceMode: "push-to-talk" };
+  await startVoice(await open());
+  const talk = button(m.ai_voice_hold_to_talk());
+  const talking = () => talk.getAttribute("aria-pressed");
+  const ends = () => devices.sockets.at(-1)!.sent.filter((message) => (message as { type?: string }).type === "end").length;
+  talk.setPointerCapture = () => {};
+  fireEvent.pointerDown(talk, { pointerId: 1 });
+  expect(talking()).toBe("true");
+  expect(ends()).toBe(0);
+  fireEvent.pointerUp(talk, { pointerId: 1 });
+  expect(talking()).toBe("false");
+  expect(ends()).toBe(1);
+
+  fireEvent.keyDown(talk, { key: " " });
+  expect(talking()).toBe("true");
+  fireEvent.keyUp(talk, { key: " " });
+  expect(talking()).toBe("false");
+  expect(ends()).toBe(2);
+});
+
+test("muting stops the microphone until it is unmuted", async () => {
+  const page = await open();
+  await startVoice(page);
+  const { user } = page;
+  await user.click(button(m.ai_voice_mute()));
+  expect(status()).toBe(m.ai_voice_state_muted());
+  expect(devices.tracks[0]!.enabled).toBe(false);
+  await user.click(button(m.ai_voice_unmute()));
+  expect(status()).toBe(m.ai_voice_state_listening());
+  expect(devices.tracks[0]!.enabled).toBe(true);
+});
+
+test("the bar replaces the message box, and closing it brings the draft back", async () => {
+  const page = await open();
+  const box = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: m.ai_chat_message_input() });
+  await page.user.type(box()!, "Half a question");
+  await startVoice(page);
+  expect(box()).toBeNull();
+  await page.user.click(button(m.ai_voice_stop()));
+  expect(box()!.value).toBe("Half a question");
+  expect(sent(CHAT)).toEqual([]);
 });

@@ -64,7 +64,7 @@ function pageTabAt(strip: HTMLElement | null, x: number) {
   return tabs.length && x < tabs[0]!.getBoundingClientRect().left ? tabs[0] : tabs.at(-1);
 }
 
-export function usePageDrag({ strip, pagePresets, store: { desktopRef, applyDesktop } }: Omit<PagesInput, "pages"> & { strip: RefObject<HTMLDivElement | null> }) {
+export function usePageDrag({ strip, pagePresets, store: { desktopRef, applyDesktop }, enabled }: Omit<PagesInput, "pages"> & { strip: RefObject<HTMLDivElement | null>; enabled: boolean }) {
   const drag = useRef<{ index: number; pointer: number; x: number; moved: boolean; to: number } | null>(null);
   const [drop, setDrop] = useState<{ from: number; to: number } | null>(null);
   const suppressClick = useRef(false);
@@ -98,7 +98,7 @@ export function usePageDrag({ strip, pagePresets, store: { desktopRef, applyDesk
     const next = movePage(desktopRef.current, pagePresets, current.index, current.to);
     if (next !== desktopRef.current) applyDesktop(next);
   };
-  const handlers = (index: number) => ({
+  const handlers = (index: number) => enabled ? {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       suppressClick.current = false;
       if (!event.isPrimary || event.button !== 0) return;
@@ -109,7 +109,7 @@ export function usePageDrag({ strip, pagePresets, store: { desktopRef, applyDesk
     onPointerUp: end,
     onPointerCancel: cancel,
     onLostPointerCapture: (event: PointerEvent<HTMLElement>) => { if (drag.current?.pointer === event.pointerId) cancel(); },
-  });
+  } : {};
   return { drag, drop, suppressClick, handlers, cancel };
 }
 export type PageDrag = ReturnType<typeof usePageDrag>;

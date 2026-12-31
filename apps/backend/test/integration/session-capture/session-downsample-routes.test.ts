@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -6,9 +6,10 @@ import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { db, client as databaseClient } from "@raceiq/db";
 import { cacheDelete, parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
+import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { lapSlicingWorkerJob } from "@raceiq/backend-core/session-capture/lap-slice-builder";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { splitCapturePromise } from "@raceiq/capture-splitting";
@@ -25,6 +26,7 @@ import type { SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/dow
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { resourceRoutes } from "../../../src/routes/laps/resource-routes";
 import { storageRoutes } from "../../../src/routes/system/storage-routes";
@@ -37,6 +39,9 @@ const insertedLaps: number[] = [];
 const ownedDirs: string[] = [];
 const fixturePath = resolve("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
 const BASE_TIMESTAMP = 1_800_000_000_000;
+
+beforeAll(() => runWorkerJobsInline([lapSlicingWorkerJob]));
+afterAll(() => runWorkerJobsInline(null));
 
 function createOwnedDirectory(): string {
   const directory = resolve(join(resolveRecordingDirectory(), `downsample-route-${crypto.randomUUID()}`));
@@ -189,7 +194,7 @@ async function expectCompressedCaptureReplays(lapId: number, manifestPath: strin
   const exported = await exportLap();
   await runUserCompressionNow();
   const chunkPath = join(dirname(manifestPath), readdirSync(dirname(manifestPath)).find((name) => name.endsWith(".bin"))!);
-  expect(await isGzipFile(chunkPath)).toBe(true);
+  expect(await readStoredEncoding(chunkPath)).toBe("zstd");
   cacheDelete(lapId);
   const compressed = await getLapById(lapId);
   expect(compressed?.parseError).toBeUndefined();

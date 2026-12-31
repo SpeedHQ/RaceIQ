@@ -6,6 +6,7 @@
   "globalPassThroughEnv": [
     "RACEIQ_FIXTURES_CACHE",
     "RACEIQ_FIXTURES_DIR",
+    "RACEIQ_GAME_PACKS_DIR",
     "TMPDIR",
     "HOME",
     "USERPROFILE",
@@ -265,7 +266,8 @@
     },
     "transit": {
       "dependsOn": [
-        "^transit"
+        "^transit",
+        "//#assets:pull"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -434,6 +436,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js",
+        "$TURBO_ROOT$/packages/tooling/quality/i18n-lint-plugin.js",
         "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"
       ],
       "outputs": [],
@@ -442,7 +445,8 @@
     "build": {
       "cache": false,
       "env": [
-        "RACEIQ_DOCKER_BUILD"
+        "RACEIQ_DOCKER_BUILD",
+        "RACEIQ_RELEASE_BUILD"
       ],
       "passThroughEnv": [
         "RACEIQ_FORCE_BUILD"
@@ -479,6 +483,14 @@
       ],
       "outputs": []
     },
+    "//#assets:pull": {
+      "inputs": [
+        "packages/shared/data/game-packs.json",
+        "packages/test-support/src/data/pull-game-files.ts",
+        "packages/test-support/src/data/remote-fixtures.ts"
+      ],
+      "cache": false
+    },
     "client#build": {
       "dependsOn": [
         "transit",
@@ -496,6 +508,9 @@
         "!playwright.config.ts",
         "!tsconfig.stories.json",
         "!dist/**"
+      ],
+      "env": [
+        "RACEIQ_GAME_PACKS_DIR"
       ],
       "outputs": [
         "dist/**"

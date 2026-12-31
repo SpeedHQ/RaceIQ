@@ -5,21 +5,19 @@ import { resolve } from "node:path";
 import { cornerNumbers, type TrackFacts } from "@raceiq/shared/racing/tracks/facts";
 import type { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 import { checkKeys, joinSegments } from "@raceiq/shared/racing/tracks/curation/join";
-import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 
 const META_DIR = resolve(SHARED_DIR, "tracks", "meta");
-const GAME_IDS = readdirSync(resolve(SHARED_DIR, "tracks"), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort();
+const GAME_IDS = KNOWN_GAME_IDS.filter((gameId) => existsSync(resolve(gameCatalogDir(gameId), "tracks"))).sort();
 function loadFacts(slug: string): TrackFacts {
   return JSON.parse(readFileSync(resolve(META_DIR, `${slug}.json`), "utf-8")) as TrackFacts;
 }
 function geometryFor(slug: string): Record<string, TrackGeometry> {
   const out: Record<string, TrackGeometry> = {};
   for (const gameId of GAME_IDS) {
-    const path = resolve(SHARED_DIR, "tracks", gameId, `${slug}-segments.json`);
+    const path = resolve(gameCatalogDir(gameId), "tracks", `${slug}-segments.json`);
     if (existsSync(path)) out[gameId] = JSON.parse(readFileSync(path, "utf-8")) as TrackGeometry;
   }
   return out;
@@ -50,7 +48,8 @@ describe("committed roster", () => {
   });
   test("facts account for every official turn exactly once", () => {
     for (const slug of SLUGS) {
-      const turns = loadFacts(slug).corners.flatMap(cornerNumbers).sort((a, b) => a - b);
+      const facts = loadFacts(slug);
+      const turns = [...facts.corners.flatMap(cornerNumbers), ...(facts.skippedTurns ?? [])].sort((a, b) => a - b);
       const turnCount = turns.at(-1) ?? 0;
       expect(turns, `${slug}: missing or duplicate fact turn numbers`).toEqual(
         Array.from({ length: turnCount }, (_, index) => index + 1),

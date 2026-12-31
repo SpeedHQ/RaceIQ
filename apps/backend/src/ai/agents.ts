@@ -24,7 +24,6 @@
  */
 import { resolve } from "node:path";
 import type { ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
-import { lapAnalystAgent as rawLapAnalystAgent, setRuntimeLapAnalystAgent } from "../mastra/agents/lap-analyst";
 import { lapChatAgent as rawLapChatAgent } from "../mastra/agents/lap-chat";
 import { compareEngineerAgent as rawCompareEngineerAgent } from "../mastra/agents/compare-engineer";
 import { compareChatAgent as rawCompareChatAgent } from "../mastra/agents/compare-chat";
@@ -34,7 +33,6 @@ import { driverCoachAgent as rawDriverCoachAgent } from "../mastra/agents/driver
 import { raceStrategistAgent as rawRaceStrategistAgent } from "../mastra/agents/race-strategist";
 import { liveRaceEngineerAgent as rawLiveRaceEngineerAgent } from "../mastra/agents/live-race-engineer";
 
-type LapAnalystAgent = typeof rawLapAnalystAgent;
 type LapChatAgent = typeof rawLapChatAgent;
 type CompareEngineerAgent = typeof rawCompareEngineerAgent;
 type CompareChatAgent = typeof rawCompareChatAgent;
@@ -52,7 +50,6 @@ export function isMastraSignalMigrationRequiredError(err: unknown): boolean {
   );
 }
 
-let lapAnalystAgent: LapAnalystAgent = rawLapAnalystAgent;
 let lapChatAgent: LapChatAgent = rawLapChatAgent;
 let compareEngineerAgent: CompareEngineerAgent = rawCompareEngineerAgent;
 let compareChatAgent: CompareChatAgent = rawCompareChatAgent;
@@ -71,8 +68,6 @@ export function shouldUseMastraRuntime(
 if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test" && shouldUseMastraRuntime()) {
   try {
     const { mastra } = await import("../mastra/index");
-    lapAnalystAgent = mastra.getAgent("lap-analyst") as unknown as LapAnalystAgent;
-    setRuntimeLapAnalystAgent(lapAnalystAgent);
     lapChatAgent = mastra.getAgent("lap-chat") as unknown as LapChatAgent;
     compareEngineerAgent = mastra.getAgent("compare-engineer") as unknown as CompareEngineerAgent;
     compareChatAgent = mastra.getAgent("compare-chat") as unknown as CompareChatAgent;

@@ -6,7 +6,7 @@ import { join, relative, resolve } from "node:path";
 // equals the key of the current inputs exactly and every output is still in place.
 
 const STAMP_VERSION = "raceiq-build-stamp-v1";
-const STAMP_FILE = ".build-stamp";
+export const STAMP_FILE = ".build-stamp";
 
 /** Entry points of `bun compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
@@ -22,11 +22,12 @@ const COMPILE_ENTRIES = [
   "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "apps/backend/src/driver-profile/corners/duckdb-worker.ts",
   "packages/voice-chat/server/recognition-worker.ts",
 ];
 
 /** Build-time environment that reaches the compiled binary or the copied files. */
-const KEYED_ENVIRONMENT = ["RACEIQ_DOCKER_BUILD"];
+const KEYED_ENVIRONMENT = ["RACEIQ_DOCKER_BUILD", "RACEIQ_RELEASE_BUILD"];
 
 /** Every file under repo-relative `directory` (empty when absent), forward-slash paths. */
 function directoryFiles(root: string, directory: string): string[] {
@@ -52,9 +53,10 @@ function copiedDataFiles(root: string): string[] {
   for (const name of readdirSync(join(root, "packages")).filter((entry) => entry.startsWith("game-"))) {
     if (name.endsWith("-metadata")) {
       files.push(...directoryFiles(root, `packages/${name}/src`).filter((file) => dataExtension.test(file)));
+      files.push(...directoryFiles(root, `packages/${name}/assets`));
     } else {
-      // Game assets ship wholesale except URL-addressed public/, which the client build owns.
-      files.push(...directoryFiles(root, `packages/${name}/assets`).filter((file) => !file.startsWith(`packages/${name}/assets/public/`)));
+      // The client build owns images/.
+      files.push(...directoryFiles(root, `packages/${name}/assets/tracks`));
     }
   }
   return files;

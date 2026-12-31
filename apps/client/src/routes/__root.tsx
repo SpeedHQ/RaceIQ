@@ -5,29 +5,32 @@ import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, RecordingLayoutMigration, Settings, type SectionId } from "@raceiq/settings/ui";
-import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import { OnboardingModal, RecordingLayoutMigration } from "@raceiq/settings/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { WelcomeScene } from "../components/onboarding/WelcomeScene";
 import { FeatureHostsProvider } from "../features/feature-hosts";
 import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { applyLocale } from "@raceiq/client-platform/format/locale";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
+import { loadGameData } from "../lib/game-data";
 import { redirectForAuth } from "../lib/auth-redirect";
 import { useRenderedPathname } from "../lib/rendered-pathname";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
-import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
-import { UpdateModal } from "../components/UpdateModal";
+import { UpdateCard } from "../components/UpdateCard";
+import { toggleUpdateCard, UpdateTile } from "../components/UpdateTile";
+import { WhatsNew } from "../components/WhatsNewDialog";
 import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "@raceiq/sessions-page/ui";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { updateStore, useUpdate, useUpdateCardOpen } from "@raceiq/client-platform/stores/update";
 import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
@@ -59,16 +62,22 @@ function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
 }
 
+function isAuthPath(pathname: string) {
+  return pathname === "/login" || pathname === "/onboarding";
+}
+
+/** Outside the pages of one game, any game's cars and tracks can be shown. */
+async function loadGameDataForPath(pathname: string) {
+  const gameId = gameIdForPathname(pathname);
+  await loadGameData(gameId ? [gameId] : getAllGames().map((game) => game.id));
+}
+
 let _gamePrefixes: string[] | null = null;
 function getGamePrefixes() {
   if (_gamePrefixes === null) {
     _gamePrefixes = getAllGames().map((g) => `/${g.routePrefix}`);
   }
   return _gamePrefixes;
-}
-
-function useUpdateCheck() {
-  return useTelemetryStore((s) => s.versionInfo);
 }
 
 function consumeUpdateParam(): boolean {
@@ -80,30 +89,18 @@ function consumeUpdateParam(): boolean {
   return true;
 }
 
-function WebUpdateModal({ info, fallbackVersion, onClose }: { info: Partial<VersionInfo>; fallbackVersion: string | null; onClose: () => void }) {
-  return <UpdateModal version={info.latest ?? fallbackVersion ?? "?"} currentVersion={info.current ?? "?"} newReleases={info.newReleases ?? []} fullReleaseNotes={info.fullReleaseNotes ?? null} currentReleaseNotes={info.currentReleaseNotes ?? null} currentReleaseDate={info.currentReleaseDate ?? null} updatesDisabled={info.updatesDisabled ?? true} externalUpdateUrl={info.externalUpdateUrl} onClose={onClose} />;
-}
-
-function UpdateDialogs({ updateState, updateAvailable, visible, onClose }: { updateState: VersionInfo | null; updateAvailable: string | null; visible: boolean; onClose: () => void }) {
-  if (!visible) return null;
-  if (updateState?.desktop) {
-    return updateState.latest ? <DesktopUpdateDialog version={updateState.latest} currentVersion={updateState.current} release={updateState.desktopRelease} onClose={onClose} /> : null;
-  }
-  return <WebUpdateModal info={updateState ?? {}} fallbackVersion={updateAvailable} onClose={onClose} />;
-}
-
 function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebarProps; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end @3xl/shell:hidden">
       <Button type="button" aria-label={m.nav_close_navigation()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
       <div className="relative h-full">
-        <AppSidebar {...sidebarProps} collapsed={false} mobile onClose={onClose} />
+        <AppSidebar {...sidebarProps} mobile onClose={onClose} />
       </div>
     </div>
   );
 }
 
-type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
+type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile">;
 
 function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
   useLayoutEffect(() => {
@@ -120,31 +117,12 @@ function useCloseMobileNavOnRoute(pathname: string, close: () => void) {
   }, [pathname, close]);
 }
 
-function SettingsDialog({ section, onClose }: { section: string | undefined; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
-      <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
-      <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
-        <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
-          <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
-          <Button type="button" aria-label={m.nav_close_settings()} onClick={onClose} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
-            &times;
-          </Button>
-        </div>
-        <div className="h-[calc(100%-3rem)]">
-          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { liveCaptureError: string | null; opponentRecordingError: string | null }) {
   return (
     <>
       {liveCaptureError && <div role="alert" className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-danger/40 bg-app-surface px-4 py-3 text-sm text-app-danger">
         <p className="min-w-0 whitespace-pre-wrap break-words">{liveCaptureError}</p>
-        <Button type="button" variant="app-ghost" size="app-sm" aria-label="Dismiss recording failure" onClick={() => telemetryStore.actions.setLiveCaptureError(null)} className="shrink-0">Dismiss</Button>
+        <Button type="button" variant="app-ghost" size="app-sm" aria-label={m.recording_failure_dismiss()} onClick={() => telemetryStore.actions.setLiveCaptureError(null)} className="shrink-0">{m.opponent_recording_dismiss()}</Button>
       </div>}
       {opponentRecordingError && <div role="alert" className="fixed bottom-20 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-warning/40 bg-app-surface px-4 py-3 text-sm text-app-text">
         <p className="min-w-0 whitespace-pre-wrap break-words">{m.opponent_recording_failed({ error: opponentRecordingError })}</p>
@@ -170,9 +148,6 @@ function AppShell() {
   const connected = useTelemetryStore((s) => s.connected);
   const packetsPerSec = useTelemetryStore((s) => s.serverStatus?.telemetryPps ?? 0);
   const isRaceOn = useTelemetryStore((s) => s.isRaceOn);
-  const updateState = useUpdateCheck();
-  const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
-  const updateProgress = useTelemetryStore((s) => s.updateProgress);
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   // The desktop app plays radio audio itself, so its window must stay silent.
   const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
@@ -182,17 +157,22 @@ function AppShell() {
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
   const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
-  const showSettings = useUiStore((s) => s.settingsOpen);
-  const settingsSection = useUiStore((s) => s.settingsSection);
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
   const opponentRecordingError = useTelemetryStore((s) => s.opponentRecordingError);
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
-  const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
+  const { closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
-  const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
   const pathname = useRenderedPathname();
+  const onSettingsPage = pathname === "/settings" || pathname.startsWith("/settings/");
+  const update = useUpdate();
+  const promptsBlocked = onboardingOpen || layoutMigrationPrecedence || sparseMigrationVisible || classificationMigrationVisible;
+  const noticesAllowed = !promptsBlocked && !onSettingsPage;
+  const updateCardOpen = useUpdateCardOpen(update, !noticesAllowed);
+  const updateTile = update && update.stage !== "managed" ? { view: update, open: updateCardOpen } : null;
+  useEffect(() => {
+    if (consumeUpdateParam()) updateStore.actions.open(false);
+  }, []);
   useGameFromRoute(pathname, gameIdForPathname(pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
 
@@ -203,11 +183,7 @@ function AppShell() {
     connected,
     forzaReceiving: isRaceOn,
     hiddenGames,
-    onOpenSettings: openSettings,
-    onShowUpdate: () => setShowUpdateModal(true),
     packetsPerSec,
-    updateAvailable: !updateState?.updatesDisabled && (updateState?.updateAvailable ?? false),
-    updateVersion: updateState?.updatesDisabled ? null : (updateState?.latest ?? null),
   };
 
   // Phone HUD dashboards (/overlays/combo-1 etc.) render without the app shell.
@@ -232,8 +208,8 @@ function AppShell() {
   return (
     <>
       <div className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
-        <aside className="hidden h-full shrink-0 @3xl/shell:block">
-          <AppSidebar {...sidebarProps} collapsed={sidebarCollapsed} mobile={false} onCollapsedChange={setSidebarCollapsed} />
+        <aside className="relative z-[45] hidden h-full shrink-0 @3xl/shell:block">
+          <AppSidebar {...sidebarProps} update={updateTile} mobile={false} />
         </aside>
 
         <div className="flex min-w-0 min-h-0 flex-1 flex-col">
@@ -241,9 +217,12 @@ function AppShell() {
             <Link to="/" className="text-sm font-semibold text-app-text transition-colors hover:text-app-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent">
               RaceIQ
             </Link>
-            <Button type="button" onClick={() => setMobileNavOpen(true)} className="p-3 text-app-text-secondary hover:text-app-text" aria-label={m.nav_open_navigation()}>
-              <Menu className="size-6" />
-            </Button>
+            <div className="flex items-center gap-1">
+              {updateTile && <UpdateTile compact update={updateTile.view} open={updateTile.open} onToggle={() => toggleUpdateCard(updateTile.view, updateTile.open)} />}
+              <Button type="button" onClick={() => setMobileNavOpen(true)} className="p-3 text-app-text-secondary hover:text-app-text" aria-label={m.nav_open_navigation()}>
+                <Menu className="size-6" />
+              </Button>
+            </div>
           </header>
           <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -255,10 +234,8 @@ function AppShell() {
 
         {mobileNavOpen && <MobileNavDrawer sidebarProps={sidebarProps} onClose={closeMobileNav} />}
 
-        {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
-
-        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
-          <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
+        {showPackageUpdate && noticesAllowed && (
+          <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px) + var(--update-card-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
             <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
             {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
             <div className="flex gap-2">
@@ -268,8 +245,9 @@ function AppShell() {
           </div>
         )}
 
-        <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
-        {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
+        <UpdateCard update={update} open={updateCardOpen} />
+        {noticesAllowed && !updateCardOpen && <WhatsNew />}
+        {onboardingOpen && <OnboardingModal welcomeScene={WelcomeScene} onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
@@ -316,12 +294,12 @@ function RootLayout() {
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const onAuthPage = location.pathname === "/login" || location.pathname === "/onboarding";
+    const onAuthPage = isAuthPath(location.pathname);
     const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
-    if (isOverlayPath(location.pathname)) return { auth };
-    redirectForAuth(auth, location);
+    if (!isOverlayPath(location.pathname)) redirectForAuth(auth, location);
+    if (!onAuthPage) await loadGameDataForPath(location.pathname);
     return { auth };
   },
   errorComponent: function AccessUnavailable({ error }) {

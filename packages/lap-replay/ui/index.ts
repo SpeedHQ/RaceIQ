@@ -3,7 +3,7 @@ export { SpectateWorkspace } from "./SpectateWorkspace";
 export { InsightPanel } from "./InsightPanel";
 export { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, sampleLapValues, vehicleSideslipDegrees } from "./spectate-replay";
 export { replayPartsLap } from "./replay-parts-lap";
-export { chassisAttitude, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "./replay-suspension";
+export { chassisAttitude, replaySpringThresholds, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "./replay-suspension";
 export { ReplayProvider } from "./host";
 export { DockActionsContext, type DockAction } from "./dock-actions";
 export { hasTelemetryGap } from "../shared/prepare-samples";

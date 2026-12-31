@@ -19,7 +19,7 @@ function matchesCombo(plan: RacePlanSummary, gameId: GameId, carId: string, trac
 
 type PlanSummaryWithOrigin = RacePlanSummary & { derivedFrom?: { lap: number; reason: string } | null };
 
-export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activePlanIdOverride, highlightPlanId, triggerLabel }: {
+export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activePlanIdOverride, highlightPlanId, triggerLabel, triggerClassName = "" }: {
   gameId: GameId;
   carId: string | null;
   trackId: string | null;
@@ -27,6 +27,7 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
   activePlanId?: string | null;
   highlightPlanId?: string;
   triggerLabel?: string;
+  triggerClassName?: string;
 }) {
   const lm = liveMessages(m);
   const titleId = useId();
@@ -57,7 +58,7 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
   };
 
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger render={<Button variant="outline" size="sm" className="shrink-0">{triggerLabel ?? m.race_plan_choose()}</Button>} />
+    <DialogTrigger render={<Button variant="outline" size="sm" className={`shrink-0 ${triggerClassName}`}>{triggerLabel ?? m.race_plan_choose()}</Button>} />
     <DialogContent size="lg" aria-labelledby={titleId}>
       <DialogHeader>
         <DialogTitle id={titleId}>{m.race_plan_choose()}</DialogTitle>

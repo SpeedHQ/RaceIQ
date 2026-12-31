@@ -1,12 +1,17 @@
 export { ExperimentWorkspace } from "./tunes/ExperimentWorkspace";
+export { ImportLapsModal } from "./tunes/ImportLapsModal";
 export { ExperimentList } from "./tunes/experiment/ExperimentList";
+export { TuneSetupChat } from "./tunes/TuneSetupChat";
+export { useExperiment } from "./queries/experiments";
 export { TestReviewPage } from "./tunes/review/TestReviewPage";
 export { LiveTestDashboard, LiveTrackConditions } from "./tunes/LiveTestDashboard";
 export { CurrentLapTireStrip } from "./tunes/CurrentLapTireStrip";
 export { TuneForm, type TuneFormData } from "./tune/form/TuneForm";
 export { Fm23TuneBrowser } from "./tune/fm23/Fm23TuneBrowser";
 export { SetupBrowser } from "./tune/browser/SetupBrowser";
-export type { SourceTab, TuneRow } from "./tune/browser/types";
+export { accSettingGroups, withRows } from "./tune/browser/setting-groups";
+export { CARD_PILL, PRIMARY_PILL } from "./tune/browser/styles";
+export type { SettingsRequest, SetupSettingGroup, SourceTab, TuneRow } from "./tune/browser/types";
 export { SetupTuneForm } from "./setup-tune/SetupTuneForm";
 export type { SetupCarSource } from "./setup-tune/setup-editor-adapter";
 export { acEvoSetupEditorAdapter } from "./setup-tune/ac-evo-setup-editor-adapter";

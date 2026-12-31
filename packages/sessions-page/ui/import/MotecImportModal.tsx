@@ -122,9 +122,9 @@ export function MotecMetricInfoModal({ frame, gameId, onClose }: { frame: Pick<S
   }));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" layout="scrollable" overlayClassName="bg-app-bg/60" className="flex min-h-0 flex-col overflow-hidden">
+      <DialogContent size="lg" layout="scrollable" className="flex min-h-0 flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle className="text-app-heading font-semibold">{m.analyse_motec_info_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_motec_info_title()}</DialogTitle>
         </DialogHeader>
         <div className="mt-4 flex min-h-0 flex-1 flex-col text-xs text-app-text-dim">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
@@ -366,9 +366,9 @@ export function MotecImportModal({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="wide" showCloseButton={false} overlayClassName="bg-app-bg/60" layout="scrollable" className="flex min-h-0 flex-col overflow-hidden">
+      <DialogContent size="wide" showCloseButton={false} layout="scrollable" className="flex min-h-0 flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle variant="import">{m.analyse_import_motec_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_import_motec_title()}</DialogTitle>
         </DialogHeader>
 
         {result ? (

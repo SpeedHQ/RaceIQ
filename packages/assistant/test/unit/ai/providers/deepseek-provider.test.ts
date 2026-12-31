@@ -7,10 +7,7 @@ import { DeepSeekProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistan
 import { createModelContext, getModel } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { loadSettings } from "@raceiq/runtime-config/settings";
-import {
-  buildEvalCompareEngineerAgent,
-  buildEvalLapAnalystAgent,
-} from "@raceiq/assistant/mastra/evals/eval-agents";
+import { buildEvalCompareEngineerAgent } from "@raceiq/assistant/mastra/evals/eval-agents";
 
 // The real store starts a system process to read the driver's own keys.
 const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
@@ -65,8 +62,9 @@ describe("DeepSeek provider", () => {
       expect(ai.provider).toBe("openai-compatible");
       expect(ai.model).toBe("local-test");
       await ai.generateText({ prompt: "ping" });
-      expect(requests[0].url).toBe("http://localhost:4321/v1/chat/completions");
-      expect(JSON.parse(String(requests[0].init.body)).model).toBe("local-test");
+      const request = requests.at(-1)!;
+      expect(request.url).toBe("http://localhost:4321/v1/chat/completions");
+      expect(JSON.parse(String(request.init.body)).model).toBe("local-test");
     } finally {
       restore();
     }
@@ -168,21 +166,17 @@ describe("eval model selection", () => {
     process.env.EVALS_PROVIDER = "deepseek";
     if (model === undefined) delete process.env.EVALS_MODEL;
     else process.env.EVALS_MODEL = model;
-    expect(() => buildEvalLapAnalystAgent("eval-key")).toThrow("EVALS_MODEL");
     expect(() => buildEvalCompareEngineerAgent("metric", "eval-key")).toThrow("EVALS_MODEL");
   });
 
-  test.each([
-    ["analyst", () => buildEvalLapAnalystAgent("eval-key")],
-    ["comparison", () => buildEvalCompareEngineerAgent("metric", "eval-key")],
-  ] as const)("%s eval generation disables DeepSeek thinking", async (_name, build) => {
+  test("comparison eval generation disables DeepSeek thinking", async () => {
     process.env.EVALS_PROVIDER = "deepseek";
     process.env.EVALS_MODEL = "deepseek-v4-pro";
     process.env.DEEPSEEK_API_KEY = "untrusted-environment-key";
     const requests: CapturedRequest[] = [];
     const restore = installFetchStub(requests, completion);
     try {
-      const result = await build().generate("Return JSON with ok set to true.");
+      const result = await buildEvalCompareEngineerAgent("metric", "eval-key").generate("Return JSON with ok set to true.");
       expect(result.text).toBe('{"ok":true}');
       const body = JSON.parse(String(requests[0].init.body));
       expect(body.model).toBe("deepseek-v4-pro");

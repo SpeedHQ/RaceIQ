@@ -34,7 +34,6 @@
     "@assistant-ui/react-markdown": "0.14.31",
     "ai": "7.1.21",
     "class-variance-authority": "^0.7.1",
-    "html-to-image": "^1.11.13",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },

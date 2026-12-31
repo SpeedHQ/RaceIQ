@@ -76,6 +76,47 @@ export async function invalidateClassificationMigrationSource(sourcePath: string
   });
 }
 
+interface ClassificationSource {
+  state: string;
+  reason: string | null;
+  sourceSignature: string | null;
+}
+
+export async function readClassificationSource(tx: Transaction, sourcePath: string): Promise<ClassificationSource | null> {
+  const row = (await tx.execute({
+    sql: "SELECT state,reason,source_signature FROM classification_migration_recordings WHERE source_key=?",
+    args: [`file:${sourcePath}`],
+  })).rows[0];
+  if (!row) return null;
+  return { state: String(row.state), reason: row.reason == null ? null : String(row.reason), sourceSignature: row.source_signature == null ? null : String(row.source_signature) };
+}
+
+/** Keeps a recording classified after its records moved to `targetPath` unchanged. `before` is its state before the move. */
+export async function carryClassificationSource(tx: Transaction, before: ClassificationSource, sourcePath: string, targetPath: string): Promise<void> {
+  const sourceKey = `file:${sourcePath}`;
+  const targetKey = `file:${targetPath}`;
+  const completed = before.state === "completed" && before.sourceSignature !== null;
+  await tx.execute({
+    sql: `INSERT INTO classification_migration_recordings
+      (recording_id,source_key,version,source_revision,result_revision,attempt,state,reason,source_signature)
+      SELECT ?,?,version,1,result_revision,0,?,?,? FROM classification_migration_recordings WHERE source_key=?`,
+    args: [
+      recordingId(targetKey), targetKey, completed ? "completed" : "pending", completed ? before.reason : "source_changed",
+      completed ? classificationSourceSignature(await statFile(targetPath)) : null, sourceKey,
+    ],
+  });
+  const stillUsed = await tx.execute({ sql: "SELECT 1 FROM sessions WHERE raw_file=? LIMIT 1", args: [sourcePath] });
+  if (stillUsed.rows.length === 0) {
+    await tx.execute({ sql: "DELETE FROM classification_migration_recordings WHERE source_key=?", args: [sourceKey] });
+  } else if (completed) {
+    await tx.execute({
+      sql: "UPDATE classification_migration_recordings SET state='completed',reason=?,source_signature=? WHERE source_key=?",
+      args: [before.reason, before.sourceSignature, sourceKey],
+    });
+  }
+  await tx.execute("UPDATE classification_migration_meta SET revision=revision+1 WHERE id=1");
+}
+
 export async function invalidateStaleCompletedClassificationSources(
   shouldDefer: () => boolean = () => false,
 ): Promise<boolean> {

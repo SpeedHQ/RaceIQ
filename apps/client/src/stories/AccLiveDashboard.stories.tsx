@@ -4,7 +4,7 @@ import type { RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-t
 import type { HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { ComponentType } from "react";
 import { QueryClient } from "@tanstack/react-query";
-import { AccLiveDashboard } from "../components/acc/AccLiveDashboard";
+import { LivePage } from "../components/live/LivePage";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { getGame, registerGame } from "@raceiq/shared/games/registry";
@@ -182,7 +182,7 @@ function AccStoryDecorator({ story, scenario }: { story: ComponentType; scenario
     telemetrySchema: schema,
     telemetryFrame: frame,
     telemetryView: storyView,
-    sectors: fakeSectors,
+    sectors: { ...fakeSectors, deltaReference: "best" },
     pit: storyPit,
     raceStrategySnapshot: fixture.snapshot,
     sessionLaps: storyLaps,
@@ -208,16 +208,16 @@ function AccStoryDecorator({ story, scenario }: { story: ComponentType; scenario
   />;
 }
 
-const meta: Meta<typeof AccLiveDashboard> = {
+const meta: Meta<typeof LivePage> = {
   title: "Dashboards/AccLiveDashboard",
-  component: AccLiveDashboard,
+  component: LivePage,
   decorators: [(Story, context) => <AccStoryDecorator story={Story} scenario={context.parameters.raceStrategyScenario as string | undefined} />],
   beforeEach: registerAccWithTireWear,
   parameters: { layout: "fullscreen" },
 };
 
 export default meta;
-type Story = StoryObj<typeof AccLiveDashboard>;
+type Story = StoryObj<typeof LivePage>;
 
 export const SelectedStrategy: Story = { parameters: { raceStrategyScenario: "selected" } };
 export const TooConservative: Story = { parameters: { raceStrategyScenario: "conservative" } };

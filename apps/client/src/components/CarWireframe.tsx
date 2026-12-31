@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { recordGpuSnapshot } from "@/lib/crash-diagnostics";
 import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TrackMapBoundaries } from "./analyse/track-map/types";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import { loadCarModelConfigs } from "@raceiq/client-platform/models/car-models";
@@ -15,6 +16,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { client } from "../lib/rpc";
+import { suspensionCornerThresholds } from "@raceiq/scene-3d/suspension";
 import { DEFAULT_TOGGLES, VIEW_PRESETS, type ViewPreset, type ViewToggles } from "@raceiq/scene-3d/wireframe-data";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -54,6 +56,8 @@ export const CarWireframe = React.memo(function CarWireframe({
   source,
   onRuntime,
   protectedDataEnabled = true,
+  decorative = false,
+  suspensionIdle,
 }: {
   gameId?: GameId;
   lmuCarClass?: string;
@@ -70,6 +74,9 @@ export const CarWireframe = React.memo(function CarWireframe({
   source: SceneSource;
   onRuntime?: (runtime: SceneRuntime | null) => void;
   protectedDataEnabled?: boolean;
+  /** Background art: shows no frame rate, and a failed scene leaves an empty box instead of a message. */
+  decorative?: boolean;
+  suspensionIdle?: SuspensionIdle | null;
   showDimensions?: boolean;
   minimal?: boolean;
   hideControls?: boolean;
@@ -97,7 +104,10 @@ export const CarWireframe = React.memo(function CarWireframe({
   const { displaySettings } = useSettings({ enabled: protectedDataEnabled });
   const pressureOptimal = useTirePressureOptimal(gameId, carId, protectedDataEnabled);
   const adapter = tryGetGame(gameId);
-  const suspThresholds = suspensionThresholds(adapter);
+  const suspThresholds = useMemo(
+    () => suspensionCornerThresholds(suspensionThresholds(adapter), suspensionIdle?.norm),
+    [adapter, suspensionIdle],
+  );
   const temperatureSemanticId = tireTemperatureId(adapter);
   const tLabel = tempLabelProp ?? units.tempLabel;
   const fmtTemp = useCallback((v: number) => `${units.temp(v).toFixed(0)}${tLabel}`, [units, tLabel]);
@@ -183,8 +193,8 @@ export const CarWireframe = React.memo(function CarWireframe({
 
   return (
     <div className="w-full h-full relative flex-1">
-      <div ref={canvasHostRef} className="w-full h-full" role="img" aria-label={tireTemperatureSummary(frame, temperatureSemanticId, fmtTemp)} />
-      {renderError && <div role="alert" className="absolute inset-0 flex items-center justify-center bg-app-bg text-status-danger p-4">{renderError}</div>}
+      <div ref={canvasHostRef} hidden={decorative && renderError !== null} className="w-full h-full" role="img" aria-label={tireTemperatureSummary(frame, temperatureSemanticId, fmtTemp)} />
+      {renderError && !decorative && <div role="alert" className="absolute inset-0 flex items-center justify-center bg-app-bg text-status-danger p-4">{renderError}</div>}
       <TrackPlacementNotice
         shown={gameId === "iracing" && toggles.track}
         loading={trackGeometryLoading}
@@ -192,7 +202,7 @@ export const CarWireframe = React.memo(function CarWireframe({
         placementSource={placementSource}
         hasBoundaries={!!sceneBoundaries}
       />
-      <span ref={fpsRef} data-visual-test-hidden className="absolute bottom-1 right-24 text-sm font-mono text-app-text-dim/50 px-1 py-0.5" />
+      {!decorative && <span ref={fpsRef} data-visual-test-hidden className="absolute bottom-1 right-24 text-sm font-mono text-app-text-dim/50 px-1 py-0.5" />}
       {!hideControls && (
         <>
           <ViewControls
@@ -462,7 +472,7 @@ function ModelOffsetEditor({ carId, carModel, setEditMode, modelOffsetX, setMode
               saveStatus === "saved" ? "bg-status-success text-app-on-filled border-status-success" : "bg-status-success/80 hover:bg-status-success text-app-on-filled border-status-success/30"
             }`}
           >
-            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : "Save"}
+            {saveStatus === "saving" ? "..." : saveStatus === "saved" ? m.carwire_saved() : m.carwire_save()}
           </Button>
           <Button
             onClick={() => {

@@ -17,7 +17,7 @@ import { loadedParts, splitReplay } from "./replay-parts";
 import { ownPage } from "./workspace-dock";
 import { recording, replaySession, SEGMENTS } from "./workspace-session";
 
-const HOST: ReplayHost = { DataContent: () => <p>Recorded values</p>, CompareAiPanel: () => null, TimeLossPanel: () => null };
+const HOST: ReplayHost = { customPages: true, DataContent: () => <p>Recorded values</p>, CompareAiPanel: () => null, TimeLossPanel: () => null };
 
 /** iRacing records where the car is on the globe and no world position. */
 export const GEOGRAPHIC = {

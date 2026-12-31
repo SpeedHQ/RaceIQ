@@ -11,6 +11,7 @@ export function getDriverOverviewLaps(gameId: GameId, from: string, to: string) 
     .select({
       id: laps.id,
       sessionId: laps.sessionId,
+      lapNumber: laps.lapNumber,
       carId: sessions.carId,
       trackId: sessions.trackId,
       lapTime: laps.lapTime,
@@ -21,6 +22,26 @@ export function getDriverOverviewLaps(gameId: GameId, from: string, to: string) 
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .where(and(driverOwned(gameId), sql`julianday(${laps.createdAt}) >= julianday(${from})`, sql`julianday(${laps.createdAt}) < julianday(${to})`))
+    .all();
+}
+
+/** Every driver-owned lap of the game, or of one of its sessions, in recording order. */
+export function getDriverCornerLaps(gameId: GameId, sessionId?: number) {
+  return readDb
+    .select({
+      id: laps.id,
+      sessionId: laps.sessionId,
+      carId: sessions.carId,
+      trackId: sessions.trackId,
+      lapTime: laps.lapTime,
+      isValid: laps.isValid,
+      classification: laps.classification,
+      createdAt: laps.createdAt,
+    })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .where(and(driverOwned(gameId), sessionId === undefined ? undefined : eq(laps.sessionId, sessionId)))
+    .orderBy(laps.id)
     .all();
 }
 
@@ -46,6 +67,7 @@ export async function getDriverPaceBests(gameId: GameId) {
 export async function getDriverRaceResults(gameId: GameId, from: string, to: string) {
   const rows = await readDb
     .select({
+      sessionId: sessions.id,
       createdAt: sessions.createdAt,
       finishingPosition: sessionResults.finishingPosition,
       gridPosition: sessionResults.qualifyingPosition,
@@ -61,5 +83,5 @@ export async function getDriverRaceResults(gameId: GameId, from: string, to: str
       sql`julianday(${sessions.createdAt}) < julianday(${to})`,
     ))
     .all();
-  return rows.map((row) => ({ createdAt: row.createdAt, finishingPosition: row.finishingPosition!, gridPosition: row.gridPosition! }));
+  return rows.map((row) => ({ sessionId: row.sessionId, createdAt: row.createdAt, finishingPosition: row.finishingPosition!, gridPosition: row.gridPosition! }));
 }

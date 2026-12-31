@@ -1,4 +1,4 @@
-import type { Row } from "@libsql/client";
+import type { Row, Transaction } from "@libsql/client";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -739,11 +739,11 @@ function toFitLap(row: Row): PaceFitLap {
   };
 }
 
-async function loadFitLaps(key: PaceEvidenceKey): Promise<PaceFitLap[]> {
+async function loadFitLaps(key: PaceEvidenceKey, reader: Pick<Transaction, "execute"> = readClient): Promise<PaceFitLap[]> {
   const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";
   const args: (string | number | null)[] = [key.gameId, key.carId, key.trackId];
   if (key.gameId === "fm-2023") args.push(key.pi);
-  const result = await readClient.execute({
+  const result = await reader.execute({
     sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
       fuel_start, wear_start, recorded_at, damaged, status
       FROM lap_conditions
@@ -774,6 +774,11 @@ async function loadPitStops(key: PaceEvidenceKey): Promise<PitFitStop[]> {
     tyresChanged: parseWheels<boolean>(row.tyres_changed),
     energyAdded: row.energy_added == null ? null : finite(Number(row.energy_added)),
   }));
+}
+
+/** Pace cells that include what a transaction wrote so far. They are not cached, because it may still be undone. */
+export async function getUncommittedPaceCells(key: PaceEvidenceKey, tx: Transaction): Promise<Pick<PaceEvidence, "cells">> {
+  return { cells: fitPaceCells(await loadFitLaps(key, tx), { sessionId: null, now: new Date() }) };
 }
 
 export async function getPaceEvidence(

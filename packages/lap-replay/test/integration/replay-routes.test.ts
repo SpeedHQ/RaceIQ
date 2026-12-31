@@ -6,7 +6,7 @@ import { testServerAdapters } from "../support/server-games";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getGame } from "@raceiq/shared/games/registry";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
-import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
+import { deleteSession, insertSession, saveSessionSuspensionIdle } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
@@ -15,6 +15,7 @@ import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { prepareSpectateLap } from "../../ui/spectate-replay";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
@@ -131,6 +132,39 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       await deleteSession(sessionId);
       await deleteTune(tuneId);
       await deleteTune(forzaTuneId);
+    }
+  });
+
+  test("AC Evo replay carries the session's parked suspension height, else the lap's own, else null", async () => {
+    const sessionId = await insertSession("0", "0", "ac-evo");
+    const lap = (lapNumber: number) => insertLap(sessionId, lapNumber, 80.9, true, null, 0, null, null, null, null, null);
+    const [parked, driven] = [await lap(1), await lap(2)];
+    const packets = (Speed: number) => Array.from({ length: 120 }, (_, index) => packet("ac-evo", {
+      TimestampMS: index * 20, CurrentLap: index * 0.02, Speed,
+      SuspensionTravelMFL: -0.034, SuspensionTravelMFR: -0.039, SuspensionTravelMRL: -0.02, SuspensionTravelMRR: -0.016,
+      NormSuspensionTravelFL: 0.16, NormSuspensionTravelFR: 0.11, NormSuspensionTravelRL: 0.3, NormSuspensionTravelRR: 0.34,
+    }));
+    cacheSet(parked, packets(0));
+    cacheSet(driven, packets(40));
+    const idle = async (lapId: number) => {
+      const replies = await Promise.all(["application/json", SEMANTIC_REPLAY_MEDIA_TYPE].map(async (Accept) => {
+        const response = await replayRoutes.request(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "ac-evo", Accept } });
+        expect(response.status).toBe(200);
+        return (await response.json() as SemanticLapTelemetry).suspensionIdle;
+      }));
+      expect(replies[0]).toEqual(replies[1]);
+      return replies[0];
+    };
+    try {
+      expect(await idle(parked)).toEqual({ travelM: [-0.034, -0.039, -0.02, -0.016], norm: [0.16, 0.11, 0.3, 0.34] });
+      expect(await idle(driven)).toBeNull();
+      const stored = { travelM: [-0.01, -0.01, 0, 0.001], norm: [0.4, 0.4, 0.5, 0.51] } satisfies SuspensionIdle;
+      await saveSessionSuspensionIdle(sessionId, stored);
+      expect(await idle(parked)).toEqual(stored);
+      expect(await idle(driven)).toEqual(stored);
+    } finally {
+      for (const lapId of [parked, driven]) cacheDelete(lapId);
+      await deleteSession(sessionId);
     }
   });
 

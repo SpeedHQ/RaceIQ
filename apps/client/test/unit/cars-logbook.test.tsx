@@ -34,13 +34,13 @@ function openCars(gameId: GameId, visits: unknown = VISITS) {
   return { ...view, answerVisits: (next: unknown) => { logbook = next; } };
 }
 
-const strip = () => screen.findByRole("group", { name: "Cars you have driven, latest first" });
-const driven = async () => within(await strip()).getAllByRole("button").map((button) => button.dataset.testid!.replace("logbook-film-", ""));
+const strip = () => screen.findByRole("group", { name: "Cars you have driven, longest time first" });
+const driven = async () => within(await strip()).getAllByRole("button").map((button) => button.dataset.testid!.replace("logbook-pick-", ""));
 const shelves = () => within(screen.getByTestId("logbook-shelves"));
 const shelfRows = () => shelves().queryAllByRole("button").map((button) => [...button.querySelectorAll("span")].map((span) => span.textContent).join(" "));
 const list = (heading: string) => screen.getByRole("heading", { name: heading }).parentElement!.textContent!;
 
-test("the latest car leads with its laps, distance, facts, gains and visits", async () => {
+test("the longest driven car leads with its laps, distance, facts, gains and visits", async () => {
   const { user } = openCars("fm-2023");
   expect(await driven()).toEqual(["c1", "c2"]);
   const detail = () => screen.getByTestId("logbook-detail").textContent!;
@@ -51,8 +51,8 @@ test("the latest car leads with its laps, distance, facts, gains and visits", as
   expect(list("Best laps in this car")).toContain("1.000 s faster1:40.500");
   expect(list("Your visits")).toContain("Yesterday");
 
-  await user.click(screen.getByTestId("logbook-film-c2"));
-  expect(screen.getAllByRole("button", { pressed: true }).map((button) => button.dataset.testid)).toEqual(["logbook-film-c2"]);
+  await user.click(screen.getByTestId("logbook-pick-c2"));
+  expect(screen.getAllByRole("button", { pressed: true }).map((button) => button.dataset.testid)).toEqual(["logbook-pick-c2"]);
   expect(detail()).toContain("1 lap");
   expect(detail()).toContain("last driven 2 weeks ago");
   expect(list("Best laps in this car")).toContain("No valid lap yet");

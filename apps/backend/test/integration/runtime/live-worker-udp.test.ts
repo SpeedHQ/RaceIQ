@@ -299,7 +299,7 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
     const recorded = await harness.recordedSince(since);
     const crashed = recorded.find(({ session }) => session.id === saved.at(-1)!.sessionId)!;
     const resumed = recorded.at(-1)!;
-    expect(crashed.packets.length).toBeGreaterThan(300);
+    expect(crashed.packets.length).toBeGreaterThan(FRAMES_PER_SECOND);
     expectDrivenOrder(crashed.packets);
     expect(resumed.session.id).toBeGreaterThan(crashed.session.id);
     expect(resumed.identity.trackId).toBe(crashed.identity.trackId);

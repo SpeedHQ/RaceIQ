@@ -4,7 +4,8 @@ import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shar
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { createPackCache, type PackCache } from "@raceiq/shared/platform/runtime/asset-packs";
+import { activeCatalogDir, borrowedTracksDir } from "@raceiq/shared/platform/runtime/game-catalog";
 import { getAccSharedTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getFmBundledTrackName, getFmTrackName } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -60,42 +61,30 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
 }
 
 function bundledTrackDir(gameId: string): string {
-  return resolve(SHARED_DIR, "tracks", gameId);
+  return gameId === "ac-evo" ? borrowedTracksDir("ac-evo", "acc") : resolve(activeCatalogDir(gameId), "tracks");
 }
 
 function isNativeSvgGame(gameId: string): boolean {
   return gameId === "fm-2023" || gameId === "f1-2025";
 }
 
-const bundledPointCache = new Map<string, TrackPoint[] | null>();
+const bundledPointCaches = new Map<string, PackCache<string, TrackPoint[]>>();
+
+function bundledPoints(gameId: string, key: string, load: () => TrackPoint[] | null): TrackPoint[] | null {
+  let cache = bundledPointCaches.get(gameId);
+  if (!cache) bundledPointCaches.set(gameId, cache = createPackCache(gameId));
+  return cache.resolve(key, load);
+}
+
 export function loadBundledPointCsvByName(
   name: string,
   gameId: string,
   suffix: "centerline" | "raceline",
 ): TrackPoint[] | null {
   if (!/^[a-z0-9_-]+$/i.test(name)) return null;
-  const key = `${suffix}:${gameId}:${name}`;
-  const cached = bundledPointCache.get(key);
-  if (cached !== undefined) return cached;
-  if (gameId === "acc" && suffix === "centerline") {
-    const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
-    bundledPointCache.set(key, result);
-    return result;
-  }
-  if (suffix === "centerline" && isNativeSvgGame(gameId)) {
-    const points = loadNativeSvgBoundary(gameId, name)?.centerLine;
-    const result = points && points.length > 10 ? points : null;
-    bundledPointCache.set(key, result);
-    return result;
-  }
-  const native = acEvoNativeLine(name, gameId, suffix);
-  if (native !== undefined) {
-    bundledPointCache.set(key, native);
-    return native;
-  }
-  const result = parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
-  bundledPointCache.set(key, result);
-  return result;
+  return bundledPoints(gameId, `${suffix}:name:${name}`, () => gameId === "acc" && suffix === "centerline"
+    ? loadAccSvgBoundaryByName(name)?.centerLine ?? null
+    : loadBundledLine(name, gameId, suffix));
 }
 
 /**
@@ -136,7 +125,7 @@ function loadBundledLine(name: string, gameId: string, suffix: "centerline" | "r
   if (svg !== undefined) return svg;
   const native = acEvoNativeLine(name, gameId, suffix);
   if (native !== undefined) return native;
-  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
+  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`)));
 }
 
 export function loadBundledPointCsv(
@@ -144,12 +133,8 @@ export function loadBundledPointCsv(
   gameId: string,
   suffix: "centerline" | "raceline",
 ): TrackPoint[] | null {
-  const key = `${suffix}:${gameId}:${ordinal}`;
-  const cached = bundledPointCache.get(key);
-  if (cached !== undefined) return cached;
-
-  const name = getBundledTrackName(gameId, ordinal);
-  const result = name ? loadBundledLine(name, gameId, suffix) : null;
-  bundledPointCache.set(key, result);
-  return result;
+  return bundledPoints(gameId, `${suffix}:ordinal:${ordinal}`, () => {
+    const name = getBundledTrackName(gameId, ordinal);
+    return name ? loadBundledLine(name, gameId, suffix) : null;
+  });
 }

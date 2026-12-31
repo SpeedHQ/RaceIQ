@@ -1,48 +1,95 @@
 import { getGame } from "@raceiq/shared/games/registry"
-import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { type ComponentProps, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
-import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
-import type { ExperimentGameId } from "../../../contracts";
+import { ExperimentReviewDashboard, type PreviewChange } from "@raceiq/session-analyse/ui";
+import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
+import type { Experiment, ExperimentGameId, ExperimentVersion } from "../../../contracts";
 import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
+import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { Button } from "@raceiq/client-ui/button";
-import { useExperiment, useExperimentVersions, useLineSpread } from "../../queries/experiments";
+import { useExperiment, useExperimentArmComparison, useExperimentVersionSummary, useExperimentVersions, useLineSpread } from "../../queries/experiments";
+
+interface ReviewChat {
+  session: Experiment;
+  /** What the review shows, so the chat sees what the user sees. */
+  lapContext: string | null;
+  openVersion: ExperimentVersion | undefined;
+  /** Set when the experiment works on another version than the open one. */
+  activeVersion: ExperimentVersion | undefined;
+  composerText: ComponentProps<typeof TuneSetupChat>["composerText"];
+  clearComposerText: () => void;
+}
+
+const ReviewChatContext = createContext<ReviewChat | null>(null);
+
+/** The experiment's own chat beside the review. It reads its input from context, so it keeps its thread while the open lap changes. */
+function ReviewAiChat() {
+  const chat = useContext(ReviewChatContext);
+  if (!chat) return null;
+  const { session, lapContext, openVersion, activeVersion, composerText, clearComposerText } = chat;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {openVersion && activeVersion && <p className="mb-2 shrink-0 rounded-2xl bg-app-card px-3.5 py-2.5 text-app-detail text-app-text-secondary">{m.review_chat_other_version({ open: openVersion.label, active: activeVersion.label })}</p>}
+      <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={session.id} headVersionId={session.headVersionId} extendedContext={lapContext} composerText={composerText} onComposerTextUsed={clearComposerText} />
+    </div>
+  );
+}
+
+const NO_LAPS: LapMeta[] = [];
+
+const inDrivingOrder = (laps: LapMeta[]) => [...laps].sort((a, b) => a.sessionId - b.sessionId || a.lapNumber - b.lapNumber);
+
+function sharedVersionId(laps: readonly LapMeta[]) {
+  const firstVersionId = laps[0]?.experimentVersionId;
+  return laps.every((lap) => lap.experimentVersionId === firstVersionId) ? firstVersionId : null;
+}
+
+function useReviewedVersion(experimentId: number, versions: ExperimentVersion[] | undefined, lapPool: LapMeta[], versionId: number | undefined, lapIds: number[] | undefined) {
+  const laps = useMemo(
+    () => inDrivingOrder(lapPool.filter((lap) => (versionId != null ? lap.experimentVersionId === versionId : (lapIds ?? []).includes(lap.id)))),
+    [lapPool, lapIds, versionId],
+  );
+  const openVersionId = versionId ?? sharedVersionId(laps);
+  const openVersion = versions?.find((version) => version.id === openVersionId);
+  const parent = versions?.find((version) => version.id === openVersion?.parentVersionId);
+  const summary = useExperimentVersionSummary(experimentId, openVersion?.id).data;
+  const parentSummary = useExperimentVersionSummary(experimentId, parent?.id).data;
+  const significance = useExperimentArmComparison(experimentId, parent?.id, openVersion?.id).data?.significance;
+  const baseline = useMemo(
+    () => parent && { version: parent.version, label: parent.label, laps: inDrivingOrder(lapPool.filter((lap) => lap.experimentVersionId === parent.id)), summary: parentSummary, significance },
+    [parent, lapPool, parentSummary, significance],
+  );
+  return { laps, openVersion, summary, baseline };
+}
 
 /**
- * TestReviewPage — the post-test review dashboard as its own route
- * (/<game>/experiments/<id>/review?versionId=5) rather than a tab inside the tuning
- * workspace. When `versionId` is present the reviewed laps are derived from it —
- * laps are stamped with their experiment_version_id server-side, so the set is fully
- * recoverable from the id and does NOT need to travel in the URL. `lapIds` is
- * an optional fallback for the transient live-stint review (no test node yet),
- * where the explicit list scopes the view to just the current run.
+ * The review of one experiment version at its own address (/<game>/experiments/<id>/review?versionId=5).
+ * Laps carry their version id, so `versionId` alone names them. `lapIds` lists the laps of a live run
+ * that has no version yet.
  */
 export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { gameId: ExperimentGameId; experimentId: number; lapIds?: number[]; versionId?: number }) {
   const { view, tab = "consistency" } = useSearch({ strict: false }) as { view?: string; tab?: string };
   const lineSpread = useLineSpread(view === "track" && tab === "consistency" ? experimentId : null);
   const navigate = useNavigate();
   const { data: session, isLoading: sessionLoading, isError: sessionMissing } = useExperiment(experimentId);
-  const { data: allLaps = [] } = useLaps();
+  const { data: allLaps = NO_LAPS, isLoading: lapsLoading } = useLaps();
   const liveLaps = useTelemetryStore((state) => state.sessionLaps);
-  const tests = useExperimentVersions(experimentId);
-  // Compact summary of whatever lap review is open in the dashboard below,
-  // rebuilt by ExperimentReviewDashboard on every lap switch and piped into the
-  // Setup Engineer chat so it "sees what the user sees".
-  const [lapReviewContext, setLapReviewContext] = useState<string | null>(null);
+  const versions = useExperimentVersions(experimentId).data;
+  const [lapContext, setLapContext] = useState<string | null>(null);
+  const { displaySettings } = useSettings();
+  const [composerText, setComposerText] = useState<{ id: string; text: string } | null>(null);
+  const clearComposerText = useCallback(() => setComposerText(null), []);
 
-  // Prefer deriving the reviewed laps from the test id (URL-clean path). Fall
-  // back to the explicit lapIds list only when no versionId is given (live stint).
   const lapPool = useMemo(() => mergeExperimentLaps(allLaps, liveLaps, experimentId), [allLaps, liveLaps, experimentId]);
-  const laps = useMemo(() => {
-    const selected = versionId != null ? lapPool.filter((l) => l.experimentVersionId === versionId) : lapPool.filter((l) => (lapIds ?? []).includes(l.id));
-    return [...selected].sort((a, b) => a.sessionId - b.sessionId || a.lapNumber - b.lapNumber);
-  }, [lapPool, lapIds, versionId]);
-
-  const activeTest = tests.data?.find((t) => t.id === versionId) ?? tests.data?.find((t) => t.id === session?.headVersionId) ?? undefined;
+  const { laps, openVersion, summary, baseline } = useReviewedVersion(experimentId, versions, lapPool, versionId, lapIds);
+  const headVersion = versions?.find((version) => version.id === session?.headVersionId);
+  const activeVersion = openVersion && headVersion?.id !== openVersion.id ? headVersion : undefined;
 
   const backToWorkspace = () =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,7 +102,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   // Session no longer exists (deleted, or its row was lost in a DB reset while
   // its laps survived — see the orphaned-stamp sweep in packages/db/index.ts).
   // Show a clean dead-end instead of a dashboard wired to a 404'ing session.
-  if (sessionLoading) {
+  if (sessionLoading || lapsLoading) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
         <div className="text-lg font-semibold text-app-text">{m.review_loading_experiment()}</div>
@@ -86,42 +133,27 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     );
   }
 
+  const canPreview = (session.focus ?? DEFAULT_EXPERIMENT_FOCUS) === "car" && isAiChatConfigured(displaySettings);
+  const requestPreview = (change: PreviewChange) => setComposerText({ id: crypto.randomUUID(), text: m.causes_preview_message(change) });
+
   return (
-    // Single page scroll: the app shell's outlet wrapper is the only scroll
-    // container. This page just flows — the dashboard grows to its content and
-    // the chat column is sticky so it stays put while the page scrolls.
-    <div className="flex flex-col p-3 gap-3">
-      {/* Same two-column shape as the workspace: review dashboard left, the
-          persistent Setup Engineer chat right — the chat is never hidden.
-          `items-start` lets the sticky chat column pin instead of stretching. */}
-      <div className="grid grid-cols-1 items-start gap-3 @5xl/workspace:grid-cols-[1fr_360px]">
-        <div className="border border-app-border rounded-lg">
-          <ExperimentReviewDashboard
-            gameId={gameId}
-            laps={laps}
-            trackName={session?.trackName ?? undefined}
-            onBack={backToWorkspace}
-            test={activeTest}
-            lineSpread={lineSpread.data}
-            onOpenLapContextChange={setLapReviewContext}
-          />
-        </div>
-        {/* Sticky, viewport-tall chat: pins under the app header (top-0 of the
-            scroll container) and scrolls its own message list internally. */}
-        <div className="flex h-[70vh] flex-col overflow-hidden rounded-lg border border-app-border @5xl/workspace:sticky @5xl/workspace:top-0 @5xl/workspace:h-[calc(100vh-5.5rem)]">
-          <div className="shrink-0 px-3 py-2 border-b border-app-border flex items-center justify-between">
-            {/* Named after the experiment's current focus, same as the
-                workspace panel — one agent, two modes. */}
-            <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{(session?.focus ?? DEFAULT_EXPERIMENT_FOCUS) === "driver" ? m.experiment_focus_driver_agent_label() : m.experiment_focus_car_agent_label()}</span>
-            <Button variant="app-primary" size="app-sm" onClick={backToWorkspace}>
-              {m.review_session()}
-            </Button>
-          </div>
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={experimentId} headVersionId={session?.headVersionId ?? null} extendedContext={lapReviewContext} />
-          </div>
-        </div>
-      </div>
-    </div>
+    <ReviewChatContext value={{ session, lapContext, openVersion, activeVersion, composerText, clearComposerText }}>
+      <ExperimentReviewDashboard
+        gameId={gameId}
+        experimentName={session.name}
+        trackName={session.trackName ?? undefined}
+        carName={session.carName ?? undefined}
+        laps={laps}
+        onBack={backToWorkspace}
+        test={openVersion}
+        summary={summary}
+        baseline={baseline}
+        activeVersion={activeVersion}
+        lineSpread={lineSpread.data}
+        AiChat={ReviewAiChat}
+        onOpenLapContextChange={setLapContext}
+        onPreviewChange={canPreview ? requestPreview : undefined}
+      />
+    </ReviewChatContext>
   );
 }

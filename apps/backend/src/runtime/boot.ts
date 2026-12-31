@@ -2,11 +2,13 @@ import type { MessagePort } from "node:worker_threads";
 import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
+import { chooseGameCatalogs } from "@raceiq/shared/platform/runtime/game-catalog";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
+import { registerRaceRoomTrack } from "@raceiq/game-raceroom-metadata/index";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
@@ -18,7 +20,7 @@ import { initDb } from "@raceiq/db/init";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
+import { isFirstRun, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -27,6 +29,8 @@ import { udpListener } from "./udp-listener";
 import { LiveWorkerHost } from "../live-worker/host";
 import { setLiveWorker } from "./live-readers";
 import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { IS_E2E } from "@raceiq/runtime-config/env";
+import { whatsNew } from "@raceiq/backend-core/runtime/update/whats-new";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
 import { clearHttpPort, startHttpServer } from "./http-server";
@@ -44,6 +48,7 @@ import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
+import { driverCorners } from "../driver-profile/corners/service";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { createBackendWorkerPool } from "../worker-pool/create";
 import { installWorkerPool } from "@raceiq/worker-pool/client";
@@ -62,6 +67,7 @@ import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
+import { assetPacks } from "./asset-packs";
 import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
 import { raceEngineerRadioEvents } from "./race-engineer";
 import { radioWorker } from "./radio";
@@ -90,10 +96,11 @@ function usesLiveWorker(recordingGameId: string | null, dumpMode: boolean): bool
 }
 
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
+  chooseGameCatalogs();
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters(featureFlags().gt7);
-  initServerGameAdapters();
+  initGameAdapters(featureFlags());
+  initServerGameAdapters(featureFlags());
   const workerPool = createBackendWorkerPool();
   workerPool.onActivityChange("driver-profile", (active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   installWorkerPool(workerPool);
@@ -147,10 +154,12 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   injectDiscoveredIRacingIdentity(iracingCars, iracingTracks);
   const [lmuCars, lmuTracks] = await Promise.all([listDiscoveredCars("lmu"), listDiscoveredTracks("lmu")]);
   injectDiscoveredLMUIdentity(lmuCars, lmuTracks);
+  for (const track of await listDiscoveredTracks("raceroom")) registerRaceRoomTrack(track.trackId, track.name);
   injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"), await listDiscoveredTracks("ams2"));
 
   const firstRun = IS_COMPILED && isFirstRun();
   const settings = loadSettings();
+  if (IS_COMPILED && !IS_E2E) whatsNew.start(settings.onboardingComplete);
   setRecordingFrequencyHz(settings.recordingFrequencyHz);
   if (settings.wsRefreshRate) {
     wsManager.setRefreshRate(settings.wsRefreshRate);
@@ -205,13 +214,16 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
-    stopWorkerPool: () => workerPool.close(),
+    stopWorkerPool: async () => {
+      await Promise.all([driverCorners().stop(), workerPool.close()]);
+    },
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
       void radioWorker.shutDown();
     },
     stopEventLoopMonitor,
+    stopAssetPacks: () => assetPacks.stop(),
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
@@ -231,6 +243,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       startupSessionIdHighWater,
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
+    subscribeSettingsSaved(() => void assetPacks.settingsChanged());
+    assetPacks.start();
   }
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);

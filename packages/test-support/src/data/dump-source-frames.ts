@@ -7,7 +7,13 @@ import {
 } from "@raceiq/capture-formats/iracing/dump-decoder";
 import { IRACING_RAW_MAX_PAYLOAD, isIRacingRawRecordType } from "@raceiq/capture-formats/iracing/raw-dump";
 import { IRACING_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/iracing/source-frame";
-import { hasKunosDumpMagic, readKunosFramesFromBuffer } from "@raceiq/capture-formats/kunos/dump";
+import {
+  acceptsKunosDumpHeader,
+  hasKunosDumpMagic,
+  isKunosDumpGraphicsOf,
+  readKunosFramesFromBuffer,
+  type KunosDumpGameId,
+} from "@raceiq/capture-formats/kunos/dump";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import {
   hasLMUDumpMagic,
@@ -20,7 +26,6 @@ import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-hea
 import { iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import type { GameId } from "@raceiq/shared/games/ids";
 
-export const KUNOS_DUMP_MAGIC = Buffer.from("ACCTEST\0", "ascii");
 const DUMP_HEADER_SIZE = 16;
 const TYPED_RECORD_HEADER_SIZE = 5;
 const AMS2_MAX_FRAME_BYTES = 1024 * 1024 + 24;
@@ -35,15 +40,15 @@ export interface DumpSourceFrame {
 
 type Triplet = { physics: Buffer; graphics: Buffer; staticData: Buffer };
 
-function packKunos(gameId: GameId, triplet: Triplet): Buffer {
+function packKunos(gameId: KunosDumpGameId, triplet: Triplet): Buffer {
   // ACC resolves car and track from the static page; Evo frames carry 0 like live capture.
   return gameId === "acc"
     ? packTriplet(ACC_PACKED_MAGIC, -1, -1, triplet.physics, triplet.graphics, triplet.staticData)
     : packTriplet(ACEVO_PACKED_MAGIC, 0, 0, triplet.physics, triplet.graphics, triplet.staticData);
 }
 
-function* kunosFrames(gameId: GameId, bytes: Buffer): Generator<Buffer> {
-  for (const triplet of readKunosFramesFromBuffer(bytes)) yield packKunos(gameId, triplet);
+function* kunosFrames(gameId: KunosDumpGameId, bytes: Buffer): Generator<Buffer> {
+  for (const triplet of readKunosFramesFromBuffer(gameId, bytes)) yield packKunos(gameId, triplet);
 }
 
 /** Frames of a recognised game dump format, or null when `bytes` is not one. */
@@ -178,8 +183,8 @@ async function readDumpHeader(cursor: StreamCursor): Promise<DumpHeader> {
 }
 
 /** Mirrors readKunosFramesFromBuffer: a poll flushes on the next physics record; static carries forward. */
-async function* kunosFramesAsync(gameId: GameId, cursor: StreamCursor, { version, maxRecords }: DumpHeader): AsyncGenerator<Buffer> {
-  if (version !== 2 && version !== 3) return;
+async function* kunosFramesAsync(gameId: KunosDumpGameId, cursor: StreamCursor, { magic, version, maxRecords }: DumpHeader): AsyncGenerator<Buffer> {
+  if (!acceptsKunosDumpHeader(gameId, magic, version)) return;
   cursor.take(DUMP_HEADER_SIZE);
   let physics: Buffer | null = null;
   let graphics: Buffer | null = null;
@@ -189,8 +194,10 @@ async function* kunosFramesAsync(gameId: GameId, cursor: StreamCursor, { version
       if (physics && graphics && staticData.length) yield packKunos(gameId, { physics, graphics, staticData });
       physics = payload;
       graphics = null;
-    } else if (type === 1) graphics = payload;
-    else if (type === 2) staticData = payload;
+    } else if (type === 1) {
+      if (!isKunosDumpGraphicsOf(gameId, magic, payload)) return;
+      graphics = payload;
+    } else if (type === 2) staticData = payload;
   }
   if (physics && graphics && staticData.length) yield packKunos(gameId, { physics, graphics, staticData });
 }
@@ -244,7 +251,7 @@ async function* ams2FramesAsync(cursor: StreamCursor, { version, declared }: Dum
 /** Frames of a recognised game dump format, or null when the stream is not one. */
 function formatFramesAsync(gameId: GameId, cursor: StreamCursor, header: DumpHeader): AsyncGenerator<Buffer> | null {
   if (!header.hasHeader) return null;
-  if ((gameId === "acc" || gameId === "ac-evo") && header.magic.equals(KUNOS_DUMP_MAGIC)) {
+  if ((gameId === "acc" || gameId === "ac-evo") && hasKunosDumpMagic(header.magic)) {
     return kunosFramesAsync(gameId, cursor, header);
   }
   if (gameId === "lmu" && header.magic.equals(LMU_DUMP_MAGIC)) return lmuFramesAsync(cursor, header);
