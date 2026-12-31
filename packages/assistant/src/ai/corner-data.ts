@@ -29,7 +29,7 @@ function packetSpeed(p: TelemetryPacket, factor: number): number {
   return Math.sqrt(p.VelocityX ** 2 + p.VelocityY ** 2 + p.VelocityZ ** 2) * factor;
 }
 
-export const BRAKE_ONSET_THRESHOLD = 13; // ~5% of normalized 0..255 pedal travel
+const BRAKE_ONSET_THRESHOLD = 13; // ~5% of normalized 0..255 pedal travel
 const BRAKE_SIGNIFICANT_THRESHOLD = 50; // retain the historical meaningful-braking threshold
 const BRAKE_ZONE_END_MS = 300; // same gap as live-strategy braking zones
 
