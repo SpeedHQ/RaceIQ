@@ -297,6 +297,10 @@ impl NativeWindow for LayeredWindow {
     }
 
     fn text_size(&mut self, text: &str, max_width: Option<i32>) -> (i32, i32) {
+        // DrawTextW crashes on the dangling pointer of an empty buffer.
+        if text.is_empty() {
+            return (0, 0);
+        }
         self.select_font();
         let mut text: Vec<u16> = text.encode_utf16().collect();
         let mut area = RECT {
@@ -342,6 +346,9 @@ impl NativeWindow for LayeredWindow {
     }
 
     fn draw_text(&mut self, text: &str, area: &Rect, color: Color, flow: TextFlow) {
+        if text.is_empty() {
+            return;
+        }
         self.select_font();
         let mut text: Vec<u16> = text.encode_utf16().collect();
         let mut area = RECT {
