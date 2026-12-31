@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { importPortableCapture } from "@raceiq/backend-core/session-capture/portable-identity";
+import { importPortableCapture, loadFullOriginalPortableCapture } from "@raceiq/backend-core/session-capture/portable-identity";
 import { isSessionSourceMutationActive, SessionSourceMutationActiveError } from "@raceiq/backend-core/session-capture/source-mutation-activity";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords,
   type PortableCaptureIdentity, type PortableLapIdentity } from "@raceiq/capture-formats/session/framing";
@@ -144,4 +146,88 @@ test("an original without laps is imported once and reused", async () => {
   expect(first).toMatchObject({ packetCount: 0, laps: [] });
   expect(again).toMatchObject({ packetCount: 0, laps: [], sessionIds: first.sessionIds });
   expect((await stored(identity)).sessions).toHaveLength(1);
+});
+
+async function importReleased(lapCount: number) {
+  const { bytes, identity } = capture(lapCount);
+  const imported = await importCapture(bytes, identity);
+  imported.releaseSourceMutations();
+  const sessionId = imported.sessionIds[0]!;
+  const [session] = (await stored(identity)).sessions;
+  return { bytes, identity, sessionId, lapIds: imported.laps.map((lap) => lap.lapId), rawFile: String(session!.raw_file) };
+}
+
+test("a complete original loads its exact bytes and lap windows, with unknown drivers or without laps", async () => {
+  for (const lapCount of [2, 0]) {
+    const { bytes, identity, sessionId, lapIds } = await importReleased(lapCount);
+    const loaded = await loadFullOriginalPortableCapture(sessionId);
+    expect(loaded?.bytes.equals(bytes)).toBe(true);
+    expect([...loaded!.windows]).toEqual(identity.laps.map((lap, index) => [lapIds[index]!,
+      { rawByteOffset: lap.rawByteOffset, rawFrameCount: 1, ownedFrameCount: 1, trailingContextFrameCount: 0 }]));
+    expect([...loaded!.sourceWindows.keys()]).toEqual(identity.laps.map((lap) => lap.lapGuid!));
+  }
+});
+
+test("an original whose file or lap window changed is not loaded as complete", async () => {
+  const { bytes, sessionId, lapIds, rawFile } = await importReleased(2);
+  const changed = Buffer.from(bytes);
+  changed[changed.length - 1]! ^= 1;
+  await writeFile(rawFile, changed);
+  expect(await loadFullOriginalPortableCapture(sessionId)).toBeNull();
+  await writeFile(rawFile, bytes.subarray(0, -1));
+  await expect(loadFullOriginalPortableCapture(sessionId)).rejects.toThrow("Truncated session capture record");
+
+  await writeFile(rawFile, bytes);
+  await client.execute({ sql: "UPDATE laps SET raw_frame_count=3 WHERE id=?", args: [lapIds[1]!] });
+  await expect(loadFullOriginalPortableCapture(sessionId)).rejects.toThrow("Original lap ownership window changed");
+});
+
+test("an original split into lap files is rebuilt exactly, and refused when a file or window is missing or changed", async () => {
+  const { bytes, identity, sessionId, lapIds } = await importReleased(2);
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-split-original-"));
+  const manifestFile = join(directory, "manifest.json");
+  const headerLength = identity.laps[0]!.rawByteOffset;
+  const files = identity.laps.map((lap, index) => Buffer.concat([bytes.subarray(0, headerLength),
+    bytes.subarray(lap.rawByteOffset, identity.laps[index + 1]?.rawByteOffset)]));
+  const recordLength = files[0]!.length - headerLength;
+  const manifest = {
+    version: 3, gameId: context.gameId, sourceRevision: identity.sourceRevision, sourceByteLength: 2 * recordLength, sourceRecordCount: 2,
+    chunks: files.map((file, index) => ({
+      id: `lap-${index}`, kind: "lap", lapGuid: identity.laps[index]!.lapGuid, path: `lap-${index}.bin`, byteLength: file.length,
+      firstOrdinal: index, recordCount: 1, sourceStart: index, sourceEnd: index + 1,
+      sourceByteStart: index * recordLength, sourceByteEnd: (index + 1) * recordLength, sourceRecordByteOffset: headerLength,
+      ownedFrameByteOffset: headerLength, ownedFrameCount: 1,
+    })),
+  };
+  const lastFile = join(directory, "lap-1.bin");
+  try {
+    await writeFile(join(directory, "lap-0.bin"), files[0]!);
+    await writeFile(lastFile, files[1]!);
+    await writeFile(manifestFile, JSON.stringify(manifest));
+    await client.execute({ sql: "UPDATE sessions SET capture_layout_version=1,capture_manifest_file=? WHERE id=?", args: [manifestFile, sessionId] });
+
+    const loaded = await loadFullOriginalPortableCapture(sessionId);
+    expect(loaded?.bytes.equals(bytes)).toBe(true);
+    expect([...loaded!.windows]).toEqual(identity.laps.map((lap, index) => [lapIds[index]!, {
+      rawByteOffset: lap.rawByteOffset, rawFrameCount: 1, ownedFrameCount: 1, trailingContextFrameCount: 0,
+      captureChunkId: `lap-${index}`, sourceFrameStart: index, sourceFrameCount: 1,
+    }]));
+
+    const changed = Buffer.from(files[1]!);
+    changed[changed.length - 1]! ^= 1;
+    await writeFile(lastFile, changed);
+    expect(await loadFullOriginalPortableCapture(sessionId)).toBeNull();
+    await writeFile(lastFile, files[1]!.subarray(0, -1));
+    await expect(loadFullOriginalPortableCapture(sessionId)).rejects.toThrow("Capture chunk lap-1 size mismatch");
+    await rm(lastFile);
+    await expect(loadFullOriginalPortableCapture(sessionId)).rejects.toThrow("Capture chunk lap-1 is missing");
+
+    await writeFile(lastFile, files[1]!);
+    const { ownedFrameByteOffset: _window, ...withoutWindow } = manifest.chunks[1]!;
+    await writeFile(manifestFile, JSON.stringify({ ...manifest, chunks: [manifest.chunks[0], withoutWindow] }));
+    expect(await loadFullOriginalPortableCapture(sessionId)).toBeNull();
+  } finally {
+    await client.execute({ sql: "UPDATE sessions SET capture_layout_version=NULL,capture_manifest_file=NULL WHERE id=?", args: [sessionId] });
+    await rm(directory, { recursive: true, force: true });
+  }
 });

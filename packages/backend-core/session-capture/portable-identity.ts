@@ -1,5 +1,5 @@
 import type { Row, Transaction } from "@libsql/client/sqlite3";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, type Hash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { client, readClient, readDb } from "@raceiq/db";
 import { laps, sessions, lapGuidReconciliation, liveCaptures, liveCaptureMembers, nativeOriginalSourceClosures } from "@raceiq/db/schema";
 import { bindAuthoritativeLapGuidInTransaction } from "@raceiq/db/lap-guid";
-import { bindOriginalActivityNativeSourceHash, readOriginalActivitySourceProof, registerVerifiedPortableOriginalInTransaction, retainOriginalLapIdentityInTransaction } from "@raceiq/db/original-activity-queries";
+import { bindOriginalActivityNativeSourceHash, readOriginalActivitySourceProof, registerVerifiedPortableOriginalInTransaction, retainOriginalLapIdentityInTransaction, type OriginalActivitySourceProof } from "@raceiq/db/original-activity-queries";
 import { DASHBOARD_PROCESSOR_VERSION } from "../db/dashboard-summary-queries";
 import { dashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
@@ -18,14 +18,14 @@ import { containsSparseCaptureFrames, decompressIfGzipSync, encodeFrameLength, e
   encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame,
   iterateSessionCaptureRecords, MAX_DECOMPRESSED_CAPTURE_BYTES,
   type PortableCaptureIdentity, type PortableLapIdentity, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { iterateOriginalCapturePartRecords, loadCaptureManifest, resolveLiveLapCaptureArtifact, type SessionCapturePart } from "./source-loader";
+import { iterateOriginalCapturePartRecords, loadCaptureManifest, resolveLiveLapCaptureArtifact, type SessionCapturePart, type SessionCaptureSource } from "./source-loader";
 import type { ImportedLap } from "./import-pipeline";
 import { markDashboardCaptureCheckpoint, processDashboardSession } from "./dashboard-processor";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
 import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
 import { Schema } from "effect";
-import { LiveArchiveMemberSchema, updateNativeRecordDigest } from "@raceiq/capture-splitting";
+import { LiveArchiveMemberSchema, updateNativeRecordDigest, type PublishedManifest } from "@raceiq/capture-splitting";
 import { detectGameIdFromBuffer } from "./import-capture";
 import { stintSchema } from "./portable-metadata";
 import { recordedCaptureFrameClock, recordedCaptureClockAnchor } from "./frame-time";
@@ -92,148 +92,189 @@ type OriginalCaptureWindow = {
   rawByteOffset: number; rawFrameCount: number; ownedFrameCount?: number; trailingContextFrameCount?: number;
   captureChunkId?: string; sourceFrameStart?: number; sourceFrameCount?: number;
 };
-export async function loadFullOriginalPortableCapture(
-  sessionId: number,
-  options: { forReprocess?: boolean } = {},
-): Promise<{ bytes: Buffer; windows: Map<number, OriginalCaptureWindow>; sourceWindows: Map<string, OriginalCaptureWindow> } | null> {
-  const proof = await readOriginalActivitySourceProof(sessionId, {
-    includeBorrowed: true, allowDeletedOriginalLaps: options.forReprocess,
-  });
-  const session = await readDb.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  if (!session || session.downsampledFrequencyHz !== null) return null;
-  const nativeClosure = options.forReprocess && session.nativeCaptureOrigin
-    ? await readDb.select().from(nativeOriginalSourceClosures).where(eq(nativeOriginalSourceClosures.sessionId, sessionId)).get()
+interface OriginalCapture { bytes: Buffer; windows: Map<number, OriginalCaptureWindow>; sourceWindows: Map<string, OriginalCaptureWindow> }
+type SessionRow = typeof sessions.$inferSelect;
+type LapRow = typeof laps.$inferSelect;
+type PartChunk = SessionCapturePart["chunk"];
+
+/** What proves a session holds a complete original, before any source bytes are read. */
+interface OriginalCaptureProof {
+  identity: Pick<OriginalActivitySourceProof, "originalActivityId" | "sourceRevision" | "origin">;
+  proof: OriginalActivitySourceProof | null;
+  nativeClosure: typeof nativeOriginalSourceClosures.$inferSelect | null | undefined;
+  nativeClosureMatches: boolean;
+  forReprocess: boolean;
+}
+interface OriginalPartsSource {
+  parts: SessionCapturePart[];
+  sourceByteLength: number;
+  sourceRecordCount: number;
+  genuineNativeClosure: boolean;
+  nativeWireCoordinates: boolean;
+}
+interface OriginalPartsMeasure {
+  outputLength: number;
+  readonly nativeHash: Hash;
+  readonly windows: Map<number, OriginalCaptureWindow>;
+  readonly sourceWindows: Map<string, OriginalCaptureWindow>;
+}
+
+async function resolveOriginalProof(session: SessionRow, proof: OriginalActivitySourceProof | null, forReprocess: boolean): Promise<OriginalCaptureProof | null> {
+  const reprocessesNative = forReprocess && session.nativeCaptureOrigin;
+  const nativeClosure = reprocessesNative
+    ? await readDb.select().from(nativeOriginalSourceClosures).where(eq(nativeOriginalSourceClosures.sessionId, session.id)).get()
     : null;
   const nativeClosureMatches = nativeClosure != null && nativeClosure.originalActivityId === session.originalActivityId &&
     nativeClosure.sourceRevision === session.originalSourceRevision && nativeClosure.gapCount === 0;
-  if (options.forReprocess && session.nativeCaptureOrigin && !nativeClosureMatches) return null;
-  const identity = proof ?? (options.forReprocess && session.nativeCaptureOrigin && nativeClosureMatches &&
-      session.originalActivityId && session.originalSourceRevision
-    ? { originalActivityId: session.originalActivityId, sourceRevision: session.originalSourceRevision,
-      originalLapGuids: [], coverage: "complete" as const, origin: "native_capture" as const,
-      ownerUserId: session.ownerUserId }
+  if (reprocessesNative && !nativeClosureMatches) return null;
+  const identity = proof ?? (reprocessesNative && session.originalActivityId && session.originalSourceRevision
+    ? { originalActivityId: session.originalActivityId, sourceRevision: session.originalSourceRevision, origin: "native_capture" as const }
     : null);
-  if (!identity) return null;
-  const rows = await readDb.select().from(laps).where(eq(laps.sessionId, sessionId)).all();
-  const retained = await readClient.execute({ sql: "SELECT native_source_hash FROM original_activity_sources WHERE original_activity_id=?", args: [identity.originalActivityId] });
-  const retainedHash = retained.rows[0]?.native_source_hash;
-  const trailing = (row: typeof rows[number], owned?: number, knownTrailing = 0): number => {
-    const value = row.sourceFrameCount === null ? knownTrailing : (row.rawFrameCount ?? 0) - row.sourceFrameCount;
-    if (value !== 0 && value !== 1) throw new Error("Original lap ownership window changed");
-    if (owned !== undefined && row.rawFrameCount !== owned + value) throw new Error("Original lap ownership window changed");
-    return value;
-  };
-  if (session.captureLayoutVersion !== 1 && session.captureLayoutVersion !== 2 && session.captureLayoutVersion !== 3) {
-    if (!session.rawFile || !/\.bin(?:\.gz)?$/.test(session.rawFile)) return null;
-    const bytes = decompressIfGzipSync(await readFile(session.rawFile));
-    if (retainedHash !== nativeSourceSummary(bytes).nativeRecordHash) return null;
-    const windows = new Map<number, OriginalCaptureWindow>();
-    const sourceWindows = new Map<string, OriginalCaptureWindow>();
-    for (const row of rows) {
-      if (row.rawByteOffset === null || row.rawFrameCount === null) return null;
-      const window = { rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount,
-        ownedFrameCount: row.sourceFrameCount ?? row.rawFrameCount, trailingContextFrameCount: trailing(row) };
-      windows.set(row.id, window);
-      if (row.lapGuid) sourceWindows.set(row.lapGuid.toLowerCase(), window);
-    }
-    return { bytes, windows, sourceWindows };
-  }
-  const parts: SessionCapturePart[] = [];
-  const base = { source: session.source, gameId: session.gameId as GameId, carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion };
-  let sourceByteLength: number;
-  let sourceRecordCount: number;
-  let genuineNativeClosure = false;
-  let nativeWireCoordinates = false;
-  if (session.captureLayoutVersion === 3) {
-    const capture = await readDb.select().from(liveCaptures).where(eq(liveCaptures.sessionId, sessionId)).get();
-    if (!capture || capture.status !== "sealed" || capture.captureEpoch !== identity.sourceRevision ||
-        capture.sourceDurableWatermark !== capture.sourceByteLength || capture.metadataDurableWatermark !== capture.sourceByteLength) return null;
-    sourceByteLength = capture.sourceByteLength;
-    sourceRecordCount = capture.sourceRecordCount;
-    genuineNativeClosure = session.nativeCaptureOrigin && identity.origin === "native_capture";
-    const members = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
-      .where(eq(liveCaptureMembers.captureEpoch, capture.captureEpoch)).orderBy(liveCaptureMembers.generation).all();
-    for (const value of members) {
-      const member = Schema.decodeSync(Schema.fromJsonString(LiveArchiveMemberSchema))(value.descriptor);
-      const artifact = resolveLiveLapCaptureArtifact(capture.archivePath, {
-        version: 5, gameId: base.gameId, captureEpoch: capture.captureEpoch, attempt: capture.attempt,
-        generation: capture.generation, committedArchiveLength: capture.committedArchiveLength,
-        sourceDurableWatermark: capture.sourceDurableWatermark, metadataDurableWatermark: capture.metadataDurableWatermark,
-        sourceRevision: capture.captureEpoch, sourceByteLength, sourceRecordCount, archiveFile: "capture.bin.gz", sealed: true, member,
-      });
-      parts.push({ capture: { ...base, rawFile: artifact.path, artifact: artifact.artifact }, chunk: artifact.chunk });
-    }
-  } else {
-    if (!session.captureManifestFile) return null;
-    const manifest = await loadCaptureManifest(session.captureManifestFile);
-    if ((session.captureLayoutVersion === 1 && manifest.version !== 3) ||
-        (session.captureLayoutVersion === 2 && manifest.version !== 4) || manifest.gameId !== base.gameId) return null;
-    sourceByteLength = manifest.sourceByteLength;
-    sourceRecordCount = manifest.sourceRecordCount;
-    genuineNativeClosure = session.nativeCaptureOrigin && identity.origin === "native_capture" && manifest.version === 3 &&
-      manifest.sourceCoordinates === "native-wire-v1" && (manifest.sourceClosed === true || nativeClosureMatches) &&
-      manifest.originalActivityId === identity.originalActivityId && manifest.sourceRevision === identity.sourceRevision;
-    nativeWireCoordinates = manifest.version === 3 && manifest.sourceCoordinates === "native-wire-v1";
-    for (const chunk of manifest.chunks) {
-      const capture = manifest.version === 4 && "entryName" in chunk
-        ? { ...base, rawFile: join(dirname(session.captureManifestFile), manifest.archiveFile),
-          artifact: { archivePath: join(dirname(session.captureManifestFile), manifest.archiveFile), entryName: chunk.entryName, manifest } }
-        : { ...base, rawFile: join(dirname(session.captureManifestFile), "path" in chunk ? chunk.path : "") };
-      parts.push({ capture, chunk, manifestPath: session.captureManifestFile, manifestSourceRevision: manifest.sourceRevision });
-    }
-  }
-  if (typeof retainedHash !== "string" && !genuineNativeClosure) return null;
-  const guids = parts.filter((part) => part.chunk.kind === "lap").map((part) => part.chunk.lapGuid?.toLowerCase()).sort();
-  if (guids.some((guid) => !guid) || new Set(guids).size !== guids.length) return null;
-  const artifactGuids = guids as string[];
-  if (proof && (options.forReprocess
-    ? proof.originalLapGuids.some((guid) => !artifactGuids.includes(guid.toLowerCase()))
-    : JSON.stringify(artifactGuids) !== JSON.stringify(proof.originalLapGuids.map((guid) => guid.toLowerCase()).sort()))) return null;
-  if (options.forReprocess && identity.origin === "native_capture" &&
-      nativeClosure?.lapCount !== artifactGuids.length) return null;
-  const header = Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame()]);
-  let outputLength = header.length;
-  let sourceOrdinal = 0;
-  let sourceOffset = parts[0]?.chunk.sourceByteStart ?? sourceByteLength;
+  return identity && { identity, proof, nativeClosure, nativeClosureMatches, forReprocess };
+}
+
+function trailingContextFrames(row: LapRow, owned?: number, knownTrailing = 0): number {
+  const value = row.sourceFrameCount === null ? knownTrailing : (row.rawFrameCount ?? 0) - row.sourceFrameCount;
+  if (value !== 0 && value !== 1) throw new Error("Original lap ownership window changed");
+  if (owned !== undefined && row.rawFrameCount !== owned + value) throw new Error("Original lap ownership window changed");
+  return value;
+}
+
+async function loadUnsplitOriginal(rawFile: string | null, rows: readonly LapRow[], retainedHash: unknown): Promise<OriginalCapture | null> {
+  if (!rawFile || !/\.bin(?:\.gz)?$/.test(rawFile)) return null;
+  const bytes = decompressIfGzipSync(await readFile(rawFile));
+  if (retainedHash !== nativeSourceSummary(bytes).nativeRecordHash) return null;
   const windows = new Map<number, OriginalCaptureWindow>();
   const sourceWindows = new Map<string, OriginalCaptureWindow>();
-  const nativeHash = createHash("sha256");
-  // Size/hash pass keeps decompression streaming; allocate the complete result only once.
+  for (const row of rows) {
+    if (row.rawByteOffset === null || row.rawFrameCount === null) return null;
+    const window = { rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount,
+      ownedFrameCount: row.sourceFrameCount ?? row.rawFrameCount, trailingContextFrameCount: trailingContextFrames(row) };
+    windows.set(row.id, window);
+    if (row.lapGuid) sourceWindows.set(row.lapGuid.toLowerCase(), window);
+  }
+  return { bytes, windows, sourceWindows };
+}
+
+function originalCaptureBase(session: SessionRow): Omit<SessionCaptureSource, "rawFile"> & { gameId: GameId } {
+  return { source: session.source, gameId: session.gameId as GameId, carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion };
+}
+
+async function readLiveOriginalParts(session: SessionRow, { identity }: OriginalCaptureProof): Promise<OriginalPartsSource | null> {
+  const base = originalCaptureBase(session);
+  const capture = await readDb.select().from(liveCaptures).where(eq(liveCaptures.sessionId, session.id)).get();
+  if (!capture || capture.status !== "sealed" || capture.captureEpoch !== identity.sourceRevision ||
+      capture.sourceDurableWatermark !== capture.sourceByteLength || capture.metadataDurableWatermark !== capture.sourceByteLength) return null;
+  const { sourceByteLength, sourceRecordCount } = capture;
+  const members = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
+    .where(eq(liveCaptureMembers.captureEpoch, capture.captureEpoch)).orderBy(liveCaptureMembers.generation).all();
+  const parts: SessionCapturePart[] = [];
+  for (const value of members) {
+    const member = Schema.decodeSync(Schema.fromJsonString(LiveArchiveMemberSchema))(value.descriptor);
+    const artifact = resolveLiveLapCaptureArtifact(capture.archivePath, {
+      version: 5, gameId: base.gameId, captureEpoch: capture.captureEpoch, attempt: capture.attempt,
+      generation: capture.generation, committedArchiveLength: capture.committedArchiveLength,
+      sourceDurableWatermark: capture.sourceDurableWatermark, metadataDurableWatermark: capture.metadataDurableWatermark,
+      sourceRevision: capture.captureEpoch, sourceByteLength, sourceRecordCount, archiveFile: "capture.bin.gz", sealed: true, member,
+    });
+    parts.push({ capture: { ...base, rawFile: artifact.path, artifact: artifact.artifact }, chunk: artifact.chunk });
+  }
+  return { parts, sourceByteLength, sourceRecordCount, nativeWireCoordinates: false,
+    genuineNativeClosure: session.nativeCaptureOrigin && identity.origin === "native_capture" };
+}
+
+function manifestPart(manifestFile: string, manifest: PublishedManifest, chunk: PartChunk, base: Omit<SessionCaptureSource, "rawFile">): SessionCapturePart {
+  const directory = dirname(manifestFile);
+  const capture = manifest.version === 4 && "entryName" in chunk
+    ? { ...base, rawFile: join(directory, manifest.archiveFile),
+      artifact: { archivePath: join(directory, manifest.archiveFile), entryName: chunk.entryName, manifest } }
+    : { ...base, rawFile: join(directory, "path" in chunk ? chunk.path : "") };
+  return { capture, chunk, manifestPath: manifestFile, manifestSourceRevision: manifest.sourceRevision };
+}
+
+async function readManifestOriginalParts(session: SessionRow, { identity, nativeClosureMatches }: OriginalCaptureProof): Promise<OriginalPartsSource | null> {
+  const manifestFile = session.captureManifestFile;
+  if (!manifestFile) return null;
+  const base = originalCaptureBase(session);
+  const manifest = await loadCaptureManifest(manifestFile);
+  if ((session.captureLayoutVersion === 1 && manifest.version !== 3) ||
+      (session.captureLayoutVersion === 2 && manifest.version !== 4) || manifest.gameId !== base.gameId) return null;
+  const nativeWireCoordinates = manifest.version === 3 && manifest.sourceCoordinates === "native-wire-v1";
+  const genuineNativeClosure = session.nativeCaptureOrigin && identity.origin === "native_capture" && nativeWireCoordinates &&
+    (manifest.sourceClosed === true || nativeClosureMatches) &&
+    manifest.originalActivityId === identity.originalActivityId && manifest.sourceRevision === identity.sourceRevision;
+  return { parts: manifest.chunks.map((chunk) => manifestPart(manifestFile, manifest, chunk, base)),
+    sourceByteLength: manifest.sourceByteLength, sourceRecordCount: manifest.sourceRecordCount, genuineNativeClosure, nativeWireCoordinates };
+}
+
+function originalPartGuids(parts: readonly SessionCapturePart[]): string[] | null {
+  const guids = parts.filter((part) => part.chunk.kind === "lap").map((part) => part.chunk.lapGuid?.toLowerCase()).sort();
+  if (guids.some((guid) => !guid) || new Set(guids).size !== guids.length) return null;
+  return guids as string[];
+}
+
+function coversOriginalLaps({ identity, proof, nativeClosure, forReprocess }: OriginalCaptureProof, partGuids: readonly string[]): boolean {
+  if (proof && (forReprocess
+    ? proof.originalLapGuids.some((guid) => !partGuids.includes(guid.toLowerCase()))
+    : JSON.stringify(partGuids) !== JSON.stringify(proof.originalLapGuids.map((guid) => guid.toLowerCase()).sort()))) return false;
+  return !forReprocess || identity.origin !== "native_capture" || nativeClosure?.lapCount === partGuids.length;
+}
+
+function addOwnedLapWindow(measure: OriginalPartsMeasure, chunk: PartChunk, guid: string, row: LapRow | undefined): boolean {
+  const trailingFrames = chunk.trailingContextFrameCount ?? 0;
+  const chunkWindow = { captureChunkId: chunk.id, sourceFrameStart: chunk.sourceStart, sourceFrameCount: chunk.ownedFrameCount! };
+  measure.sourceWindows.set(guid, { rawByteOffset: measure.outputLength, rawFrameCount: chunk.ownedFrameCount! + trailingFrames,
+    ownedFrameCount: chunk.ownedFrameCount!, trailingContextFrameCount: trailingFrames, ...chunkWindow });
+  if (!row) return true;
+  if (row.rawFrameCount === null) return false;
+  measure.windows.set(row.id, { rawByteOffset: measure.outputLength, rawFrameCount: row.rawFrameCount,
+    ownedFrameCount: row.sourceFrameCount ?? chunk.ownedFrameCount!,
+    trailingContextFrameCount: trailingContextFrames(row, chunk.ownedFrameCount, trailingFrames), ...chunkWindow });
+  return true;
+}
+
+function nativeRecordLength(record: SessionCaptureRecord): number {
+  return record.kind === "frame" ? record.frame.length + (record.frameTimeMs === undefined ? 4 : 12)
+    : encodeSessionMetadataRecord(record).length;
+}
+
+async function measureOriginalPart(measure: OriginalPartsMeasure, part: SessionCapturePart, rows: readonly LapRow[], nativeWireCoordinates: boolean): Promise<boolean> {
+  const chunk = part.chunk;
+  const guid = chunk.kind === "lap" ? chunk.lapGuid?.toLowerCase() : undefined;
+  if (chunk.kind === "lap" && (!guid || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null)) return false;
+  const row = guid ? rows.find((candidate) => candidate.lapGuid?.toLowerCase() === guid) : undefined;
+  let wireLength = 0;
+  for await (const record of iterateOriginalCapturePartRecords(part)) {
+    if (record.kind === "frame" && guid && record.offset === chunk.ownedFrameByteOffset
+      && !addOwnedLapWindow(measure, chunk, guid, row)) return false;
+    updateNativeRecordDigest(measure.nativeHash, record);
+    const length = nativeRecordLength(record);
+    wireLength += length;
+    measure.outputLength += length;
+    if (!Number.isSafeInteger(measure.outputLength) || measure.outputLength > MAX_DECOMPRESSED_CAPTURE_BYTES) return false;
+  }
+  return !nativeWireCoordinates || wireLength === chunk.sourceByteEnd - chunk.sourceByteStart;
+}
+
+/** Size/hash pass keeps decompression streaming; the complete result is allocated only once, by the copy pass. */
+async function measureOriginalParts(source: OriginalPartsSource, rows: readonly LapRow[], lapPartCount: number, headerLength: number): Promise<OriginalPartsMeasure | null> {
+  const { parts, sourceByteLength, sourceRecordCount } = source;
+  const measure: OriginalPartsMeasure = { outputLength: headerLength, nativeHash: createHash("sha256"), windows: new Map(), sourceWindows: new Map() };
+  let sourceOrdinal = 0;
+  let sourceOffset = parts[0]?.chunk.sourceByteStart ?? sourceByteLength;
   for (const part of parts) {
-    const chunk = part.chunk;
+    const { chunk } = part;
     if (chunk.sourceStart !== sourceOrdinal || chunk.sourceByteStart !== sourceOffset || chunk.sourceEnd - chunk.sourceStart !== chunk.recordCount) return null;
-    const guid = chunk.kind === "lap" ? chunk.lapGuid?.toLowerCase() : undefined;
-    if (chunk.kind === "lap" && (!guid || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null)) return null;
-    const row = chunk.kind === "lap" ? rows.find((candidate) => candidate.lapGuid?.toLowerCase() === guid) : undefined;
-    let wireLength = 0;
-    for await (const record of iterateOriginalCapturePartRecords(part)) {
-      if (record.kind === "frame" && guid && record.offset === chunk.ownedFrameByteOffset) {
-        const trailingFrames = chunk.trailingContextFrameCount ?? 0;
-        const chunkWindow = { captureChunkId: chunk.id, sourceFrameStart: chunk.sourceStart, sourceFrameCount: chunk.ownedFrameCount! };
-        sourceWindows.set(guid, { rawByteOffset: outputLength, rawFrameCount: chunk.ownedFrameCount! + trailingFrames,
-          ownedFrameCount: chunk.ownedFrameCount!, trailingContextFrameCount: trailingFrames, ...chunkWindow });
-        if (row) {
-          if (row.rawFrameCount === null) return null;
-          windows.set(row.id, { rawByteOffset: outputLength, rawFrameCount: row.rawFrameCount,
-            ownedFrameCount: row.sourceFrameCount ?? chunk.ownedFrameCount!,
-            trailingContextFrameCount: trailing(row, chunk.ownedFrameCount, trailingFrames), ...chunkWindow });
-        }
-      }
-      updateNativeRecordDigest(nativeHash, record);
-      const length = record.kind === "frame" ? record.frame.length + (record.frameTimeMs === undefined ? 4 : 12)
-        : encodeSessionMetadataRecord(record).length;
-      wireLength += length;
-      outputLength += length;
-      if (!Number.isSafeInteger(outputLength) || outputLength > MAX_DECOMPRESSED_CAPTURE_BYTES) return null;
-    }
-    if (nativeWireCoordinates && wireLength !== chunk.sourceByteEnd - chunk.sourceByteStart) return null;
+    if (!await measureOriginalPart(measure, part, rows, source.nativeWireCoordinates)) return null;
     sourceOrdinal = chunk.sourceEnd;
     sourceOffset = chunk.sourceByteEnd;
   }
   if (sourceOrdinal !== sourceRecordCount || sourceOffset !== sourceByteLength ||
-      windows.size !== rows.length || sourceWindows.size !== artifactGuids.length) return null;
-  const nativeRecordHash = `sha256:${nativeHash.digest("hex")}`;
-  if (typeof retainedHash === "string" && retainedHash !== nativeRecordHash) return null;
+      measure.windows.size !== rows.length || measure.sourceWindows.size !== lapPartCount) return null;
+  return measure;
+}
+
+async function copyOriginalParts(parts: readonly SessionCapturePart[], header: Buffer, outputLength: number, nativeRecordHash: string): Promise<Buffer | null> {
   const output = Buffer.allocUnsafe(outputLength);
   header.copy(output);
   let offset = header.length;
@@ -244,9 +285,46 @@ export async function loadFullOriginalPortableCapture(
       offset += writeNativeRecord(record, output, offset);
     }
   }
-  if (offset !== output.length || `sha256:${copiedHash.digest("hex")}` !== nativeRecordHash) return null;
+  return offset === output.length && `sha256:${copiedHash.digest("hex")}` === nativeRecordHash ? output : null;
+}
+
+async function loadOriginalFromParts(source: OriginalPartsSource, original: OriginalCaptureProof, rows: readonly LapRow[], retainedHash: unknown): Promise<OriginalCapture & { nativeRecordHash: string } | null> {
+  if (typeof retainedHash !== "string" && !source.genuineNativeClosure) return null;
+  const partGuids = originalPartGuids(source.parts);
+  if (!partGuids || !coversOriginalLaps(original, partGuids)) return null;
+  const header = Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame()]);
+  const measure = await measureOriginalParts(source, rows, partGuids.length, header.length);
+  if (!measure) return null;
+  const nativeRecordHash = `sha256:${measure.nativeHash.digest("hex")}`;
+  if (typeof retainedHash === "string" && retainedHash !== nativeRecordHash) return null;
+  const bytes = await copyOriginalParts(source.parts, header, measure.outputLength, nativeRecordHash);
+  return bytes && { bytes, windows: measure.windows, sourceWindows: measure.sourceWindows, nativeRecordHash };
+}
+
+export async function loadFullOriginalPortableCapture(
+  sessionId: number,
+  options: { forReprocess?: boolean } = {},
+): Promise<OriginalCapture | null> {
+  const proof = await readOriginalActivitySourceProof(sessionId, {
+    includeBorrowed: true, allowDeletedOriginalLaps: options.forReprocess,
+  });
+  const session = await readDb.select().from(sessions).where(eq(sessions.id, sessionId)).get();
+  if (!session || session.downsampledFrequencyHz !== null) return null;
+  const original = await resolveOriginalProof(session, proof, options.forReprocess === true);
+  if (!original) return null;
+  const rows = await readDb.select().from(laps).where(eq(laps.sessionId, sessionId)).all();
+  const retained = await readClient.execute({ sql: "SELECT native_source_hash FROM original_activity_sources WHERE original_activity_id=?", args: [original.identity.originalActivityId] });
+  const retainedHash = retained.rows[0]?.native_source_hash;
+  if (session.captureLayoutVersion !== 1 && session.captureLayoutVersion !== 2 && session.captureLayoutVersion !== 3) {
+    return loadUnsplitOriginal(session.rawFile, rows, retainedHash);
+  }
+  const source = session.captureLayoutVersion === 3
+    ? await readLiveOriginalParts(session, original) : await readManifestOriginalParts(session, original);
+  const loaded = source && await loadOriginalFromParts(source, original, rows, retainedHash);
+  if (!loaded) return null;
+  const { nativeRecordHash, ...capture } = loaded;
   if (!options.forReprocess) await bindOriginalActivityNativeSourceHash(sessionId, nativeRecordHash);
-  return { bytes: output, windows, sourceWindows };
+  return capture;
 }
 
 async function readOriginalDuration(session: typeof sessions.$inferSelect): Promise<PortableCaptureIdentity["session"]["duration"]> {
