@@ -40,5 +40,3 @@ New clips land in `tmp/promo/work/clips80/`. Copy the ones you want into `clips/
 | `experiments.mjs` | `apply1`, `apply2` |
 | `voice-chat.mjs full` | `voice96` |
 | `overlays.mjs` | `ov80-*` |
-
-Both songs were made with Suno. Confirm the commercial rights before publishing.
