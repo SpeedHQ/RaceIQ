@@ -12,7 +12,7 @@ All other code belongs to domain folders. Each domain README defines ownership, 
 
 - [`runtime/`](runtime/README.md) — process lifecycle, configuration, HTTP/WebSocket/UDP transport, desktop integration, and updates.
 - [`routes/`](routes/README.md) — Hono HTTP boundary, request validation, and response translation.
-- [`@raceiq/online`](../packages/online/) — Online UI, contracts, route/controller services, account service, adapter, upload delivery and feature tests. Typed application hosts supply shared controls/RPC and platform services. See [feature package boundaries](../docs/architecture/feature-packages.md) and the [current upload/profile-sync simplification plan](../docs/plans/online-upload-profile-sync.md); the plan is not a claim that storage cutover has shipped.
+- [`@raceiq/online`](../packages/online/) — Online UI, contracts, route/controller services, account service, adapter, upload delivery and feature tests. Typed application hosts supply shared controls/RPC and platform services. See [feature package boundaries](../docs/architecture/feature-packages.md).
 
 ### Game and telemetry pipeline
 

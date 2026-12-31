@@ -39,5 +39,3 @@ RaceIQ Online uses `Effect PersistedQueue` for delivery and a separate outbox le
 - Cover relevant failure transitions: interruption, restart, retry exhaustion, ambiguous outcomes, duplicate delivery, account changes, and graceful shutdown. Do not add unrelated scenarios to a small change.
 - Run focused behavioral regressions and `bun run typecheck`. Reuse successful verification only while its relevant inputs remain unchanged.
 - Report the exercised scenarios and any limits explicitly; local queue verification does not establish authenticated remote upload behavior.
-
-For the current Online ownership and planned delivery simplification, see [Online upload and profile sync](../plans/online-upload-profile-sync.md). Historical upload-recovery plans are no longer implementation requirements.
