@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@raceiq/test-dom";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, test, spyOn } from "bun:test";
 import { openSpectate } from "../support/spectate-session";
 import { INSIGHTS, TELEMETRY } from "../support/workspace-dock";
 
@@ -56,6 +56,7 @@ test("a finding jumps to the recorded frame of the lap it belongs to and stays p
     edit: (lap) => { lap.insights = [finding(lap.lapId === 1 ? 30 : 80, `Bottomed out ${lap.lapId}`)]; },
   });
   expect(screen.getByRole("heading", { name: /Suspension/ })).toBeDefined();
+  spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
   await user.click(screen.getByRole("button", { name: /Bottomed out 1/ }));
   expect(Number(clock().aTime)).toBeCloseTo(3, 2);
   await user.click(screen.getByRole("tab", { name: "B" }));

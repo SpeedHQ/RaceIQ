@@ -23,7 +23,7 @@ execFileSync("bun", ["packages/tooling/dev/paraglide-dev.ts", "--once", "--js-on
 const token = randomBytes(32).toString("hex");
 const children = [
   start(process.execPath, [`${import.meta.dirname}/replies.mjs`], REPO),
-  start("bun", ["--env-file=.env.development", "run", "apps/backend/src/index.ts"], REPO, { XDG_CACHE_HOME: cache, HOME: home, USERPROFILE: home, SERVER_PORT: "3917", UDP_PORT: "15917", DATA_DIR: data, DEV_LOCAL_AI_PROXY_TOKEN: token }),
+  start("bun", ["--env-file=.env.development", "run", "apps/backend/src/bootstrap.ts", "--onboarding", "false"], REPO, { XDG_CACHE_HOME: cache, HOME: home, USERPROFILE: home, SERVER_PORT: "3917", UDP_PORT: "15917", DATA_DIR: data, DEV_LOCAL_AI_PROXY_TOKEN: token }),
   start("bun", ["run", "dev", "--", "--host", "127.0.0.1", "--port", "5917"], `${REPO}/apps/client`, { SERVER_PORT: "3917", DEV_LOCAL_AI_PROXY_TOKEN: token }),
 ];
 const stop = () => { for (const c of children) c.kill(); process.exit(); };

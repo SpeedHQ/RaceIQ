@@ -95,6 +95,7 @@ for (const [name, omit] of [["with", []], ["without", ["timing.distance-traveled
 
 test("an insight moves the replay to its frame, and the next event moves it on", async () => {
   const { page } = await openReplay(["replay-insights-panel"]);
+  spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
   await page.user.click(screen.getByText("Front lockup"));
   expect(time()).toBeCloseTo(3, 6);
   await page.press("Next Front lockup event");
