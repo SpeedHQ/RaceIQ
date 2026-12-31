@@ -1,5 +1,5 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
-import catalog from "./catalog.json";
+import { catalog } from "#catalog-data";
 
 const carClasses: Record<string, string> = catalog.carClasses;
 // Retired official class retained for historical recordings; not an active catalog entry.
@@ -21,8 +21,35 @@ export function getRaceRoomSharedTrackName(id: string): string | undefined {
   return trackMetadata.get(id)?.commonTrackName ?? undefined;
 }
 
-const cars = new Map(Object.entries(catalog.cars));
-const tracks = new Map(Object.entries(catalog.tracks));
+const cars = new Map<string, string>(Object.entries(catalog.cars));
+const tracks = new Map<string, string>(Object.entries(catalog.tracks));
+
+/** What the web app needs to show names. */
+export interface RaceRoomNames {
+  cars: { id: string; name: string; classId: string; category: string }[];
+  tracks: { id: string; name: string; commonTrackName: string | null }[];
+}
+
+export function raceRoomNames(): RaceRoomNames {
+  return {
+    cars: raceRoomCars.map(({ id, name, category }) => ({ id, name, classId: carClasses[id] ?? "", category })),
+    tracks: raceRoomTracks.map(({ id, name, commonTrackName }) => ({ id, name, commonTrackName })),
+  };
+}
+
+/** Uses the names the server answered with instead of the built-in ones. */
+export function setRaceRoomNames(names: RaceRoomNames): void {
+  for (const { id, name, classId, category } of names.cars) {
+    cars.set(id, name);
+    if (classId && category) classNames[classId] = category;
+  }
+  for (const { id, name, commonTrackName } of names.tracks) {
+    tracks.set(id, name);
+    const metadata = trackMetadata.get(id);
+    if (metadata) metadata.commonTrackName = commonTrackName;
+  }
+}
+
 const observedTracks = new Map<string, string>();
 
 export function registerRaceRoomTrack(id: string, name: string): void {

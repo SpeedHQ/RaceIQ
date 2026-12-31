@@ -120,7 +120,7 @@ function ReadyCoaching({ review, focusLap, racingLine }: ReadyCoachingProps) {
       <div className="grid min-w-0 grid-cols-1 gap-3.5 @4xl/workspace:min-h-0 @4xl/workspace:flex-1 @4xl/workspace:grid-rows-[minmax(0,1fr)] @4xl/workspace:grid-cols-[minmax(0,1fr)_300px] @6xl/workspace:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-3.5 @4xl/workspace:min-h-0">
           <CoachingTrackMap
-            racingLine={racingLine} edges={edges} telemetry={telemetry} {...selection} cursorFrac={cursorFrac} units={units}
+            gameId={gameId} trackId={focusLap.trackId} racingLine={racingLine} edges={edges} telemetry={telemetry} {...selection} cursorFrac={cursorFrac} units={units}
             viewSwitch={advice && (
               <div ref={viewSwitchRef}>
                 <ToggleGroup03 variant="pills" ariaLabel={m.coaching_3d_view()} value="2d" onValueChange={(value) => { if (value === "3d") setView("3d"); }}

@@ -25,16 +25,13 @@
     "./processor/lap-policy": "./src/processor/lap-policy.ts",
     "./processor/lifecycle-policy": "./src/processor/lifecycle-policy.ts",
     "./processor/sectors": "./src/processor/sectors.ts",
-    "./processor/generated-sector-ordinal-map": "./src/processor/generated-sector-ordinal-map.ts",
     "./test-support/telemetry/resolver": "./test/support/resolver.ts"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/telemetry-core",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/telemetry-core",
-    "generate:sector-ordinal-map": "bun scripts/generate-sector-ordinal-map.ts",
-    "check:sector-ordinal-map": "bun scripts/generate-sector-ordinal-map.ts --check"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/telemetry-core"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",

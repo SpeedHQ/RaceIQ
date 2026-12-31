@@ -1,7 +1,8 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { drawTrack } from "@raceiq/client-platform/canvas/draw-track";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
+import { drawTrack, trackView } from "@raceiq/client-platform/canvas/draw-track";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
@@ -172,6 +173,16 @@ export function TrackDetail({
   // Use edit segments for preview when editing, otherwise use fetched sectors
   const displaySectors = editing && editSegments.length > 0 ? { segments: editSegments, totalDist: sectors?.totalDist ?? 0 } : sectors;
 
+  const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => setMapSize({ width, height }));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [outline, activeTab]);
+  const photoView = outline && mapSize && mapSize.width > 0 && mapSize.height > 0 ? trackView(outline, mapSize.width, mapSize.height, zoom, pan) : null;
+
   useEffect(() => {
     if (!outline || !canvasRef.current) return;
     const previewSegment = activeTab === "info" ? hoveredSegments : null;
@@ -183,7 +194,7 @@ export function TrackDetail({
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
     drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine, edges: racingLine ? boundaries : null });
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine, boundaries]);
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine, boundaries, mapSize]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -335,6 +346,7 @@ export function TrackDetail({
                   track={track}
                   gameId={gameId}
                   outline={outline}
+                  photo={gameId && photoView && <TrackPhoto gameId={gameId} trackId={trackKey} view={photoView} />}
                   canvasRef={canvasRef}
                   dragging={dragging}
                   pan={pan}

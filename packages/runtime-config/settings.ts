@@ -14,6 +14,8 @@ import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITI
 import { LOCAL_REASONING_OPTIONS } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
+import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
+import { IS_E2E } from "./env";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
@@ -57,6 +59,10 @@ export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
 const AppSettingsSchema = z.object({
   onboardingComplete: z.boolean().default(false),
+  /** App version in which setup was last completed. Only the server writes it. */
+  setupVersion: z.string().default(""),
+  /** The driver saved the games step; packs download only when this is true. */
+  gamesChosen: z.boolean().default(false),
   driverName: z.string().default(""),
   hudHostname: z.string().trim().toLowerCase().refine(value => normalizeHudHostname(value) !== null).default(""),
   udpPort: z.number().int().min(1024).max(65535).default(5301),
@@ -178,6 +184,41 @@ const AppSettingsSchema = z.object({
   overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
 });
 
+/** Releases before 1.0.0 drop settings they do not know, so a driver who goes back to one would lose these two. */
+const SETUP_STATE_PATH = `${SETTINGS_DIR}/setup-state.json`;
+const SetupStateSchema = AppSettingsSchema.pick({ setupVersion: true, gamesChosen: true });
+
+function readSetupState(): z.infer<typeof SetupStateSchema> | null {
+  if (!existsSync(SETUP_STATE_PATH)) return null;
+  try {
+    return SetupStateSchema.parse(JSON.parse(readFileSync(SETUP_STATE_PATH, "utf-8")));
+  } catch (err) {
+    console.error(`[Settings] Failed to load ${SETUP_STATE_PATH}:`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+function writeAtomically(path: string, content: unknown): void {
+  const tmpPath = `${path}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(content, null, 2)}\n`);
+  renameSync(tmpPath, path);
+}
+
+/** End-to-end tests start the app as a later version. */
+export const RUNNING_APP_VERSION = (IS_E2E && process.env.RACEIQ_APP_VERSION) || APP_VERSION;
+
+const isVersion1 = (version: string) => Number.parseInt(version, 10) >= 1;
+
+/** Everyone completes the wizard once on 1.0.0 or later, also after completing it on an earlier version. */
+export function isSetupDue({ onboardingComplete, setupVersion }: Pick<AppSettings, "onboardingComplete" | "setupVersion">): boolean {
+  return !onboardingComplete || (isVersion1(RUNNING_APP_VERSION) && !isVersion1(setupVersion));
+}
+
+/** Testers of versions before 1.0.0 finished setup without a games step that saves `gamesChosen`. */
+export function areGamesChosen({ onboardingComplete, gamesChosen }: Pick<AppSettings, "onboardingComplete" | "gamesChosen">): boolean {
+  return gamesChosen || (onboardingComplete && !isVersion1(RUNNING_APP_VERSION));
+}
+
 const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
@@ -250,6 +291,7 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
   try {
     const raw = readFileSync(SETTINGS_PATH, "utf-8");
     const parsed = JSON.parse(raw);
+    if (parsed.setupVersion === undefined && parsed.gamesChosen === undefined) Object.assign(parsed, readSetupState());
     if (parsed.aiReasoningLevel === undefined && typeof parsed.aiReasoningEnabled === "boolean") {
       parsed.aiReasoningLevel = parsed.aiReasoningEnabled ? "medium" : "none";
     }
@@ -352,9 +394,10 @@ export function saveSettings(settings: AppSettings): void {
   if (!isRecordingRetentionPolicyValid(validated)) {
     throw new Error("Automatic deletion must be scheduled after automatic downsampling.");
   }
-  const tmpPath = `${SETTINGS_PATH}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
-  renameSync(tmpPath, SETTINGS_PATH);
+  if (validated.setupVersion !== cachedSettings.setupVersion || validated.gamesChosen !== cachedSettings.gamesChosen) {
+    writeAtomically(SETUP_STATE_PATH, { setupVersion: validated.setupVersion, gamesChosen: validated.gamesChosen });
+  }
+  writeAtomically(SETTINGS_PATH, validated);
   cachedSettings = validated;
   loadFailed = false;
   for (const listener of settingsSavedListeners) listener();
@@ -381,7 +424,7 @@ export function setCommunityTunesSyncState(version: string): void {
 }
 
 /**
- * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
+ * Schema for partial updates from the API. The server sets `setupVersion` itself. Overlay fields are omitted (and so stripped):
  * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ setupVersion: true, overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });

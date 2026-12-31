@@ -6,10 +6,9 @@ import { radioWorker } from "./radio";
 import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
-import { carImageOwner } from "@raceiq/shared/games/car-image-owner";
+import { gameImageOwner, gameImagesPath } from "@raceiq/shared/games/game-image-owner";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { assetPackManifest, gamePackRoot } from "@raceiq/shared/platform/runtime/asset-packs";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { assetPackManifest, gameFileRoots } from "@raceiq/shared/platform/runtime/asset-packs";
 import { beginRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
@@ -33,19 +32,15 @@ interface HttpServerOptions {
   access?: HttpAccess;
 }
 
-/** Folders that can hold one game's car images; a packed build has only the installed pack. */
-function carImageRoots(gameId: GameId, staticDir: string | null, devPublicDir: string | null): string[] {
-  if (assetPackManifest()) {
-    const root = gamePackRoot(gameId);
-    return root ? [resolve(root, "public")] : [];
-  }
-  if (staticDir) return [staticDir];
-  return devPublicDir ? [devPublicDir, resolve(gameAssetsDir(gameId), "public")] : [];
+/** Folders that can hold one game's images; a packed build has only the installed packs. */
+function gameImageRoots(gameId: GameId, staticDir: string | null, devPublicDir: string | null): string[] {
+  if (staticDir && !assetPackManifest()) return [resolve(staticDir, "game-images", gameId)];
+  return assetPackManifest() || devPublicDir ? gameFileRoots(gameId).map((root) => resolve(root, "images")) : [];
 }
 
-async function carImageResponse(pathname: string, roots: readonly string[]): Promise<Response> {
+async function gameImageResponse(path: string, roots: readonly string[]): Promise<Response> {
   for (const root of roots) {
-    const filePath = resolve(root, pathname.slice(1));
+    const filePath = resolve(root, path);
     if (!filePath.startsWith(`${root}${sep}`)) continue;
     const file = Bun.file(filePath);
     if (await file.exists()) return new Response(file, { headers: { "X-RaceIQ": "1" } });
@@ -124,8 +119,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
       }
 
-      const imageOwner = carImageOwner(url.pathname);
-      if (imageOwner) return carImageResponse(decodeURIComponent(url.pathname), carImageRoots(imageOwner, staticDir, devPublicDir));
+      const imageOwner = gameImageOwner(url.pathname);
+      if (imageOwner) return gameImageResponse(decodeURIComponent(url.pathname.slice(gameImagesPath(imageOwner).length)), gameImageRoots(imageOwner, staticDir, devPublicDir));
 
       if (staticDir) {
         const pathname = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);

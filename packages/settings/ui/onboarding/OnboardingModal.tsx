@@ -15,6 +15,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { startDiscordSignIn } from "../rpc";
 import { accessErrorMessage } from "../security/AccessSetupForm";
+import { PackProgress } from "./PackProgress";
 import { StepFrame } from "./StepFrame";
 import { StepFrameContext } from "./step-frame-context";
 import { AccessStep, type AccessChoice } from "./steps/AccessStep";
@@ -66,15 +67,27 @@ function keepsLocked(migration: ReturnType<typeof useRecordingLayoutMigration>["
   return Boolean(destinationDirectory) && status !== "success";
 }
 
-/** Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. */
-function useStorageLock() {
+/**
+ * Back and Next stay locked while files move, a folder is chosen, or old recordings must move first. A returning driver
+ * already uses RaceIQ, so recordings that still must move only show the notice.
+ */
+function useStorageLock(returning: boolean) {
   const storageStatus = useRecordingDirectoryStatus();
   const isMovePending = useIsMutating({ mutationKey: queryKeys.recordingDirectoryMove }) > 0;
   const layoutMigration = useRecordingLayoutMigration();
   const isLayoutPending = useIsMutating({ mutationKey: queryKeys.recordingLayoutMigrationStart }) > 0;
   const isSelectPending = useIsMutating({ mutationKey: queryKeys.recordingDirectorySelect }) > 0;
-  const layoutBusy = isLayoutPending || keepsLocked(layoutMigration.data);
-  return { layoutBusy, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
+  const needsLayout = isLayoutPending || keepsLocked(layoutMigration.data);
+  const layoutBusy = returning ? isLayoutPending || layoutMigration.data?.progress.status === "running" : needsLayout;
+  return { needsLayout, storageBusy: isMovePending || isSelectPending || storageStatus.data?.state === "moving" || layoutBusy };
+}
+
+/** On the voice pack step, Next is locked during a download, and skips the pack when nothing uses it. */
+function useVoicePackStep(active: boolean) {
+  const { displaySettings } = useSettings({ enabled: false });
+  const { busy } = useLiveEngineerVoicePackOnboarding(active);
+  const installedPack = useLiveEngineerVoicePackStatus(active).data?.installedVersion;
+  return { packageBusy: busy, skipsPackage: active && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled };
 }
 
 function PermissionsStep({ online, onComplete, onContinueOffline }: { online: ReturnType<typeof useRaceIqOnline>; onComplete: () => void; onContinueOffline: () => void }) {
@@ -106,6 +119,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const offersOnline = useFeatureFlag("leaderboard");
   const { status } = useDashboardAuth();
+  const returning = status.onboardingComplete && status.setupDue;
   const [choice, setChoice] = useState<AccessChoice | null>(() => {
     if (!offersOnline) return "offline";
     return status.method === "discord" ? "discord" : null;
@@ -140,16 +154,13 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   const [signInError, setSignInError] = useState("");
   const [signInStarting, setSignInStarting] = useState(false);
   const saveSettings = useSaveSettings();
-  const { displaySettings } = useSettings({ enabled: false });
-  const { layoutBusy, storageBusy } = useStorageLock();
-  const isPackageStep = question?.id === "live-engineer";
-  const packageStatus = useLiveEngineerVoicePackOnboarding(isPackageStep);
-  const installedPack = useLiveEngineerVoicePackStatus(isPackageStep).data?.installedVersion;
+  const { needsLayout, storageBusy } = useStorageLock(returning);
+  const { packageBusy, skipsPackage } = useVoicePackStep(question?.id === "live-engineer");
   const isGamesStep = question?.id === "games";
   const gameChoice = useGameChoice(isGamesStep);
-  const navigationBusy = storageBusy || packageStatus.busy || gameChoice.saving || profileSaving;
-  const nextBlocked = navigationBusy || (isGamesStep && !gameChoice.games.some(({ chosen }) => chosen));
-  const skipsPackage = isPackageStep && !installedPack && !displaySettings.radioRaceEngineerEnabled && !displaySettings.radioSpotterEnabled;
+  const navigationBusy = storageBusy || packageBusy || gameChoice.saving || profileSaving;
+  const afterGames = step > questions.findIndex(({ id }) => id === "games") + 1;
+  const nextBlocked = navigationBusy || (isGamesStep && gameChoice.detecting && !gameChoice.games.some(({ chosen }) => chosen));
   const next = () => goTo(questions[step]!.id);
   const back = () => goTo(questions[step - 2]?.id ?? "welcome");
   async function saveAndContinue() {
@@ -198,7 +209,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     if (question?.id === "finish") return <WizardButton look="primary" onClick={finish} disabled={saveSettings.isPending || storageBusy}>{m.common_finish()}</WizardButton>;
     return <WizardButton look="primary" disabled={nextBlocked} onClick={() => void saveAndContinue()}>{nextLabel()}</WizardButton>;
   }
-  const notice = layoutBusy && question?.id !== "storage" && <RecordingLayoutMigration compact />;
+  const notice = needsLayout && question?.id !== "storage" && <RecordingLayoutMigration compact />;
   // The permissions step has its own buttons: it saves the sharing choice.
   const navigation = stepId !== "online-permissions" && (
     <div data-slot="onboarding-footer" className="fixed inset-x-0 bottom-0 z-10 shrink-0 bg-app-bg px-[max(0.875rem,calc(50cqw-340px))] py-2.5 @min-[1000px]/onboarding:static @min-[1000px]/onboarding:bg-transparent @min-[1000px]/onboarding:p-0">
@@ -219,12 +230,13 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   return (
     <div className="@container/onboarding fixed inset-0 z-50 bg-app-bg text-app-body text-app-text">
       {question ? (
-        <StepFrameContext value={{ step, total: questions.length, titleRef, navigation, notice, submitContainer, next }}>
+        <StepFrameContext value={{ step, total: questions.length, titleRef, navigation: <>{afterGames && <PackProgress />}{navigation}</>, notice, submitContainer, next }}>
           {questionContent()}
         </StepFrameContext>
       ) : (
         <WelcomeStep
           setup={status.pending}
+          returning={returning}
           titleRef={titleRef}
           notice={notice}
           scene={welcomeScene}

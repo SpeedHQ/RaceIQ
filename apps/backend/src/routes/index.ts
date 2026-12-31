@@ -37,6 +37,7 @@ import { devRoutes } from "./dev/index";
 import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
 import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
+import { gameDataRoutes } from "./game-data-routes";
 import { logbookRoutes } from "./logbook-routes";
 import { liveEngineerEngineRoutes, liveEngineerRadioRenderRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { voiceChatModelRoutes } from "../runtime/voice-chat";
@@ -94,6 +95,7 @@ const app = new Hono()
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
   .route("/", logbookRoutes)
+  .route("/", gameDataRoutes)
   .route("/", raceEngineerAskRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)

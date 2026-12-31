@@ -1,7 +1,6 @@
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { TrackScenery } from "./TrackScenery";
-import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import type { CornerLoss, LapLoss, LossLevel } from "@raceiq/analysis-core/racing/laps/corner-loss";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
@@ -306,13 +305,13 @@ function OverlayLabels({ corners, geometry: { labels, pts }, mapWidth, mapHeight
   return placed.map(({ corner, at, value }) => <CornerLabel key={corner.index} corner={corner} at={at} mapWidth={mapWidth} value={value} onCorner={onCorner} />);
 }
 
-/** The installed game's track, lined up with what the map shows. */
+/** The track from above, lined up with what the map shows. */
 function MapBackdrop({ gameId, trackId, geometry, camera }: { gameId: GameId; trackId: string | undefined; geometry: MapGeometry; camera: MapCamera }) {
   const { width, height, scale, focus } = camera;
   const view = useMemo(() => visibleWorld(geometry.projection, focus, scale, width, height), [geometry, focus, scale, width, height]);
   return (
     <div className="absolute inset-0 mask-[radial-gradient(closest-side,black_70%,transparent)]">
-      <TrackScenery gameId={gameId} trackId={trackId} view={view} request={authenticatedFetch} transition={MAP_MOVE} className="absolute inset-0 h-full w-full opacity-45 grayscale" />
+      <TrackPhoto gameId={gameId} trackId={trackId} view={view} transition={MAP_MOVE} />
     </div>
   );
 }

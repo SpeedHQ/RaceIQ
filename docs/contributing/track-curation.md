@@ -6,11 +6,22 @@ Short version: **curated geometry is the source of truth. The detector is a fall
 
 ## The hierarchy
 
+Corner, track and car data is edited in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), not here. The files below `packages/shared/data/tracks`, `packages/game-<id>/assets` and `packages/game-<id>-metadata/assets` are downloaded copies that Git ignores; `shared/tracks/` and `<id>/` in that repository hold the originals.
+
+To curate, clone that repository and point the commands on this page at the clone:
+
+```bash
+export RACEIQ_GAME_PACKS_DIR=../raceiq-game-packs
+bun run tracks:segments --track spa --write
+```
+
+They write to the clone and to the copy in this checkout. Without `RACEIQ_GAME_PACKS_DIR` they stop before they write. Then [publish the change](development.md#track-maps-images-and-data). Installed copies of RaceIQ use the new data the first time they start after downloading the game's files.
+
 Four layers, highest wins. Each one may be partial; lower layers fill the gaps.
 
 | Rank | Layer | File | Authored by |
 |------|-------|------|-------------|
-| 1 | **Curated geometry** | `packages/shared/data/tracks/<gameId>/<slug>-segments.json` | human, per game |
+| 1 | **Curated geometry** | `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json` | human, per game |
 | 2 | **Curated roster** (names, numbers, direction, groups) | `packages/shared/data/tracks/meta/<slug>.json` | human, shared across games |
 | 3 | **Detect hints** (nudges for the fallback detector) | `packages/shared/data/tracks/detect-hints.json` | human |
 | 4 | **Fallback detector** | `detectCornerRegions()` in `packages/shared/racing/tracks/curation/segment-align-detect.ts` | code |
@@ -21,7 +32,7 @@ A circuit's corner names and numbering are a property of the *circuit* — Spa's
 
 Where a corner physically *is* depends on the game's centerline, which differs per title (different digitisation, different granularity, sometimes a racing line rather than a centerline). So geometry is keyed by `gameId` + slug.
 
-ACC geometry comes only from `packages/game-acc/assets/tracks/<slug>.track.svg`. Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
+ACC geometry comes only from `packages/game-acc/assets/tracks/<slug>.track.svg`, which is downloaded from [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs) ([how to change it](development.md#track-maps-images-and-data)). Centerlines are derived from aligned SVG edges at runtime, not stored as CSVs. During the SVG cutover, existing segment and sector boundaries were projected onto those derived centerlines; migrated segment geometry is protected as a curated override so fallback detection cannot discard restored turns.
 
 ## The fallback detector
 
@@ -59,22 +70,22 @@ Three claims, weakest to strongest. They are tracked separately because each say
 ### The ledger
 
 Sign-offs live in one file, `packages/shared/data/tracks/verified.json`, keyed by the **path of
-the file signed**:
+the file signed** in raceiq-game-packs:
 
 ```json
 {
-  "packages/shared/data/tracks/meta/suzuka.json": {
+  "shared/tracks/meta/suzuka.json": {
     "hash": "95778f6106d2",
     "date": "2026-07-27",
     "by": "aaronc",
     "note": "official Suzuka circuit map"
   },
-  "packages/shared/data/tracks/f1-2025/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
+  "f1-2025/tracks/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
 }
 ```
 
-The path is the whole record of *what* was checked — `meta/` entries are rosters,
-`<gameId>/*-segments.json` entries are that game's geometry. `by` is a person,
+The path is the whole record of *what* was checked — `shared/tracks/meta/` entries are rosters,
+`<gameId>/tracks/*-segments.json` entries are that game's geometry. `by` is a person,
 never a tool. `note` is what they checked it against.
 
 Entries are **hash-bound**: `hash` is a short sha256 of the file at sign-off, so

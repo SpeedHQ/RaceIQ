@@ -12,8 +12,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { SHARED_DIR } from "../../../platform/runtime/data-paths";
+import { sharedTracksDir } from "../../../platform/runtime/game-catalog";
 import type { LocaleCode } from "../../../platform/i18n/locales";
 import type { TrackGuideCornerFile, TrackGuideFile, TrackGuideTranslationFile } from "./types";
+import { str, validateTrackGuide } from "./validate";
 
 /** English guides. One file per layout slug, id === filename stem. */
 const GUIDES_DIR = resolve(SHARED_DIR, "tracks", "guides");
@@ -23,10 +25,10 @@ interface LocalizedTrackGuide {
   guide: TrackGuideFile;
 }
 
-/** Keyed by slug. Permanent — guides are read-only bundled data. */
+/** Keyed by folder and slug. Permanent — a game's data never changes while running. */
 const guideCache = new Map<string, TrackGuideFile | null>();
 
-/** Keyed `${locale}:${slug}`. */
+/** Keyed by folder, locale and slug. */
 const translationCache = new Map<string, LocalizedTrackGuide>();
 
 let slugCache: string[] | null = null;
@@ -53,35 +55,42 @@ export function listTrackGuideSlugs(): string[] {
   return slugCache;
 }
 
+/** The guides folder that owns `slug` for a game; without a game, the built-in one. */
+function guidesDir(slug: string, gameId: string | undefined): string {
+  return resolve(sharedTracksDir(slug, gameId), "guides");
+}
+
 /**
- * Load one English guide.
+ * Load one English guide, from the installed data of `gameId` when it has the track.
  *
  * Returns null when the slug ships no guide — the common case, most layouts
  * have none. Throws when a guide exists but is malformed: this is committed
  * data validated in CI, so a bad file is a build bug, not a runtime condition
  * to degrade around.
  */
-export function loadTrackGuide(slug: string): TrackGuideFile | null {
-  const hit = guideCache.get(slug);
-  if (hit !== undefined) return hit;
+export function loadTrackGuide(slug: string, gameId?: string): TrackGuideFile | null {
   // A slug can be a name the model typed; "de/spa" must not open a translation.
-  if (!listTrackGuideSlugs().includes(slug)) return null;
+  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  const file = resolve(guidesDir(slug, gameId), `${slug}.json`);
+  const hit = guideCache.get(file);
+  if (hit !== undefined) return hit;
 
-  const text = readText(resolve(GUIDES_DIR, `${slug}.json`));
+  const text = readText(file);
   const guide = text === null ? null : validateTrackGuide(JSON.parse(text), slug);
-  guideCache.set(slug, guide);
+  // Typed names that match nothing are not kept, so they cannot grow the cache.
+  if (guide || listTrackGuideSlugs().includes(slug)) guideCache.set(file, guide);
   return guide;
 }
 
 /** The guide in `locale` when a valid translation ships, otherwise the English guide. */
-export function loadLocalizedTrackGuide(base: TrackGuideFile, locale: LocaleCode): LocalizedTrackGuide {
+export function loadLocalizedTrackGuide(base: TrackGuideFile, locale: LocaleCode, gameId?: string): LocalizedTrackGuide {
   if (locale === "en") return { locale, guide: base };
-  const cacheKey = `${locale}:${base.id}`;
-  const hit = translationCache.get(cacheKey);
+  const file = resolve(guidesDir(base.id, gameId), locale, `${base.id}.json`);
+  const hit = translationCache.get(file);
   if (hit) return hit;
 
-  const localized = localizeTrackGuide(base, readText(resolve(GUIDES_DIR, locale, `${base.id}.json`)), locale);
-  translationCache.set(cacheKey, localized);
+  const localized = localizeTrackGuide(base, readText(file), locale);
+  translationCache.set(file, localized);
   return localized;
 }
 
@@ -225,76 +234,4 @@ function containsWord(text: string, word: string, notAfter = "\\p{L}\\p{N}"): bo
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function str(v: unknown): string | null {
-  return typeof v === "string" && v.trim() !== "" ? v : null;
-}
-
-/**
- * Assert an authored guide is well-formed, and narrow it.
- *
- * Hand-rolled rather than zod, following `validateFacts` in
- * packages/shared/racing/tracks/curation/segment-align-validate.ts — this repo validates committed track data with
- * plain code. Unlike `validateFacts` (which collects issues for a report) this
- * throws on the first problem: there is no partial-credit rendering of a guide.
- */
-function validateTrackGuide(raw: unknown, slug: string): TrackGuideFile {
-  const bad = (msg: string): never => {
-    throw new Error(`track guide ${slug}: ${msg}`);
-  };
-  if (!raw || typeof raw !== "object") return bad("not an object");
-  const g = raw as Record<string, unknown>;
-
-  if (g.id !== slug) bad(`id ${JSON.stringify(g.id)} does not match filename`);
-  if (g.locale !== "en") bad(`locale must be "en" (got ${JSON.stringify(g.locale)}) — translations live in guides/<locale>/`);
-  if (!str(g.character)) bad("character is empty");
-  if (g.sources !== undefined && !str(g.sources)) bad("sources is present but empty");
-  if (g.notes !== undefined && !str(g.notes)) bad("notes is present but empty");
-
-  if (!Array.isArray(g.corners) || g.corners.length === 0) bad("no corners");
-  const corners = g.corners as unknown[];
-  const keys = new Set<string>();
-  for (const [i, entry] of corners.entries()) {
-    const at = (m: string) => bad(`corner ${i}: ${m}`);
-    if (!entry || typeof entry !== "object") at("not an object");
-    const c = entry as Record<string, unknown>;
-    for (const field of ["key", "name", "type", "technique", "trap"] as const) {
-      if (!str(c[field])) at(`${field} is empty`);
-    }
-    const key = c.key as string;
-    if (keys.has(key)) at(`duplicate key ${JSON.stringify(key)}`);
-    keys.add(key);
-    if (c.numbers !== undefined) validateNumbers(c.numbers, at);
-  }
-
-  if (!Array.isArray(g.priorityCorners)) bad("priorityCorners must be an array");
-  const seen = new Set<string>();
-  for (const p of g.priorityCorners as unknown[]) {
-    if (typeof p !== "string" || !keys.has(p)) {
-      bad(`priorityCorners entry ${JSON.stringify(p)} matches no corner key`);
-      continue;
-    }
-    if (seen.has(p)) bad(`priorityCorners lists ${JSON.stringify(p)} twice`);
-    seen.add(p);
-  }
-
-  return raw as TrackGuideFile;
-}
-
-/**
- * Turn numbers join into packages/shared/data/tracks/meta/<slug>.json, which is itself sorted
- * and dupe-free — an unsorted or duplicated list here means the anchor was
- * transcribed wrong, and would render a nonsense label like "Turn (4-2)".
- */
-function validateNumbers(value: unknown, at: (m: string) => never): void {
-  if (!Array.isArray(value) || value.length === 0) at("numbers is present but empty");
-  const nums = value as unknown[];
-  let prev = 0;
-  for (const n of nums) {
-    if (!Number.isInteger(n) || (n as number) < 1) at(`turn ${JSON.stringify(n)} is not a positive integer`);
-    if ((n as number) === prev) at(`turn ${n} listed twice`);
-    if ((n as number) < prev) at(`turn ${n} out of order`);
-    prev = n as number;
-  }
 }

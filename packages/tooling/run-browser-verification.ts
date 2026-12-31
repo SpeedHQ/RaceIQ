@@ -2,14 +2,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectableProjects, seededKindProjects, serverSetFor, smokeProject } from "./ci/e2e-project-inventory";
+import { pullGameFiles } from "@raceiq/test-support/data/remote-fixtures";
 import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
 import { pullSpecFixtures, seededDatabase } from "./test/seeded-database";
 
 const [kind, ...rawArgs] = Bun.argv.slice(2);
 // `--affected` and `--force` belong to this runner; everything else goes to Playwright.
 const affected = rawArgs.includes("--affected");
-// Receipts are keyed by the fixture pin, which does not cover files from a local raceiq-fixtures checkout.
-const fixtureOverride = Boolean(process.env.RACEIQ_FIXTURES_DIR);
+// Receipts are keyed by the pins, which do not cover files from a local raceiq-fixtures or raceiq-game-packs checkout.
+const fixtureOverride = Boolean(process.env.RACEIQ_FIXTURES_DIR || process.env.RACEIQ_GAME_PACKS_DIR);
 const force = rawArgs.includes("--force");
 const args = rawArgs.filter((arg) => arg !== "--affected" && arg !== "--force");
 const ci = Boolean(process.env.CI);
@@ -29,6 +30,8 @@ if (kind !== "screenshots" && (!kind || !projects[kind])) throw new Error(`Unkno
 
 const run = (command: string[], env: Record<string, string>) =>
   Bun.spawnSync(command, { cwd: root, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
+// Seeding reads track maps, and it runs before the build that would download them.
+await pullGameFiles([], { root });
 // Smoke servers are unseeded; every other kind starts a seeded server.
 const seed = kind === "smoke" ? undefined : seededDatabase();
 

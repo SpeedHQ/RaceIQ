@@ -1,4 +1,4 @@
-type CsvCellValue = string | number | boolean;
+export type CsvCellValue = string | number | boolean;
 
 export function csvCell(value: CsvCellValue): string {
   const text = String(value);

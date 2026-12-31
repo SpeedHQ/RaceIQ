@@ -35,7 +35,7 @@ if (!existsSync(binary)) {
 }
 resetTestDatabase(dir);
 mkdirSync(dir, { recursive: true });
-writeFileSync(resolve(dir, "settings.json"), JSON.stringify({ udpPort, onboardingComplete: process.env.RACEIQ_E2E === "1" }));
+writeFileSync(resolve(dir, "settings.json"), JSON.stringify({ udpPort, onboardingComplete: process.env.RACEIQ_E2E === "1", setupVersion: process.env.RACEIQ_E2E === "1" ? "1.0.0" : "" }));
 if (process.env.PW_SEED_SETUP_DATA === "1") seedE2ESetupData(repoDir, dir);
 seedScreenshotData(repoDir, dir);
 // Initialize with the same revision as the binary under test: a newer checkout would migrate the database past what an older (base) binary can open.

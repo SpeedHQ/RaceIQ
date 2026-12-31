@@ -1,6 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createSourceUpgradeHarness } from "../../support/upgrade/source-release";
 
+/** The action was renamed between releases. */
+const ORGANIZE = /^Organize (recordings|files)$/;
+
 async function upgradeStep<T>(name: string, action: () => Promise<T>): Promise<T> {
   console.log(`[upgrade] START ${name}`);
   const result = await test.step(name, action);
@@ -13,10 +16,11 @@ async function completeAccessSetup(page: Page, request: APIRequestContext, baseU
   // The published pre-auth release has no access-setup endpoint.
   if (previousRelease && response.status() === 404) return;
   expect(response.ok(), "dashboard access status").toBe(true);
-  const status = await response.json() as { pending: boolean };
+  const status = await response.json() as { pending: boolean; setupDue?: boolean };
   if (!status.pending) return;
 
   await page.goto(baseURL, { waitUntil: "domcontentloaded" });
+  if (status.setupDue) await page.getByRole("button", { name: "Get Started", exact: true }).click();
   const protection = page.getByRole("group", { name: "Password protection", exact: true });
   await expect(protection, "existing installation opens upgrade access setup").toBeVisible();
   await protection.getByRole("button", { name: "Continue without a password", exact: true }).click();
@@ -48,6 +52,30 @@ async function completeOnboarding(page: Page, request: APIRequestContext, baseUR
   expect(await completed(), "released onboarding is complete before updating").toBe(true);
 }
 
+/** A major version shows setup again to an existing driver; it stays locked until old recordings are organized. */
+async function completeDueSetup(page: Page, request: APIRequestContext, baseURL: string, apiURL: string): Promise<boolean> {
+  const isDue = async () => (await (await request.get(`${apiURL}/api/auth/status`)).json() as { setupDue: boolean }).setupDue;
+  if (!await isDue()) return false;
+  await page.goto(baseURL, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Welcome to RaceIQ 1.0" }), "the existing driver reads why setup is shown").toBeVisible();
+  const { fileCount } = await (await request.get(`${apiURL}/api/storage/layout-migration`)).json() as { fileCount: number };
+  if (fileCount > 0) {
+    await page.getByRole("button", { name: ORGANIZE }).click();
+    await page.getByRole("dialog").getByRole("button", { name: ORGANIZE }).click();
+  }
+  const title = page.getByRole("heading", { level: 1 });
+  for (let step = 0; step < 14 && await isDue(); step++) {
+    const button = page.getByRole("button", { name: /^(Get Started|Next|Skip for now|Finish)$/ });
+    await expect(button).toBeEnabled({ timeout: 5 * 60_000 });
+    const before = await title.getAttribute("aria-label") ?? await title.innerText();
+    await button.click();
+    await expect.poll(async () => !await isDue() || (await title.getAttribute("aria-label") ?? await title.innerText()) !== before).toBe(true);
+  }
+  expect(await isDue(), "setup is finished once").toBe(false);
+  await expect(page).not.toHaveURL(/\/onboarding/);
+  return fileCount > 0;
+}
+
 async function assertSplitSeedReady(request: APIRequestContext, apiURL: string) {
   const response = await request.get(`${apiURL}/api/storage/split-migration`);
   expect(response.ok(), "split migration status is readable").toBe(true);
@@ -75,7 +103,7 @@ async function completeOrganization(page: Page, request: APIRequestContext, base
   const dialog = page.getByRole("dialog", { name: "Organize your recordings", exact: true });
   await expect(dialog, "new version prompts for recording migration").toBeVisible({ timeout: 60_000 });
   const accepted = page.waitForResponse((result) => result.url().endsWith("/api/storage/layout-migration") && result.request().method() === "POST");
-  await dialog.getByRole("button", { name: "Organize recordings", exact: true }).click();
+  await dialog.getByRole("button", { name: ORGANIZE }).click();
   expect((await accepted).status(), "migration consent is accepted").toBe(202);
   await expect.poll(async () => {
     const current = await request.get(`${apiURL}/api/storage/layout-migration`);
@@ -123,7 +151,8 @@ test("released data upgrades through the required popup dialogs", async ({ page,
     await upgradeStep("Complete upgrade setup and recording migration dialogs", async () => {
       await completeAccessSetup(page, request, harness.baseURL, harness.apiURL);
       await assertSplitSeedReady(request, harness.apiURL);
-      await completeOrganization(page, request, harness.baseURL, harness.apiURL, { requirePending: !previouslyOrganized });
+      const organizedInSetup = await completeDueSetup(page, request, harness.baseURL, harness.apiURL);
+      await completeOrganization(page, request, harness.baseURL, harness.apiURL, { requirePending: !previouslyOrganized && !organizedInSetup });
     });
     await upgradeStep("Wait for main startup reconciliation", async () => {
       // No public startup-status endpoint exists; use the worker's terminal readiness/error signal.
