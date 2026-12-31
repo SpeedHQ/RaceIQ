@@ -24,7 +24,7 @@ function Logo({ titleRef }: { titleRef: RefObject<HTMLHeadingElement | null> }) 
   );
 }
 
-export function WelcomeStep({ setup, titleRef, action, notice, scene: Scene }: { setup: boolean; titleRef: RefObject<HTMLHeadingElement | null>; action: ReactNode; notice: ReactNode; scene?: WelcomeSceneComponent }) {
+export function WelcomeStep({ setup, returning, titleRef, action, notice, scene: Scene }: { setup: boolean; /** Setup was finished in an older version, so this says why it is shown again. */ returning: boolean; titleRef: RefObject<HTMLHeadingElement | null>; action: ReactNode; notice: ReactNode; scene?: WelcomeSceneComponent }) {
   const area = useRef<HTMLDivElement>(null);
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const [setupLanguage, setSetupLanguage] = useState<string>(getLocale);
@@ -57,10 +57,20 @@ export function WelcomeStep({ setup, titleRef, action, notice, scene: Scene }: {
           {versionInfo?.current && <p className={`mt-4.5 text-app-body tabular-nums text-app-text-secondary ${OUTLINE}`}>{`v${versionInfo.current}`}</p>}
         </div>
         <div className={OUTLINE}>
-          <p className="text-xl leading-[1.3] text-balance text-app-text @min-[640px]/onboarding:text-2xl">{m.ob_welcome_tagline()}</p>
-          <ul className="mt-3.5 flex flex-wrap gap-x-5 gap-y-1 text-lg text-app-text-secondary @min-[640px]/onboarding:gap-x-7">
-            {features.map((feature) => <li key={feature}>{feature}</li>)}
-          </ul>
+          {returning ? (
+            <>
+              <h2 className="text-xl leading-[1.3] text-balance text-app-text @min-[640px]/onboarding:text-2xl">{m.ob_returning_title()}</h2>
+              <p className="mt-3.5 text-lg text-pretty text-app-text-secondary">{m.ob_returning_why()}</p>
+              <p className="mt-2 text-lg text-pretty text-app-text">{m.ob_returning_kept()}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-xl leading-[1.3] text-balance text-app-text @min-[640px]/onboarding:text-2xl">{m.ob_welcome_tagline()}</p>
+              <ul className="mt-3.5 flex flex-wrap gap-x-5 gap-y-1 text-lg text-app-text-secondary @min-[640px]/onboarding:gap-x-7">
+                {features.map((feature) => <li key={feature}>{feature}</li>)}
+              </ul>
+            </>
+          )}
         </div>
         <div className="space-y-4">
           {notice}

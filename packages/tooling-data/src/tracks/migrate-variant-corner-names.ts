@@ -23,16 +23,17 @@
  *
  * Dry run by default; pass --write to apply.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths"
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths"
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
+import { saveTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { CornerFact, TrackFacts } from "@raceiq/shared/racing/tracks/facts";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { findCenterlines, loadCenterline as loadSvgCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
 import { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 
 const META_DIR = resolve(SHARED_DIR, "tracks", "meta");
-const TRACKS_DIR = resolve(SHARED_DIR, "tracks");
 
 /** Max apex separation for a name to carry across layouts. */
 const MAX_APEX_DIST_M = 25;
@@ -41,9 +42,7 @@ type Point = [number, number];
 
 /** Games that ship their own per-layout geometry, in preference order. */
 function candidateGames(): string[] {
-  return readdirSync(TRACKS_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== "meta")
-    .map((d) => d.name);
+  return KNOWN_GAME_IDS.filter((gameId) => existsSync(resolve(gameCatalogDir(gameId), "tracks")));
 }
 
 function loadFacts(slug: string): TrackFacts | null {
@@ -53,7 +52,7 @@ function loadFacts(slug: string): TrackFacts | null {
 }
 
 function loadGeometry(slug: string, game: string): TrackGeometry | null {
-  const p = resolve(TRACKS_DIR, game, `${slug}-segments.json`);
+  const p = resolve(gameCatalogDir(game), "tracks", `${slug}-segments.json`);
   if (!existsSync(p)) return null;
   return JSON.parse(readFileSync(p, "utf-8")) as TrackGeometry;
 }
@@ -178,10 +177,7 @@ for (const [_track, layouts] of [...groups].sort()) {
       );
       for (const a of applied) console.log(`    ${a}`);
       if (write) {
-        writeFileSync(
-          resolve(META_DIR, `${recipient.slug}.json`),
-          `${JSON.stringify(recipient, null, 2)}\n`,
-        );
+        saveTrackFacts(recipient.slug, recipient);
       }
     }
   }

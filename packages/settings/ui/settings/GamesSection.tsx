@@ -15,7 +15,7 @@ export function GamesSection() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
-  const games = gameAdapters(featureFlags().gt7);
+  const games = gameAdapters(featureFlags());
   const visibleAdapters = new Set(getAllGames().map(game => game.id));
 
   function setVisible(gameId: string, visible: boolean) {

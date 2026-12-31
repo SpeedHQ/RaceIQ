@@ -1,5 +1,4 @@
-import signaturesJson from "./track-signatures.json";
-import tracksJson from "./tracks.json";
+import { signatures as signaturesFile, tracks as tracksFile } from "#catalog-data";
 
 interface GT7TrackLapSignature {
   lengthM: number;
@@ -22,10 +21,19 @@ interface TrackSignature {
   reverseId: string | null;
   reverseName: string | null;
 }
-const signatures = signaturesJson.signatures as unknown as readonly TrackSignature[];
-const trackNameById = new Map(tracksJson.tracks.map((track) => [track.id, track.name]));
+const signatures = (signaturesFile.signatures as unknown as readonly (Omit<TrackSignature, "path"> & Partial<Pick<TrackSignature, "path">>)[])
+  .map((signature): TrackSignature => ({ ...signature, path: signature.path ?? [] }));
+const trackNameById = new Map(tracksFile.tracks.map((track) => [track.id, track.name]));
 for (const signature of signatures) {
   if (!trackNameById.has(signature.id)) trackNameById.set(signature.id, signature.name);
+}
+
+export function gt7Tracks(): { id: string; name: string }[] {
+  return Array.from(trackNameById, ([id, name]) => ({ id, name }));
+}
+
+export function setGT7TrackNames(tracks: readonly { id: string; name: string }[]): void {
+  for (const track of tracks) trackNameById.set(track.id, track.name);
 }
 
 export function gt7TrackName(id: string): string | undefined {

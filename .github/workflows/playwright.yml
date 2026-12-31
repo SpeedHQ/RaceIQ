@@ -128,6 +128,8 @@ jobs:
 
       - name: Install workspace dependencies
         run: bun packages/tooling/ci/workflow-ops.ts install-retry
+      - name: Pull car and track data
+        run: bun run assets:pull "packages/game-*-metadata/assets/**" "shared/**"
       - name: Download upstream Paraglide
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == '' && inputs.paraglide-artifact != ''
         uses: actions/download-artifact@v8
@@ -180,7 +182,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-e2e-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-e2e-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-e2e-${{ runner.os }}-
 
       - name: Check Playwright project discovery

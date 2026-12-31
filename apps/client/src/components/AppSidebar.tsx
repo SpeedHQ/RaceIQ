@@ -10,6 +10,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { GAME_MARKS } from "./game-marks";
 import {
   CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";
@@ -100,14 +101,6 @@ const DEV_SPEECH_LINKS = [
   { segment: "event-queue", label: "Event Queue" },
 ] as const;
 
-const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
-  "fm-2023": "/forza-mark.svg",
-  "f1-2025": "/f1-logo.svg",
-  acc: "/acc-mark.svg",
-  "ac-evo": "/acevo-mark.svg",
-  lmu: "/lmu-logo.svg",
-};
-
 const LINKS = "min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-2.5 [scrollbar-width:none]";
 
 function OverlayNavLinks({ onClose }: { onClose?: () => void }) {
@@ -121,24 +114,16 @@ function OverlayNavLinks({ onClose }: { onClose?: () => void }) {
   );
 }
 
-const GAME_LETTERS: Readonly<Partial<Record<string, string>>> = { iracing: "iR" };
-
 function GameLogo({ game }: { game: GameAdapter }) {
-  const logoSrc = GAME_LOGO_SRC[game.id];
+  const logoSrc = GAME_MARKS[game.id];
   if (!logoSrc) {
     return (
-      <span aria-hidden="true" className="-mx-2.5 w-10 shrink-0 text-center text-xs font-bold tracking-tight">
-        {GAME_LETTERS[game.id] ?? game.shortName}
+      <span aria-hidden="true" className="-mx-2.5 w-10 shrink-0 text-center text-xs font-bold tracking-tight text-app-text">
+        {game.shortName}
       </span>
     );
   }
-  return (
-    <span
-      aria-hidden="true"
-      className="-mx-1.5 h-5.5 w-8 shrink-0 bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
-      style={{ maskImage: `url(${logoSrc})`, WebkitMaskImage: `url(${logoSrc})` }}
-    />
-  );
+  return <img src={logoSrc} alt="" className="-mx-1.5 h-5.5 w-8 max-w-none shrink-0 object-contain" />;
 }
 
 function GameSelector({ activeGame, visibleGames, onValueChange }: { activeGame: GameAdapter; visibleGames: readonly GameAdapter[]; onValueChange: (gameId: string | null) => void }) {
@@ -269,6 +254,7 @@ export function AppSidebar({
     void navigate({ to: replaceGameRoutePrefix(location.pathname, activeGame.routePrefix, game.routePrefix, supportedPageRoots) });
   };
 
+  const brand = <img src="/raceiq-mark.svg" alt="RaceIQ" className={mobile ? "h-7" : "w-10 max-w-none shrink-0"} />;
   const homeLink = <IconLink exact icon={HomeIcon} label={m.nav_home()} to="/" onClick={onClose} />;
 
   const nav = (
@@ -279,12 +265,13 @@ export function AppSidebar({
     >
       {mobile && (
         <div className="flex h-11 shrink-0 items-center justify-between pl-2.5">
-          <span className="text-sm font-semibold">RaceIQ</span>
+          {brand}
           <Button variant="app-ghost" size="icon-sm" onClick={onClose} aria-label={m.nav_close_navigation()}>
             <X className="size-4" />
           </Button>
         </div>
       )}
+      {!mobile && <div className="flex h-11 shrink-0 items-center">{brand}</div>}
       {homeLink}
       {activeGame ? (
         <GameSelector activeGame={activeGame} visibleGames={visibleGames} onValueChange={handleGameChange} />

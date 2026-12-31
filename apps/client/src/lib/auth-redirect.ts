@@ -16,7 +16,8 @@ export function redirectForAuth(
     return;
   }
   const onAuthPage = pathname === "/login" || pathname === "/onboarding";
-  if (!onAuthPage && (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
-    throw redirect({ to: "/onboarding", search: { redirect: href, welcome: true } });
+  const welcome = new URLSearchParams(location.searchStr).has("welcome") || undefined;
+  if (!onAuthPage && (auth.setupDue || welcome)) {
+    throw redirect({ to: "/onboarding", search: { redirect: href, welcome } });
   }
 }

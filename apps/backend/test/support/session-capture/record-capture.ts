@@ -116,8 +116,11 @@ export async function recordCapture(
         onSnapshot?.(packet, frame);
         await pipeline.processPacket(packet, frame, frameTimeMs);
       }
-      // Lets the recorder's file writes finish during unpaced replay.
-      if ((++frameCount & 127) === 0) await nextTurn();
+      // Unpaced replay is faster than the disk, and a full write queue fails the recording.
+      if ((++frameCount & 127) === 0) {
+        await recorder.drainWrites();
+        await nextTurn();
+      }
       if (boundLaps >= lapLimit && ++framesAfterLastLap >= FRAMES_AFTER_LAST_LAP) break;
     }
   } finally {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { gt7TrackName, identifyGT7Track } from "@raceiq/game-gt7-metadata/tracks";
 import { decryptGT7Datagram, gt7Parser } from "../../src/parser";
-import signatures from "@raceiq/game-gt7-metadata/track-signatures.json";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 
 const packetFixture = readFileSync(new URL("../fixtures/gt7-format-c-packet.udp", import.meta.url));
 
@@ -131,7 +131,8 @@ describe("GT7 track matching", () => {
   });
 
   it("keeps a high-confidence spatial match when integrated lap distance is skewed", () => {
-    const track = signatures.signatures.find((signature) => signature.name === "Deep Forest Raceway");
+    const { signatures } = readCatalogJson<{ signatures: { id: string; name: string; lengthM: number; minX: number; maxX: number; minZ: number; maxZ: number; path?: [number, number][] }[] }>("gt7", "track-signatures.json");
+    const track = signatures.find((signature) => signature.name === "Deep Forest Raceway");
     if (!track?.path) throw new Error("Deep Forest reference signature missing");
 
     expect(identifyGT7Track({

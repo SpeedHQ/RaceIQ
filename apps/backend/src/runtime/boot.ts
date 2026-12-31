@@ -2,6 +2,7 @@ import type { MessagePort } from "node:worker_threads";
 import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
+import { chooseGameCatalogs } from "@raceiq/shared/platform/runtime/game-catalog";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
@@ -95,10 +96,11 @@ function usesLiveWorker(recordingGameId: string | null, dumpMode: boolean): bool
 }
 
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
+  chooseGameCatalogs();
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters(featureFlags().gt7);
-  initServerGameAdapters();
+  initGameAdapters(featureFlags());
+  initServerGameAdapters(featureFlags());
   const workerPool = createBackendWorkerPool();
   workerPool.onActivityChange("driver-profile", (active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   installWorkerPool(workerPool);
@@ -241,7 +243,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       startupSessionIdHighWater,
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
-    subscribeSettingsSaved(() => void assetPacks.reconcile());
+    subscribeSettingsSaved(() => void assetPacks.settingsChanged());
     assetPacks.start();
   }
 

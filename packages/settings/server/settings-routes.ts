@@ -11,7 +11,7 @@ import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema, type AppSettings } from "@raceiq/runtime-config/settings";
+import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema, RUNNING_APP_VERSION, type AppSettings } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
@@ -415,6 +415,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     const keepRunningWhenClosed = provided.keepRunningWhenClosed;
     delete provided.keepRunningWhenClosed;
     const merged: AppSettings = { ...current, ...provided };
+    if (provided.onboardingComplete === true) merged.setupVersion = RUNNING_APP_VERSION;
     clearOutdatedReasoning(merged);
     if (hasUnverifiedReasoning(merged, current)) {
       return c.json({ code: "reasoning_not_verified", error: "Choose the thinking option again so RaceIQ can check it." }, 409);

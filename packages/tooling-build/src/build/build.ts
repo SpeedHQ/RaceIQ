@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { copyLibsqlAddon, libsqlTarget } from "./copy-libsql-addon";
 import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
@@ -16,6 +16,13 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
   const code = await proc.exited;
   if (code !== 0) {
     throw new Error(`Command failed (${code}): ${cmd.join(" ")}`);
+  }
+}
+
+/** Pulled game files are read-only, and installers must be able to sign and replace the copies. */
+function makeFilesWritable(folder: string): void {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) chmodSync(join(entry.parentPath, entry.name), 0o644);
   }
 }
 
@@ -41,6 +48,7 @@ async function main() {
   mkdirSync(distDir, { recursive: true });
   await run(["bun", "packages/tooling-build/src/build/copy-shared-data.ts"]);
   await run(["bun", "packages/tooling-build/src/build/copy-client-dist.ts"]);
+  makeFilesWritable(distDir);
 
   const compileArgs = [
     "bun",

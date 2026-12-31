@@ -13,7 +13,7 @@ const udpPort = process.env.UDP_PORT ?? "15318";
 resetTestDatabase(dir);
 
 mkdirSync(dir, { recursive: true });
-writeFileSync(resolve(dir, "settings.json"), JSON.stringify({ udpPort: Number(udpPort), onboardingComplete: process.env.RACEIQ_E2E === "1" }));
+writeFileSync(resolve(dir, "settings.json"), JSON.stringify({ udpPort: Number(udpPort), onboardingComplete: process.env.RACEIQ_E2E === "1", setupVersion: process.env.RACEIQ_E2E === "1" ? "1.0.0" : "" }));
 seedScreenshotData(repoDir, dir);
 const access = spawnSync("bun", [resolve(repoDir, "apps/e2e/support/server/initialize-access.ts")], { cwd: repoDir, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
 if (access.status !== 0) throw new Error("Failed to initialize dashboard access fixture");

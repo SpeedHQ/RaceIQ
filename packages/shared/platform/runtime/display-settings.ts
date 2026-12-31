@@ -117,6 +117,8 @@ export interface DisplaySettings {
   driverName?: string;
   /** Whether the user has completed onboarding */
   onboardingComplete?: boolean;
+  /** The driver saved the games step of setup. */
+  gamesChosen?: boolean;
   /** Game IDs excluded from nav and home page */
   hiddenGames?: string[];
   /** Per-game, per-compound remaining-health thresholds. */

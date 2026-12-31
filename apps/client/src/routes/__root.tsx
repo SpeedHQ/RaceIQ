@@ -14,6 +14,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { applyLocale } from "@raceiq/client-platform/format/locale";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
+import { loadGameData } from "../lib/game-data";
 import { redirectForAuth } from "../lib/auth-redirect";
 import { useRenderedPathname } from "../lib/rendered-pathname";
 import { AppSidebar } from "../components/AppSidebar";
@@ -59,6 +60,16 @@ function OverlayShell() {
 
 function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
+}
+
+function isAuthPath(pathname: string) {
+  return pathname === "/login" || pathname === "/onboarding";
+}
+
+/** Outside the pages of one game, any game's cars and tracks can be shown. */
+async function loadGameDataForPath(pathname: string) {
+  const gameId = gameIdForPathname(pathname);
+  await loadGameData(gameId ? [gameId] : getAllGames().map((game) => game.id));
 }
 
 let _gamePrefixes: string[] | null = null;
@@ -283,12 +294,12 @@ function RootLayout() {
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const onAuthPage = location.pathname === "/login" || location.pathname === "/onboarding";
+    const onAuthPage = isAuthPath(location.pathname);
     const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
-    if (isOverlayPath(location.pathname)) return { auth };
-    redirectForAuth(auth, location);
+    if (!isOverlayPath(location.pathname)) redirectForAuth(auth, location);
+    if (!onAuthPage) await loadGameDataForPath(location.pathname);
     return { auth };
   },
   errorComponent: function AccessUnavailable({ error }) {

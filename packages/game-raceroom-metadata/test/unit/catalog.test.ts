@@ -3,8 +3,11 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { raceRoomAdapter, raceRoomCars, raceRoomTracks, getRaceRoomSharedTrackName, registerRaceRoomTrack } from "@raceiq/game-raceroom-metadata/index";
-import catalog from "../../src/catalog.json";
+import type { catalog as BundledCatalog } from "../../src/catalog-data.browser";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { buildCatalog, buildTracksCsv } from "../../scripts/update-catalog";
+
+const catalog = readCatalogJson<typeof BundledCatalog>("raceroom", "catalog.json");
 
 test("official catalog preserves unique model and layout identities and complete manufacturer/class references", () => {
   expect(raceRoomCars).toHaveLength(360);
@@ -23,7 +26,7 @@ test("official catalog preserves unique model and layout identities and complete
 });
 
 test("generated tracks.csv matches every runtime layout and references existing circuit facts only", () => {
-  const csv = readFileSync(resolve(import.meta.dir, "../../../game-raceroom-metadata/src/tracks.csv"), "utf8").replaceAll("\r\n", "\n");
+  const csv = readFileSync(resolve(import.meta.dir, "../../../game-raceroom-metadata/assets/tracks.csv"), "utf8").replaceAll("\r\n", "\n");
   expect(csv).toBe(buildTracksCsv(catalog));
   for (const line of csv.trim().split("\n").slice(1)) {
     const [id, name, variant, slug, circuitId] = parseCsvLine(line);

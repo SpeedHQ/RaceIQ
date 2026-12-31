@@ -137,6 +137,12 @@ function addSatellite(root: Element, parsed: Document, endpoint: string): void {
   root.insertBefore(image, root.firstChild);
 }
 
+function removeEventHandlers(root: Element): void {
+  for (const element of [root, ...root.querySelectorAll("*")]) {
+    for (const name of element.getAttributeNames()) if (/^on/i.test(name)) element.removeAttribute(name);
+  }
+}
+
 function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolean, satellite?: string): { svg: string; markers: FreeRoamMarker[] } {
   const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = parsed.documentElement;
@@ -151,6 +157,7 @@ function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolea
     }
   }
   else renderCircuitSvg(root, layers);
+  removeEventHandlers(root);
 
   root.setAttribute("width", "100%");
   root.setAttribute("height", "100%");

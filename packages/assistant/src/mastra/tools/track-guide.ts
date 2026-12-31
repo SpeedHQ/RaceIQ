@@ -18,7 +18,7 @@ function currentTrack(context?: { get(key: string): unknown }) {
   const gameId = lapScopeGameId(context);
   const trackId = lapScopeTrackId(context);
   if (typeof gameId !== "string" || typeof trackId !== "string") return undefined;
-  return { name: resolveTrackName(trackId, gameId), slug: resolveTrack(gameId, trackId).slug };
+  return { name: resolveTrackName(trackId, gameId), slug: resolveTrack(gameId, trackId).slug, gameId };
 }
 
 export const getTrackGuideTool = createTool({

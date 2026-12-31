@@ -7,6 +7,11 @@ import { dirname, join, resolve } from "node:path";
 // CI resolves fixtures before installing dependencies, so this module may only use Bun and Node built-ins.
 
 const PIN_PATH = "packages/test-fixtures/remote-fixtures.json";
+const GAME_PACKS_REPOSITORY = "https://github.com/SpeedHQ/raceiq-game-packs";
+export const GAME_PACKS_PIN_PATH = "packages/shared/data/game-packs.json";
+const SHARED_TRACKS = "packages/shared/data/tracks";
+/** Every track map, picture and data file of every game, stored in SpeedHQ/raceiq-game-packs. */
+export const GAME_FILES = ["packages/game-*/assets/**", `${SHARED_TRACKS}/**`] as const;
 const READ_ONLY = 0o444;
 const WRITE_BITS = 0o222;
 // An in-place edit moves the time, which tells a changed blob apart without hashing it.
@@ -21,12 +26,26 @@ interface RemoteFixtureOptions {
   root?: string;
   cacheDir?: string;
   overrideDir?: string;
+  /** Tries for each download when the connection fails. */
+  attempts?: number;
+}
+
+interface GameFileOptions extends RemoteFixtureOptions {
+  repository?: string;
 }
 
 interface PullResult {
   matched: number;
   downloaded: number;
 }
+
+interface GameFilePullResult extends PullResult {
+  /** Files left alone because a developer changed them. */
+  kept: string[];
+}
+
+/** Where a file of the source repository belongs in this repository. */
+type Target = (path: string) => string;
 
 const IGNORE_HEADING = "# Stored in SpeedHQ/raceiq-fixtures";
 
@@ -61,15 +80,16 @@ async function git(args: string[], stdin?: string): Promise<string> {
 }
 
 const FETCH_ATTEMPTS = 5;
+const PARALLEL_BLOBS = 8;
 
 /** Tries again when the connection fails: a CI machine can lose its name lookup for a minute or two. */
-async function fetchFixtures(args: string[], input?: string): Promise<void> {
+async function fetchFixtures(args: string[], attempts: number, input?: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await git(args, input);
       return;
     } catch (error) {
-      if (attempt === FETCH_ATTEMPTS || !(error instanceof Error) || !error.message.includes("unable to access")) throw error;
+      if (attempt >= attempts || !(error instanceof Error) || !error.message.includes("unable to access")) throw error;
       console.warn(`${error.message}; retrying in ${attempt * 10}s`);
       await Bun.sleep(attempt * 10_000);
     }
@@ -109,29 +129,54 @@ async function seal(path: string): Promise<void> {
   await chmod(path, READ_ONLY);
 }
 
-async function hashFile(path: string): Promise<string> {
-  return (await git(["hash-object", "--no-filters", path])).trim();
+/** The name git gives a file with this content. */
+function blobOid(content: Uint8Array): string {
+  return createHash("sha1").update(`blob ${content.byteLength}\0`).update(content).digest("hex");
 }
 
-function parseTree(listing: string): Map<string, string> {
+async function hashFile(path: string): Promise<string> {
+  return blobOid(await readFile(path));
+}
+
+const samePath: Target = (path) => path;
+
+/** Pictures and track maps, which a build may leave to the packs. Lists and corner data go to the metadata package. */
+const HEAVY_FILE = /^[^/]+\/(?:images\/|tracks\/(?:source\/|[^/]+\.svg$))|^ac-evo\/tracks\/eifel\./;
+
+/** Where a file of raceiq-game-packs goes in this repository. */
+const gameFilePlacement: Target = (path) => {
+  if (path.startsWith("shared/")) return `packages/shared/data/${path.slice("shared/".length)}`;
+  const slash = path.indexOf("/");
+  return `packages/game-${path.slice(0, slash)}${HEAVY_FILE.test(path) ? "" : "-metadata"}/assets/${path.slice(slash + 1)}`;
+};
+
+/** A pattern can cover files of both packages of a game, for example `acc/**`. */
+function gameFilePattern(pattern: string): string {
+  if (pattern.startsWith("packages/") || pattern.startsWith("shared/")) return pattern.replace(/^shared\//, "packages/shared/data/");
+  const slash = pattern.indexOf("/");
+  const game = `game-${pattern.slice(0, slash)}`;
+  return `packages/{${game},${game}-metadata}/assets/${pattern.slice(slash + 1)}`;
+}
+
+function parseTree(listing: string, target: Target = samePath): Map<string, string> {
   const blobs = new Map<string, string>();
   for (const entry of listing.split("\0")) {
     const match = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(entry);
-    if (match?.[2]?.includes("/") && !match[2].startsWith(".github/")) blobs.set(match[2], match[1]!);
+    if (match?.[2]?.includes("/") && !match[2].startsWith(".github/")) blobs.set(target(match[2]), match[1]!);
   }
   return blobs;
 }
 
-async function readTree(pin: RemoteFixturePin, cacheDir: string): Promise<Map<string, string>> {
+async function readTree(pin: RemoteFixturePin, cacheDir: string, attempts: number, target: Target): Promise<Map<string, string>> {
   const cached = join(cacheDir, "trees", pin.commit);
   if (!existsSync(cached)) {
     const listing = await withRemote(pin, async (gitDir) => {
-      await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", pin.commit]);
+      await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", pin.commit], attempts);
       return git([`--git-dir=${gitDir}`, "ls-tree", "-r", "-z", pin.commit]);
     });
     await writeAtomically(cached, (temporary) => writeFile(temporary, listing));
   }
-  return parseTree(await readFile(cached, "utf8"));
+  return parseTree(await readFile(cached, "utf8"), target);
 }
 
 function defaultCacheDir(): string {
@@ -146,19 +191,25 @@ function blobPath(cacheDir: string, oid: string): string {
   return join(cacheDir, "blobs", oid);
 }
 
-async function downloadBlobs(pin: RemoteFixturePin, cacheDir: string, oids: string[]): Promise<void> {
+async function downloadBlobs(pin: RemoteFixturePin, cacheDir: string, oids: string[], attempts: number): Promise<void> {
   await withRemote(pin, async (gitDir) => {
-    await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"], `${oids.join("\n")}\n`);
-    for (const oid of oids) {
-      const destination = blobPath(cacheDir, oid);
-      if (existsSync(destination)) continue;
-      await writeAtomically(destination, async (temporary) => {
-        const proc = Bun.spawn(["git", `--git-dir=${gitDir}`, "cat-file", "blob", oid], { stdout: Bun.file(temporary), stderr: "pipe" });
-        const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-        if (exitCode !== 0) throw new Error(`git cat-file failed for ${oid}: ${stderr.trim()}`);
-        await seal(temporary);
-      });
-    }
+    await fetchFixtures([`--git-dir=${gitDir}`, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"], attempts, `${oids.join("\n")}\n`);
+    const queue = [...oids];
+    const results = await Promise.allSettled(Array.from({ length: PARALLEL_BLOBS }, async () => {
+      for (let oid = queue.pop(); oid; oid = queue.pop()) await extractBlob(gitDir, cacheDir, oid);
+    }));
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  });
+}
+
+async function extractBlob(gitDir: string, cacheDir: string, oid: string): Promise<void> {
+  const destination = blobPath(cacheDir, oid);
+  if (existsSync(destination)) return;
+  await writeAtomically(destination, async (temporary) => {
+    const proc = Bun.spawn(["git", `--git-dir=${gitDir}`, "cat-file", "blob", oid], { stdout: Bun.file(temporary), stderr: "pipe" });
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    if (exitCode !== 0) throw new Error(`git cat-file failed for ${oid}: ${stderr.trim()}`);
+    await seal(temporary);
   });
 }
 
@@ -197,18 +248,17 @@ interface FixtureSource {
   shared: boolean;
 }
 
-async function placeFile(source: FixtureSource, target: string, path: string, cacheDir: string): Promise<void> {
+/** Puts a file in place; false when the existing one is a developer's own work, which stays. */
+async function placeFile(source: FixtureSource, target: string, cacheDir: string): Promise<boolean> {
   const [wanted, existing] = await Promise.all([
     stat(source.path, { bigint: true }),
     stat(target, { bigint: true }).catch(() => undefined),
   ]);
   if (existing) {
-    if (source.shared && existing.ino === wanted.ino && existing.dev === wanted.dev) return;
+    if (source.shared && existing.ino === wanted.ino && existing.dev === wanted.dev) return true;
     const present = await hashFile(target);
-    if (present === source.oid) return;
-    if (!(await isKnownContent(cacheDir, present))) {
-      throw new Error(`${path} has local changes. Move it away, then run: bun run fixtures:pull "${path}"`);
-    }
+    if (present === source.oid) return true;
+    if (!(await isKnownContent(cacheDir, present))) return false;
     await rm(target, { force: true });
   }
   await writeAtomically(target, async (temporary) => {
@@ -219,6 +269,7 @@ async function placeFile(source: FixtureSource, target: string, path: string, ca
     await copyFile(source.path, temporary);
     await chmod(temporary, READ_ONLY);
   });
+  return true;
 }
 
 /**
@@ -237,7 +288,7 @@ export function isCurrentRemoteFixture(root: string, path: string): boolean {
   if (!oid) return false;
   const cached = statSync(blobPath(cacheDir, oid), { bigint: true, throwIfNoEntry: false });
   if (cached?.ino === existing.ino && cached.dev === existing.dev) return true;
-  return createHash("sha1").update(`blob ${existing.size}\0`).update(readFileSync(target)).digest("hex") === oid;
+  return blobOid(readFileSync(target)) === oid;
 }
 
 function matchPaths(available: Iterable<string>, patterns: string[]): string[] {
@@ -247,42 +298,130 @@ function matchPaths(available: Iterable<string>, patterns: string[]): string[] {
   for (const pattern of patterns) {
     const glob = new Bun.Glob(pattern);
     const matches = paths.filter((path) => path === pattern || glob.match(path));
-    if (matches.length === 0) throw new Error(`No remote fixture matches "${pattern}"`);
+    if (matches.length === 0) throw new Error(`No remote file matches "${pattern}"`);
     for (const path of matches) selected.add(path);
   }
   return [...selected];
 }
 
-export async function pullRemoteFixtures(patterns: string[] = [], options: RemoteFixtureOptions = {}): Promise<PullResult> {
-  const root = options.root ?? resolve(import.meta.dir, "../../../..");
-  const cacheDir = options.cacheDir ?? defaultCacheDir();
-  const overrideDir = options.overrideDir ?? process.env.RACEIQ_FIXTURES_DIR;
+interface PullOptions {
+  root: string;
+  cacheDir: string;
+  overrideDir: string | undefined;
+  attempts: number;
+  target: Target;
+  readPin(): RemoteFixturePin;
+}
 
-  if (overrideDir) {
-    const local = [...new Bun.Glob("*/**").scanSync({ cwd: overrideDir, onlyFiles: true })].map((path) => path.replaceAll("\\", "/"));
-    const selected = matchPaths(local, patterns);
-    for (const path of selected) {
-      const source = join(overrideDir, path);
-      const oid = await hashFile(source);
-      await writeAtomically(overrideMarker(cacheDir, oid), (temporary) => writeFile(temporary, ""));
-      await placeFile({ path: source, oid, shared: false }, join(root, path), path, cacheDir);
-    }
-    return { matched: selected.length, downloaded: 0 };
+interface Pulled extends GameFilePullResult {
+  /** Files of the pinned commit; null when they came from a local checkout. */
+  tree: Map<string, string> | null;
+}
+
+async function pullLocal(overrideDir: string, patterns: string[], { root, cacheDir, target }: PullOptions): Promise<Pulled> {
+  const local = new Map([...new Bun.Glob("*/**").scanSync({ cwd: overrideDir, onlyFiles: true })].map((file) => {
+    const path = file.replaceAll("\\", "/");
+    return [target(path), join(overrideDir, path)];
+  }));
+  const selected = matchPaths(local.keys(), patterns);
+  const kept: string[] = [];
+  for (const path of selected) {
+    const source = local.get(path)!;
+    const oid = await hashFile(source);
+    const marker = overrideMarker(cacheDir, oid);
+    if (!existsSync(marker)) await writeAtomically(marker, (temporary) => writeFile(temporary, ""));
+    if (!(await placeFile({ path: source, oid, shared: false }, join(root, path), cacheDir))) kept.push(path);
   }
+  return { matched: selected.length, downloaded: 0, kept, tree: null };
+}
 
-  const pin = readPin(root);
-  const tree = await readTree(pin, cacheDir);
+async function pull(patterns: string[], options: PullOptions): Promise<Pulled> {
+  const { root, cacheDir, overrideDir, attempts, target } = options;
+  if (overrideDir) return pullLocal(overrideDir, patterns, options);
+
+  const pin = options.readPin();
+  const tree = await readTree(pin, cacheDir, attempts, target);
   const selected = matchPaths(tree.keys(), patterns);
   const missing: string[] = [];
   for (const oid of new Set(selected.map((path) => tree.get(path)!))) {
     if (!(await hasIntactBlob(cacheDir, oid))) missing.push(oid);
   }
-  if (missing.length > 0) await downloadBlobs(pin, cacheDir, missing);
+  if (missing.length > 0) await downloadBlobs(pin, cacheDir, missing, attempts);
+  const kept: string[] = [];
   for (const path of selected) {
     const oid = tree.get(path)!;
-    await placeFile({ path: blobPath(cacheDir, oid), oid, shared: true }, join(root, path), path, cacheDir);
+    if (!(await placeFile({ path: blobPath(cacheDir, oid), oid, shared: true }, join(root, path), cacheDir))) kept.push(path);
   }
-  return { matched: selected.length, downloaded: missing.length };
+  return { matched: selected.length, downloaded: missing.length, kept, tree };
+}
+
+function pullOptions(options: RemoteFixtureOptions): Pick<PullOptions, "root" | "cacheDir" | "attempts"> {
+  return {
+    root: options.root ?? resolve(import.meta.dir, "../../../.."),
+    cacheDir: options.cacheDir ?? defaultCacheDir(),
+    attempts: options.attempts ?? FETCH_ATTEMPTS,
+  };
+}
+
+/** Whether an earlier pull put exactly this file here, so that removing it loses no work. */
+async function wasPlaced(cacheDir: string, path: string, oid: string): Promise<boolean> {
+  const trees = join(cacheDir, "trees");
+  for (const commit of await readdir(trees).catch(() => [])) {
+    if (parseTree(await readFile(join(trees, commit), "utf8"), gameFilePlacement).get(path) === oid) return true;
+  }
+  return false;
+}
+
+/** Deletes files of an earlier pin that the current one no longer has. */
+async function removeDroppedFiles(root: string, cacheDir: string, tree: Map<string, string>): Promise<void> {
+  for (const file of GAME_FILES.flatMap((files) => [...new Bun.Glob(files).scanSync({ cwd: root, onlyFiles: true })])) {
+    const path = file.replaceAll("\\", "/");
+    if (!tree.has(path) && await wasPlaced(cacheDir, path, await hashFile(join(root, path)))) await rm(join(root, path), { force: true });
+  }
+}
+
+/** Downloads the game files of the pinned pack repository commit into `packages/game-<gameId>/assets` and `packages/shared/data/tracks`. */
+export async function pullGameFiles(patterns: string[] = [], options: GameFileOptions = {}): Promise<GameFilePullResult> {
+  const base = pullOptions(options);
+  const { matched, downloaded, kept, tree } = await pull(patterns.map(gameFilePattern), {
+    ...base,
+    overrideDir: options.overrideDir ?? process.env.RACEIQ_GAME_PACKS_DIR,
+    target: gameFilePlacement,
+    readPin: () => ({
+      repository: options.repository ?? GAME_PACKS_REPOSITORY,
+      commit: (JSON.parse(readFileSync(join(base.root, GAME_PACKS_PIN_PATH), "utf8")) as { sourceCommit: string }).sourceCommit,
+    }),
+  });
+  if (tree && patterns.length === 0) await removeDroppedFiles(base.root, base.cacheDir, tree);
+  if (kept.length > 0) {
+    console.warn(`Kept your changes to game files, which git ignores here; copy them to a raceiq-game-packs clone to publish them, or delete them to get the pinned files back:\n${kept.map((path) => `  ${path}`).join("\n")}`);
+  }
+  return { matched, downloaded, kept };
+}
+
+const isGameFilePattern = (pattern: string): boolean => /^packages\/(?:game-[^/]+\/assets|shared\/data\/tracks)\//.test(pattern);
+
+export async function pullRemoteFixtures(patterns: string[] = [], options: RemoteFixtureOptions = {}): Promise<PullResult> {
+  const gamePatterns = patterns.filter(isGameFilePattern);
+  const total = { matched: 0, downloaded: 0 };
+  if (gamePatterns.length > 0) {
+    const { root, cacheDir, attempts } = options;
+    const everything = GAME_FILES.every((pattern) => gamePatterns.includes(pattern));
+    const games = await pullGameFiles(everything ? [] : gamePatterns, { root, cacheDir, attempts });
+    total.matched += games.matched;
+    total.downloaded += games.downloaded;
+    if (gamePatterns.length === patterns.length) return total;
+  }
+
+  const base = pullOptions(options);
+  const { matched, downloaded, kept } = await pull(patterns.filter((pattern) => !isGameFilePattern(pattern)), {
+    ...base,
+    overrideDir: options.overrideDir ?? process.env.RACEIQ_FIXTURES_DIR,
+    target: samePath,
+    readPin: () => readPin(base.root),
+  });
+  if (kept.length > 0) throw new Error(`${kept[0]} has local changes. Move it away, then run: bun run fixtures:pull "${kept[0]}"`);
+  return { matched: total.matched + matched, downloaded: total.downloaded + downloaded };
 }
 
 if (import.meta.main) {

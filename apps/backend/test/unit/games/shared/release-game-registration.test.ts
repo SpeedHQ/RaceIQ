@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { defaultFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters, serverGameAdapters } from "../../../../src/games/init";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
@@ -13,8 +14,15 @@ describe("game registration", () => {
   });
 
   test("allows GT7 metadata opt-in without enabling server capture in the parser foundation", () => {
-    expect(ids(gameAdapters(true)).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
+    expect(ids(gameAdapters({ gt7: true })).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
     expect(ids(serverGameAdapters()).toSorted()).toEqual(serverGames.toSorted());
+  });
+
+  test("leaves RaceRoom out when its release flag is off", () => {
+    const { raceRoom } = defaultFeatureFlags(true);
+    const released = serverGames.filter((id) => id !== "raceroom").toSorted();
+    expect(ids(gameAdapters({ raceRoom })).toSorted()).toEqual(released);
+    expect(ids(serverGameAdapters({ raceRoom })).toSorted()).toEqual(released);
   });
 
   test("keeps repeated server registration idempotent", () => {
