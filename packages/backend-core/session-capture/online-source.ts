@@ -77,116 +77,198 @@ function sameBinding(a: CapturedDriverBinding, b: CapturedDriverBinding): boolea
   return a.gameId === b.gameId && a.sourceKind === b.sourceKind && a.nativeIdentity === b.nativeIdentity;
 }
 
-/** Read one current eligible lap source. Missing artifacts remain a per-pass hold. */
-export function readOnlineLapSource(lapId: number): Promise<OnlineLapSourceResult> {
-  return readOnlineLapSourceInternal(lapId);
+type LapRow = typeof laps.$inferSelect;
+type SessionRow = typeof sessions.$inferSelect;
+
+/** A lap whose saved facts allow it to be sent; its recording has not been opened yet. */
+interface EligibleLap {
+  readonly lap: LapRow;
+  readonly session: SessionRow;
+  readonly gameId: GameId;
+  readonly carId: string;
+  readonly trackId: string;
+  readonly lapGuid: string;
+  readonly captureChunkId: string;
+  readonly ownerUserId: string;
+  readonly identity: SourceIdentity;
+  readonly driver: DriverEvidence;
+  readonly capturedBinding: CapturedDriverBinding;
+}
+type SourceIdentity = Pick<OnlineLapSource, "originalActivityId" | "sourceRevision" | "sourceKind">;
+type DriverEvidence = Pick<OnlineLapSource, "sourceClock"> & { readonly stints: DriverAttributionStint[] };
+type LapArtifact = Pick<OnlineLapSource, "capture" | "publicationIdentity" | "contextParts"> & { readonly chunk: Chunk | ArchiveChunk };
+
+async function readLocalLapOwner(session: SessionRow): Promise<string | null> {
+  const { ownerUserId } = session;
+  if (session.ownership !== "mine" || session.source === "cloud-import" || session.cloudImportOrigin !== null ||
+      !ownerUserId || ownerUserId !== await getLocalAccountOwner() ||
+      (session.sourceAuthorUserId !== null && session.sourceAuthorUserId !== ownerUserId)) return null;
+  return ownerUserId;
 }
 
-async function readOnlineLapSourceInternal(lapId: number): Promise<OnlineLapSourceResult> {
+function isCompleteLap(lap: LapRow): boolean {
+  return lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && lap.invalidReason !== "incomplete";
+}
 
-  const held = (reason: OnlineLapSourceHoldReason): OnlineLapSourceResult => ({ kind: "held", reason });
-  const row = await readDb.select({ lap: laps, session: sessions, identity: lapGuidReconciliation }).from(laps)
-    .innerJoin(sessions, eq(sessions.id, laps.sessionId))
-    .leftJoin(lapGuidReconciliation, eq(lapGuidReconciliation.lapId, laps.id)).where(eq(laps.id, lapId)).get();
-  if (!row) return held("source_unavailable");
-  const { lap, session, identity } = row;
-  const gameId = KNOWN_GAME_IDS.find((id) => id === session.gameId);
-  if (!gameId || gameId === "fm-2023") return held("unsupported_game");
-  if (session.ownership !== "mine" || session.source === "cloud-import" || session.cloudImportOrigin !== null ||
-      !session.ownerUserId || session.ownerUserId !== await getLocalAccountOwner() ||
-      (session.sourceAuthorUserId !== null && session.sourceAuthorUserId !== session.ownerUserId)) return held("lap_owner_conflict");
-  if (!lap.isValid || !Number.isFinite(lap.lapTime) || lap.lapTime <= 0 || lap.invalidReason === "incomplete") return held("invalid_lap");
-  if (!lap.lapGuid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lap.lapGuid) ||
-      identity?.status !== "resolved" || identity.lapGuid?.toLowerCase() !== lap.lapGuid.toLowerCase()) return held("lap_identity_conflict");
-  if (!session.originalActivityId || !session.originalSourceRevision) return held("source_identity_unavailable");
-  let sourceKind: OnlineLapSource["sourceKind"] = "native_capture";
-  if (!session.nativeCaptureOrigin) {
-    const proof = await readDb.select().from(originalActivitySourceLaps)
-      .where(eq(originalActivitySourceLaps.lapGuid, lap.lapGuid.toLowerCase())).get();
-    if (!proof || proof.ownerUserId !== session.ownerUserId ||
-        proof.originalActivityId !== session.originalActivityId || proof.sourceRevision !== session.originalSourceRevision) return held("source_identity_unavailable");
-    sourceKind = "verified_portable";
-  }
+function resolvedLapGuid({ lapGuid }: LapRow, identity: typeof lapGuidReconciliation.$inferSelect | null): string | null {
+  if (!lapGuid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lapGuid) ||
+      identity?.status !== "resolved" || identity.lapGuid?.toLowerCase() !== lapGuid.toLowerCase()) return null;
+  return lapGuid;
+}
+
+async function readSourceIdentity(session: SessionRow, lapGuid: string): Promise<SourceIdentity | null> {
+  const { originalActivityId, originalSourceRevision: sourceRevision } = session;
+  if (!originalActivityId || !sourceRevision) return null;
+  if (session.nativeCaptureOrigin) return { originalActivityId, sourceRevision, sourceKind: "native_capture" };
+  const proof = await readDb.select().from(originalActivitySourceLaps)
+    .where(eq(originalActivitySourceLaps.lapGuid, lapGuid.toLowerCase())).get();
+  if (!proof || proof.ownerUserId !== session.ownerUserId ||
+      proof.originalActivityId !== originalActivityId || proof.sourceRevision !== sourceRevision) return null;
+  return { originalActivityId, sourceRevision, sourceKind: "verified_portable" };
+}
+
+function selfDriverEvidence(lap: LapRow): DriverEvidence | null {
   const parsed = stintSchema.array().safeParse(lap.driverAttributionStints);
   const { sourceClockDomain: domain, sourceLapStartMs: startMs, sourceLapEndMs: endMs } = lap;
   if (!parsed.success || !domain || startMs === null || endMs === null ||
-      classifyLapAttribution(parsed.data, startMs, endMs, domain) !== "Self") return held("driver_identity_required");
+      classifyLapAttribution(parsed.data, startMs, endMs, domain) !== "Self") return null;
+  return { stints: parsed.data, sourceClock: { domain, startMs, endMs } };
+}
+
+function findCapturedBinding({ stints, sourceClock }: DriverEvidence, gameId: GameId): CapturedDriverBinding | "conflict" | undefined {
   let capturedBinding: CapturedDriverBinding | undefined;
-  for (const stint of parsed.data) {
-    if (stint.startMs >= endMs || (stint.endMs !== null && stint.endMs <= startMs)) continue;
+  for (const stint of stints) {
+    if (stint.startMs >= sourceClock.endMs || (stint.endMs !== null && stint.endMs <= sourceClock.startMs)) continue;
     if (!stint.bindingSnapshot || stint.bindingSnapshot.gameId !== gameId ||
-        (capturedBinding && !sameBinding(capturedBinding, stint.bindingSnapshot))) return held("driver_identity_required");
+        (capturedBinding && !sameBinding(capturedBinding, stint.bindingSnapshot))) return "conflict";
     capturedBinding = stint.bindingSnapshot;
   }
-  if (!capturedBinding || !session.carId || !session.trackId || !lap.captureChunkId) return held("source_unavailable");
+  return capturedBinding;
+}
 
+async function readEligibleLap(lapId: number): Promise<EligibleLap | OnlineLapSourceHoldReason> {
+  const row = await readDb.select({ lap: laps, session: sessions, identity: lapGuidReconciliation }).from(laps)
+    .innerJoin(sessions, eq(sessions.id, laps.sessionId))
+    .leftJoin(lapGuidReconciliation, eq(lapGuidReconciliation.lapId, laps.id)).where(eq(laps.id, lapId)).get();
+  if (!row) return "source_unavailable";
+  const { lap, session } = row;
+  const gameId = KNOWN_GAME_IDS.find((id) => id === session.gameId);
+  if (!gameId || gameId === "fm-2023") return "unsupported_game";
+  const ownerUserId = await readLocalLapOwner(session);
+  if (!ownerUserId) return "lap_owner_conflict";
+  if (!isCompleteLap(lap)) return "invalid_lap";
+  const lapGuid = resolvedLapGuid(lap, row.identity);
+  if (!lapGuid) return "lap_identity_conflict";
+  const identity = await readSourceIdentity(session, lapGuid);
+  if (!identity) return "source_identity_unavailable";
+  const driver = selfDriverEvidence(lap);
+  const capturedBinding = driver ? findCapturedBinding(driver, gameId) : "conflict";
+  if (!driver || capturedBinding === "conflict") return "driver_identity_required";
+  const { carId, trackId } = session;
+  const { captureChunkId } = lap;
+  if (!capturedBinding || !carId || !trackId || !captureChunkId) return "source_unavailable";
+  return { lap, session, gameId, carId, trackId, lapGuid, captureChunkId, ownerUserId, identity, driver, capturedBinding };
+}
+
+function captureBase({ session, gameId, carId, trackId }: EligibleLap): Omit<SessionCaptureSource, "rawFile"> {
+  return { source: session.source, gameId, carId, trackId, captureFormatVersion: session.captureFormatVersion };
+}
+
+async function readLiveLapArtifact(eligible: EligibleLap): Promise<LapArtifact | OnlineLapSourceHoldReason> {
+  const base = captureBase(eligible);
+  const live = await getLiveLapCaptureSnapshot(eligible.session.id, eligible.lap.id);
+  if (!live) return "source_unavailable";
+  const { path, artifact, chunk, publicationIdentity } = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+  const previous = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
+    .where(and(eq(liveCaptureMembers.captureEpoch, live.snapshot.captureEpoch), lt(liveCaptureMembers.generation, live.snapshot.member.generation)))
+    .orderBy(liveCaptureMembers.generation).all();
+  const contextParts = previous.map(({ descriptor }): OnlineSourceContextPart => {
+    const member = Schema.decodeSync(Schema.fromJsonString(LiveArchiveMemberSchema))(descriptor);
+    const previousArtifact = resolveLiveLapCaptureArtifact(live.archivePath, { ...live.snapshot, member });
+    return { capture: { ...base, rawFile: previousArtifact.path, artifact: previousArtifact.artifact }, chunk: previousArtifact.chunk };
+  });
+  return { capture: { ...base, rawFile: path, artifact }, chunk, publicationIdentity, contextParts };
+}
+
+type PublishedArtifact = Awaited<ReturnType<typeof resolveLapCaptureArtifact>>;
+
+function publishedContextPart(base: Omit<SessionCaptureSource, "rawFile">, manifestPath: string, published: PublishedArtifact, chunk: Chunk | ArchiveChunk): OnlineSourceContextPart | null {
+  const manifestSourceRevision = published.manifest.sourceRevision;
+  if (published.manifest.version === 4 && "entryName" in chunk && published.artifact) {
+    return { capture: { ...base, rawFile: published.path, artifact: { ...published.artifact, entryName: chunk.entryName } }, chunk, manifestPath, manifestSourceRevision };
+  }
+  if ("path" in chunk) return { capture: { ...base, rawFile: resolve(dirname(manifestPath), chunk.path) }, chunk, manifestPath, manifestSourceRevision };
+  return null;
+}
+
+async function readPublishedLapArtifact(eligible: EligibleLap): Promise<LapArtifact | OnlineLapSourceHoldReason> {
+  const { session, lap, gameId } = eligible;
+  const manifestPath = session.captureManifestFile;
+  if (!manifestPath || ![1, 2].includes(session.captureLayoutVersion ?? 0)) return "source_unavailable";
+  const base = captureBase(eligible);
+  const published = await resolveLapCaptureArtifact(manifestPath, eligible.captureChunkId, lap.id, {
+    captureLayoutVersion: session.captureLayoutVersion, captureArchiveFile: session.captureArchiveFile, lapGuid: eligible.lapGuid,
+  });
+  if (published.manifest.gameId !== gameId) return "source_identity_unavailable";
+  const { chunk, publicationIdentity } = published;
+  const contextParts: OnlineSourceContextPart[] = [];
+  for (const previous of published.manifest.chunks) {
+    if (previous.id === chunk.id) break;
+    const part = previous.sourceEnd > chunk.sourceStart ? null : publishedContextPart(base, manifestPath, published, previous);
+    if (!part) return "source_context_unavailable";
+    contextParts.push(part);
+  }
+  return { capture: { ...base, rawFile: published.path, ...(published.artifact ? { artifact: published.artifact } : {}) }, chunk, publicationIdentity, contextParts };
+}
+
+function matchesSourceClock(chunk: Chunk | ArchiveChunk, { domain, startMs, endMs }: OnlineLapSource["sourceClock"]): boolean {
+  return (chunk.sourceClockDomain === undefined || chunk.sourceClockDomain === domain) &&
+    (chunk.sourceLapStartMs === undefined || chunk.sourceLapStartMs === startMs) &&
+    (chunk.sourceLapEndMs === undefined || chunk.sourceLapEndMs === endMs);
+}
+
+/** The frames the recording itself says belong to this lap; null when it describes another lap. */
+function ownedLapWindow({ lapGuid, identity, driver }: EligibleLap, chunk: Chunk | ArchiveChunk): OnlineLapSource["window"] | null {
+  if (chunk.lapGuid?.toLowerCase() !== lapGuid.toLowerCase() || chunk.originalActivityId !== identity.originalActivityId ||
+      chunk.originalSourceRevision !== identity.sourceRevision || chunk.ownedFrameByteOffset === undefined ||
+      chunk.ownedFrameCount === undefined || chunk.ownedFrameCount <= 0 || !matchesSourceClock(chunk, driver.sourceClock)) return null;
+  return { startByteOffset: chunk.ownedFrameByteOffset, frameCount: chunk.ownedFrameCount, trailingContextFrameCount: chunk.trailingContextFrameCount ?? 0 };
+}
+
+function onlineLapSource(eligible: EligibleLap, artifact: LapArtifact, window: OnlineLapSource["window"]): OnlineLapSource {
+  const { lap, session, identity, driver } = eligible;
+  return {
+    lapId: lap.id, sessionId: session.id,
+    gameId: eligible.gameId, carId: eligible.carId, trackId: eligible.trackId,
+    lapGuid: eligible.lapGuid.toLowerCase(), originalActivityId: identity.originalActivityId,
+    sourceRevision: identity.sourceRevision, ownerUserId: eligible.ownerUserId, sourceKind: identity.sourceKind,
+    frameClock: recordedCaptureFrameClock(session), clockAnchor: recordedCaptureClockAnchor(session.captureClockAnchorJson),
+    sourceClock: driver.sourceClock, driverAttributionStints: driver.stints, capturedBinding: eligible.capturedBinding,
+    lapNumber: lap.lapNumber, lapTime: lap.lapTime, sectorTimes: lap.sectorTimes,
+    totalTimeMs: lap.totalTimeMs, sectorTimesMs: lap.sectorTimesMs, recordedAt: lap.recordedAt, createdAt: lap.createdAt,
+    carSetup: lap.carSetup, tuneId: lap.tuneId, capture: artifact.capture, window,
+    publicationIdentity: artifact.publicationIdentity, contextParts: artifact.contextParts,
+  };
+}
+
+function held(reason: OnlineLapSourceHoldReason): OnlineLapSourceResult {
+  return { kind: "held", reason };
+}
+
+/** Read one current eligible lap source. Missing artifacts remain a per-pass hold. */
+export async function readOnlineLapSource(lapId: number): Promise<OnlineLapSourceResult> {
+  const eligible = await readEligibleLap(lapId);
+  if (typeof eligible === "string") return held(eligible);
   try {
-    let capture: SessionCaptureSource;
-    let chunk: Chunk | ArchiveChunk;
-    let publicationIdentity: string;
-    const contextParts: OnlineSourceContextPart[] = [];
-    const base = { source: session.source, gameId, carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion };
-    if (session.captureLayoutVersion === 3) {
-      const live = await getLiveLapCaptureSnapshot(session.id, lap.id);
-      if (!live) return held("source_unavailable");
-      const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-      capture = { ...base, rawFile: artifact.path, artifact: artifact.artifact };
-      chunk = artifact.chunk;
-      publicationIdentity = artifact.publicationIdentity;
-      const previous = await readDb.select({ descriptor: liveCaptureMembers.descriptor }).from(liveCaptureMembers)
-        .where(and(eq(liveCaptureMembers.captureEpoch, live.snapshot.captureEpoch), lt(liveCaptureMembers.generation, live.snapshot.member.generation)))
-        .orderBy(liveCaptureMembers.generation).all();
-      for (const memberRow of previous) {
-        const member = Schema.decodeSync(Schema.fromJsonString(LiveArchiveMemberSchema))(memberRow.descriptor);
-        const previousArtifact = resolveLiveLapCaptureArtifact(live.archivePath, { ...live.snapshot, member });
-        contextParts.push({ capture: { ...base, rawFile: previousArtifact.path, artifact: previousArtifact.artifact }, chunk: previousArtifact.chunk });
-      }
-    } else {
-      if (!session.captureManifestFile || ![1, 2].includes(session.captureLayoutVersion ?? 0)) return held("source_unavailable");
-      const artifact = await resolveLapCaptureArtifact(session.captureManifestFile, lap.captureChunkId, lap.id, {
-        captureLayoutVersion: session.captureLayoutVersion, captureArchiveFile: session.captureArchiveFile, lapGuid: lap.lapGuid,
-      });
-      if (artifact.manifest.gameId !== gameId) return held("source_identity_unavailable");
-      capture = { ...base, rawFile: artifact.path, ...(artifact.artifact ? { artifact: artifact.artifact } : {}) };
-      chunk = artifact.chunk;
-      publicationIdentity = artifact.publicationIdentity;
-      for (const previous of artifact.manifest.chunks) {
-        if (previous.id === chunk.id) break;
-        if (previous.sourceEnd > chunk.sourceStart) return held("source_context_unavailable");
-        if (artifact.manifest.version === 4 && "entryName" in previous && artifact.artifact) {
-          contextParts.push({ capture: { ...base, rawFile: artifact.path, artifact: { ...artifact.artifact, entryName: previous.entryName } }, chunk: previous,
-            manifestPath: session.captureManifestFile, manifestSourceRevision: artifact.manifest.sourceRevision });
-        } else if ("path" in previous) {
-          contextParts.push({ capture: { ...base, rawFile: resolve(dirname(session.captureManifestFile), previous.path) }, chunk: previous,
-            manifestPath: session.captureManifestFile, manifestSourceRevision: artifact.manifest.sourceRevision });
-        } else return held("source_context_unavailable");
-      }
-    }
-    if (chunk.lapGuid?.toLowerCase() !== lap.lapGuid.toLowerCase() || chunk.originalActivityId !== session.originalActivityId ||
-        chunk.originalSourceRevision !== session.originalSourceRevision || chunk.ownedFrameByteOffset === undefined ||
-        chunk.ownedFrameCount === undefined || chunk.ownedFrameCount <= 0 ||
-        (chunk.sourceClockDomain !== undefined && chunk.sourceClockDomain !== domain) ||
-        (chunk.sourceLapStartMs !== undefined && chunk.sourceLapStartMs !== startMs) ||
-        (chunk.sourceLapEndMs !== undefined && chunk.sourceLapEndMs !== endMs)) return held("source_identity_unavailable");
-    return { kind: "ready", source: {
-      lapId: lap.id, sessionId: session.id,
-      gameId, carId: session.carId, trackId: session.trackId,
-      lapGuid: lap.lapGuid.toLowerCase(), originalActivityId: session.originalActivityId,
-      sourceRevision: session.originalSourceRevision, ownerUserId: session.ownerUserId, sourceKind,
-      frameClock: recordedCaptureFrameClock(session), clockAnchor: recordedCaptureClockAnchor(session.captureClockAnchorJson),
-      sourceClock: { domain, startMs, endMs }, driverAttributionStints: parsed.data, capturedBinding,
-      lapNumber: lap.lapNumber, lapTime: lap.lapTime, sectorTimes: lap.sectorTimes,
-      totalTimeMs: lap.totalTimeMs, sectorTimesMs: lap.sectorTimesMs, recordedAt: lap.recordedAt, createdAt: lap.createdAt,
-      carSetup: lap.carSetup, tuneId: lap.tuneId, capture,
-      window: { startByteOffset: chunk.ownedFrameByteOffset, frameCount: chunk.ownedFrameCount, trailingContextFrameCount: chunk.trailingContextFrameCount ?? 0 },
-      publicationIdentity, contextParts,
-    } };
+    const artifact = eligible.session.captureLayoutVersion === 3 ? await readLiveLapArtifact(eligible) : await readPublishedLapArtifact(eligible);
+    if (typeof artifact === "string") return held(artifact);
+    const window = ownedLapWindow(eligible, artifact.chunk);
+    return window ? { kind: "ready", source: onlineLapSource(eligible, artifact, window) } : held("source_identity_unavailable");
   } catch {
     // Filesystem and schema errors can contain private paths/actors; only a stable hold leaves this boundary.
     return held("source_unavailable");
   }
 }
-
 
 /**
  * Public codecs must omit opaque parser-bootstrap payloads and private binding snapshots.

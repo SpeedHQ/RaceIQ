@@ -1,10 +1,15 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import { iterateOnlineLapSourceRecords, type OnlineLapSource } from "../../../session-capture/online-source";
+import { db } from "@raceiq/db";
+import { claimLocalAccountOwner, getLocalAccountOwner } from "@raceiq/db/local-account-queries";
+import { lapGuidReconciliation, laps, sessions } from "@raceiq/db/schema";
+import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
+import { deleteSession } from "../../../db/session-queries";
+import { iterateOnlineLapSourceRecords, readOnlineLapSource, type OnlineLapSource, type OnlineLapSourceHoldReason } from "../../../session-capture/online-source";
 import { isRecordingOpen } from "../../../session-capture/open-recordings";
 
 let directory = "";
@@ -103,5 +108,99 @@ test("a reader that stops or is cancelled halfway closes the recording and keeps
     expect(isRecordingOpen(source.capture.rawFile)).toBe(false);
     await expect(read(new Error("Upload cancelled"))).rejects.toThrow("Upload cancelled");
     expect(isRecordingOpen(source.capture.rawFile)).toBe(false);
+  }
+});
+
+const held = (reason: OnlineLapSourceHoldReason) => ({ kind: "held" as const, reason });
+const savedSessionIds: number[] = [];
+afterEach(async () => {
+  for (const id of savedSessionIds.splice(0)) await deleteSession(id);
+});
+
+async function localOwner(): Promise<string> {
+  const existing = await getLocalAccountOwner();
+  if (existing) return existing;
+  const id = `online-lap-owner-${crypto.randomUUID()}`;
+  await claimLocalAccountOwner(id);
+  return id;
+}
+
+function driverStint(attribution: DriverAttributionStint["attribution"]): DriverAttributionStint {
+  const native = { gameId: "f1-2025" as const, source: "fixture", sessionId: "7", clockDomain: "native" };
+  return {
+    ...native, startMs: 0, endMs: 60_000, evidenceValidUntilMs: 60_000, attribution, bindingRevision: 1,
+    actor: { ...native, actorId: "driver", bindingScope: "session", observedAtMs: 0 },
+    bindingSnapshot: { id: "binding", gameId: "f1-2025", sourceKind: "fixture", nativeIdentity: "driver", confirmation: "user_confirmed", revision: 1 },
+  };
+}
+
+/** One saved F1 lap with its own lap file; the overrides describe what is wrong with it. */
+async function savedLap(overrides: { session?: Partial<typeof sessions.$inferInsert>; lap?: Partial<typeof laps.$inferInsert>; manifestGameId?: string; chunk?: object } = {}) {
+  const captureDirectory = await mkdtemp(join(directory, "saved-"));
+  const captureFile = join(captureDirectory, "lap.bin");
+  const manifestFile = join(captureDirectory, "manifest.json");
+  const header = Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame()]);
+  const bytes = Buffer.concat([header, framed(motion)]);
+  const lapGuid = crypto.randomUUID();
+  const originalActivityId = crypto.randomUUID();
+  const originalSourceRevision = crypto.randomUUID();
+  await writeFile(captureFile, bytes);
+  await writeFile(manifestFile, JSON.stringify({
+    version: 3, gameId: overrides.manifestGameId ?? "f1-2025", sourceRevision: originalSourceRevision, sourceByteLength: bytes.length - header.length, sourceRecordCount: motion.length,
+    chunks: [{
+      id: "lap-1", kind: "lap", lapId: "original", lapGuid, originalActivityId, originalSourceRevision, path: "lap.bin", byteLength: bytes.length,
+      firstOrdinal: 0, recordCount: motion.length, sourceStart: 0, sourceEnd: motion.length, sourceByteStart: 0, sourceByteEnd: bytes.length - header.length,
+      ownedFrameByteOffset: header.length, ownedFrameCount: motion.length, ...overrides.chunk,
+    }],
+  }));
+  const [session] = await db.insert(sessions).values({
+    carId: "1", trackId: "2", gameId: "f1-2025", ownership: "mine", ownerUserId: await localOwner(), nativeCaptureOrigin: true,
+    originalActivityId, originalSourceRevision, captureLayoutVersion: 1, captureManifestFile: manifestFile, ...overrides.session,
+  }).returning({ id: sessions.id });
+  savedSessionIds.push(session!.id);
+  const [lap] = await db.insert(laps).values({
+    sessionId: session!.id, lapNumber: 1, lapTime: 60, isValid: true, lapGuid, captureChunkId: "lap-1",
+    sourceClockDomain: "native", sourceLapStartMs: 0, sourceLapEndMs: 60_000, driverAttributionStints: [driverStint("Self")], ...overrides.lap,
+  }).returning({ id: laps.id });
+  await db.insert(lapGuidReconciliation).values({ lapId: lap!.id, lapGuid, sourceGuid: lapGuid, status: "resolved" });
+  return { lapId: lap!.id, lapGuid, captureFile, bytes, headerLength: header.length };
+}
+
+test("a saved lap the local driver drove is ready to be sent", async () => {
+  const { lapId, lapGuid, captureFile, headerLength } = await savedLap();
+  expect(await readOnlineLapSource(lapId)).toMatchObject({ kind: "ready", source: {
+    lapId, gameId: "f1-2025", carId: "1", trackId: "2", lapGuid, ownerUserId: await localOwner(), sourceKind: "native_capture",
+    sourceClock: { domain: "native", startMs: 0, endMs: 60_000 }, capturedBinding: { nativeIdentity: "driver" }, contextParts: [],
+    window: { startByteOffset: headerLength, frameCount: motion.length, trailingContextFrameCount: 0 }, capture: { rawFile: captureFile },
+  } });
+});
+
+test("laps of an unsupported game, of someone else or of an unproven driver are held", async () => {
+  const hold = async (reason: OnlineLapSourceHoldReason, overrides: Parameters<typeof savedLap>[0]) => {
+    const { lapId } = await savedLap(overrides);
+    expect(await readOnlineLapSource(lapId)).toEqual(held(reason));
+  };
+  await hold("unsupported_game", { session: { gameId: "fm-2023" } });
+  await hold("unsupported_game", { session: { gameId: "unknown-game" } });
+  await hold("lap_owner_conflict", { session: { ownership: "others" } });
+  await hold("lap_owner_conflict", { session: { ownerUserId: "another-account" } });
+  await hold("lap_owner_conflict", { session: { ownerUserId: null } });
+  await hold("lap_owner_conflict", { session: { sourceAuthorUserId: "another-account" } });
+  await hold("driver_identity_required", { lap: { driverAttributionStints: null } });
+  await hold("driver_identity_required", { lap: { driverAttributionStints: [driverStint("Unknown")] } });
+  await hold("driver_identity_required", { lap: { driverAttributionStints: [driverStint("Other")] } });
+  await hold("driver_identity_required", { lap: { driverAttributionStints: [{ ...driverStint("Self"), bindingSnapshot: undefined }] } });
+});
+
+test("a lap whose recording is missing, cut off or describes another lap is held without naming the file", async () => {
+  const saved = await savedLap();
+  await writeFile(saved.captureFile, saved.bytes.subarray(0, -1));
+  expect(await readOnlineLapSource(saved.lapId)).toEqual(held("source_unavailable"));
+  await rm(saved.captureFile);
+  expect(await readOnlineLapSource(saved.lapId)).toEqual(held("source_unavailable"));
+
+  for (const overrides of [{ manifestGameId: "acc" }, { chunk: { originalSourceRevision: "another-revision" } }, { chunk: { sourceLapEndMs: 59_999 } }]) {
+    const { lapId } = await savedLap(overrides);
+    expect(await readOnlineLapSource(lapId)).toEqual(held("source_identity_unavailable"));
   }
 });
