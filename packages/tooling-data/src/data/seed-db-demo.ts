@@ -10,7 +10,7 @@ import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export function markOnboardingComplete(): void {
-  saveSettings({ ...loadSettings(), onboardingComplete: true });
+  saveSettings({ ...loadSettings(), onboardingComplete: true, setupVersion: "1.0.0" });
 }
 
 /** Demo evidence is local-only: never assign native origin, an account owner, or original activity identity. */

@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -12,6 +13,18 @@ import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { doubled, echo, exitOnFirstWorkers, hang, nextInvalidation, nextRetirement, testJobs, throwing, uncloneable } from "../../support/worker-pool/test-jobs";
 
 const pools: WorkerPool[] = [];
+
+let clone: string;
+const cloneBefore = process.env.RACEIQ_GAME_PACKS_DIR;
+beforeAll(() => {
+  clone = mkdtempSync(join(tmpdir(), "raceiq-game-packs-"));
+  process.env.RACEIQ_GAME_PACKS_DIR = clone;
+});
+afterAll(() => {
+  if (cloneBefore === undefined) delete process.env.RACEIQ_GAME_PACKS_DIR;
+  else process.env.RACEIQ_GAME_PACKS_DIR = cloneBefore;
+  rmSync(clone, { recursive: true, force: true });
+});
 
 afterEach(async () => {
   runWorkerJobsInline(null);

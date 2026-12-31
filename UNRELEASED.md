@@ -15,6 +15,8 @@
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
+- The **Tracks** page and each track's own page now show the track from above behind the map, for Assetto Corsa EVO, F1 25, Forza Motorsport and Le Mans Ultimate.
+- Corrections to car names, track names and corners now arrive with a game's downloaded files, without an app update. They apply the next time RaceIQ starts.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay. Replay has a **Timings** page with your time in every corner, a **Time loss** page against your fastest other lap of the session, an **Insights** page with what stands out on the lap, and **Compare** beside the lap opens it against a second lap.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
 - See where a lap loses time against another: the new **Time loss** view in Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
@@ -80,6 +82,7 @@
 - Experiments and session debrief: open an issue to see its possible causes, the measurements for and against each, and what a setup change would make worse. Causes that are about driving say so, and in an experiment **Preview with Setup Engineer** asks for the change, which still waits for your approval.
 - Issue lists: rear wheelspin, cold tires and running short of virtual energy in Le Mans Ultimate are now listed as issues.
 - AMS2: car catalogue cards now show a thumbnail for each car.
+- 3D car: light strips on the tires make it easier to see each wheel turn and lock in lap analysis and replay.
 
 ### Fixes
 
@@ -195,7 +198,7 @@
 - Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
 - F1 25 live telemetry gives one update per game frame instead of one per network packet, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds.
 - The benchmark comment on pull requests now also lists parsing and pipeline speed and memory for six games, marks new metrics and metrics the base failed to collect, warns about any metric that was not collected, and no longer swaps base and pull request in half of the rounds.
-- Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
+- Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), which checks and releases them on its own. Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
 - Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.

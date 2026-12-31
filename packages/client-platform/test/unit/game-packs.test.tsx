@@ -52,20 +52,20 @@ function CarImage({ url }: { url: string | null }) {
 
 test("an image missing before the download loads once the pack is ready", () => {
   load(pack("acc", "downloading", 10));
-  render(<CarImage url="/car-images/acc-1.webp" />);
+  render(<CarImage url="/game-images/acc/cars/acc-1.webp" />);
   fireEvent.error(screen.getByRole("img"));
   expect(screen.getByText("No image")).toBeDefined();
   act(() => setGamePacks([pack("acc", "downloading", 80)]));
   expect(screen.queryByRole("img")).toBeNull();
   act(() => setGamePacks([pack("acc", "ready")]));
-  expect(screen.getByRole("img").getAttribute("src")).toBe("/car-images/acc-1.webp");
+  expect(screen.getByRole("img").getAttribute("src")).toBe("/game-images/acc/cars/acc-1.webp");
 });
 
 test("a broken image does not hide the next car's", () => {
-  const { rerender } = render(<CarImage url="/car-images/acc-1.webp" />);
+  const { rerender } = render(<CarImage url="/game-images/acc/cars/acc-1.webp" />);
   fireEvent.error(screen.getByRole("img"));
-  rerender(<CarImage url="/car-images/acc-2.webp" />);
-  expect(screen.getByRole("img").getAttribute("src")).toBe("/car-images/acc-2.webp");
+  rerender(<CarImage url="/game-images/acc/cars/acc-2.webp" />);
+  expect(screen.getByRole("img").getAttribute("src")).toBe("/game-images/acc/cars/acc-2.webp");
   rerender(<CarImage url={null} />);
   expect(screen.getByText("No image")).toBeDefined();
 });

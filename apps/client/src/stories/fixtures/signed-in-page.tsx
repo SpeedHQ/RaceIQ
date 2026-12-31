@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
+import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
 import { useStoryApi } from "../story-api";
 
 /** Answers by "METHOD /path"; a function runs for every request. */
@@ -15,14 +16,14 @@ async function answerRequest(answers: StoryAnswers, request: Request): Promise<R
 }
 
 /** A page of a signed-in user. `createAnswers` runs once per mount, so its state starts over with the story. */
-export function SignedInPage({ createAnswers, children }: { createAnswers: () => StoryAnswers; children: ReactNode }) {
+export function SignedInPage({ createAnswers, auth, children }: { createAnswers: () => StoryAnswers; auth?: Partial<AuthStatus>; children: ReactNode }) {
   useStoryApi(() => {
     const answers = createAnswers();
     return { fetch: (request) => answerRequest(answers, request) };
   });
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
   const [router] = useState(() => createRouter({
-    routeTree: createRootRoute({ beforeLoad: () => ({ auth: authStatus() }), component: () => children }),
+    routeTree: createRootRoute({ beforeLoad: () => ({ auth: authStatus(auth) }), component: () => children }),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   }));
   return <QueryClientProvider client={queryClient}><RouterProvider router={router as never} /></QueryClientProvider>;

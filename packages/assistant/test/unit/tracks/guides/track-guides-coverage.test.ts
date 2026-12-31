@@ -36,7 +36,7 @@ describe("track guide coverage — real-world circuits", () => {
   test("F1 Madrid resolves its own guide", () => expect(getTrackGuide("Madrid")?.id).toBe("madrid"));
 
   test("F1 2025 calendar has full guide coverage", () => {
-    const rows = parseCsv(join(root, "packages/game-f1-2025-metadata/src/tracks.csv"));
+    const rows = parseCsv(join(root, "packages/game-f1-2025-metadata/assets/tracks.csv"));
     // The catalog also contains F1 2026 identities; this assertion covers F1 25 entries only.
     const names = [...new Set(rows.filter((r) => Number(r.ordinal) <= 32).map((r) => r.name))];
     const { covered, missing, ratio } = coverage(names);
@@ -45,7 +45,7 @@ describe("track guide coverage — real-world circuits", () => {
   });
 
   test("ACC real circuits have full guide coverage", () => {
-    const rows = parseCsv(join(root, "packages/game-acc-metadata/src/tracks.csv"));
+    const rows = parseCsv(join(root, "packages/game-acc-metadata/assets/tracks.csv"));
     const names = [...new Set(rows.map((r) => r.name))];
     const { covered, missing, ratio } = coverage(names);
     console.log(`ACC: ${covered.length}/${names.length} covered. Missing: ${missing.join(", ")}`);
@@ -53,7 +53,7 @@ describe("track guide coverage — real-world circuits", () => {
   });
 
   test("AC Evo real circuits have full guide coverage", () => {
-    const rows = parseCsv(join(root, "packages/game-ac-evo-metadata/src/tracks.csv"));
+    const rows = parseCsv(join(root, "packages/game-ac-evo-metadata/assets/tracks.csv"));
     const names = [...new Set(rows.map((r) => r.name))];
     const { covered, missing, ratio } = coverage(names);
     console.log(`AC Evo: ${covered.length}/${names.length} covered. Missing: ${missing.join(", ")}`);
@@ -63,7 +63,7 @@ describe("track guide coverage — real-world circuits", () => {
 
 describe("track guide coverage — FM 2023 (real + fictional circuits)", () => {
   test("full track list has full guide coverage", () => {
-    const rows = parseCsv(join(root, "packages/game-fm-2023-metadata/src/tracks.csv"));
+    const rows = parseCsv(join(root, "packages/game-fm-2023-metadata/assets/tracks.csv"));
     const names = [...new Set(rows.map((r) => r.name))];
     const { covered, missing, ratio } = coverage(names);
     console.log(
@@ -77,7 +77,7 @@ describe("FM 2023 fictional circuits", () => {
   const circuits = ["eaglerock", "grand-oak", "hakone", "maple-valley", "sunset-peninsula"];
 
   test("only the layout a guide was written for shows it", () => {
-    const rows = parseCsv(join(root, "packages/game-fm-2023-metadata/src/tracks.csv"));
+    const rows = parseCsv(join(root, "packages/game-fm-2023-metadata/assets/tracks.csv"));
     const layouts = rows.filter((r) => circuits.some((slug) => r.commonTrackName === slug || r.commonTrackName.startsWith(`${slug}-`)));
     const wrong = layouts.filter((r) => (getTrackGuide(r.name, { slug: r.commonTrackName })?.id ?? null) !== (circuits.includes(r.commonTrackName) ? r.commonTrackName : null));
     expect(layouts.length).toBeGreaterThan(circuits.length);
@@ -111,7 +111,7 @@ describe("names that contain another circuit", () => {
 
 /** Tracks under the names the app shows; iRacing adds the layout to the name. */
 function gameTracks(game: string): { id: string; layout: string; name: string; slug: string }[] {
-  return parseCsv(join(root, `packages/game-${game}-metadata/src/tracks.csv`)).map((r) => ({
+  return parseCsv(join(root, `packages/game-${game}-metadata/assets/tracks.csv`)).map((r) => ({
     id: r.ordinal ?? r.id,
     layout: r.layout ?? r.variant,
     name: game === "iracing" && r.variant ? `${r.name} - ${r.variant}` : r.name,

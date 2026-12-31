@@ -2,9 +2,10 @@
  * Write road heights into the bundled LMU track maps from an installed Le Mans Ultimate.
  * Run after the maps are regenerated: bun packages/lap-replay/dev/lmu-track-heights.ts [game folder]
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
+import { replaceGameFile } from "@raceiq/test-support/data/replace-game-file";
 import { parseCollisionMesh } from "../server/lmu-scene/cbash";
 import { lmuGameRoots, lmuLocationsDirectory } from "../server/lmu-scene/install";
 import { findLmuLayout, lmuLayoutIndex } from "../server/lmu-scene/layouts";
@@ -129,7 +130,7 @@ for (const [boundariesSvg, id] of maps) {
     const report: string[] = [];
     const svg = withHeights(readFileSync(file, "utf8"), groundLookup(buildLmuVenue(parseCollisionMesh(readMasMember(layout.archive, layout.collision)))), report);
     if (report.length !== 3) throw new Error(`found ${report.length} of 3 track paths`);
-    writeFileSync(file, svg);
+    replaceGameFile(file, svg);
     console.log(`${id}: ${report.join("; ")}`);
   } catch (error) {
     failures++;

@@ -10,7 +10,7 @@ export const Route = createFileRoute("/onboarding")({
     step: search.step === undefined ? undefined : search.step === "access" || search.step === "online-choice" ? "account" : typeof search.step === "string" && ONBOARDING_STEP_IDS.some((id) => id === search.step) ? search.step : "welcome",
   }),
   beforeLoad: ({ context, search }) => {
-    if (!context.auth.pending && context.auth.onboardingComplete && !search.welcome) {
+    if (!context.auth.pending && !context.auth.setupDue && !search.welcome) {
       throw redirect({ href: search.redirect });
     }
   },
@@ -21,7 +21,7 @@ function OnboardingPage() {
   const { auth } = Route.useRouteContext();
   const search = Route.useSearch();
   const router = useRouter();
-  return <OnboardingModal welcomeScene={WelcomeScene} initialStep={auth.pending && auth.upgrade ? 1 : 0} initialStepId={search.step} onComplete={async () => {
+  return <OnboardingModal welcomeScene={WelcomeScene} initialStep={auth.pending && auth.upgrade && !auth.setupDue ? 1 : 0} initialStepId={search.step} onComplete={async () => {
     await router.invalidate();
     const destination = new URL(search.redirect, window.location.origin);
     destination.searchParams.delete("welcome");

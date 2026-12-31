@@ -11,7 +11,7 @@ import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
  * on disk for `-File`. This script is the one choke point every build path
  * (packages/tooling-build/src/build/build.ts) runs through.
  */
-import { cpSync, mkdirSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = ROOT_DIR;
@@ -51,7 +51,7 @@ for (const entry of readdirSync(sharedDir, { withFileTypes: true })) {
   );
 }
 
-// Metadata catalogs and game assets share the original compiled game-ID layout.
+// Setup ranges and game files share the original compiled game-ID layout.
 for (const gameId of KNOWN_GAME_IDS) {
   const gameDist = path.join(DIST, "games", gameId);
   copyDir(
@@ -59,21 +59,12 @@ for (const gameId of KNOWN_GAME_IDS) {
     gameDist,
     (name) => /\.(?:csv|json|svg)$/.test(name),
   );
-  const assets = path.join(ROOT, "packages", `game-${gameId}`, "assets");
-  let assetEntries;
-  try {
-    assetEntries = readdirSync(assets, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-    throw error;
-  }
-  for (const asset of assetEntries) {
-    if (asset.name === "public") continue; // Vite owns URL-addressed client assets.
-    const src = path.join(assets, asset.name);
-    const dest = path.join(gameDist, asset.name);
-    mkdirSync(path.dirname(dest), { recursive: true });
-    cpSync(src, dest, { recursive: true });
-  }
+  const data = path.join(ROOT, "packages", `game-${gameId}-metadata`, "assets");
+  if (!existsSync(data)) throw new Error(`The car and track data of ${gameId} is missing. Run: bun run assets:pull`);
+  cpSync(data, gameDist, { recursive: true });
+  // The client build copies images/.
+  const maps = path.join(ROOT, "packages", `game-${gameId}`, "assets", "tracks");
+  if (existsSync(maps)) cpSync(maps, path.join(gameDist, "tracks"), { recursive: true });
 }
 
 console.log(`Copied ${count} data files → ${DIST}`);

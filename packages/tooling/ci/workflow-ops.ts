@@ -49,9 +49,19 @@ function pullFixtures(patterns: string[], root = process.cwd()) {
   if (existsSync(join(root, tool))) run(["bun", tool, ...patterns], root);
 }
 
+function pullGameFiles(root = process.cwd()) {
+  const tool = "packages/test-support/src/data/pull-game-files.ts";
+  // A base revision without the pull tool still has its game files in git.
+  if (existsSync(join(root, tool))) run(["bun", tool], root);
+}
+
 switch (operation) {
   case "pull-seed-fixtures":
     pullFixtures(seedFixtures);
+    pullGameFiles();
+    break;
+  case "pull-game-files":
+    for (const root of args.length > 0 ? args : [process.cwd()]) pullGameFiles(root);
     break;
   case "install-retry": {
     const cwd = args[0] ?? process.cwd();
@@ -70,6 +80,8 @@ switch (operation) {
     const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
     pullFixtures(replayBenchFixtures, "pr");
     pullFixtures(replayBenchFixtures, "base");
+    pullGameFiles("pr");
+    pullGameFiles("base");
     pullPipelineBenchFixtures("pr");
     pullPipelineBenchFixtures("base");
     run(["bun", "run", preload], "pr");
@@ -97,6 +109,7 @@ switch (operation) {
     const seedScript = ["apps/e2e/support/server/prepare-seeded-database.ts", "playwright/support/server/prepare-seeded-database.ts"].find((candidate) => existsSync(join(root, candidate)));
     if (!seedScript) throw new Error("Base revision has no prepare-seeded-database.ts");
     pullFixtures(seedFixtures, root);
+    pullGameFiles(root);
     run(["bun", seedScript], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
     break;
   }
@@ -173,7 +186,9 @@ switch (operation) {
       if (!Bun.deepEquals(features, expected)) {
         throw new Error(`Packaged RaceIQ must ship with the release feature flags ${JSON.stringify(expected)}, got ${JSON.stringify(features)}`);
       }
-      if (existsSync("dist/data/asset-packs.json")) await verifyPackedAssets("http://127.0.0.1:3117");
+      const packed = existsSync("dist/data/asset-packs.json");
+      if (env.RACEIQ_PACKED_BUILD === "1" && !packed) throw new Error("A release build must download its game packs, but dist/data/asset-packs.json is missing");
+      if (packed) await verifyPackedAssets("http://127.0.0.1:3117", "dist");
     } finally {
       server.kill();
     }

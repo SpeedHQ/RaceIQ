@@ -42,6 +42,16 @@ export function makeWheelGeometries(radius: number, width: number) {
   return { tire, surfaceBands, carcass, core, rim };
 }
 
+const TREAD_MARKS = 5;
+/** Evenly spaced solid strips across the tread, so a turning wheel reads from a distance. */
+export function makeTreadMarkGeometries(radius: number, width: number): THREE.BufferGeometry[] {
+  return Array.from({ length: TREAD_MARKS }, (_, index) => {
+    const mark = new THREE.CylinderGeometry(radius * 1.01, radius * 1.01, width, 2, 1, true, index * Math.PI * 2 / TREAD_MARKS, 0.2);
+    mark.rotateX(Math.PI / 2);
+    return mark;
+  });
+}
+
 /** Canonical right-positive steering angle in radians. */
 export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
   const { steeringCenter, steeringRange } = steering;

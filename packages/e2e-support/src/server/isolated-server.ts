@@ -11,6 +11,7 @@ interface IsolatedServerOptions {
   sourceEntry?: string;
   /** `disabled` answers the password question before the first start, `new-install` leaves it open for the wizard, `older-release` leaves the database untouched. */
   dashboardAccess?: "disabled" | "new-install" | "older-release";
+  /** Unset: setup is finished on this version. `true`: setup was finished before 1.0.0. `false`: setup never ran. */
   onboardingComplete?: boolean;
 }
 
@@ -62,7 +63,7 @@ export class IsolatedServer {
     const [backendPort, udpPort] = await availablePorts("tcp", "udp");
     const runtime = new IsolatedServer(root, dataDir, backendPort, udpPort, options);
     await mkdir(dataDir, { recursive: true });
-    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: options.onboardingComplete ?? true, udpPort: runtime.udpPort }));
+    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ ...(options.onboardingComplete === undefined ? { onboardingComplete: true, setupVersion: "1.0.0" } : { onboardingComplete: options.onboardingComplete }), udpPort: runtime.udpPort }));
     if (options.dashboardAccess !== "older-release") await runtime.initializeAccess();
     try {
       await runtime.startBackend();
@@ -97,7 +98,6 @@ export class IsolatedServer {
     throw new Error(`Strategy backfill did not settle: ${this.logs.slice(-12).join("")}`);
   }
   async restart(): Promise<void> { await this.stopChild(this.backend); this.backend = null; await this.startBackend(); }
-  // fallow-ignore-next-line unused-class-member -- race-strategy integration tests call this on the started server
   async crash(): Promise<void> {
     const backend = this.backend;
     if (!backend || backend.exitCode !== null || backend.signalCode !== null) throw new Error("Expected a running backend to crash");

@@ -27,7 +27,7 @@ Track contracts and neutral geometry/storage primitives support maps, AI prompts
 
 ## Data split and join contract
 - `packages/shared/data/tracks/meta/<slug>.json`: physical roster only (turn numbers, names, groups, straights).
-- `packages/shared/data/tracks/<gameId>/<slug>-segments.json`: geometry only (fraction ranges per segment key).
+- `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json`: geometry only (fraction ranges per segment key).
 - `joinSegments` builds display-ready labeled segments from one facts file + one geometry file.
 - `splitSegments` is inverse for editors/normalization loops.
 - Fact keys come from `keys.ts`; straight keys are `s<number>` and corner keys are `t<number>` or `tN-M`.
@@ -113,7 +113,7 @@ Map correspondence matters beyond counts: Montréal T10 is the main hairpin and 
 
 ## Add/extend safely
 - Add/modify facts for a layout in `packages/shared/data/tracks/meta/<slug>.json` and keep turn numbering complete and ordered.
-- Add/refresh one-game geometry in `packages/shared/data/tracks/<gameId>/<slug>-segments.json` via generation.
+- Add/refresh one-game geometry in `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json` via generation.
 - For new game support, add the catalog loader to its metadata owner and map shared names only for verified one-to-one equivalents.
 - For generated geometry, use:
   - `bun run tracks:segments --track <slug> [--game <gameId>]` for dry run.

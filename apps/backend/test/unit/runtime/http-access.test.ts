@@ -266,13 +266,13 @@ describe("HTTP access policy", () => {
   });
 
   test("stream overlay reads need no sign-in; writes and other data still do", async () => {
-    for (const path of ["/ws", "/api/overlays/displayed-layout", "/api/overlays/host", "/api/sessions", "/api/sessions/12/recap", "/api/track-outline/7", "/api/track-boundaries/7", "/api/track-sector-boundaries/7"]) {
+    for (const path of ["/ws", "/api/overlays/displayed-layout", "/api/overlays/host", "/api/sessions", "/api/sessions/12/recap", "/api/track-outline/7", "/api/track-boundaries/7", "/api/track-sector-boundaries/7", "/api/game-data/lmu", "/api/game-data/fm-2023"]) {
       expect(await lan.authorize(request(path))).toBeUndefined();
     }
-    for (const path of ["/api/settings", "/api/sessions/12", "/api/sessions/12/laps", "/api/overlays/layout", "/api/overlays/displayed-layout/extra", "/api/overlays/active-layout", "/api/overlays/presets", "/api/overlays/presets/saved", "/api/laps"]) {
+    for (const path of ["/api/settings", "/api/sessions/12", "/api/sessions/12/laps", "/api/overlays/layout", "/api/overlays/displayed-layout/extra", "/api/overlays/active-layout", "/api/overlays/presets", "/api/overlays/presets/saved", "/api/laps", "/api/game-data", "/api/game-data/unknown", "/api/game-data/..%2Flmu", "/api/game-data/lmu/extra"]) {
       expect((await lan.authorize(request(path)))?.status).toBe(401);
     }
-    for (const [method, path] of [["PUT", "/api/overlays/active-layout"], ["PUT", "/api/overlays/presets/saved"], ["DELETE", "/api/overlays/presets/saved"], ["POST", "/api/overlays/host/start"], ["POST", "/api/overlays/host/editing"], ["DELETE", "/api/track-outline/7"]] as const) {
+    for (const [method, path] of [["PUT", "/api/overlays/active-layout"], ["PUT", "/api/overlays/presets/saved"], ["DELETE", "/api/overlays/presets/saved"], ["POST", "/api/overlays/host/start"], ["POST", "/api/overlays/host/editing"], ["DELETE", "/api/track-outline/7"], ["POST", "/api/game-data/lmu"], ["PUT", "/api/game-data/lmu"]] as const) {
       expect((await lan.authorize(new Request(`http://localhost:3117${path}`, { method })))?.status).toBe(401);
     }
     expect((await lan.authorize(request("/ws", { origin: "https://attacker.example" })))?.status).toBe(403);

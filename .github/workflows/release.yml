@@ -48,11 +48,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: bun packages/tooling-release/src/ci/compute-release-version.ts
 
-  # Built once: image conversion can differ between platforms, and every installer must expect the same hashes.
-  build-packs:
-    timeout-minutes: 30
+  # Installers contain no track maps or images, so the pack release they download from must be complete.
+  check-game-packs:
+    timeout-minutes: 15
     if: github.event_name == 'workflow_dispatch'
-    needs: compute-version
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -61,24 +60,15 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Set package version
-        run: bun packages/tooling/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
       - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Build asset packs
-        run: bun run packs:build "${{ needs.compute-version.outputs.version }}" asset-packs
-      - name: Upload asset packs
-        uses: actions/upload-artifact@v7
-        with:
-          name: raceiq-v${{ needs.compute-version.outputs.version }}-packs
-          path: asset-packs/
-          if-no-files-found: error
-          retention-days: 14
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check the game pack release
+        run: bun run packs:check-release
 
   build-windows:
     timeout-minutes: 30
     if: github.event_name == 'workflow_dispatch'
-    needs: [compute-version, build-packs]
+    needs: [compute-version, check-game-packs]
     runs-on: windows-latest
     permissions:
       contents: read
@@ -100,7 +90,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Pull database upgrade fixtures
         run: bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/integration/db/database-path.test.ts
@@ -111,12 +101,6 @@ jobs:
 
       - name: Generate release note artifact
         run: bun packages/tooling-release/src/release/generate-release-note.ts "${{ needs.compute-version.outputs.version }}"
-
-      - name: Download asset packs
-        uses: actions/download-artifact@v8
-        with:
-          name: raceiq-v${{ needs.compute-version.outputs.version }}-packs
-          path: asset-packs
 
       - uses: actions/upload-artifact@v7
         with:
@@ -132,7 +116,7 @@ jobs:
 
       - name: Build Windows desktop app
         env:
-          RACEIQ_ASSET_PACKS: ${{ github.workspace }}/asset-packs/asset-packs.json
+          RACEIQ_PACKED_BUILD: "1"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build
@@ -143,6 +127,8 @@ jobs:
         run: bun check --build
 
       - name: Smoke packaged server
+        env:
+          RACEIQ_PACKED_BUILD: "1"
         run: bun packages/tooling/ci/workflow-ops.ts smoke-server
 
       - name: Collect desktop installer
@@ -158,7 +144,7 @@ jobs:
 
   build-linux:
     if: github.event_name == 'workflow_dispatch'
-    needs: [compute-version, build-packs]
+    needs: [compute-version, check-game-packs]
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -170,17 +156,12 @@ jobs:
         run: bun packages/tooling/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Download asset packs
-        uses: actions/download-artifact@v8
-        with:
-          name: raceiq-v${{ needs.compute-version.outputs.version }}-packs
-          path: asset-packs
       - uses: dtolnay/rust-toolchain@stable
       - name: Install desktop build dependencies
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev patchelf zsync xvfb dbus
       - name: Build Linux desktop app
         env:
-          RACEIQ_ASSET_PACKS: ${{ github.workspace }}/asset-packs/asset-packs.json
+          RACEIQ_PACKED_BUILD: "1"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build
@@ -197,6 +178,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Smoke packaged server
+        env:
+          RACEIQ_PACKED_BUILD: "1"
         run: bun packages/tooling/ci/workflow-ops.ts smoke-server
       # AppImage update tools install this file over existing servers, so it must start as shipped.
       - name: Smoke desktop AppImage
@@ -240,7 +223,7 @@ jobs:
 
   build-macos:
     if: github.event_name == 'workflow_dispatch'
-    needs: [compute-version, build-packs]
+    needs: [compute-version, check-game-packs]
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -255,14 +238,9 @@ jobs:
         run: bun packages/tooling/ci/update-release-version.ts "$VERSION"
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Download asset packs
-        uses: actions/download-artifact@v8
-        with:
-          name: raceiq-v${{ needs.compute-version.outputs.version }}-packs
-          path: asset-packs
       - name: Build, sign and notarize macOS app
         env:
-          RACEIQ_ASSET_PACKS: ${{ github.workspace }}/asset-packs/asset-packs.json
+          RACEIQ_PACKED_BUILD: "1"
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -279,6 +257,8 @@ jobs:
           xcrun stapler validate RaceIQ.app
           spctl --assess --type execute --verbose=2 RaceIQ.app
       - name: Smoke packaged server
+        env:
+          RACEIQ_PACKED_BUILD: "1"
         run: bun packages/tooling/ci/workflow-ops.ts smoke-server
       - name: Collect release artifacts
         run: bun packages/tooling/desktop/collect-artifacts.ts "$VERSION"
@@ -335,8 +315,8 @@ jobs:
       seed-runner: ubuntu-latest
   draft-release:
     timeout-minutes: 30
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-packs.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
-    needs: [compute-version, build-packs, build-windows, build-linux, build-macos, upgrade-smoke, playwright-test]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.check-game-packs.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
+    needs: [compute-version, check-game-packs, build-windows, build-linux, build-macos, upgrade-smoke, playwright-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -372,13 +352,6 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-linux/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/fm-2023-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/f1-2025-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/acc-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/ac-evo-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/iracing-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/lmu-pack.zip
-            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-packs/ams2-pack.zip
             artifacts/latest.json
           fail_on_unmatched_files: true
           body_path: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-release-note/releasenote.md

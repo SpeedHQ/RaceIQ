@@ -1,4 +1,4 @@
-import { readdirSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { extname, join, relative, resolve } from "node:path";
 
@@ -67,7 +67,7 @@ function rewriteReferences(content: string, conversions: Conversion[]): string {
     rewritten = rewritten.replace(exactPath, newPath);
   }
 
-  const localImagePath = new RegExp("(?<![A-Za-z0-9+.-])/(?:car-images|iracing-car-images)/[^\\s\"'`?#),;]+?\\.(?:png|jpe?g)(?=($|[?#\"'`),;\\s]))", "gi");
+  const localImagePath = new RegExp("(?<![A-Za-z0-9+.-])/game-images/[^\\s\"'`?#),;]+?\\.(?:png|jpe?g)(?=($|[?#\"'`),;\\s]))", "gi");
   rewritten = rewritten.replace(localImagePath, (value) => value.replace(referenceExtensions, ".webp"));
 
   rewritten = rewritten.replace(/(<link\b[^>]*\bhref=["']\/favicon\.webp["'][^>]*\btype=["'])image\/png/gi, "$1image/webp");
@@ -81,7 +81,10 @@ async function rewritePackagedReferences(conversions: Conversion[], publicDir: s
     const file = Bun.file(path);
     const content = await file.text();
     const rewritten = rewriteReferences(content, conversions);
-    if (rewritten !== content) await Bun.write(path, rewritten);
+    if (rewritten === content) continue;
+    // Downloaded game files are read-only, and so are their copies.
+    chmodSync(path, 0o644);
+    await Bun.write(path, rewritten);
   }
 }
 

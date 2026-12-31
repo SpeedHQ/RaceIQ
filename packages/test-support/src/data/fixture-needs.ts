@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { posix, resolve } from "node:path";
-import { remoteFixturePaths } from "./remote-fixtures";
+import { GAME_FILES, GAME_PACKS_PIN_PATH, remoteFixturePaths } from "./remote-fixtures";
 
 // Loaded by the root test preload and by the pre-install seed key: Bun and Node built-ins only.
 
@@ -432,7 +432,7 @@ const fixtureStem = (path: string): string =>
   posix.basename(path).replace(/\.(bin\.gz|capture\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
 
 export interface FixtureNeeds {
-  /** Remote fixtures the files read. */
+  /** Remote fixtures the files read, and the pattern of all game files. */
   needed: Set<string>;
   /** Subset that no file downloads by itself with `pullRemoteFixtures`. */
   external: Set<string>;
@@ -444,7 +444,9 @@ export interface FixtureNeeds {
  */
 export function createFixtureNeeds(root: string): (files: Iterable<string>) => FixtureNeeds {
   const paths = remoteFixturePaths(root);
-  if (paths.length === 0) return () => ({ needed: new Set(), external: new Set() });
+  // Tests read track files through production code, which this scan does not follow.
+  const gameFiles = existsSync(resolve(root, GAME_PACKS_PIN_PATH)) ? GAME_FILES : [];
+  if (paths.length === 0) return () => ({ needed: new Set(gameFiles), external: new Set() });
   const matchers = paths.map((path) => ({
     path,
     stem: fixtureStem(path),
@@ -466,9 +468,9 @@ export function createFixtureNeeds(root: string): (files: Iterable<string>) => F
     return entry;
   };
   return (files) => {
-    const needed = new Set<string>();
-    const external = new Set<string>();
     const queue = [...files];
+    const needed = new Set<string>(queue.length > 0 ? gameFiles : []);
+    const external = new Set<string>();
     const seen = new Set(queue);
     for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
       const { targets, named, selfPulls } = visit(file);

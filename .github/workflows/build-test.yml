@@ -274,6 +274,15 @@ jobs:
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.verification_mode != 'affected' }}
 
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
+          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Type-check server, shared, scripts, and tests
         run: |
           if [ "$FULL" = true ]; then
@@ -283,17 +292,6 @@ jobs:
           fi
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.verification_mode != 'affected' }}
-      - name: Set fixture cache path
-        if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
-        shell: bash
-        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
-      - name: Cache remote fixtures
-        if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Verify seeded database upgrade
         if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
         env:
@@ -367,7 +365,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
       # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
       - name: Keep integration test files in memory
@@ -460,7 +458,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
           restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
       - name: Run recording tests
         run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
@@ -512,6 +510,9 @@ jobs:
       - uses: ./.github/actions/bun-cache
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+      # Code imports these files; without them the audit reports missing modules.
+      - name: Pull imported game files
+        run: bun run assets:pull fm-2023/tracks/hakone-s-1641.track.svg "packages/game-*-metadata/assets/**"
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit

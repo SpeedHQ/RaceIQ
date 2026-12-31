@@ -37,7 +37,8 @@
     "./support/session-fixtures": "./src/support/session-fixtures.ts",
     "./support/tunes": "./src/support/tunes.ts",
     "./support/seeded/recordings": "./src/support/seeded/recordings.ts",
-    "./support/route-health": "./src/support/route-health.ts"
+    "./support/route-health": "./src/support/route-health.ts",
+    "./server/catalog-pack": "./src/server/catalog-pack.ts"
   },
   "scripts": {
     "lint": "oxlint .",

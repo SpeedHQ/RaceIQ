@@ -50,6 +50,7 @@
     "@raceiq/e2e-support": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*"
   },

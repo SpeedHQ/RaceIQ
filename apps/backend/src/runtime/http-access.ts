@@ -1,3 +1,4 @@
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -16,10 +17,10 @@ const devLocalAiProxyToken = process.env.NODE_ENV !== "production" ? process.env
 /**
  * Read-only data the stream overlay page (`/overlay`) needs. Public on purpose, so OBS browser
  * sources work without signing in: live telemetry (`/ws`, which accepts only subscription
- * messages), the displayed overlay layout and host status, the session list and recap, and track geometry.
+ * messages), the displayed overlay layout and host status, the session list and recap, track geometry, and each game's car and track names.
  * Only GET/HEAD; other writes still need sign-in.
  */
-const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|displayed-layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+const PUBLIC_OVERLAY_READS = new RegExp(/^\/(?:ws|api\/overlays\/(?:host|displayed-layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+|api\/game-data\/(?:GAME_ID))$/.source.replace("GAME_ID", KNOWN_GAME_IDS.join("|")));
 
 /** Layouts the desktop overlay canvas loads to edit. Browsers send no Origin on same-origin GETs, so none is required. */
 function isLocalOverlayLayoutRead(request: Request, pathname: string): boolean {
