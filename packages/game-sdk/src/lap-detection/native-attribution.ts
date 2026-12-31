@@ -172,6 +172,12 @@ function appendObservedIntervals(stints: DriverAttributionStint[], previous: Obs
   return true;
 }
 
+/** Every buffered packet keeps its clock, so equal strings must share one copy. */
+function shareClockText(clock: NativeSourceClock, previous: NativeSourceClock): void {
+  if (previous.domain === clock.domain) clock.domain = previous.domain;
+  if (previous.source === clock.source) clock.source = previous.source;
+}
+
 /** One tracker per detector lifetime; a reset never reuses earlier clock coverage. */
 export class NativeAttributionTracker {
   private previous: Observation | null = null;
@@ -196,6 +202,7 @@ export class NativeAttributionTracker {
       clock.sessionId = this.previous.clock.sessionId;
       clock.source = this.previous.clock.source;
     }
+    if (this.previous) shareClockText(clock, this.previous.clock);
     const elapsedMs = this.previous && this.previous.clock.sessionId === clock.sessionId && this.previous.clock.domain === clock.domain
       ? clock.atMs - this.previous.clock.atMs : 0;
     if (elapsedMs < 0) { this.reset = true; this.sourceComplete = false; }
