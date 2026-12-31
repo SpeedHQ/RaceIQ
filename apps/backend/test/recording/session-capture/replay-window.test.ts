@@ -125,7 +125,7 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
     test("a slice index built under another parser version is not used", async () => {
       const lapId = lapIds[0]!;
       const { payload, ...key } = (await getLapSliceIndex(lapId))!;
-      const revised = key.parserVersion.replace("#2", "");
+      const revised = key.parserVersion.replace("#3", "#2");
       expect(revised === key.parserVersion).toBe(gameId !== "f1-2025");
       await saveLapSliceIndex(lapId, { ...key, parserVersion: gameId === "f1-2025" ? revised : `${key.parserVersion}-old` }, payload, null);
       try {

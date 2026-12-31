@@ -71,6 +71,8 @@ interface F1ParserCheckpoint {
   seenStartLightsAt?: number;
   raceStartAt?: number;
   lastHeaderSessionTime?: number;
+  sessionObservedAtSeconds?: number;
+  participantsObservedAtSeconds?: number;
 }
 
 type F1FrameHeader = Pick<F1Header, "overallFrameIdentifier" | "sessionTime">;
@@ -379,7 +381,7 @@ function validDriverHistory(value: unknown): boolean {
   return hasFiniteFields(value, ["bestS1", "bestS2", "bestS3", "lastS1", "lastS2", "lastS3", "bestLapTime"]);
 }
 const INVALID_CHECKPOINT = "Invalid or unsupported F1-2025 parser checkpoint";
-const CHECKPOINT_TIMES = ["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime"];
+const CHECKPOINT_TIMES = ["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime", "sessionObservedAtSeconds", "participantsObservedAtSeconds"];
 const CHECKPOINT_STATES = ["motion", "carTelemetry", "lapData", "finalClassification", "carStatus", "carDamage", "carSetup", "motionEx", "session"] as const;
 
 function validCheckpointFrames({ format, version, openFrame, lastFrame, packetFormat, playerCarIndex }: F1ParserCheckpoint): boolean {
@@ -527,6 +529,8 @@ export class F1StateAccumulator {
       seenStartLightsAt: this.seenStartLightsAt,
       raceStartAt: this.raceStartAt,
       lastHeaderSessionTime: this.lastHeaderSessionTime,
+      sessionObservedAtSeconds: this.sessionObservedAtSeconds ?? undefined,
+      participantsObservedAtSeconds: this.participantsObservedAtSeconds ?? undefined,
     };
     // JSON numbers support -0, but stringify normally discards its sign.
     const json = JSON as typeof JSON & { rawJSON(text: string): unknown };
@@ -536,7 +540,14 @@ export class F1StateAccumulator {
     );
   }
 
+  /** Restored state is no proof of who drives until the game sends its session and participants again. */
   restoreCheckpoint(bytes: Uint8Array): void {
+    this.resumeCheckpoint(bytes);
+    this.invalidateDriverEvidence();
+  }
+
+  /** Continues the recording the checkpoint was taken from, so driver evidence keeps its original times and still expires. */
+  resumeCheckpoint(bytes: Uint8Array): void {
     const checkpoint = parseCheckpoint(bytes);
     const sessionUID = parseCheckpointSessionUID(checkpoint.sessionUID);
     this.sessionUID = sessionUID;
@@ -545,9 +556,12 @@ export class F1StateAccumulator {
     this.motion = checkpoint.motion; this.carTelemetry = checkpoint.carTelemetry; this.lapData = checkpoint.lapData;
     this.finalClassification = checkpoint.finalClassification; this.carStatus = checkpoint.carStatus;
     this.carDamage = checkpoint.carDamage; this.carSetup = checkpoint.carSetup; this.motionEx = checkpoint.motionEx;
-    this.session = checkpoint.session; this.participants = checkpoint.participants.slice();
-    this.participantsObservedAtSeconds = null;
-    this.sessionObservedAtSeconds = null;
+    // Checkpoints from before driver ownership was recorded hold a boolean here.
+    const isSpectating: unknown = checkpoint.session?.isSpectating;
+    this.session = checkpoint.session && typeof isSpectating === "boolean" ? { ...checkpoint.session, isSpectating: Number(isSpectating) } : checkpoint.session;
+    this.participants = checkpoint.participants.slice();
+    this.sessionObservedAtSeconds = checkpoint.sessionObservedAtSeconds ?? null;
+    this.participantsObservedAtSeconds = checkpoint.participantsObservedAtSeconds ?? null;
     this.driverHistory = new Map(checkpoint.driverHistory);
     this.driverLapSectors = new Map(checkpoint.driverLapSectors.map(([driver, sectors]) => [driver, new Map(sectors)]));
     this.playerCarIndex = checkpoint.playerCarIndex;
