@@ -8,7 +8,7 @@ const onlineState = (accountEpoch = "epoch-a", revision = 1): OnlineState => ({
   connection: { status: "signed_out" }, invited: null, accountBlocked: false, identity: null,
   policy: { status: "available", versions: { termsVersion: "terms-1", privacyVersion: "privacy-1" }, termsUrl: "https://raceiq.example/terms", privacyUrl: "https://raceiq.example/privacy" },
   consent: { status: "not_accepted" }, preferences: null, persistedPreferences: null,
-  preferencePersistence: "unconfirmed", uploadAllowed: false,
+  preferencePersistence: "unconfirmed", setupSharing: { enabled: false, persistence: "confirmed" }, uploadAllowed: false,
   sync: { status: "idle", blockedBy: null, queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null },
   publicationWithdrawal: { status: "none", error: null },
 });

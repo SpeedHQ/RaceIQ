@@ -420,10 +420,14 @@ export async function previewSessionDownsample(request: SessionDownsampleRequest
 }
 
 function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
-  const game = getServerGame(source.gameId);
+  return createDownsampleRecordingInput(source.gameId, () => iterateSessionCaptureRecordsFromSource(source, { strict: true }), lapIndexes);
+}
+
+export function createDownsampleRecordingInput(gameId: GameId, records: DownsampleRecordingInput["records"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+  const game = getServerGame(gameId);
   return {
-    gameId: source.gameId,
-    records: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
+    gameId,
+    records,
     createTelemetryParser: () => {
       let state = game.createParserState?.() ?? null;
       let started = false;

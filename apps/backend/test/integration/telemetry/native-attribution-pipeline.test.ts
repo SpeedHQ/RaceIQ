@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { F1StateAccumulator } from "@raceiq/game-f1-2025/f1-state";
 import { F1_HEADER_SIZE, F1_PACKET_IDS, type F1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -100,6 +100,47 @@ async function capture(options: { db?: CapturingDbAdapter; onMidpoint?: () => Pr
   await pipeline.finalizeCurrentSession();
   return db;
 }
+
+describe("the driver of a live F1 session", () => {
+  const online = (session: string, networkId = 7) => sourceActor(session, networkId);
+  const offline = (session: string): NativeDriverActor => ({ ...sourceActor(session), source: "f1-2025-udp-local-controller", actorId: `${session}:local-player` });
+  const isOwn = async (adapter: RealDbAdapter, actor: NativeDriverActor) => {
+    adapter.invalidateDriverBindingSnapshot();
+    const { bindings } = await adapter.getDriverBindings(actor);
+    return bindings.some((entry) => entry.gameId === "f1-2025" && entry.sourceKind === actor.source && entry.nativeIdentity === encodeNativeDriverBinding(actor));
+  };
+  const live = () => new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } });
+  const forget = () => client.execute("DELETE FROM local_game_bindings WHERE game_id='f1-2025'");
+  beforeEach(forget);
+  afterAll(forget);
+
+  test("is recognized online, offline, and when changing between them", async () => {
+    const adapter = live();
+    for (const actor of [online("11"), offline("12"), online("13"), online("14", 3)]) expect(await isOwn(adapter, actor)).toBe(true);
+  });
+
+  test("stays the first one when the network ID changes during a session, also after a restart", async () => {
+    const adapter = live();
+    expect(await isOwn(adapter, online("21", 7))).toBe(true);
+    expect(await isOwn(adapter, online("21", 8))).toBe(false);
+    expect(await isOwn(live(), online("21", 8))).toBe(false);
+    expect(await isOwn(adapter, online("21", 7))).toBe(true);
+  });
+
+  test("is not recognized in an imported recording", async () => {
+    for (const sourceOrigin of [undefined, { kind: "unknown" as const }, { kind: "portable_import" as const, originalActivityId: crypto.randomUUID() }]) {
+      expect(await isOwn(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin }), online("31"))).toBe(false);
+    }
+  });
+
+  test("stays the one the driver confirmed for that session, and is recognized again in the next one", async () => {
+    await upsertLocalGameBinding({ ...binding(online("41", 8)), id: crypto.randomUUID() });
+    expect(await isOwn(live(), online("41", 7))).toBe(false);
+    expect(await isOwn(live(), online("41", 8))).toBe(true);
+    const adapter = live();
+    for (const actor of [online("42"), offline("43")]) expect(await isOwn(adapter, actor)).toBe(true);
+  });
+});
 
 describe("native source -> live pipeline -> detector -> attribution persistence", () => {
   test("recording-off captures fractional same-domain bounds and closes only after attribution", async () => {

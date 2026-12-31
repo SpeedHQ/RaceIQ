@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
 import { IS_DEV, IS_E2E } from "@raceiq/runtime-config/env";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getHttpAccess, hasDirectLocalAiAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { udpListener } from "../runtime/udp-listener";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
@@ -45,7 +46,7 @@ import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
 const onlineService = getOnlineService();
-const onlineRoutes = createOnlineApplicationRoutes(onlineService, onlineService, { isDev: IS_DEV, serverPort: Number(process.env.SERVER_PORT) || 3117 });
+const createOnlineRoutes = () => createOnlineApplicationRoutes(onlineService, onlineService, { isDev: IS_DEV, serverPort: Number(process.env.SERVER_PORT) || 3117 });
 
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
@@ -114,7 +115,7 @@ const app = new Hono()
   .route("/", f125Routes)
   .route("/", miscRoutes)
   .route("/", cacheRoutes)
-  .route("/", onlineRoutes);
+  .route("/", featureFlags().leaderboard ? createOnlineRoutes() : new Hono() as unknown as ReturnType<typeof createOnlineRoutes>);
 
 // Fixture import/replay routes stay unavailable in normal production. Compiled
 // Playwright runs opt in explicitly so they exercise the packaged server too.

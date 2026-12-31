@@ -44,6 +44,8 @@ export interface OnlineMessages {
   online_error_external_open_failed: () => string;
   online_error_f1_sanitization_failed: () => string;
   online_error_ineligible_lap: () => string;
+  online_error_mode_not_allowed: () => string;
+  online_error_app_update_required: () => string;
   online_error_internal_error: () => string;
   online_error_invalid_request: () => string;
   online_error_lap_identity_conflict: () => string;
@@ -65,6 +67,8 @@ export interface OnlineMessages {
   online_error_service_unavailable: () => string;
   online_error_sharing_required: () => string;
   online_error_sign_ups_closed: () => string;
+  online_error_banned: () => string;
+  online_error_too_many_requests: () => string;
   online_error_stale_state: () => string;
   online_error_unknown_car: () => string;
   online_error_unknown_track: () => string;
@@ -136,6 +140,10 @@ export interface OnlineMessages {
   online_refusal_duplicate_lap: () => string;
   online_refusal_file_mismatch: () => string;
   online_refusal_fingerprint_mismatch: () => string;
+  online_refusal_tampered: () => string;
+  online_refusal_check_failed: () => string;
+  online_refusal_private_data: () => string;
+  online_refusal_mode_not_allowed: () => string;
   online_refusal_incomplete_lap: () => string;
   online_refusal_invalid_lap: () => string;
   online_refusal_not_a_flying_lap: () => string;
@@ -156,6 +164,10 @@ export interface OnlineMessages {
   online_service_unavailable: () => string;
   online_share_help: () => string;
   online_share_title: () => string;
+  online_setup_share_title: () => string;
+  online_setup_share_help: () => string;
+  online_setup_share_pending: () => string;
+  online_setup_share_failed: () => string;
   online_sign_in_waiting: () => string;
   online_sign_out: () => string;
   online_signed_in: () => string;

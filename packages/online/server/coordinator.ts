@@ -9,6 +9,8 @@ const RECONCILE_INTERVAL = "60 seconds";
 /** A faster lap on the same car and track replaces a waiting one, so a driver who keeps improving sends once per wait. */
 const UPLOAD_WAIT_MS = 6 * 60 * 60 * 1000;
 const LONGEST_RESULT_CHECK_MS = 60 * 60 * 1000;
+/** An accepted lap only changes when someone removes it. */
+const ACCEPTED_LAP_CHECK_MS = 24 * 60 * 60 * 1000;
 
 const call = <T>(run: () => Promise<T>) => Effect.tryPromise({ try: run, catch: (cause) => cause });
 
@@ -74,7 +76,8 @@ export function createOnlineUploadFollower<Account extends { accountId: string }
         yield* call(() => port.reofferOnlineLap(lapId, remoteJobId));
         continue;
       }
-      yield* call(() => port.setOnlineLapServerState(lapId, remoteJobId, state, PENDING.has(state.status) ? nextCheckAt : null));
+      yield* call(() => port.setOnlineLapServerState(lapId, remoteJobId, state,
+        state.status === "accepted" ? new Date(now() + ACCEPTED_LAP_CHECK_MS).toISOString() : PENDING.has(state.status) ? nextCheckAt : null));
     }
   }));
 }

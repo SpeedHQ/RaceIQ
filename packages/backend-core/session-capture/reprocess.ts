@@ -614,6 +614,13 @@ async function replaceLaps(
     return buildReplacement(detected, preserved, input.versionIdentity, metricsByCapturedLap, runsByCapturedLap,
       originalGuid, originalGuid ? input.original?.capture.sourceWindows.get(originalGuid) : undefined);
   });
+  // Offsets in the rebuilt recording differ from those the recorder saved, also for a lap that did not move.
+  for (const { lapId, rawByteOffset, rawFrameCount } of replacements) {
+    if (lapId === null || input.original?.capture.windows.get(lapId)?.rawByteOffset !== rawByteOffset) continue;
+    await transaction.execute({
+      sql: "UPDATE laps SET raw_byte_offset = ? WHERE id = ? AND raw_frame_count = ?", args: [rawByteOffset, lapId, rawFrameCount],
+    });
+  }
   const { carriedOntoPreserved, unplacedNotes } = propagateOrphanMetadata(available, replacements, frameInterval);
   await appendUnplacedNotes(transaction, input.sessionId, unplacedNotes);
   const afterCommit = await replaceLapsForSession(

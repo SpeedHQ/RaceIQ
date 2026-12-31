@@ -37,6 +37,8 @@ import { closeNativeOriginalActivitySource, finalizeNativeOriginalActivitySource
 import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 
 const AC_EVO_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "ac-evo-control:local-player", bindingScope: "installation" });
+/** F1 names its own local player in each packet: offline without a network ID, online with one. */
+const F1_LOCAL_DRIVER_SOURCES: ReadonlySet<string> = new Set(["f1-2025-udp-local-controller", "f1-2025-udp-participant"]);
 const LMU_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "lmu-control:0", bindingScope: "installation" });
 
 /** What the recorder knows about one lap file at one instant. Plain data, so it can cross a thread boundary. */
@@ -166,12 +168,16 @@ export class RealDbAdapter implements DbAdapter {
         (actor.actorId === "ac-evo-control:local-player" || actor.actorId === "ac-evo-control:other") && actor.bindingScope === "installation") ||
       (actor.gameId === "lmu" && actor.source === "lmu-shared-memory-player-scoring" &&
         (actor.actorId === "lmu-control:0" || actor.actorId === "lmu-control:1" || actor.actorId === "lmu-control:2") && actor.bindingScope === "installation") ||
-      (actor.gameId === "f1-2025" && actor.source === "f1-2025-udp-local-controller" &&
-        actor.bindingScope === "session" && actor.actorId === (this.f1NativeIdentity?.sessionId === actor.sessionId
-          ? this.f1NativeIdentity.actorId : `${actor.sessionId}:local-player`)));
+      (actor.gameId === "f1-2025" && F1_LOCAL_DRIVER_SOURCES.has(actor.source) && actor.bindingScope === "session" &&
+        (this.f1NativeIdentity?.sessionId !== actor.sessionId || this.f1NativeIdentity.actorId === actor.actorId)));
     if (!localRole || this.options.sourceOrigin?.kind !== "native_capture") return snapshot;
     const existing = snapshot.bindings.find((binding) => binding.gameId === actor.gameId);
-    if (existing && (existing.confirmation === "user_confirmed" || existing.sourceKind !== actor.source)) return snapshot;
+    // An F1 identity names one session, so a choice the driver made in an earlier one says nothing about this one.
+    if (existing && ((existing.confirmation === "user_confirmed" && actor.gameId !== "f1-2025") || (existing.sourceKind !== actor.source &&
+        !(F1_LOCAL_DRIVER_SOURCES.has(actor.source) && F1_LOCAL_DRIVER_SOURCES.has(existing.sourceKind))))) return snapshot;
+    // Another player ID later in the same F1 session, also after a restart, is not proven to be the same driver.
+    if (existing && actor.gameId === "f1-2025" && existing.nativeIdentity !== encodeNativeDriverBinding(actor) &&
+        existing.nativeIdentity.endsWith(`"sessionId":"${actor.sessionId}"}`)) return snapshot;
     // Bind the SDK's defined local control role, not the currently observed actor.
     // A current AI/remote observation stays Other; no synthetic Self observation is made.
     if (actor.gameId === "f1-2025" && this.f1NativeIdentity?.sessionId !== actor.sessionId) {

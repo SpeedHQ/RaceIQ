@@ -6,10 +6,10 @@ import { db, readDb } from "@raceiq/db";
 import { claimLocalAccountOwner, getLocalAccountOwner } from "@raceiq/db/local-account-queries";
 import { deleteSession, insertSession } from "../../../db/session-queries";
 import { insertLap, updateCapturedLap, updateLapValidity } from "../../../db/lap-mutation-queries";
-import { laps, onlineFastestComboLaps, onlineFastestLapInitialization, sessions } from "@raceiq/db/schema";
+import { experimentRuns, experiments, experimentVersions, laps, onlineFastestComboLaps, onlineFastestLapInitialization, sessions } from "@raceiq/db/schema";
 import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
 import {
-  getAcceptedOnlineLap, getOnlineLapsToFollow, getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readLapUploadItems, readOnlineLapUpload,
+  getAcceptedOnlineLap, getConfirmedLapSetup, getOnlineLapsToFollow, getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readLapUploadItems, readOnlineLapUpload,
   refillOnlineWinners, reofferOnlineLap, retainOnlineLapRequest, setOnlineLapNextCheck, setOnlineLapRetryAfter, setOnlineLapServerState,
   settleOnlineLapUpload,
 } from "@raceiq/db/online-upload-queries";
@@ -48,6 +48,7 @@ function selfAttribution(sessionId: number, gameId: GameId, value: "Self" | "Oth
   };
   return { stints: [stint], attribution: value, source: { domain: clockDomain, startMs: 0, endMs: 10_000 } };
 }
+
 
 async function addLap(input: {
   gameId?: GameId;
@@ -282,7 +283,7 @@ function uploadRuntime(server: ReturnType<typeof leaderboardServer>, accountId: 
     async prepareRecording(lapId) {
       const lap = (await readOnlineLapUpload(lapId))!;
       return { gameId: "ac-evo", trackId: lap.trackId, carId: lap.carId, lapId, lapTimeMs: lap.lapTimeMs, ownerUserId: accountId, lapGuid: lap.lapGuid,
-        originalActivityId: lap.originalActivityId, sourceRevision: "revision", sourceKind: "native_capture", recording: new Uint8Array([1]), fingerprint: "fingerprint", isSourceCurrent: async () => true };
+        originalActivityId: lap.originalActivityId, sourceRevision: "revision", sourceKind: "native_capture", recording: new Uint8Array([1]), fingerprint: "fingerprint", setup: null, isSourceCurrent: async () => true };
     },
   }, { readOnlineLapUpload, retainOnlineLapRequest, settleOnlineLapUpload, setOnlineLapRetryAfter }, now);
   const follow = createOnlineUploadFollower({
@@ -404,6 +405,72 @@ test("a driver takes an accepted lap down once; a lap still being checked cannot
   } finally {
     server.stop();
     await deleteSession(lap.sessionId);
+  }
+});
+
+test("an accepted lap the server removes later leaves the board here too, and a held lap can be taken down", async () => {
+  const accountId = await ensureOwner();
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const server = leaderboardServer();
+  const asked = () => server.requests.filter((request) => request.startsWith("GET")).length;
+  const followAfter = (hours: number) => uploadRuntime(server, accountId, () => Date.now() + hours * 60 * 60_000).follow();
+  try {
+    await uploadRuntime(server, accountId).dispatch(lap.lapId);
+    Object.assign(server.only(), { status: "accepted", rank: 1 });
+    await followAfter(1);
+    await followAfter(20);
+    expect(asked()).toBe(1);
+    Object.assign(server.only(), { status: "held", rank: null });
+    await followAfter(26);
+    expect(await getAcceptedOnlineLap(accountId, server.only().id)).not.toBeNull();
+    server.uploads.clear();
+    await followAfter(60);
+    expect(await historyOf(accountId, lap.lapId)).toMatchObject({ delivery: "withdrawn", publication: "withdrawn" });
+  } finally {
+    server.stop();
+    await deleteSession(lap.sessionId);
+  }
+});
+
+test("after a lap ends with mode_not_allowed the next best lap is offered", async () => {
+  const accountId = await ensureOwner();
+  const trackId = evoTrack();
+  const carId = `next-car-${crypto.randomUUID()}`;
+  const slower = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 90 });
+  const best = await addLap({ origin: "native_capture", attribution: "Self", trackId, carId, time: 89 });
+  const winners = async () => (await getOnlineUploadWinnerPage(null, 250)).items.filter((item) => item.trackId === trackId).map(({ lapId }) => lapId);
+  try {
+    expect(await winners()).toEqual([best.lapId]);
+    await retainOnlineLapRequest(best.lapId, { accountId, idempotencyKey: "key", payloadFingerprint: "fingerprint" }, null);
+    expect(await settleOnlineLapUpload(best.lapId, accountId, "key", { result: "mode_not_allowed" })).toBe(true);
+    await refillOnlineWinners();
+    expect(await winners()).toEqual([slower.lapId]);
+  } finally {
+    await deleteSession(slower.sessionId);
+    await deleteSession(best.sessionId);
+  }
+});
+
+test("a setup goes with a lap only when the driver confirmed it and its bytes are intact", async () => {
+  const lap = await addLap({ origin: "native_capture", attribution: "Self", trackId: evoTrack(), time: 89 });
+  const setupContent = Buffer.from([0, 1, 2, 255]);
+  const setupSha256 = new Bun.CryptoHasher("sha256").update(setupContent).digest("hex");
+  const experiment = await db.insert(experiments).values({ gameId: "ac-evo", name: "Setup" }).returning({ id: experiments.id }).get();
+  try {
+    const version = await db.insert(experimentVersions).values({ experimentId: experiment.id, version: 1, label: "v1", setupContent, setupSha256 }).returning({ id: experimentVersions.id }).get();
+    const run = await db.insert(experimentRuns).values({ experimentId: experiment.id, versionId: version.id, state: "ended", targetLaps: 1, startedAt: "2026-01-01" }).returning({ id: experimentRuns.id }).get();
+    expect(await getConfirmedLapSetup(lap.lapId)).toBeNull();
+    await db.update(laps).set({ experimentRunId: run.id, experimentVersionId: version.id }).where(eq(laps.id, lap.lapId));
+    expect(await getConfirmedLapSetup(lap.lapId)).toBeNull();
+    await db.update(experimentRuns).set({ setupConfirmedAt: "2026-01-01" }).where(eq(experimentRuns.id, run.id));
+    const setup = await getConfirmedLapSetup(lap.lapId);
+    expect(Buffer.from(setup!.content)).toEqual(setupContent);
+    expect(setup!.sha256).toBe(setupSha256);
+    await db.update(experimentVersions).set({ setupSha256: "0".repeat(64) }).where(eq(experimentVersions.id, version.id));
+    expect(await getConfirmedLapSetup(lap.lapId)).toBeNull();
+  } finally {
+    await deleteSession(lap.sessionId);
+    await db.delete(experiments).where(eq(experiments.id, experiment.id));
   }
 });
 

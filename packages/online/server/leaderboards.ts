@@ -5,7 +5,7 @@ import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/ca
 import { Effect } from "effect";
 import { Hono } from "hono";
 import { z } from "zod";
-import { LEADERBOARD_GAME_IDS, type LeaderboardCar, type LeaderboardLap, type LeaderboardTrack } from "../contracts/leaderboard";
+import { LEADERBOARD_GAME_IDS, type LapAid, type LeaderboardCar, type LeaderboardLap, type LeaderboardTrack } from "../contracts/leaderboard";
 
 const DEFAULT_BOARDS_URL = "https://boards.getraceiq.com";
 const REQUEST_TIMEOUT = "8 seconds";
@@ -32,8 +32,30 @@ const BoardFile = z.object({
     lapTimeMs: z.number().int().positive(),
     acceptedAt: z.string(),
     gameVersion: z.string().nullable(),
+    assists: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).nullish(),
+    aids: z.object({ ers: z.boolean().nullable(), drs: z.boolean().nullable() }).nullish(),
   })),
 });
+
+type BoardRow = z.infer<typeof BoardFile>["rows"][number];
+
+const ASSISTS: Readonly<Record<string, LapAid>> = {
+  tc: "tc", abs: "abs", steering: "steering", braking: "braking", gearbox: "gearbox", pit: "pit", pitRelease: "pitRelease",
+  racingLine: "racingLine", ers: "ersAssist", drs: "drsAssist",
+};
+/** F1 numbers a manual gearbox 1, which is no help. */
+const isAssistUsed = (name: string, level: string | number | boolean) => name === "gearbox" ? Number(level) > 1 : Boolean(level) && level !== "off";
+
+/** Only what the recording shows was used: a value the game does not report is left out. */
+function aidsOf({ assists, aids }: BoardRow): LapAid[] {
+  const used = Object.entries(assists ?? {}).flatMap(([name, level]) => {
+    const aid = Object.hasOwn(ASSISTS, name) ? ASSISTS[name]! : null;
+    return aid && isAssistUsed(name, level) ? [aid] : [];
+  });
+  if (aids?.ers) used.push("ers");
+  if (aids?.drs) used.push("drs");
+  return used;
+}
 
 const gameQuery = zValidator("query", z.object({ gameId: z.string() }));
 const trackQuery = zValidator("query", z.object({ gameId: z.string(), trackId: z.string().min(1).max(512) }));
@@ -47,9 +69,10 @@ const readFile = <T>(baseUrl: string, path: string, schema: z.ZodType<T>) =>
     return schema.parse(await response.json());
   }).pipe(Effect.timeout(REQUEST_TIMEOUT));
 
-const localTrackId = (board: Board) => acEvoTrackId(board.trackId, board.layoutId);
+const localTrackId = (board: Board) => board.gameId === "ac-evo" ? acEvoTrackId(board.trackId, board.layoutId) : board.trackId;
 
 function carOf(board: Board): LeaderboardCar {
+  if (board.gameId === "f1-2025") return { id: board.carId, name: board.carName, class: "F1", imageUrl: null };
   const car = getAcEvoCarByDisplayName(board.carId);
   return {
     id: board.carId,
@@ -79,7 +102,7 @@ const lapsOf = (baseUrl: string, gameId: string, trackId: string) => Effect.gen(
   const laps = yield* Effect.forEach(boards, (board) => readFile(baseUrl, `boards/${board.boardId}.json`, BoardFile).pipe(
     Effect.map((file): LeaderboardLap[] => {
       const car = carOf(board);
-      return file?.rows.map((row) => ({ ...row, car })) ?? [];
+      return file?.rows.map(({ assists, aids, ...row }) => ({ ...row, aids: aidsOf({ ...row, assists, aids }), car })) ?? [];
     }),
   ), { concurrency: PARALLEL_BOARDS });
   return laps.flat();

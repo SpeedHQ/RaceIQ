@@ -1,5 +1,7 @@
 import { setImmediate as yieldToWorker } from "node:timers/promises";
-import { UPLOAD_GAME_ID, isUploadOpen, uploadPayloadFingerprint, type PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
+import { isUploadOpen, uploadPayloadFingerprint, type PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
+import type { LeaderboardGameId } from "@raceiq/online/contracts/leaderboard";
+import { getConfirmedLapSetup } from "@raceiq/db/online-upload-queries";
 import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
 import {
   iterateSessionCaptureRecords, type SessionCaptureRecord,
@@ -15,6 +17,10 @@ import {
   encodeNativeOnlineRecording, type OnlineRecordingErrorCode,
 } from "./online-recording-codec";
 
+import { restoreF1PacketSize } from "./f1-cut-packet";
+import { readF1LapSetup } from "./f1-lap-setup";
+import { assertF1ModeCounts } from "./f1-upload-mode";
+import { createLapUploadCopy } from "./lap-upload-copy";
 import { waitOnlineWorkerTestBarrier } from "../runtime/online-worker-test-hooks";
 const SOURCE_HOLD_CODES: Record<OnlineLapSourceHoldReason, OnlineRecordingErrorCode> = {
   source_unavailable: "recording_not_ready",
@@ -93,7 +99,7 @@ async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<Sessio
     }
     // A genuine next-boundary frame closes the intended lap. It is not skipped
     // as decoder-only context and never changes its native time or participant.
-    yield record;
+    yield source.gameId === "f1-2025" ? { ...record, frame: restoreF1PacketSize(record.frame) } : record;
   }
   if (!sawLap || contextOpen || ownedFrames !== source.window.frameCount ||
       trailingFrames !== source.window.trailingContextFrameCount) {
@@ -102,7 +108,7 @@ async function* onlineLapRecords(source: OnlineLapSource): AsyncGenerator<Sessio
 }
 
 /** Uses the same native detector integration as service processing, not packet-count guesses. */
-async function assertIntendedLap(bytes: Buffer, source: OnlineLapSource, lapTimeMs: number) {
+async function assertIntendedLap(gameId: LeaderboardGameId, bytes: Buffer, source: OnlineLapSource, lapTimeMs: number) {
   const inputs: TelemetryBatchInput[] = [];
   let count = 0;
   for (const record of iterateSessionCaptureRecords(bytes, 12, { strict: true })) {
@@ -118,17 +124,17 @@ async function assertIntendedLap(bytes: Buffer, source: OnlineLapSource, lapTime
     else throw new OnlineRecordingError("unsupported_recording_format");
     if (++count % 256 === 0) await yieldToWorker();
   }
-  const parser = getServerGame(UPLOAD_GAME_ID);
-  const result = await processTelemetryBatch(UPLOAD_GAME_ID, inputs, {
+  const parser = getServerGame(gameId);
+  const result = await processTelemetryBatch(gameId, inputs, {
     parser,
-    ...(parser.lapPolicy ? { policies: { [UPLOAD_GAME_ID]: parser.lapPolicy } } : {}),
+    ...(parser.lapPolicy ? { policies: { [gameId]: parser.lapPolicy } } : {}),
   });
   if (result.logicalLapCount !== 1) throw new OnlineRecordingError("unsupported_recording_format");
   const complete = result.laps.filter(lap => lap.complete && lap.valid);
   if (complete.length !== 1) throw new OnlineRecordingError("unsupported_recording_format");
   const lap = complete[0];
   const session = result.sessions.find(candidate => candidate.sessionKey === lap.sessionKey);
-  if (!session || session.gameId !== UPLOAD_GAME_ID || session.carId !== source.carId || session.trackId !== source.trackId ||
+  if (!session || session.gameId !== gameId || session.carId !== source.carId || session.trackId !== source.trackId ||
       lap.lapNumber !== source.lapNumber || Math.round(lap.lapTime * 1000) !== lapTimeMs ||
       !lap.sectors?.length || lap.sectors.length > 64 ||
       lap.sectors.some(sector => !Number.isFinite(sector) || !Number.isSafeInteger(Math.round(sector * 1000)) ||
@@ -174,7 +180,6 @@ function freezeSource(source: OnlineLapSource): OnlineLapSource {
 }
 
 function assertUploadableSource(source: OnlineLapSource, lapId: number): void {
-  if (!isUploadOpen(source.gameId)) throw new OnlineRecordingError("unsupported_recording_format");
   if (source.lapId !== lapId || !source.lapGuid || !source.originalActivityId || !source.sourceRevision ||
       (source.sourceKind !== "native_capture" && source.sourceKind !== "verified_portable")) {
     throw new OnlineRecordingError("activity_identity_ambiguous");
@@ -183,7 +188,7 @@ function assertUploadableSource(source: OnlineLapSource, lapId: number): void {
   if (!isWholeLapSelf(source.driverAttributionStints, source.sourceClock.startMs, source.sourceClock.endMs, source.sourceClock.domain)) {
     throw new OnlineRecordingError("mixed_driver_lap");
   }
-  if (source.capturedBinding.gameId !== UPLOAD_GAME_ID) throw new OnlineRecordingError("driver_identity_required");
+  if (source.capturedBinding.gameId !== source.gameId) throw new OnlineRecordingError("driver_identity_required");
 }
 
 function readLapTimeMs(source: OnlineLapSource): number {
@@ -197,23 +202,28 @@ function readLapTimeMs(source: OnlineLapSource): number {
 export async function prepareOnlineLapRecording(lapId: number): Promise<PreparedOnlineLapUpload> {
   try {
     const source = freezeSource(await readReadySource(lapId));
+    const { gameId } = source;
+    if (!isUploadOpen(gameId)) throw new OnlineRecordingError("unsupported_recording_format");
     assertUploadableSource(source, lapId);
     const lapTimeMs = readLapTimeMs(source);
     const native = await encodeNativeOnlineRecording(onlineLapRecords(source));
+    if (gameId === "f1-2025") assertF1ModeCounts(native);
     await assertNativeOnlineDriver(native, {
       carId: source.carId, trackId: source.trackId, capturedBinding: source.capturedBinding,
       sourceClockDomain: source.sourceClock.domain, sourceLapStartMs: source.sourceClock.startMs,
       sourceLapEndMs: source.sourceClock.endMs,
     });
-    await assertIntendedLap(native, source, lapTimeMs);
-    const recording = await compressNativeOnlineRecording(native);
+    const copy = await createLapUploadCopy(gameId, native, source.window.frameCount);
+    await assertIntendedLap(gameId, copy, source, lapTimeMs);
+    const recording = await compressNativeOnlineRecording(copy);
     const fingerprint = await uploadPayloadFingerprint(recording);
+    const setup = gameId === "f1-2025" ? readF1LapSetup(native) : await getConfirmedLapSetup(lapId);
     await yieldToWorker();
     const current = await readReadySource(lapId);
     if (current.ownerUserId !== source.ownerUserId) throw new OnlineRecordingError("activity_owner_conflict");
     if (!sameSource(source, current)) throw new OnlineRecordingError("lap_identity_conflict");
     return {
-      gameId: UPLOAD_GAME_ID, trackId: source.trackId, carId: source.carId, lapId, lapTimeMs, recording, fingerprint,
+      gameId, trackId: source.trackId, carId: source.carId, lapId, lapTimeMs, recording, fingerprint, setup,
       lapGuid: source.lapGuid, originalActivityId: source.originalActivityId,
       sourceRevision: source.sourceRevision, sourceKind: source.sourceKind, ownerUserId: source.ownerUserId,
       async isSourceCurrent() {

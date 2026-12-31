@@ -4,17 +4,19 @@ export interface OnlineKeystore {
   setSecret(key: string, value: string): Promise<void>;
 }
 export type OnlinePreferences = { visibility: OnlineVisibility };
+/** Whether setups go up with laps. `failed`: this PC sends none any more, but the server has not confirmed that yet. */
+type OnlineSetupSharing = { enabled: boolean; persistence: "confirmed" | "pending" | "failed" };
 export type PolicyVersions = { termsVersion: string; privacyVersion: string };
 export type OnlineErrorCode =
   | "offline" | "service_unavailable" | "policy_unavailable" | "policy_changed"
   | "not_connected" | "auth_failed" | "auth_cancelled" | "consent_required"
   | "stale_state" | "invalid_request" | "preferences_failed" | "sharing_required" | "rate_limited"
-  | "unsupported_game" | "unknown_track" | "unknown_car" | "ineligible_lap" | "capture_active"
+  | "unsupported_game" | "mode_not_allowed" | "app_update_required" | "unknown_track" | "unknown_car" | "ineligible_lap" | "capture_active"
   | "driver_identity_required" | "mixed_driver_lap" | "activity_identity_ambiguous"
   | "activity_revision_conflict" | "activity_owner_conflict" | "lap_owner_conflict" | "lap_identity_conflict"
   | "f1_sanitization_failed" | "validation_rejected" | "account_unavailable"
   | "unsupported_recording_format" | "recording_too_large" | "recording_not_ready"
-  | "not_invited" | "uploads_paused" | "upload_in_progress" | "sign_ups_closed" | "not_found"
+  | "not_invited" | "uploads_paused" | "upload_in_progress" | "sign_ups_closed" | "banned" | "too_many_requests" | "not_found"
   | "name_taken" | "name_not_allowed" | "name_changed_recently"
   | "unpublish_failed" | "external_open_failed" | "internal_error";
 export type OnlineError = {
@@ -82,6 +84,7 @@ export type OnlineState = {
   preferences: OnlinePreferences | null;
   persistedPreferences: OnlinePreferences | null;
   preferencePersistence: "unconfirmed" | "confirmed" | "pending" | "failed";
+  setupSharing: OnlineSetupSharing;
   uploadAllowed: boolean;
   sync: OnlineSync;
   publicationWithdrawal: OnlinePublication;
@@ -95,7 +98,9 @@ export type ConnectResult =
   | { ok: true; state: OnlineState; authorizationUrl: string; flowId: string }
   | { ok: false; error: OnlineError; state: OnlineState };
 export type ConsentInput = OnlineMutationContext & { acceptedPolicyVersions: PolicyVersions };
-export type PreferencesInput = OnlineMutationContext & { preferences: OnlinePreferences };
+/** One choice at a time: sharing laps and sharing setups are independent. */
+export type OnlinePreferenceChange = OnlinePreferences | { shareSetups: boolean };
+export type PreferencesInput = OnlineMutationContext & { preferences: OnlinePreferenceChange };
 export type CancelSignInInput = OnlineMutationContext & { flowId: string };
 export type DisplayNameInput = OnlineMutationContext & { displayName: string | null };
 export type ExportAccountResult = { ok: true; data: string } | { ok: false; error: OnlineError; state: OnlineState };

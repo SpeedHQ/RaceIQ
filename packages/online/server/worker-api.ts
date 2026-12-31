@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import type { LeaderboardGameId } from "../contracts/leaderboard";
 import { OnlineAdapterError, type OnlineFailureCode } from "./adapter-error";
 
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -18,6 +19,8 @@ const ProfileSchema = z.object({
   invited: z.boolean(),
   consent: z.object({ termsVersion: z.string(), privacyVersion: z.string(), acceptedAt: z.string() }).nullable(),
   sharing: z.boolean(),
+  /** A server from before setups were shared leaves this out. */
+  shareSetups: z.boolean().default(false),
 });
 const UploadSchema = z.object({
   id: z.string(),
@@ -37,13 +40,15 @@ export type WorkerUpload = z.infer<typeof UploadSchema>;
 type WorkerUploadTicket = z.infer<typeof TicketSchema>;
 export interface WorkerUploadRequest {
   idempotencyKey: string;
-  gameId: "ac-evo";
+  gameId: LeaderboardGameId;
   carId: string;
   trackId: string;
   layoutId: string;
   lapTimeMs: number;
   bytes: number;
   sha256: string;
+  setup?: { content: string; sha256: string };
+  appVersion: string;
 }
 
 const FAILURES: Record<string, { code: OnlineFailureCode; retryable: boolean }> = {
@@ -64,6 +69,7 @@ const FAILURES: Record<string, { code: OnlineFailureCode; retryable: boolean }> 
   name_changed_recently: { code: "name_changed_recently", retryable: false },
   invalid_request: { code: "invalid_request", retryable: false },
   unsupported_game: { code: "unsupported_game", retryable: false },
+  app_update_required: { code: "app_update_required", retryable: false },
 };
 
 const failureOf = async (response: Response) => {
@@ -75,7 +81,7 @@ const failureOf = async (response: Response) => {
     : new OnlineAdapterError("invalid_response", false, null, response.status);
 };
 
-/** Every call RaceIQ makes to the leaderboard server. Shapes and rules: the AC EVO leaderboard contract in the online repository. */
+/** Every call RaceIQ makes to the leaderboard server. Shapes and rules: the leaderboard contract in the online repository. */
 export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globalThis.fetch }) {
   const base = new URL(options.baseUrl);
   if (base.protocol !== "https:" && base.hostname !== "localhost" && base.hostname !== "127.0.0.1") {
@@ -112,6 +118,7 @@ export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globa
     signOut: (token: string) => call("POST", "/auth/sign-out", nothing, { token }),
     me: (token: string) => call("GET", "/me", ProfileSchema, { token }),
     setSharing: (token: string, body: { sharing: boolean; termsVersion: string; privacyVersion: string }) => call("PUT", "/me/sharing", ProfileSchema, { token, body }),
+    setSetupSharing: (token: string, shareSetups: boolean) => call("PUT", "/me/setups", ProfileSchema, { token, body: { shareSetups } }),
     setName: (token: string, displayName: string | null) => call("PUT", "/me/name", ProfileSchema, { token, body: { displayName } }),
     exportAccount: (token: string) => call("GET", "/me/export", z.record(z.string(), z.unknown()), { token }),
     deleteAccount: (token: string) => call("DELETE", "/me", z.object({ status: z.literal("deleting") }), { token }),

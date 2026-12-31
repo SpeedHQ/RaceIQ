@@ -1,4 +1,4 @@
-import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions } from "@raceiq/online/contracts";
+import type { ConnectResult, OnlineCommandResult, OnlineConnection, OnlineConsent, OnlineError, OnlineErrorCode, OnlineIdentity, OnlinePolicy, OnlinePreferenceChange, OnlinePreferences, OnlinePublication, OnlineState, OnlineSync, OnlineSyncBlock, OnlineTransportError, PolicyVersions } from "@raceiq/online/contracts";
 
 export class OnlineTransportFailure extends Error implements OnlineTransportError {
   readonly kind = "transport";
@@ -33,7 +33,7 @@ export function isSignInUrl(url: URL, authOrigin: string | null): boolean {
   return isTrusted && !url.username && !url.password && url.pathname === "/sign-in";
 }
 const isEnum = <T extends string>(v: unknown, values: readonly T[]): v is T => values.some((candidate) => candidate === v);
-const errorCodes: readonly OnlineErrorCode[] = ["offline", "service_unavailable", "policy_unavailable", "policy_changed", "not_connected", "auth_failed", "auth_cancelled", "consent_required", "sharing_required", "stale_state", "invalid_request", "preferences_failed", "rate_limited", "unsupported_game", "unknown_track", "unknown_car", "ineligible_lap", "capture_active", "driver_identity_required", "mixed_driver_lap", "activity_identity_ambiguous", "activity_revision_conflict", "activity_owner_conflict", "lap_owner_conflict", "lap_identity_conflict", "f1_sanitization_failed", "validation_rejected", "account_unavailable", "unsupported_recording_format", "recording_too_large", "recording_not_ready", "not_invited", "uploads_paused", "upload_in_progress", "sign_ups_closed", "not_found", "name_taken", "name_not_allowed", "name_changed_recently", "unpublish_failed", "external_open_failed", "internal_error"];
+const errorCodes: readonly OnlineErrorCode[] = ["offline", "service_unavailable", "policy_unavailable", "policy_changed", "not_connected", "auth_failed", "auth_cancelled", "consent_required", "sharing_required", "stale_state", "invalid_request", "preferences_failed", "rate_limited", "unsupported_game", "mode_not_allowed", "app_update_required", "banned", "too_many_requests", "unknown_track", "unknown_car", "ineligible_lap", "capture_active", "driver_identity_required", "mixed_driver_lap", "activity_identity_ambiguous", "activity_revision_conflict", "activity_owner_conflict", "lap_owner_conflict", "lap_identity_conflict", "f1_sanitization_failed", "validation_rejected", "account_unavailable", "unsupported_recording_format", "recording_too_large", "recording_not_ready", "not_invited", "uploads_paused", "upload_in_progress", "sign_ups_closed", "not_found", "name_taken", "name_not_allowed", "name_changed_recently", "unpublish_failed", "external_open_failed", "internal_error"];
 const blocks: readonly OnlineSyncBlock[] = ["signed_out", "consent_required", "private", "preferences_unconfirmed", "offline", "service_unavailable", "account_unavailable"];
 function isError(v: unknown): v is OnlineError { return isRecord(v) && hasExactKeys(v, ["code", "retryable", "retryAfter"]) && isEnum(v.code, errorCodes) && typeof v.retryable === "boolean" && (v.retryAfter === null || isIso(v.retryAfter)); }
 function isVersions(v: unknown): v is PolicyVersions { return isRecord(v) && hasExactKeys(v, ["termsVersion", "privacyVersion"]) && isString(v.termsVersion) && isString(v.privacyVersion); }
@@ -71,11 +71,12 @@ function hasStateVersion(v: Record<string, unknown>): boolean {
 function hasAccountState(v: Record<string, unknown>): boolean {
   return isEnum(v.service, ["available", "offline", "unavailable"] as const) && isConnection(v.connection) && (v.invited === null || typeof v.invited === "boolean") && typeof v.accountBlocked === "boolean" && (v.identity === null || isIdentity(v.identity));
 }
+function isSetupSharing(v: unknown): boolean { return isRecord(v) && hasExactKeys(v, ["enabled", "persistence"]) && typeof v.enabled === "boolean" && isEnum(v.persistence, ["confirmed", "pending", "failed"] as const); }
 function hasSharingState(v: Record<string, unknown>): boolean {
-  return isPolicy(v.policy) && isConsent(v.consent) && (v.preferences === null || isPreferences(v.preferences)) && (v.persistedPreferences === null || isPreferences(v.persistedPreferences)) && isEnum(v.preferencePersistence, ["unconfirmed", "confirmed", "pending", "failed"] as const) && typeof v.uploadAllowed === "boolean" && isSync(v.sync) && isPublication(v.publicationWithdrawal);
+  return isPolicy(v.policy) && isConsent(v.consent) && (v.preferences === null || isPreferences(v.preferences)) && (v.persistedPreferences === null || isPreferences(v.persistedPreferences)) && isEnum(v.preferencePersistence, ["unconfirmed", "confirmed", "pending", "failed"] as const) && isSetupSharing(v.setupSharing) && typeof v.uploadAllowed === "boolean" && isSync(v.sync) && isPublication(v.publicationWithdrawal);
 }
 export function isOnlineState(v: unknown): v is OnlineState {
-  return isRecord(v) && hasExactKeys(v, ["contractVersion", "revision", "accountEpoch", "service", "connection", "invited", "accountBlocked", "identity", "policy", "consent", "preferences", "persistedPreferences", "preferencePersistence", "uploadAllowed", "sync", "publicationWithdrawal"]) && hasStateVersion(v) && hasAccountState(v) && hasSharingState(v);
+  return isRecord(v) && hasExactKeys(v, ["contractVersion", "revision", "accountEpoch", "service", "connection", "invited", "accountBlocked", "identity", "policy", "consent", "preferences", "persistedPreferences", "preferencePersistence", "setupSharing", "uploadAllowed", "sync", "publicationWithdrawal"]) && hasStateVersion(v) && hasAccountState(v) && hasSharingState(v);
 }
 export function isOnlineCommandResult(v: unknown): v is OnlineCommandResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state"] : ["ok", "error", "state"]) && isOnlineState(v.state) && (v.ok ? !("error" in v) : isError(v.error)); }
 export function isConnect(v: unknown): v is ConnectResult { return isRecord(v) && typeof v.ok === "boolean" && hasExactKeys(v, v.ok ? ["ok", "state", "authorizationUrl", "flowId"] : ["ok", "state", "error"]) && isOnlineState(v.state) && (v.ok ? isString(v.authorizationUrl) && isString(v.flowId) : isError(v.error)); }
@@ -89,3 +90,5 @@ export async function receiveOnlineResponse<T>(response: OnlineResponse, validat
   }
   return value;
 }
+
+export const isOptOut = (change: OnlinePreferenceChange) => "shareSetups" in change ? !change.shareSetups : change.visibility === "private";

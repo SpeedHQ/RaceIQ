@@ -9,12 +9,17 @@ import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { Button } from "@raceiq/client-ui/button";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
-import { LEADERBOARD_PLACES, rankLaps, type LeaderboardLap, type LeaderboardTrack, type RankedLap } from "@raceiq/online/contracts/leaderboard";
+import { LEADERBOARD_PLACES, rankLaps, type LapAid, type LeaderboardLap, type LeaderboardTrack, type RankedLap } from "@raceiq/online/contracts/leaderboard";
 import { useRaceIqOnline } from "@raceiq/online/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { fetchLeaderboardLaps, fetchLeaderboardTracks, fetchTrackLaps } from "../rpc";
 import { leaderboardTitle, noOwnLapText, ownPlaceText, seconds } from "./headline";
 
+const AID_LABELS: Record<LapAid, () => string> = {
+  tc: m.leaderboard_aid_tc, abs: m.leaderboard_aid_abs, steering: m.leaderboard_aid_steering, braking: m.leaderboard_aid_braking,
+  gearbox: m.leaderboard_aid_gearbox, pit: m.leaderboard_aid_pit, pitRelease: m.leaderboard_aid_pit_release, racingLine: m.leaderboard_aid_racing_line,
+  ersAssist: m.leaderboard_aid_ers_assist, drsAssist: m.leaderboard_aid_drs_assist, ers: m.leaderboard_aid_ers, drs: m.leaderboard_aid_drs,
+};
 const ALL = "all";
 const SHORT_LIST = 5;
 const REFRESH_MS = 2 * 60_000;
@@ -164,6 +169,11 @@ function LapRow({ gameId, lap, fastestMs, isOwn }: { gameId: GameId; lap: Ranked
           <span className="truncate">{lap.car.name}</span>
           {lap.gameVersion && <span className="shrink-0 tabular-nums">v{lap.gameVersion}</span>}
         </span>
+        {lap.aids.length > 0 && (
+          <ul aria-label={m.leaderboard_aids()} className="mt-1 flex flex-wrap gap-1 pb-1">
+            {lap.aids.map((aid) => <li key={aid} className="rounded-full bg-app-card-raised px-2 text-app-detail text-app-text-secondary">{AID_LABELS[aid]()}</li>)}
+          </ul>
+        )}
       </span>
       <span className="flex shrink-0 flex-col items-end tabular-nums @3xl/workspace:flex-row-reverse @3xl/workspace:items-center @3xl/workspace:gap-3">
         <span className="text-right text-app-body font-semibold text-app-text @3xl/workspace:w-20">{formatLapTime(lap.lapTimeMs / 1000)}</span>

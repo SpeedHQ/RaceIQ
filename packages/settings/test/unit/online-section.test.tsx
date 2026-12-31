@@ -15,7 +15,7 @@ const signedOut: OnlineState = {
   accountBlocked: false,
   identity: null,
   consent: { status: "not_accepted" },
-  preferences: null, persistedPreferences: null, preferencePersistence: "unconfirmed", uploadAllowed: false,
+  preferences: null, persistedPreferences: null, preferencePersistence: "unconfirmed", setupSharing: { enabled: false, persistence: "confirmed" }, uploadAllowed: false,
   sync: { status: "blocked", blockedBy: "signed_out", queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null },
   publicationWithdrawal: { status: "none", error: null },
 };
@@ -65,7 +65,9 @@ function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: Up
         return refuse(state, "service_unavailable");
       },
       acceptConsent: command("acceptConsent", () => ({ consent: accepted })),
-      setPreferences: command("setPreferences", ({ preferences }: PreferencesInput) => ({ preferences, preferencePersistence: "confirmed" })),
+      setPreferences: command("setPreferences", ({ preferences }: PreferencesInput) => ("shareSetups" in preferences
+        ? { setupSharing: { enabled: preferences.shareSetups, persistence: "confirmed" } }
+        : { preferences, preferencePersistence: "confirmed" })),
       setDisplayName: command("setDisplayName", ({ displayName }: DisplayNameInput) => ({
         connection: { status: "connected", account: { userId: "driver", displayName: displayName ?? "Discord Driver", avatarUrl: null } },
         identity: { ...state.identity!, nameChosen: displayName !== null, nextNameChangeAt: "2099-03-05T12:00:00Z" },
@@ -82,7 +84,7 @@ function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: Up
   const view = renderWithQueries(<ControlLabelsProvider labels={controlLabels}><RaceIqOnlineProvider host={host}>{ui}</RaceIqOnlineProvider></ControlLabelsProvider>);
   return { ...view, calls };
 }
-const shareSwitch = () => screen.findByRole("switch", { name: "Share my best AC EVO laps" });
+const shareSwitch = () => screen.findByRole("switch", { name: "Share my best AC EVO and F1 25 laps" });
 
 test("a signed-out driver can start signing in", async () => {
   const { user, calls } = renderOnline(<OnlineSection />, signedOut);
@@ -121,12 +123,47 @@ test("changed terms lock sharing until they are accepted, which does not turn sh
   expect(share.getAttribute("aria-checked")).toBe("false");
 });
 
+const unavailable = { status: "unavailable", error: { code: "policy_unavailable", retryable: true, retryAfter: null } } as const;
+const withoutServer: [string, Partial<OnlineState>][] = [
+  ["without a connection", { service: "offline", policy: unavailable }],
+  ["while the terms cannot be read", { policy: unavailable }],
+  ["while changed terms wait", { consent: { status: "required", previousVersions: { ...versions, termsVersion: "1" } } }],
+];
+for (const [when, change] of withoutServer) {
+  test(`both sharing switches can be turned off, but not on, ${when}`, async () => {
+    const { user, calls } = renderOnline(<OnlineSection />, { ...sharing, setupSharing: { enabled: true, persistence: "confirmed" }, ...change });
+    const switches = [await shareSwitch(), await screen.findByRole("switch", { name: "Share setups with laps" })];
+    for (const control of switches) {
+      await user.click(control);
+      await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
+      await user.click(control);
+    }
+    expect(calls).toMatchObject([["setPreferences", { preferences: { visibility: "private" } }], ["setPreferences", { preferences: { shareSetups: false } }]]);
+  });
+}
+
 test("the sharing switch saves at once and keeps showing the saved choice when saving fails", async () => {
   const { user, calls } = renderOnline(<OnlineSection />, sharing, {}, { setPreferences: async (state) => refuse(state, "preferences_failed") });
   await user.click(await shareSwitch());
   expect((await screen.findByRole("alert")).textContent).toContain("Your sharing choice was not saved. Try again.");
   expect(calls).toMatchObject([["setPreferences", { preferences: { visibility: "private" } }]]);
   expect((await shareSwitch()).getAttribute("aria-checked")).toBe("true");
+});
+
+test("setups have their own switch, off until the driver turns it on", async () => {
+  const { user, calls } = renderOnline(<OnlineSection />, sharing);
+  const setups = await screen.findByRole("switch", { name: "Share setups with laps" });
+  expect(setups.getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText(/When this is off, your setups stay private and you can't see other drivers' setups\./)).toBeDefined();
+  await user.click(setups);
+  await waitFor(() => expect(setups.getAttribute("aria-checked")).toBe("true"));
+  expect(calls).toMatchObject([["setPreferences", { preferences: { shareSetups: true } }]]);
+  expect((await shareSwitch()).getAttribute("aria-checked")).toBe("true");
+});
+
+test("an app version the server no longer takes laps from asks for an update", async () => {
+  renderOnline(<OnlineSection />, { ...sharing, sync: { ...sharing.sync, lastError: { code: "app_update_required", retryable: false, retryAfter: null } } });
+  expect(await screen.findByText("Update RaceIQ to share laps.")).toBeDefined();
 });
 
 test("a driver without an invitation can turn sharing on and reads that laps wait", async () => {

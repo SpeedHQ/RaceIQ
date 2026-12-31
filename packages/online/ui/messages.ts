@@ -19,6 +19,8 @@ const errorMessages = {
   unknown_track: "online_error_unknown_track",
   unknown_car: "online_error_unknown_car",
   ineligible_lap: "online_error_ineligible_lap",
+  mode_not_allowed: "online_error_mode_not_allowed",
+  app_update_required: "online_error_app_update_required",
   capture_active: "online_error_capture_active",
   driver_identity_required: "online_error_driver_identity_required",
   mixed_driver_lap: "online_error_mixed_driver_lap",
@@ -37,6 +39,8 @@ const errorMessages = {
   uploads_paused: "online_error_uploads_paused",
   upload_in_progress: "online_error_upload_in_progress",
   sign_ups_closed: "online_error_sign_ups_closed",
+  banned: "online_error_banned",
+  too_many_requests: "online_error_too_many_requests",
   not_found: "online_error_not_found",
   name_taken: "online_error_name_taken",
   name_not_allowed: "online_error_name_not_allowed",
@@ -53,6 +57,7 @@ const refusalMessages: Record<string, (m: OnlineMessages) => string> = {
   file_mismatch: (m) => m.online_refusal_file_mismatch(),
   unreadable: (m) => m.online_refusal_unreadable(),
   not_ac_evo: (m) => m.online_refusal_not_ac_evo(),
+  mode_not_allowed: (m) => m.online_refusal_mode_not_allowed(),
   not_one_lap: (m) => m.online_refusal_not_one_lap(),
   incomplete_lap: (m) => m.online_refusal_incomplete_lap(),
   invalid_lap: (m) => m.online_refusal_invalid_lap(),
@@ -60,6 +65,9 @@ const refusalMessages: Record<string, (m: OnlineMessages) => string> = {
   unknown_car_or_track: (m) => m.online_refusal_unknown_car_or_track(),
   duplicate_lap: (m) => m.online_refusal_duplicate_lap(),
   fingerprint_mismatch: (m) => m.online_refusal_fingerprint_mismatch(),
+  tampered: (m) => m.online_refusal_tampered(),
+  check_failed: (m) => m.online_refusal_check_failed(),
+  private_data: (m) => m.online_refusal_private_data(),
 };
 /** `reason` comes from the server, which may know reasons this version does not. */
 export function refusalMessage(reason: string, m: OnlineMessages): string {

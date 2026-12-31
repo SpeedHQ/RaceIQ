@@ -1,6 +1,9 @@
 import { compareVersions, validate } from "compare-versions";
 
-export const LEADERBOARD_GAME_IDS: ReadonlySet<string> = new Set(["ac-evo"]);
+export type LeaderboardGameId = "ac-evo" | "f1-2025";
+/** Taking a game out of this list closes its leaderboard in the app: no tab, and none of its laps are sent. */
+export const LEADERBOARD_GAMES: readonly LeaderboardGameId[] = ["ac-evo", "f1-2025"];
+export const LEADERBOARD_GAME_IDS: ReadonlySet<string> = new Set(LEADERBOARD_GAMES);
 
 /** Places a leaderboard shows, also when it combines several cars. */
 export const LEADERBOARD_PLACES = 30;
@@ -19,12 +22,16 @@ export interface LeaderboardCar {
   imageUrl: string | null;
 }
 
+/** Help or a system used during a lap. `ersAssist` and `drsAssist` work them for the driver; `ers` and `drs` are the systems themselves. */
+export type LapAid = "tc" | "abs" | "steering" | "braking" | "gearbox" | "pit" | "pitRelease" | "racingLine" | "ersAssist" | "drsAssist" | "ers" | "drs";
+
 export interface LeaderboardLap {
   lapId: string;
   driver: { userId: string; displayName: string };
   lapTimeMs: number;
   acceptedAt: string;
   gameVersion: string | null;
+  aids: LapAid[];
   car: LeaderboardCar;
 }
 

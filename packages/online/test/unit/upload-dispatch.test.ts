@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 import { MAX_ONLINE_UPLOAD_BYTES } from "../../server/payload";
 import { sendLap } from "../../server/send-lap";
 import { createOnlineUploadDispatcher, type OnlineUploadRow, type OnlineUploadStorage } from "../../server/upload-dispatch";
@@ -12,8 +13,8 @@ const row: OnlineUploadRow = {
 const waiting = (id: string) => Response.json({ id, status: "waiting", reason: null, rank: null });
 const refusal = (status: number, error: string) => Response.json({ error, message: error }, { status });
 
-function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string } = {}) {
-  const state = { row: { ...row, gameId: options.gameId ?? row.gameId } as OnlineUploadRow | null, now: Date.parse("2026-10-01T00:00:00Z"), revision: 1, fingerprint: "fp", prepared: 0 };
+function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string; trackId?: string; failure?: string } = {}) {
+  const state = { row: { ...row, gameId: options.gameId ?? row.gameId, trackId: options.trackId ?? row.trackId } as OnlineUploadRow | null, now: Date.parse("2026-10-01T00:00:00Z"), revision: 1, fingerprint: "fp", prepared: 0 };
   const requests: { method: string; path: string; authorization: string | null; body: Record<string, unknown> | null }[] = [];
   let onRequest = (_key: string): Response => Response.json({ id: "upload-1", status: "reserved", uploadUrl: "https://storage.test/file?signature=1", headers: {}, expiresAt: "2026-10-01T00:10:00Z" });
   let onFile = (): Response => new Response(null);
@@ -48,8 +49,9 @@ function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string
     isAuthorized: () => true,
     async prepareRecording() {
       state.prepared++;
-      return { gameId: "ac-evo", trackId: row.trackId, carId: row.carId, lapId: 1, lapTimeMs: 90_000, ownerUserId: "owner", lapGuid: "guid", originalActivityId: "activity",
-        sourceRevision: "revision", sourceKind: "native_capture", recording: options.recording ?? new Uint8Array([1, 2]), fingerprint: state.fingerprint, isSourceCurrent: async () => true };
+      if (options.failure) throw Object.assign(new Error(options.failure), { code: options.failure });
+      return { gameId: options.gameId === "f1-2025" ? "f1-2025" : "ac-evo", trackId: options.trackId ?? row.trackId, carId: row.carId, lapId: 1, lapTimeMs: 90_000, ownerUserId: "owner", lapGuid: "guid", originalActivityId: "activity",
+        sourceRevision: "revision", sourceKind: "native_capture", recording: options.recording ?? new Uint8Array([1, 2]), fingerprint: state.fingerprint, setup: null, isSourceCurrent: async () => true };
     },
     sendLap: (input) => Effect.runPromise(sendLap(api, "session-token", input)),
   }, storage, () => state.now);
@@ -107,6 +109,33 @@ describe("online upload dispatcher", () => {
     expect(new Set(h.keys()).size).toBe(2);
   });
 
+  test("an F1 lap is sent with its track number and no layout", async () => {
+    const h = harness({ gameId: "f1-2025", trackId: "32" });
+    expect((await h.dispatch(1)).status).toBe("success");
+    expect(h.requests[0]!.body).toMatchObject({ gameId: "f1-2025", trackId: "32", layoutId: "", appVersion: APP_VERSION });
+  });
+
+  test("a lap from a mode that does not count is never tried again", async () => {
+    const failure = "mode_not_allowed";
+    const h = harness({ failure });
+    expect(await h.dispatch(1)).toMatchObject({ status: "rejected", error: { code: failure } });
+    expect(h.state.row?.result).toBe(failure);
+    expect(h.requests).toEqual([]);
+  });
+
+  test("a lap waits while the server has its game closed, and is sent once it opens again", async () => {
+    const h = harness();
+    h.answer(() => Response.json({ error: "unsupported_game" }, { status: 400 }));
+    expect(await h.dispatch(1)).toMatchObject({ status: "retry", error: { code: "unsupported_game" } });
+    expect(h.state.row?.result).toBeNull();
+    h.state.now += 6 * 60 * 60_000;
+    expect((await h.dispatch(1)).status).toBe("skipped");
+    expect(h.requests).toHaveLength(1);
+    h.state.now += 2 * 60 * 60_000;
+    h.answer(() => waiting("upload-1"));
+    expect((await h.dispatch(1)).status).toBe("success");
+  });
+
   test("an expired upload is sent again at once with a new key", async () => {
     const h = harness();
     let expiredKey: string | null = null;
@@ -143,7 +172,7 @@ describe("online upload dispatcher", () => {
     expect((await h.dispatch(1)).status).toBe("success");
   });
 
-  test("a recording over 10 MB is never sent", async () => {
+  test("a recording over 20 MB is never sent", async () => {
     const h = harness({ recording: new Uint8Array(MAX_ONLINE_UPLOAD_BYTES + 1) });
     expect(await h.dispatch(1)).toMatchObject({ status: "rejected", error: { code: "recording_too_large" } });
     expect(h.state.row?.result).toBe("recording_too_large");

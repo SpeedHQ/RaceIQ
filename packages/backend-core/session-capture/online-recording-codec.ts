@@ -1,5 +1,6 @@
 import { setImmediate as yieldToWorker } from "node:timers/promises";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { isF1NativePacket } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import {
   META_FRAME_MAGIC,
@@ -9,30 +10,34 @@ import {
   encodeFrameLength, encodeMetaFrame, readFramePrefix,
   type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
-import { MAX_ONLINE_UPLOAD_BYTES, UPLOAD_GAME_ID } from "@raceiq/online/server/payload";
+import { MAX_ONLINE_UPLOAD_BYTES } from "@raceiq/online/server/payload";
 import { isWholeLapSelf, type GameIdentityBinding } from "@raceiq/shared/driver-attribution";
 import { NativeAttributionTracker, getNativeSourceClock, nativeDriverBindings } from "@raceiq/game-sdk/lap-detection/native-attribution";
 
 const MAX_ONLINE_CAPTURE_BYTES = 512 * 1024 * 1024;
 const MAX_ONLINE_CAPTURE_FRAMES = 1_000_000;
 const MAX_RECORD_BYTES = 16 * 1024 * 1024;
-const MAX_CONTEXT_FRAMES = 2;
+/** F1 needs the last packet of every kind before the lap. */
+const MAX_CONTEXT_FRAMES = 16;
 
 export type OnlineRecordingErrorCode =
   | "unsupported_recording_format"
   | "recording_too_large" | "recording_not_ready" | "driver_identity_required"
   | "mixed_driver_lap" | "activity_identity_ambiguous" | "activity_owner_conflict"
-  | "lap_identity_conflict" | "ineligible_lap";
+  | "lap_identity_conflict" | "ineligible_lap" | "mode_not_allowed";
 
 /** Only stable public reasons leave the worker; source paths/parser exceptions do not. */
 export class OnlineRecordingError extends Error {
-  constructor(readonly code: OnlineRecordingErrorCode) {
+  readonly code: OnlineRecordingErrorCode;
+  constructor(code: OnlineRecordingErrorCode) {
     super(code);
+    this.code = code;
     this.name = "OnlineRecordingError";
   }
 }
 
 function assertNativeOnlineFrame(frame: Buffer): void {
+  if (isF1NativePacket(frame)) return;
   const triplet = frame.length >= 24 && frame.readUInt32LE(0) === ACEVO_PACKED_MAGIC ? unpackTriplet(frame) : null;
   if (!triplet || !triplet.physics.length || !triplet.graphics.length || !triplet.staticData.length ||
       24 + triplet.physics.length + triplet.graphics.length + triplet.staticData.length !== frame.length) {
@@ -227,7 +232,8 @@ interface NativeOnlineDriverContext {
 
 /** Replays real native source; portable Self declarations and restored caches are not actor proof. */
 export async function assertNativeOnlineDriver(bytes: Buffer, context: NativeOnlineDriverContext): Promise<void> {
-  const game = getServerGame(UPLOAD_GAME_ID);
+  const { gameId } = context.capturedBinding;
+  const game = getServerGame(gameId);
   const state = game.createParserState();
   const bindings = nativeDriverBindings([context.capturedBinding]);
   if (bindings.length !== 1) throw new OnlineRecordingError("driver_identity_required");
@@ -239,7 +245,7 @@ export async function assertNativeOnlineDriver(bytes: Buffer, context: NativeOnl
     tracker.observe(packet, bindings, frameTimeMs);
     const clock = getNativeSourceClock(packet, frameTimeMs);
     if (clock?.domain !== context.sourceClockDomain || clock.atMs < context.sourceLapStartMs || clock.atMs >= context.sourceLapEndMs) continue;
-    if (packet.gameId !== UPLOAD_GAME_ID || packet.carId !== context.carId || packet.trackId !== context.trackId) {
+    if (packet.gameId !== gameId || packet.carId !== context.carId || packet.trackId !== context.trackId) {
       throw new OnlineRecordingError("lap_identity_conflict");
     }
     ownedPackets++;

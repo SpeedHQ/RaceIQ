@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import type { OnlineError } from "../contracts/index";
+import { LEADERBOARD_GAME_IDS, type LeaderboardGameId } from "../contracts/leaderboard";
 import { OnlineAdapterError } from "./adapter-error";
 
-type UploadGame = "ac-evo";
-export const UPLOAD_GAME_ID: UploadGame = "ac-evo";
-/** Other games are recorded and ranked locally, but the leaderboard only takes this one. */
-export const isUploadOpen = (gameId: string): gameId is UploadGame => gameId === UPLOAD_GAME_ID;
+/** Other games are recorded and ranked locally, but have no leaderboard. */
+export const isUploadOpen = (gameId: string): gameId is LeaderboardGameId => LEADERBOARD_GAME_IDS.has(gameId);
 /** The leaderboard refuses anything larger. */
-export const MAX_ONLINE_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_ONLINE_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 /** Only named public failures leave the worker; never parser errors or paths. */
 export function getOnlineRecordingError(cause: unknown): OnlineError {
@@ -16,7 +15,7 @@ export function getOnlineRecordingError(cause: unknown): OnlineError {
   }
   const code = cause instanceof Error && "code" in cause ? cause.code : null;
   switch (code) {
-    case "unsupported_recording_format": case "recording_too_large": case "ineligible_lap": case "unknown_track":
+    case "unsupported_recording_format": case "recording_too_large": case "ineligible_lap": case "mode_not_allowed": case "unknown_track":
     case "driver_identity_required": case "mixed_driver_lap": case "activity_identity_ambiguous":
     case "activity_owner_conflict": case "lap_identity_conflict":
       return { code, retryable: false, retryAfter: null };
@@ -34,15 +33,21 @@ interface OnlineLapIdentity {
   sourceKind: "native_capture" | "verified_portable";
   ownerUserId: string;
 }
+export interface LapSetup {
+  content: Uint8Array;
+  sha256: string;
+}
 /** Prepared bytes are supplied by the per-lap recording producer, never a session slicer. */
 export interface PreparedOnlineLapUpload extends OnlineLapIdentity {
-  gameId: UploadGame;
+  gameId: LeaderboardGameId;
   trackId: string;
   carId: string;
   lapId: number;
   lapTimeMs: number;
   recording: Uint8Array<ArrayBuffer>;
   fingerprint: string;
+  /** The setup this lap was driven with, or null when that is not known for certain. */
+  setup: LapSetup | null;
   /** Ephemeral source snapshot check; never persisted with immutable payload bytes. */
   isSourceCurrent(): Promise<boolean>;
 }

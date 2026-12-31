@@ -77,13 +77,16 @@ function commandError(cause: unknown): OnlineError {
   if (!(cause instanceof OnlineAdapterError)) return error("internal_error", true);
   return { code: cause.code === "invalid_response" ? "internal_error" : cause.code, retryable: cause.retryable, retryAfter: cause.retryAfter };
 }
+function signInRefusal({ code }: SignInError): OnlineError {
+  if (code === "sign_ups_closed" || code === "auth_cancelled" || code === "too_many_requests") return error(code, true);
+  if (code === "banned") return error(code);
+  return error("auth_failed", true);
+}
 function signInError(cause: unknown): OnlineError {
-  if (cause instanceof SignInError) {
-    if (cause.code === "sign_ups_closed" || cause.code === "auth_cancelled") return error(cause.code, true);
-    return error("auth_failed", true);
-  }
+  if (cause instanceof SignInError) return signInRefusal(cause);
   if (isAccountOwnershipRejection(cause)) return error("account_unavailable");
   if (isUnreachable(cause)) return error(commandError(cause).code, true);
+  if (cause instanceof OnlineAdapterError && cause.code === "rate_limited") return error("too_many_requests", true);
   return error("auth_failed", true);
 }
 
@@ -99,6 +102,9 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   const persisted = storage.load();
   persisted.accountEpoch = randomUUID();
   persisted.revision = 0;
+  // The answer to a change that was on its way when RaceIQ stopped never comes.
+  if (persisted.setupSharing.persistence === "pending") persisted.setupSharing.persistence = "failed";
+  if (persisted.preferencePersistence === "pending") persisted.preferencePersistence = "failed";
   storage.save(persisted);
 
   let acceptingTransport = true;
@@ -118,6 +124,8 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   let policyReadAt = 0;
   let policyRead: Promise<void> | null = null;
   let preferenceIntent = 0;
+  let setupIntent = 0;
+  let optOutResend: Promise<void> = Promise.resolve();
 
   const save = () => { persisted.revision++; storage.save(persisted); notifyOnlineSync(); };
   const clearToken = async () => {
@@ -147,6 +155,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     accountBlocked = false;
     persisted.profile = null; persisted.preferences = null; persisted.consent = null;
     persisted.preferencePersistence = "unconfirmed"; persisted.privacyBarrier = true;
+    persisted.setupSharing = { enabled: false, persistence: "confirmed" };
     invited = null;
   };
   const blockAccount = () => {
@@ -181,10 +190,42 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       ? { status: "required", previousVersions: versions }
       : { status: "accepted", versions, acceptedAt };
   };
+  /** Turning sharing off counts with any versions, but sending the current ones would accept them for the driver. */
+  const acceptedVersions = () => {
+    const { termsVersion, privacyVersion } = persisted.consent ?? { termsVersion: "none", privacyVersion: "none" };
+    return { termsVersion, privacyVersion };
+  };
   const confirmVisibility = (visibility: OnlineVisibility) => {
     persisted.preferences = { visibility };
     persisted.preferencePersistence = "confirmed";
     persisted.privacyBarrier = visibility !== "public";
+  };
+  const isOptOutUnconfirmed = (choice: "laps" | "setups") =>
+    persisted.unconfirmedOptOut !== null && persisted.unconfirmedOptOut.userId === persisted.profile?.userId && persisted.unconfirmedOptOut[choice];
+  const rememberChoice = (choice: "laps" | "setups", isOptOut: boolean) => {
+    const userId = persisted.profile?.userId;
+    if (!userId) return;
+    const known = persisted.unconfirmedOptOut?.userId === userId ? persisted.unconfirmedOptOut : { userId, laps: false, setups: false };
+    const next = { ...known, [choice]: isOptOut };
+    persisted.unconfirmedOptOut = next.laps || next.setups ? next : null;
+  };
+  const applyLapSharing = (isShared: boolean) => {
+    if (isShared && isOptOutUnconfirmed("laps")) {
+      persisted.preferences = { visibility: "private" };
+      persisted.preferencePersistence = "failed";
+      persisted.privacyBarrier = true;
+      return;
+    }
+    confirmVisibility(isShared ? "public" : "private");
+    rememberChoice("laps", false);
+  };
+  const applySetupSharing = (isShared: boolean) => {
+    if (isShared && isOptOutUnconfirmed("setups")) {
+      persisted.setupSharing = { enabled: false, persistence: "failed" };
+      return;
+    }
+    persisted.setupSharing = { enabled: isShared, persistence: "confirmed" };
+    rememberChoice("setups", false);
   };
   /** `readRevision` is the state the answer was asked for; choices made since then win over it. */
   const applyAccount = (me: WorkerProfile, readRevision = persisted.revision) => {
@@ -200,9 +241,11 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     if (choicesUnchanged) {
       identity = { email, signedInWithDiscord: signedInWith === "discord", nameChosen, nextNameChangeAt };
       persisted.consent = me.consent;
-      if (me.consent && persisted.preferencePersistence !== "pending" && persisted.preferencePersistence !== "failed") {
-        confirmVisibility(me.sharing ? "public" : "private");
+      const mayApplyLaps = persisted.preferencePersistence === "failed" ? isOptOutUnconfirmed("laps") : persisted.preferencePersistence !== "pending";
+      if (mayApplyLaps && (me.consent || isOptOutUnconfirmed("laps"))) {
+        applyLapSharing(me.sharing);
       }
+      if (persisted.setupSharing.persistence !== "pending") applySetupSharing(me.shareSetups);
     }
     if (before !== JSON.stringify([persisted, invited, identity])) save();
   };
@@ -210,8 +253,11 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     if (persisted.profile?.userId !== me.userId) resetAccount();
     persisted.explicitlySignedOut = false;
     persisted.preferencePersistence = "unconfirmed";
+    persisted.setupSharing.persistence = "confirmed";
     activeToken = token;
     applyAccount(me);
+    // The next account read also sends an opt-out the server never got.
+    if (persisted.unconfirmedOptOut) accountCheckedAt = 0;
     save();
   };
   const withSession = async <T>(token: string, call: Effect.Effect<T, OnlineAdapterError>): Promise<T> => {
@@ -263,6 +309,21 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       return false;
     }
   };
+  const resendOptOut = async (choice: "laps" | "setups", server: WorkerApi, token: string) => {
+    const { accountEpoch, revision } = persisted;
+    const persistence = choice === "laps" ? persisted.preferencePersistence : persisted.setupSharing.persistence;
+    if (!isOptOutUnconfirmed(choice) || persistence === "pending" || activeToken !== token) return;
+    const request = choice === "laps"
+      ? server.setSharing(token, { sharing: false, ...acceptedVersions() })
+      : server.setSetupSharing(token, false);
+    try {
+      const me = await withSession(token, request);
+      if (accountEpoch === persisted.accountEpoch && activeToken === token) applyAccount(me, revision);
+    } catch (cause) {
+      accountCheckedAt = Date.now();
+      if (!(cause instanceof OnlineAdapterError)) throw cause;
+    }
+  };
   const readAccountOnce = async () => {
     await clearOldSession();
     const epoch = persisted.accountEpoch;
@@ -280,6 +341,10 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       activeToken = token;
     }
     applyAccount(me, revision);
+    if (!api || !persisted.unconfirmedOptOut) return;
+    const resend = resendOptOut("laps", api, token).then(() => resendOptOut("setups", api, token));
+    optOutResend = resend.catch(() => undefined);
+    await resend;
   };
   const readAccount = () => {
     accountRead ??= readAccountOnce()
@@ -332,6 +397,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   const matches = (current: OnlineAccountContext | null, context: OnlineAccountContext) => current !== null
     && current.accountId === context.accountId && current.accountEpoch === context.accountEpoch && current.revision === context.revision;
   const isAccountContextCurrent = (context: OnlineAccountContext) => matches(accountContext(), context);
+  const sharesSetups = () => persisted.setupSharing.enabled && persisted.setupSharing.persistence === "confirmed";
   const isUploadContextCurrent = (context: OnlineUploadContext) => matches(uploadContext(), context);
 
   const unknownUploadStatus: UploadStatus = { queued: null, inFlight: null, rejected: null, lastSyncedAt: null, lastError: error("service_unavailable", true) };
@@ -361,7 +427,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       contractVersion: 1, revision, accountEpoch, service, connection, invited, accountBlocked,
       identity: connection.status === "connected" ? identity : null,
       policy, consent, preferences,
-      persistedPreferences: persisted.preferences, preferencePersistence: persisted.preferencePersistence,
+      persistedPreferences: persisted.preferences, preferencePersistence: persisted.preferencePersistence, setupSharing: persisted.setupSharing,
       uploadAllowed: uploadContext() !== null,
       sync: { status: blockedBy ? "blocked" : uploads.inFlight ? "running" : "idle", blockedBy, ...uploads },
       publicationWithdrawal: { status: "none", error: null },
@@ -400,9 +466,54 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   /** A blocked driver has no confirmed token but may still download the data and delete the account. */
   const unconfirmedToken = async () => persisted.explicitlySignedOut || signIn ? null : activeToken ?? await readToken();
 
+  /** Sends one sharing choice and drops its answer when a newer choice or another account replaced it. */
+  const sendSharingChoice = async ({ isLatest, giveUp, request, onSaved, onRefused }: {
+    isLatest: () => boolean;
+    giveUp: (reason: OnlineError) => Promise<OnlineCommandResult>;
+    request: (server: WorkerApi, token: string) => ReturnType<WorkerApi["setSharing"]>;
+    onSaved: () => void;
+    onRefused: (cause: unknown) => Promise<OnlineCommandResult>;
+  }): Promise<OnlineCommandResult> => {
+    const token = await currentToken();
+    // A new choice must reach the server after an older opt-out that is still on its way.
+    await optOutResend;
+    if (!isLatest()) return failure("stale_state");
+    if (!api || !token) return giveUp(error(service === "available" ? "auth_failed" : "service_unavailable", true));
+    try {
+      const me = await withSession(token, request(api, token));
+      if (!isLatest() || activeToken !== token) return failure("stale_state");
+      onSaved();
+      applyAccount(me);
+      return succeed();
+    } catch (cause) { return onRefused(cause); }
+  };
+
+  const setSetupSharing = async (input: OnlineMutationContext, shareSetups: boolean): Promise<OnlineCommandResult> => {
+    if (input.accountEpoch !== persisted.accountEpoch || (shareSetups && stale(input))) return failure("stale_state");
+    const epoch = persisted.accountEpoch;
+    const intent = ++setupIntent;
+    const isLatest = () => epoch === persisted.accountEpoch && intent === setupIntent;
+    const giveUp = (reason: OnlineError) => {
+      persisted.setupSharing = { enabled: false, persistence: shareSetups ? "confirmed" : "failed" };
+      try { save(); } catch { /* No setup is sent in memory either. */ }
+      return refuse(reason);
+    };
+    persisted.setupSharing = { enabled: false, persistence: "pending" };
+    rememberChoice("setups", !shareSetups);
+    try { save(); } catch { return giveUp(error("preferences_failed")); }
+    if (connection.status !== "connected") return giveUp(error("not_connected"));
+    return sendSharingChoice({
+      isLatest, giveUp,
+      request: (server, token) => server.setSetupSharing(token, shareSetups),
+      onSaved: () => { persisted.setupSharing.persistence = "confirmed"; },
+      onRefused: (cause) => isLatest() ? giveUp({ ...commandError(cause), code: "preferences_failed" }) : failure("stale_state"),
+    });
+  };
+
   const getAccountContext = async () => {
     await readSignedInPolicy();
-    if (!activeToken || Date.now() - accountReadAt > ACCOUNT_MAX_AGE_MS) await readAccount();
+    const maxAge = persisted.unconfirmedOptOut ? STATE_ACCOUNT_MAX_AGE_MS : ACCOUNT_MAX_AGE_MS;
+    if (!activeToken || Date.now() - accountReadAt > maxAge) await readAccount();
     return accountContext();
   };
 
@@ -469,7 +580,8 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       const token = activeToken;
       if (!api || !token || !isAuthorized()) throw new OnlineAdapterError("not_connected", true);
       try {
-        return await withSession(token, sendLap(api, token, { ...input, isCurrent: async () => isAuthorized() && await input.isCurrent() && isAuthorized() }));
+        const setup = sharesSetups() ? input.setup : null;
+        return await withSession(token, sendLap(api, token, { ...input, setup, isCurrent: async () => isAuthorized() && await input.isCurrent() && isAuthorized() }));
       } catch (cause) {
         // The driver can change sharing on the website, so a refusal means this PC's settings are old.
         if (cause instanceof OnlineAdapterError && ACCOUNT_REFUSALS.has(cause.code)) await readAccount();
@@ -588,12 +700,14 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       }, sharingError);
     },
     async setPreferences(input: PreferencesInput) {
+      if ("shareSetups" in input.preferences) return setSetupSharing(input, input.preferences.shareSetups);
       if (input.accountEpoch !== persisted.accountEpoch) return failure("stale_state");
       const isPrivate = input.preferences.visibility === "private";
       const wasStale = stale(input);
       if (wasStale && !isPrivate) return failure("stale_state");
       // Stopping sharing counts at once on this PC, whatever the server answers.
       if (isPrivate) persisted.privacyBarrier = true;
+      rememberChoice("laps", isPrivate);
       const intent = ++preferenceIntent;
       const epoch = persisted.accountEpoch;
       const isLatest = () => epoch === persisted.accountEpoch && intent === preferenceIntent;
@@ -604,25 +718,23 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       };
       persisted.preferencePersistence = "pending";
       try { save(); } catch { return failure("preferences_failed"); }
-      if (wasStale) return failure("stale_state");
-      if (connection.status !== "connected" || (policy.status === "available" && consentState().status !== "accepted")) return giveUp(error("not_connected"));
-      if (service !== "available" || policy.status !== "available") return giveUp(error("service_unavailable", true));
-      const { versions } = policy;
-      const token = await currentToken();
-      if (!isLatest()) return failure("stale_state");
-      if (!api || !token) return giveUp(error("auth_failed", true));
-      try {
-        const me = await withSession(token, api.setSharing(token, { sharing: !isPrivate, ...versions }));
-        if (!isLatest() || activeToken !== token) return failure("stale_state");
-        persisted.preferencePersistence = "unconfirmed";
-        applyAccount(me);
-        return succeed();
-      } catch (cause) {
-        if (isSessionOver(cause)) return refuse(commandError(cause));
-        if (!isLatest()) return failure("stale_state");
-        const reason = sharingError(cause);
-        return giveUp(reason.code === "policy_changed" ? reason : { ...reason, code: "preferences_failed" });
-      }
+      if (wasStale) return giveUp(error("stale_state"));
+      const consent = consentState();
+      if (connection.status !== "connected") return giveUp(error("not_connected"));
+      if (!isPrivate && consent.status !== "accepted") return giveUp(error("not_connected"));
+      if (!isPrivate && (service !== "available" || policy.status !== "available")) return giveUp(error("service_unavailable", true));
+      const versions = acceptedVersions();
+      return sendSharingChoice({
+        isLatest, giveUp,
+        request: (server, token) => server.setSharing(token, { sharing: !isPrivate, ...versions }),
+        onSaved: () => { persisted.preferencePersistence = "unconfirmed"; },
+        onRefused: async (cause) => {
+          if (isSessionOver(cause)) return refuse(commandError(cause));
+          if (!isLatest()) return failure("stale_state");
+          const reason = sharingError(cause);
+          return giveUp(reason.code === "policy_changed" ? reason : { ...reason, code: "preferences_failed" });
+        },
+      });
     },
     async setDisplayName(input: DisplayNameInput) {
       return changeAccount(input, (server, token) => server.setName(token, input.displayName), (me) => applyAccount(me));
@@ -645,6 +757,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       if (!api || !token) return failure("not_connected");
       try { await withSession(token, api.deleteAccount(token)); }
       catch (cause) { return refuse(commandError(cause)); }
+      if (persisted.unconfirmedOptOut?.userId === userId) persisted.unconfirmedOptOut = null;
       const cleared = epoch !== persisted.accountEpoch || await endAccount();
       if (userId) await options.onAccountDeleted?.(userId);
       return cleared ? succeed() : failure("internal_error", true);

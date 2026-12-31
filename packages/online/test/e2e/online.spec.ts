@@ -14,11 +14,12 @@ test("a driver connects RaceIQ Online, shares laps, sees a lap on the board and 
 
   await page.goto("/settings/online", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("Online E2E Driver", { exact: true })).toBeVisible();
-  const share = page.getByRole("switch", { name: "Share my best AC EVO laps", exact: true });
+  const share = page.getByRole("switch", { name: "Share my best AC EVO and F1 25 laps", exact: true });
   await expect(share).not.toBeChecked();
   await share.click();
   await expect(share).toBeChecked();
   await expect.poll(async () => (await onlineState()).preferences?.visibility).toBe("public");
+  await expect.poll(async () => (await onlineState()).uploadAllowed).toBe(true);
 
   await page.getByRole("button", { name: "Edit name", exact: true }).click();
   await page.getByRole("textbox", { name: "Display name", exact: true }).fill("Renamed Driver");

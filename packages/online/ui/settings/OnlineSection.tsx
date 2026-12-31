@@ -9,7 +9,7 @@ import { DriverIdentitySettings } from "./DriverIdentitySettings";
 import { PolicyLinks } from "./PolicyLinks";
 import { PILL, SettingsCard } from "./SettingsCard";
 import { SharedLaps } from "./SharedLaps";
-import { NotInvitedNotice, SharingSwitch } from "./SharingSwitch";
+import { NotInvitedNotice, SetupSharingSwitch, SharingSwitch } from "./SharingSwitch";
 import { type SharingChoices, useSharingChoices } from "./useSharingChoices";
 
 const ACCOUNT_URL = "https://online.getraceiq.com/account";
@@ -94,13 +94,13 @@ function SignInCard({ choices }: { choices: SharingChoices }) {
 
 function UnsavedChoice({ choices }: { choices: SharingChoices }) {
   const { Button, m } = useOnlineHost();
-  const { state, online, pending, needsConsent } = choices;
+  const { state, pending, needsConsent } = choices;
   if (!state || needsConsent || state.preferencePersistence === "confirmed") return null;
   const problems = { pending: m.online_preferences_pending, failed: m.online_preferences_failed, unconfirmed: m.online_preferences_unconfirmed };
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p role="status" className="min-w-0 flex-[1_1_16rem] text-app-detail text-status-warning">{problems[state.preferencePersistence]()}</p>
-      <Button variant="app-outline" className={PILL} disabled={pending || !online.canMutate} onClick={() => void choices.retrySave()}>{m.online_retry_preferences()}</Button>
+      <Button variant="app-outline" className={PILL} disabled={pending || !choices.canRetrySave} onClick={() => void choices.retrySave()}>{m.online_retry_preferences()}</Button>
     </div>
   );
 }
@@ -121,6 +121,7 @@ function SharingCard({ choices }: { choices: SharingChoices }) {
       <SharingSwitch choices={choices} />
       <NotInvitedNotice choices={choices} />
       <UnsavedChoice choices={choices} />
+      <SetupSharingSwitch choices={choices} />
       {choices.needsConsent && choices.policy && <ChangedTerms choices={choices} />}
       {choices.policy && <PolicyLinks policy={choices.policy} />}
     </SettingsCard>

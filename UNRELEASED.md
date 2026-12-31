@@ -35,7 +35,10 @@
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
-- Assetto Corsa EVO: in **Settings → Online**, sign in to share your best laps on the **Leaderboard**, choose your display name, and download your data or remove a lap or your account at any time. You can also change these at online.getraceiq.com; RaceIQ picks up a change to lap sharing the next time it sends a lap.
+- Assetto Corsa EVO and F1 25: in **Settings → Online**, sign in to share your best laps on the **Leaderboard**, choose your display name, and download your data or remove a lap or your account at any time. You can also change these at online.getraceiq.com; RaceIQ picks up a change to lap sharing the next time it sends a lap.
+- The **Leaderboard** shows F1 25 laps next to Assetto Corsa EVO laps, for the F1 World car in modes without car upgrades.
+- **Share setups with laps** in **Settings → Online** also sends the setup you drove a shared lap with; while it is off, your setups stay private and you can't see other drivers' setups.
+- The **Leaderboard** shows which assists, ERS and DRS were used in a lap.
 - Track pages: switch between a venue's layouts from a menu beside the title.
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
@@ -186,9 +189,11 @@
 - Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
 - In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
 - Coaching: the brake and throttle markers on the track map now point the way you drive through the corner.
+- Reprocessing a session keeps laps you drove as your own when their start and end did not change, so they can still be shared.
 
 ### Internal
 
+- The driver of an online F1 25 session is recognized without confirming it, so those laps can be uploaded.
 - Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.

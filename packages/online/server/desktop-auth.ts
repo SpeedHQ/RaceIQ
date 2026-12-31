@@ -4,7 +4,7 @@ import type { OnlineAdapterError } from "./adapter-error";
 import type { WorkerApi } from "./worker-api";
 import { isSupportedReturnAddress, SIGN_IN_RESULT_PARAMETERS as RESULT_PARAMETERS } from "./worker-protocol";
 
-type SignInErrorCode = "auth_failed" | "auth_cancelled" | "sign_ups_closed" | "unsupported_return_address" | "too_many_attempts";
+type SignInErrorCode = "auth_failed" | "auth_cancelled" | "sign_ups_closed" | "banned" | "too_many_requests" | "unsupported_return_address" | "too_many_attempts";
 export class SignInError extends Error {
   readonly code: SignInErrorCode;
   constructor(code: SignInErrorCode) {
@@ -23,7 +23,9 @@ export interface SignInAttempt {
   cancel(): void;
 }
 
-const REFUSALS: Record<string, SignInErrorCode> = { access_denied: "auth_cancelled", sign_ups_closed: "sign_ups_closed" };
+const REFUSALS: Record<string, SignInErrorCode> = {
+  access_denied: "auth_cancelled", sign_ups_closed: "sign_ups_closed", banned: "banned", too_many_requests: "too_many_requests",
+};
 const randomToken = () => randomBytes(32).toString("base64url");
 
 function sortedQuery(url: URL): string {

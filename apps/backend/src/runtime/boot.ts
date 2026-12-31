@@ -189,7 +189,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   if (!dumpMode) await startSyncAndSplitJobs();
-  expectOnlineWorker();
+  if (featureFlags().leaderboard) expectOnlineWorker();
   const httpServer = startHttpServer({
     app,
     port: httpPort,
@@ -277,7 +277,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);
   }
 
-  try { onlineWorker = await startOnlineWorker(nativeBindingCandidateHost); }
+  try { if (featureFlags().leaderboard) onlineWorker = await startOnlineWorker(nativeBindingCandidateHost); }
   catch(cause) { console.error("[OnlineWorker] Unavailable; local recording remains active",cause instanceof OnlineTestPlatformError?cause.reason:"startup_failed"); }
 
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode, liveWorker);

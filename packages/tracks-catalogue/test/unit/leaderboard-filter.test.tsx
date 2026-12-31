@@ -6,7 +6,7 @@ import { Leaderboard } from "../../ui/leaderboard/Leaderboard";
 import { renderPages, serve } from "../support/tracks-page";
 
 const lap = (driver: string, carClass: string, lapTimeMs: number): LeaderboardLap => ({
-  lapId: driver, driver: { userId: driver, displayName: driver }, lapTimeMs, acceptedAt: "2026-01-01T00:00:00Z", gameVersion: "0.4.1",
+  lapId: driver, driver: { userId: driver, displayName: driver }, lapTimeMs, acceptedAt: "2026-01-01T00:00:00Z", gameVersion: "0.4.1", aids: [],
   car: { id: `car-${carClass}`, name: `Car ${carClass}`, class: carClass, imageUrl: null },
 });
 

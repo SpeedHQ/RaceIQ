@@ -30,7 +30,7 @@ export interface OnlineUploadRow {
 }
 type OnlineUploadOutcome =
   | { result: "success"; remoteJobId: string; server: WorkerUpload; nextCheckAt: string | null }
-  | { result: "not_ranked" | "recording_too_large" | "unsupported_game" };
+  | { result: "not_ranked" | "recording_too_large" | "mode_not_allowed" };
 export interface OnlineUploadStorage {
   readOnlineLapUpload(lapId: number): Promise<OnlineUploadRow | null>;
   retainOnlineLapRequest(lapId: number, request: { accountId: string; idempotencyKey: string; payloadFingerprint: string }, replacedKey: string | null): Promise<boolean>;
@@ -49,17 +49,25 @@ const MINUTE_MS = 60_000;
 export const FIRST_RESULT_CHECK_MS = MINUTE_MS;
 const IN_PROGRESS_WAIT_MS = 10 * MINUTE_MS;
 const LAP_WAIT_MS = 60 * MINUTE_MS;
+/** The server can close a game for a while. */
+const GAME_CLOSED_WAIT_MS = 8 * 60 * MINUTE_MS;
 const UNUSABLE_RECORDING_WAIT_MS = 24 * 60 * MINUTE_MS;
 /** Answers about the account or the service. `Infinity` waits for the driver: signing in or accepting terms changes the context. */
 const ACCOUNT_WAIT_MS: Partial<Record<OnlineFailureCode, number>> = {
   offline: 5 * MINUTE_MS, service_unavailable: 5 * MINUTE_MS, not_connected: 5 * MINUTE_MS,
   uploads_paused: 30 * MINUTE_MS, not_invited: 60 * MINUTE_MS, rate_limited: 60 * MINUTE_MS,
-  auth_failed: Infinity, consent_required: Infinity, policy_changed: Infinity, sharing_required: Infinity, account_unavailable: Infinity,
+  auth_failed: Infinity, consent_required: Infinity, policy_changed: Infinity, sharing_required: Infinity, account_unavailable: Infinity, app_update_required: Infinity,
 };
 const SKIPPED: OnlineUploadAttemptResult = { status: "skipped", error: null };
 
 const call = <T>(run: () => Promise<T>) => Effect.tryPromise({ try: run, catch: (cause) => cause });
-const sameLap = (left: Omit<PreparedOnlineLapUpload, "isSourceCurrent" | "recording" | "fingerprint" | "sourceRevision" | "sourceKind">, right: OnlineUploadRow) =>
+/** AC EVO names a track and its layout together; F1 has one layout per track. */
+function serverTrack({ gameId, trackId }: Pick<OnlineUploadRow, "gameId" | "trackId">): { trackId: string; layoutId: string } | null {
+  if (gameId !== "ac-evo") return { trackId, layoutId: "" };
+  const track = parseAcEvoTrackId(trackId);
+  return track ? { trackId: track.trackName, layoutId: track.trackConfiguration } : null;
+}
+const sameLap = (left: Omit<PreparedOnlineLapUpload, "isSourceCurrent" | "recording" | "fingerprint" | "setup" | "sourceRevision" | "sourceKind">, right: OnlineUploadRow) =>
   left.lapId === right.lapId && left.gameId === right.gameId && left.trackId === right.trackId && left.carId === right.carId &&
   left.lapTimeMs === right.lapTimeMs && left.ownerUserId === right.accountId && left.lapGuid === right.lapGuid &&
   left.originalActivityId === right.originalActivityId;
@@ -95,7 +103,7 @@ export function createOnlineUploadDispatcher(port: OnlineUploadDispatchPort, sto
     });
 
     const send = Effect.gen(function* () {
-      const track = parseAcEvoTrackId(row.trackId);
+      const track = serverTrack(row);
       if (!track) return yield* Effect.fail(Object.assign(new Error("unknown_track"), { code: "unknown_track" }));
       const prepared = yield* call(() => port.prepareRecording(lapId));
       if (!sameLap(prepared, row)) return SKIPPED;
@@ -111,8 +119,8 @@ export function createOnlineUploadDispatcher(port: OnlineUploadDispatchPort, sto
         if (needsKey && !(yield* retainNewKey(prepared.fingerprint))) return SKIPPED;
         const idempotencyKey = key!;
         const sent = yield* call(() => port.sendLap({
-          idempotencyKey, gameId: prepared.gameId, carId: prepared.carId, trackId: track.trackName, layoutId: track.trackConfiguration,
-          lapTimeMs: prepared.lapTimeMs, recording: prepared.recording, isCurrent,
+          idempotencyKey, gameId: prepared.gameId, carId: prepared.carId, ...track,
+          lapTimeMs: prepared.lapTimeMs, recording: prepared.recording, setup: prepared.setup, isCurrent,
         }, context, mayStart));
         if (sent.status === "not_ranked") return yield* settle({ result: "not_ranked" }, { status: "not_ranked", error: null });
         if (sent.upload.status === "expired") { needsKey = true; continue; }
@@ -132,9 +140,9 @@ export function createOnlineUploadDispatcher(port: OnlineUploadDispatchPort, sto
           return Effect.succeed<OnlineUploadAttemptResult>({ status: "retry", error: { ...error, retryAfter: Number.isFinite(accountWait) ? at(accountWait) : null } });
         }
         if (cause.code === "upload_in_progress") return hold(IN_PROGRESS_WAIT_MS, error);
-        if (cause.code === "unsupported_game") return settle({ result: cause.code }, { status: "rejected", error });
+        if (cause.code === "unsupported_game") return hold(GAME_CLOSED_WAIT_MS, error);
       }
-      if (error.code === "recording_too_large") return settle({ result: error.code }, { status: "rejected", error });
+      if (error.code === "recording_too_large" || error.code === "mode_not_allowed") return settle({ result: error.code }, { status: "rejected", error });
       if (cause instanceof OnlineAdapterError) return hold(LAP_WAIT_MS, error);
       return hold(error.retryable ? IN_PROGRESS_WAIT_MS : UNUSABLE_RECORDING_WAIT_MS, error);
     }));

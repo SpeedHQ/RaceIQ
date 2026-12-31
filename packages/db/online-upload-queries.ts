@@ -1,6 +1,8 @@
 import type { OnlineErrorCode, UploadItem } from "@raceiq/online/contracts";
-import { sql } from "drizzle-orm";
+import { LEADERBOARD_GAMES } from "@raceiq/online/contracts/leaderboard";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db, readDb } from "./index";
+import { experimentRuns, experimentVersions, laps, sessions } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 import { getLocalAccountOwner } from "./local-account-queries";
 import { releaseLocalAccountOwnerSql } from "./migrations";
@@ -56,7 +58,7 @@ interface UploadRow extends OnlineUploadWinner, OnlineLapRequestState {
   installationId: string;
 }
 
-const knownUploadErrorCodes: OnlineErrorCode[] = ["offline","service_unavailable","policy_unavailable","policy_changed","not_connected","auth_failed","auth_cancelled","consent_required","stale_state","invalid_request","preferences_failed","sharing_required","rate_limited","not_invited","uploads_paused","upload_in_progress","not_found","unsupported_game","unknown_track","unknown_car","ineligible_lap","capture_active","driver_identity_required","mixed_driver_lap","activity_identity_ambiguous","activity_revision_conflict","activity_owner_conflict","lap_owner_conflict","lap_identity_conflict","f1_sanitization_failed","validation_rejected","account_unavailable","unsupported_recording_format","recording_too_large","recording_not_ready","unpublish_failed","external_open_failed","internal_error"];
+const knownUploadErrorCodes: OnlineErrorCode[] = ["offline","service_unavailable","policy_unavailable","policy_changed","not_connected","auth_failed","auth_cancelled","consent_required","stale_state","invalid_request","preferences_failed","sharing_required","rate_limited","not_invited","uploads_paused","upload_in_progress","not_found","unsupported_game","mode_not_allowed","app_update_required","unknown_track","unknown_car","ineligible_lap","capture_active","driver_identity_required","mixed_driver_lap","activity_identity_ambiguous","activity_revision_conflict","activity_owner_conflict","lap_owner_conflict","lap_identity_conflict","f1_sanitization_failed","validation_rejected","account_unavailable","unsupported_recording_format","recording_too_large","recording_not_ready","unpublish_failed","external_open_failed","internal_error"];
 
 const unreadableDriver = sql`l.is_valid=1 AND (l.classification IS NULL OR l.classification='pace') AND l.lap_time>0 AND l.online_upload_result IS NULL
   AND l.driver_attribution='Unknown' AND json_extract(l.driver_attribution_stints,'$[0].source')='ac-evo-native-unavailable'`;
@@ -153,8 +155,9 @@ const eligibleWhere = sql`l.is_valid=1 AND (l.classification IS NULL OR l.classi
   AND s.recording_origin='native_capture' AND s.recording_installation_id=${getRecordingInstallationId()}
   AND s.ownership='mine' AND s.owner_user_id IS NOT NULL AND s.cloud_import_origin IS NULL AND s.cloud_import_lap_id IS NULL
   AND ${supportedGameSql}`;
-/** Winners are kept for every supported game, but the leaderboard takes AC EVO only. */
-const sendableWhere = sql`${eligibleWhere} AND s.game_id='ac-evo' AND l.online_upload_result IS NULL`;
+/** Winners are kept for every supported game, but not every game has a leaderboard. */
+const hasLeaderboard = sql`s.game_id IN (${sql.join(LEADERBOARD_GAMES.map((gameId) => sql`${gameId}`), sql`,`)})`;
+const sendableWhere = sql`${eligibleWhere} AND ${hasLeaderboard} AND l.online_upload_result IS NULL`;
 
 /** Gives every combo whose winner was deleted or disqualified its next best stored lap, or forgets the combo. */
 export async function refillOnlineWinners(): Promise<void> {
@@ -222,16 +225,44 @@ export async function retainOnlineLapRequest(lapId: number, request: RetainedOnl
   return saved.rowsAffected === 1;
 }
 
-/** Ends the sending of one lap: it was sent, or it never will be. */
+function sentLapValues(outcome: OnlineLapOutcome) {
+  if (outcome.result !== "success") return { remoteJobId: null, status: null, reason: null, rank: null, nextCheckAt: null };
+  const { remoteJobId, server, nextCheckAt } = outcome;
+  return { remoteJobId, status: server.status, reason: server.reason, rank: server.rank, nextCheckAt };
+}
+
+/** Ends the sending of one lap: it was sent, or it never will be. A lap that never counts leaves its place to the next best one. */
 export async function settleOnlineLapUpload(lapId: number, accountId: string, idempotencyKey: string | null, outcome: OnlineLapOutcome): Promise<boolean> {
-  const sent = outcome.result === "success" ? outcome : null;
+  const sent = sentLapValues(outcome);
   const resultAt = new Date().toISOString();
-  const updated = await withDatabaseWrite(() => db.run(sql`UPDATE laps SET online_upload_result=${outcome.result},online_account_id=${accountId},
-    online_remote_job_id=${sent?.remoteJobId ?? null},online_uploaded_at=${sent ? resultAt : null},online_result_at=${resultAt},
-    online_server_status=${sent?.server.status ?? null},online_server_reason=${sent?.server.reason ?? null},online_rank=${sent?.server.rank ?? null},
-    online_retry_after=${sent?.nextCheckAt ?? null}
-    WHERE id=${lapId} AND online_idempotency_key IS ${idempotencyKey} AND online_upload_result IS NULL`));
+  const uploadedAt = outcome.result === "success" ? resultAt : null;
+  const isOutOfTheRunning = outcome.result === "mode_not_allowed";
+  const updated = await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const settled = await tx.run(sql`UPDATE laps SET online_upload_result=${outcome.result},online_account_id=${accountId},
+    online_remote_job_id=${sent.remoteJobId},online_uploaded_at=${uploadedAt},online_result_at=${resultAt},
+    online_server_status=${sent.status},online_server_reason=${sent.reason},online_rank=${sent.rank},
+    online_retry_after=${sent.nextCheckAt},
+    online_upload_blocked_reason=${isOutOfTheRunning ? outcome.result : null}
+    WHERE id=${lapId} AND online_idempotency_key IS ${idempotencyKey} AND online_upload_result IS NULL`);
+    if (isOutOfTheRunning && settled.rowsAffected === 1) await tx.run(sql`UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=${lapId}`);
+    return settled;
+  }));
   return updated.rowsAffected === 1;
+}
+
+const MAX_LAP_SETUP_BYTES = 64 * 1024;
+/** The exact setup file the driver confirmed for the AC EVO test run this lap belongs to. Null when that is not certain. */
+export async function getConfirmedLapSetup(lapId: number): Promise<{ content: Uint8Array; sha256: string } | null> {
+  const rows = await readDb.select({ content: experimentVersions.setupContent, sha256: experimentVersions.setupSha256 })
+    .from(laps)
+    .innerJoin(sessions, eq(sessions.id, laps.sessionId))
+    .innerJoin(experimentRuns, eq(experimentRuns.id, laps.experimentRunId))
+    .innerJoin(experimentVersions, and(eq(experimentVersions.id, laps.experimentVersionId), eq(experimentVersions.id, experimentRuns.versionId)))
+    .where(and(eq(laps.id, lapId), eq(sessions.gameId, "ac-evo"), isNotNull(experimentRuns.setupConfirmedAt)))
+    .limit(1);
+  const { content, sha256 } = rows[0] ?? {};
+  if (!content?.byteLength || content.byteLength > MAX_LAP_SETUP_BYTES || !sha256) return null;
+  return new Bun.CryptoHasher("sha256").update(content).digest("hex") === sha256.toLowerCase() ? { content, sha256: sha256.toLowerCase() } : null;
 }
 
 export async function setOnlineLapRetryAfter(lapId: number, idempotencyKey: string | null, retryAfter: string | null): Promise<boolean> {
@@ -240,18 +271,19 @@ export async function setOnlineLapRetryAfter(lapId: number, idempotencyKey: stri
   return updated.rowsAffected === 1;
 }
 
-/** Sent laps the server has not finished with, whose next check is due. */
+/** Sent laps whose next check is due: first the ones without a result, then the accepted ones, which may be removed later. */
 export async function getOnlineLapsToFollow(accountId: string, now: Date): Promise<SentOnlineLap[]> {
   return readDb.all<SentOnlineLap>(sql`SELECT id AS lapId,online_remote_job_id AS remoteJobId,online_uploaded_at AS uploadedAt FROM laps
     WHERE online_account_id=${accountId} AND online_upload_result='success' AND online_remote_job_id IS NOT NULL
-      AND online_server_status IN ('reserved','waiting','checking','held')
+      AND online_server_status IN ('reserved','waiting','checking','held','accepted')
       AND (online_retry_after IS NULL OR online_retry_after<=${now.toISOString()})
-    ORDER BY online_retry_after,id LIMIT 20`);
+    ORDER BY online_server_status='accepted',online_retry_after,id LIMIT 20`);
 }
 
+/** A held lap can be removed as well: it is on the server and may still get a place. */
 export async function getAcceptedOnlineLap(accountId: string, remoteJobId: string): Promise<{ lapId: number } | null> {
   const rows = await readDb.all<{ lapId: number }>(sql`SELECT id AS lapId FROM laps
-    WHERE online_account_id=${accountId} AND online_remote_job_id=${remoteJobId} AND online_server_status='accepted'`);
+    WHERE online_account_id=${accountId} AND online_remote_job_id=${remoteJobId} AND online_server_status IN ('accepted','held')`);
   return rows[0] ?? null;
 }
 
@@ -265,7 +297,7 @@ export async function setOnlineLapServerState(lapId: number, remoteJobId: string
 
 export async function setOnlineLapNextCheck(lapId: number, remoteJobId: string, nextCheckAt: string): Promise<boolean> {
   const updated = await withDatabaseWrite(() => db.run(sql`UPDATE laps SET online_retry_after=${nextCheckAt}
-    WHERE id=${lapId} AND online_remote_job_id=${remoteJobId} AND online_server_status IN ('reserved','waiting','checking','held')`));
+    WHERE id=${lapId} AND online_remote_job_id=${remoteJobId} AND online_server_status IN ('reserved','waiting','checking','held','accepted')`));
   return updated.rowsAffected === 1;
 }
 

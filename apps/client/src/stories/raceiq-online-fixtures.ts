@@ -9,7 +9,7 @@ export const signedOutFixture: OnlineState = {
   connection: { status: "signed_out" }, invited: null, accountBlocked: false, identity: null,
   policy: { status: "available", versions: fixturePolicy, termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" },
   consent: { status: "not_accepted" }, preferences: null, persistedPreferences: null,
-  preferencePersistence: "unconfirmed", uploadAllowed: false,
+  preferencePersistence: "unconfirmed", setupSharing: { enabled: false, persistence: "confirmed" }, uploadAllowed: false,
   sync: { status: "blocked", blockedBy: "signed_out", queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null },
   publicationWithdrawal: { status: "none", error: null },
 };
@@ -90,7 +90,7 @@ function createOnlineFixturePort(initial: OnlineState, options: { transportFailu
     },
     async cancelSignIn(input) { options.onCall?.("cancelSignIn", input); await wait(); return result({ ...signedOutFixture, accountEpoch: "preview-cancelled" }); },
     async acceptConsent(input) { options.onCall?.("acceptConsent", input); await wait(); return result({ consent: { status: "accepted", versions: input.acceptedPolicyVersions, acceptedAt: "2026-10-12T12:00:00Z" }, ...confirmedPreferences({ visibility: "private" }) }); },
-    async setPreferences(input) { options.onCall?.("setPreferences", input); await wait(); return result(confirmedPreferences(input.preferences)); },
+    async setPreferences(input) { options.onCall?.("setPreferences", input); await wait(); return result("shareSetups" in input.preferences ? { setupSharing: { enabled: input.preferences.shareSetups, persistence: "confirmed" } } : confirmedPreferences(input.preferences)); },
     async setDisplayName(input) {
       options.onCall?.("setDisplayName", input);
       await wait();

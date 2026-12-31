@@ -16,6 +16,8 @@ interface OnlineE2ESwitches {
   /** Every request except the test controls loses its connection. */
   offline: boolean;
   cancelSignIn: boolean;
+  /** Why the sign-in page sends the driver back without a code. */
+  signInRefusal: "banned" | "too_many_requests" | null;
   accountBlocked: boolean;
   /** `POST /v1/accounts/gone` fails. */
   accountCheckFails: boolean;
@@ -34,9 +36,9 @@ export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
   sharingOff?: boolean;
 };
 
-type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; chosenName: string | null };
+type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; shareSetups: boolean; chosenName: string | null };
 type Upload = { id: string; userId: string; status: "reserved" | "waiting"; sha256: string; stored: boolean };
-type UploadRequest = { idempotencyKey: string; lapTimeMs: number; bytes: number; sha256: string };
+type UploadRequest = { idempotencyKey: string; lapTimeMs: number; bytes: number; sha256: string; setup?: { content: string; sha256: string }; appVersion: string };
 
 async function readBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -54,7 +56,7 @@ function json(response: ServerResponse, status: number, body: unknown) {
 /** A small leaderboard server for one test run. It keeps the rules RaceIQ relies on, not the real server's storage. */
 export async function startOnlineE2EPlatform() {
   const switches: OnlineE2ESwitches = {
-    invited: true, signUpsOpen: true, uploadsPaused: false, offline: false, cancelSignIn: false, accountBlocked: false, accountCheckFails: false,
+    invited: true, signUpsOpen: true, uploadsPaused: false, offline: false, cancelSignIn: false, signInRefusal: null, accountBlocked: false, accountCheckFails: false,
     userId: "e2e-online-user", policyVersion: "2026-01",
     olderServer: false, signedInWith: "discord", takenNames: [], nextNameChangeAt: null,
   };
@@ -63,6 +65,7 @@ export async function startOnlineE2EPlatform() {
   const sessions = new Map<string, string>();
   const codes = new Map<string, { challenge: string; userId: string }>();
   const uploads = new Map<string, Upload>();
+  const uploadRequests: UploadRequest[] = [];
   let origin = "";
 
   const control = ({ signedOut, sharingOff, ...patch }: OnlineE2EControl) => {
@@ -72,15 +75,15 @@ export async function startOnlineE2EPlatform() {
   };
   const currentConsent = () => ({ termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion, acceptedAt: ACCEPTED_AT });
   const driverOf = (userId: string) => {
-    const driver = drivers.get(userId) ?? { consent: null, sharing: false, chosenName: null };
+    const driver = drivers.get(userId) ?? { consent: null, sharing: false, shareSetups: false, chosenName: null };
     drivers.set(userId, driver);
     return driver;
   };
   const profile = (userId: string) => {
-    const { consent, sharing, chosenName } = driverOf(userId);
+    const { consent, sharing, shareSetups, chosenName } = driverOf(userId);
     const older = { userId, displayName: chosenName ?? DISPLAY_NAME, avatarUrl: null, invited: switches.invited, consent, sharing };
     return switches.olderServer ? older : {
-      ...older, email: "e2e@example.com", signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt,
+      ...older, shareSetups, email: "e2e@example.com", signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt,
       // The real server also sends these for the website; RaceIQ ignores them.
       channels: { youtube: null, twitch: { id: "1", name: "E2E Twitch channel", url: "https://www.twitch.tv/e2e" }, kick: null }, connectable: ["youtube", "twitch", "kick"],
     };
@@ -99,7 +102,7 @@ export async function startOnlineE2EPlatform() {
       return json(response, 400, { error: "invalid_request" });
     }
     redirect.searchParams.set("state", state);
-    const refusal = switches.cancelSignIn ? "access_denied" : !switches.signUpsOpen && !drivers.has(switches.userId) ? "sign_ups_closed" : null;
+    const refusal = switches.cancelSignIn ? "access_denied" : switches.signInRefusal ? switches.signInRefusal : !switches.signUpsOpen && !drivers.has(switches.userId) ? "sign_ups_closed" : null;
     if (refusal) redirect.searchParams.set("error", refusal);
     else {
       const code = randomUUID();
@@ -122,9 +125,14 @@ export async function startOnlineE2EPlatform() {
   const setSharing = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
     const { sharing, termsVersion, privacyVersion } = await readJson<{ sharing: boolean; termsVersion: string; privacyVersion: string }>(request);
     const driver = driverOf(userId);
-    if (termsVersion !== switches.policyVersion || privacyVersion !== switches.policyVersion) return json(response, 403, { error: "consent_required" });
-    driver.consent = currentConsent();
+    const isCurrent = termsVersion === switches.policyVersion && privacyVersion === switches.policyVersion;
+    if (sharing && !isCurrent) return json(response, 403, { error: "consent_required" });
+    if (isCurrent) driver.consent = currentConsent();
     driver.sharing = sharing;
+    json(response, 200, profile(userId));
+  };
+  const setSetupSharing = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
+    driverOf(userId).shareSetups = (await readJson<{ shareSetups: boolean }>(request)).shareSetups;
     json(response, 200, profile(userId));
   };
   const setName = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
@@ -138,6 +146,7 @@ export async function startOnlineE2EPlatform() {
   };
   const requestUpload = async (userId: string, request: IncomingMessage, response: ServerResponse) => {
     const lap = await readJson<UploadRequest>(request);
+    uploadRequests.push(lap);
     const driver = driverOf(userId);
     const known = uploads.get(lap.idempotencyKey);
     if (known) return json(response, 200, known.status === "reserved" ? ticket(known) : uploadAnswer(known));
@@ -206,6 +215,7 @@ export async function startOnlineE2EPlatform() {
     if (switches.accountBlocked) return json(response, 403, { error: "account_blocked" });
     if (name === "GET /v1/me") return json(response, 200, profile(userId));
     if (name === "PUT /v1/me/sharing") return setSharing(userId, request, response);
+    if (name === "PUT /v1/me/setups") return setSetupSharing(userId, request, response);
     if (name === "PUT /v1/me/name") return setName(userId, request, response);
     if (name === "POST /v1/uploads") return requestUpload(userId, request, response);
     if (/^DELETE \/v1\/laps\/[^/]+$/.test(name)) return void response.writeHead(204).end();
@@ -234,6 +244,8 @@ export async function startOnlineE2EPlatform() {
     origin,
     env: { RACEIQ_E2E_ONLINE_ORIGIN: origin, RACEIQ_BOARDS_URL: origin },
     requests,
+    uploadRequests,
+    driverOf,
     control,
     async close() {
       const closed = Promise.withResolvers<void>();

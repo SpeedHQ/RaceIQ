@@ -14,6 +14,9 @@ const StateSchema = z.object({
   profile: AccountProfileSchema.nullable().default(null),
   preferences: PreferencesSchema.nullable(),
   preferencePersistence: z.enum(["unconfirmed", "confirmed", "pending", "failed"]),
+  setupSharing: z.object({ enabled: z.boolean(), persistence: z.enum(["confirmed", "pending", "failed"]) }).strict().default({ enabled: false, persistence: "confirmed" }),
+  /** What the driver turned off and the server has not confirmed. Kept after signing out, so signing in again does not turn it back on. */
+  unconfirmedOptOut: z.object({ userId: z.string().min(1), laps: z.boolean(), setups: z.boolean() }).strict().nullable().default(null),
   consent: ConsentSchema.nullable(), privacyBarrier: z.boolean(), explicitlySignedOut: z.boolean().default(false),
   /** False until the sign-in of the server used before version 2 has been removed from the keystore. */
   oldSessionCleared: z.boolean(),
@@ -23,7 +26,7 @@ type PersistedOnlineState = z.infer<typeof StateSchema>;
 
 function initial(): PersistedOnlineState {
   return { version: 2, accountEpoch: randomUUID(), revision: 0, profile: null, preferences: null,
-    preferencePersistence: "unconfirmed", consent: null, privacyBarrier: true, explicitlySignedOut: false, oldSessionCleared: false };
+    preferencePersistence: "unconfirmed", setupSharing: { enabled: false, persistence: "confirmed" }, unconfirmedOptOut: null, consent: null, privacyBarrier: true, explicitlySignedOut: false, oldSessionCleared: false };
 }
 
 export class OnlineStateStorage {

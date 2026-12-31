@@ -58,13 +58,17 @@ function lapStatus(item: UploadItem, blockedBy: OnlineSyncBlock | null, m: Onlin
   }
 }
 
+function removableJobId({ remoteJobId, delivery, validation, publication }: UploadItem): string | null {
+  const isKept = delivery === "accepted" && (validation === "validated" || validation === "held") && publication !== "withdrawn";
+  return isKept ? remoteJobId : null;
+}
+
 function SharedLap({ item, blockedBy }: { item: UploadItem; blockedBy: OnlineSyncBlock | null }) {
   const { TrackName, TrackOutline, m } = useOnlineHost();
   const { icon: Icon, text } = lapStatus(item, blockedBy, m);
   const track = item.gameId && item.trackId ? { gameId: item.gameId, trackId: item.trackId } : null;
   const nameId = useId();
-  const { remoteJobId } = item;
-  const isRemovable = remoteJobId !== null && item.delivery === "accepted" && item.validation === "validated" && item.publication !== "withdrawn";
+  const remoteJobId = removableJobId(item);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
       <span className="grid size-14 shrink-0 place-items-center">{track && <TrackOutline {...track} className="size-12 text-app-text" />}</span>
@@ -73,7 +77,7 @@ function SharedLap({ item, blockedBy }: { item: UploadItem; blockedBy: OnlineSyn
         <p className="flex items-start gap-1.5 text-app-detail text-app-text-secondary"><Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 break-words">{text}</span></p>
       </div>
       <span className="w-full pl-18 text-app-detail text-app-text-secondary tabular-nums @min-[640px]/workspace:w-auto @min-[640px]/workspace:pl-0"><OnlineTimestamp value={item.updatedAt} /></span>
-      {isRemovable && <RemoveLap remoteJobId={remoteJobId} describedBy={nameId} />}
+      {remoteJobId !== null && <RemoveLap remoteJobId={remoteJobId} describedBy={nameId} />}
     </li>
   );
 }

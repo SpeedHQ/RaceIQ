@@ -20,6 +20,7 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) awai
 const context = ({ accountEpoch, revision }: OnlineState): OnlineMutationContext => ({ accountEpoch, expectedRevision: revision });
 const uploadStatus = { queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, lastError: null };
 
+
 async function setup() {
   const server = await startOnlineE2EPlatform();
   const directory = mkdtempSync(join(tmpdir(), "raceiq-online-service-"));
@@ -96,7 +97,7 @@ function errorCode(result: OnlineCommandResult | { ok: true }) {
 }
 const lap = (input: Partial<SendLapInput> = {}): SendLapInput => ({
   idempotencyKey: "lap-1", gameId: "ac-evo", carId: "car", trackId: "track", layoutId: "GP", lapTimeMs: 140_000,
-  recording: new Uint8Array([1, 2, 3]), isCurrent: async () => true, ...input,
+  recording: new Uint8Array([1, 2, 3]), setup: null, isCurrent: async () => true, ...input,
 });
 
 describe("signing in", () => {
@@ -146,6 +147,8 @@ describe("signing in", () => {
   test.each([
     [{ cancelSignIn: true }, "auth_cancelled"],
     [{ signUpsOpen: false }, "sign_ups_closed"],
+    [{ signInRefusal: "banned" }, "banned"],
+    [{ signInRefusal: "too_many_requests" }, "too_many_requests"],
   ] as const)("says why it did not work: %p", async (switches, code) => {
     const { server, start, secrets } = await setup();
     const service = start();
@@ -154,7 +157,7 @@ describe("signing in", () => {
     expect(await service.handleAuthCallback(await answerOf(started.authorizationUrl))).toBe(false);
     expect((await service.getState()).connection).toMatchObject({ status: "error", error: { code } });
     expect(secrets.get(ONLINE_SESSION_SECRET)).toBeFalsy();
-    server.control({ cancelSignIn: false, signUpsOpen: true });
+    server.control({ cancelSignIn: false, signUpsOpen: true, signInRefusal: null });
     expect((await signIn(service)).connection.status).toBe("connected");
   });
 
@@ -339,6 +342,13 @@ describe("keeping the session", () => {
   });
 });
 
+/** What the server itself holds, not what this PC believes. */
+const onServer = async (service: RaceIqOnlineService): Promise<unknown> => {
+  const result = await service.exportAccount(context(await service.getState()));
+  if (!result.ok) throw new Error(result.error.code);
+  return JSON.parse(result.data);
+};
+
 describe("terms and sharing", () => {
   test("new terms stop uploads until they are accepted, and accepting never turns sharing on", async () => {
     const { start, server } = await setup();
@@ -356,7 +366,7 @@ describe("terms and sharing", () => {
     expect(await share(service)).toMatchObject({ ok: true, state: { uploadAllowed: true } });
   });
 
-  test("turning sharing off holds on this PC even when the server cannot be reached", async () => {
+  test("turning sharing off without a connection holds on this PC and reaches the server later by itself", async () => {
     const { start, server } = await setup();
     const service = start();
     await signIn(service);
@@ -366,11 +376,52 @@ describe("terms and sharing", () => {
     server.control({ offline: true });
     expect(errorCode(await share(service, "private"))).toBe("preferences_failed");
     expect(service.isUploadContextCurrent(uploads)).toBe(false);
+    skip(31_000);
+    expect(await service.getState()).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "failed" });
     server.control({ offline: false });
-    for (const running of [service, start()]) {
-      expect(await running.getState()).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "failed" });
-    }
-    expect(await share(service, "private")).toMatchObject({ ok: true, state: { preferencePersistence: "confirmed", preferences: { visibility: "private" } } });
+    skip(31_000);
+    expect(await service.getState()).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
+    expect(await onServer(service)).toMatchObject({ sharing: false });
+  });
+
+  test("turning sharing off with changed terms reaches the server and accepts no terms for the driver", async () => {
+    const { start, server } = await setup();
+    const service = start();
+    await signIn(service);
+    await share(service);
+    server.control({ policyVersion: "2027-01" });
+    expect(errorCode(await share(service))).toBe("policy_changed");
+    expect((await service.getState()).consent.status).toBe("required");
+    expect(await share(service, "private")).toMatchObject({ ok: true, state: { consent: { status: "required" }, preferences: { visibility: "private" }, preferencePersistence: "confirmed" } });
+    expect(await onServer(service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+    expect(await share(service)).toMatchObject({ ok: false, state: { uploadAllowed: false } });
+    expect(await onServer(service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+  });
+
+  test("turning sharing off without a connection is sent later even when the terms changed meanwhile", async () => {
+    const { start, server } = await setup();
+    const service = start();
+    await signIn(service);
+    await share(service);
+    server.control({ offline: true });
+    await share(service, "private");
+    server.control({ offline: false, policyVersion: "2027-01" });
+    const restarted = start();
+    expect(await restarted.getState()).toMatchObject({ consent: { status: "required" }, preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
+    expect(await onServer(restarted)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+  });
+
+  test("turning sharing off works for a driver who never accepted terms, and accepts none", async () => {
+    const { start, server } = await setup();
+    const service = start();
+    const driver = (await signIn(service)).connection;
+    expect(driver.status).toBe("connected");
+    server.driverOf("e2e-online-user").consent = null;
+    server.driverOf("e2e-online-user").sharing = true;
+    skip(31_000);
+    expect((await service.getState()).consent.status).toBe("not_accepted");
+    expect(await share(service, "private")).toMatchObject({ ok: true, state: { preferences: { visibility: "private" }, preferencePersistence: "confirmed" } });
+    expect(await onServer(service)).toMatchObject({ sharing: false, consent: null });
   });
 
   test("an account answer from before a sharing choice does not undo that choice", async () => {
@@ -386,6 +437,131 @@ describe("terms and sharing", () => {
     expect((await service.setPreferences({ ...context(state), preferences: { visibility: "private" } })).ok).toBe(true);
     gate.release();
     expect(await reading).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" } });
+  });
+});
+
+const shareSetups = async (service: RaceIqOnlineService, isOn: boolean) =>
+  service.setPreferences({ ...context(await service.getState()), preferences: { shareSetups: isOn } });
+
+describe("a choice to stop sharing that the server never got", () => {
+  const stopped = { uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "confirmed", setupSharing: { enabled: false, persistence: "confirmed" } };
+  const stopOffline = async () => {
+    const online = await setup();
+    const service = online.start();
+    await signIn(service);
+    expect(errorCode(await share(service))).toBeNull();
+    expect(errorCode(await shareSetups(service, true))).toBeNull();
+    online.server.control({ offline: true });
+    expect(errorCode(await share(service, "private"))).toBe("preferences_failed");
+    expect(errorCode(await shareSetups(service, false))).toBe("preferences_failed");
+    return { ...online, service };
+  };
+
+  test("is sent for laps and setups after a restart without another click", async () => {
+    const { server, start } = await stopOffline();
+    const restarted = start();
+    expect(await restarted.getState()).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "failed", setupSharing: { enabled: false, persistence: "failed" } });
+    server.control({ offline: false });
+    skip(31_000);
+    await restarted.getUploadContext();
+    expect(await onServer(restarted)).toMatchObject({ sharing: false, shareSetups: false });
+    expect(await restarted.getState()).toMatchObject(stopped);
+  });
+
+  test("is sent after signing out and in again", async () => {
+    const { server, service } = await stopOffline();
+    await service.signOut(context(await service.getState()));
+    server.control({ offline: false });
+    expect(await signIn(service)).toMatchObject(stopped);
+    expect(await onServer(service)).toMatchObject({ sharing: false, shareSetups: false });
+  });
+
+  test("can be made right after a restart without a connection", async () => {
+    const { server, start } = await setup();
+    const service = start();
+    await signIn(service);
+    await share(service);
+    server.control({ offline: true });
+    const restarted = start();
+    expect(await share(restarted, "private")).toMatchObject({ ok: false, error: { code: "service_unavailable" }, state: { preferences: { visibility: "private" } } });
+    server.control({ offline: false });
+    skip(31_000);
+    expect(await restarted.getState()).toMatchObject({ preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
+    expect(await onServer(restarted)).toMatchObject({ sharing: false });
+  });
+
+  test("does not overtake turning sharing on while it is being sent", async () => {
+    const { server, service, hold } = await stopOffline();
+    server.control({ offline: false });
+    skip(31_000);
+    const gate = hold("PUT /v1/me/sharing");
+    const reading = service.getState();
+    await gate.reached;
+    const sharing = share(service);
+    gate.release();
+    await reading;
+    expect(errorCode(await sharing)).toBeNull();
+    expect(await onServer(service)).toMatchObject({ sharing: true });
+    expect(await service.getState()).toMatchObject({ preferences: { visibility: "public" } });
+  });
+
+  test("a choice to turn sharing on is never sent again by itself", async () => {
+    const { server, start } = await setup();
+    const service = start();
+    await signIn(service);
+    server.control({ offline: true });
+    await share(service);
+    await shareSetups(service, true);
+    server.control({ offline: false });
+    for (const running of [service, start()]) {
+      skip(31_000);
+      expect(await running.getState()).toMatchObject({ uploadAllowed: false, setupSharing: { enabled: false } });
+      expect(await onServer(running)).toMatchObject({ sharing: false, shareSetups: false });
+    }
+  });
+
+  test("turning sharing on again afterwards replaces it", async () => {
+    const { server, start } = await setup();
+    const service = start();
+    await signIn(service);
+    await share(service);
+    server.control({ offline: true });
+    await share(service, "private");
+    server.control({ offline: false });
+    expect(errorCode(await share(service))).toBeNull();
+    await service.signOut(context(await service.getState()));
+    expect(await signIn(service)).toMatchObject({ uploadAllowed: true, preferences: { visibility: "public" } });
+  });
+});
+
+describe("sharing setups", () => {
+  const content = new TextEncoder().encode("exact setup bytes \u00e9\n");
+  const sha256 = new Bun.CryptoHasher("sha256").update(content).digest("hex");
+
+  test("is off at first, is separate from lap sharing, and decides whether a setup is sent", async () => {
+    const { server, start } = await setup();
+    const service = start();
+    expect((await signIn(service)).setupSharing).toEqual({ enabled: false, persistence: "confirmed" });
+    await share(service);
+    await service.sendLap(lap({ setup: { content, sha256 } }), (await service.getUploadContext())!, () => true);
+    expect(server.uploadRequests.at(-1)).not.toHaveProperty("setup");
+
+    expect(await shareSetups(service, true)).toMatchObject({ ok: true, state: { uploadAllowed: true, setupSharing: { enabled: true, persistence: "confirmed" } } });
+    const uploads = (await service.getUploadContext())!;
+    await service.sendLap(lap({ idempotencyKey: "lap-2", setup: { content, sha256 } }), uploads, () => true);
+    const sent = server.uploadRequests.at(-1)!.setup!;
+    expect(Buffer.from(sent.content, "base64").equals(content)).toBe(true);
+    expect(sent.sha256).toBe(sha256);
+    await service.sendLap(lap({ idempotencyKey: "lap-3" }), uploads, () => true);
+    expect(server.uploadRequests.at(-1)).not.toHaveProperty("setup");
+  });
+
+  test("a choice to turn it on that fails stays off", async () => {
+    const { server, start } = await setup();
+    const service = start();
+    await signIn(service);
+    server.control({ offline: true });
+    expect(await shareSetups(service, true)).toMatchObject({ ok: false, state: { setupSharing: { enabled: false, persistence: "confirmed" } } });
   });
 });
 
