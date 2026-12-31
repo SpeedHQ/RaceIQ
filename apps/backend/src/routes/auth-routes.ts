@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
-import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
+import { isSetupDue, loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { getOnboardingOverride, withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { httpAccess } from "../runtime/http-access";
@@ -34,6 +34,7 @@ export const authRoutes = new Hono()
       ...status,
       language: settings.language,
       onboardingComplete: settings.onboardingComplete,
+      setupDue: getOnboardingOverride() ?? isSetupDue(settings),
       features: featureFlags(),
       network,
       interfaces: status.authenticated ? availableInterfaces() : [],

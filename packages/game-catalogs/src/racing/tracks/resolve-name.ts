@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { createPackCache, type PackCache } from "@raceiq/shared/platform/runtime/asset-packs";
-import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { activeCatalogDir, borrowedTracksDir } from "@raceiq/shared/platform/runtime/game-catalog";
 import { getAccSharedTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getFmBundledTrackName, getFmTrackName } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -61,7 +61,7 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
 }
 
 function bundledTrackDir(gameId: string): string {
-  return resolve(SHARED_DIR, "tracks", gameId);
+  return gameId === "ac-evo" ? borrowedTracksDir("ac-evo", "acc") : resolve(activeCatalogDir(gameId), "tracks");
 }
 
 function isNativeSvgGame(gameId: string): boolean {
@@ -125,7 +125,7 @@ function loadBundledLine(name: string, gameId: string, suffix: "centerline" | "r
   if (svg !== undefined) return svg;
   const native = acEvoNativeLine(name, gameId, suffix);
   if (native !== undefined) return native;
-  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
+  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`)));
 }
 
 export function loadBundledPointCsv(

@@ -1300,8 +1300,8 @@
         "@gltf-transform/extensions": "4.5.1",
         "@gltf-transform/functions": "4.5.1",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
-        "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
@@ -1309,6 +1309,7 @@
         "libsql": "^0.5.29",
         "meshoptimizer": "1.3.0",
         "sharp": "^0.35.6",
+        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@raceiq/db": "workspace:*",
@@ -1364,6 +1365,7 @@
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
+        "@playwright/test": "1.66.1",
         "@raceiq/race-strategy-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
       },

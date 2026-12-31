@@ -1,6 +1,5 @@
-import { resolve } from "node:path";
 import { createPackCache, gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getAMS2CatalogTrack, getAMS2DiscoveredTrackName, getAMS2TrackLength } from "./index";
@@ -51,9 +50,7 @@ export function parseAMS2TrackSvg(svg: string): TrackBoundary | null {
 
 function layoutCatalog(): LayoutEntry[] | null {
   if (catalog) return catalog;
-  const content = readDataFile(resolve(gameAssetsDir("ams2"), "tracks.json"));
-  if (!content) return null;
-  const data = JSON.parse(content);
+  const data = readCatalogJson<{ schemaVersion: number; tracks: LayoutEntry[] }>("ams2", "geometry.json");
   if (data.schemaVersion !== 1 || !Array.isArray(data.tracks) || !data.tracks.every((entry: LayoutEntry) => typeof entry.layout === "string" && typeof entry.trackSvg === "string" && /^tracks\/[a-z0-9-]+\.track\.svg$/.test(entry.trackSvg) && Number.isFinite(entry.lengthM) && entry.lengthM > 0)) return null;
   catalog = data.tracks as LayoutEntry[];
   return catalog;

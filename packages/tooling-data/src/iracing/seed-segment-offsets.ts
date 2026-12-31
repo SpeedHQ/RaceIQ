@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { packRepositoryPath, savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getOrdinalOutline } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
@@ -7,9 +8,9 @@ import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { loadTrackGeometryCenterline, trackGeometrySource } from "@raceiq/shared/racing/tracks/storage/meta";
-import { ROOT_DIR } from "../root";
 
-const OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/racing/tracks/segment-offsets.json");
+const OUTPUT_FILE = { kind: "catalog", gameId: "iracing", path: "tracks/segment-offsets.json" } as const;
+packRepositoryPath(OUTPUT_FILE);
 const SAMPLES = 1024;
 /** Shape error above which two outlines are not the same layout. */
 const MAX_SHAPE_ERROR = 0.04;
@@ -101,5 +102,5 @@ for (const { ordinal, name, variant, commonTrackName: slug } of getAllIRacingTra
   if (Math.abs(offset) >= MIN_OFFSET) offsets[ordinal] = Number(offset.toFixed(4));
 }
 
-writeFileSync(OUTPUT, `${JSON.stringify(offsets, null, 2)}\n`);
-console.log(`[iRacing Segment Offsets] Wrote ${Object.keys(offsets).length} offsets to ${OUTPUT}`);
+const output = savePackRepositoryFile(OUTPUT_FILE, `${JSON.stringify(offsets, null, 2)}\n`);
+console.log(`[iRacing Segment Offsets] Wrote ${Object.keys(offsets).length} offsets to ${output}`);

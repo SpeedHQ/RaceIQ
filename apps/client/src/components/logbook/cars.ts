@@ -120,7 +120,7 @@ function accCar(car: AccCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class,
-    imageUrl: `/car-images/acc-${car.id}.jpg`,
+    imageUrl: `/game-images/acc/cars/acc-${car.id}.jpg`,
     powerHp: known(car.specs?.hp),
     weightKg,
     weightLb: weightKg && weightKg * LB_PER_KG,
@@ -137,7 +137,7 @@ function acEvoCar(car: AcEvoCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class === "Unknown" ? undefined : car.class,
-    imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : undefined,
+    imageUrl: car.imageModel ? `/game-images/ac-evo/cars/ac-evo-${car.imageModel}.png` : undefined,
     studioImage: true,
   };
 }

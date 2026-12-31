@@ -4,6 +4,9 @@ import type { DrawTrackOptions, PitLine, Point } from "@raceiq/shared/racing/tra
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { resizeCanvasToRect } from "./canvas-size";
+import type { WorldRect } from "../track-photo/placement";
+
+const LARGE_MAP_PADDING = 20;
 
 export function isPitLine(value: unknown): value is PitLine {
   if (!value || typeof value !== "object" || !("kind" in value) || !("points" in value)) return false;
@@ -201,6 +204,16 @@ const isWithin = (index: number | null | undefined, length: number) => index != 
 function highlightAlpha(hasHighlight: boolean, highlighted: boolean, normal: number): number {
   if (!hasHighlight) return normal;
   return highlighted ? 1 : 0.2;
+}
+
+/** World rectangle `drawTrack` shows on a large map of this size. */
+export function trackView(outline: Point[], width: number, height: number, zoom: number, pan: { x: number; z: number }): WorldRect | null {
+  const bounds = pointBounds(outline);
+  if (!bounds) return null;
+  const toCanvas = trackProjection(bounds, width, height, LARGE_MAP_PADDING, zoom, pan);
+  const [left, top] = toCanvas(0, 0);
+  const scale = toCanvas(1, 0)[0] - left;
+  return { x: (width / 2 - left) / scale, z: (height / 2 - top) / scale, width: width / scale, height: height / scale };
 }
 
 function trackProjection({ minX, maxX, minZ, maxZ }: NonNullable<ReturnType<typeof pointBounds>>, w: number, h: number, padding: number, zoom = 1, pan = { x: 0, z: 0 }): ToCanvas {
@@ -436,7 +449,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
 
   const bounds = pointBounds(outline);
   if (!bounds) return;
-  const toCanvas = trackProjection(bounds, w, h, large ? 20 : 12, options.zoom, options.pan);
+  const toCanvas = trackProjection(bounds, w, h, large ? LARGE_MAP_PADDING : 12, options.zoom, options.pan);
 
   if (edges) drawEdges(ctx, edges, toCanvas);
   drawOutline(ctx, outline, large, toCanvas);

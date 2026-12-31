@@ -68,7 +68,7 @@ describe("GET /api/cars game context", () => {
       name: "BMW M2 Racing (G87)",
       path: "cars\\bmwm2g87",
       category: "sports_car",
-      imageUrl: "/iracing-car-images/216.jpg",
+      imageUrl: "/game-images/iracing/cars/216.jpg",
       shortName: "BMWM2R",
       hp: 313,
       weightLb: 3472,
@@ -104,8 +104,8 @@ describe("GET /api/cars game context", () => {
       "sports_car",
     ]);
     for (const car of catalogCars) {
-      expect(car.imageUrl).toBe(`/iracing-car-images/${car.id}.jpg`);
-      const imagePath = resolve(ROOT_DIR, "packages/game-iracing/assets/public/iracing-car-images", `${car.id}.jpg`);
+      expect(car.imageUrl).toBe(`/game-images/iracing/cars/${car.id}.jpg`);
+      const imagePath = resolve(ROOT_DIR, "packages/game-iracing/assets/images/cars", `${car.id}.jpg`);
       expect(existsSync(imagePath)).toBe(true);
       expect(statSync(imagePath).size).toBeGreaterThan(0);
     }

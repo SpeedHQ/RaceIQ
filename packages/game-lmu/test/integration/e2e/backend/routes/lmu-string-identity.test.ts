@@ -12,7 +12,7 @@ import { trackRoutes } from "@raceiq/tracks-catalogue/server"
 import { createSettingsRoutes } from "@raceiq/settings/server";
 import { udpListener } from "@raceiq/backend/test-support/udp-listener";
 import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
-import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -370,7 +370,7 @@ describe("LMU string identity routes", () => {
   });
 
   test("sector boundaries match generated track metadata", async () => {
-    for (const track of tracksJson.tracks) {
+    for (const track of readCatalogJson<{ tracks: { id: string; lengthKm: number; sectorFractions: number[] }[] }>("lmu", "tracks.json").tracks) {
       const response = await trackRoutes.request(`/api/track-sector-boundaries/${encodeURIComponent(track.id)}?gameId=lmu`);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({

@@ -34,7 +34,7 @@ test("installed games are picked, and Next hides the rest", async () => {
   expect(isOn("F1 2025")).toBe(false);
   await user.click(next());
   await screen.findByRole("button", { name: "Back" });
-  await waitFor(() => expect(settings.hiddenGames).toEqual(allExcept("lmu")));
+  await waitFor(() => expect(settings).toMatchObject({ hiddenGames: allExcept("lmu"), gamesChosen: true }));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Which games do you play?" })).toBeNull());
 
   await user.click(screen.getByRole("button", { name: "Back" }));
@@ -43,13 +43,12 @@ test("installed games are picked, and Next hides the rest", async () => {
   expect(isOn("F1 2025")).toBe(false);
 });
 
-test("without an installed game one must be picked", async () => {
-  const { user } = await openStep([]);
-  expect(next().disabled).toBe(true);
-  expect(screen.getByText("Choose at least one game.")).toBeDefined();
-  await user.click(game("F1 2025"));
-  expect(next().disabled).toBe(false);
-  expect(screen.queryByText("Choose at least one game.")).toBeNull();
+test("setup continues without a game and says where to add one", async () => {
+  const { user, settings } = await openStep([]);
+  expect(screen.getByText("No game chosen. You can add games later in Settings → Games.")).toBeDefined();
+  await waitFor(() => expect(next().disabled).toBe(false));
+  await user.click(next());
+  await waitFor(() => expect(settings).toMatchObject({ hiddenGames: allExcept(), gamesChosen: true }));
 });
 
 test("an earlier choice wins over installed games", async () => {
@@ -59,8 +58,8 @@ test("an earlier choice wins over installed games", async () => {
   expect(isOn("Le Mans Ultimate")).toBe(false);
 });
 
-test("a finished setup without hidden games shows every game picked", async () => {
-  await openStep([], { onboardingComplete: true });
+test.each(["onboardingComplete", "gamesChosen"])("an earlier choice of every game (%s) shows every game picked", async (saved) => {
+  await openStep([], { [saved]: true });
   expect(getAllGames().every(({ displayName }) => isOn(displayName))).toBe(true);
 });
 

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { composeRaceRoomTrackName } from "../src/track-name";
-import mappings from "../src/track-mappings.json";
+import { gameCatalogDir, SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
 
 const officialCatalogUrl = "https://raw.githubusercontent.com/kwstudios-sweden/r3e-spectator-overlay/master/r3e-data.json";
 interface Entity { Id: number; Name: string }
@@ -13,6 +14,7 @@ interface OfficialCatalog {
   tracks: Record<string, Entity>;
   layouts: Record<string, Entity & { Track: number; MaxNumberOfVehicles: number }>;
 }
+const mappings = JSON.parse(await readFile(resolve(gameCatalogDir("raceroom"), "track-mappings.json"), "utf8")) as { circuits: Record<string, string>; layouts: Record<string, string> };
 const canonicalMappings: Record<string, string> = mappings.circuits;
 const layoutMappings: Record<string, string> = mappings.layouts;
 export function buildCatalog(source: OfficialCatalog, bytes: Uint8Array, sourceUrl: string) {
@@ -45,11 +47,10 @@ if (import.meta.main) {
   if (sourceIndex >= 0 && (!sourcePath || sourcePath.startsWith("--"))) throw new Error("--source requires an official r3e-data.json path");
   const bytes = sourcePath ? new Uint8Array(await readFile(sourcePath)) : new Uint8Array(await (async () => { const response = await fetch(officialCatalogUrl); if (!response.ok) throw new Error(`Official catalog HTTP ${response.status}`); return response.arrayBuffer(); })());
   const catalog = buildCatalog(JSON.parse(new TextDecoder().decode(bytes)), bytes, sourcePath ? "installed-game:Game/GameData/General/r3e-data.json" : officialCatalogUrl);
-  for (const slug of new Set([...Object.values(canonicalMappings), ...Object.values(layoutMappings)])) await readFile(resolve(import.meta.dir, "../../shared/data/tracks/meta", `${slug}.json`));
+  for (const slug of new Set([...Object.values(canonicalMappings), ...Object.values(layoutMappings)])) await readFile(resolve(SHARED_DIR, "tracks", "meta", `${slug}.json`));
   for (const [file, output] of [["catalog.json", JSON.stringify(catalog, null, 2) + "\n"], ["tracks.csv", buildTracksCsv(catalog)]]) {
-    const target = resolve(import.meta.dir, "../src", file!);
-    if (process.argv.includes("--check")) { if (await readFile(target, "utf8") !== output) throw new Error(`${file} is stale; run catalog:update`); }
-    else await writeFile(target, output!);
+    if (process.argv.includes("--check")) { if (await readFile(resolve(gameCatalogDir("raceroom"), file!), "utf8") !== output) throw new Error(`${file} is stale; run catalog:update`); }
+    else savePackRepositoryFile({ kind: "catalog", gameId: "raceroom", path: file! }, output!);
   }
   console.log(`RaceRoom catalog: ${Object.keys(catalog.cars).length} cars, ${Object.keys(catalog.classes).length} classes, ${Object.keys(catalog.tracks).length} layouts; ${Object.values(catalog.trackDetails).filter(t => t.commonTrackName).length} shared mappings`);
 }

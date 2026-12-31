@@ -6,13 +6,13 @@ import { getIRacingSharedTrackName } from "@raceiq/game-iracing-metadata/racing/
 import { iRacingTrackMapPath, parseIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { loadTrackSegments } from "@raceiq/game-sdk/tracks/segments";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 
 registerServerGame(iracingServerAdapter);
 
 /** Share of corners that contain the turn number iRacing prints on its own map. */
 function labelsInsideCorners(ordinal: number): number {
-  const path = iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), ordinal);
+  const path = iRacingTrackMapPath(resolve(gameAssetsDir("iracing"), "tracks"), ordinal);
   const { points, labels } = parseIRacingTrackMap(readFileSync(path, "utf8"))!;
   const labelFraction = new Map(labels.map((label) => {
     const distances = points.map((point) => Math.hypot(point.x - label.x, point.z - label.z));

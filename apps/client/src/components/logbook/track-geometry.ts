@@ -9,6 +9,9 @@ const MIN_POINT_GAP = 4;
 export interface OutlineGeometry {
   width: number;
   height: number;
+  /** World position of the top left corner, and units per metre. */
+  origin: Point;
+  scale: number;
   /** Open path from start to finish; the last point does not repeat the first. */
   path: string;
   /** Full-resolution outline in the same units as `path`. */
@@ -51,6 +54,8 @@ export function outlineGeometry(outline: readonly Point[]): OutlineGeometry | nu
   return {
     width: spanX * scale,
     height: spanZ * scale,
+    origin: { x: minX, z: minZ },
+    scale,
     path: drawn.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(""),
     points,
     start: { ...start, heading: Math.atan2(next.y - start.y, next.x - start.x) },
