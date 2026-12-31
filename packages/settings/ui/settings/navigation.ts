@@ -1,7 +1,7 @@
-import { Activity, CircleDot, Download, Gamepad2, Headphones, Info, LockKeyhole, type LucideIcon, Plug, Ruler, ShipWheel, SlidersHorizontal, Sparkles, Volume2 } from "lucide-react";
+import { Activity, CircleDot, Download, Gamepad2, Headphones, Info, LockKeyhole, type LucideIcon, Plug, Ruler, ShipWheel, SlidersHorizontal, Sparkles, Trophy, Volume2 } from "lucide-react";
 import { m } from "@raceiq/client-platform/messages";
 
-export type SectionId = "general" | "speed" | "sound" | "wheel" | "games" | "connection" | "storage" | "live-engineer" | "ai" | "access" | "diagnostics" | "updates" | "about";
+export type SectionId = "general" | "online" | "speed" | "sound" | "wheel" | "games" | "connection" | "storage" | "live-engineer" | "ai" | "access" | "diagnostics" | "updates" | "about";
 
 export const NAV_GROUPS: readonly { id: string; label: () => string; sections: readonly { id: SectionId; icon: LucideIcon }[] }[] = [
   {
@@ -21,6 +21,7 @@ export const NAV_GROUPS: readonly { id: string; label: () => string; sections: r
       { id: "games", icon: Gamepad2 },
       { id: "connection", icon: Plug },
       { id: "storage", icon: CircleDot },
+      { id: "online", icon: Trophy },
       { id: "live-engineer", icon: Headphones },
       { id: "ai", icon: Sparkles },
     ],
@@ -40,6 +41,7 @@ export const NAV_GROUPS: readonly { id: string; label: () => string; sections: r
 export function navLabels(): Record<SectionId, () => string> {
   return {
     general: m.label_general,
+    online: m.online_settings_title,
     games: m.label_games,
     connection: m.label_connection,
     access: m.access_title,

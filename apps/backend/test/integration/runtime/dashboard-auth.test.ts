@@ -5,15 +5,20 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { migrations } from "@raceiq/db/migrations";
-import { DashboardAuth, setDashboardAuth, validateNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
-import { createHttpAccess } from "../../../src/runtime/http-access";
+import { releaseLocalAccountOwnerSql } from "@raceiq/db/migrations";
+import { DashboardAuth, setDashboardAuth, validateNetwork, type DashboardAuthOnlinePort } from "@raceiq/backend-core/runtime/dashboard-auth";
+import { beginRequestAuthorization, configureHttpAccess, createHttpAccess } from "../../../src/runtime/http-access";
 import { Hono } from "hono";
 import { authRoutes } from "../../../src/routes/auth-routes";
 import { startHttpServer } from "../../../src/runtime/http-server";
 import { dashboardAccessMarkerPath } from "@raceiq/runtime-config/dashboard-access-state";
 import { client as applicationDb } from "@raceiq/db";
+import { createRaceIqOnlineService } from "@raceiq/online/server/service";
+import { OnlineStateStorage } from "@raceiq/online/server/state-storage";
+import { startOnlineE2EPlatform } from "@raceiq/online/test-support/online-e2e-platform";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { installDatabaseWriteAuthority, installDatabaseWriteTestHooks, withDatabaseWrite } from "@raceiq/db/write-coordination";
 
 // The parent owns fixture files; only child processes open their databases.
 // libSQL close() can leave native handles alive until process exit on Windows.
@@ -48,7 +53,7 @@ async function runIsolatedCase(name: string) {
     try {
       const config = join(directory, "bunfig.toml");
       writeFileSync(config, `[test]\nroot = ${JSON.stringify(directory.replaceAll("\\", "/"))}\npreload = []\n`);
-      const child = Bun.spawn([process.execPath, "test", "--timeout=10000", `--config=${config}`, import.meta.path], {
+      const child = Bun.spawn([process.execPath, "test", "--timeout=30000", `--config=${config}`, import.meta.path], {
         env: {
           ...process.env,
           DATA_DIR: directory,
@@ -64,7 +69,7 @@ async function runIsolatedCase(name: string) {
       });
       // A watchdog bounds a hung native subprocess; successful runs await exit,
       // never a fixed delay. Fake timers cannot terminate another process.
-      const deadline = setTimeout(() => child.kill(), 15000);
+      const deadline = setTimeout(() => child.kill(), 35000);
       try {
         const [code, stdout, stderr] = await Promise.all([
           child.exited,
@@ -137,14 +142,39 @@ async function recoverPassword(path: string, password: string) {
   }
 }
 
-async function fixture(env: NodeJS.ProcessEnv = {}) {
+async function fixture(env: NodeJS.ProcessEnv = {}, online?: DashboardAuthOnlinePort) {
   const directory = mkdtempSync(join(process.env.RACEIQ_AUTH_FIXTURE_DIR!, "fixture-"));
   const path = join(directory, "app.db");
   const db = createClient({ url: `file:${path}` });
   try {
-    await db.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL)");
-    for (const sql of migrations.find((migration) => migration.name === "persist dashboard access and login sessions")!.sql) await db.execute(sql);
-    const auth = await DashboardAuth.create(db, path, env);
+    await db.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    for (const migration of migrations) {
+      const applied = await db.execute({ sql: "SELECT name FROM schema_migrations WHERE version = ?", args: [migration.version] });
+      if (applied.rows.length) {
+        if (applied.rows[0]!.name !== migration.name) throw new Error(`Migration history conflict at version ${migration.version}`);
+        continue;
+      }
+      await db.execute("PRAGMA foreign_keys = OFF");
+      const tx = await db.transaction("write");
+      try {
+        for (const sql of migration.sql) {
+          try {
+            await tx.execute(sql);
+          } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes("duplicate column name")) throw error;
+          }
+        }
+        await tx.execute({ sql: "INSERT INTO schema_migrations (version,name) VALUES (?,?)", args: [migration.version, migration.name] });
+        await tx.commit();
+      } catch (error) {
+        await tx.rollback();
+        throw error;
+      } finally {
+        await db.execute("PRAGMA foreign_keys = ON");
+      }
+    }
+    await db.execute("INSERT OR IGNORE INTO local_account_owner (id, online_user_id) VALUES (1, NULL)");
+    const auth = await DashboardAuth.create(db, path, env, false, db, online);
     return { auth, db, path, close: async () => db.close() };
   } catch (error) {
     db.close();
@@ -157,6 +187,413 @@ const cookieRequest = (cookie: string, headers: HeadersInit = {}, method = "GET"
 const BunWebSocket = globalThis.WebSocket as unknown as { new (url: string, options: { headers: HeadersInit }): WebSocket };
 
 describe("persistent dashboard authentication", () => {
+  test("an existing Online owner selects Discord protection without authenticating a browser", async () => {
+    const f = await fixture();
+    try {
+      await f.auth.initialize(false);
+      await f.db.execute("DELETE FROM dashboard_auth_method WHERE id = 1");
+      await f.db.execute("UPDATE local_account_owner SET online_user_id = 'verified-user' WHERE id = 1");
+      const state = await f.auth.status(request());
+      expect(state.method).toBe("discord");
+      expect(state.protected).toBe(true);
+      expect(state.authenticated).toBe(false);
+      expect(state.csrf).toBeNull();
+      await expect(f.auth.login("abcdefgh", request())).rejects.toMatchObject({ code: "discord_login_required" });
+    } finally {
+      await f.close();
+    }
+  });
+  test("explicit setup auth choice persists across owner claim and restart", async () => {
+    for (const [password, expected] of [[null, "none"], ["abcdefgh", "password"]] as const) {
+      const f = await fixture();
+      try {
+        await f.auth.initialize(false);
+        await f.auth.setup(password, true);
+        await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+        const restartedDb = createClient({ url: `file:${f.path}` });
+        try {
+          const restarted = await DashboardAuth.create(restartedDb, f.path, {});
+          expect((await restarted.status(request())).method).toBe(expected);
+          expect((await restartedDb.execute("SELECT method FROM dashboard_auth_method WHERE id = 1")).rows[0]?.method).toBe(expected);
+        } finally {
+          await restartedDb.close();
+        }
+      } finally {
+        await f.close();
+      }
+    }
+  });
+  test("development Discord start reports missing local Online configuration before creating flow", async () => {
+    const f = await fixture();
+    const keys = ["NODE_ENV", "RACEIQ_E2E", "RACEIQ_DEV_ONLINE_ORIGIN"] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of keys) delete process.env[key];
+      process.env.NODE_ENV = "development";
+      await f.auth.initialize(false);
+      setDashboardAuth(f.auth);
+      await configureHttpAccess(f.auth, 3117);
+      const app = new Hono().route("/", authRoutes);
+      const response = await app.fetch(new Request("http://localhost:3117/api/auth/discord/start", {
+        method: "POST",
+        headers: { origin: "http://localhost:3117", "content-type": "application/json" },
+        body: "{}",
+      }));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "development_online_unconfigured" });
+      expect(response.headers.get("set-cookie")).toBeNull();
+    } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await f.close();
+    }
+  });
+  test("Discord protection without a known owner is only claimed from this PC or an open session", async () => {
+    let callbackId = "", userId = "verified-user", begun = 0, canceled = 0;
+    const online: DashboardAuthOnlinePort = {
+      beginDashboardSignIn: async ({ callbackUrl }) => {
+        begun++;
+        callbackId = new URL(callbackUrl).searchParams.get("flow")!;
+        return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
+      },
+      completeDashboardSignIn: async () => ({ userId }),
+      consumeDashboardSignIn: async () => ({ userId }),
+      cancelDashboardSignIn: async () => { canceled++; },
+    };
+    const f = await fixture({}, online);
+    const origin = "http://127.0.0.1:3117", callbackUrl = `${origin}/api/auth/discord/callback`;
+    const begin = async (options: { local?: boolean; request?: Request } = {}) => {
+      const flow = crypto.randomUUID();
+      await f.auth.beginDiscordSignIn({ callbackUrl, flow, origin, request: options.request ?? request(), local: options.local });
+      return flow;
+    };
+    const setOwner = (owner: string) => f.db.execute({ sql: "UPDATE local_account_owner SET online_user_id = ? WHERE id = 1", args: [owner] });
+    const owner = async () => (await f.db.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1")).rows[0]?.online_user_id;
+    try {
+      await f.auth.initialize(false);
+      await f.auth.setup(null, true);
+      await f.db.execute("INSERT INTO dashboard_auth_method (id,method) VALUES (1,'discord') ON CONFLICT(id) DO UPDATE SET method='discord'");
+      const refused = { code: "sign_in_on_pc_first", status: 403 };
+
+      await expect(begin()).rejects.toMatchObject(refused);
+      expect(begun).toBe(0);
+
+      await setOwner("verified-user");
+      await begin();
+      for (const statement of releaseLocalAccountOwnerSql) await f.db.execute(statement);
+      await expect(f.auth.completeDiscordSignIn(callbackId, callbackUrl)).rejects.toMatchObject(refused);
+      expect(canceled).toBe(1);
+
+      const localFlow = await begin({ local: true });
+      await f.auth.completeDiscordSignIn(callbackId, callbackUrl);
+      await expect(f.auth.finishDiscordSignIn(localFlow, request())).rejects.toMatchObject(refused);
+      expect(await owner()).toBeNull();
+
+      const session = await f.auth.issueSession(request());
+      const cookie = session.cookie.split(";")[0]!;
+      await expect(begin({ request: request("/api/auth/discord/start", { cookie }) })).rejects.toMatchObject({ status: 403 });
+      const signedIn = request("/api/auth/discord/start", { cookie, "x-raceiq-csrf": session.csrf });
+      await f.auth.cancelDiscordSignIn(await begin({ request: signedIn }));
+
+      const claiming = await begin({ local: true });
+      await f.auth.completeDiscordSignIn(callbackId, callbackUrl);
+      expect(await f.auth.finishDiscordSignIn(claiming, request(), true)).toMatchObject({ cookie: expect.any(String) });
+      expect(await owner()).toBe("verified-user");
+
+      const remote = await begin();
+      await f.auth.completeDiscordSignIn(callbackId, callbackUrl);
+      expect(await f.auth.finishDiscordSignIn(remote, request())).toMatchObject({ cookie: expect.any(String) });
+      userId = "someone-else";
+      await begin();
+      await expect(f.auth.completeDiscordSignIn(callbackId, callbackUrl)).rejects.toMatchObject({ code: "wrong_account" });
+      expect(await owner()).toBe("verified-user");
+    } finally {
+      await f.close();
+    }
+  });
+  test("a new Discord account takes over this PC only when the server confirms that the owner is gone", async () => {
+    for (const { ownerExists, accountCheckFails, local, refusal } of [
+      { ownerExists: false, accountCheckFails: false, local: true, refusal: null },
+      { ownerExists: false, accountCheckFails: false, local: false, refusal: "sign_in_on_pc_first" },
+      { ownerExists: true, accountCheckFails: false, local: true, refusal: "wrong_account" },
+      { ownerExists: false, accountCheckFails: true, local: true, refusal: "wrong_account" },
+    ]) {
+      const server = await startOnlineE2EPlatform();
+      const secrets = new Map<string, string>();
+      const readOwner = async () => (await f.db.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1")).rows[0]?.online_user_id as string | null;
+      const service = createRaceIqOnlineService({
+        baseUrl: server.origin,
+        storage: new OnlineStateStorage(mkdtempSync(join(process.env.RACEIQ_AUTH_FIXTURE_DIR!, "online-"))),
+        keystore: { getSecret: async (key) => secrets.get(key) ?? "", setSecret: async (key, value) => { secrets.set(key, value); } },
+        getAccountOwner: readOwner,
+        onAccountDeleted: async () => { for (const statement of releaseLocalAccountOwnerSql) await f.db.execute(statement); },
+      });
+      const f = await fixture({}, service);
+      const origin = "http://127.0.0.1:3117";
+      const answerOf = async (authorizationUrl: string) => (await fetch(authorizationUrl, { redirect: "manual" })).headers.get("location")!;
+      try {
+        await f.auth.initialize(false);
+        await f.auth.setup(null, true);
+        if (ownerExists) {
+          server.control({ userId: "old-owner" });
+          const earlier = await service.beginDashboardSignIn({ callbackUrl: `${origin}/api/auth/discord/callback` });
+          await service.completeDashboardSignIn({ attemptId: earlier.attemptId, callbackUrl: await answerOf(earlier.authorizationUrl) });
+        }
+        await f.db.execute("INSERT INTO dashboard_auth_method (id,method) VALUES (1,'discord') ON CONFLICT(id) DO UPDATE SET method='discord'");
+        await f.db.execute("UPDATE local_account_owner SET online_user_id = 'old-owner' WHERE id = 1");
+        server.control({ userId: "new-owner", accountCheckFails });
+        const flow = crypto.randomUUID();
+        const { authorizationUrl } = await f.auth.beginDiscordSignIn({ callbackUrl: `${origin}/api/auth/discord/callback`, flow, origin, request: request(), local });
+        const callbackUrl = await answerOf(authorizationUrl);
+        const completing = f.auth.completeDiscordSignIn(new URL(callbackUrl).searchParams.get("flow")!, callbackUrl);
+        if (refusal) {
+          await expect(completing).rejects.toMatchObject({ code: refusal });
+          expect(await readOwner()).toBe(refusal === "wrong_account" ? "old-owner" : null);
+          expect(await f.auth.finishDiscordSignIn(flow, request(), local).catch(({ code }: { code: string }) => code)).toBe("invalid_flow");
+        } else {
+          await completing;
+          expect(await f.auth.finishDiscordSignIn(flow, request(), local)).toMatchObject({ cookie: expect.any(String) });
+          expect(await readOwner()).toBe("new-owner");
+        }
+        expect((await f.auth.status(request())).method).toBe("discord");
+      } finally {
+        await f.close();
+        await server.close();
+      }
+    }
+  });
+  test("the Discord start route only trusts a direct request from this PC and returns to 127.0.0.1", async () => {
+    const begun: string[] = [];
+    const f = await fixture({}, {
+      beginDashboardSignIn: async ({ callbackUrl }) => {
+        begun.push(callbackUrl);
+        return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
+      },
+      completeDashboardSignIn: async () => ({ userId: "verified-user" }),
+      consumeDashboardSignIn: async () => ({ userId: "verified-user" }),
+      cancelDashboardSignIn: async () => {},
+    });
+    const keys = ["NODE_ENV", "RACEIQ_E2E", "RACEIQ_DEV_ONLINE_ORIGIN"] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      delete process.env.RACEIQ_E2E;
+      process.env.NODE_ENV = "development";
+      process.env.RACEIQ_DEV_ONLINE_ORIGIN = "http://127.0.0.1:12345";
+      await f.auth.initialize(false);
+      await f.auth.setup(null, true);
+      await f.db.execute("INSERT INTO dashboard_auth_method (id,method) VALUES (1,'discord') ON CONFLICT(id) DO UPDATE SET method='discord'");
+      setDashboardAuth(f.auth);
+      await configureHttpAccess(f.auth, 3117);
+      const app = new Hono().route("/", authRoutes);
+      const start = async (host: string, peer: string) => {
+        const origin = `http://${host}`;
+        const incoming = new Request(`${origin}/api/auth/discord/start`, { method: "POST", headers: { host, origin, "content-type": "application/json" }, body: "{}" });
+        beginRequestAuthorization(incoming, { port: 3117, requestIP: () => ({ address: peer, family: "IPv4", port: 50_000 }) });
+        return app.fetch(incoming);
+      };
+      const refused = await start("127.0.0.1:3117", "192.168.1.20");
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: "sign_in_on_pc_first" });
+      expect((await start("127.0.0.1:3117", "127.0.0.1")).status).toBe(200);
+      await f.db.execute("UPDATE local_account_owner SET online_user_id = 'verified-user' WHERE id = 1");
+      expect((await start("localhost:3117", "127.0.0.1")).status).toBe(200);
+      expect(begun.map((url) => new URL(url).origin)).toEqual(["http://127.0.0.1:3117", "http://127.0.0.1:3117"]);
+      const remote = await start("192.168.1.10:3117", "192.168.1.20");
+      expect(remote.status).toBe(409);
+      expect(await remote.json()).toEqual({ error: "discord_local_only" });
+    } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await f.close();
+    }
+  });
+  test("password-protected Discord linking requires same-browser session and CSRF through finish", async () => {
+    let consumed = false, callbackId = "";
+    const online: DashboardAuthOnlinePort = {
+      beginDashboardSignIn: async ({ callbackUrl }) => {
+        callbackId = new URL(callbackUrl).searchParams.get("flow")!;
+        return { attemptId: "worker", authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
+      },
+      completeDashboardSignIn: async () => ({ userId: "verified-user" }),
+      consumeDashboardSignIn: async () => { consumed = true; return { userId: "verified-user" }; },
+      cancelDashboardSignIn: async () => {},
+    };
+    const f = await fixture({}, online);
+    try {
+      await f.auth.initialize(false);
+      await f.auth.setup("abcdefgh", true);
+      await expect(f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow: crypto.randomUUID(), origin: "http://localhost:3117", request: request() })).rejects.toMatchObject({ code: "authentication_required" });
+      const session = await f.auth.issueSession(request());
+      const token = session.cookie.split(";")[0]!;
+      const csrfRequest = new Request("http://localhost:3117/api/auth/discord/start", { headers: { cookie: token, "x-raceiq-csrf": session.csrf } });
+      const flow = crypto.randomUUID();
+      await f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow, origin: "http://localhost:3117", request: csrfRequest });
+      await f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback");
+      await f.auth.logout(new Request("http://localhost:3117/", { headers: { cookie: token } }));
+      await expect(f.auth.finishDiscordSignIn(flow, new Request("http://localhost:3117/api/auth/discord/finish", { headers: { cookie: token, "x-raceiq-csrf": session.csrf } }))).rejects.toMatchObject({ code: "authentication_required" });
+      expect(consumed).toBe(false);
+      const owner = await f.db.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1");
+      expect(owner.rows[0]?.online_user_id).toBeNull();
+    } finally {
+      await f.close();
+    }
+  });
+  test("Discord callback replay, wrong owner, cancellation and restart fail closed", async () => {
+    let userId = "wrong-user", callbackId = "", canceled = 0;
+    const online: DashboardAuthOnlinePort = {
+      beginDashboardSignIn: async ({ callbackUrl }) => {
+        callbackId = new URL(callbackUrl).searchParams.get("flow")!;
+        return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
+      },
+      completeDashboardSignIn: async () => ({ userId }),
+      consumeDashboardSignIn: async () => ({ userId }),
+      cancelDashboardSignIn: async () => { canceled++; },
+    };
+    const f = await fixture({}, online);
+    try {
+      await f.auth.initialize(false);
+      await f.db.execute("UPDATE local_account_owner SET online_user_id = 'verified-user' WHERE id = 1");
+      const flow = crypto.randomUUID();
+      await f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow, origin: "http://localhost:3117", request: request() });
+      await expect(f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback")).rejects.toMatchObject({ code: "wrong_account" });
+      expect(canceled).toBe(1);
+      userId = "verified-user";
+      const canceledFlow = crypto.randomUUID();
+      await f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow: canceledFlow, origin: "http://localhost:3117", request: request() });
+      await f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback");
+      await expect(f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback")).rejects.toMatchObject({ code: "invalid_completion" });
+      await f.auth.cancelDiscordSignIn(canceledFlow);
+      await expect(f.auth.finishDiscordSignIn(canceledFlow, request())).rejects.toMatchObject({ code: "invalid_flow" });
+      const restarted = await DashboardAuth.create(f.db, f.path, {}, false, f.db, online);
+      await expect(restarted.finishDiscordSignIn(canceledFlow, request())).rejects.toMatchObject({ code: "invalid_flow" });
+    } finally {
+      await f.close();
+    }
+  });
+  test("queued Discord finishes cannot claim ownership after cancellation or expiry", async () => {
+    for (const action of ["cancel", "expire"] as const) {
+      let callbackId = "", consumed = false;
+      const online: DashboardAuthOnlinePort = {
+        beginDashboardSignIn: async ({ callbackUrl }) => {
+          callbackId = new URL(callbackUrl).searchParams.get("flow")!;
+          return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 600_000 };
+        },
+        completeDashboardSignIn: async () => ({ userId: "verified-user" }),
+        consumeDashboardSignIn: async () => { consumed = true; return { userId: "verified-user" }; },
+        cancelDashboardSignIn: async () => {},
+      };
+      const f = await fixture({}, online);
+      const stop = installDatabaseWriteAuthority();
+      const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>(), queued = Promise.withResolvers<void>();
+      const restoreHook = installDatabaseWriteTestHooks({ waiting: () => queued.resolve() });
+      const originalNow = Date.now;
+      let lease: Promise<unknown> | undefined;
+      try {
+        await f.auth.initialize(false);
+        const flow = crypto.randomUUID();
+        const started = await f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow, origin: "http://localhost:3117", request: request() });
+        await f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback");
+        lease = withDatabaseWrite(async () => { entered.resolve(); await release.promise; });
+        await entered.promise;
+        const finished = f.auth.finishDiscordSignIn(flow, request()).then(
+          () => ({ resolved: true }),
+          (error: unknown) => ({ error }),
+        );
+        await queued.promise;
+        await expect(f.auth.finishDiscordSignIn(flow, request())).rejects.toMatchObject({ code: "flow_in_progress" });
+        if (action === "cancel") await f.auth.cancelDiscordSignIn(flow);
+        else Date.now = () => started.expiresAt + 1;
+        release.resolve();
+        await lease;
+        expect(await finished).toMatchObject({ error: { code: "invalid_flow" } });
+        Date.now = originalNow;
+        expect(consumed).toBe(false);
+        expect((await f.db.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1")).rows[0]?.online_user_id).toBeNull();
+        expect((await f.db.execute("SELECT method FROM dashboard_auth_method")).rows).toHaveLength(0);
+        expect((await f.db.execute("SELECT token_hash FROM dashboard_sessions")).rows).toHaveLength(0);
+        expect(await f.auth.status(request())).toMatchObject({ pending: true, authenticated: false, method: null });
+      } finally {
+        Date.now = originalNow;
+        release.resolve();
+        await lease;
+        restoreHook();
+        await stop();
+        await f.close();
+      }
+    }
+  });
+  test("Discord callback binds SDK completion to stored origin and commits protection before worker adoption", async () => {
+    const beginUrls: string[] = [], completionUrls: string[] = [], workerIds: string[] = [];
+    let sequence = 0;
+    let fixturePath = "";
+    let f: Awaited<ReturnType<typeof fixture>>;
+    const online: DashboardAuthOnlinePort = {
+      beginDashboardSignIn: async ({ callbackUrl }) => {
+        beginUrls.push(callbackUrl);
+        const attemptId = `worker-attempt-${++sequence}`;
+        workerIds.push(attemptId);
+        return { attemptId, authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
+      },
+      completeDashboardSignIn: async ({ attemptId, callbackUrl }) => {
+        expect(attemptId).toBe(workerIds[sequence - 1]);
+        completionUrls.push(callbackUrl);
+        return { userId: "verified-user" };
+      },
+      consumeDashboardSignIn: async ({ attemptId }) => {
+        expect(attemptId).toBe(workerIds[sequence - 1]);
+        const probe = createClient({ url: `file:${fixturePath}` });
+        try {
+          const owner = await probe.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1");
+          const method = await probe.execute("SELECT method FROM dashboard_auth_method WHERE id = 1");
+          expect(owner.rows[0]?.online_user_id).toBe("verified-user");
+          expect(method.rows[0]?.method).toBe("discord");
+          await withDatabaseWrite(() => probe.execute("UPDATE dashboard_auth_method SET method = 'discord' WHERE id = 1"));
+        } finally {
+          await probe.close();
+        }
+        return { userId: "verified-user" };
+      },
+      cancelDashboardSignIn: async () => {},
+    };
+    f = await fixture({}, online);
+    fixturePath = f.path;
+    try {
+      await f.auth.initialize(false);
+      setDashboardAuth(f.auth);
+      const app = new Hono().route("/", authRoutes);
+      const origin = "http://raceiq.localhost:1355";
+      for (const proxied of [false, true]) {
+        const flow = crypto.randomUUID();
+        await f.auth.beginDiscordSignIn({ callbackUrl: `${origin}/api/auth/discord/callback`, flow, origin, request: request("/api/auth/discord/start", { origin }, "POST") });
+        const callbackId = new URL(beginUrls.at(-1)!).searchParams.get("flow")!;
+        const callbackPath = `/api/auth/discord/callback?flow=${callbackId}&code=provider-code&state=provider-state`;
+        const callbackUrl = proxied ? `http://localhost:3117${callbackPath}` : `${origin}${callbackPath}`;
+        const callback = await app.fetch(new Request(callbackUrl, {
+          headers: proxied ? { "x-forwarded-host": "raceiq.localhost:1355", "x-forwarded-proto": "http" } : {},
+        }));
+        expect(callback.status).toBe(302);
+        expect(callback.headers.get("location")).toBe(`${origin}/login?discord=complete`);
+        const finish = await app.fetch(new Request("http://localhost:3117/api/auth/discord/finish", {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: `raceiq_discord_flow=${flow}` },
+          body: "{}",
+        }));
+        expect(finish.status).toBe(200);
+        expect(await finish.json()).toEqual({ status: "complete" });
+        const sessionCookie = finish.headers.get("set-cookie")!.split(";")[0]!;
+        const session = await f.auth.status(new Request("http://localhost:3117/api/auth/status", { headers: { cookie: sessionCookie } }));
+        expect(session.authenticated).toBe(true);
+      }
+    } finally {
+      await f.close();
+    }
+  });
   test("configured state cannot revert to first-run setup; markers contain no credentials", async () => {
     for (const password of ["abcdefgh", null]) {
       const f = await fixture();
@@ -241,7 +678,7 @@ describe("persistent dashboard authentication", () => {
   test("migration preserves the earlier auth draft and does not reopen setup if its configured state was lost", async () => {
     const f = await fixture();
     try {
-      await f.db.execute({ sql: "INSERT INTO schema_migrations (version, name) VALUES (63, ?)", args: ["persist dashboard access and login sessions"] });
+      await f.db.execute({ sql: "INSERT OR REPLACE INTO schema_migrations (version, name) VALUES (63, ?)", args: ["persist dashboard access and login sessions"] });
       await f.auth.initialize(false);
       await f.auth.setup("abcdefgh", false);
       const session = await f.auth.login("abcdefgh", request());
@@ -312,8 +749,9 @@ describe("persistent dashboard authentication", () => {
       expect(setup.status).toBe(200);
       const cookie = setup.headers.get("set-cookie")!.split(";")[0];
       const status = await app.fetch(new Request("http://localhost:3117/api/auth/status", { headers: { cookie } }));
-      const state = (await status.json()) as { csrf: string; language: string; protected: boolean };
+      const state = (await status.json()) as { csrf: string; language: string; method: string | null; protected: boolean };
       expect(state.language).toBe("es");
+      expect(state.method).toBe("password");
       expect(state.protected).toBe(true);
       expect(JSON.stringify(state)).not.toContain("password_hash");
       expect((await post("setup", { password: null, exposureConfirmed: true })).status).toBe(409);
@@ -441,6 +879,50 @@ describe("persistent dashboard authentication", () => {
       await f.close();
     }
   });
+  test("password changes persist explicit auth method across owner claim", async () => {
+    for (const [password, expected] of [[null, "none"], ["ijklmnop", "password"]] as const) {
+      const f = await fixture();
+      try {
+        await f.auth.initialize(false);
+        await f.auth.setup("abcdefgh", false);
+        await f.auth.changePassword("abcdefgh", password, true);
+        await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+        const restartedDb = createClient({ url: `file:${f.path}` });
+        try {
+          const restarted = await DashboardAuth.create(restartedDb, f.path, {});
+          expect((await restarted.status(request())).method).toBe(expected);
+        } finally {
+          await restartedDb.close();
+        }
+      } finally {
+        await f.close();
+      }
+    }
+  });
+  test("disabled auth can switch to password without Discord owner inference", async () => {
+    const f = await fixture();
+    try {
+      await f.auth.initialize(false);
+      await f.auth.setup(null, true);
+      await f.auth.changePassword("", "abcdefgh", false);
+      await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+      expect((await f.auth.status(request())).method).toBe("password");
+    } finally {
+      await f.close();
+    }
+  });
+  test("setup rolls back access policy when auth method persistence fails", async () => {
+    const f = await fixture();
+    try {
+      await f.auth.initialize(false);
+      await f.db.execute("CREATE TRIGGER fail_dashboard_auth_method BEFORE INSERT ON dashboard_auth_method BEGIN SELECT RAISE(ABORT, 'method write failed'); END");
+      await expect(f.auth.setup(null, true)).rejects.toThrow("method write failed");
+      expect((await f.db.execute("SELECT mode FROM dashboard_access WHERE id = 1")).rows[0]?.mode).toBe("pending");
+      expect((await f.db.execute("SELECT method FROM dashboard_auth_method WHERE id = 1")).rows).toHaveLength(0);
+    } finally {
+      await f.close();
+    }
+  });
 
   test("CLI disable requires exposure confirmation, refuses overrides and preserves network configuration", async () => {
     const f = await fixture();
@@ -451,12 +933,15 @@ describe("persistent dashboard authentication", () => {
       const session = await f.auth.login("abcdefgh", request());
       const run = async (args: string[], override = "") => {
         const child = Bun.spawn([process.execPath, join(import.meta.dir, "../../../src/index.ts"), "auth", "disable", ...args], {
-          env: { ...process.env, DATA_DIR: dirname(f.path), RACEIQ_TEST_MODE: "0", SERVER_PASSWORD: override },
+          env: { ...process.env, DATA_DIR: dirname(f.path), RACEIQ_TEST_MODE: "0", NODE_ENV: "development",
+            SERVER_PASSWORD: override, SERVER_HOST: "not-an-ip.invalid", SERVER_ALLOWED_ORIGINS: "not-an-origin" },
           stdout: "pipe",
           stderr: "pipe",
         });
         try {
           const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+          expect(existsSync(join(dirname(f.path), "chat-memory.db"))).toBe(false);
+          expect(existsSync(join(dirname(f.path), "mastra-observability.duckdb"))).toBe(false);
           return { code, output: `${stdout}\n${stderr}` };
         } finally {
           child.kill();

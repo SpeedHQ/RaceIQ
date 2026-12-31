@@ -10,6 +10,7 @@ import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipel
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import type { Manifest } from "@raceiq/capture-splitting";
+import type { SessionSourceOrigin } from "@raceiq/backend-core/db/session-queries";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
@@ -74,9 +75,11 @@ async function removeCapture(sessionIds: readonly number[], manifestPaths: reado
 export async function recordCapture(
   gameId: GameId,
   frames: AsyncIterable<CaptureFrame> | Iterable<CaptureFrame>,
-  { lapLimit = Infinity, recordLmuOpponents = false, onSnapshot, onLiveUpdate }: {
+  { lapLimit = Infinity, recordLmuOpponents = false, sourceOrigin, onSnapshot, onLiveUpdate }: {
     lapLimit?: number;
     recordLmuOpponents?: boolean;
+    /** Only laps with origin `native_capture` count as driven on this PC. */
+    sourceOrigin?: SessionSourceOrigin;
     /** Called with each packet the parser gives, before the pipeline sees it. */
     onSnapshot?: (packet: TelemetryPacket, frame: Buffer) => void;
     /** Called for each update of the live view, which is only built when this is given. */
@@ -100,7 +103,7 @@ export async function recordCapture(
       manifestPaths.add(this.path!);
     }
   }("others", { recordLmuOpponents });
-  const adapter = new RealDbAdapter({ notifyDriverProfile: false });
+  const adapter = new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin });
   let boundLaps = 0;
   const unbind = adapter.subscribeLapBindings(() => { boundLaps++; });
   const pipeline = new LiveTelemetryPipeline(adapter, ws, { recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true });

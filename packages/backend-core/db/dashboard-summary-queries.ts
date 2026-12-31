@@ -1,9 +1,10 @@
 import { client, readClient } from "@raceiq/db";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
-import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
+import { dashboardCarIdentity, dashboardTrackIdentity, dashboardLapMetricFlags } from "@raceiq/shared/racing/sessions/dashboard";
 import type { TrackConditions } from "../ai/track-conditions";
 import { getTrackLengthMeters } from "../tracks/info";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { dashboardLapAttribution, dashboardHasSelfStint, dashboardDurationAttribution, type DashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 
 export const DASHBOARD_PROCESSOR_VERSION = 6;
 const LAP_PAGE_SIZE = 256;
@@ -13,6 +14,7 @@ const CAPTURE_BASELINE_FIELDS = [
   "elapsed_seconds", "duration_status", "weather_revision", "weather_status",
   "capture_revision", "evidence_version", "track_length_meters",
   "source_sector_starts_json", "weather_conditions_json",
+  "duration_attribution_json",
 ] as const;
 const CAPTURE_BASELINE_SQL = `json_array(${CAPTURE_BASELINE_FIELDS.map((field) => `p.${field}`).join(",")})`;
 
@@ -20,7 +22,7 @@ type EvidenceStatus = "available" | "unavailable" | "pending";
 export interface DashboardCaptureFacts {
   sourceRevision: number;
   captureRevision: string;
-  duration: { status: EvidenceStatus; elapsedSeconds: number | null };
+  duration: { status: EvidenceStatus; elapsedSeconds: number | null; attribution?: DashboardDurationAttribution | null };
   sectorLayout: { status: EvidenceStatus; key: string; sectorCount: number; starts: readonly number[] } | null;
   weather: { status: EvidenceStatus; revision: string | null; conditions: TrackConditions | null };
   trackLengthMeters: number | null;
@@ -178,9 +180,10 @@ function timeBucketAt(bucketMap: Map<number, TimeContribution>, gameId: string, 
 /** Snapshot candidate before expensive work. Evidence must carry this exact revision. */
 export async function prepareDashboardPublicationCandidate(sessionId: number): Promise<DashboardPublicationCandidate | null> {
   const result = await readClient.execute({
-    sql: `SELECT st.source_revision, st.published_revision, st.metadata_dirty, st.deleted, st.capture_dirty, st.capture_ready, s.id, s.game_id, s.ownership, s.created_at,
-        s.car_id, s.track_id, s.session_type, s.raw_file, s.source,
-        s.capture_format_version, r.outcome_status, r.classification, r.finishing_position,
+    sql: `SELECT st.source_revision, st.published_revision, st.processor_version, st.metadata_dirty, st.deleted, st.capture_dirty, st.capture_ready, s.id, s.game_id, s.ownership, s.created_at,
+        s.car_id, s.track_id, s.session_type, s.raw_file, s.source,s.owner_user_id,s.cloud_import_origin,s.cloud_import_lap_id,
+        s.driver_attribution_stints,s.capture_format_version, r.outcome_status, r.classification, r.finishing_position,
+        (SELECT online_user_id FROM local_account_owner WHERE id=1) local_owner_user_id,
         CASE WHEN p.session_id IS NULL THEN NULL ELSE ${CAPTURE_BASELINE_SQL} END AS publication_baseline
       FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
       LEFT JOIN session_results r ON r.session_id=s.id
@@ -243,14 +246,14 @@ function isUsableCaptureEvidence(evidence: DashboardCaptureFacts, revision: numb
 
 interface PublishedCapture {
   sectorLayoutKey: string | null; sectorCount: number | null; sectorStatus: string;
-  elapsedSeconds: number | null; durationStatus: string;
+  elapsedSeconds: number | null; durationStatus: string; durationAttribution: DashboardDurationAttribution | null;
   weatherRevision: string | null; weatherStatus: string; weatherConditions: TrackConditions | null;
   captureRevision: string | null; evidenceVersion: number;
   trackLengthMeters: number | null; sourceSectorStarts: readonly number[] | null;
 }
 const PENDING_CAPTURE: Readonly<PublishedCapture> = {
   sectorLayoutKey: null, sectorCount: null, sectorStatus: "pending",
-  elapsedSeconds: null, durationStatus: "pending",
+  elapsedSeconds: null, durationStatus: "pending", durationAttribution: null,
   weatherRevision: null, weatherStatus: "pending", weatherConditions: null,
   captureRevision: null, evidenceVersion: 0,
   trackLengthMeters: null, sourceSectorStarts: null,
@@ -265,6 +268,7 @@ function captureFromEvidence(evidence: DashboardCaptureFacts): PublishedCapture 
   return {
     sectorLayoutKey: hasLayout ? layout.key : null, sectorCount: hasLayout ? layout.sectorCount : null, sectorStatus: layout.status,
     elapsedSeconds: duration.status === "available" ? duration.elapsedSeconds : null, durationStatus: duration.status,
+    durationAttribution: dashboardDurationAttribution(duration.attribution),
     weatherRevision: weather.revision, weatherStatus: weather.status, weatherConditions: weather.conditions,
     captureRevision: evidence.captureRevision, evidenceVersion: DASHBOARD_PROCESSOR_VERSION,
     trackLengthMeters: evidence.trackLengthMeters, sourceSectorStarts: evidence.sourceSectorStarts,
@@ -289,6 +293,7 @@ function captureFromPublication(prior: DbRow, trackKey: string | null, session: 
     sectorLayoutKey, sectorCount: sectorLayoutKey ? nullableNumber(prior.sector_count) : null,
     sectorStatus: sectorLayoutKey ? "available" : String(prior.sector_status ?? "pending"),
     elapsedSeconds: nullableNumber(prior.elapsed_seconds), durationStatus: String(prior.duration_status ?? "pending"),
+    durationAttribution: dashboardDurationAttribution(prior.duration_attribution_json),
     weatherRevision: stringOrNull(prior.weather_revision), weatherStatus: String(prior.weather_status ?? "pending"),
     weatherConditions: parseStoredJson<TrackConditions>(prior.weather_conditions_json),
     captureRevision: stringOrNull(prior.capture_revision), evidenceVersion: number(prior.evidence_version),
@@ -373,16 +378,17 @@ function addLap(contribution: SessionContribution, lap: DbRow, trackLengthMeters
   totals.lap_count++;
   day.lap_count++;
 
-  if (!(time > 0) || !Number.isFinite(time)) return;
+  const flags = dashboardLapMetricFlags(time, number(lap.is_valid) === 1, stringOrNull(lap.invalid_reason));
+  if (!flags.positive) return;
   addPositiveLap(totals, time);
   addPositiveLap(day, time);
   addPositiveLap(bucket, time);
-  if (String(lap.invalid_reason ?? "") !== "incomplete") {
+  if (flags.favouriteEligible) {
     addFavouriteLap(totals, time, trackLengthMeters);
     addFavouriteLap(day, time, trackLengthMeters);
   }
 
-  if (number(lap.is_valid) !== 1) return;
+  if (!flags.valid) return;
   addValidLap(totals, time);
   addValidLap(day, time);
   addValidLap(bucket, time);
@@ -394,13 +400,14 @@ function addLap(contribution: SessionContribution, lap: DbRow, trackLengthMeters
   addPaceMoment(totals, time);
   addPaceMoment(day, time);
   totals.best_lap_seconds = lowest(totals.best_lap_seconds, time);
+  day.best_lap_seconds = lowest(day.best_lap_seconds, time);
   contribution.firstLapAt = lowest(contribution.firstLapAt, stamp);
   contribution.lastLapAt = highest(contribution.lastLapAt, stamp);
   addSectorTimes(contribution.sectors, lap.sector_times);
 }
 
 async function readSessionContribution(
-  sessionId: number, identity: Pick<SessionContribution, "gameId" | "carKey" | "trackKey">, capture: PublishedCapture,
+  session: DbRow, identity: Pick<SessionContribution, "gameId" | "carKey" | "trackKey">, capture: PublishedCapture,
 ): Promise<SessionContribution> {
   const contribution: SessionContribution = {
     gameId: identity.gameId, carKey: identity.carKey, trackKey: identity.trackKey,
@@ -409,14 +416,26 @@ async function readSessionContribution(
   };
   let lastLapId = 0;
   for (;;) {
-    const page = await readClient.execute({ sql: `SELECT lap_id, created_at_ms, lap_time, is_valid, invalid_reason, classification, sector_times
-        FROM dashboard_lap_index WHERE session_id=? AND lap_id>? ORDER BY lap_id LIMIT ?`, args: [sessionId, lastLapId, LAP_PAGE_SIZE] });
+    const page = await readClient.execute({ sql: `SELECT di.lap_id,di.created_at_ms,di.lap_time,di.is_valid,di.invalid_reason,di.classification,di.sector_times,
+          l.driver_attribution_stints,l.source_clock_domain,l.source_lap_start_ms,l.source_lap_end_ms
+        FROM dashboard_lap_index di JOIN laps l ON l.id=di.lap_id
+        WHERE di.session_id=? AND di.lap_id>? ORDER BY di.lap_id LIMIT ?`, args: [number(session.id), lastLapId, LAP_PAGE_SIZE] });
     for (const lap of page.rows as unknown as DbRow[]) {
       lastLapId = number(lap.lap_id);
+      if (dashboardLapAttribution(lap.driver_attribution_stints, session.driver_attribution_stints,
+        lap.source_clock_domain, lap.source_lap_start_ms, lap.source_lap_end_ms) !== "Self") continue;
       addLap(contribution, lap, capture.trackLengthMeters);
     }
     if (page.rows.length < LAP_PAGE_SIZE) return contribution;
   }
+}
+
+function isPersonalSession(session: DbRow): boolean {
+  return session.ownership === "mine" && session.cloud_import_origin == null && session.cloud_import_lap_id == null
+    && (session.owner_user_id == null || session.owner_user_id === session.local_owner_user_id);
+}
+function isSelfDriven({ totals }: SessionContribution, session: DbRow | null, capture: PublishedCapture): boolean {
+  return totals.lap_count > 0 || dashboardHasSelfStint(session?.driver_attribution_stints) || capture.durationAttribution?.selfObserved === true;
 }
 
 /** Finishing position of a confirmed, finished race; 0 without one. */
@@ -464,8 +483,8 @@ async function insertSessionSummary(tx: DashboardTransaction, publication: Sessi
   const { sessionId, revision, session, capture, contribution } = publication;
   const { totals } = contribution;
   await tx.execute({
-    sql: `INSERT INTO dashboard_session_summaries(session_id,source_revision,processor_version,game_id,created_at_ms,car_key,track_key,car_id,track_id,session_type,lap_count,positive_laps,valid_laps,driven_seconds,valid_seconds,pace_laps,pace_seconds,valid_mean_seconds,valid_m2_seconds,best_lap_seconds,first_lap_at_ms,last_lap_at_ms,favourite_laps,favourite_seconds,distance_laps,distance_meters,track_length_meters,elapsed_seconds,duration_status,sector_layout_key,sector_count,source_sector_starts_json,sector_status,podium_position,podium_status,capture_revision,weather_revision,weather_status,weather_conditions_json,evidence_version)
-          VALUES (${Array(40).fill("?").join(",")})`,
+    sql: `INSERT INTO dashboard_session_summaries(session_id,source_revision,processor_version,game_id,created_at_ms,car_key,track_key,car_id,track_id,session_type,lap_count,positive_laps,valid_laps,driven_seconds,valid_seconds,pace_laps,pace_seconds,valid_mean_seconds,valid_m2_seconds,best_lap_seconds,first_lap_at_ms,last_lap_at_ms,favourite_laps,favourite_seconds,distance_laps,distance_meters,track_length_meters,elapsed_seconds,duration_status,sector_layout_key,sector_count,source_sector_starts_json,sector_status,podium_position,podium_status,capture_revision,weather_revision,weather_status,weather_conditions_json,evidence_version,duration_attribution_json)
+          VALUES (${Array(41).fill("?").join(",")})`,
     args: [sessionId,revision,DASHBOARD_PROCESSOR_VERSION,contribution.gameId,publication.createdAtMs,contribution.carKey,contribution.trackKey,
       stringOrNull(session.car_id),stringOrNull(session.track_id),stringOrNull(session.session_type),
       totals.lap_count,totals.positive_laps,totals.valid_laps,totals.driven_seconds,totals.valid_seconds,totals.pace_laps,totals.pace_seconds,
@@ -477,7 +496,8 @@ async function insertSessionSummary(tx: DashboardTransaction, publication: Sessi
       capture.sourceSectorStarts ? JSON.stringify(capture.sourceSectorStarts) : null,capture.sectorStatus,
       publication.racePosition,session.outcome_status === "confirmed" ? "confirmed" : "unavailable",
       capture.captureRevision,capture.weatherRevision,capture.weatherStatus,
-      capture.weatherConditions ? JSON.stringify(capture.weatherConditions) : null,capture.evidenceVersion],
+      capture.weatherConditions ? JSON.stringify(capture.weatherConditions) : null,capture.evidenceVersion,
+      capture.durationAttribution ? JSON.stringify(capture.durationAttribution) : null],
   });
 }
 async function insertSessionContribution(tx: DashboardTransaction, { sessionId, capture, contribution }: SessionPublication): Promise<void> {
@@ -502,6 +522,16 @@ async function insertSessionContribution(tx: DashboardTransaction, { sessionId, 
   }
 }
 
+function dashboardIdentity(session: DbRow | null): Pick<SessionContribution, "gameId" | "carKey" | "trackKey"> {
+  if (!session) return { gameId: "", carKey: null, trackKey: null };
+  const gameId = String(session.game_id);
+  return {
+    gameId,
+    carKey: dashboardCarIdentity(gameId as GameId, stringOrNull(session.car_id)),
+    trackKey: dashboardTrackIdentity(gameId as GameId, stringOrNull(session.track_id)),
+  };
+}
+
 /** Build exact session/day/time contributions, then atomically replace them iff candidate revision remains current. */
 export async function publishDashboardSession(
   candidate: DashboardPublicationCandidate,
@@ -516,21 +546,19 @@ export async function publishDashboardSession(
   }
   const priorResult = await readClient.execute({ sql: "SELECT * FROM dashboard_session_summaries WHERE session_id=?", args: [sessionId] });
   const prior = priorResult.rows[0] as DbRow | undefined;
-  const gameId = session ? String(session.game_id) : "";
-  const carKey = session ? dashboardCarIdentity(gameId as GameId, stringOrNull(session.car_id)) : null;
-  const trackKey = session ? dashboardTrackIdentity(gameId as GameId, stringOrNull(session.track_id)) : null;
+  const identity = dashboardIdentity(session);
 
   let capture = PENDING_CAPTURE;
   if (evidence) capture = captureFromEvidence(evidence);
-  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, trackKey, session);
+  else if (prior && !candidate.captureDirty) capture = captureFromPublication(prior, identity.trackKey, session);
 
-  const isIncluded = session !== null && !candidate.deleted && session.ownership === "mine";
-  const contribution = isIncluded ? await readSessionContribution(sessionId, { gameId, carKey, trackKey }, capture) : null;
+  const isIncluded = session !== null && !candidate.deleted && isPersonalSession(session);
+  const contribution = isIncluded ? await readSessionContribution(session, identity, capture) : null;
   const createdAtMs = session ? timestamp(session.created_at) : 0;
   const racePosition = session ? confirmedRacePosition(session) : 0;
-  if (contribution && racePosition > 0) {
+  if (contribution && racePosition > 0 && isSelfDriven(contribution, session, capture)) {
     addPodium(dayContributionAt(contribution, createdAtMs), racePosition);
-    addPodium(timeBucketAt(contribution.timeBuckets, gameId, createdAtMs), racePosition);
+    addPodium(timeBucketAt(contribution.timeBuckets, identity.gameId, createdAtMs), racePosition);
   }
 
   const published = await withDatabaseTransaction(client, async (tx) => {

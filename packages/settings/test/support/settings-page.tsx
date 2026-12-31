@@ -2,10 +2,12 @@ import { controlLabels, renderWithQueries, testQueryClient } from "@raceiq/test-
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
+import { RaceIqOnlineProvider } from "@raceiq/online/ui";
 import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { Settings } from "../../ui/settings/Settings";
+import { onlineHost } from "./online-host";
 
 /** Settings that a save changes, as the server keeps them. */
 export function savedSettings(initial: Record<string, unknown> = {}) {
@@ -26,7 +28,7 @@ export function renderSettings(ui: ReactElement, settings: Record<string, unknow
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, ...settings });
   seed(queryClient);
-  return renderWithQueries(<ControlLabelsProvider labels={controlLabels}>{ui}</ControlLabelsProvider>, queryClient);
+  return renderWithQueries(<ControlLabelsProvider labels={controlLabels}><RaceIqOnlineProvider host={onlineHost}>{ui}</RaceIqOnlineProvider></ControlLabelsProvider>, queryClient);
 }
 
 function SettingsRoute() {

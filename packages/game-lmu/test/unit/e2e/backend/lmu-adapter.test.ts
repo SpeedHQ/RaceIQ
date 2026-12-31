@@ -373,7 +373,7 @@ describe("LMU channel availability", () => {
   test("a native frame carries every extension, in the stored key order", () => {
     const packet = normalizeLMUSourceFrame(nativeFrame())!;
     expect(Object.keys(packet.lmu!)).toEqual([
-      "carId", "trackId", "gameVersion", "telemetryElapsedTime", "scoringElapsedTime", "sessionType", "sessionTypeOrdinal",
+      "carId", "trackId", "gameVersion", "elapsedTime", "scoringCurrentElapsedTime", "telemetryElapsedTime", "scoringElapsedTime", "sessionType", "sessionTypeOrdinal",
       "deltaBest", "vehicleId", "driverName", "carName", "carModel", "vehicleClass", "trackName", "trackLengthM",
       "wheelFlat", "wheelDetached", "dentSeverity", "lapDistanceM", "lapDistancePct", "currentSectorIndex",
       "bestSector1", "bestSector2", "lastSector1", "lastSector2", "currentSector1", "currentSector2",
@@ -395,7 +395,7 @@ describe("LMU channel availability", () => {
       ...nativeFrame(), schemaVersion: 4, syntheticChannels: ["Lap Dist", "TC", "SoC", "Throttle Pos Unfiltered", "Brakes Temp"],
     })!;
     expect(Object.keys(packet.lmu!)).toEqual([
-      "carId", "trackId", "gameVersion", "sessionType", "sessionTypeOrdinal", "driverName", "carName", "carModel", "vehicleClass",
+      "carId", "trackId", "gameVersion", "elapsedTime", "scoringCurrentElapsedTime", "sessionType", "sessionTypeOrdinal", "driverName", "carName", "carModel", "vehicleClass",
       "trackName", "trackLengthM", "lapDistanceM", "lapDistancePct", "tcActive", "stateOfCharge", "throttle",
     ]);
     expect(packet).toMatchObject({

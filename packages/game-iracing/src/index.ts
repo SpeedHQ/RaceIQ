@@ -12,6 +12,7 @@ import { iracingParser } from "./game-parser";
 import {
   captureIRacingParserCheckpoint,
   restoreIRacingParserCheckpoint,
+  invalidateIRacingDriverEvidence,
   type IRacingParserState,
 } from "./normalizer";
 
@@ -81,6 +82,7 @@ export const iracingServerAdapter: ServerGameAdapter = {
   iterateImportedSource: iterateIbtSource,
   captureParserCheckpoint(state) { return captureIRacingParserCheckpoint(state as IRacingParserState); },
   restoreParserCheckpoint(_state, payload) { return restoreIRacingParserCheckpoint(payload); },
+  invalidateDriverEvidence(state) { invalidateIRacingDriverEvidence(state as IRacingParserState); },
 
   lapPolicy: IRACING_LAP_DETECTOR_POLICY,
 

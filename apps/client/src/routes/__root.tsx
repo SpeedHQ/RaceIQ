@@ -5,9 +5,8 @@ import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, RecordingLayoutMigration } from "@raceiq/settings/ui";
+import { RecordingLayoutMigration } from "@raceiq/settings/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { WelcomeScene } from "../components/onboarding/WelcomeScene";
 import { FeatureHostsProvider } from "../features/feature-hosts";
 import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
@@ -117,6 +116,16 @@ function useCloseMobileNavOnRoute(pathname: string, close: () => void) {
   }, [pathname, close]);
 }
 
+/** The wizard runs on its own page: signing in with Discord leaves the app and must come back to the same step. */
+function useOnboardingRoute(open: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!open) return;
+    void router.navigate({ to: "/onboarding", search: { welcome: true, step: "welcome", redirect: router.state.location.href } });
+    uiStore.actions.closeOnboarding();
+  }, [open, router]);
+}
+
 function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { liveCaptureError: string | null; opponentRecordingError: string | null }) {
   return (
     <>
@@ -160,7 +169,7 @@ function AppShell() {
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
   const opponentRecordingError = useTelemetryStore((s) => s.opponentRecordingError);
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
-  const { closeOnboarding } = uiStore.actions;
+  useOnboardingRoute(onboardingOpen);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const pathname = useRenderedPathname();
@@ -247,7 +256,6 @@ function AppShell() {
 
         <UpdateCard update={update} open={updateCardOpen} />
         {noticesAllowed && !updateCardOpen && <WhatsNew />}
-        {onboardingOpen && <OnboardingModal welcomeScene={WelcomeScene} onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />

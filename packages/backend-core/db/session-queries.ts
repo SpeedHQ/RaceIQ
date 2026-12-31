@@ -7,13 +7,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { getLapById } from "./lap-read-queries";
 import { cacheDelete } from "./telemetry-replay-storage";
-import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, lt, lte, asc, gt, notExists, exists } from "drizzle-orm";
+import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, ne, lt, lte, asc, gt, notExists, exists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
 import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSessionSectors, dashboardSummaryState } from "@raceiq/db/schema";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, localAccountOwner, nativeGameIdentities, nativeCarIdentities, nativeTrackIdentities, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSessionSectors, dashboardSummaryState } from "@raceiq/db/schema";
 import { hasCaptureFailure, removeCaptureFailure } from "../session-capture/capture-failure";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionEventBoundary, SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
@@ -32,8 +33,9 @@ import { deleteOrphanedRacingLines, getRacingLineKeysForSession } from "@raceiq/
 import { removeRacingLineSvg } from "../racing-line/svg";
 import { wsManager } from "../runtime/websocket-manager";
 import type { SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
-import { getLapById } from "./lap-read-queries";
-import type { PublishedManifest } from "@raceiq/capture-splitting";
+import type { PublishedManifest, LapWindow } from "@raceiq/capture-splitting";
+import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
+import { storedLapProvenance } from "./live-capture-queries";
 import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
@@ -52,7 +54,7 @@ export interface SessionCaptureSplitWork {
   gameId: GameId;
   carId: string;
   trackId: string;
-  windows: { lapId: string; lapNumber: number; startByteOffset: number; frameCount: number }[];
+  windows: LapWindow[];
   ownership: SessionOwnership;
   captureManifestFile?: string | null;
   captureLayoutVersion?: number | null;
@@ -62,11 +64,18 @@ export interface SessionCaptureSplitWork {
 
 }
 
-export function recordedLapWindows(
-  rows: readonly { id: number; lapNumber: number; rawByteOffset: number | null; rawFrameCount: number | null }[],
-): SessionCaptureSplitWork["windows"] {
+export const recordedLapSelection = {
+  id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
+  lapGuid: laps.lapGuid, driverAttribution: laps.driverAttribution, driverAttributionStints: laps.driverAttributionStints,
+  sourceClockDomain: laps.sourceClockDomain, sourceLapStartMs: laps.sourceLapStartMs, sourceLapEndMs: laps.sourceLapEndMs,
+};
+type RecordedLap = Pick<typeof laps.$inferSelect, keyof typeof recordedLapSelection>;
+type RecordedSource = Pick<typeof sessions.$inferSelect, "originalActivityId" | "originalSourceRevision">;
+
+/** The split source revision hashes these windows, so every caller must pass the same lap columns and session identity. */
+export function recordedLapWindows(rows: readonly RecordedLap[], source: RecordedSource | undefined): LapWindow[] {
   return rows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-    .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
+    .map((lap) => captureLapWindow(lap, source))
     .sort((a, b) => a.startByteOffset - b.startByteOffset);
 }
 
@@ -100,6 +109,13 @@ async function notifySessionCaptureSplitStatus(sessionId: number): Promise<void>
   }
 }
 
+function captureLapWindow(lap: RecordedLap, source: RecordedSource | undefined): LapWindow {
+  return {
+    lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount!,
+    ...storedLapProvenance(lap, source),
+  };
+}
+
 /** Queue an eligible closed BIN; ownership and provenance do not alter frame ownership. */
 export async function enqueueSessionCaptureSplit(sessionId: number): Promise<boolean> {
   return withSessionCaptureMaintenanceLock(async () => {
@@ -107,6 +123,8 @@ export async function enqueueSessionCaptureSplit(sessionId: number): Promise<boo
       rawFile: sessions.rawFile, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId,
       captureLayoutVersion: sessions.captureLayoutVersion, captureManifestFile: sessions.captureManifestFile,
       captureArchiveFile: sessions.captureArchiveFile,
+      originalActivityId: sessions.originalActivityId,
+      originalSourceRevision: sessions.originalSourceRevision,
     }).from(sessions).where(eq(sessions.id, sessionId)).get();
     const liveCapture = await readDb.select({ status: liveCaptures.status }).from(liveCaptures)
       .where(eq(liveCaptures.sessionId, sessionId)).get();
@@ -117,10 +135,8 @@ export async function enqueueSessionCaptureSplit(sessionId: number): Promise<boo
     }
     if (!row?.rawFile || (row.captureLayoutVersion !== null && row.captureLayoutVersion !== 2) ||
         !(row.rawFile.endsWith(".bin") || row.rawFile.endsWith(".bin.gz"))) return false;
-    const lapRows = await readDb.select({
-      id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
-    }).from(laps).where(eq(laps.sessionId, sessionId)).all();
-    const windows = recordedLapWindows(lapRows);
+    const lapRows = await readDb.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, sessionId)).all();
+    const windows = recordedLapWindows(lapRows, row);
     if (windows.length !== lapRows.length || windows.length === 0) return false;
     for (let i = 0; i < windows.length; i++) {
       const current = windows[i]!;
@@ -206,14 +222,14 @@ export async function validateSessionCaptureSplitRevision(work: SessionCaptureSp
   const session = await readDb.select({
     rawFile: sessions.rawFile, gameId: sessions.gameId, captureLayoutVersion: sessions.captureLayoutVersion,
     captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
+    originalActivityId: sessions.originalActivityId,
+    originalSourceRevision: sessions.originalSourceRevision,
   }).from(sessions).where(eq(sessions.id, work.sessionId)).get();
   if (session?.rawFile !== work.sourcePath || session.gameId !== work.gameId ||
       session.captureLayoutVersion !== work.captureLayoutVersion ||
       session.captureManifestFile !== work.captureManifestFile || session.captureArchiveFile !== work.captureArchiveFile) return false;
-  const rows = await readDb.select({
-    id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
-  }).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
-  const windows = recordedLapWindows(rows);
+  const rows = await readDb.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
+  const windows = recordedLapWindows(rows, session);
   if (windows.length !== rows.length || JSON.stringify(windows) !== JSON.stringify(work.windows)) return false;
   const info = await stat(work.sourcePath);
   return info.isFile() && getSessionCaptureSourceRevision(info, windows, session.gameId) === work.sourceRevision;
@@ -247,11 +263,11 @@ export async function publishSessionCaptureSplit(
     const session = await tx.select({
       rawFile: sessions.rawFile, gameId: sessions.gameId, captureLayoutVersion: sessions.captureLayoutVersion,
       captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
+      originalActivityId: sessions.originalActivityId,
+      originalSourceRevision: sessions.originalSourceRevision,
     }).from(sessions).where(eq(sessions.id, work.sessionId)).get();
-    const currentRows = await tx.select({
-      id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
-    }).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
-    const currentWindows = recordedLapWindows(currentRows);
+    const currentRows = await tx.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
+    const currentWindows = recordedLapWindows(currentRows, session);
     if (!job || session?.rawFile !== work.sourcePath || session.gameId !== work.gameId ||
         session.captureLayoutVersion !== work.captureLayoutVersion ||
         session.captureManifestFile !== work.captureManifestFile || session.captureArchiveFile !== work.captureArchiveFile ||
@@ -353,6 +369,8 @@ export async function getQueuedSessionCaptureSplitJobs(includeFailed = false): P
     ownership: sessions.ownership, captureFormatVersion: sessions.captureFormatVersion,
     captureLayoutVersion: sessions.captureLayoutVersion, captureArchiveFile: sessions.captureArchiveFile,
     currentRawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile,
+    originalActivityId: sessions.originalActivityId,
+    originalSourceRevision: sessions.originalSourceRevision,
   }).from(sessionCaptureSplitJobs).innerJoin(sessions, eq(sessions.id, sessionCaptureSplitJobs.sessionId))
     .where(and(
       includeFailed
@@ -362,15 +380,20 @@ export async function getQueuedSessionCaptureSplitJobs(includeFailed = false): P
     )).orderBy(asc(sessionCaptureSplitJobs.sessionId)).all();
   const result: SessionCaptureSplitWork[] = [];
   for (const job of jobs) {
-    const lapRows = await readDb.select({ id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
-      .from(laps).where(eq(laps.sessionId, job.sessionId)).all();
-    const windows = recordedLapWindows(lapRows);
+    const lapRows = await readDb.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, job.sessionId)).all();
+    const windows = recordedLapWindows(lapRows, job);
     if (windows.length !== lapRows.length || windows.length === 0) continue;
     result.push({ ...job, gameId: job.gameId as GameId, windows, captureLayoutVersion: job.captureLayoutVersion,
       captureArchiveFile: job.captureArchiveFile });
   }
   return result;
 }
+
+export type SessionSourceOrigin =
+  | { kind: "native_capture" }
+  | { kind: "portable_import"; originalActivityId: string }
+  | { kind: "imported"; originalActivityId?: string }
+  | { kind: "unknown" };
 
 export async function insertSession(
   carId: string,
@@ -379,14 +402,38 @@ export async function insertSession(
   sessionType?: string,
   versionIdentity?: TelemetryVersionIdentity,
   ownership?: SessionOwnership,
+  sourceOrigin: SessionSourceOrigin = { kind: "unknown" },
   sourceEventId?: string | null,
 ): Promise<number> {
-  return withDatabaseWrite(async () => {
-    const result = await db.insert(sessions)
-      .values({ carId, trackId, gameId, sessionType, ownership, sourceEventId, ...versionIdentity })
-      .returning({ id: sessions.id }).get();
+  const sessionOwnership = ownership ?? "mine";
+  const nativeOrigin = sourceOrigin.kind === "native_capture" && sessionOwnership === "mine";
+  const recordingOrigin = nativeOrigin ? "native_capture" : sourceOrigin.kind === "portable_import" || sourceOrigin.kind === "imported" ? "imported" : "unknown";
+  const recordingInstallationId = nativeOrigin ? getRecordingInstallationId() : null;
+  const originalActivityId = nativeOrigin ? randomUUID()
+    : sourceOrigin.kind === "portable_import" || sourceOrigin.kind === "imported" ? sourceOrigin.originalActivityId ?? null : null;
+  return withDatabaseWrite(() => db.transaction(async (tx) => {
+    const owner = nativeOrigin
+      ? await tx.select({ onlineUserId: localAccountOwner.onlineUserId }).from(localAccountOwner).where(eq(localAccountOwner.id, 1)).get()
+      : undefined;
+    const result = await tx
+      .insert(sessions)
+      .values({
+        carId, trackId, gameId, sessionType, ownership: sessionOwnership,
+        ownerUserId: nativeOrigin ? owner?.onlineUserId ?? null : null,
+        originalActivityId,
+        nativeCaptureOrigin: nativeOrigin,
+        recordingOrigin,
+        recordingInstallationId,
+        sourceEventId,
+        ...versionIdentity,
+      })
+      .returning({ id: sessions.id })
+      .get();
+    await tx.insert(nativeGameIdentities).values({ gameId }).onConflictDoNothing().run();
+    await tx.insert(nativeTrackIdentities).values({ gameId, trackId }).onConflictDoNothing().run();
+    await tx.insert(nativeCarIdentities).values({ gameId, carId }).onConflictDoNothing().run();
     return result.id;
-  }, undefined, "session.insert");
+  }), undefined, "session.insert");
 }
 
 /**
@@ -443,6 +490,11 @@ export async function updateSessionCarTrack(
   trackId: string,
 ): Promise<boolean> {
   const result = await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const session = await tx.select({ gameId: sessions.gameId }).from(sessions).where(eq(sessions.id, sessionId)).get();
+    if (!session) return { changed: false, changes: [] };
+    await tx.insert(nativeGameIdentities).values({ gameId: session.gameId }).onConflictDoNothing().run();
+    await tx.insert(nativeTrackIdentities).values({ gameId: session.gameId, trackId }).onConflictDoNothing().run();
+    await tx.insert(nativeCarIdentities).values({ gameId: session.gameId, carId }).onConflictDoNothing().run();
     const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
       .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     const updated = await tx.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run();
@@ -477,8 +529,9 @@ export async function updateSessionRawFile(
   lapDetectorVersion: string,
   versionIdentity?: TelemetryVersionIdentity,
   transaction?: Transaction,
+  options: { preserveCaptureArtifacts?: boolean } = {},
 ): Promise<void> {
-  const captureMetadata = rawFile.endsWith("manifest.json")
+  const captureMetadata = !options.preserveCaptureArtifacts && rawFile.endsWith("manifest.json")
     ? { captureLayoutVersion: 1, captureManifestFile: rawFile, captureArchiveFile: null }
     : {};
   const previous = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
@@ -565,6 +618,7 @@ function staleSessionCondition(currentDetectorIds: string | string[], reprocessa
     ))),
     inArray(sessions.gameId, reprocessableGameIds),
     isNotNull(sessions.rawFile),
+    or(isNull(sessions.source), ne(sessions.source, "cloud-import")),
     or(eq(sessions.captureFormatVersion, 1), eq(sessions.source, MOTEC_SESSION_SOURCE), eq(sessions.source, "ibt")),
     or(
       isNull(sessions.lapDetectorVersion),
@@ -693,6 +747,13 @@ async function unlinkOwnedSessionRawFile(rawFile: string | null): Promise<void> 
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
+async function unlinkCloudSetupIfUnshared(setupPath: string | null): Promise<void> {
+  if (!setupPath || !isOwnedSessionRawFile(setupPath) || !/^cloud-[0-9a-f-]{36}\.setup$/.test(setupPath.split(/[\\/]/).at(-1) ?? "")) return;
+  const referenced = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.cloudImportSetupPath, setupPath)).limit(1).get();
+  if (referenced) return;
+  try { if (existsSync(setupPath)) unlinkSync(setupPath); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+}
 
 function manifestMemberPaths(manifestPath: string): string[] {
   try {
@@ -793,6 +854,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
       rawFile: sessions.rawFile,
       manifestFile: sessions.captureManifestFile,
       archiveFile: sessions.captureArchiveFile,
+      setupPath: sessions.cloudImportSetupPath,
       gameId: sessions.gameId,
     }).from(sessions).where(eq(sessions.id, sessionId)).get();
     if (!session) return null;
@@ -827,6 +889,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
   for (const filePath of await deleteOrphanedRacingLines(racingLines)) await removeRacingLineSvg(filePath);
   await unlinkOwnedSessionRawFile(deleted.rawFile);
   await unlinkUnsharedCaptureBundle(deleted.manifestFile, deleted.archiveFile);
+  await unlinkCloudSetupIfUnshared(deleted.setupPath);
   return { lapCount: deleted.lapIds.length, indexSourcePath };
 }
 export async function deleteSessionForImportRollback(

@@ -17,7 +17,7 @@ export async function accessFailure(response: Pick<Response, "json">): Promise<E
   return new Error(typeof body === "object" && body !== null && "error" in body && typeof body.error === "string" ? body.error : "request_failed");
 }
 
-export function accessErrorMessage(error: unknown) {
+export function accessErrorMessage(error: unknown, fallback: () => string = m.access_request_failed) {
   const code = error instanceof Error ? error.message : "request_failed";
   const messages: Record<string, () => string> = {
     password_length: m.access_password_length,
@@ -27,8 +27,14 @@ export function accessErrorMessage(error: unknown) {
     environment_override: m.access_override,
     confirm_exposure: m.access_confirm_warning,
     invalid_network: m.access_invalid_network,
+    discord_local_only: m.access_sign_in_local_only,
+    sign_in_on_pc_first: m.access_sign_in_on_pc_first,
+    provider_unavailable: m.access_unavailable,
+    service_unavailable: m.access_unavailable,
+    worker_unavailable: m.access_unavailable,
+    development_online_unconfigured: m.access_development_unavailable,
   };
-  return (messages[code] ?? m.access_request_failed)();
+  return (messages[code] ?? fallback)();
 }
 
 export function PasswordField({

@@ -26,6 +26,7 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await page.goto(server.baseURL, { waitUntil: "domcontentloaded" });
 
     await page.getByRole("button", { name: "Get Started" }).click({ timeout: 30_000 });
+    await page.getByRole("button", { name: /^Stay offline/ }).click();
     await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Driver name").fill("Smoke Driver");

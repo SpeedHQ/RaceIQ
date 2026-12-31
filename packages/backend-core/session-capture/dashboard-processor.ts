@@ -2,12 +2,10 @@ import type { Stats } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash, type Hash } from "node:crypto";
-import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { TrackConditionsAccumulator, type TrackConditions } from "../ai/track-conditions";
+import type { TrackConditions } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
-import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import { client, readClient } from "@raceiq/db";
 import {
   DASHBOARD_PROCESSOR_VERSION,
@@ -19,16 +17,19 @@ import {
 } from "../db/dashboard-summary-queries";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, loadSessionSource, type SessionCaptureSource } from "./source-loader";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { checksum } from "@raceiq/shared/platform/runtime/checksum";
+import { DashboardCaptureObservation } from "./dashboard-observation";
+import { dashboardStints, dashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
+import { getNativeSourceClock } from "@raceiq/game-sdk/lap-detection/native-attribution";
+import { readVerifiedPortableOriginalDuration } from "@raceiq/db/original-activity-queries";
 import { hasTerminalMigrationCaptureFailure } from "./classification-migration";
 import { captureRevisionWithPackState, requeueCapturesOfInstalledPacks, requeueIfPackArrived } from "./missing-pack-length";
 
-const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
 const BATCH_SIZE = 25;
 const checkpointYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-type SessionInfo = { raw_file: string | null; source: string | null; game_id: string; car_id: string | null; track_id: string | null; capture_format_version: number | null };
+type SessionInfo = { raw_file: string | null; source: string | null; game_id: string; car_id: string | null; track_id: string | null; capture_format_version: number | null; driver_attribution_stints: unknown };
 
 
 function unavailableCapture(candidate: DashboardPublicationCandidate): DashboardCaptureFacts {
@@ -44,7 +45,12 @@ export async function publishObservedDashboardCaptureFacts(
 ): Promise<boolean> {
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
   if (!candidate || candidate.deleted || !candidate.captureDirty) return false;
-  return publishCaptureFacts(candidate, { ...facts, sourceRevision: candidate.sourceRevision });
+  return publishCaptureFacts(candidate, await withVerifiedOriginalDuration(sessionId, { ...facts, sourceRevision: candidate.sourceRevision }));
+}
+
+async function withVerifiedOriginalDuration(sessionId: number, facts: DashboardCaptureFacts): Promise<DashboardCaptureFacts> {
+  const duration = await readVerifiedPortableOriginalDuration(sessionId);
+  return duration ? { ...facts, duration } : facts;
 }
 
 async function publishCaptureFacts(candidate: DashboardPublicationCandidate, facts: DashboardCaptureFacts, hooks: DashboardPublicationHooks = {}): Promise<boolean> {
@@ -127,7 +133,7 @@ export async function republishPersistedDashboardCaptureFacts(sessionIds: readon
     const evidence: DashboardCaptureFacts = {
       sourceRevision: candidate.sourceRevision,
       captureRevision: row.capture_revision,
-      duration: { status: durationStatus, elapsedSeconds },
+      duration: { status: durationStatus, elapsedSeconds, attribution: dashboardDurationAttribution(row.duration_attribution_json) },
       sectorLayout,
       weather: {
         status: weatherStatus,
@@ -137,103 +143,9 @@ export async function republishPersistedDashboardCaptureFacts(sessionIds: readon
       trackLengthMeters: trackLength,
       sourceSectorStarts: starts,
     };
-    if (!await publishDashboardSession(candidate, evidence)) return false;
+    if (!await publishDashboardSession(candidate, await withVerifiedOriginalDuration(sessionId, evidence))) return false;
   }
   return true;
-}
-
-type ClockDomain = "utc" | "simulator";
-interface NativeSectorLayout { starts: number[]; trackLengthM?: number }
-
-/** Adds up recorded time per segment. One missing or backwards reading makes the whole duration unavailable. */
-class SessionClock {
-  private elapsedSeconds = 0;
-  private known = true;
-  private hasTiming = false;
-  private domain: ClockDomain | null = null;
-  private min = Infinity;
-  private max = -Infinity;
-  private last = -Infinity;
-
-  add(value: number, domain: ClockDomain): void {
-    if (!Number.isFinite(value) || (this.domain !== null && this.domain !== domain) || value < this.last) {
-      this.known = false;
-      return;
-    }
-    this.hasTiming = true;
-    this.domain = domain;
-    this.last = value;
-    this.min = Math.min(this.min, value);
-    this.max = Math.max(this.max, value);
-  }
-
-  markUnknown(): void {
-    this.known = false;
-  }
-
-  finishSegment(): void {
-    if (this.min !== Infinity) this.elapsedSeconds += (this.max - this.min) / (this.domain === "utc" ? 1000 : 1);
-    this.domain = null;
-    this.min = Infinity;
-    this.max = -Infinity;
-    this.last = -Infinity;
-  }
-
-  duration(): DashboardCaptureFacts["duration"] {
-    return this.known && this.hasTiming
-      ? { status: "available", elapsedSeconds: this.elapsedSeconds }
-      : { status: "unavailable", elapsedSeconds: null };
-  }
-}
-
-function isLapFraction(start: number): boolean {
-  return Number.isFinite(start) && start >= 0 && start < 1;
-}
-
-function readNativeSectorLayout(game: ServerGameAdapter, packet: TelemetryPacket): NativeSectorLayout | null {
-  if (!game.nativeSectors || !game.getNativeSectorLayout) return null;
-  const found = game.getNativeSectorLayout(packet);
-  if (!found || found.starts.length < 2 || found.starts.length > 16 || !found.starts.every(isLapFraction)) return null;
-  return { starts: [...found.starts], trackLengthM: found.trackLengthM };
-}
-
-/** Collects the dashboard facts of a session from its packets. */
-class CapturePacketFacts {
-  readonly clock = new SessionClock();
-  readonly weather = new TrackConditionsAccumulator();
-  layout: NativeSectorLayout | null = null;
-  reportedTrackLengthM: number | null = null;
-  private readonly game: ServerGameAdapter;
-  private readonly gameId: GameId;
-  private readonly usesSessionClock: boolean;
-
-  constructor(game: ServerGameAdapter, gameId: GameId) {
-    this.game = game;
-    this.gameId = gameId;
-    this.usesSessionClock = USES_SESSION_CLOCK[gameId] === true;
-  }
-
-  observe(packet: TelemetryPacket, frameTimeMs?: number): void {
-    this.observeTime(packet, frameTimeMs);
-    this.weather.add(packet);
-    if (!this.layout) this.layout = readNativeSectorLayout(this.game, packet);
-    if (this.reportedTrackLengthM === null && (packet.iracing?.trackLengthM ?? 0) > 0) this.reportedTrackLengthM = packet.iracing!.trackLengthM;
-  }
-
-  private observeTime(packet: TelemetryPacket, frameTimeMs: number | undefined): void {
-    if (frameTimeMs !== undefined) {
-      this.clock.add(frameTimeMs, "utc");
-      return;
-    }
-    if (!this.usesSessionClock) {
-      this.clock.markUnknown();
-      return;
-    }
-    const useUtc = this.gameId === "lmu" && Number.isFinite(packet.TimestampMS) && packet.TimestampMS >= 0;
-    const value = useUtc ? packet.TimestampMS : packet.CurrentRaceTime;
-    if (value >= 0) this.clock.add(value, useUtc ? "utc" : "simulator");
-    else this.clock.markUnknown();
-  }
 }
 
 /** Feeds the capture fingerprint; frames enter as a 64-bit content hash, because SHA-256 over every frame byte dominated large captures. */
@@ -260,41 +172,40 @@ function restoreDashboardParser(game: ServerGameAdapter, gameId: GameId, state: 
   return game.restoreParserCheckpoint(state, record.payload);
 }
 
-/** Original IBT recordings are packet-index sources, not BIN frame streams. */
-async function readImportedPackets(source: SessionCaptureSource, size: number, facts: CapturePacketFacts, hasher: Hash): Promise<void> {
-  hasher.update(`ibt:${size}`);
-  for await (const packet of iterateImportedPackets(source)) {
-    hasher.update(String(packet.CurrentRaceTime));
-    facts.observe(packet);
-  }
+/** Original IBT and MoTeC recordings hold decoded packets, not BIN frame streams. */
+async function openImportedPackets(source: SessionCaptureSource): Promise<{ format: string; packets: AsyncIterable<TelemetryPacket> | Iterable<TelemetryPacket> } | null> {
+  const rawFile = source.rawFile.toLowerCase();
+  if (rawFile.endsWith(".ibt")) return { format: "ibt", packets: iterateImportedPackets(source) };
+  if (!rawFile.endsWith(".motec.zip")) return null;
+  const loaded = await loadSessionSource(source);
+  if (loaded.kind !== "packets") throw new Error("MoTeC source did not decode to packets");
+  return { format: "motec", packets: loaded.packets };
 }
 
-async function readCaptureRecords(source: SessionCaptureSource, game: ServerGameAdapter, facts: CapturePacketFacts, hasher: Hash): Promise<void> {
+async function readCaptureRecords(source: SessionCaptureSource, session: SessionInfo, observation: DashboardCaptureObservation, hasher: Hash): Promise<void> {
+  const game = getServerGame(source.gameId);
+  const stints = dashboardStints(session.driver_attribution_stints);
   const frameHash = Buffer.alloc(8);
   let parserState = game.createParserState();
+  let inContext = false;
   for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
     hashCaptureRecord(hasher, frameHash, record);
     if (record.kind === "segment-boundary") {
-      facts.clock.finishSegment();
+      observation.finishSegment();
       parserState = game.createParserState();
+    } else if (record.kind === "segment-context" || record.kind === "segment-context-end") {
+      inContext = record.kind === "segment-context";
+      observation.finishSegment();
     } else if (record.kind === "parser-bootstrap") {
       parserState = restoreDashboardParser(game, source.gameId, parserState, record);
     } else if (record.kind === "frame") {
       const packet = game.tryParse(record.frame, parserState);
-      if (packet) facts.observe(packet, record.frameTimeMs);
+      if (!packet || inContext) continue;
+      const clock = getNativeSourceClock(packet, record.frameTimeMs);
+      observation.observe(packet, record.frameTimeMs,
+        clock ? { sessionId: clock.sessionId, clockDomain: clock.domain, sourceTimeMs: clock.atMs, stints } : undefined);
     }
   }
-}
-
-function describeSectorLayout(layout: NativeSectorLayout | null, gameId: GameId, trackId: string | null): DashboardCaptureFacts["sectorLayout"] {
-  if (!layout) return null;
-  const { starts } = layout;
-  return { status: "available", key: `${dashboardTrackIdentity(gameId, trackId)}:${starts.join(",")}`, sectorCount: starts.length, starts };
-}
-
-function describeWeather(conditions: TrackConditions | null): DashboardCaptureFacts["weather"] {
-  if (!conditions) return { status: "unavailable", revision: null, conditions };
-  return { status: "available", revision: createHash("sha256").update(JSON.stringify(conditions)).digest("hex"), conditions };
 }
 
 function captureSourceOf(session: SessionInfo, rawFile: string): SessionCaptureSource {
@@ -309,39 +220,33 @@ function isSameCapture(before: Stats, after: Stats | null): boolean {
   return after !== null && after.size === before.size && after.mtimeMs === before.mtimeMs;
 }
 
-/** Declared length of the track, or null when neither the game nor the catalogue knows it. */
-function captureTrackLength({ layout, reportedTrackLengthM }: CapturePacketFacts, { gameId, trackId }: SessionCaptureSource): number | null {
-  const length = layout?.trackLengthM ?? reportedTrackLengthM ?? getTrackLengthMeters(gameId, trackId);
-  return Number.isFinite(length) && length! > 0 ? length! : null;
-}
-
 async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promise<DashboardCaptureFacts> {
   const session = candidate.session as SessionInfo | null;
   if (!session?.raw_file) return unavailableCapture(candidate);
   const source = captureSourceOf(session, session.raw_file);
   const initialStat = await readCaptureStat(source.rawFile);
   if (!initialStat) return unavailableCapture(candidate);
-  const game = getServerGame(source.gameId);
-  const facts = new CapturePacketFacts(game, source.gameId);
+  const observation = new DashboardCaptureObservation(source.gameId, session.track_id);
   const hasher = createHash("sha256");
   try {
-    if (source.rawFile.toLowerCase().endsWith(".ibt")) await readImportedPackets(source, initialStat.size, facts, hasher);
-    else await readCaptureRecords(source, game, facts, hasher);
+    const imported = await openImportedPackets(source);
+    if (imported) {
+      hasher.update(`${imported.format}:${initialStat.size}`);
+      for await (const packet of imported.packets) {
+        hasher.update(String(packet.CurrentRaceTime));
+        observation.observe(packet);
+      }
+    } else await readCaptureRecords(source, session, observation, hasher);
   } catch (error) {
     if (await hasTerminalMigrationCaptureFailure(candidate.sessionId)) return unavailableCapture(candidate);
     throw error;
   }
-  facts.clock.finishSegment();
   if (!isSameCapture(initialStat, await readCaptureStat(source.rawFile))) throw new Error("Capture changed during dashboard processing");
-  const trackLengthMeters = captureTrackLength(facts, source);
+  const facts = observation.toFacts();
   return {
+    ...facts,
     sourceRevision: candidate.sourceRevision,
-    captureRevision: captureRevisionWithPackState(`${hasher.digest("hex")}:${DASHBOARD_PROCESSOR_VERSION}`, source.gameId, trackLengthMeters),
-    duration: facts.clock.duration(),
-    sectorLayout: describeSectorLayout(facts.layout, source.gameId, session.track_id),
-    weather: describeWeather(facts.weather.result()),
-    trackLengthMeters,
-    sourceSectorStarts: facts.layout?.starts ?? null,
+    captureRevision: captureRevisionWithPackState(`${hasher.digest("hex")}:${DASHBOARD_PROCESSOR_VERSION}`, source.gameId, facts.trackLengthMeters),
   };
 }
 
@@ -371,7 +276,7 @@ export async function processDashboardSession(id: number, hooks: DashboardPublic
     if (!candidate) return false;
   }
   if (!candidate.captureDirty || !candidate.captureReady) return true;
-  const evidence = await readCaptureFacts(candidate);
+  const evidence = await withVerifiedOriginalDuration(id, await readCaptureFacts(candidate));
   const afterRead = await prepareDashboardPublicationCandidate(id);
   if (!afterRead || afterRead.sourceRevision !== evidence.sourceRevision || !afterRead.captureReady
     || afterRead.publicationBaseline !== candidate.publicationBaseline) return false;

@@ -254,14 +254,15 @@ test("metadata before a frame sets its prefix offset until a segment marker clea
   expect(records.filter((record) => record.kind === "frame").map(({ prefixOffset }) => prefixOffset)).toEqual([12, 73, undefined]);
 });
 
-test("only a strict stream rejects unknown markers and metadata", async () => {
+test("only strict reads reject unknown markers and metadata", async () => {
   const frame = encodeRecord(Buffer.from([7]));
   const unknownMarker = Buffer.concat([encodeMetaFrame(), meta(uint32s(1, 1)), frame]);
   const unknownMetadata = Buffer.concat([encodeMetaFrame(), meta(Buffer.from("other metadata")), frame]);
   await expect(streamRecords(unknownMarker, true)).rejects.toThrow("Unknown capture segment marker at 12");
   await expect(streamRecords(unknownMetadata, true)).rejects.toThrow("Unknown capture metadata at 12");
   expect((await streamRecords(unknownMarker, false)).map(({ kind }) => kind)).toEqual(["frame"]);
-  expect([...iterateSessionCaptureRecords(unknownMarker, undefined, { strict: true })].map(({ kind }) => kind)).toEqual(["frame"]);
+  expect([...iterateSessionCaptureRecords(unknownMarker)].map(({ kind }) => kind)).toEqual(["frame"]);
+  expect(() => [...iterateSessionCaptureRecords(unknownMarker, undefined, { strict: true })]).toThrow("Unknown capture segment marker at 12");
 
   const repeatedHeader = Buffer.concat([encodeMetaFrame(), encodeMetaFrame(9), frame]);
   expect([...iterateSessionCaptureRecords(repeatedHeader)].map(({ kind }) => kind)).toEqual(["frame"]);

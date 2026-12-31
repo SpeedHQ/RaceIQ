@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { deleteSession, updateSessionCarTrack } from "@raceiq/backend-core/db/session-queries";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
@@ -25,6 +26,7 @@ test("correcting a session's track replaces the old track's length and keeps its
   }).returning({ id: sessions.id }).get();
   ids.push(id);
   await db.insert(laps).values({ sessionId: id, lapNumber: 1, lapTime: 91, isValid: true, createdAt: "2026-06-01T12:00:00.000Z" }).run();
+  await attributeSessionToSelf(id);
   const candidate = (await prepareDashboardPublicationCandidate(id))!;
   await publishDashboardSession(candidate, {
     sourceRevision: candidate.sourceRevision, captureRevision: "capture-v1",

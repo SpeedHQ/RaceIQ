@@ -16,6 +16,7 @@ import { canonicalFilesystemPath, expectedDestination, inside, isCapture, journa
 import type { Journal, JournalEntry, LayoutMigrationProgress } from "./layout-migration-journal";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, recoverRecordingDirectoryMove, relocateRecordingDirectoryUnderReservation } from "./relocate-recordings";
 import { reserveRecordingStorageOperationWhenIdle } from "./storage-activity";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { isSessionActive } from "./session-activity";
 
 import { clearSessionCaptureCache } from "./source-loader";
@@ -270,6 +271,15 @@ async function migrateEntry(journal: Journal, entry: JournalEntry): Promise<void
   progress.migrated++;
   await rmdir(dirname(entry.source)).catch(() => undefined);
 }
+async function migrateOwnedEntry(journal: Journal, entry: JournalEntry): Promise<void> {
+  const sessionIds = [...new Set(entry.references.map((reference) => reference.sessionId))];
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
+  try {
+    await migrateEntry(journal, entry);
+  } finally {
+    releaseSources();
+  }
+}
 export async function startLayoutMigration(directory?: string): Promise<void> {
   if (stopping) throw Object.assign(new Error("Server is stopping"), { code: "MIGRATION_STOPPING" });
   if (active) throw Object.assign(new Error("Layout migration is already running"), { code: "MIGRATION_ACTIVE" });
@@ -314,7 +324,7 @@ export async function startLayoutMigration(directory?: string): Promise<void> {
         for (const entry of journal.entries) {
           if (entry.cutover) continue;
           try {
-            await migrateEntry(journal, entry);
+            await migrateOwnedEntry(journal, entry);
           } catch (error) { progress.failed++; progress.error = error instanceof Error ? error.message : "Layout migration failed"; }
           progress.done++;
           journal.progress = { ...progress };

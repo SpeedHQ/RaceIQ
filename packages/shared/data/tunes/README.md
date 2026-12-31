@@ -5,7 +5,7 @@ Checked-in, generated setup and track-guide catalogs consumed as static applicat
 ## Layout
 
 - `f1-25/<track>.json` records F1 25 track identity and ordinal data.
-- `f1-25/f1laps/<track>/setups.json` stores F1Laps setup records; `_leaderboard.json` stores leaderboard snapshots.
+- `f1-25/f1laps/<track>/setups.json` stores F1Laps setup records.
 - `f1-25/simracingsetup/<track>/setups.json` stores SimRacingSetup records; `_meta.json` stores guide, video, setup-tip, and driving-tip metadata.
 - `f1-25/overtake/<track>/_meta.json` stores Overtake.gg track guides.
 - Each F1 provider directory has `_source.json` provenance and `lastScraped` metadata.
@@ -16,7 +16,6 @@ Checked-in, generated setup and track-guide catalogs consumed as static applicat
 The upstream provider pages named in each `_source.json` are the external sources. Checked-in JSON is the build-time application source of truth and must be regenerated through repository scripts rather than edited by hand:
 
 - `bun run packages/tooling-data/src/scrapers/scrape-f1-setups.ts` updates F1 track identity, setup, guide, and provider metadata.
-- `bun run packages/tooling-data/src/scrapers/scrape-f1-leaderboards.ts` updates F1Laps `_leaderboard.json` files and source timestamp.
 - `bun run packages/tooling-data/src/scrapers/scrape-acc-setups.ts` updates ACC setup files and `acc/accsetups-com/_source.json`.
 
 Review and commit the complete generated diff, including `_source.json` timestamps and per-track metadata. A failed or partial scrape must not be treated as a catalog refresh.

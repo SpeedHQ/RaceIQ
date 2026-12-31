@@ -6,6 +6,7 @@ Documentation is organized by audience. Users start with the [user documentation
 
 - [Contributing](../CONTRIBUTING.md) — repository entry point and contribution workflow.
 - [Development](contributing/development.md) — install, run, seed data, and manage schema changes.
+- [Working with Effect](contributing/effect.md) — required Effect Solutions guidance, pinned v4 API checks, lifecycle and durable retry conventions, and verification.
 - [AI provider testing](contributing/ai-provider-testing.md) — DeepSeek provider internals, AI quality evaluations, and the LM Studio smoke test.
 - [macOS desktop build](../apps/desktop/README.md) — build the local Tauri app and verify its Bun backend lifecycle.
 - [Frontend development](contributing/frontend.md) — component ownership, live-state boundaries, and routing contracts.

@@ -3,10 +3,26 @@ import { createRpcClient } from "@raceiq/client-platform/rpc/client";
 import { client as platformClient } from "@raceiq/client-platform/rpc/platform-client";
 import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 import type { LocalReasoningOption } from "@raceiq/shared/integrations/ai/local-reasoning";
+import type { Hono } from "hono";
+import type { BlankEnv } from "hono/types";
 import type { AiProviderSummary, WheelOption } from "../contracts";
 import type { SettingsRoutes } from "../server";
 
+/** The app's backend serves this route, so no exported server type has a path for it. */
+type SignInRoutes = Hono<BlankEnv, {
+  "/api/auth/discord/start": { $post: { input: { json: { language: string } }; output: { authorizationUrl?: string; error?: string }; outputFormat: "json"; status: 200 | 400 | 401 | 403 | 409 | 503 } };
+}, "/">;
+
 const client = createRpcClient<SettingsRoutes>();
+const signInClient = createRpcClient<SignInRoutes>();
+
+/** Returns the Discord page that finishes signing in. */
+export async function startDiscordSignIn(language: string): Promise<string> {
+  const response = await signInClient.api.auth.discord.start.$post({ json: { language } });
+  const { authorizationUrl, error } = await response.json();
+  if (!response.ok || !authorizationUrl) throw new Error(error ?? "request_failed");
+  return authorizationUrl;
+}
 
 export const fetchAiProviders = async () => rpcJson<AiProviderSummary[]>(await client.api["ai-providers"].$get());
 

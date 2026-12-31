@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "zod": "^4.6.7"
@@ -39,6 +41,7 @@
     "./tracks/calibration": "./src/tracks/calibration.ts",
     "./tracks/sectors": "./src/tracks/sectors.ts",
     "./tracks/segments": "./src/tracks/segments.ts",
-    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts"
+    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts",
+    "./lap-detection/native-attribution": "./src/lap-detection/native-attribution.ts"
   }
 }

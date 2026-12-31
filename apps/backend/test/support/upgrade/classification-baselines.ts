@@ -17,6 +17,8 @@ const ACC_RECORDING = join(SESSIONS, "acc-2026-04-23T16-42-16-158Z.bin.gz");
 const temporaryDirectories: string[] = [];
 let shared: Promise<string> | undefined;
 let accFixture: Promise<string> | undefined;
+// Later schema versions add lap columns; upgrades only have to preserve the ones the release wrote.
+let releaseLapColumns = new Set<string>();
 
 function sharedDirectory(): Promise<string> {
   shared ??= mkdtemp(join(tmpdir(), "raceiq-classification-upgrade-"));
@@ -49,10 +51,12 @@ async function prepare(name: keyof typeof releases): Promise<string> {
   const dataDir = join(await sharedDirectory(), name);
   await seedReleaseDatabase(dataDir, { gameId, paths: [await fixture()] });
   await prepareOrganizedReleaseData(dataDir);
-  if (assignDriver) {
+  const database = new Database(join(dataDir, "app.db"));
+  try {
+    releaseLapColumns = new Set((database.prepare("PRAGMA table_info(laps)").all() as Array<{ name: string }>).map(({ name }) => name));
     // Assign a driver explicitly; ordinary startup separately backfills legacy NULL profiles.
-    const database = new Database(join(dataDir, "app.db"));
-    database.exec("UPDATE laps SET profile_id=1 WHERE profile_id IS NULL;");
+    if (assignDriver) database.exec("UPDATE laps SET profile_id=1 WHERE profile_id IS NULL;");
+  } finally {
     database.close();
   }
   return dataDir;
@@ -102,7 +106,7 @@ export function preservedLaps(database: InstanceType<typeof Database>) {
       timing_source: timingSource, ...preserved } = row as Record<string, unknown>;
     expect(experimentRunId ?? null).toBeNull();
     expect(timingSource ?? null).toBeNull();
-    return preserved;
+    return Object.fromEntries(Object.entries(preserved).filter(([column]) => releaseLapColumns.has(column)));
   });
 }
 

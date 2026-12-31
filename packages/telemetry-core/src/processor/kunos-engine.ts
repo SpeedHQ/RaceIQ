@@ -34,6 +34,8 @@ export interface KunosLapCapture {
   processorSessionKey: number;
   packets: TelemetryPacket[];
   trigger?: TelemetryPacket;
+  /** First buffered frame past the line, when those frames opened the next lap; `packets` then jumps from the line to `trigger`. */
+  nextLapStart?: TelemetryPacket;
   lapNumber: number;
   lapTime: number;
   byteOffset: number | null;
@@ -506,7 +508,7 @@ export class KunosDetectorEngine {
     this.openNextLap(nextLap, lapNumber, carried, carriedFrom, endAtCrossing);
     // An open-route run ends here; the next run's start opens its own window.
     if (trigger && !this.openRouteActive && this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
-    const capture: KunosLapCapture = { processorSessionKey: this.sessionKey!, packets, trigger, lapNumber, lapTime, byteOffset, frameCount, silent, invalidReason };
+    const capture: KunosLapCapture = { processorSessionKey: this.sessionKey!, packets, trigger, nextLapStart: nextLap[0], lapNumber, lapTime, byteOffset, frameCount, silent, invalidReason };
     await this.settlePendingLap();
     if (trigger && !hasReportedTime) {
       this.pendingLap = { capture, staleLastLap: reported, counterAdvanced: (trigger.LapNumber ?? 0) > lapNumber, startedAtMs: trigger.TimestampMS };
