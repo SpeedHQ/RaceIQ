@@ -54,6 +54,15 @@ function isNativeRadioClient(request: Request, pathname: string): boolean {
     && !request.headers.has("origin") && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request);
 }
 
+const STANDINGS_SHELL_REQUESTS = /^(?:GET config|POST reads|PUT problem|PUT snapshot\/[^/]+|PUT tests\/[^/]+)$/;
+const STANDINGS_PATH = "/api/live/screen-standings/";
+
+/** The desktop app reads the standings from the screen outside the webview, so it has no sign-in either. It sends its Origin itself. */
+function isStandingsShell(request: Request, pathname: string): boolean {
+  return pathname.startsWith(STANDINGS_PATH) && STANDINGS_SHELL_REQUESTS.test(`${request.method} ${pathname.slice(STANDINGS_PATH.length)}`)
+    && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request, true);
+}
+
 const API_PATH = /^\/(?:api|studio-api|ws)(?:\/|$)/;
 
 function isBlockedCrossSite(request: Request, pathname: string): boolean {
@@ -277,7 +286,7 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     // End preflight here: never forward an unauthenticated OPTIONS request
     // to static-file serving, Studio, or a WebSocket upgrade handler.
     if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) return preflightResponse(request, origin);
-    if (isPublicOverlayAccess(request, url.pathname) || isNativeRadioClient(request, url.pathname)) return;
+    if (isPublicOverlayAccess(request, url.pathname) || isNativeRadioClient(request, url.pathname) || isStandingsShell(request, url.pathname)) return;
     if (auth) return sessionAuthorization(auth, request, url.pathname);
     return password ? passwordDenial(request) : undefined;
   }

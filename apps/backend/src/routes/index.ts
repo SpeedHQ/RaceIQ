@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
 import { IS_DEV, IS_E2E } from "@raceiq/runtime-config/env";
+import { screenStandingsRoutes } from "../runtime/screen-standings";
 import { hasDirectLocalAiAccess, httpAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { udpListener } from "../runtime/udp-listener";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
@@ -72,6 +73,7 @@ const app = new Hono()
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
   .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: () => liveEngineerVoicePack.checkAutomatic() }))
+  .route("/", screenStandingsRoutes)
   .route("/", liveEngineerVoicePackRoutes)
   .route("/", liveEngineerEngineRoutes)
   .route("/", liveEngineerRadioRoutes)

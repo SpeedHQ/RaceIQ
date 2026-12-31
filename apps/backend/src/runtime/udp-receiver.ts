@@ -2,6 +2,7 @@ import { createSocket, type Socket } from "node:dgram";
 import { Data, Effect } from "effect";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
+import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { lapDetector, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
@@ -127,6 +128,7 @@ export class UdpReceiver implements UdpSource {
 
   private async process(datagram: Buffer, frameTimeMs: number): Promise<void> {
     if (!this.dumpOnly && getRunningGame()?.id === "fm-2023" && isForzaRaceOffPacket(datagram)) {
+      liveScreenStandings.raceOff("fm-2023");
       // FM emits the same zeroed packet during pit service and after the race.
       // Keep live ownership; a resumed race replaces this provisional snapshot.
       if (this.forzaRaceActive) await lapDetector.snapshotIncompleteLap();

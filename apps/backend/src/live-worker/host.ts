@@ -16,6 +16,7 @@ import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { httpAccess } from "../runtime/http-access";
 import { setEngineerWorker } from "../runtime/race-engineer-queries";
+import { setScreenStandingsWorker } from "../runtime/screen-standings";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -96,6 +97,10 @@ class LiveWorkerRun implements WorkerRun {
       engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
       engineerQuery: (tool, args, context) => this.calls.call("engineerQuery", tool, args, context),
       engineerLapInfo: () => this.calls.call("engineerLapInfo"),
+    });
+    setScreenStandingsWorker({
+      read: (read) => this.calls.call("screenStandingsRead", read),
+      state: () => this.calls.call("screenStandingsState"),
     });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.exited = promise;
@@ -247,6 +252,7 @@ class LiveWorkerRun implements WorkerRun {
     this.calls.close("Live worker exited");
     setRemoteLivePipeline(null);
     setEngineerWorker(null);
+    setScreenStandingsWorker(null);
     if (this.strategySessionId !== null) setActiveStrategySession(null);
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();

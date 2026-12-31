@@ -1,0 +1,92 @@
+//! Turns one picture of the board into the read that the backend validates.
+
+use super::colors::{self, GapColor};
+use super::layout::{Board, Cell, Column, Game};
+use super::recognize::{CellText, OcrText, Recognizer};
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Read {
+    version: u8,
+    game_id: Game,
+    sequence: u64,
+    captured_ago_ms: u64,
+    rows: Vec<Row>,
+}
+
+impl Read {
+    pub fn new(game_id: Game, sequence: u64, captured_ago: std::time::Duration, rows: Vec<Row>) -> Self {
+        let captured_ago_ms = captured_ago.as_millis().try_into().unwrap_or(u64::MAX);
+        Self { version: 1, game_id, sequence, captured_ago_ms, rows }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    pub position: Option<OcrText>,
+    pub name: Option<OcrText>,
+    pub gap: Option<OcrText>,
+    pub car_number: Option<OcrText>,
+    pub gap_color: Option<GapColor>,
+    pub penalty: Option<OcrText>,
+    pub off_lap: Option<bool>,
+    pub is_player: Option<bool>,
+}
+
+pub trait Reader {
+    fn rows(&mut self, board: &Board, with_names: bool) -> Result<Vec<Row>, String>;
+}
+
+impl Reader for Recognizer {
+    fn rows(&mut self, board: &Board, with_names: bool) -> Result<Vec<Row>, String> {
+        let layout = board.game.layout();
+        let columns = &layout.columns;
+        let cells = |column: Column| (0..layout.rows.count).map(|row| board.cell(row, column)).collect::<Vec<Cell>>();
+        let (positions, names) = (cells(columns.position), cells(columns.name));
+        let player = match board.game {
+            Game::Forza => colors::blue_name_row(&names),
+            Game::AcEvo => colors::red_position_row(&positions),
+        };
+        positions
+            .iter()
+            .zip(names)
+            .enumerate()
+            .map(|(row, (position, name))| {
+                let gap = board.cell(row, columns.gap);
+                let penalty = board.cell(row, columns.penalty);
+                let (gap_color, off_lap, penalty) = match board.game {
+                    Game::Forza => {
+                        let penalty = colors::has_red_text(&penalty)
+                            .then(|| self.read(&penalty.image, CellText::ForzaPenalty));
+                        (None, None, penalty)
+                    }
+                    Game::AcEvo => {
+                        let penalty = colors::red_box(&penalty)
+                            .map(|penalty| self.read(&penalty, CellText::AcEvoPenalty));
+                        (colors::gap_color(&gap), colors::purple_name(&name), penalty)
+                    }
+                };
+                Ok(Row {
+                    position: self.read(&position.image, CellText::Number)?,
+                    name: if with_names {
+                        let name = if board.game == Game::Forza { colors::without_crown(name) } else { name.image };
+                        self.read(&name, CellText::Name)?
+                    } else {
+                        None
+                    },
+                    gap: self.read(&gap.image, CellText::Gap)?,
+                    car_number: match columns.car_number {
+                        Some(column) => self.read(&board.cell(row, column).image, CellText::Number)?,
+                        None => None,
+                    },
+                    gap_color,
+                    penalty: penalty.transpose()?.flatten(),
+                    off_lap,
+                    is_player: player.map(|player| player == row),
+                })
+            })
+            .collect()
+    }
+}

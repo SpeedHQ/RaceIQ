@@ -4,17 +4,18 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
 import {
   ENGINEER_HISTORY_MAX_ROWS,
-  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
+  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveEngineerSession } from "../telemetry/live-pipeline";
 import type { LiveLapSnapshots } from "../telemetry/pipeline-ports";
 import type { AllTimeBestLap } from "./engineer-all-time-best";
 import { readSessionData } from "./engineer-session-data";
-import { readRaceField, resolveCar, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
+import { isOnlyOnTrack, isRaceNeighbour, readRaceField, resolveCar, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
 import { matchLiveMarker, type MarkerReferenceLap } from "./input-markers";
 import type { RecordingStart } from "./race-lap-history";
 import type { RivalLap } from "./rival-section-history";
@@ -68,7 +69,7 @@ const positive = (value: number | null | undefined): number | null => value != n
 function viewOf(live: LiveEngineerSession | null): LiveView | null {
   const latest = live?.history.latest;
   if (!live || !latest || Date.now() - live.packetReceivedAtMs > MAX_FRAME_AGE_MS) return null;
-  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues, latest.gapTrend) };
+  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues, latest.gapTrend, latest.standings) };
 }
 
 function sessionKeyOf({ session: { gameId, sessionId, carId, trackId } }: LiveEngineerSession): string {
@@ -109,6 +110,9 @@ function flagsOf({ f1, iracing, lmu, acc }: TelemetryPacket): string[] | null {
   return acc.flagStatus === "none" || acc.flagStatus === "unknown" ? [] : [acc.flagStatus];
 }
 
+/** The meaning of a distance is not known, so its amount is never told. */
+const engineerPenalty = (penalty: ScreenPenalty | null): EngineerPenalty | null => penalty?.kind === "distance" ? { kind: "distance" } : penalty;
+
 function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
   return {
     sessionType: sessionTypeOf(packet),
@@ -120,12 +124,30 @@ function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
     timeRemainingS: raceTimeLeftSeconds(packet),
     flags: flagsOf(packet) ?? [],
     inPit: field.playerInPit,
+    ...(field.standings && { penalty: engineerPenalty(field.standings.playerPenalty) }),
   };
 }
 
 function raceStatus(view: LiveView): EngineerToolResult<EngineerRaceStatus> {
   const limitations = flagsOf(view.packet) === null ? ["The game does not report flags."] : [];
   return { status: "ok", asOfLap: view.packet.LapNumber, limitations, data: statusOf(view) };
+}
+
+/** What a time penalty changes between the player and the car next to them in the race. */
+function penaltyEffectOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): EngineerGap["penaltyEffect"] {
+  if (gapS === null || !isRaceNeighbour(field, car, relation)) return null;
+  const penalty = relation === "ahead" ? car.board?.penalty : field.standings?.playerPenalty;
+  if (penalty?.kind !== "time" || penalty.seconds <= gapS) return null;
+  return relation === "ahead" ? "player-inside-penalty" : "position-at-risk";
+}
+
+function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): Pick<EngineerGap, "penalty" | "gapScope" | "penaltyEffect"> {
+  if (!field.standings) return {};
+  return {
+    penalty: engineerPenalty(car.board?.penalty ?? null),
+    ...(gapS !== null && { gapScope: isOnlyOnTrack(field, car, gapS) ? "on-track" as const : "race" as const }),
+    penaltyEffect: penaltyEffectOf(field, car, relation, gapS),
+  };
 }
 
 const planFor = ({ session }: LiveEngineerSession, plan: EngineerPlan | null): EngineerPlan | null => plan?.sessionId === session.sessionId ? plan : null;
@@ -136,7 +158,7 @@ function gapTo({ live, packet, field }: LiveView, car: RaceCar, relation: CarRel
   const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps, plan: planFor(live, plan) });
   const { id, name, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
   return {
-    gap: { carId: id, name, position, classPosition, relation, gapS, bestLapDeltaS, catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps },
+    gap: { carId: id, name, position, classPosition, relation, gapS, bestLapDeltaS, catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, ...boardGapOf(field, car, relation, gapS) },
     limitations,
   };
 }
@@ -386,7 +408,7 @@ const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToo
   get_section_time: sectionTimes,
   compare_section: compareSection,
   get_fuel_strategy: fuelStrategy,
-  get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend }, args, lastDiscussedCarId),
+  get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend, standings: live.history.latest!.standings }, args, lastDiscussedCarId),
   get_session_history: sessionHistory,
 };
 

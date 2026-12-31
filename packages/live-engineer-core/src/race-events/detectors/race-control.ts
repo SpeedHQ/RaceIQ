@@ -1,6 +1,8 @@
 import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
+import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { enumCode } from "../common";
+import type { ScreenPenaltyReading } from "../contracts";
 import { IRSDK_FLAGS } from "../status";
 import { defineHandler, type Emit, type HandlerContext, type HandlerFrame, type Payload } from "../types";
 
@@ -43,6 +45,72 @@ export const penaltyIssuedFromCount = defineHandler({
     state.previous = current;
     if (!finite(current) || !finite(previous) || current <= previous) return;
     emit("penalty-issued", { previous, count: current }, ["race.penalties"]);
+  },
+});
+
+interface CalledPenalty { carKey: string | null; position: number; penalty: ScreenPenalty }
+interface StandingsPenaltyState { player: ScreenPenalty | null; cars: CalledPenalty[]; playerPosition?: number }
+
+/** A distance counts down while it is served, so only its appearance is news. */
+const isNewPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): boolean =>
+  called?.kind !== shown.kind || (called.kind === "time" && shown.kind === "time" && shown.seconds > called.seconds);
+
+/** Overtaking swaps places with the player, so a car without a known name or number is followed by its place. */
+const followOvertake = (state: StandingsPenaltyState, position: unknown): void => {
+  if (!finite(position)) return;
+  const previous = state.playerPosition;
+  state.playerPosition = position;
+  if (previous === undefined || Math.abs(position - previous) !== 1) return;
+  for (const car of state.cars) if (car.position === position) car.position = previous;
+};
+
+const CAR_NUMBER = /^\d+$/;
+/** A name can be read differently later. A car number is only used once confirmed, so another number is another car. */
+const isRespelled = (called: CalledPenalty, { carKey, position, penalty }: ScreenPenaltyReading): boolean =>
+  called.position === position && !CAR_NUMBER.test(carKey ?? "") && penalty !== null && !isNewPenalty(called.penalty, penalty) && !isNewPenalty(penalty, called.penalty);
+
+const calledCar = (cars: readonly CalledPenalty[], reading: ScreenPenaltyReading): CalledPenalty | undefined => {
+  const { carKey, position } = reading;
+  return cars.find((car) => carKey !== null && car.carKey === carKey) ??
+  cars.find((car) => carKey !== null && car.carKey === carKey) ??
+    cars.find((car) => car.position === position && (carKey === null || car.carKey === null)) ??
+    cars.find((car) => isRespelled(car, reading));
+};
+
+/** Remembers what is shown and returns whether the driver has not heard it yet. */
+const rememberPenalty = (state: StandingsPenaltyState, reading: ScreenPenaltyReading): boolean => {
+  const { role, carKey, position, penalty } = reading;
+  if (role === "player") {
+    const isNew = penalty !== null && isNewPenalty(state.player, penalty);
+    state.player = penalty;
+    return isNew;
+  }
+  const called = calledCar(state.cars, reading);
+  if (penalty === null) {
+    state.cars = state.cars.filter((car) => car !== called);
+    return false;
+  }
+  if (!called) {
+    state.cars.push({ carKey, position, penalty });
+    return true;
+  }
+  const isNew = isNewPenalty(called.penalty, penalty);
+  Object.assign(called, { carKey: carKey ?? called.carKey, position, penalty });
+  return isNew;
+};
+
+export const standingsPenaltyFromScreen = defineHandler({
+  event: "standings-penalty", method: "new penalty on the in-game standings read from the screen",
+  requires: ["race.race-position"], readiness: [], optional: [], source: "screen-standings",
+  emits: ["standings-penalty"],
+  createState: (): StandingsPenaltyState => ({ player: null, cars: [] }),
+  run({ frame, context }, state, emit) {
+    followOvertake(state, frame.ok("race.race-position"));
+    for (const reading of context.screenPenalties ?? []) {
+      const { role, penalty } = reading;
+      if (!rememberPenalty(state, reading) || penalty === null) continue;
+      emit("standings-penalty", { role, kind: penalty.kind, seconds: penalty.kind === "time" ? penalty.seconds : null }, ["race.race-position"]);
+    }
   },
 });
 

@@ -1,5 +1,5 @@
 import type { NormalizedRect, ScreenStandingsGame } from "./screen-standings";
-import layouts from "./screen-standings-layouts.json";
+import layouts from "./screen-standings-layouts.json" with { type: "json" };
 
 type ColumnName = "position" | "name" | "gap" | "penalty" | "carNumber";
 

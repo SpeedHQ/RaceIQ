@@ -66,6 +66,8 @@
     "./live-strategy/racing-line-markers": "./live-strategy/racing-line-markers.ts",
     "./live-strategy/sector-tracker": "./live-strategy/sector-tracker.ts",
     "./live-strategy/segment-tracker": "./live-strategy/segment-tracker.ts",
+    "./live-strategy/screen-standings/live": "./live-strategy/screen-standings/live.ts",
+    "./live-strategy/screen-standings/service": "./live-strategy/screen-standings/service.ts",
     "./live-strategy/tracker-math": "./live-strategy/tracker-math.ts",
     "./telemetry/race-strategy-ports": "./telemetry/race-strategy-ports.ts",
     "./motec/import-staging": "./motec/import-staging.ts",

@@ -3788,6 +3788,79 @@
       }
     },
     {
+      "id": "standings-penalty",
+      "description": "Tells you when the standings show a new penalty for you or for the car directly ahead or behind.",
+      "family": "Penalties",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "new penalty on the in-game standings read from the screen",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "standings-penalty": {
+              "status": "supported"
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "f1-2025 has no standings-penalty callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "acc has no standings-penalty callout"
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "new penalty on the in-game standings read from the screen",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "standings-penalty": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iracing has no standings-penalty callout"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no standings-penalty callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no standings-penalty callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "RaceRoom does not provide the telemetry required for this callout."
+        }
+      }
+    },
+    {
       "id": "track-cut",
       "description": "Tells you when you cut the track or break track limits, once per lap.",
       "family": "Penalties",

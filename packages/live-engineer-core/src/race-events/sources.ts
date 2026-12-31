@@ -14,6 +14,18 @@ export const SOURCE_IDS = {
     gt7: null,
     raceroom: null,
   },
+  /** The board is read from the screen, so no telemetry channel provides it. */
+  "screen-standings": {
+    "fm-2023": [],
+    "f1-2025": null,
+    acc: null,
+    "ac-evo": [],
+    iracing: null,
+    lmu: null,
+    ams2: null,
+    gt7: null,
+    raceroom: null,
+  },
   radar: {
     "fm-2023": null,
     "f1-2025": [

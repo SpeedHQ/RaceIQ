@@ -1,0 +1,258 @@
+import { describe, expect, test } from "bun:test";
+import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
+import type { ScreenRow, ScreenStandingsGame, ScreenStandingsSettings } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+
+const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
+const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
+const cell = (text: string | null, confidence = 0.95) => text === null ? null : { text, confidence };
+
+type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer"> & { confidence?: number };
+const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, gapColor = null, offLap = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
+  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), gapColor, offLap, isPlayer,
+});
+
+const forza = (ahead: RowText = {}, behind: RowText = {}): ScreenRow[] => [
+  row({ position: "1", name: "Leader", gap: "+31.4" }),
+  row({ position: "8", name: "Fast Fox", gap: "+0.1", ...ahead }),
+  row({ position: "9", name: "Me", gap: "--", isPlayer: true }),
+  row({ position: "10", name: "Slow Snail", gap: "-0.2", ...behind }),
+];
+const acEvo = (changes: Record<number, RowText> = {}): ScreenRow[] => [
+  { position: "12", name: "Pat Lapped", gap: "-16.6", gapColor: "green" as const, carNumber: "77", offLap: true, penalty: "+5.0s" },
+  { position: "3", name: "Alex Example", gap: "-0.3", gapColor: "green" as const, carNumber: "11", offLap: false },
+  { position: "4", name: "Me", gap: "+0.0", gapColor: "red" as const, carNumber: "5", isPlayer: true },
+  { position: "5", name: "Sam Sample", gap: "+10.1", gapColor: "red" as const, carNumber: "21", offLap: false },
+  { position: "6", name: "Kim Case", gap: "+14.0", gapColor: "red" as const, carNumber: "8", offLap: false },
+].map((base, index) => row({ ...base, ...changes[index] }));
+
+function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
+  let nowMs = 1_000_000;
+  let sequence = 0;
+  const live = new LiveScreenStandings({ now: () => nowMs, settings: () => settings });
+  const drive = (packet: Partial<TelemetryPacket> = {}) => live.observe({
+    gameId, IsRaceOn: 1, RacePosition: position, LapNumber: 3, ...(gameId === "ac-evo" && { acc: { acEvo: { sessionType: "race" } } }), ...packet,
+  } as TelemetryPacket);
+  drive();
+  const wait = (ms: number, packet?: Partial<TelemetryPacket>) => { nowMs += ms; drive(packet); };
+  const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++ } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows });
+  const feed = (...reads: ScreenRow[][]) => { for (const rows of reads) { wait(500); read(rows); } return live.standings; };
+  const gap = (at: number) => live.standings?.cars.find((car) => car.position === at)?.gapS ?? null;
+  return { live, drive, wait, read, feed, gap, silence: (ms: number) => { nowMs += ms; } };
+}
+
+describe("Forza board", () => {
+  test("gives both neighbours, and not the leader's gap", () => {
+    expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
+      gameId: "fm-2023", playerPosition: 9, playerPenalty: null,
+      cars: [
+        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, penalty: null, offLap: null },
+        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, penalty: null, offLap: null },
+      ],
+    });
+  });
+
+  test("E5: one read is not enough", () => {
+    expect(board("fm-2023", 9).feed(forza())).toBeNull();
+  });
+
+  test.each([["lost sign", "0.1"], ["lost decimal", "+01"], ["wrong side", "-0.1"], ["lapped car", "+1 LAP"], ["stray text", "+0.1s"]])("E3/E4: %s leaves only that side out", (_, gap) => {
+    const { feed, gap: gapAt } = board("fm-2023", 9);
+    feed(forza({ gap }), forza({ gap }));
+    expect([gapAt(8), gapAt(10)]).toEqual([null, 0.2]);
+  });
+
+  test("an uncertain gap is not used", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    feed(forza({ confidence: 0.79 }), forza({ confidence: 0.79 }));
+    expect(gap(8)).toBeNull();
+  });
+
+  test.each<[string, ScreenRow[]]>([
+    ["no player row", forza().filter((_, index) => index !== 2)],
+    ["positions out of order", [forza()[3]!, forza()[2]!, forza()[1]!]],
+    ["a position twice", forza({ position: "10" })],
+    ["another row is the player's", forza({ isPlayer: true })],
+    ["the player's row shows a gap", forza().map((entry, index) => index === 2 ? { ...entry, gap: cell("+0.4") } : entry)],
+  ])("E13: rejects a board with %s", (_, rows) => {
+    const { feed } = board("fm-2023", 9);
+    expect(feed(rows, rows, rows)).toBeNull();
+  });
+
+  test("E17: the leader still gets the car behind", () => {
+    const rows = [row({ position: "1", name: "Me", gap: "--", isPlayer: true }), row({ position: "2", name: "Hunter", gap: "-1.4" }), row({ position: "3", name: "Third", gap: "-4.0" })];
+    expect(board("fm-2023", 1).feed(rows, rows)!.cars.map(({ position, gapS }) => [position, gapS])).toEqual([[2, 1.4]]);
+  });
+
+  test("E19: a misread is held and then dropped, and the last good gap stays", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    feed(...["+3.0", "+3.0", "+3.0"].map((value) => forza({ gap: value })), forza({ gap: "+8.0" }));
+    expect(gap(8)).toBe(3);
+    feed(forza({ gap: "+3.1" }));
+    expect(gap(8)).toBe(3.1);
+  });
+
+  test("E20: a real jump is taken on the second agreeing read", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    feed(...["+3.0", "+3.0", "+3.0", "+8.0"].map((value) => forza({ gap: value })));
+    expect(gap(8)).toBe(3);
+    feed(forza({ gap: "+8.2" }));
+    expect(gap(8)).toBe(8.2);
+  });
+
+  test("E21: a changed name replaces the old one after two reads", () => {
+    const { feed } = board("fm-2023", 9);
+    feed(...Array.from({ length: 6 }, () => forza()), forza({ name: "New Newt" }));
+    expect(feed(forza({ name: null }))!.cars[0]!.name).toBe("Fast Fox");
+    expect(feed(forza({ name: "New Newt" }), forza({ name: "NewNewt" }))!.cars[0]!.name).toBe("New Newt");
+  });
+
+  test("a distance penalty keeps its latest value and unit", () => {
+    const standings = board("fm-2023", 9).feed(forza({ penalty: "0.500 MI" }), forza({ penalty: "0.480 MI" }));
+    expect(standings!.cars[0]!.penalty).toEqual({ kind: "distance", value: 0.48, unit: "mi" });
+  });
+});
+
+describe("AC Evo board", () => {
+  test("gives race neighbours and traffic with its penalty", () => {
+    const { cars } = board("ac-evo", 4).feed(acEvo(), acEvo(), acEvo())!;
+    expect(cars.map(({ position, side, gapS, offLap }) => [position, side, gapS, offLap])).toEqual([[3, "ahead", 0.3, false], [5, "behind", 10.1, false], [6, "behind", 14, false], [12, "ahead", 16.6, true]]);
+    expect(cars.at(-1)!.penalty).toEqual({ kind: "time", seconds: 5 });
+  });
+
+  test("a lost sign is fine when the color says the side, but not when they disagree", () => {
+    const rows = acEvo({ 1: { gap: "0.3" }, 3: { gap: "-10.1" } });
+    const { feed, gap } = board("ac-evo", 4);
+    feed(rows, rows);
+    expect([gap(3), gap(5)]).toEqual([0.3, null]);
+  });
+
+  test("a gap that breaks the order is dropped", () => {
+    const rows = acEvo({ 4: { gap: "+1.4" } });
+    const { feed, gap } = board("ac-evo", 4);
+    feed(rows, rows);
+    expect([gap(3), gap(5), gap(6)]).toEqual([0.3, null, null]);
+  });
+
+  test("a side that contradicts telemetry is dropped", () => {
+    const { live, feed, gap } = board("ac-evo", 4);
+    live.observeGaps({ ahead: { gapS: 4 }, behind: { gapS: 10.4 } } as Parameters<typeof live.observeGaps>[0]);
+    feed(acEvo(), acEvo());
+    expect([gap(3), gap(5)]).toEqual([null, 10.1]);
+  });
+
+  test("E15: a penalty is cleared by two empty reads, not by one", () => {
+    const cleared = acEvo({ 0: { penalty: null } });
+    const { feed } = board("ac-evo", 4);
+    const penalty = (rows: ScreenRow[]) => feed(rows)!.cars.at(-1)!.penalty;
+    feed(acEvo(), acEvo(), acEvo());
+    expect(penalty(cleared)).toEqual({ kind: "time", seconds: 5 });
+    expect(penalty(cleared)).toBeNull();
+  });
+
+  test("E16: a penalty counts without a gap", () => {
+    const rows = acEvo({ 1: { gap: null, penalty: "DT" } });
+    expect(board("ac-evo", 4).feed(rows, rows, rows)!.cars[0]).toMatchObject({ position: 3, gapS: null, penalty: { kind: "drive-through" } });
+  });
+
+  test("a car number used by two rows gives neither a name", () => {
+    const rows = acEvo({ 3: { carNumber: "11" } });
+    const { cars } = board("ac-evo", 4).feed(rows, rows, rows)!;
+    expect(cars.slice(0, 2).map(({ name }) => name)).toEqual([null, null]);
+  });
+
+  test("E21: a new car never keeps the old name and penalty, even when its number cannot be read", () => {
+    const { live, feed } = board("ac-evo", 4);
+    feed(...Array.from({ length: 4 }, () => acEvo({ 3: { penalty: "+5.0s" } })));
+    const other = acEvo({ 3: { name: "New Newt", carNumber: null } });
+    expect(feed(other)!.cars[1]!.name).toBe("Sam Sample");
+    expect(feed(other)!.cars[1]).toMatchObject({ position: 5, name: null, gapS: 10.1, penalty: null });
+    expect(live.penalties.some(({ role }) => role === "behind")).toBe(false);
+  });
+
+  test("the player's penalty does not return after the board was hidden", () => {
+    const { feed, wait } = board("ac-evo", 4);
+    const penalized = acEvo({ 2: { penalty: "+5.0s" } });
+    expect(feed(penalized, penalized)!.playerPenalty).toEqual({ kind: "time", seconds: 5 });
+    for (let step = 0; step < 8; step++) wait(500);
+    expect(feed(acEvo(), acEvo())!.playerPenalty).toBeNull();
+    const again = board("ac-evo", 4);
+    again.feed(penalized, penalized);
+    for (let step = 0; step < 8; step++) again.wait(500);
+    expect(again.feed(acEvo())?.playerPenalty ?? null).toBeNull();
+  });
+
+  test("E23: lap times in the gap cells let the gaps expire without calling the board unreadable", () => {
+    const { live, feed, gap } = board("ac-evo", 4);
+    feed(acEvo(), acEvo());
+    const times = acEvo({ 0: { gap: null }, 1: { gap: "1:42.123", gapColor: null }, 2: { gap: "1:43.001" }, 3: { gap: "1:44.500", gapColor: null }, 4: { gap: null } });
+    feed(...Array.from({ length: 7 }, () => times));
+    expect([gap(3), live.state.unreadable]).toEqual([null, false]);
+  });
+});
+
+describe("reading gate", () => {
+  test("closes for a pause, stale telemetry, no position, another session type and a missing setting", () => {
+    const { live, wait, silence } = board("ac-evo", 4);
+    const open = () => live.state.capture;
+    expect(open()).toBe(true);
+    for (const packet of [{ IsRaceOn: 0 }, { RacePosition: 0 }, { acc: { acEvo: { sessionType: "practice" } } }] as unknown as Partial<TelemetryPacket>[]) {
+      wait(20, packet);
+      expect(open()).toBe(false);
+      wait(20);
+      expect(open()).toBe(true);
+    }
+    silence(1_000);
+    expect(open()).toBe(false);
+    expect(board("ac-evo", 4, { ...ON, "ac-evo": { enabled: true, region: null } }).live.state.capture).toBe(false);
+    expect(board("ac-evo", 4, { ...ON, "ac-evo": { enabled: false, region: REGION } }).live.state.capture).toBe(false);
+  });
+
+  test("E27/E28: a pause clears everything, and a read taken before it is ignored", () => {
+    const { live, feed, read, wait } = board("fm-2023", 9);
+    expect(feed(forza(), forza())).not.toBeNull();
+    live.raceOff("fm-2023");
+    expect([live.standings, read(forza())]).toEqual([null, { capture: false }]);
+    wait(100);
+    read(forza(), { capturedAgoMs: 200 });
+    read(forza(), { capturedAgoMs: 150 });
+    expect(live.standings).toBeNull();
+  });
+
+  test("E10: late and repeated reads are ignored, and a restarted shell counts again", () => {
+    const { live, feed, read } = board("fm-2023", 9);
+    feed(forza());
+    read(forza(), { as: 0 });
+    expect(live.standings).not.toBeNull();
+    const other = board("fm-2023", 9);
+    other.read(forza(), { as: 7 });
+    other.read(forza(), { as: 7 });
+    other.read(forza(), { as: 6 });
+    expect(other.live.standings).toBeNull();
+    other.read(forza(), { as: 8 });
+    expect(other.live.standings).not.toBeNull();
+  });
+
+  test("a gap in telemetry clears the cars even when nothing looked meanwhile", () => {
+    const { live, feed, wait } = board("fm-2023", 9);
+    feed(forza(), forza());
+    wait(2_000);
+    expect(live.standings).toBeNull();
+  });
+
+  test("a position change starts over", () => {
+    const { live, feed, wait } = board("fm-2023", 9);
+    feed(forza(), forza());
+    wait(20, { RacePosition: 8 });
+    expect(live.standings).toBeNull();
+  });
+
+  test("values expire after 3 s, and an open gate without a usable read is unreadable", () => {
+    const { live, feed, wait } = board("fm-2023", 9);
+    feed(forza(), forza());
+    for (let step = 0; step < 29; step++) wait(100);
+    expect([live.standings === null, live.state.unreadable]).toEqual([false, false]);
+    wait(200);
+    expect([live.standings, live.state.unreadable]).toEqual([null, true]);
+  });
+});

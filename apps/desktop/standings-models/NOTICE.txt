@@ -1,0 +1,13 @@
+RaceIQ uses these files to read the in-game standings board.
+
+ch_PP-OCRv4_rec_infer.onnx
+en_PP-OCRv5_rec_mobile.onnx
+  Text recognition models from PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR
+  Copyright (c) PaddlePaddle Authors
+  Converted to ONNX by RapidOCR, https://github.com/RapidAI/RapidOCR
+  Licensed under the Apache License 2.0, see LICENSE-APACHE-2.0.txt. RaceIQ does not change them.
+
+onnxruntime.dll
+  ONNX Runtime 1.31.0, https://github.com/microsoft/onnxruntime
+  Copyright (c) Microsoft Corporation
+  Licensed under the MIT License, see onnxruntime-LICENSE.txt and onnxruntime-ThirdPartyNotices.txt.

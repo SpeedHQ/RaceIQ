@@ -1,0 +1,42 @@
+# Read standings from the screen
+
+Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers.
+
+RaceIQ reads the board on your PC and keeps no images. The setting is off until you turn it on, separately for each game.
+
+## Before you start
+
+- Use the RaceIQ desktop app for Windows, on the PC that runs the game.
+- Show the board in the game:
+  - **Forza Motorsport:** show the mini leaderboard and set its interval to time, not distance.
+  - **AC Evo:** open the **Realtime Leaderboard** page. Leave space to the right of the board, because penalties appear there.
+
+## Turn it on
+
+1. Start a race, so that the board is on the screen.
+2. In RaceIQ, open **Settings** → **Games**.
+3. Under your game, turn on **Read standings from the screen**. **Choose board area** opens with a snapshot of the game.
+4. Drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
+5. Select **Test** and compare the rows with the board. If a row is missing or wrong, move the box and test again.
+6. Select **Save**.
+
+You can also use the keyboard: the arrow keys move the box, and Shift with the arrow keys resizes it. **Reset** returns the box to the usual place for your game. **New snapshot** takes another image.
+
+During a race, the setting shows the cars RaceIQ reads. It reads only while you drive in a race, not in menus, pauses or replays.
+
+## Troubleshooting
+
+### The switch is disabled
+
+You are not using the desktop app for Windows, or you opened RaceIQ on another device. Open it on the PC that runs the game.
+
+### RaceIQ did not find the game
+
+Start the game and make sure its window is not minimized. Then select **Try again**.
+
+### RaceIQ can't read the board
+
+- Check that the board is visible and nothing covers it.
+- In Forza Motorsport, set the mini leaderboard interval to time.
+- In AC Evo, open the **Realtime Leaderboard** page.
+- If you moved the board or changed the resolution, select **Choose board area** and line up the box again.

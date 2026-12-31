@@ -6,10 +6,12 @@ import { getAllGames } from "@raceiq/shared/games/registry";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { ScreenStandingsGameSchema } from "@raceiq/shared/telemetry/live/screen-standings";
 import { GameInstallLocation } from "./GameInstallLocations";
 import { IRacingCapture } from "./IRacingCapture";
 import { TireThresholdControls } from "./TireThresholdControls";
 import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
+import { ScreenStandingsControls } from "./screen-standings/ScreenStandingsControls";
 
 export function GamesSection() {
   const { displaySettings } = useSettings();
@@ -30,12 +32,14 @@ export function GamesSection() {
         <ul aria-label={m.label_games()} aria-describedby="games-description" className="space-y-4">
           {games.map(({ id, displayName }) => {
             const toggle = visibleAdapters.has(id) && <Switch aria-label={displayName} checked={!hiddenGames.includes(id)} onCheckedChange={(visible) => setVisible(id, visible)} />;
+            const standingsGame = ScreenStandingsGameSchema.safeParse(id);
             return (
               <li key={id}>
                 <section aria-label={displayName}>
                   {id === "gt7"
                     ? <SettingRow id={`game-${id}`} label={displayName}>{toggle}</SettingRow>
                     : <GameInstallLocation gameId={GameIdSchema.parse(id)} name={displayName} toggle={toggle} />}
+                  {standingsGame.success && <ScreenStandingsControls gameId={standingsGame.data} gameName={displayName} />}
                 </section>
               </li>
             );

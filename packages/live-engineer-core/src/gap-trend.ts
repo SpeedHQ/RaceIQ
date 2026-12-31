@@ -26,7 +26,10 @@ import { validBestLap, fastestLapOf, lapSeconds, paceOf, type LapPaceRow } from 
 import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
-const CAPACITY = Math.ceil(GAP_TREND_WINDOW_MS / SAMPLE_SPACING_MS) + 8;
+interface TrendLimits { windowMs: number; minSpanMs: number; stableSPerS: number; minRangeS: number }
+const TELEMETRY_LIMITS: TrendLimits = { windowMs: GAP_TREND_WINDOW_MS, minSpanMs: GAP_TREND_MIN_SPAN_MS, stableSPerS: GAP_TREND_STABLE_S_PER_S, minRangeS: 0 };
+/** The board shows tenths, so a constant gap between two of them can still step once. */
+const SCREEN_LIMITS: TrendLimits = { windowMs: 60_000, minSpanMs: 30_000, stableSPerS: 0.004, minRangeS: 0.15 };
 const MAX_GAP_S = 1800;
 const MAX_CARS = 64;
 const MAX_CARS_AHEAD = 3;
@@ -99,14 +102,28 @@ const carIdOf = (index: number): string => CAR_IDS[index] ?? String(index);
 
 type Source = "none" | "relative-gap" | "neighbour-ms" | "gap-to-ahead" | "ac-evo-derived" | "lmu-native";
 
+/** A gap read from the in-game standings board, to a tenth of a second. */
+interface ScreenGap { carId: string; gapS: number }
+export interface ScreenGaps { ahead: ScreenGap | null; behind: ScreenGap | null }
+
 class SideWindow {
-  private readonly times = new Float64Array(CAPACITY);
-  private readonly gaps = new Float64Array(CAPACITY);
+  private readonly capacity: number;
+  private readonly times: Float64Array;
+  private readonly gaps: Float64Array;
   private head = 0;
   private count = 0;
   private carId: string | null = null;
   private lastGap = 0;
   private slope: number | null = null;
+
+  private readonly limits: TrendLimits;
+
+  constructor(limits: TrendLimits) {
+    this.limits = limits;
+    this.capacity = Math.ceil(limits.windowMs / SAMPLE_SPACING_MS) + 8;
+    this.times = new Float64Array(this.capacity);
+    this.gaps = new Float64Array(this.capacity);
+  }
 
   clear(): void {
     this.count = 0;
@@ -135,20 +152,20 @@ class SideWindow {
   }
 
   private lastTime(): number {
-    return this.times[(this.head + this.count - 1) % CAPACITY]!;
+    return this.times[(this.head + this.count - 1) % this.capacity]!;
   }
 
   private push(gap: number, timeMs: number): void {
     if (this.count > 0 && timeMs - this.lastTime() < SAMPLE_SPACING_MS) return;
-    while (this.count > 0 && this.times[this.head]! < timeMs - GAP_TREND_WINDOW_MS) {
-      this.head = (this.head + 1) % CAPACITY;
+    while (this.count > 0 && this.times[this.head]! < timeMs - this.limits.windowMs) {
+      this.head = (this.head + 1) % this.capacity;
       this.count -= 1;
     }
-    if (this.count === CAPACITY) {
-      this.head = (this.head + 1) % CAPACITY;
+    if (this.count === this.capacity) {
+      this.head = (this.head + 1) % this.capacity;
       this.count -= 1;
     }
-    const slot = (this.head + this.count) % CAPACITY;
+    const slot = (this.head + this.count) % this.capacity;
     this.times[slot] = timeMs;
     this.gaps[slot] = gap;
     this.count += 1;
@@ -158,20 +175,25 @@ class SideWindow {
   private fit(): number | null {
     if (this.count < 2) return null;
     const origin = this.times[this.head]!;
-    if (this.lastTime() - origin < GAP_TREND_MIN_SPAN_MS) return null;
+    if (this.lastTime() - origin < this.limits.minSpanMs) return null;
     let sumT = 0;
     let sumG = 0;
     let sumTT = 0;
     let sumTG = 0;
+    let smallest = Infinity;
+    let largest = -Infinity;
     for (let offset = 0; offset < this.count; offset += 1) {
-      const slot = (this.head + offset) % CAPACITY;
+      const slot = (this.head + offset) % this.capacity;
       const t = (this.times[slot]! - origin) / 1000;
       const g = this.gaps[slot]!;
       sumT += t;
       sumG += g;
       sumTT += t * t;
       sumTG += t * g;
+      if (g < smallest) smallest = g;
+      if (g > largest) largest = g;
     }
+    if (largest - smallest < this.limits.minRangeS) return 0;
     const denominator = this.count * sumTT - sumT * sumT;
     return denominator > 0 ? (this.count * sumTG - sumT * sumG) / denominator : null;
   }
@@ -179,14 +201,16 @@ class SideWindow {
   private direction(): GapTrendDirection | null {
     const slope = this.slope;
     if (slope === null) return null;
-    if (Math.abs(slope) < GAP_TREND_STABLE_S_PER_S) return "stable";
+    if (Math.abs(slope) < this.limits.stableSPerS) return "stable";
     return slope < 0 ? "closing" : "opening";
   }
 }
 
 export class GapTrendTracker {
-  private readonly ahead = new SideWindow();
-  private readonly behind = new SideWindow();
+  private readonly ahead = new SideWindow(TELEMETRY_LIMITS);
+  private readonly behind = new SideWindow(TELEMETRY_LIMITS);
+  private readonly screenAhead = new SideWindow(SCREEN_LIMITS);
+  private readonly screenBehind = new SideWindow(SCREEN_LIMITS);
   private readonly acEvoGaps = new AcEvoGapDeriver();
   private readonly acEvoLaps = new AcEvoLapTimer();
   private readonly validBestLaps = new Map<string, number>();
@@ -249,6 +273,8 @@ export class GapTrendTracker {
     this.acEvoPlayerKey = null;
     this.ahead.clear();
     this.behind.clear();
+    this.screenAhead.clear();
+    this.screenBehind.clear();
     this.lastTimeMs = Number.NEGATIVE_INFINITY;
     this.lmuCuts.reset();
     this.lmuTrackLimitsKnown = false;
@@ -296,6 +322,24 @@ export class GapTrendTracker {
       riskTracked: this.source === "ac-evo-derived" || (this.source === "lmu-native" && this.lmuTrackLimitsKnown),
       playerPace: book ? paceOf(book.player ?? undefined, book.player, true) : null,
       fastestLap: book ? book.fastestLap : null,
+    };
+  }
+
+  /** For games without a telemetry gap source; null while the board shows no gap. */
+  feedScreen(screen: ScreenGaps | null, sessionTimeMs: number, lastLapS: number): LiveGapTrendData | null {
+    if (!finite(sessionTimeMs)) return null;
+    if (sessionTimeMs < this.lastTimeMs) this.reset();
+    this.lastTimeMs = sessionTimeMs;
+    const referenceLapS = lapSeconds(lastLapS);
+    const trendOf = (window: SideWindow, gap: ScreenGap | null | undefined): LiveGapTrendNeighbour | null =>
+      window.update(gap?.carId ?? null, gap?.gapS ?? Number.NaN, sessionTimeMs, false, referenceLapS);
+    const ahead = trendOf(this.screenAhead, screen?.ahead);
+    const behind = trendOf(this.screenBehind, screen?.behind);
+    if (!ahead && !behind) return null;
+    return {
+      version: 1, state: "live", ahead, behind,
+      carsAhead: NO_CARS, trafficAhead: NO_TRAFFIC, carsCloseAhead: 0, incidents: NO_INCIDENTS, riskyCars: NO_RISKY, riskTracked: false,
+      playerPace: null, fastestLap: null,
     };
   }
 

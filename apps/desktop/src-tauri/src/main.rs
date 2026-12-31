@@ -8,6 +8,7 @@ mod overlay;
 mod page_recovery;
 mod radio;
 mod shutdown;
+mod standings;
 #[cfg(any(target_os = "macos", windows, test))]
 #[cfg_attr(windows, allow(dead_code))]
 mod startup;
@@ -280,6 +281,7 @@ fn main() {
                     Ok(url) => {
                         navigation::set_home(&handle, url.clone());
                         radio::ensure(&url);
+                        standings::ensure(&handle, &url);
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {
                                 backend::report_failure(&handle, &error.to_string());
@@ -319,6 +321,7 @@ fn main() {
                             // Overlays close before the graceful backend drain starts.
                             overlay::close_all(&handle);
                             radio::close();
+                            standings::close();
                             if let Err(error) = backend::stop(&handle) {
                                 exit_code = 1;
                                 handle.dialog().message(format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."))

@@ -17,7 +17,7 @@ import type {
   RaceEventResultV1,
 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
-import type { SpotterObservationV1 } from "./contracts";
+import type { ScreenPenaltyReading, SpotterObservationV1 } from "./contracts";
 import { familyTrigger, supportedHandlers } from "./dispatch";
 import { SOURCE_IDS } from "./sources";
 import { RaceEventFrame, buildSemanticSlots } from "./frame";
@@ -292,7 +292,7 @@ export class RaceEventDetector {
     return !wasReady && item.family !== "DamageReporting" ? [] : drafts;
   }
 
-  detect(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null, spotter?: SpotterObservationV1 | null): RaceEventBatchV1 {
+  detect(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null, spotter?: SpotterObservationV1 | null, screenPenalties?: readonly ScreenPenaltyReading[]): RaceEventBatchV1 {
     const key = `${source.simulator}/${source.sessionId ?? ""}/${source.streamId}`;
     if (key !== this.streamKey) this.startStream(key);
     this.observedGameId = source.simulator;
@@ -304,6 +304,7 @@ export class RaceEventDetector {
     if (gapTrend) context.gapTrend = gapTrend;
     if (radar) context.radar = radar;
     if (spotter) context.spotter = spotter;
+    if (screenPenalties?.length) context.screenPenalties = screenPenalties;
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

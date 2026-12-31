@@ -10,8 +10,9 @@ All types, limits, criteria (A), edge cases (E) and scenarios (T) are defined in
 
 - **Capture:** Windows Graphics Capture of the game window, in the Tauri shell. It needs no injection into the game.
 - **OCR:** two PP-OCR recognition models from PaddleOCR (Apache-2.0), run in the shell through ONNX Runtime with the Rust `ort` crate, one thread each. **Use the CPU provider only and do not enable the crate's `api-22` feature or its automatic device selection.** With `ort` 2.0.0-rc.15 on a Mac, that default returned wrong text without an error: `-4.0` was read as `-40`. Each game has its own layout: row and column ratios within the chosen region, so text detection is not needed.
-  - Gap cells use the English PP-OCRv5 mobile model (`en_PP-OCRv5_rec_mobile`, 7.9 MB). It keeps signs and digits that the other model loses.
-  - All other cells use the PP-OCRv4 mobile model (`ch_PP-OCRv4_rec_infer`, 10.9 MB). PP-OCRv5 read far fewer names correctly in a 300-row test: 34 against 220.
+  - Every cell except the name uses the English PP-OCRv5 mobile model (`en_PP-OCRv5_rec_mobile`, 7.9 MB). In the shell's own code on the test video frames, PP-OCRv4 passed only 92% of Forza and 81% of AC Evo positions at the confidence limit, and 71% of AC Evo penalties against 99.8%.
+  - Names use the PP-OCRv4 mobile model (`ch_PP-OCRv4_rec_infer`, 10.9 MB). PP-OCRv5 read far fewer names correctly in a 300-row test: 34 against 220.
+  - The build downloads both models and Microsoft's CPU `onnxruntime.dll` with pinned SHA-256 values, because the repository does not accept files of 5 MB or more. Windows loads the DLL by its full path. It needs the Visual C++ runtime; without it the status is `capture-failed`.
   - Gaps, positions, car numbers and visible penalties are read twice a second, names once a second. Cells are not skipped when they look unchanged: a test could not show that this catches every change.
 - **Validation:** a pure function plus a small state holder in the backend.
 - **Engineer:** existing gap trend and race field code, with one more source for Forza and extra cars for AC Evo.

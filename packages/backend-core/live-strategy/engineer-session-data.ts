@@ -6,9 +6,10 @@ import { isSemanticMappedForGame } from "@raceiq/shared/telemetry/catalog/query"
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import type { CompiledTelemetryResolver, ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ScreenPenalty, ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
-import { readRaceField, resolveCar } from "./gap-lap-history";
+import { readRaceField, resolveCar, type RaceField } from "./gap-lap-history";
 import { normaliseLabel } from "./segment-lap-history";
 
 const MAX_TOPICS = 3;
@@ -242,14 +243,33 @@ function shortenLists(values: readonly SessionValue[]): string[] {
   return limitations;
 }
 
+const BOARD_PENALTIES = "race.standings.penalties";
+const PENALTIES_SHOWN_ONLY = "Penalties are only known for the cars shown on the in-game standings.";
+
+function penaltyText(penalty: ScreenPenalty): string {
+  if (penalty.kind === "time") return `${penalty.seconds} s`;
+  return penalty.kind === "distance" ? "has a penalty" : "drive-through";
+}
+
+/** Null unless the board is readable and the question is about penalties. */
+function boardPenalties(field: RaceField, carId: string | null, asked: string): SessionValue | null {
+  if (!field.standings || !/penalt/i.test(asked)) return null;
+  const cars = field.cars.filter(({ id }) => carId === null || id === carId);
+  const value = cars.flatMap(({ name, position, isPlayer, board }) => {
+    const penalty = isPlayer ? field.standings!.playerPenalty : board?.penalty;
+    return penalty ? [{ car: isPlayer ? "player" : name, position, side: board?.side ?? null, penalty: penaltyText(penalty) }] : [];
+  });
+  return { name: BOARD_PENALTIES, unit: null, state: "ok", value };
+}
+
 /** Any value the game reports now, found by topic, exact name or spoken words. */
 export function readSessionData(
-  { packet, nativeValues, gapTrend = null }: { packet: TelemetryPacket; nativeValues: NativeValues | undefined; gapTrend?: LiveGapTrendData | null },
+  { packet, nativeValues, gapTrend = null, standings = null }: { packet: TelemetryPacket; nativeValues: NativeValues | undefined; gapTrend?: LiveGapTrendData | null; standings?: ScreenStandings | null },
   { topics = [], channels = [], search = "", target }: EngineerToolArgs["get_session_data"],
   lastDiscussedCarId: string | null,
 ): EngineerToolResult<EngineerSessionData> {
   if (topics.length === 0 && channels.length === 0 && !search.trim()) return unavailable("Name a topic, a value or a search term.");
-  const field = readRaceField(packet, nativeValues, gapTrend);
+  const field = readRaceField(packet, nativeValues, gapTrend, standings);
   const hasTarget = target !== undefined && target.trim() !== "";
   let carId = field.player?.id ?? null;
   if (hasTarget) {
@@ -259,16 +279,21 @@ export function readSessionData(
   }
 
   const scope: Scope = { gameId: packet.gameId, hasTarget };
-  const named = entriesByName(channels.slice(0, ENGINEER_DATA_MAX_VALUES), scope);
+  const penalties = boardPenalties(field, hasTarget ? carId : null, [...topics, ...channels, search].join(" "));
+  const named = entriesByName(channels.filter((name) => !penalties || name !== BOARD_PENALTIES).slice(0, ENGINEER_DATA_MAX_VALUES), scope);
   const related = entriesByTopic(topics.slice(0, MAX_TOPICS), search, scope);
   const selected = new Set([...named.entries, ...related.entries]);
   const limitations = [...named.limitations, ...related.limitations];
+  if (penalties && selected.size === 0) {
+    return { status: "ok", asOfLap: packet.LapNumber, limitations: [PENALTIES_SHOWN_ONLY], data: { values: [penalties], otherNames: [] } };
+  }
   if (selected.size === 0) return unavailable(limitations.join(" ") || "This game reports nothing for that.");
 
   const candidates = [...selected].slice(0, MAX_CANDIDATES);
   const resolved = resolveAll(packet, nativeValues, candidates.map(({ variable }) => variable.id));
+  if (penalties) limitations.push(PENALTIES_SHOWN_ONLY);
   const values = candidates.map((entry, index) => valueFor(entry, resolved[index]!, packet, nativeValues, carId));
-  const ranked = [...values.filter(({ value }) => value !== null), ...values.filter(({ value }) => value === null)];
+  const ranked = [...(penalties ? [penalties] : []), ...values.filter(({ value }) => value !== null), ...values.filter(({ value }) => value === null)];
   const shown = ranked.slice(0, ENGINEER_DATA_MAX_VALUES);
   if (selected.size > MAX_CANDIDATES) limitations.push(`${selected.size - MAX_CANDIDATES} more values match and are not listed.`);
   if (shown.some(({ name, value }) => value === null && name.startsWith("setup."))) limitations.push("The game does not report every setup value while driving.");

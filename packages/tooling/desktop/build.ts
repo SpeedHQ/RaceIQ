@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { packAppImage } from "@raceiq/tooling-build/build/appimage-tools";
+import { fetchStandingsFiles } from "./standings-files";
 
 const macos = process.platform === "darwin";
 const linux = process.platform === "linux";
@@ -118,6 +119,7 @@ try {
   // Local builds keep the game files, so they also work offline.
   if (process.env.RACEIQ_PACKED_BUILD === "1") await run(["bun", "packages/tooling-build/src/build/asset-packs.ts", "trim"]);
   if (macos && identity !== "-") await signBackend();
+  if (process.platform === "win32") await fetchStandingsFiles({ runtime: true });
   const bundleConfig = {
     // Tauri refuses to build updater artifacts without the private key, so unsigned local builds skip them.
     ...(process.env.TAURI_SIGNING_PRIVATE_KEY && !linux ? { createUpdaterArtifacts: true } : {}),

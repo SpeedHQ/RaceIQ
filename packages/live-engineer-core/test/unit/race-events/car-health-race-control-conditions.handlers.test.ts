@@ -8,7 +8,7 @@ import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from 
 import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
-  incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutFromLmuLimits, trackCutOnInvalidLap,
+  incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, standingsPenaltyFromScreen, trackCutFromLmuLimits, trackCutOnInvalidLap,
 } from "../../../src/race-events/detectors/race-control";
 import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromRainPercent, rainChangedFromWeatherType } from "../../../src/race-events/detectors/conditions";
 import { CALLOUTS, CALLOUT_AREAS, allNotBuilt, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
@@ -348,6 +348,20 @@ const incidentLimitScenarios: Scenario[] = [
   silent("incident-limit-near", [{ ms: 0, values: incidents(11) }, { ms: 1000, values: incidents(12) }, { ms: 2000, values: incidents(17) }]),
 ];
 
+const shownPenalty = (ms: number, seconds: number | null, emits?: readonly Expected[]): Step => ({
+  ms, values: { "race.race-position": 5 },
+  context: { screenPenalties: [{ role: "ahead", position: 4, carKey: "11", penalty: seconds === null ? null : { kind: "time", seconds } }] },
+  emits,
+});
+const standingsPenaltyScenarios: Scenario[] = [
+  fire("standings-penalty", [
+    shownPenalty(0, null),
+    shownPenalty(1000, 5, [["standings-penalty", { role: "ahead", kind: "time", seconds: 5 }, ["race.race-position"]]]),
+    shownPenalty(2000, 5),
+  ]),
+  silent("standings-penalty", [shownPenalty(0, null), { ms: 1000, values: { "race.race-position": 5 } }]),
+];
+
 const PACE_LINEUP_EVIDENCE = ["race.competitor.pace-row", "race.competitor.pace-line", "identity.player-car-index"];
 const pacing = (row: number, state = 3): Values => ({
   "session.session-type": "race", "session.session-state": state, "identity.player-car-index": 1,
@@ -452,6 +466,7 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [rainChangedFromRainIntensity, rainScenarios("weather.rain-intensity", 0, 0.49, 0.49, 0.5, 0.5)],
   [rainChangedFromRainPercent, rainPercentScenarios],
   [incidentLimitFromCount, incidentLimitScenarios],
+  [standingsPenaltyFromScreen, standingsPenaltyScenarios],
   [paceLineupFromPaceRow, paceLineupScenarios],
 ]);
 
@@ -484,7 +499,7 @@ const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
 
 const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
   "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
-  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", "incident-limit": "Penalties", "pace-lineup": "FrozenOrderMonitor", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
+  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", "standings-penalty": "Penalties", "incident-limit": "Penalties", "pace-lineup": "FrozenOrderMonitor", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
 };
 
 const toExpected = ([variant, payload, evidenceSemanticIds]: Expected): Omit<EmittedDraft, "subjectId"> =>
@@ -594,7 +609,7 @@ describe("game cells", () => {
   test("every game answers every event of the three areas", () => {
     for (const game of Object.keys(GAME_AREAS) as GameId[]) {
       const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
-      expect(events).toEqual(["damage-reported", "drs", "flag-change", "incident-limit", "pace-lineup", "penalty-issued", "rain-changed", "track-cut", "tyre-temperature", "water-temperature"].sort());
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "incident-limit", "pace-lineup", "penalty-issued", "rain-changed", "standings-penalty", "track-cut", "tyre-temperature", "water-temperature"].sort());
     }
   });
 
@@ -613,7 +628,8 @@ describe("game cells", () => {
     if (cell.status === "supported") {
       test(`${game} ${event}: gate equals today's ${FAMILY_OF_EVENT[event]} requirements`, () => {
         const descriptor = RACE_EVENT_DETECTORS.find((item) => item.family === FAMILY_OF_EVENT[event])!;
-        expect(new Set([...handler.requires, ...handler.readiness])).toEqual(new Set(gameRequirements(descriptor, game)));
+        const familyHandlers = CELLS.flatMap((other) => other.game === game && FAMILY_OF_EVENT[other.event] === FAMILY_OF_EVENT[event] && other.cell.status === "supported" && other.cell.handler.kind === "frame" ? [other.cell.handler] : []);
+        expect(new Set(familyHandlers.flatMap(({ requires, readiness }) => [...requires, ...readiness]))).toEqual(new Set(gameRequirements(descriptor, game)));
       });
       test(`${game} ${event}: supported, every emitted variant fires and stays silent as pinned, the rest are answered`, () => {
         const scenarios = scenariosFor(game, handler);

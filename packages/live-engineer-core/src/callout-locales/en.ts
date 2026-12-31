@@ -239,6 +239,11 @@ export const en: CalloutLocale = {
     const points = one ? "point" : "points";
     return [`${capitalize(remaining)} incident ${points} left before the limit.`, `Careful, ${remaining} incident ${points} left.`];
   },
+  standingsPenalty: {
+    player: { time: (amount) => [`You have a time penalty: ${amount}.`], driveThrough: ["You have a drive-through penalty."], generic: ["You have a penalty."] },
+    ahead: { time: (amount) => [`Time penalty for the car ahead: ${amount}.`], driveThrough: ["The car ahead has a drive-through penalty."], generic: ["The car ahead has a penalty."] },
+    behind: { time: (amount) => [`Time penalty for the car behind: ${amount}.`], driveThrough: ["The car behind has a drive-through penalty."], generic: ["The car behind has a penalty."] },
+  },
   paceLineup: {
     single: (row) => [`Line up in row ${row}.`],
     left: (row) => [`Line up in row ${row}, left lane.`, `Row ${row}, on the left.`],

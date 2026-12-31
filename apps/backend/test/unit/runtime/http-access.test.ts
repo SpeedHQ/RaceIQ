@@ -256,6 +256,28 @@ describe("HTTP access policy", () => {
     expect((await lan.authorize(request("/ws", { origin: "https://attacker.example" })))?.status).toBe(403);
   });
 
+  test("the desktop app reads standings without sign-in only through its own requests on this PC", async () => {
+    const signedOut = {
+      getNetwork: async () => ({ hosts: ["0.0.0.0"], origins: [], originsEnabled: false }),
+      status: async () => ({ pending: false, protected: true, authenticated: false }),
+    } as unknown as DashboardAuth;
+    const desktop = await createHttpAccess({ NODE_ENV: "production", RACEIQ_DESKTOP: "1" }, signedOut);
+    const statusOf = async (method: string, path: string, origin: string | null = "http://127.0.0.1:3117", address = "127.0.0.1", headers: Record<string, string> = {}) => {
+      const req = new Request(`http://127.0.0.1:3117/api/live/screen-standings/${path}`, { method, headers: { host: "127.0.0.1:3117", ...(origin && { origin }), ...headers } });
+      beginRequestAuthorization(req, { port: 3117, requestIP: () => ({ address, family: "IPv4" as const, port: 50000 }) });
+      return (await desktop.authorize(req))?.status ?? null;
+    };
+    for (const [method, path] of [["GET", "config"], ["POST", "reads"], ["PUT", "problem"], ["PUT", "snapshot/one"], ["PUT", "tests/one"]] as const) {
+      expect(await statusOf(method, path)).toBeNull();
+      expect(await statusOf(method, path, null)).toBe(401);
+      expect(await statusOf(method, path, undefined, "192.168.1.20")).toBe(401);
+      expect(await statusOf(method, path, undefined, undefined, { "x-forwarded-for": "203.0.113.9" })).toBe(401);
+    }
+    for (const [method, path] of [["GET", "status"], ["POST", "snapshot"], ["GET", "snapshot/one"], ["POST", "snapshot/one/test"], ["GET", "tests/one"], ["PUT", "snapshot/one/test"], ["POST", "config"]] as const) {
+      expect(await statusOf(method, path)).toBe(401);
+    }
+  });
+
   test("the desktop overlay canvas edits its layout without sign-in only from the loopback origin", async () => {
     const signedOut = {
       getNetwork: async () => ({ hosts: ["0.0.0.0"], origins: [], originsEnabled: false }),

@@ -7,6 +7,7 @@
 
 ### Features
 
+- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read standings from the screen** in Settings > Games to ask about the gaps, names and penalties of the cars around you.
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
@@ -182,7 +183,6 @@
 
 ### Internal
 
-- Add the plan and early test results for reading Forza Motorsport and AC Evo standings from the screen. The feature is not built yet.
 - Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.

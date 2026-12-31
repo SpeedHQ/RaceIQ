@@ -50,7 +50,7 @@ export const raceEngineerLiveTools = {
   }),
   get_gaps: createTool({
     id: "get_gaps",
-    description: "One rival: gap, whether it is closing, laps to catch, and that car's lap times, pit state and tyres.",
+    description: "One rival: gap, whether it is closing, laps to catch, and that car's lap times, pit state, tyres and penalty.",
     inputSchema: z.object({
       target: target.default("next").describe("next (one place ahead in class), behind, leader, last-discussed, a driver name or a position number"),
     }),
@@ -102,7 +102,7 @@ export const raceEngineerLiveTools = {
   }),
   get_session_data: createTool({
     id: "get_session_data",
-    description: "Any other value right now, for the player or a rival: tyres, brakes, damage, weather, car setup. Use when no other tool fits.",
+    description: "Any other value right now, for the player or a rival: tyres, brakes, damage, weather, car setup, penalties. Use when no other tool fits.",
     inputSchema: z.object({
       topics: z.array(z.string().min(1).max(80)).max(3).describe("Groups such as engine or tires").optional(),
       channels: z.array(z.string().min(1).max(80)).max(ENGINEER_DATA_MAX_VALUES).describe("Exact names").optional(),

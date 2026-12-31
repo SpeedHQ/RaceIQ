@@ -5,7 +5,8 @@
   "scripts": {
     "tauri": "tauri",
     "native:build": "tauri build",
-    "native:dev": "tauri dev",
+    "native:dev": "bun ../../packages/tooling/desktop/standings-files.ts --dev && tauri dev",
+    "standings:files": "bun ../../packages/tooling/desktop/standings-files.ts",
     "e2e:overlays": "bun run e2e/overlay-windows.e2e.ts"
   },
   "devDependencies": {

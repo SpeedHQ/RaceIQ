@@ -1,6 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
+import { SCREEN_STANDINGS_GAMES } from "@raceiq/shared/telemetry/live/screen-standings";
 import { PROVIDER_KEY_LABELS } from "./ai-state";
 import type { SectionId } from "./navigation";
 
@@ -32,6 +33,9 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
 
   ...KNOWN_GAME_IDS.map((game): SettingIndexEntry => ({
     id: `game-${game}`, section: "games", label: () => tryGetGame(game)?.displayName ?? game, help: m.games_desc, available: game === "gt7" ? "gt7" : game === "raceroom" ? "raceRoom" : undefined,
+  })),
+  ...SCREEN_STANDINGS_GAMES.map((game): SettingIndexEntry => ({
+    id: `screen-standings-${game}`, section: "games", label: inGroup(() => tryGetGame(game)?.displayName ?? game, m.settings_standings_label), help: m.settings_standings_desc,
   })),
   { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description },
   { id: "tire-game", section: "games", label: inGroup(m.threshold_games_title, m.threshold_game_label) },

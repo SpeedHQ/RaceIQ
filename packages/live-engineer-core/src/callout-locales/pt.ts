@@ -223,6 +223,11 @@ export const pt: CalloutLocale = {
   incidentLimit: (remaining, one) => one
     ? ["Um ponto de incidente até ao limite.", "Cuidado, resta-te um ponto de incidente."]
     : [`${capitalize(remaining)} pontos de incidente até ao limite.`, `Cuidado, restam-te ${remaining} pontos de incidente.`],
+  standingsPenalty: {
+    player: { time: (amount) => [`Tens uma penalização de tempo: ${amount}.`], driveThrough: ["Tens um drive-through."], generic: ["Tens uma penalização."] },
+    ahead: { time: (amount) => [`Penalização de tempo para o carro da frente: ${amount}.`], driveThrough: ["O carro da frente tem um drive-through."], generic: ["O carro da frente tem uma penalização."] },
+    behind: { time: (amount) => [`Penalização de tempo para o carro de trás: ${amount}.`], driveThrough: ["O carro de trás tem um drive-through."], generic: ["O carro de trás tem uma penalização."] },
+  },
   paceLineup: {
     single: (row) => [`Alinha na fila ${row}.`],
     left: (row) => [`Alinha na fila ${row}, faixa da esquerda.`, `Fila ${row}, à esquerda.`],

@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import { GapTrendTracker, type ScreenGaps } from "@raceiq/live-engineer-core/gap-trend";
+import { renderRaceEngineerEvent } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import type { RaceEventV1, ScreenPenaltyReading } from "@raceiq/live-engineer-core/race-events/contracts";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
+import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
+
+const frameAt = (sequence: number, values: Record<string, unknown>): LiveResolvedSemanticFrame => ({
+  simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence, observedAt: { domain: "session", milliseconds: sequence * 100 },
+  ids: Object.keys(values), values: Object.values(values).map((value) => ({ state: "ok", freshness: "fresh", value })),
+}) as unknown as LiveResolvedSemanticFrame;
+
+/** The board shows tenths and changes twice a second. */
+function trend(gapAt: (seconds: number) => number, seconds: number) {
+  const tracker = new GapTrendTracker();
+  const seen = new Set<string | null>();
+  for (let step = 0; step <= seconds * 10; step++) {
+    const shownAt = Math.floor(step / 5) / 2;
+    const ahead = { carId: "screen:8", gapS: Math.round(gapAt(shownAt) * 10) / 10 };
+    seen.add(tracker.feedScreen({ ahead, behind: null }, step * 100, 90)?.ahead?.direction ?? null);
+  }
+  return seen;
+}
+
+test("a steadily closing or opening screen gap is reported as such", () => {
+  expect(trend((seconds) => 5 - seconds * 0.02, 60).has("closing")).toBe(true);
+  expect(trend((seconds) => 5 + seconds * 0.02, 60).has("opening")).toBe(true);
+});
+
+test("a constant screen gap is never closing or opening, even when it steps between two tenths", () => {
+  expect([...trend(() => 3.2, 90)]).toEqual([null, "stable"]);
+  expect([...trend((seconds) => seconds < 20 ? 3.24 : 3.26, 90)]).toEqual([null, "stable"]);
+});
+
+test("another car starts a new trend, and no board means no trend", () => {
+  const tracker = new GapTrendTracker();
+  const feed = (step: number, screen: ScreenGaps | null) => tracker.feedScreen(screen, step * 100, 90);
+  for (let step = 0; step <= 400; step++) feed(step, { ahead: { carId: "screen:8", gapS: 2 }, behind: null });
+  expect(feed(401, { ahead: { carId: "screen:8", gapS: 2 }, behind: null })?.ahead?.direction).toBe("stable");
+  expect(feed(402, { ahead: { carId: "screen:7", gapS: 2 }, behind: null })?.ahead?.direction).toBeNull();
+  expect(feed(403, null)).toBeNull();
+});
+
+const five = { kind: "time", seconds: 5 } as const;
+const car = (changes: Partial<ScreenPenaltyReading> = {}): ScreenPenaltyReading => ({ role: "ahead", position: 8, carKey: "FastFox", penalty: five, ...changes });
+
+function race() {
+  const detector = new RaceEventDetector();
+  let sequence = 0;
+  const step = (readings: ScreenPenaltyReading[], position = 9): RaceEventV1[] =>
+    detector.detect(frameAt(sequence++, { "race.race-position": position }), undefined, null, null, null, readings).events.filter(({ eventKey }) => eventKey === "standings-penalty");
+  step([]);
+  return (readings: ScreenPenaltyReading[], position?: number) => step(readings, position).map(({ payload }) => payload);
+}
+
+test("a new penalty is called once, also after an overtake, a closed gate and a late name", () => {
+  const step = race();
+  expect(step([car({ carKey: null })])).toEqual([{ role: "ahead", kind: "time", seconds: 5 }]);
+  expect(step([car()])).toEqual([]);
+  expect(step([])).toEqual([]);
+  expect(step([car()])).toEqual([]);
+  expect(step([car({ role: "behind", position: 9 })], 8)).toEqual([]);
+});
+
+test("a name read differently is not a second penalty, another car number is", () => {
+  const step = race();
+  expect(step([car({ carKey: "Driver0" })])).toHaveLength(1);
+  expect(step([car({ carKey: "DriverO" })])).toEqual([]);
+  expect(step([car({ carKey: "DriverO", penalty: { kind: "time", seconds: 10 } })])).toHaveLength(1);
+  const numbers = race();
+  expect(numbers([car({ carKey: "11" })])).toHaveLength(1);
+  expect(numbers([car({ carKey: "22" })])).toHaveLength(1);
+});
+
+test("a car without a known name is still the same car after the overtake", () => {
+  const step = race();
+  expect(step([car({ carKey: null })])).toHaveLength(1);
+  expect(step([], 8)).toEqual([]);
+  expect(step([car({ carKey: null, role: "behind", position: 9 })], 8)).toEqual([]);
+});
+
+test("a cleared, longer or different penalty is new, a shorter one is not", () => {
+  const step = race();
+  expect(step([car()])).toHaveLength(1);
+  expect(step([car({ penalty: { kind: "time", seconds: 3 } })])).toEqual([]);
+  expect(step([car({ penalty: { kind: "time", seconds: 10 } })])).toEqual([{ role: "ahead", kind: "time", seconds: 10 }]);
+  expect(step([car({ penalty: { kind: "drive-through" } })])).toHaveLength(1);
+  expect(step([car({ penalty: null })])).toEqual([]);
+  expect(step([car()])).toHaveLength(1);
+});
+
+test("a distance that counts down is called once, without its amount", () => {
+  const step = race();
+  const distance = (value: number) => [{ role: "player", position: 9, carKey: null, penalty: { kind: "distance", value, unit: "km" } }] as const;
+  expect(step([...distance(0.5)])).toEqual([{ role: "player", kind: "distance", seconds: null }]);
+  expect(step([...distance(0.4)])).toEqual([]);
+});
+
+test.each([
+  [{ role: "ahead", kind: "time", seconds: 5 }, "Time penalty for the car ahead: five seconds."],
+  [{ role: "behind", kind: "drive-through", seconds: null }, "The car behind has a drive-through penalty."],
+  [{ role: "player", kind: "distance", seconds: null }, "You have a penalty."],
+])("says %j", (payload, text) => {
+  expect(renderRaceEngineerEvent({ eventKey: "standings-penalty", family: "Penalties", payload } as unknown as RaceEventV1)?.text).toBe(text);
+});

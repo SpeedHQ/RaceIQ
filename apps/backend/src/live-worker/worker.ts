@@ -39,6 +39,7 @@ import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
 import { createGameSource, type GameSource, type SourceReaders } from "./sources";
 import { registerExperimentRunComparator } from "../runtime/experiment-runs";
+import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { UdpReceiver } from "../runtime/udp-receiver";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -223,6 +224,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
     engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
     engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
+    screenStandingsRead: async (read) => liveScreenStandings.read(read),
+    screenStandingsState: async () => liveScreenStandings.state,
   };
 
   const start = async (): Promise<void> => {
@@ -281,7 +284,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
     "relay-ack": (message) => { relay.acknowledge(message.demand); },
     "relay-demand": (message) => { relay.updateDemand(message.demand); },
-    "settings-saved": () => applySettings(),
+    "settings-saved": () => {
+      applySettings();
+      liveScreenStandings.settingsChanged();
+    },
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
     "radio-port": (message) => radio.connectPort(message.port),
     "strategy-history": (message) => {
