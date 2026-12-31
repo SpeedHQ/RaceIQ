@@ -49,8 +49,15 @@ function useObjectUrl(blob: Blob | undefined): string | null {
   return url;
 }
 
-function BoardAreaForm({ gameId, savedRegion, saving, saveFailed, onSave, onClose }: Props) {
-  const helpId = useId();
+interface PlacedBox { box: BoardBox; limits: BoxLimits }
+
+function placeBox(gameId: ScreenStandingsGame, region: NormalizedRect | null, image: ImageSize): PlacedBox {
+  const limits = boxLimits(gameId, image);
+  return { limits, box: region ? boxFromRegion(region, limits) : defaultBox(gameId, limits) };
+}
+
+/** The snapshot, the box on it and the test of that box. Any change to the box or the snapshot clears the test. */
+function useBoardArea(gameId: ScreenStandingsGame, savedRegion: NormalizedRect | null) {
   const [region, setRegion] = useState(savedRegion);
   const [image, setImage] = useState<ImageSize | null>(null);
   const snapshot = useQuery({
@@ -64,55 +71,88 @@ function BoardAreaForm({ gameId, savedRegion, saving, saveFailed, onSave, onClos
   });
   const test = useMutation({ mutationFn: testBoardArea });
   const src = useObjectUrl(snapshot.data?.image);
-  const limits = image && boxLimits(gameId, image);
-  const placed = limits && { limits, box: region ? boxFromRegion(region, limits) : defaultBox(gameId, limits) };
-  const ready = src !== null && snapshot.data && !snapshot.isFetching && !snapshot.isError && placed ? { ...placed, requestId: snapshot.data.requestId } : null;
+  const placed = image && placeBox(gameId, region, image);
+  const isSettled = src !== null && !snapshot.isFetching && !snapshot.isError;
+  const ready = isSettled && snapshot.data && placed ? { ...placed, requestId: snapshot.data.requestId } : null;
 
   function changeRegion(next: NormalizedRect | null) {
     setRegion(next);
     test.reset();
   }
 
-  function takeAnother() {
-    test.reset();
-    void snapshot.refetch();
-  }
+  return {
+    snapshot,
+    test,
+    src,
+    placed,
+    ready,
+    setImage,
+    changeBox: (box: BoardBox) => { if (placed) changeRegion(regionFromBox(box, placed.limits)); },
+    resetBox: () => changeRegion(null),
+    takeAnother: () => {
+      test.reset();
+      void snapshot.refetch();
+    },
+  };
+}
+
+function BoardAreaForm({ gameId, savedRegion, saving, saveFailed, onSave, onClose }: Props) {
+  const helpId = useId();
+  const { snapshot, test, src, placed, ready, setImage, changeBox, resetBox, takeAnother } = useBoardArea(gameId, savedRegion);
 
   return (
     <>
-      {snapshot.isFetching && <p role="status" className="text-app-detail text-app-text-secondary">{m.settings_standings_snapshot_waiting()}</p>}
-      {snapshot.isError && !snapshot.isFetching && (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p className="text-app-detail text-status-danger">{isAnswerTimeout(snapshot.error) ? m.settings_standings_snapshot_timeout() : m.settings_standings_snapshot_error()}</p>
-          <Button className="!rounded-full" onClick={takeAnother}>{m.settings_standings_try_again()}</Button>
-        </div>
-      )}
+      <SnapshotStatus isFetching={snapshot.isFetching} error={snapshot.error} onRetry={takeAnother} />
       {src && !snapshot.isError && (
         <>
           <p id={helpId} className="text-app-detail text-app-text-secondary">{m.settings_standings_area_help()}</p>
-          <BoardBoxEditor gameId={gameId} src={src} placed={placed} helpId={helpId} onImageSize={setImage} onChange={(box) => { if (limits) changeRegion(regionFromBox(box, limits)); }} />
+          <BoardBoxEditor gameId={gameId} src={src} placed={placed} helpId={helpId} onImageSize={setImage} onChange={changeBox} />
         </>
       )}
       {ready && (
         <>
-          <BoxFields box={ready.box} limits={ready.limits} onChange={(box) => changeRegion(regionFromBox(box, ready.limits))} />
-          <div className="flex flex-wrap gap-2">
-            <Button className="!rounded-full" disabled={test.isPending} onClick={() => test.mutate({ requestId: ready.requestId, gameId, region: regionFromBox(ready.box, ready.limits) })}>
-              {test.isPending ? m.settings_standings_testing() : m.settings_standings_test()}
-            </Button>
-            <Button variant="outline" className="!rounded-full" onClick={() => changeRegion(null)}>{m.settings_standings_reset()}</Button>
-            <Button variant="outline" className="!rounded-full" onClick={takeAnother}>{m.settings_standings_new_snapshot()}</Button>
-          </div>
+          <BoxFields box={ready.box} limits={ready.limits} onChange={changeBox} />
+          <BoxActions
+            testing={test.isPending}
+            onTest={() => test.mutate({ requestId: ready.requestId, gameId, region: regionFromBox(ready.box, ready.limits) })}
+            onReset={resetBox}
+            onNewSnapshot={takeAnother}
+          />
         </>
       )}
       <div aria-live="polite">{test.data && <TestRows read={test.data} />}</div>
-      {test.isError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_test_error()}</p>}
-      {saveFailed && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_save_error()}</p>}
+      {test.isError && <ErrorText>{m.settings_standings_test_error()}</ErrorText>}
+      {saveFailed && <ErrorText>{m.settings_standings_save_error()}</ErrorText>}
       <DialogFooter>
         <Button variant="app-outline" onClick={onClose}>{m.common_cancel()}</Button>
         <Button disabled={!ready || saving} onClick={() => { if (ready) onSave(regionFromBox(ready.box, ready.limits)); }}>{saving ? m.common_saving() : m.common_save()}</Button>
       </DialogFooter>
     </>
+  );
+}
+
+function ErrorText({ children }: { children: string }) {
+  return <p role="alert" className="text-app-detail text-status-danger">{children}</p>;
+}
+
+function SnapshotStatus({ isFetching, error, onRetry }: { isFetching: boolean; error: Error | null; onRetry: () => void }) {
+  if (isFetching) return <p role="status" className="text-app-detail text-app-text-secondary">{m.settings_standings_snapshot_waiting()}</p>;
+  if (!error) return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3">
+      <p className="text-app-detail text-status-danger">{isAnswerTimeout(error) ? m.settings_standings_snapshot_timeout() : m.settings_standings_snapshot_error()}</p>
+      <Button className="!rounded-full" onClick={onRetry}>{m.settings_standings_try_again()}</Button>
+    </div>
+  );
+}
+
+function BoxActions({ testing, onTest, onReset, onNewSnapshot }: { testing: boolean; onTest: () => void; onReset: () => void; onNewSnapshot: () => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button className="!rounded-full" disabled={testing} onClick={onTest}>{testing ? m.settings_standings_testing() : m.settings_standings_test()}</Button>
+      <Button variant="outline" className="!rounded-full" onClick={onReset}>{m.settings_standings_reset()}</Button>
+      <Button variant="outline" className="!rounded-full" onClick={onNewSnapshot}>{m.settings_standings_new_snapshot()}</Button>
+    </div>
   );
 }
 

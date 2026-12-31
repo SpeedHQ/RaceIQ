@@ -3,7 +3,7 @@ import layouts from "./screen-standings-layouts.json" with { type: "json" };
 
 type ColumnName = "position" | "name" | "gap" | "penalty" | "carNumber";
 
-export interface ScreenStandingsLayout {
+interface ScreenStandingsLayout {
   /** Window size the measurements were taken at. */
   window: { width: number; height: number };
   /** Default board place in that window, in pixels. Its width and height fix the region's shape. */

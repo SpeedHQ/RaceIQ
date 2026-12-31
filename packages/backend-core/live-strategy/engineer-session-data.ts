@@ -179,6 +179,13 @@ function valueFor({ variable, perCar }: CatalogEntry, resolved: ResolvedValue<un
 const unavailable = (reason: string): EngineerToolResult<never> => ({ status: "unavailable", reason });
 
 interface Scope { gameId: GameId; hasTarget: boolean }
+interface SessionSource {
+  packet: TelemetryPacket;
+  nativeValues: NativeValues | undefined;
+  gapTrend?: LiveGapTrendData | null;
+  standings?: ScreenStandings | null;
+}
+type SessionQuery = EngineerToolArgs["get_session_data"];
 interface Selection { entries: readonly CatalogEntry[]; limitations: string[] }
 
 const isProvided = ({ variable }: CatalogEntry, { gameId }: Scope): boolean => isSemanticMappedForGame(variable.id, gameId);
@@ -262,12 +269,31 @@ function boardPenalties(field: RaceField, carId: string | null, asked: string): 
   return { name: BOARD_PENALTIES, unit: null, state: "ok", value };
 }
 
+function selectEntries({ topics = [], channels = [], search = "" }: SessionQuery, hasPenalties: boolean, scope: Scope): Selection {
+  const names = hasPenalties ? channels.filter((name) => name !== BOARD_PENALTIES) : channels;
+  const named = entriesByName(names.slice(0, ENGINEER_DATA_MAX_VALUES), scope);
+  const related = entriesByTopic(topics.slice(0, MAX_TOPICS), search, scope);
+  return { entries: [...new Set([...named.entries, ...related.entries])], limitations: [...named.limitations, ...related.limitations] };
+}
+
+/** The values to answer with, known ones first, and what is missing from them. */
+function readValues({ packet, nativeValues }: SessionSource, entries: readonly CatalogEntry[], penalties: SessionValue | null, carId: string | null): { data: EngineerSessionData; limitations: string[] } {
+  const candidates = entries.slice(0, MAX_CANDIDATES);
+  const resolved = resolveAll(packet, nativeValues, candidates.map(({ variable }) => variable.id));
+  const values = candidates.map((entry, index) => valueFor(entry, resolved[index]!, packet, nativeValues, carId));
+  const ranked = [...(penalties ? [penalties] : []), ...values.filter(({ value }) => value !== null), ...values.filter(({ value }) => value === null)];
+  const shown = ranked.slice(0, ENGINEER_DATA_MAX_VALUES);
+  const limitations = penalties ? [PENALTIES_SHOWN_ONLY] : [];
+  if (entries.length > MAX_CANDIDATES) limitations.push(`${entries.length - MAX_CANDIDATES} more values match and are not listed.`);
+  if (shown.some(({ name, value }) => value === null && name.startsWith("setup."))) limitations.push("The game does not report every setup value while driving.");
+  limitations.push(...shortenLists(shown));
+  return { data: { values: shown, otherNames: ranked.slice(ENGINEER_DATA_MAX_VALUES).map(({ name }) => name) }, limitations };
+}
+
 /** Any value the game reports now, found by topic, exact name or spoken words. */
-export function readSessionData(
-  { packet, nativeValues, gapTrend = null, standings = null }: { packet: TelemetryPacket; nativeValues: NativeValues | undefined; gapTrend?: LiveGapTrendData | null; standings?: ScreenStandings | null },
-  { topics = [], channels = [], search = "", target }: EngineerToolArgs["get_session_data"],
-  lastDiscussedCarId: string | null,
-): EngineerToolResult<EngineerSessionData> {
+export function readSessionData(source: SessionSource, query: SessionQuery, lastDiscussedCarId: string | null): EngineerToolResult<EngineerSessionData> {
+  const { packet, nativeValues, gapTrend = null, standings = null } = source;
+  const { topics = [], channels = [], search = "", target } = query;
   if (topics.length === 0 && channels.length === 0 && !search.trim()) return unavailable("Name a topic, a value or a search term.");
   const field = readRaceField(packet, nativeValues, gapTrend, standings);
   const hasTarget = target !== undefined && target.trim() !== "";
@@ -278,28 +304,12 @@ export function readSessionData(
     carId = found.car.id;
   }
 
-  const scope: Scope = { gameId: packet.gameId, hasTarget };
   const penalties = boardPenalties(field, hasTarget ? carId : null, [...topics, ...channels, search].join(" "));
-  const named = entriesByName(channels.filter((name) => !penalties || name !== BOARD_PENALTIES).slice(0, ENGINEER_DATA_MAX_VALUES), scope);
-  const related = entriesByTopic(topics.slice(0, MAX_TOPICS), search, scope);
-  const selected = new Set([...named.entries, ...related.entries]);
-  const limitations = [...named.limitations, ...related.limitations];
-  if (penalties && selected.size === 0) {
-    return { status: "ok", asOfLap: packet.LapNumber, limitations: [PENALTIES_SHOWN_ONLY], data: { values: [penalties], otherNames: [] } };
+  const { entries, limitations } = selectEntries(query, penalties !== null, { gameId: packet.gameId, hasTarget });
+  if (entries.length > 0) {
+    const found = readValues(source, entries, penalties, carId);
+    return { status: "ok", asOfLap: packet.LapNumber, limitations: [...limitations, ...found.limitations], data: found.data };
   }
-  if (selected.size === 0) return unavailable(limitations.join(" ") || "This game reports nothing for that.");
-
-  const candidates = [...selected].slice(0, MAX_CANDIDATES);
-  const resolved = resolveAll(packet, nativeValues, candidates.map(({ variable }) => variable.id));
-  if (penalties) limitations.push(PENALTIES_SHOWN_ONLY);
-  const values = candidates.map((entry, index) => valueFor(entry, resolved[index]!, packet, nativeValues, carId));
-  const ranked = [...(penalties ? [penalties] : []), ...values.filter(({ value }) => value !== null), ...values.filter(({ value }) => value === null)];
-  const shown = ranked.slice(0, ENGINEER_DATA_MAX_VALUES);
-  if (selected.size > MAX_CANDIDATES) limitations.push(`${selected.size - MAX_CANDIDATES} more values match and are not listed.`);
-  if (shown.some(({ name, value }) => value === null && name.startsWith("setup."))) limitations.push("The game does not report every setup value while driving.");
-  limitations.push(...shortenLists(shown));
-  return {
-    status: "ok", asOfLap: packet.LapNumber, limitations,
-    data: { values: shown, otherNames: ranked.slice(ENGINEER_DATA_MAX_VALUES).map(({ name }) => name) },
-  };
+  if (penalties) return { status: "ok", asOfLap: packet.LapNumber, limitations: [PENALTIES_SHOWN_ONLY], data: { values: [penalties], otherNames: [] } };
+  return unavailable(limitations.join(" ") || "This game reports nothing for that.");
 }

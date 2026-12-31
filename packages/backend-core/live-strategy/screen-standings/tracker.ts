@@ -50,17 +50,21 @@ export class ScreenStandingsTracker {
     this.removeExpired(capturedAtMs);
     this.playerPenalty.add(read.playerPenalty);
     const sharesNumber = (car: (typeof read.cars)[number]) => read.cars.some((other) => other !== car && other.carNumber === car.carNumber);
-    for (const car of read.cars) {
-      const state = this.stateOf(car, capturedAtMs);
-      const carNumber = sharesNumber(car) ? null : car.carNumber;
-      if (gameId === "ac-evo") this.confirmNumber(car, state, carNumber);
-      const key = gameId === "fm-2023" ? String(car.position) : carNumber !== null && carNumber === state.carNumber ? carNumber : null;
-      state.gap.add(car.gapS, capturedAtMs);
-      if (key === null) continue;
-      const votes = this.votesOf(key);
-      votes.name.add(car.name);
-      votes.penalty.add(car.penalty);
+    for (const car of read.cars) this.addCar(car, sharesNumber(car) ? null : car.carNumber, gameId, capturedAtMs);
+  }
+
+  private addCar(car: ValidatedCar, carNumber: string | null, gameId: ScreenStandingsGame, atMs: number): void {
+    const state = this.stateOf(car, atMs);
+    state.gap.add(car.gapS, atMs);
+    if (gameId === "ac-evo") {
+      this.confirmNumber(car, state, carNumber);
+      if (carNumber !== state.carNumber) return;
     }
+    const key = this.keyOf(car.position, state);
+    if (key === null) return;
+    const votes = this.votesOf(key);
+    votes.name.add(car.name);
+    votes.penalty.add(car.penalty);
   }
 
   private stateOf({ position, side, offLap }: ValidatedCar, atMs: number): CarState {
@@ -74,23 +78,26 @@ export class ScreenStandingsTracker {
     return state;
   }
 
-  private confirmNumber({ position, offLap }: ValidatedCar, state: CarState, carNumber: string | null): void {
-    const isConfirmed = carNumber !== null && carNumber === state.lastCarNumber;
+  private confirmNumber({ offLap }: ValidatedCar, state: CarState, carNumber: string | null): void {
+    const isRepeated = carNumber === state.lastCarNumber;
     state.lastCarNumber = carNumber;
-    state.unconfirmedReads = carNumber !== null && carNumber === state.carNumber ? 0 : state.unconfirmedReads + 1;
-    if (!isConfirmed) {
-      // Another car may have taken this place, so it must not keep the old name and penalty.
-      if (state.carNumber !== null && state.unconfirmedReads >= 2) {
-        state.carNumber = null;
-        state.offLap = offLap;
-      }
+    if (carNumber !== null && carNumber === state.carNumber) {
+      state.unconfirmedReads = 0;
       return;
     }
-    if (carNumber === state.carNumber) return;
-    state.unconfirmedReads = 0;
-    for (const [otherPosition, other] of this.cars) if (otherPosition !== position && other.carNumber === carNumber) other.carNumber = null;
-    state.carNumber = carNumber;
-    state.offLap = offLap;
+    if (carNumber !== null && isRepeated) {
+      for (const other of this.cars.values()) if (other.carNumber === carNumber) other.carNumber = null;
+      state.unconfirmedReads = 0;
+      state.carNumber = carNumber;
+      state.offLap = offLap;
+      return;
+    }
+    state.unconfirmedReads++;
+    // Another car may have taken this place, so it must not keep the old name and penalty.
+    if (state.carNumber !== null && state.unconfirmedReads >= 2) {
+      state.carNumber = null;
+      state.offLap = offLap;
+    }
   }
 
   private votesOf(key: string): CarVotes {
@@ -122,7 +129,7 @@ export class ScreenStandingsTracker {
     const { gameId, playerPosition } = this;
     if (gameId === null || playerPosition === null) return null;
     const cars = this.shownCars(nowMs).flatMap(({ position, state, votes }): ScreenCar[] => {
-      const { latest } = state.gap;
+      const latest = state.gap.latest;
       const gapS = latest && nowMs - latest.atMs <= READ_EXPIRES_MS ? latest.gapS : null;
       const penalty = votes?.penalty.penalty ?? null;
       return gapS === null && penalty === null ? [] : [{ position, name: votes?.name.name ?? null, side: state.side, gapS, penalty, offLap: state.offLap }];

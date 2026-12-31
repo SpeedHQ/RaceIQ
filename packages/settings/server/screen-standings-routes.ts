@@ -17,7 +17,7 @@ const GameQuerySchema = z.object({ gameId: ScreenStandingsGameSchema.optional() 
 const ProblemBodySchema = z.object({ problem: ScreenStandingsProblemSchema.nullable() });
 
 /** Methods for one snapshot or test answer false or null when its id is unknown or it is not ready. */
-export interface ScreenStandingsRoutesService {
+interface ScreenStandingsRoutesService {
   isTrustedLocalRequest(request: Request): boolean;
   config(): Promise<ScreenStandingsConfig>;
   read(read: ScreenStandingsRead): Promise<{ capture: boolean }>;
