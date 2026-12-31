@@ -48,7 +48,7 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
   /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const feed = (...reads: ScreenRow[][]) => {
     for (const rows of reads) {
-      wait(fed++ % 2 === 0 ? 4_500 : 500);
+      wait(fed++ % 2 === 0 ? 4_750 : 250);
       read(rows);
     }
     return live.standings;
