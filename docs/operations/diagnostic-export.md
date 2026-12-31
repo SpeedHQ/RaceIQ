@@ -136,9 +136,8 @@ representative Windows system.
 ## AI provider errors
 
 Structured diagnostics cover Gemini, OpenAI, OpenAI-compatible, Claude CLI,
-agent-stream, and lap-analysis request paths. Provider transport failures,
-malformed JSON, empty responses, non-success HTTP responses, and lap-analysis
-generation or output-validation failures are written as error-severity
+agent-stream, and lap-comparison request paths. Provider transport failures,
+malformed JSON, empty responses, and non-success HTTP responses are written as error-severity
 `llm-error` events and appear in `logs.txt` when the configured log level
 includes errors.
 
@@ -227,7 +226,7 @@ Focused tests:
 
 ```sh
 bun test ./apps/client/test/unit/report-error.test.ts
-bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts apps/backend/test/integration/runtime/diagnostic-log-store.test.ts apps/backend/test/unit/ai/diagnostic-logging.test.ts
+bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts packages/backend-core/test/integration/runtime/diagnostic-log-store.test.ts packages/assistant/test/unit/ai/diagnostic-logging.test.ts
 ```
 
 ## Source map
@@ -239,7 +238,6 @@ bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts apps/ba
 | Pino logger and console capture | `packages/backend-core/runtime/logger.ts` |
 | LLM event normalization | `packages/assistant/src/ai/diagnostic-logging.ts` |
 | Provider request diagnostics | `packages/assistant/src/ai/providers.ts` |
-| Lap-analysis generation lifecycle | `packages/assistant/src/ai/generate-lap-analysis.ts` |
 | Agent stream diagnostics | `packages/assistant/src/ai/agent-stream.ts` |
 | Chat context collection | `packages/assistant/src/ai/chat-agent.ts` |
 | Client queue and forwarding | `packages/client-platform/src/rpc/report-error.ts` |

@@ -2,7 +2,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
-import { useLiveEngineerHost } from "./host";
+import { voicePack } from "./rpc";
 import { useLiveEngineerCalloutLanguage } from "./voices";
 
 const liveEngineerVoicePackQueryKey = ["live-engineer-voice-pack"] as const;
@@ -10,7 +10,6 @@ const liveEngineerVoicePackCollectionQueryKey = ["live-engineer-voice-packs"] as
 const liveEngineerVoicePackInstallKey = ["live-engineer-voice-pack-install"] as const;
 
 export function useLiveEngineerVoicePackStatus(enabled = true) {
-  const { voicePack } = useLiveEngineerHost();
   const language = useLiveEngineerCalloutLanguage();
   return useQuery<LiveEngineerVoicePackStatus>({
     queryKey: [...liveEngineerVoicePackQueryKey, language],
@@ -31,7 +30,6 @@ function invalidateVoicePacks(queryClient: ReturnType<typeof useQueryClient>) {
 }
 
 export function useLiveEngineerVoicePacks(enabled = true) {
-  const { voicePack } = useLiveEngineerHost();
   const language = useLiveEngineerCalloutLanguage();
   return useQuery<LiveEngineerVoicePackCollection>({
     queryKey: [...liveEngineerVoicePackCollectionQueryKey, language],
@@ -44,7 +42,6 @@ export function useLiveEngineerVoicePacks(enabled = true) {
 }
 
 export function useLiveEngineerVoicePackCheckAll() {
-  const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   const language = useLiveEngineerCalloutLanguage();
   return useMutation({
@@ -56,7 +53,6 @@ export function useLiveEngineerVoicePackCheckAll() {
 }
 
 export function useLiveEngineerVoicePackInstallLanguage() {
-  const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: liveEngineerVoicePackInstallKey,
@@ -66,7 +62,6 @@ export function useLiveEngineerVoicePackInstallLanguage() {
 }
 
 export function useLiveEngineerVoicePackUpdateAll() {
-  const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: liveEngineerVoicePackInstallKey,
@@ -76,7 +71,6 @@ export function useLiveEngineerVoicePackUpdateAll() {
 }
 
 export function useLiveEngineerVoicePackRemove() {
-  const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   const language = useLiveEngineerCalloutLanguage();
   return useMutation({
@@ -88,7 +82,6 @@ export function useLiveEngineerVoicePackRemove() {
 }
 
 export function useLiveEngineerVoicePackMutation(action: "check" | "install") {
-  const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   const language = useLiveEngineerCalloutLanguage();
   return useMutation({

@@ -44,6 +44,26 @@ describe("session analyse helpers", () => {
     expect(temperatureContext).toContain("FL 75°F-79°F (avg 77°F)");
   });
 
+  test("open-lap context says when the open version is not the active one", () => {
+    const context = (activeVersion?: { version: number; label: string }) => buildOpenLapContext({
+      focusLap: {
+        id: 1, sessionId: 1, lapNumber: 2, lapTime: 90, isValid: true,
+        classification: null, createdAt: "2026-01-01T00:00:00Z", carId: "car", trackId: "track",
+      },
+      sectorTimes: null,
+      laps: [],
+      corners: null,
+      ranges: null,
+      metric: { label: "Pressure", unit: "psi" },
+      test: { version: 1, label: "Base setup" },
+      activeVersion,
+      cornerKeys: ["FL"],
+      temperatureUnit: "C",
+    });
+    expect(context({ version: 2, label: "Softer rear ARB" })).toContain("Open version: v1 (Base setup). This is NOT the active version. The active version is v2 (Softer rear ARB)");
+    expect(context()).toContain("Open version: v1 (Base setup). This is the active version.");
+  });
+
   test("preserves absent tire channels and legitimate zero wear", () => {
     const snapshot = tireSnapshot([sample]);
     expect(snapshot?.FL.wear).toBe(0);

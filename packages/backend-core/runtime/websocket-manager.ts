@@ -29,6 +29,7 @@ import {
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
+import type { EngineerConversationV1 } from "@raceiq/shared/racing/live/engineer-questions";
 import type { LiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
@@ -37,6 +38,8 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 export interface WSData {
   createdAt: number;
   devTelemetrySubscribed: boolean;
+  /** `/ws` is public for overlays; only signed-in clients may read what the driver asks. */
+  conversationAccess?: boolean;
   /** Live-worker socket: carries schema, frames and idle messages only. */
   telemetryOnly?: boolean;
   /** The client reads worker telemetry from the live socket, so `/ws` must not repeat it. */
@@ -49,6 +52,7 @@ export type LiveTelemetryUpdate = Pick<LiveProjection, "schema" | "frame">;
 export interface LiveTelemetryForwarder {
   readonly wantsDevTelemetry: boolean;
   readonly wantsDevState: boolean;
+  readonly wantsDevEvents: boolean;
   packet(packet: TelemetryPacket): void;
   telemetry(projection: LiveTelemetryUpdate): void;
   idle(): void;
@@ -63,16 +67,51 @@ const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
 export const HISTORY_SAMPLE_INTERVAL = 6;
 const IDLE_FRAME_EXPIRY_MS = 5000;
 
-export interface FourWheelHistory {
+/** Copies the fields history reads, so a live worker need not clone whole packets. */
+export function historySample(packet: TelemetryPacket) {
+  return {
+    TireCombinedSlipFL: packet.TireCombinedSlipFL,
+    TireCombinedSlipFR: packet.TireCombinedSlipFR,
+    TireCombinedSlipRL: packet.TireCombinedSlipRL,
+    TireCombinedSlipRR: packet.TireCombinedSlipRR,
+    TireTempFL: packet.TireTempFL,
+    TireTempFR: packet.TireTempFR,
+    TireTempRL: packet.TireTempRL,
+    TireTempRR: packet.TireTempRR,
+    TireWearFL: packet.TireWearFL,
+    TireWearFR: packet.TireWearFR,
+    TireWearRL: packet.TireWearRL,
+    TireWearRR: packet.TireWearRR,
+    TireSlipAngleFL: packet.TireSlipAngleFL,
+    TireSlipAngleFR: packet.TireSlipAngleFR,
+    TireSlipAngleRL: packet.TireSlipAngleRL,
+    TireSlipAngleRR: packet.TireSlipAngleRR,
+    TireSlipRatioFL: packet.TireSlipRatioFL,
+    TireSlipRatioFR: packet.TireSlipRatioFR,
+    TireSlipRatioRL: packet.TireSlipRatioRL,
+    TireSlipRatioRR: packet.TireSlipRatioRR,
+    NormSuspensionTravelFL: packet.NormSuspensionTravelFL,
+    NormSuspensionTravelFR: packet.NormSuspensionTravelFR,
+    NormSuspensionTravelRL: packet.NormSuspensionTravelRL,
+    NormSuspensionTravelRR: packet.NormSuspensionTravelRR,
+    Accel: packet.Accel,
+    Brake: packet.Brake,
+    Speed: packet.Speed,
+  };
+}
+
+export type HistorySample = ReturnType<typeof historySample>;
+
+interface FourWheelHistory {
   fl: number[];
   fr: number[];
   rl: number[];
   rr: number[];
 }
 
-export interface GripHistoryData extends FourWheelHistory {}
+interface GripHistoryData extends FourWheelHistory {}
 
-export interface TelemetryHistoryData {
+interface TelemetryHistoryData {
   grip: FourWheelHistory;
   temp: FourWheelHistory;
   wear: FourWheelHistory;
@@ -109,6 +148,8 @@ export class WebSocketManager {
   private clients = new Set<ServerWebSocket<WSData>>();
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
   private devEventSubscribers = new Set<ServerWebSocket<WSData>>();
+  private lmuContextSubscribers = new Set<ServerWebSocket<WSData>>();
+  private demandListeners = new Set<() => void>();
   private nextDevStateAt = 0;
   private _packetCount = 0;
   private broadcastPeriodMs = 1000 / 60;
@@ -121,6 +162,8 @@ export class WebSocketManager {
   /** Owned projection; packet-handler context must not mutate before publication. */
   private lastFrame: LiveProjection["frame"] | null = null;
   private lastFrameJson: string | null = null;
+  /** Newest context published on this thread, encoded only once a client subscribes. */
+  private lmuContext: LmuLiveContext | null = null;
   private lastLmuContextJson: string | null = null;
   private lastLmuContextSessionKey: string | null = null;
   private lastLmuContextStatus = "";
@@ -139,6 +182,7 @@ export class WebSocketManager {
   private activeBackgroundWork = new Set<string>();
   private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
     this._strategySnapshotProvider = provider;
   }
@@ -146,11 +190,14 @@ export class WebSocketManager {
   private remoteTelemetry = false;
   private liveSocketPort: number | null = null;
   private radioSpeaking = false;
+  private engineerConversation: EngineerConversationV1 | null = null;
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setForwarder(forwarder: LiveTelemetryForwarder | null): void {
     this.forwarder = forwarder;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setLiveSocketPort(port: number | null): void {
     if (this.liveSocketPort === port) return;
     this.liveSocketPort = port;
@@ -168,6 +215,17 @@ export class WebSocketManager {
     return { type: "live-engineer-radio-state", speaking: this.radioSpeaking } satisfies LiveEngineerRadioStateMessageV1;
   }
 
+  /** The latest question and answer; a client that connects later gets it too. */
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
+  setEngineerConversation(conversation: EngineerConversationV1): void {
+    this.engineerConversation = conversation;
+    const payload = JSON.stringify(conversation);
+    for (const client of this.clients) {
+      if (!client.data.conversationAccess || client.data.telemetryOnly) continue;
+      try { client.send(payload); } catch { this.dropClient(client); }
+    }
+  }
+
   private liveSocketAdvertisement() {
     return { type: "live-socket", port: this.liveSocketPort } satisfies LiveSocketAdvertisementMessageV1;
   }
@@ -175,6 +233,7 @@ export class WebSocketManager {
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   broadcastSessionCaptureSplitProgress(status: SessionCaptureSplitStatus): void {
     this.broadcastNotification({ type: "session-capture-split-progress", status });
   }
@@ -197,6 +256,7 @@ export class WebSocketManager {
   }
 
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   notifyDashboardUpdated(): void {
     clearTimeout(this.dashboardUpdateTimer ?? undefined);
     this.dashboardUpdateTimer = setTimeout(() => {
@@ -206,6 +266,7 @@ export class WebSocketManager {
     }, 100);
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   clearDashboardUpdateNotification(): void {
     clearTimeout(this.dashboardUpdateTimer ?? undefined);
     this.dashboardUpdateTimer = null;
@@ -215,9 +276,11 @@ export class WebSocketManager {
     this._getSessionLaps = fn;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
     this._staleSessionsNotification = payload;
   }
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setLapReprocessProgress(progress: LapReprocessProgressNotification): void {
     this._lapReprocessProgress = progress.done < progress.total ? progress : null;
     this.broadcastNotification(progress);
@@ -229,6 +292,7 @@ export class WebSocketManager {
     const isActive = this.activeBackgroundWork.size > 0;
     if (isActive !== wasActive) this.broadcastNotification({ type: "background-processing", active: isActive } satisfies BackgroundProcessingNotification);
   }
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
     this.broadcastNotification(payload);
@@ -254,8 +318,25 @@ export class WebSocketManager {
     return false;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   get wantsDevEvents(): boolean {
+    if (this.forwarder) return this.forwarder.wantsDevEvents;
     return this.devEventSubscribers.size > 0;
+  }
+
+  get wantsLmuContext(): boolean {
+    return this.lmuContextSubscribers.size > 0;
+  }
+
+  /** Runs the listener after any change to what clients subscribe to. */
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
+  subscribeDemand(listener: () => void): () => void {
+    this.demandListeners.add(listener);
+    return () => { this.demandListeners.delete(listener); };
+  }
+
+  private notifyDemand(): void {
+    for (const listener of this.demandListeners) listener();
   }
 
   /** Snapshot demand, sampled at most four times per second in every environment. */
@@ -271,6 +352,7 @@ export class WebSocketManager {
     return this._packetCount;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setRefreshRate(hz: string): void {
     const rate = parseInt(hz, 10) || 60;
     this.broadcastPeriodMs = 1000 / (rate > 0 ? rate : 60);
@@ -288,22 +370,20 @@ export class WebSocketManager {
 
   /** Returns true when a send failed. */
   private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
+    const laps = this._getSessionLaps?.() ?? [];
+    const messages = [
+      this.liveSocketPort === null ? null : JSON.stringify(this.liveSocketAdvertisement()),
+      JSON.stringify(this.radioState()),
+      ws.data.devTelemetrySubscribed ? this.lastDevPacketJson : null,
+      // Recorded laps survive a refresh.
+      laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
+      ws.data.conversationAccess && this.engineerConversation ? JSON.stringify(this.engineerConversation) : null,
+    ];
     let sendFailed = false;
-    if (this.liveSocketPort !== null) { try { ws.send(JSON.stringify(this.liveSocketAdvertisement())); } catch { sendFailed = true; } }
-    try { ws.send(JSON.stringify(this.radioState())); } catch { sendFailed = true; }
-    if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
-    if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
-    if (this.sendSessionLaps(ws)) sendFailed = true;
-    if (this.sendPendingNotifications(ws)) sendFailed = true;
-    return sendFailed;
-  }
-
-  /** Sends current session laps so recorded laps survive refresh. Returns true when a send failed. */
-  private sendSessionLaps(ws: ServerWebSocket<WSData>): boolean {
-    const laps = this._getSessionLaps?.();
-    if (!laps || laps.length === 0) return false;
-    try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { return true; }
-    return false;
+    for (const message of messages) {
+      if (message) { try { ws.send(message); } catch { sendFailed = true; } }
+    }
+    return this.sendPendingNotifications(ws) || sendFailed;
   }
 
   /** Returns true when a send failed. */
@@ -361,6 +441,8 @@ export class WebSocketManager {
     if (!this.clients.delete(ws)) return;
     this.devStateSubscribers.delete(ws);
     this.devEventSubscribers.delete(ws);
+    this.setLmuContextSubscribed(ws, false);
+    this.notifyDemand();
     if (this.clients.size === 0) this.stopBroadcastTimer(); // no clients — stop pushing
     console.log(`[WS] Client disconnected. Active: ${this.clients.size}`);
   }
@@ -457,11 +539,12 @@ export class WebSocketManager {
     this.remoteTelemetry = true;
   }
 
-  recordRemotePackets(count: number, samples: readonly TelemetryPacket[]): void {
+  recordRemotePackets(count: number, samples: readonly HistorySample[]): void {
     this._packetCount += count;
     for (const sample of samples) this.sampleHistory(sample);
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   clearRemoteTelemetry(): void {
     if (!this.remoteTelemetry) return;
     this.remoteTelemetry = false;
@@ -496,6 +579,7 @@ export class WebSocketManager {
     this.forwarder?.telemetry(projection);
     if (projection.schema) {
       if (this.liveSimulator !== projection.schema.simulator) {
+        this.lmuContext = null;
         this.lastLmuContextJson = null;
         this.lastLmuContextSessionKey = null;
         this.lastLmuContextStatus = "";
@@ -536,30 +620,40 @@ export class WebSocketManager {
     const statusChanged = context.status !== this.lastLmuContextStatus;
     const urgent = statusChanged || sessionChanged || context.status !== "active";
     if (!urgent && now - this.lastLmuContextAt < LMU_CONTEXT_PUBLISH_INTERVAL_MS) return;
+    this.lastLmuContextSessionKey = context.key.sessionKey;
+    this.lastLmuContextStatus = context.status;
+    this.lastLmuContextAt = now;
     if (this.forwarder) {
-      this.rememberLmuContext(context, now);
       this.forwarder.lmuContext(context);
       return;
     }
-    this.sendLmuContext(context, now);
+    this.lmuContext = context;
+    this.lastLmuContextJson = null;
+    if (this.wantsLmuContext) this.sendLmuContext(context);
   }
 
   /** Sends a live worker's context, which that worker already throttled. */
   publishRemoteLmuContext(context: LmuLiveContext): void {
-    this.sendLmuContext(context, Date.now());
+    // The worker stops sending without subscribers, so a context cached now would go stale.
+    if (!this.wantsLmuContext) return;
+    this.lmuContext = null;
+    this.sendLmuContext(context);
   }
 
-  private sendLmuContext(context: LmuLiveContext, now: number): void {
-    const json = JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
+  private encodeLmuContextMessage(context: LmuLiveContext): string {
+    return JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
+  }
+
+  private sendLmuContext(context: LmuLiveContext): void {
+    const json = this.encodeLmuContextMessage(context);
     this.lastLmuContextJson = json;
-    this.rememberLmuContext(context, now);
-    for (const client of this.clients) { try { client.send(json); } catch { this.dropClient(client); } }
+    for (const client of this.lmuContextSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
   }
 
-  private rememberLmuContext(context: LmuLiveContext, now: number): void {
-    this.lastLmuContextSessionKey = context.key.sessionKey;
-    this.lastLmuContextStatus = context.status;
-    this.lastLmuContextAt = now;
+  private setLmuContextSubscribed(ws: ServerWebSocket<WSData>, subscribed: boolean): void {
+    if (subscribed) this.lmuContextSubscribers.add(ws);
+    else this.lmuContextSubscribers.delete(ws);
+    if (!this.wantsLmuContext) this.lastLmuContextJson = null;
   }
 
   /** Clear only the LMU generation that lost its player/native source. */
@@ -594,24 +688,50 @@ export class WebSocketManager {
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
-    const control = parsed as DevTelemetryControlMessageV1;
+    this.handleSubscription(ws, parsed);
+    this.notifyDemand();
+  }
+
+  private sendSubscription(ws: ServerWebSocket<WSData>, channel: DevTelemetryControlMessageV1["channel"], subscribed: boolean): void {
+    ws.send(JSON.stringify({ type: "subscription", channel, subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+  }
+
+  private isClientSubscribing(ws: ServerWebSocket<WSData>, control: DevTelemetryControlMessageV1): boolean {
+    return control.type === "subscribe" && this.clients.has(ws);
+  }
+
+  private updateDevSubscription(ws: ServerWebSocket<WSData>, control: DevTelemetryControlMessageV1, subscribers: Set<ServerWebSocket<WSData>>): void {
+    const subscribed = this.isClientSubscribing(ws, control);
+    if (subscribed) subscribers.add(ws);
+    else subscribers.delete(ws);
+    this.sendSubscription(ws, control.channel, subscribed);
+  }
+
+  private updateLmuContextSubscription(ws: ServerWebSocket<WSData>, control: DevTelemetryControlMessageV1): void {
+    const subscribed = this.isClientSubscribing(ws, control);
+    this.setLmuContextSubscribed(ws, subscribed);
+    this.sendSubscription(ws, "lmu-context", subscribed);
+    if (!subscribed) return;
+    if (this.lmuContext) this.lastLmuContextJson ??= this.encodeLmuContextMessage(this.lmuContext);
+    if (this.lastLmuContextJson) ws.send(this.lastLmuContextJson);
+  }
+
+  private handleSubscription(ws: ServerWebSocket<WSData>, control: DevTelemetryControlMessageV1): void {
+    if (control.channel === "lmu-context") {
+      this.updateLmuContextSubscription(ws, control);
+      return;
+    }
     if (control.channel === "dev-state") {
-      const subscribed = control.type === "subscribe" && this.clients.has(ws);
-      if (subscribed) this.devStateSubscribers.add(ws);
-      else this.devStateSubscribers.delete(ws);
-      ws.send(JSON.stringify({ type: "subscription", channel: "dev-state", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+      this.updateDevSubscription(ws, control, this.devStateSubscribers);
       return;
     }
     if (control.channel === "dev-events") {
-      const subscribed = control.type === "subscribe" && this.clients.has(ws);
-      if (subscribed) this.devEventSubscribers.add(ws);
-      else this.devEventSubscribers.delete(ws);
-      ws.send(JSON.stringify({ type: "subscription", channel: "dev-events", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+      this.updateDevSubscription(ws, control, this.devEventSubscribers);
       return;
     }
     // Raw is a user-facing page in compiled builds; stream only to subscribers.
     ws.data.devTelemetrySubscribed = control.type === "subscribe";
-    ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: ws.data.devTelemetrySubscribed } satisfies DevTelemetrySubscriptionMessageV1));
+    this.sendSubscription(ws, "dev-telemetry", ws.data.devTelemetrySubscribed);
     if (ws.data.devTelemetrySubscribed && this.lastDevPacketJson) ws.send(this.lastDevPacketJson);
   }
 
@@ -647,7 +767,7 @@ export class WebSocketManager {
     if (++this.gripSampleCounter % HISTORY_SAMPLE_INTERVAL === 0) this.sampleHistory(packet);
   }
 
-  private sampleHistory(packet: TelemetryPacket): void {
+  private sampleHistory(packet: HistorySample): void {
     const h = this.gripHistory;
     const slipFL = Math.abs(packet.TireCombinedSlipFL);
     const slipFR = Math.abs(packet.TireCombinedSlipFR);
@@ -691,10 +811,11 @@ export class WebSocketManager {
     }
   }
 
-  private pushToClient(client: ServerWebSocket<WSData>, schemaJson: string | null, frameJson: string | null): void {
+  private pushToClient(client: ServerWebSocket<WSData>, schemaJson: string | null): void {
     try {
       if (!(this.remoteTelemetry && client.data.liveSocketAttached)) {
         if (schemaJson) client.send(schemaJson);
+        const frameJson = this.serializeLatestFrame();
         if (frameJson) client.send(frameJson);
       }
       if (this.lastDevPacketJson && client.data.devTelemetrySubscribed) client.send(this.lastDevPacketJson);
@@ -704,10 +825,9 @@ export class WebSocketManager {
   private _pushToClients(): void {
     this.expireIdleFrame();
     if (this.clients.size === 0) return;
-    const frameJson = this.serializeLatestFrame();
     const schemaJson = this.pendingSchemaJson;
     for (const client of this.clients) {
-      this.pushToClient(client, schemaJson, frameJson);
+      this.pushToClient(client, schemaJson);
     }
     this.pendingSchemaJson = null;
   }

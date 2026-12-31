@@ -7,23 +7,7 @@ export interface Point {
   z: number;
 }
 
-export interface TrackOverlays {
-  inputs: boolean;
-  segments: boolean;
-  sectors: boolean;
-  racingLine: boolean;
-}
-
-export type TrackOverlayKey = keyof TrackOverlays;
-
-export const DEFAULT_TRACK_OVERLAYS: TrackOverlays = {
-  inputs: false,
-  segments: false,
-  sectors: false,
-  racingLine: false,
-};
-
-export interface TrackMapLabel extends Point {
+interface TrackMapLabel extends Point {
   text: string;
 }
 
@@ -31,7 +15,7 @@ export interface TrackMapHandle {
   updateCursor: (idx: number) => void;
 }
 
-export interface SectorBoundaries {
+interface SectorBoundaries {
   sectorStarts: number[];
   sectorCount: number;
 }
@@ -54,10 +38,16 @@ export interface TrackMapBoundaries {
 }
 
 export type TrackZoomBehavior = "default" | "zoomed" | "disabled";
-export interface TrackMapProps {
+/** Another car on the track, in the same coordinates as the outline. */
+export interface TrackCompetitor extends Point {
+  id: number;
+  racePosition?: number;
+  carNumber?: string;
+}
+
+export interface TrackMapSource {
   gameId?: GameId;
   telemetry: SemanticAnalysisFrame[];
-  cursorIdx: number;
   outline: Point[] | null;
   closed?: boolean;
   mapLabels?: TrackMapLabel[] | null;
@@ -65,6 +55,11 @@ export interface TrackMapProps {
   pitLines?: PitLine[] | null;
   sectors: SectorBoundaries | null;
   segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
+}
+
+export interface TrackMapProps extends TrackMapSource {
+  cursorIdx: number;
+  competitors?: readonly TrackCompetitor[];
   highlights?: TrackHighlight[] | null;
   showRaceLine?: boolean;
   showInputs?: boolean;

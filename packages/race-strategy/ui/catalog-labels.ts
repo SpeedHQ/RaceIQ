@@ -1,6 +1,7 @@
 import { getGame } from "@raceiq/shared/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useRaceStrategyHost } from "./host";
+import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 
 /** Appends the id when another option shares the same display name. */
 function disambiguatedLabel(names: readonly string[], nameOf: (id: string) => string) {
@@ -12,7 +13,6 @@ function disambiguatedLabel(names: readonly string[], nameOf: (id: string) => st
 }
 
 export function useCatalogLabels(gameId: GameId) {
-  const { useSessions, useTracksForGame, useCarsForGame } = useRaceStrategyHost();
   const sessions = useSessions({ gameId });
   const trackCatalog = useTracksForGame(gameId);
   const carCatalog = useCarsForGame(gameId);

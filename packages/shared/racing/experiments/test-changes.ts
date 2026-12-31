@@ -41,7 +41,7 @@ function normalizeDrill(raw: Record<string, unknown>): DrillChange | null {
 }
 
 /** Normalise one stored change object, or null if it is unusable. */
-export function normalizeTestChange(value: unknown): TestChange | null {
+function normalizeTestChange(value: unknown): TestChange | null {
   if (value == null || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "drill") return normalizeDrill(raw);
@@ -59,15 +59,4 @@ export function parseTestChanges(json: string | null | undefined): TestChange[] 
   }
   if (!Array.isArray(parsed)) return [];
   return parsed.map(normalizeTestChange).filter((c): c is TestChange => c !== null);
-}
-
-/** One-line human summary of a single change, used in collapsed tree rows. */
-export function summarizeTestChange(c: TestChange): string {
-  if (c.kind === "drill") return c.title;
-  if (c.direction) return `${c.direction} ${c.component}`;
-  const delta = c.to - c.from;
-  if (Number.isFinite(delta) && delta !== 0) {
-    return `${delta > 0 ? "+" : ""}${+delta.toFixed(2)} ${c.component}`;
-  }
-  return c.component;
 }

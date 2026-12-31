@@ -106,12 +106,12 @@ bun run test:integration -- --filter=@raceiq/game-acc --summarize
 bun packages/tooling/test/run-turbo.ts test:unit test:integration --affected
 ```
 
-`RACEIQ_TEST_LEG=2/3` limits the integration suite to one of three parts and runs one file per process; without it every file runs. The split covers all packages together and uses the seconds in `test/integration-timings.json`; a file without a time counts as the median. To refresh the times, download the `raceiq-integration-times-*` artifacts of a `main` run and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
+Outside CI the integration runner starts several files at once when a package has enough recorded work, limited by threads and free memory, longest files first; it uses the seconds in `test/integration-timings.json`. On CI the package's `raceiq.integrationShards` decides. To refresh the times, download the `raceiq-integration-times` artifact of a `main` run and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
 
 In CI, affected packages run whole and passing results are reused from the task cache; choosing single files is local only.
 
 Affected runs require resolvable `TURBO_SCM_BASE` and `TURBO_SCM_HEAD`; otherwise
-the wrapper runs full selection. Affected `e2e:impact`/`test:e2e` runs also retain
+the wrapper runs full selection. Affected `test:e2e` runs also retain
 full coverage when changed-file classification fails or a committed, staged,
 modified, deleted, or untracked input falls outside declared workspace ownership.
 Known workspace changes retain Turbo's real dependency selection. CI cache
@@ -133,15 +133,15 @@ frontend contract tasks compile client translations explicitly; game/core tasks
 
 Workspace lint scripts invoke the installed `oxlint/bin/oxlint` through Bun
 directly; relative `.bin/oxlint` shims fail under Bun's Windows script shell.
-Native database tests using `apps/backend/test/support/native-database-test.ts` run each
+Native database tests using `packages/db/test-support/native-database-test.ts` run each
 scenario in a child process. The parent owns fixture cleanup after child exit:
 libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.
 
 In CI, the unit suite runs in `test-fast` and the integration suite
-in three `test-integration` legs. E2E and visual checks wait for `build`, `test`, and
+in `test-integration`. E2E and visual checks wait for `build`, `test`, and
 `test-fast`, not for `test-integration`. An integration failure can appear while
-they run, and `CI result` is still red. The integration legs keep their temporary
+they run, and `CI result` is still red. The integration job keeps its temporary
 files in memory (`TMPDIR`, set by `ci/memory-temp-dir.ts`), because recording tests flush every file and the
 runner disk can take seconds per flush. A runner in an unprivileged container needs `--shm-size=4g`;
 without it the step warns and the tests use the disk.

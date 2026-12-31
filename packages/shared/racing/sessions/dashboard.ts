@@ -24,7 +24,18 @@ export interface DashboardMetricTotals {
   /** Track and car combinations whose best valid lap in the interval beats every earlier one. */
   newPersonalBests: number;
 }
-export interface DashboardCoverage {
+interface DashboardLapMetricFlags {
+  positive: boolean;
+  favouriteEligible: boolean;
+  valid: boolean;
+}
+
+/** Shared lap-time eligibility used by dashboard materialization and personal projections. */
+export function dashboardLapMetricFlags(lapTime: number, isValid: boolean, invalidReason: string | null): DashboardLapMetricFlags {
+  const positive = Number.isFinite(lapTime) && lapTime > 0;
+  return { positive, favouriteEligible: positive && invalidReason !== "incomplete", valid: positive && isValid };
+}
+interface DashboardCoverage {
   status: "complete" | "pending" | "unavailable";
   /** False only when exact metadata aggregates could not be computed. */
   metadataComplete: boolean;
@@ -51,7 +62,7 @@ export interface DashboardEntityTotal {
   /** Set when the entry is one AC EVO free-roam route rather than a whole track; `identity` stays the free-roam map's track. */
   route?: Pick<FreeRoamRunMeta, "kind" | "map" | "routeId" | "routeName">;
 }
-export interface DashboardDistribution {
+interface DashboardDistribution {
   totalSeconds: number;
   topFive: DashboardEntityTotal[];
   othersSeconds: number;
@@ -79,7 +90,7 @@ export interface DashboardConsistency {
   deviations: number[];
 }
 export type DashboardSessionType = "practice" | "qualifying" | "race" | "unknown";
-export interface DashboardSessionTypeShare { kind: DashboardSessionType; seconds: number; share: number }
+interface DashboardSessionTypeShare { kind: DashboardSessionType; seconds: number; share: number }
 /** Allow-listed display DTO. Never expose generic source rows or capture fields. */
 export interface DashboardSessionLap { seconds: number; isValid: boolean }
 export interface DashboardRecentSession {
@@ -130,6 +141,7 @@ export interface DashboardCarTotal {
   /** Fraction of the interval's driven time in this game. */
   share: number;
 }
+// fallow-ignore-next-line unused-type -- declaration files name this type
 export interface DashboardGameDetail {
   /** All time, most driven tracks first. */
   personalBests: DashboardTrackBest[];
@@ -154,6 +166,7 @@ export interface DashboardResponse {
     unknownShare: number;
     sessionsWithDuration: number;
     sessionsWithoutDuration: number;
+    durationCoverage: "complete" | "partial" | "unavailable";
   };
   podiums: { total: number; first: number; second: number; third: number; available: boolean };
   recentSessions: DashboardRecentSession[];
@@ -165,7 +178,7 @@ export interface DashboardResponse {
   /** Per-game detail; null when the request spans all games. */
   game: DashboardGameDetail | null;
 }
-export interface DashboardReductionInput {
+interface DashboardReductionInput {
   revision?: number;
   coverage?: DashboardCoverage;
   carNames?: Readonly<Record<string, string>>;
@@ -176,7 +189,7 @@ export interface DashboardReductionInput {
   routeLengthsMeters?: Readonly<Record<string, number>>;
 }
 type DashboardLengths = Pick<DashboardReductionInput, "trackLengthsMeters" | "routeLengthsMeters">;
-export interface DashboardRecapIdentity {
+interface DashboardRecapIdentity {
   sessionId: number;
   gameId: GameId;
   carId: string | null;
@@ -184,7 +197,7 @@ export interface DashboardRecapIdentity {
   sectorLayoutKey: string | null;
   sectorCount: number;
 }
-export interface DashboardRecapHistory {
+interface DashboardRecapHistory {
   bestLapSeconds: number | null;
   bestSectorSeconds: Array<number | null> | null;
 }
@@ -278,6 +291,28 @@ export function selectDashboardCarTotals(cars: Iterable<Omit<DashboardCarTotal, 
     .map((car) => ({ ...car, share: drivenSeconds ? car.seconds / drivenSeconds : 0 }));
 }
 
+/** Driven time per track or route: the five most driven, and the rest as one sum. */
+export function distributeDashboardTracks(
+  tracks: Iterable<Pick<DashboardEntityTotal, "gameId" | "identity" | "seconds" | "route"> & { key?: string }>,
+): DashboardDistribution {
+  const ranked = [...tracks].sort((a, b) => b.seconds - a.seconds || a.gameId.localeCompare(b.gameId)
+    || a.identity.localeCompare(b.identity) || (a.key ?? "").localeCompare(b.key ?? ""));
+  const totalSeconds = ranked.reduce((sum, track) => sum + track.seconds, 0);
+  const others = ranked.slice(5);
+  const othersSeconds = others.reduce((sum, track) => sum + track.seconds, 0);
+  return {
+    totalSeconds,
+    topFive: ranked.slice(0, 5).map((track) => ({
+      gameId: track.gameId, identity: track.identity,
+      seconds: track.seconds, share: totalSeconds ? track.seconds / totalSeconds : 0,
+      ...(track.route ? { route: track.route } : {}),
+    })),
+    othersSeconds,
+    othersShare: totalSeconds ? othersSeconds / totalSeconds : 0,
+    othersCount: others.length,
+  };
+}
+
 function calendarBounds(request: DashboardRequest): Array<{ day: string; from: number; to: number }> {
   const start = dashboardInstant(request.from);
   const end = dashboardInstant(request.to);
@@ -369,7 +404,7 @@ function confirmedFinishingPosition(session: SessionMeta): number | null {
     && session.sessionType?.trim().toLowerCase().startsWith("race")
     && typeof position === "number" && Number.isInteger(position) && position > 0 ? position : null;
 }
-function classifySessionType(value: string | null | undefined): DashboardSessionType {
+export function classifySessionType(value: string | null | undefined): DashboardSessionType {
   const kind = value?.trim().toLowerCase();
   if (isPracticeSession(kind)) return "practice";
   if (kind?.startsWith("qualifying") || kind?.startsWith("qualify") || kind?.includes("sprint-shootout")) return "qualifying";
@@ -511,7 +546,7 @@ export function reduceDashboardLaps(laps: readonly LapMeta[], request: Dashboard
   return finishTotals(totals, personalBests);
 }
 
-function bucketIndex(timestamp: number, buckets: readonly { from: number; to: number }[]): number {
+function bucketAt<T extends { from: number; to: number }>(timestamp: number, buckets: readonly T[]): T | undefined {
   let low = 0;
   let high = buckets.length - 1;
   while (low <= high) {
@@ -519,185 +554,166 @@ function bucketIndex(timestamp: number, buckets: readonly { from: number; to: nu
     const bucket = buckets[middle]!;
     if (timestamp < bucket.from) high = middle - 1;
     else if (timestamp >= bucket.to) low = middle + 1;
-    else return middle;
+    else return bucket;
   }
-  return -1;
+  return undefined;
 }
 
-export function reduceDashboard(
-  laps: readonly LapMeta[], sessions: readonly SessionMeta[], request: DashboardRequest,
-  input: DashboardReductionInput = {},
-): DashboardResponse {
-  if (!validateDashboardRequest(request)) throw new RangeError("Invalid dashboard request");
-  const coverage = input.coverage ?? { status: "complete", metadataComplete: true, mineSessions: 0, readySessions: 0, pendingSessions: 0 };
-  const cardFacts: Record<GameId, { laps: number; drivenSeconds: number }> = Object.fromEntries(KNOWN_GAME_IDS.map((id) => [id, { laps: 0, drivenSeconds: 0 }])) as Record<GameId, { laps: number; drivenSeconds: number }>;
-  const totals = emptyTotals();
-  const buckets = calendarBounds(request).map((bucket) => ({ ...bucket, validLaps: 0, positiveLaps: 0, drivenSeconds: 0, podiums: 0 }));
-  const tracks = new Map<string, EntityAccumulator>();
-  const cars = new Map<string, EntityAccumulator>();
-  const favouriteTracks = new Map<string, EntityAccumulator>();
-  const favouriteCars = new Map<string, EntityAccumulator>();
-  const consistency = new Map<number, { count: number; mean: number; m2: number; context: string | null; mismatch: boolean }>();
-  const sessionFacts = new Map<number, { laps: number; best: number | null; timed: (DashboardSessionLap & { lapNumber: number; id: number })[] }>();
-  const ownedSessions = exactOwnedSessions(sessions, request);
-  const personalBests: PersonalBests = new Map();
-  const allTimeSessions = exactOwnedSessions(sessions, { gameId: request.gameId });
-  const bestLapHolders: BestLapHolders = new Map();
-  const activitySeconds = new Map(dashboardActivityDays(request.to).map((day) => [day, 0]));
-  const trackBests = new Map<string, { identity: string; seconds: number; best: number | null; setAt: number; lengthMeters: number | null; route: DashboardEntityTotal["route"] }>();
-  const carTotals = new Map<string, Omit<DashboardCarTotal, "share">>();
+interface SessionLapFacts { laps: number; best: number | null; timed: (DashboardSessionLap & { lapNumber: number; id: number })[] }
+function addSessionLap(sessionFacts: Map<number, SessionLapFacts>, lap: LapMeta): void {
+  const facts = sessionFacts.get(lap.sessionId) ?? { laps: 0, best: null, timed: [] };
+  facts.laps++;
+  if (finitePositive(lap.lapTime)) facts.timed.push({ seconds: lap.lapTime, isValid: lap.isValid, lapNumber: lap.lapNumber, id: lap.id });
+  if (isValidPaceLap(lap)) facts.best = Math.min(facts.best ?? lap.lapTime, lap.lapTime);
+  sessionFacts.set(lap.sessionId, facts);
+}
 
-  for (const lap of laps) {
-    if (!isDashboardOwned(lap.ownership) || !lap.gameId) continue;
-    const lengthMeters = lapLengthMeters(lap, input);
-    if (!request.gameId || lap.gameId === request.gameId) {
-      const setAt = dashboardInstant(lap.createdAt);
-      if (!Number.isFinite(setAt)) continue;
-      addPersonalBestLap(personalBests, lap, request);
-      const lapSession = allTimeSessions.get(lap.sessionId);
-      addBestLapHolder(bestLapHolders, lap, lapSession ? dashboardInstant(lapSession.createdAt) : setAt);
-      const sessionFact = sessionFacts.get(lap.sessionId) ?? { laps: 0, best: null, timed: [] };
-      sessionFact.laps++;
-      if (finitePositive(lap.lapTime)) sessionFact.timed.push({ seconds: lap.lapTime, isValid: lap.isValid, lapNumber: lap.lapNumber, id: lap.id });
-      if (isValidPaceLap(lap)) sessionFact.best = Math.min(sessionFact.best ?? lap.lapTime, lap.lapTime);
-      sessionFacts.set(lap.sessionId, sessionFact);
-      if (finitePositive(lap.lapTime)) {
-        const day = new Date(setAt).toISOString().slice(0, 10);
-        const seconds = activitySeconds.get(day);
-        if (seconds !== undefined) activitySeconds.set(day, seconds + lap.lapTime);
-        const identity = canonicalIdentity(lap.trackId);
-        if (request.gameId && identity) {
-          const run = lapRoute(lap);
-          const key = JSON.stringify([identity.key, run?.routeId ?? null]);
-          const track = trackBests.get(key) ?? {
-            identity: identity.display, seconds: 0, best: null, setAt, lengthMeters,
-            route: run && { kind: run.kind, map: run.map, routeId: run.routeId, routeName: run.routeName },
-          };
-          track.seconds += lap.lapTime;
-          if (isValidPaceLap(lap) && (track.best === null || lap.lapTime < track.best || (lap.lapTime === track.best && setAt < track.setAt))) {
-            track.best = lap.lapTime;
-            track.setAt = setAt;
-          }
-          trackBests.set(key, track);
-        }
-      }
-    }
-    if (!isInDashboardInterval(lap.createdAt, request.from, request.to)) continue;
-    const card = cardFacts[lap.gameId];
-    if (card) {
-      card.laps++;
-      if (finitePositive(lap.lapTime)) card.drivenSeconds += lap.lapTime;
-    }
-    if (request.gameId && lap.gameId !== request.gameId) continue;
-    totals.laps++;
-    totals.sessions.add(lap.sessionId);
-    const track = canonicalIdentity(lap.trackId);
-    const car = canonicalIdentity(lap.carId);
-    if (track) totals.tracks.add(entityKey(lap.gameId, track.key));
-    if (car) totals.cars.add(entityKey(lap.gameId, car.key));
-    const time = dashboardInstant(lap.createdAt);
-    const day = bucketIndex(time, buckets);
-    if (lengthMeters !== null) totals.distanceMeters = (totals.distanceMeters ?? 0) + lengthMeters;
-    if (car) {
-      const carTotal = carTotals.get(car.key) ?? {
-        identity: car.display, name: input.carNames?.[`${lap.gameId}:${lap.carId}`] ?? null, seconds: 0, laps: 0, distanceMeters: null,
-      };
-      carTotal.laps++;
-      if (finitePositive(lap.lapTime)) carTotal.seconds += lap.lapTime;
-      if (lengthMeters !== null) carTotal.distanceMeters = (carTotal.distanceMeters ?? 0) + lengthMeters;
-      carTotals.set(car.key, carTotal);
-    }
+function addActivitySeconds(activitySeconds: Map<string, number>, setAt: number, lapTime: number): void {
+  const day = new Date(setAt).toISOString().slice(0, 10);
+  const seconds = activitySeconds.get(day);
+  if (seconds !== undefined) activitySeconds.set(day, seconds + lapTime);
+}
 
-    if (finitePositive(lap.lapTime)) {
-      totals.positiveLaps++;
-      totals.drivenSeconds += lap.lapTime;
-      if (day >= 0) { buckets[day]!.positiveLaps++; buckets[day]!.drivenSeconds += lap.lapTime; }
-      if (lap.isValid) {
-        totals.validLaps++;
-        totals.validSeconds += lap.lapTime;
-        if (isPaceLap(lap.classification)) {
-          totals.paceValidLaps++;
-          totals.paceValidSeconds += lap.lapTime;
-          totals.bestLapSeconds = totals.bestLapSeconds === null ? lap.lapTime : Math.min(totals.bestLapSeconds, lap.lapTime);
-        }
-        if (day >= 0) buckets[day]!.validLaps++;
-      }
-      const trackLength = lap.trackId != null ? input.trackLengthsMeters?.[`${lap.gameId}:${lap.trackId}`] : undefined;
-      if (track) {
-        addEntityLap(tracks, lap, track, trackLength);
-        if (lap.invalidReason !== "incomplete") addEntityLap(favouriteTracks, lap, track, trackLength);
-      }
-      if (car) {
-        addEntityLap(cars, lap, car, trackLength);
-        if (lap.invalidReason !== "incomplete") addEntityLap(favouriteCars, lap, car, trackLength);
-      }
-      if (lap.isValid && isPaceLap(lap.classification)) {
-        const session = ownedSessions.get(lap.sessionId);
-        if (session) {
-          const trackKey = dashboardTrackIdentity(lap.gameId, lap.trackId);
-          const carKey = dashboardCarIdentity(lap.gameId, lap.carId);
-          const context = trackKey && carKey ? JSON.stringify([lap.gameId, trackKey, carKey]) : null;
-          const state = consistency.get(lap.sessionId) ?? { count: 0, mean: 0, m2: 0, context, mismatch: false };
-          if (state.context !== context || !context) state.mismatch = true;
-          state.count++;
-          const delta = lap.lapTime - state.mean;
-          state.mean += delta / state.count;
-          state.m2 += delta * (lap.lapTime - state.mean);
-          consistency.set(lap.sessionId, state);
-        }
-      }
-    }
+interface TrackBestAccumulator {
+  identity: string; seconds: number; best: number | null; setAt: number; lengthMeters: number | null; route: DashboardEntityTotal["route"];
+}
+/** On equal times the lap that was set first keeps the record. */
+function beatsTrackBest(lapTime: number, setAt: number, track: TrackBestAccumulator): boolean {
+  if (track.best === null || lapTime < track.best) return true;
+  return lapTime === track.best && setAt < track.setAt;
+}
+function addTrackBestLap(trackBests: Map<string, TrackBestAccumulator>, lap: LapMeta, setAt: number, lengthMeters: number | null): void {
+  const identity = canonicalIdentity(lap.trackId);
+  if (!identity) return;
+  const run = lapRoute(lap);
+  const key = JSON.stringify([identity.key, run?.routeId ?? null]);
+  const track = trackBests.get(key) ?? {
+    identity: identity.display, seconds: 0, best: null, setAt, lengthMeters,
+    route: run && { kind: run.kind, map: run.map, routeId: run.routeId, routeName: run.routeName },
+  };
+  track.seconds += lap.lapTime;
+  if (isValidPaceLap(lap) && beatsTrackBest(lap.lapTime, setAt, track)) {
+    track.best = lap.lapTime;
+    track.setAt = setAt;
   }
+  trackBests.set(key, track);
+}
 
-  for (const session of ownedSessions.values()) {
-    if (!session.gameId) continue;
-    for (const field of ["track", "car"] as const) {
-      const identity = fieldIdentity(session, field);
-      const aggregate = identity && (field === "track" ? favouriteTracks : favouriteCars).get(entityKey(session.gameId, identity.key));
-      aggregate?.sessionIds.add(session.id);
-    }
+function addCarLap(
+  carTotals: Map<string, Omit<DashboardCarTotal, "share">>, lap: LapMeta, car: { key: string; display: string },
+  lengthMeters: number | null, carNames: DashboardReductionInput["carNames"],
+): void {
+  const total = carTotals.get(car.key) ?? {
+    identity: car.display, name: carNames?.[`${lap.gameId}:${lap.carId}`] ?? null, seconds: 0, laps: 0, distanceMeters: null,
+  };
+  total.laps++;
+  if (finitePositive(lap.lapTime)) total.seconds += lap.lapTime;
+  if (lengthMeters !== null) total.distanceMeters = (total.distanceMeters ?? 0) + lengthMeters;
+  carTotals.set(car.key, total);
+}
+
+interface CalendarAccumulator { day: string; from: number; to: number; validLaps: number; positiveLaps: number; drivenSeconds: number; podiums: number }
+function addCalendarLap(buckets: readonly CalendarAccumulator[], lap: LapMeta): void {
+  const bucket = bucketAt(dashboardInstant(lap.createdAt), buckets);
+  if (!bucket) return;
+  bucket.positiveLaps++;
+  bucket.drivenSeconds += lap.lapTime;
+  if (lap.isValid) bucket.validLaps++;
+}
+
+interface SessionMoments { count: number; mean: number; m2: number; context: string | null; mismatch: boolean }
+function addConsistencyLap(consistency: Map<number, SessionMoments>, lap: LapMeta): void {
+  const trackKey = dashboardTrackIdentity(lap.gameId!, lap.trackId);
+  const carKey = dashboardCarIdentity(lap.gameId!, lap.carId);
+  const context = trackKey && carKey ? JSON.stringify([lap.gameId, trackKey, carKey]) : null;
+  const state = consistency.get(lap.sessionId) ?? { count: 0, mean: 0, m2: 0, context, mismatch: false };
+  if (state.context !== context || !context) state.mismatch = true;
+  state.count++;
+  const delta = lap.lapTime - state.mean;
+  state.mean += delta / state.count;
+  state.m2 += delta * (lap.lapTime - state.mean);
+  consistency.set(lap.sessionId, state);
+}
+function standardDeviation({ count, mean, m2 }: SessionMoments): number {
+  const variance = m2 / count;
+  if (!Number.isFinite(mean) || !Number.isFinite(m2) || !Number.isFinite(variance)) {
+    throw new RangeError("Non-finite dashboard consistency variance");
   }
+  // Only absorb floating-point roundoff; materially negative variance signals corrupt state.
+  const tolerance = Number.EPSILON * Math.max(1, mean * mean) * count * 16;
+  if (!Number.isFinite(tolerance)) throw new RangeError("Non-finite dashboard consistency tolerance");
+  if (variance < -tolerance) throw new RangeError("Negative dashboard consistency variance");
+  const deviation = Math.sqrt(variance < 0 ? 0 : variance);
+  if (!Number.isFinite(deviation)) throw new RangeError("Non-finite dashboard consistency deviation");
+  return deviation;
+}
+function sessionDeviations(consistency: Iterable<SessionMoments>): number[] {
+  const deviations: number[] = [];
+  for (const moments of consistency) {
+    if (moments.count < 2 || moments.mismatch || moments.context === null) continue;
+    deviations.push(standardDeviation(moments));
+  }
+  return deviations;
+}
+
+const ENTITY_KINDS = ["track", "car"] as const;
+type FavouriteAccumulators = Record<typeof ENTITY_KINDS[number], Map<string, EntityAccumulator>>;
+function sessionFavourite(favourites: FavouriteAccumulators, session: SessionMeta, kind: typeof ENTITY_KINDS[number]): EntityAccumulator | undefined {
+  const identity = fieldIdentity(session, kind);
+  return identity ? favourites[kind].get(entityKey(session.gameId!, identity.key)) : undefined;
+}
+function addPodiumEvidence(favourites: FavouriteAccumulators, session: SessionMeta, isPodium: boolean): void {
+  for (const kind of ENTITY_KINDS) {
+    const favourite = sessionFavourite(favourites, session, kind);
+    if (!favourite) continue;
+    favourite.hasPodiumEvidence = true;
+    if (isPodium) favourite.podiums++;
+  }
+}
+function addPodiums(
+  sessions: Iterable<SessionMeta>, buckets: readonly CalendarAccumulator[], favourites: FavouriteAccumulators,
+): DashboardResponse["podiums"] {
   let first = 0, second = 0, third = 0;
-  let podiumEvidence = false;
-  for (const session of ownedSessions.values()) {
+  let available = false;
+  for (const session of sessions) {
     const position = confirmedFinishingPosition(session);
     if (position === null) continue;
-    podiumEvidence = true;
+    available = true;
     if (position === 1) first++;
     else if (position === 2) second++;
     else if (position === 3) third++;
-    const day = bucketIndex(dashboardInstant(session.createdAt), buckets);
-    if (day >= 0 && position <= 3) buckets[day]!.podiums++;
-    for (const field of ["track", "car"] as const) {
-      const identity = fieldIdentity(session, field);
-      const aggregate = identity && (field === "track" ? favouriteTracks : favouriteCars).get(entityKey(session.gameId!, identity.key));
-      if (!aggregate) continue;
-      aggregate.hasPodiumEvidence = true;
-      if (position <= 3) aggregate.podiums++;
-    }
+    const isPodium = position <= 3;
+    const bucket = bucketAt(dashboardInstant(session.createdAt), buckets);
+    if (bucket && isPodium) bucket.podiums++;
+    addPodiumEvidence(favourites, session, isPodium);
   }
+  return { total: first + second + third, first, second, third, available };
+}
 
-  const deviations: number[] = [];
-  for (const value of consistency.values()) {
-    if (value.count < 2 || value.mismatch || value.context === null) continue;
-    const variance = value.m2 / value.count;
-    if (!Number.isFinite(value.mean) || !Number.isFinite(value.m2) || !Number.isFinite(variance)) {
-      throw new RangeError("Non-finite dashboard consistency variance");
-    }
-    // Only absorb floating-point roundoff; materially negative variance signals corrupt state.
-    const tolerance = Number.EPSILON * Math.max(1, value.mean * value.mean) * value.count * 16;
-    if (!Number.isFinite(tolerance)) throw new RangeError("Non-finite dashboard consistency tolerance");
-    if (variance < -tolerance) throw new RangeError("Negative dashboard consistency variance");
-    const deviation = Math.sqrt(variance < 0 ? 0 : variance);
-    if (!Number.isFinite(deviation)) throw new RangeError("Non-finite dashboard consistency deviation");
-    deviations.push(deviation);
+function beatsFavourite(entity: EntityAccumulator, winner: EntityAccumulator): boolean {
+  if (entity.seconds !== winner.seconds) return entity.seconds > winner.seconds;
+  if (entity.laps !== winner.laps) return entity.laps > winner.laps;
+  if (entity.gameId !== winner.gameId) return entity.gameId.localeCompare(winner.gameId) < 0;
+  return entity.identity.localeCompare(winner.identity) < 0;
+}
+function chooseFavourite(entities: Iterable<EntityAccumulator>): DashboardFavourite | null {
+  let winner: EntityAccumulator | undefined;
+  for (const entity of entities) {
+    if (!winner || beatsFavourite(entity, winner)) winner = entity;
   }
-  const consistencySummary = summariseConsistency(deviations);
+  return winner ? {
+    gameId: winner.gameId, identity: winner.identity, nativeId: winner.display,
+    seconds: winner.seconds, laps: winner.laps, sessions: winner.sessionIds.size,
+    distanceMeters: winner.hasDistance ? winner.distanceMeters : null, distanceLaps: winner.distanceLaps,
+    podiums: winner.hasPodiumEvidence ? winner.podiums : null,
+  } : null;
+}
 
+function summariseSessionTypes(sessions: Iterable<SessionMeta>): DashboardResponse["sessionTypes"] {
   const typeSeconds: Record<DashboardSessionType, number> = { practice: 0, qualifying: 0, race: 0, unknown: 0 };
   let sessionsWithDuration = 0;
   let sessionsWithoutDuration = 0;
-  for (const session of ownedSessions.values()) {
+  for (const session of sessions) {
     const duration = session.elapsedSeconds;
     if (typeof duration !== "number" || !Number.isFinite(duration) || duration < 0) {
       sessionsWithoutDuration++;
@@ -706,37 +722,104 @@ export function reduceDashboard(
     sessionsWithDuration++;
     typeSeconds[classifySessionType(session.sessionType)] += duration;
   }
-  const durationTotal = Object.values(typeSeconds).reduce((sum, duration) => sum + duration, 0);
-  const sessionTypeShares = (Object.entries(typeSeconds) as Array<[DashboardSessionType, number]>).map(([kind, seconds]) => ({ kind, seconds, share: durationTotal ? seconds / durationTotal : 0 }));
-
-  const rankedTracks = [...tracks.values()].sort((a, b) => b.seconds - a.seconds || a.gameId.localeCompare(b.gameId) || a.identity.localeCompare(b.identity));
-  const totalTrackSeconds = rankedTracks.reduce((sum, entity) => sum + entity.seconds, 0);
-  const otherTracks = rankedTracks.slice(5);
-  const favorite = (entities: Map<string, EntityAccumulator>): DashboardFavourite | null => {
-    let winner: EntityAccumulator | undefined;
-    for (const entity of entities.values()) {
-      if (!winner || entity.seconds > winner.seconds || (entity.seconds === winner.seconds
-        && (entity.laps > winner.laps || (entity.laps === winner.laps
-          && (entity.gameId.localeCompare(winner.gameId) < 0
-            || (entity.gameId === winner.gameId && entity.identity.localeCompare(winner.identity) < 0)))))) winner = entity;
-    }
-    return winner ? {
-      gameId: winner.gameId, identity: winner.identity, nativeId: winner.display,
-      seconds: winner.seconds, laps: winner.laps, sessions: winner.sessionIds.size,
-      distanceMeters: winner.hasDistance ? winner.distanceMeters : null, distanceLaps: winner.distanceLaps,
-      podiums: winner.hasPodiumEvidence ? winner.podiums : null,
-    } : null;
+  const totalSeconds = Object.values(typeSeconds).reduce((sum, duration) => sum + duration, 0);
+  const share = (seconds: number) => totalSeconds ? seconds / totalSeconds : 0;
+  return {
+    shares: (Object.entries(typeSeconds) as Array<[DashboardSessionType, number]>).map(([kind, seconds]) => ({ kind, seconds, share: share(seconds) })),
+    totalSeconds, unknownSeconds: typeSeconds.unknown, unknownShare: share(typeSeconds.unknown),
+    sessionsWithDuration, sessionsWithoutDuration,
+    durationCoverage: sessionsWithDuration === 0 ? "unavailable" : sessionsWithoutDuration > 0 ? "partial" : "complete",
   };
-  const names = { carNames: input.carNames, trackNames: input.trackNames };
-  const holdersBySession = new Map<number, number>();
-  for (const { sessionId, lapTime } of bestLapHolders.values()) {
-    holdersBySession.set(sessionId, Math.min(holdersBySession.get(sessionId) ?? lapTime, lapTime));
+}
+
+/** Fastest all-time best each session still holds. */
+function heldBestBySession(holders: Iterable<BestLapHolder>): Map<number, number> {
+  const held = new Map<number, number>();
+  for (const { sessionId, lapTime } of holders) held.set(sessionId, Math.min(held.get(sessionId) ?? lapTime, lapTime));
+  return held;
+}
+
+export function reduceDashboard(
+  laps: readonly LapMeta[], sessions: readonly SessionMeta[], request: DashboardRequest,
+  input: DashboardReductionInput = {},
+): DashboardResponse {
+  if (!validateDashboardRequest(request)) throw new RangeError("Invalid dashboard request");
+  const coverage = input.coverage ?? { status: "complete", metadataComplete: true, mineSessions: 0, readySessions: 0, pendingSessions: 0 };
+  const cards = Object.fromEntries(KNOWN_GAME_IDS.map((id) => [id, { laps: 0, drivenSeconds: 0 }])) as Record<GameId, DashboardCardTotal>;
+  const totals = emptyTotals();
+  const buckets: CalendarAccumulator[] = calendarBounds(request).map((bucket) => ({ ...bucket, validLaps: 0, positiveLaps: 0, drivenSeconds: 0, podiums: 0 }));
+  const tracks = new Map<string, EntityAccumulator>();
+  const favourites: FavouriteAccumulators = { track: new Map(), car: new Map() };
+  const consistency = new Map<number, SessionMoments>();
+  const sessionFacts = new Map<number, SessionLapFacts>();
+  const ownedSessions = exactOwnedSessions(sessions, request);
+  const personalBests: PersonalBests = new Map();
+  const allTimeSessions = exactOwnedSessions(sessions, { gameId: request.gameId });
+  const bestLapHolders: BestLapHolders = new Map();
+  const activitySeconds = new Map(dashboardActivityDays(request.to).map((day) => [day, 0]));
+  const trackBests = new Map<string, TrackBestAccumulator>();
+  const carTotals = new Map<string, Omit<DashboardCarTotal, "share">>();
+
+  for (const lap of laps) {
+    if (!isDashboardOwned(lap.ownership) || !lap.gameId) continue;
+    const isTimed = finitePositive(lap.lapTime);
+    const isSelectedGame = !request.gameId || lap.gameId === request.gameId;
+    const lengthMeters = lapLengthMeters(lap, input);
+    if (isSelectedGame) {
+      const setAt = dashboardInstant(lap.createdAt);
+      if (!Number.isFinite(setAt)) continue;
+      addPersonalBestLap(personalBests, lap, request);
+      const lapSession = allTimeSessions.get(lap.sessionId);
+      addBestLapHolder(bestLapHolders, lap, lapSession ? dashboardInstant(lapSession.createdAt) : setAt);
+      addSessionLap(sessionFacts, lap);
+      if (isTimed) {
+        addActivitySeconds(activitySeconds, setAt, lap.lapTime);
+        if (request.gameId) addTrackBestLap(trackBests, lap, setAt, lengthMeters);
+      }
+    }
+
+    if (!isInDashboardInterval(lap.createdAt, request.from, request.to)) continue;
+    const card = cards[lap.gameId];
+    if (card) {
+      card.laps++;
+      if (isTimed) card.drivenSeconds += lap.lapTime;
+    }
+    if (!isSelectedGame) continue;
+
+    const track = canonicalIdentity(lap.trackId);
+    const car = canonicalIdentity(lap.carId);
+    totals.laps++;
+    totals.sessions.add(lap.sessionId);
+    if (track) totals.tracks.add(entityKey(lap.gameId, track.key));
+    if (car) totals.cars.add(entityKey(lap.gameId, car.key));
+    if (lengthMeters !== null) totals.distanceMeters = (totals.distanceMeters ?? 0) + lengthMeters;
+    addLapTime(totals, lap);
+    if (car) addCarLap(carTotals, lap, car, lengthMeters, input.carNames);
+    if (!isTimed) continue;
+
+    addCalendarLap(buckets, lap);
+    const trackLength = lap.trackId != null ? input.trackLengthsMeters?.[`${lap.gameId}:${lap.trackId}`] : undefined;
+    if (track) addEntityLap(tracks, lap, track, trackLength);
+    if (lap.invalidReason !== "incomplete") {
+      if (track) addEntityLap(favourites.track, lap, track, trackLength);
+      if (car) addEntityLap(favourites.car, lap, car, trackLength);
+    }
+    if (isValidPaceLap(lap) && ownedSessions.has(lap.sessionId)) addConsistencyLap(consistency, lap);
   }
+
+  for (const session of ownedSessions.values()) {
+    for (const kind of ENTITY_KINDS) sessionFavourite(favourites, session, kind)?.sessionIds.add(session.id);
+  }
+  const podiums = addPodiums(ownedSessions.values(), buckets, favourites);
+  const consistencySummary = summariseConsistency(sessionDeviations(consistency.values()));
+
+  const names = { carNames: input.carNames, trackNames: input.trackNames };
+  const heldBests = heldBestBySession(bestLapHolders.values());
   const withLapFacts = (session: Omit<DashboardRecentSession, "isPersonalBest" | "laps">): DashboardRecentSession => {
     const facts = sessionFacts.get(session.id);
     return { ...session, lapCount: session.lapCount || facts?.laps || 0, bestLapSeconds: session.bestLapSeconds ?? facts?.best ?? null,
       laps: (facts?.timed ?? []).sort((a, b) => a.lapNumber - b.lapNumber || a.id - b.id).map(({ seconds, isValid }) => ({ seconds, isValid })),
-      isPersonalBest: facts != null && facts.best !== null && holdersBySession.get(session.id) === facts.best };
+      isPersonalBest: facts != null && facts.best !== null && heldBests.get(session.id) === facts.best };
   };
   const recentSessions = selectDashboardRecentSessions(sessions, request, names).map(withLapFacts);
   const latestSession = selectDashboardRecentSessions(sessions, { gameId: request.gameId }, names, 1).map(withLapFacts)[0] ?? null;
@@ -746,27 +829,13 @@ export function reduceDashboard(
     cleanRate: bucket.positiveLaps ? bucket.validLaps / bucket.positiveLaps : null,
     drivenSeconds: bucket.drivenSeconds, podiums: bucket.podiums,
   }));
-  const cards = Object.fromEntries(KNOWN_GAME_IDS.map((gameId) => [gameId, cardFacts[gameId]])) as Record<GameId, DashboardCardTotal>;
-  const trackDistribution: DashboardDistribution = {
-    totalSeconds: totalTrackSeconds,
-    topFive: rankedTracks.slice(0, 5).map((entity) => ({
-      gameId: entity.gameId, identity: entity.identity,
-      seconds: entity.seconds, share: totalTrackSeconds ? entity.seconds / totalTrackSeconds : 0,
-    })),
-    othersSeconds: otherTracks.reduce((sum, entity) => sum + entity.seconds, 0),
-    othersShare: totalTrackSeconds ? otherTracks.reduce((sum, entity) => sum + entity.seconds, 0) / totalTrackSeconds : 0,
-    othersCount: otherTracks.length,
-  };
   return {
     request, revision: input.revision ?? 0, coverage, cards, totals: finishTotals(totals, personalBests), calendar,
-    trackDistribution, favouriteTrack: favorite(favouriteTracks), favouriteCar: favorite(favouriteCars),
+    trackDistribution: distributeDashboardTracks(tracks.values()),
+    favouriteTrack: chooseFavourite(favourites.track.values()), favouriteCar: chooseFavourite(favourites.car.values()),
     consistency: consistencySummary,
-    sessionTypes: {
-      shares: sessionTypeShares, totalSeconds: durationTotal, unknownSeconds: typeSeconds.unknown,
-      unknownShare: durationTotal ? typeSeconds.unknown / durationTotal : 0,
-      sessionsWithDuration, sessionsWithoutDuration,
-    },
-    podiums: { total: first + second + third, first, second, third, available: podiumEvidence },
+    sessionTypes: summariseSessionTypes(ownedSessions.values()),
+    podiums,
     recentSessions, latestSession, latestRecapSessionId: latestSession?.id ?? null,
     activity: [...activitySeconds].map(([day, drivenSeconds]) => ({ day, drivenSeconds })),
     game: request.gameId ? {

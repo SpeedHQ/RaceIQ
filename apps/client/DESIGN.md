@@ -6,6 +6,9 @@ colors:
   app-surface: "var(--app-surface)"
   app-surface-alt: "var(--app-surface-alt)"
   app-surface-hover: "var(--app-surface-hover)"
+  app-card: "var(--app-card)"
+  app-card-raised: "var(--app-card-raised)"
+  app-selected: "var(--app-selected)"
   app-progress-track: "var(--app-progress-track)"
   app-dropdown: "var(--app-dropdown)"
   app-border: "var(--app-border)"
@@ -83,7 +86,16 @@ typography:
 rounded:
   sm: "6px"
   md: "8px"
+  card: "22px"
+  pill: "999px"
 components:
+  page-card:
+    backgroundColor: "{colors.app-card}"
+    rounded: "{rounded.card}"
+    padding: "20px 22px 24px"
+  page-card-nested:
+    backgroundColor: "{colors.app-card-raised}"
+    rounded: "14px"
   button-app-primary:
     backgroundColor: "{colors.app-accent}"
     textColor: "{colors.app-on-filled}"
@@ -113,19 +125,28 @@ Replay and Spectate send computed theme properties to their renderer workers on 
 
 ## 1. Overview
 
-**Creative North Star: "The Cockpit Display"**
+**Creative North Star: "The Race Engineer"**
 
-RaceIQ reads like an instrument panel, not a startup dashboard. The `app-bg`, `app-surface`, and `app-surface-alt` tokens provide the near-black tonal steps; `app-accent` marks what's live, active, or actionable, the way a dash needle catches your eye against dark bezel. Depth comes from tonal stepping between surface levels, never from drop shadows — the same physical logic as a real cockpit panel, where layers sit flush and legibility comes from contrast, not lift.
+RaceIQ reads like a race engineer's screen, not a startup dashboard: black canvas, large quiet cards, and the few numbers that matter drawn in dots like a pit board. The `app-bg`, `app-card`, and `app-card-raised` tokens provide the tonal steps of a page; `app-accent` marks what's live, active, or actionable, the way a dash needle catches your eye against dark bezel. Depth comes from tonal stepping between surface levels, never from drop shadows — the same physical logic as a real cockpit panel, where layers sit flush and legibility comes from contrast, not lift.
 
-This system explicitly rejects the generic SaaS look — no gradient hero-metric tiles, no glassmorphism, no cutesy rounded card grids that could belong to any startup — and it rejects the opposite failure mode too: a raw, ungoverned sim-racing overlay (MoTeC-style) that's dense but uncalibrated and ugly. Density here is deliberate: every pixel of surface either shows a value or frames one.
+This system explicitly rejects the generic SaaS look — no gradient hero-metric tiles, no glassmorphism, no grids of identical cards that could belong to any startup — and it rejects the opposite failure mode too: a raw, ungoverned sim-racing overlay (MoTeC-style) that's dense but uncalibrated and ugly. Density here is deliberate: every pixel of surface either shows a value or frames one.
 
 **Key Characteristics:**
 
-- Near-black base with a single cyan signal color, not a rainbow of accents
+- Black base with a single cyan signal color, not a rainbow of accents
+- One card color and one corner size on every page, separated by space instead of borders
+- Dot-matrix headline numbers; everything else stays in the sans family
+- One selected thing shown large and kept in view, with the detail beside it
 - Flat, tonally-layered surfaces — no shadows, no glass
 - A semantic severity scale (`severity-nominal` → `severity-critical`) plus `operating-cold` for telemetry state encoding — never used for UI chrome
 - Compact, shared type scale built for data density, with sub-11px roles reserved for constrained telemetry and visualization labels
 - Tactile, confident interactive states: visible hover shifts, no timid opacity fades
+
+### Where it applies
+
+Home, the per-game home, Live, Driver, the Experiments list, version page, test screen and review, Sessions, Session Debrief, Coaching, Consistency, session and single-lap Analyse, Cars, Tracks, the Info and Laps tabs of a track, the Setups lists, the shared setup editor, Settings, the setup wizard, Chat Sessions and Compare's own-lap views use the page language described here. Screens that still use `app-surface` panels with an `app-border` hairline (Compare's opponent views, setup import and guides, the other Track tabs) are older, not a second style: convert a whole screen at a time, and never mix both kinds of panel on one screen.
+
+Home and the per-game home open with the latest session across the full width of the page, without a card: its track name, car and map. Everything below is in ordinary cards. Keep their order: latest session, totals, games, sector gaps, then the charts and lists. Do not carry the full-width opening to working pages.
 
 ## 2. Colors
 
@@ -138,7 +159,10 @@ A near-black instrument-panel base with one cyan accent doing all the signaling;
 ### Neutral
 
 - **App Background** (`app-bg`): The base canvas — near-black, the "cockpit bezel."
-- **App Surface** (`app-surface`): Primary card/panel background, one tonal step up from the bezel.
+- **App Card** (`app-card`): Every top-level card on a page. One gray for all of them; a card never gets its own tint.
+- **App Card Raised** (`app-card-raised`): A panel, chip or hovered row inside a card.
+- **App Selected** (`app-selected`): The fill of anything selected: list row, tab, segment or navigation item.
+- **App Surface** (`app-surface`): Panel background on screens not yet converted, and dense tool surfaces.
 - **App Surface Alt** (`app-surface-alt`): Nested or inset content, including input wells and secondary panels.
 - **App Surface Hover** (`app-surface-hover`): Neutral interactive hover feedback. It is a state role, not another elevation level.
 - **App Dropdown / App Progress Track** (`app-dropdown` / `app-progress-track`): Specialized utility surfaces that a theme may tune independently from nested content.
@@ -174,6 +198,8 @@ A near-black instrument-panel base with one cyan accent doing all the signaling;
 
 **Character:** A variable sans family carries interface hierarchy while the monospace role aligns telemetry values. Readable UI uses the compact 11px–18px range; smaller shared roles are reserved for dense telemetry, diagrams, and single-character glyphs. Larger visualization and instrument roles are reserved for primary driving data.
 
+**Dot numbers:** `DotNumber` (`@raceiq/client-ui/dot-number`) draws the digits of a formatted value as dots. Font size sets the digit height and text color sets the dots. Units and values without digits stay plain text, and the full value stays readable to screen readers and copyable.
+
 **Label Tracking:** `var(--tracking-app-label)` provides the shared wide tracking for compact uppercase labels.
 
 ### Hierarchy
@@ -197,19 +223,34 @@ A near-black instrument-panel base with one cyan accent doing all the signaling;
 
 ### Named Rules
 
-**The Compact Scale Rule.** Use the shared `text-app-*` roles instead of one-off pixel sizes. Caption, micro, nano, and glyph are for constrained telemetry or visualization contexts, not general body copy. Sizes above 18px are limited to Tailwind's shared display scale and the explicit visualization or instrument roles; do not invent component-local display sizes.
+**The Dot Number Rule.** Dots are for headline figures and lap times: the number a driver opened the page for. Dates, counts in a sentence, table fillers, chart axes and labels stay in sans. Never use dots, cells or a matrix as decoration, icons or a background.
+
+**The Charts Stay Rule.** Charts keep their own colors, lines, bars and hatching. A page layout may change a chart's size and position, never how it draws.
+
+**The Compact Scale Rule.** Use the shared `text-app-*` roles instead of one-off pixel sizes. Caption, micro, nano, and glyph are for constrained telemetry or visualization contexts, not general body copy. Sizes above 18px are for page titles (28px), the name of the selected thing (32–40px) and headline figures (30–44px), plus the explicit visualization or instrument roles.
 
 ## 4. Elevation
 
-RaceIQ is flat by design. Depth is conveyed entirely through tonal layering: background → surface → surface-alt, each one step lighter. A panel doesn't lift off the page; it sits on a shelf one shade brighter than what's behind it.
+RaceIQ is flat by design. Depth is conveyed entirely through tonal layering: background → card → card-raised, each one step lighter. A panel doesn't lift off the page; it sits on a shelf one shade brighter than what's behind it.
 
 ### Named Rules
 
-**The Flat-By-Default Rule.** No drop shadows, no glassmorphism, no blur. If a component needs to read as "above" another, move it one step up the surface ramp (bg → surface → surface-alt); don't reach for a shadow.
+**The Flat-By-Default Rule.** No drop shadows, no glassmorphism, no blur. If a component needs to read as "above" another, move it one step up the ramp (bg → card → card-raised); don't reach for a shadow.
 
 ## 5. Components
 
 Tactile and confident: interactive elements shift color decisively on hover/active rather than fading, and default sizing stays compact and utilitarian to fit dense telemetry layouts.
+
+### Page layout
+
+- **Spacing:** 28px page padding (16px on phones) and 14px between cards.
+- **Split:** Pages about one selected thing put it in a large card on the left that stays in view (`sticky`, sized with `100cqh`) while the rest scrolls on the right. Used by Sessions, Session Debrief, Cars, Tracks and Track Info. Track Laps keeps its key figures there instead of a selected thing.
+- **Picker:** Cars and Tracks add a list left of the selected card, ordered by time driven. Without room for three columns it becomes a strip above them.
+- **Live:** One page for every game. The first screen holds delta and map, sectors, inputs, laps, pit call and race timeline; from 1180px it fits the visible height and only the lap list scrolls. Figures sit in fixed-width places and no card changes size or position while driving. Values that only one game sends go in cards below the first screen.
+- **Experiments:** The version page puts the branches in a small left column, the selected version large beside it and the chat on the right. The test screen has three columns: progress, runs and tires; current lap and map; figures and laps. It is the same for every run and state, and only its progress card and header hold test controls. From 1000px both fit the visible height and cards scroll inside; below that they become one column.
+- **Update notice:** one corner card per version, then a quiet sidebar tile. Both read one state, and long text opens in a centered dialog.
+- **Dialogs:** `DialogContent` is a borderless card over a dimmed page, with a sentence-case heading and pill buttons in `DialogFooter`. Set only size and layout on it; use `bg-app-card-raised` for blocks inside. A dialog docked in a corner uses the raised surface.
+- **Breakpoints:** Use the width of the `workspace` container, never the window. Below about 900–980px a split becomes one column in reading order, and nothing may scroll sideways except a strip, table or tab row.
 
 ### Buttons
 
@@ -218,15 +259,17 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 - **Outline (`app-outline`):** Transparent background, `app-border-input` stroke, and secondary text; neutral hover feedback uses `app-border-hover`.
 - **Ghost (`app-ghost`):** Transparent, no border, text-only with the same secondary-to-full-text hover shift.
 - **Danger (`app-danger`):** Solid `status-danger` with `app-on-filled` contrast text, reserved for destructive actions only.
+- **Page actions:** The one or two main actions of a card, search fields and page tabs are pills (`rounded-full`, about 38px high). Compact toolbar buttons keep the small radius.
 - **Sizing:** Compact, padding-driven (`app-sm` 8px/2px, `app-md` 12px/6px, `app-lg` 16px/8px) rather than fixed heights — built to sit inline in dense header/toolbar rows.
 - **Active state:** `translate-y-px` on press — a physical "button depressed" micro-shift instead of an opacity or color change.
 
 ### Cards / Containers
 
-- **Corner Style:** Same compact radius as buttons (6-8px).
-- **Background:** `app-surface`, stepping to `app-surface-alt` for nested or inset panels; interactive cards use `app-surface-hover` only while hovered.
-- **Shadow Strategy:** None — see Elevation. Separation comes from the structural surface step and the hairline `app-border`.
-- **Border:** 1px `app-border`; inputs use `app-border-input`, while neutral interactive feedback uses `app-border-hover`.
+- **Corner Style:** `rounded-app-card` (22px) on cards; 14–16px on panels inside a card.
+- **Background:** `bg-app-card`, stepping to `bg-app-card-raised` for panels inside a card and for hovered rows.
+- **Padding:** 20px 22px 24px; 26px 28px for the large selected card.
+- **Shadow Strategy:** None — see Elevation. Separation comes from the black gap between cards.
+- **Border:** None around a card. `app-border` hairlines only divide rows inside one; inputs use `app-border-input`, while neutral interactive feedback uses `app-border-hover`.
 
 ### Inputs / Fields
 
@@ -235,7 +278,9 @@ Tactile and confident: interactive elements shift color decisively on hover/acti
 
 ### Navigation
 
-- **Style:** Dark chrome matching `app-surface`, active/current item marked with the cyan accent (text or underline), not a background fill — keeps the One Signal Rule intact even in nav.
+- **Sidebar:** A 52px icon rail on black. Pointing at it or moving keyboard focus into it uncovers the names over the page; the page and the icons never move. The current item has a neutral rounded fill and a filled white icon.
+- **Tabs:** Page tabs sit in one pill with a neutral fill behind the current tab.
+- **Selection:** A selected card has a 2px cyan ring; a selected row, tab, segment or navigation item is filled with `bg-app-selected`. Both expose their state (`aria-current` or `aria-pressed`).
 
 ### Background operations
 
@@ -246,15 +291,18 @@ For work that needs confirmation before running in the background, use the docum
 ### Do:
 
 - **Do** keep `app-accent` as the only interface accent — telemetry data can use the semantic severity scale, chrome cannot.
-- **Do** convey elevation with the bg → surface → surface-alt tonal steps, never a shadow.
+- **Do** convey elevation with the bg → card → card-raised tonal steps, never a shadow.
+- **Do** give the selected car, track or session the most space, and keep it in view.
 - **Do** use the shared `text-app-*` scale; this is a cockpit, not a marketing page.
 - **Do** use the `translate-y-px` active-press shift on interactive elements to keep the "tactile and confident" feel.
-- **Do** pack real data into every surface — density is the point, not a flaw to soften.
+- **Do** fill cards with real data. Space goes around the headline number, not into empty cards.
 
 ### Don't:
 
-- **Don't** use gradient hero-metric tiles, glassmorphism, or cutesy rounded card grids — the generic SaaS look this system explicitly rejects.
+- **Don't** use gradient hero-metric tiles, glassmorphism, or rows of identical metric cards — the generic SaaS look this system explicitly rejects.
 - **Don't** let the raw sim-racing-overlay failure mode in either — dense is fine, uncalibrated and ugly is not.
+- **Don't** use dots or matrix patterns for anything but numbers, and don't restyle a chart to match the page.
+- **Don't** outline cards or tint them; one gray, no border.
 - **Don't** add decorative `box-shadow`; use the tonal surface scale for elevation.
 - **Don't** use telemetry severity colors on buttons, nav, or any UI chrome — they're reserved for measured values only.
 - **Don't** introduce a second accent color to solve a hierarchy problem — fix the hierarchy instead.

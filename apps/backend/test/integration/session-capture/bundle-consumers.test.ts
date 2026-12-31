@@ -1,6 +1,7 @@
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq } from "drizzle-orm";
@@ -23,10 +24,10 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
-import { runSessionCaptureSplitQueueOnce } from "../../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framing";
+import { SESSION_SEGMENT_BOUNDARY, type SessionImportFrame } from "@raceiq/capture-formats/session/framing";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 initServerGameAdapters();
@@ -36,11 +37,19 @@ registerDriverProfileLapNotifier(notifyDriverProfileLap);
 const root = await mkdtemp(join(tmpdir(), "raceiq-bundle-consumers-"));
 const sessionIds: number[] = [];
 const sparseFixtureCleanups: Array<() => void> = [];
+let sparseF1Conversion: Promise<string> | undefined;
+let sparseF1Copies = 0;
+const ROLLBACK_SEGMENT_FRAMES = 5_000;
 afterAll(async () => {
   for (const id of sessionIds) await db.delete(sessions).where(eq(sessions.id, id)).run();
   await rm(root, { recursive: true, force: true });
   for (const cleanup of sparseFixtureCleanups.splice(0)) cleanup();
 });
+/** A restored parser checkpoint is display state, not fresh driver evidence, so chunk replays start without an actor. */
+function withoutDriverActor(telemetry: readonly TelemetryPacket[] | undefined) {
+  return telemetry?.map(({ driverActor: _driverActor, ...packet }) => packet);
+}
+
 async function drainSplitQueueUntilReady(sessionId: number): Promise<void> {
   for (let attempts = 0; attempts < 100; attempts++) {
     const job = await db.select({ status: sessionCaptureSplitJobs.status })
@@ -71,12 +80,19 @@ function sourceRecordBytes(capture: Buffer, offset: number): Buffer {
 function encodeFrameRecord(frame: Buffer, frameTimeMs?: number): Buffer {
   return Buffer.concat([encodeFrameLength(frame.length, frameTimeMs), frame]);
 }
-async function makeSparseF1Fixture(): Promise<string> {
+async function convertSparseF1Fixture(): Promise<string> {
   const fixture = getRecordingFixture("f1-2025-2026-04-09T21-34-10-190Z.bin.gz");
   if (!fixture) throw new Error("Required F1 recording fixture is missing");
   const converted = await convertSeedFramesToSparse("f1-2025", iterateSessionFrames(gunzipSync(await readFile(fixture))));
   sparseFixtureCleanups.push(converted.cleanup);
   return converted.path;
+}
+
+async function makeSparseF1Fixture(): Promise<string> {
+  const converted = await (sparseF1Conversion ??= convertSparseF1Fixture());
+  const copy = join(root, `sparse-f1-${++sparseF1Copies}.bin`);
+  await copyFile(converted, copy);
+  return copy;
 }
 
 test("direct replay reads owned bundle frames and binary export returns lap artifact; legacy rows still replay", async () => {
@@ -157,17 +173,26 @@ test("failed segmented import rolls back sessions, captures, and split jobs", as
   const frames: Buffer[] = [];
   for await (const record of iterateSessionCaptureFrames({
     rawFile: sparseFixture, source: null, gameId: "f1-2025", carId: "41", trackId: "19",
-  })) frames.push(record.frame);
+  })) {
+    frames.push(record.frame);
+    if (frames.length === ROLLBACK_SEGMENT_FRAMES) break;
+  }
   const beforeSessions = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(({ id }) => id));
   const beforeJobs = new Set((await db.select({ sessionId: sessionCaptureSplitJobs.sessionId })
     .from(sessionCaptureSplitJobs).all()).map(({ sessionId }) => sessionId));
-  await expect(importSessionFrames([
-    ...frames,
-    SESSION_SEGMENT_BOUNDARY,
-    ...frames,
-    SESSION_SEGMENT_BOUNDARY,
-    { kind: "parser-bootstrap", gameId: "acc", formatVersion: PARSER_BOOTSTRAP_VERSION, payload: Buffer.alloc(0) },
-  ], "f1-2025")).rejects.toThrow("Parser bootstrap does not match imported game");
+  let sessionsAtFailure = 0;
+  async function* framesEndingInForeignBootstrap(): AsyncGenerator<SessionImportFrame> {
+    yield* frames;
+    yield SESSION_SEGMENT_BOUNDARY;
+    yield* frames;
+    yield SESSION_SEGMENT_BOUNDARY;
+    const current = await db.select({ id: sessions.id }).from(sessions).all();
+    sessionsAtFailure = current.filter(({ id }) => !beforeSessions.has(id)).length;
+    yield { kind: "parser-bootstrap", gameId: "acc", formatVersion: PARSER_BOOTSTRAP_VERSION, payload: Buffer.alloc(0) };
+  }
+  await expect(importSessionFrames(framesEndingInForeignBootstrap(), "f1-2025"))
+    .rejects.toThrow("Parser bootstrap does not match imported game");
+  expect(sessionsAtFailure).toBeGreaterThan(0);
   const afterSessions = await db.select({ id: sessions.id, rawFile: sessions.rawFile })
     .from(sessions).all();
   const added = afterSessions.filter(({ id }) => !beforeSessions.has(id));
@@ -244,7 +269,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const independentReplay = await getLapById(publishedLap.id);
   expect(independentReplay?.parseError).toBeUndefined();
-  expect(independentReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(independentReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(independentReplay?.lapTime).toBe(firstLap.lapTime);
   expect(independentReplay?.isValid).toBe(firstLap.isValid);
 
@@ -282,7 +307,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const coldReplay = await getLapById(importedLap.lapId);
   expect(coldReplay?.parseError).toBeUndefined();
-  expect(coldReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(coldReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(coldReplay?.lapTime).toBe(publishedLap.lapTime);
   expect(coldReplay?.isValid).toBe(publishedLap.isValid);
   const reExport = await buildLapsZip([importedLap.lapId]);
@@ -300,7 +325,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const reImportedReplay = await getLapById(reImportedLap.lapId);
   expect(reImportedReplay?.parseError).toBeUndefined();
-  expect(reImportedReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(reImportedReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
 }, 120000);
 
 test("iRacing checkpoint-dependent archive import cold replay preserves telemetry", async () => {
@@ -337,7 +362,7 @@ test("iRacing checkpoint-dependent archive import cold replay preserves telemetr
   clearSessionCaptureCache();
   const coldReplay = await getLapById(importedLap.lapId);
   expect(coldReplay?.parseError).toBeUndefined();
-  expect(coldReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(coldReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(coldReplay?.lapTime).toBe(publishedLap.lapTime);
   expect(coldReplay?.isValid).toBe(publishedLap.isValid);
 }, 120000);

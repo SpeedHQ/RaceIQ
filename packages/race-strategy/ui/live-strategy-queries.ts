@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useRaceStrategyHost } from "./host";
+import { raceStrategyApi } from "./rpc";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const liveStrategyKeys = {
@@ -9,11 +9,10 @@ export const liveStrategyKeys = {
 };
 
 export function useRaceStrategySnapshot(gameId: GameId | null, sessionId: number | null) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: liveStrategyKeys.snapshot(gameId, sessionId),
     enabled: gameId != null && sessionId != null,
     retry: false,
-    queryFn: async () => RaceStrategySnapshotSchema.parse(await api.strategySnapshot(gameId!, sessionId!)),
+    queryFn: async () => RaceStrategySnapshotSchema.parse(await raceStrategyApi.strategySnapshot(gameId!, sessionId!)),
   });
 }

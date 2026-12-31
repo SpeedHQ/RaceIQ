@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { encodeLiveFrame, encodeLiveSchema } from "@raceiq/telemetry-core/telemetry/live-wire";
-import { readRecordedTelemetry } from "../../session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
@@ -166,14 +166,12 @@ async function createReplaySectorTracker(gameId: GameId, packets: readonly Telem
   return sectorTracker;
 }
 
-// Every registered game maps brake, throttle and lap distance; browser tests use `unsupported` to reach the unsupported state.
 function createReplayInputMarkers(
   gameId: GameId,
   packets: readonly TelemetryPacket[],
   sectorTracker: SectorTracker,
-  unsupported: boolean,
 ): ReplayInputMarkers {
-  const tracker = unsupported ? new InputMarkerTracker(null, () => false) : new InputMarkerTracker();
+  const tracker = new InputMarkerTracker();
   tracker.reset({ gameId, trackIdentity: String(packets[0]!.trackId), carIdentity: String(packets[0]!.carId) }, sectorTracker.getTrackLength());
   return new ReplayInputMarkers(tracker, sectorTracker, firstCompleteLap(packets));
 }
@@ -274,7 +272,7 @@ export const replayRoutes = new Hono()
     broadcastReplayStatus(gameId, intervalMs);
 
     const sectorTracker = await createReplaySectorTracker(gameId, sourcePackets);
-    const inputMarkers = createReplayInputMarkers(gameId, sourcePackets, sectorTracker, c.req.query("inputMarkers") === "unsupported");
+    const inputMarkers = createReplayInputMarkers(gameId, sourcePackets, sectorTracker);
     const game = getServerGame(gameId);
     const pitTracker = createReplayPitTracker(game);
     const projector = new LiveTelemetryProjector();

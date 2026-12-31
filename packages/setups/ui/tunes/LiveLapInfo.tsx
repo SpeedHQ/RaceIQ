@@ -1,58 +1,51 @@
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
-import { useSetupsHost } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
+import { sectorNames, sectorSplit, useSectorSounds } from "@raceiq/client-ui/sector-times";
+import { changeColor, signed } from "@raceiq/session-analyse/ui";
+import { CARD } from "../tune/browser/styles";
 
-/** Delta chip — green when ahead of reference, red when behind. */
-function Delta({ value }: { value: number }) {
-  if (!value) return null;
-  const ahead = value < 0;
+const SECTORS_BEFORE_DATA = 3;
+
+function runningTime(seconds: number): string {
+  const tenths = Math.floor(seconds * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
+}
+
+const UNDRIVEN = { color: "var(--app-border)", isActive: false, current: 0, deltaText: "", deltaColor: undefined, timeColor: undefined };
+
+function Sector({ name, index, sectors }: { name: string; index: number; sectors: LiveSectorData | null }) {
+  const { color, isActive, current, deltaText, deltaColor, timeColor } = sectors ? sectorSplit(sectors, index) : UNDRIVEN;
   return (
-    <span className={`text-xs font-mono font-bold ${ahead ? "text-(--delta-gain)" : "text-(--delta-loss)"}`}>
-      {ahead ? "" : "+"}
-      {value.toFixed(3)}
-    </span>
+    <div className="min-w-0 rounded-2xl bg-app-card-raised px-3.5 py-2">
+      <dt className="flex items-center gap-2 text-app-detail text-app-text-muted">
+        <span aria-hidden="true" className="h-1 w-5 rounded-full" style={{ background: color }} />
+        {name}
+      </dt>
+      <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-app-title font-semibold" style={{ color: isActive ? "var(--app-accent)" : timeColor }}>{current > 0 ? formatLapTime(current) : "—"}</span>
+        {deltaText && <span className="text-app-detail" style={{ color: deltaColor }}>{deltaText}</span>}
+      </dd>
+    </div>
   );
 }
 
-/**
- * LiveLapInfo — display-only lap header shown right of the car vitals panel in
- * LiveTestDashboard: lap count, running lap time + delta to best, last/best lap,
- * and the server-computed sector splits. All values come from the WS-pushed
- * LiveSectorData / current packet — no client-side timing computation here.
- */
-export function LiveLapInfo({ sectors, currentLap, totalLaps }: { sectors: LiveSectorData | null; currentLap: number | null; totalLaps: number }) {
-  const { SectorTimes, formatLapTime, m } = useSetupsHost();
-  const running = sectors ? (sectors.estimatedLap > 0 ? sectors.estimatedLap : sectors.currentSectorTime) : 0;
+/** The lap being driven: its running time, the gap to the best lap and its sectors. */
+export function LiveLapInfo({ sectors, currentLap, currentLapS, run }: { sectors: LiveSectorData | null; currentLap: number | null; currentLapS: number | null; run: number | null }) {
+  useSectorSounds(sectors);
+  const title = currentLap == null ? m.tunes_current_lap() : run == null ? m.tunes_lap_number({ number: currentLap }) : m.experiment_test_run_lap({ run, lap: currentLap });
+  const delta = currentLapS != null && sectors && sectors.bestLapTime > 0 ? sectors.deltaToBest : null;
   return (
-    <div className="flex flex-col gap-2 p-3">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_current_lap()}</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-mono font-bold tabular-nums text-app-text">{running > 0 ? formatLapTime(running) : "--:--.---"}</span>
-            {sectors && <Delta value={sectors.deltaToBest} />}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_lap()}</div>
-          <div className="text-2xl font-mono font-bold tabular-nums text-app-accent">
-            {currentLap ?? "—"}
-            {totalLaps > 0 && <span className="text-sm text-app-text-muted"> / {totalLaps}</span>}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded bg-app-surface-alt/40 px-2.5 py-1.5">
-          <div className="text-app-caption text-app-text-muted">{m.tunes_last()}</div>
-          <div className="text-sm font-mono font-bold tabular-nums text-app-text-secondary">{sectors && sectors.lastLapTime > 0 ? formatLapTime(sectors.lastLapTime) : "-"}</div>
-        </div>
-        <div className="rounded bg-app-surface-alt/40 px-2.5 py-1.5">
-          <div className="text-app-caption text-(--lap-pace-best)">{m.tunes_best()}</div>
-          <div className="text-sm font-mono font-bold tabular-nums text-(--lap-pace-best)">{sectors && sectors.bestLapTime > 0 ? formatLapTime(sectors.bestLapTime) : "-"}</div>
-        </div>
-      </div>
-
-      <SectorTimes sectors={sectors} />
-    </div>
+    <section aria-label={m.tunes_current_lap()} className={`${CARD} shrink-0 px-4.5 pt-4 pb-4.5`}>
+      <h2 className="text-app-heading font-medium text-app-text">{title}</h2>
+      <p className="my-3 flex min-h-11 flex-wrap items-end gap-x-4.5 gap-y-1">
+        <DotNumber value={runningTime(currentLapS ?? 0)} className={`text-logbook-figure ${currentLapS == null ? "text-app-text-dim" : "text-app-text"}`} />
+        {delta != null && <span className="text-app-subtext text-app-text-muted"><b className="text-app-title font-semibold" style={{ color: changeColor(delta) }}>{signed(delta, 2)}</b> {m.experiment_test_to_best()}</span>}
+      </p>
+      <dl className="grid grid-cols-3 gap-2">
+        {sectorNames(sectors?.sectorCount ?? SECTORS_BEFORE_DATA).map((name, index) => <Sector key={name} name={name} index={index} sectors={sectors} />)}
+      </dl>
+    </section>
   );
 }

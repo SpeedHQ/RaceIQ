@@ -9,7 +9,7 @@ import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeS
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { getLMUPartitionSourceLength, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { Effect, Ref, Schema } from "effect";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -20,8 +20,9 @@ import { isSessionActive } from "../telemetry/live-pipeline";
 import { getRecordingMaintenanceController, admitMaintenance, releaseMaintenance, RecordingMaintenanceBusyError, trackMaintenanceFiber } from "./maintenance-runtime";
 import { loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
-import { readLmuOpponentRetention } from "./lmu-companion";
+import { readLmuOpponentRetentionMetadata } from "./lmu-companion";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { revokeLmuOpponentIndex } from "./lmu-opponent-index-runtime";
 
@@ -88,7 +89,7 @@ async function buildPlan(request: OpponentRemovalRequest): Promise<Plan> {
       let manifest: Manifest;
       try { manifest = await readManifest(manifestPath); }
       catch { skipped.push(skip(ids, "invalid-source")); continue; }
-      const retention = await readLmuOpponentRetention(manifestPath);
+      const retention = await readLmuOpponentRetentionMetadata(manifestPath);
       if (retention.opponentRetention === "not-recorded") { skipped.push(skip(ids, "not-recorded")); continue; }
       const indexBytes = await opponentIndexBytes(manifestPath, true);
       if (retention.opponentRetention === "removed" && (manifest.cleanupPending?.length ?? 0) === 0 && indexBytes === 0) {
@@ -161,6 +162,8 @@ export async function previewSessionOpponentRemoval(request: OpponentRemovalRequ
 
 
 type LegacyLap = { id: number; sessionId: number; lapNumber: number; rawByteOffset: number | null; rawFrameCount: number | null };
+type LegacyLapWindow = LegacyLap & { remaining: number; startOrdinal: number };
+type LegacySession = Pick<typeof sessions.$inferSelect, "id" | "gameId" | "carId" | "trackId" | "captureFormatVersion">;
 type LegacyChunk = {
   handle: Awaited<ReturnType<typeof open>>;
   tempPath: string;
@@ -184,6 +187,91 @@ type LegacyChunk = {
   physicalOffset: number;
 };
 
+function resolveLegacyLapWindows(lapRows: LegacyLap[]): LegacyLapWindow[] {
+  const windows = lapRows.map((lap) => {
+    if (lap.rawByteOffset === null || lap.rawFrameCount === null || lap.rawFrameCount <= 0) {
+      throw new Error(`Legacy lap ${lap.id} has no source frame window`);
+    }
+    return { ...lap, remaining: lap.rawFrameCount, startOrdinal: -1 };
+  }).sort((a, b) => a.rawByteOffset! - b.rawByteOffset!);
+  for (let index = 1; index < windows.length; index++) {
+    const previous = windows[index - 1]!;
+    const current = windows[index]!;
+    if (current.rawByteOffset! <= previous.rawByteOffset!) throw new Error("Legacy lap windows are ambiguous");
+  }
+  return windows;
+}
+
+function describeRewrittenChunks(chunks: LegacyChunk[]) {
+  const publishedChunks = chunks.map((chunk) => ({
+    id: chunk.id, kind: chunk.kind, ...(chunk.lapId ? { lapId: chunk.lapId } : {}),
+    ...(chunk.lapNumber === undefined ? {} : { lapNumber: chunk.lapNumber }),
+    path: basename(chunk.path), byteLength: chunk.physicalOffset, firstOrdinal: chunk.firstOrdinal,
+    recordCount: chunk.recordCount, sourceStart: chunk.firstOrdinal, sourceEnd: chunk.firstOrdinal + chunk.recordCount,
+    sourceByteStart: chunk.sourceByteStart,
+    sourceByteEnd: chunk.sourceByteEnd, sourceRecordByteOffset: chunk.sourceRecordByteOffset,
+    ...(chunk.ownedFrameByteOffset === undefined ? {} : { ownedFrameByteOffset: chunk.ownedFrameByteOffset }),
+    ...(chunk.ownedFrameCount > 0 ? { ownedFrameCount: chunk.ownedFrameCount } : {}),
+    ...(chunk.firstTimestamp === undefined ? {} : { firstTimestamp: chunk.firstTimestamp }),
+    ...(chunk.lastTimestamp === undefined ? {} : { lastTimestamp: chunk.lastTimestamp }),
+    ...(chunk.trailingContextFrameCount ? { trailingContextFrameCount: chunk.trailingContextFrameCount } : {}),
+    ...(chunk.parserBootstrapHash ? { parserBootstrapHash: chunk.parserBootstrapHash } : {}),
+  }));
+  let recordStart = 0;
+  for (const chunk of publishedChunks) {
+    chunk.sourceStart = recordStart;
+    chunk.firstOrdinal = recordStart;
+    recordStart = chunk.sourceEnd;
+  }
+  return publishedChunks;
+}
+
+/** Points the session and its laps at the rewritten bundle, if nothing changed since the rewrite started. */
+async function bindRewrittenSession(
+  candidate: Candidate, session: LegacySession, lapRows: LegacyLap[], windows: LegacyLapWindow[], chunks: LegacyChunk[], manifestPath: string,
+): Promise<void> {
+  const sessionId = session.id;
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const ownerRows = await tx.select({ id: sessions.id, rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile }).from(sessions).all();
+    const owners = ownerRows.filter((row) =>
+      (row.rawFile !== null && resolve(row.rawFile) === candidate.path) ||
+      (row.captureManifestFile !== null && resolve(row.captureManifestFile) === candidate.path),
+    ).map(({ id }) => id).sort((a, b) => a - b);
+    if (owners.length !== 1 || owners[0] !== sessionId || ownerRows.some((row) => row.id === sessionId && row.captureManifestFile !== null)) {
+      throw new Error("Legacy source references changed during staged rewrite");
+    }
+    const checkedSession = await tx.select({
+      gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId,
+      captureLayoutVersion: sessions.captureLayoutVersion, captureFormatVersion: sessions.captureFormatVersion,
+    }).from(sessions).where(eq(sessions.id, sessionId)).get();
+    if (!checkedSession || checkedSession.gameId !== session.gameId || checkedSession.carId !== session.carId ||
+        checkedSession.trackId !== session.trackId || checkedSession.captureLayoutVersion !== null ||
+        checkedSession.captureFormatVersion !== session.captureFormatVersion) {
+      throw new Error("Legacy session metadata changed during staged rewrite");
+    }
+    const checkedLaps = await tx.select({
+      id: laps.id, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
+    }).from(laps).where(eq(laps.sessionId, sessionId)).all();
+    if (checkedLaps.length !== lapRows.length || checkedLaps.some((lap) => {
+      const expected = lapRows.find((row) => row.id === lap.id);
+      return !expected || expected.rawByteOffset !== lap.rawByteOffset || expected.rawFrameCount !== lap.rawFrameCount;
+    })) throw new Error("Legacy lap references changed during staged rewrite");
+    const updated = await tx.update(sessions).set({
+      rawFile: manifestPath, captureLayoutVersion: 1, captureManifestFile: manifestPath,
+      captureArchiveFile: null, captureFormatVersion: 1,
+    }).where(and(eq(sessions.id, sessionId), eq(sessions.rawFile, candidate.path))).run();
+    if (updated.rowsAffected !== 1) throw new Error("Legacy session changed during staged rewrite");
+    for (const lap of windows) {
+      const chunk = chunks.find((entry) => entry.kind === "lap" && entry.lapId === String(lap.id));
+      if (!chunk) throw new Error(`Missing rewritten capture chunk for lap ${lap.id}`);
+      const bound = await tx.update(laps).set({
+        captureChunkId: chunk.id, sourceFrameStart: lap.startOrdinal, sourceFrameCount: lap.rawFrameCount,
+      }).where(and(eq(laps.id, lap.id), eq(laps.sessionId, sessionId))).run();
+      if (bound.rowsAffected !== 1) throw new Error(`Lap ${lap.id} changed during staged rewrite`);
+    }
+  }));
+}
+
 async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedBytes: number; cleanupPending: boolean }> {
   if (candidate.sessionIds.length !== 1) throw new Error("Legacy shared sources require a single owning session");
   const sessionId = candidate.sessionIds[0]!;
@@ -198,17 +286,7 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
     id: laps.id, sessionId: laps.sessionId, lapNumber: laps.lapNumber,
     rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
   }).from(laps).where(eq(laps.sessionId, sessionId)).all() as LegacyLap[];
-  const windows = lapRows.map((lap) => {
-    if (lap.rawByteOffset === null || lap.rawFrameCount === null || lap.rawFrameCount <= 0) {
-      throw new Error(`Legacy lap ${lap.id} has no source frame window`);
-    }
-    return { ...lap, remaining: lap.rawFrameCount, startOrdinal: -1 };
-  }).sort((a, b) => a.rawByteOffset! - b.rawByteOffset!);
-  for (let index = 1; index < windows.length; index++) {
-    const previous = windows[index - 1]!;
-    const current = windows[index]!;
-    if (current.rawByteOffset! <= previous.rawByteOffset!) throw new Error("Legacy lap windows are ambiguous");
-  }
+  const windows = resolveLegacyLapWindows(lapRows);
 
   const identity = randomUUID();
   const directory = dirname(candidate.path);
@@ -218,7 +296,7 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
   let current: LegacyChunk | null = null;
   let currentGroup = "auxiliary";
   let nextLap = 0;
-  let activeLap: (typeof windows)[number] | null = null;
+  let activeLap: LegacyLapWindow | null = null;
   let ordinal = 0;
   let frameOrdinal = 0;
   let sourceByteOffset = 12;
@@ -229,7 +307,7 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
     captureFormatVersion: session.captureFormatVersion,
   };
 
-  const startChunk = async (group: string, lap?: (typeof windows)[number]): Promise<LegacyChunk> => {
+  const startChunk = async (group: string, lap?: LegacyLapWindow): Promise<LegacyChunk> => {
     const chunkIndex = chunks.length;
     const id = group === "auxiliary" ? `aux-${chunkIndex}` : `lap-${lap!.id}`;
     const fileName = `${basename(candidate.path)}.strip-${identity}-${chunkIndex}.bin`;
@@ -254,7 +332,7 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
     chunks.push(current);
     current = null;
   };
-  const ensureChunk = async (group: string, lap?: (typeof windows)[number]): Promise<void> => {
+  const ensureChunk = async (group: string, lap?: LegacyLapWindow): Promise<void> => {
     if (current && currentGroup !== group) await finishChunk();
     if (!current) current = await startChunk(group, lap);
     currentGroup = group;
@@ -262,15 +340,16 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
 
   try {
     for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
-      let lap: (typeof windows)[number] | null = null;
+      let lap: LegacyLapWindow | null = null;
       let trailingContext = false;
       if (record.kind === "frame") {
-        if (!activeLap && nextLap < windows.length && windows[nextLap]!.rawByteOffset === record.offset) {
-          activeLap = windows[nextLap++]!;
+        const upcomingLap: LegacyLapWindow | undefined = activeLap ? undefined : windows[nextLap];
+        if (upcomingLap && upcomingLap.rawByteOffset === record.offset) {
+          activeLap = upcomingLap;
+          nextLap++;
           activeLap.startOrdinal = frameOrdinal;
-        }
-        if (!activeLap && nextLap < windows.length && windows[nextLap]!.rawByteOffset! < record.offset) {
-          throw new Error(`Legacy lap offset ${windows[nextLap]!.rawByteOffset} is not aligned to a source frame`);
+        } else if (upcomingLap && upcomingLap.rawByteOffset! < record.offset) {
+          throw new Error(`Legacy lap offset ${upcomingLap.rawByteOffset} is not aligned to a source frame`);
         }
         if (activeLap) {
           lap = activeLap;
@@ -280,15 +359,14 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
             activeLap = null;
           }
         } else {
-          const existingChunk = current as LegacyChunk | null;
-          if (existingChunk?.kind === "lap" && existingChunk.trailingContextFrameCount === undefined) {
-            trailingContext = true;
-          }
+          const previousChunk = current as LegacyChunk | null;
+          trailingContext = previousChunk?.kind === "lap" && previousChunk.trailingContextFrameCount === undefined;
         }
       }
       const group = lap ? String(lap.id) : currentGroup;
       await ensureChunk(group, lap ?? undefined);
-      if (trailingContext) current!.trailingContextFrameCount = (current!.trailingContextFrameCount ?? 0) + 1;
+      const chunk = current!;
+      if (trailingContext) chunk.trailingContextFrameCount = (chunk.trailingContextFrameCount ?? 0) + 1;
       if (record.offset < physicalInputOffset) throw new Error(`Legacy source coordinate regressed at ${record.offset}`);
       physicalInputOffset = record.endOffset;
       let wireLength: number;
@@ -297,35 +375,35 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
         if (version !== 2 && version !== 3) throw new Error(`Unsupported legacy LMU source version ${version}`);
         const partition = partitionLMUSourceFrame(record.frame);
         if (!partition?.companion) throw new Error("Legacy LMU frame cannot be safely partitioned");
-        const frameOffset = current!.physicalOffset;
-        const encoded = current!.encoder.encode(partition.primary, frameOffset);
+        const frameOffset = chunk.physicalOffset;
+        const encoded = chunk.encoder.encode(partition.primary, frameOffset);
         const recordBytes = Buffer.concat([encodeFrameLength(encoded.length, record.frameTimeMs), encoded]);
-        await current!.handle.writeFile(recordBytes);
-        current!.physicalOffset += recordBytes.length;
+        await chunk.handle.writeFile(recordBytes);
+        chunk.physicalOffset += recordBytes.length;
         if (lap) {
           lap.startOrdinal = lap.startOrdinal < 0 ? frameOrdinal : lap.startOrdinal;
-          current!.ownedFrameByteOffset ??= frameOffset;
-          current!.ownedFrameCount++;
+          chunk.ownedFrameByteOffset ??= frameOffset;
+          chunk.ownedFrameCount++;
         }
         const originalLength = getLMUPartitionSourceLength(partition.primary) ?? record.frame.length;
         wireLength = encodeFrameLength(originalLength, record.frameTimeMs).length + originalLength;
-        current!.firstTimestamp ??= record.frameTimeMs;
-        current!.lastTimestamp = record.frameTimeMs;
+        chunk.firstTimestamp ??= record.frameTimeMs;
+        chunk.lastTimestamp = record.frameTimeMs;
         frameOrdinal++;
       } else {
         const payload = record.kind === "parser-bootstrap" ? encodeParserBootstrapFrame(record.gameId, record.payload)
           : record.kind === "segment-boundary" ? encodeSegmentBoundaryFrame()
           : record.kind === "segment-context" ? encodeSegmentContextFrame()
           : encodeSegmentContextEndFrame();
-        await current!.handle.writeFile(payload);
-        current!.physicalOffset += payload.length;
+        await chunk.handle.writeFile(payload);
+        chunk.physicalOffset += payload.length;
         wireLength = record.endOffset - record.offset;
         if (record.kind === "parser-bootstrap") {
-          current!.parserBootstrapHash = createHash("sha256").update(record.payload).digest("hex");
+          chunk.parserBootstrapHash = createHash("sha256").update(record.payload).digest("hex");
         }
       }
-      current!.recordCount++;
-      current!.sourceByteEnd += wireLength;
+      chunk.recordCount++;
+      chunk.sourceByteEnd += wireLength;
       sourceByteOffset += wireLength;
       ordinal++;
     }
@@ -339,30 +417,10 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
         throw new Error(`Legacy lap ${lap.id} does not map to one rewritten chunk`);
       }
     }
-    const publishedChunks = chunks.map((chunk) => ({
-      id: chunk.id, kind: chunk.kind, ...(chunk.lapId ? { lapId: chunk.lapId } : {}),
-      ...(chunk.lapNumber === undefined ? {} : { lapNumber: chunk.lapNumber }),
-      path: basename(chunk.path), byteLength: chunk.physicalOffset, firstOrdinal: chunk.firstOrdinal,
-      recordCount: chunk.recordCount, sourceStart: chunk.firstOrdinal, sourceEnd: chunk.firstOrdinal + chunk.recordCount,
-      sourceByteStart: chunk.sourceByteStart,
-      sourceByteEnd: chunk.sourceByteEnd, sourceRecordByteOffset: chunk.sourceRecordByteOffset,
-      ...(chunk.ownedFrameByteOffset === undefined ? {} : { ownedFrameByteOffset: chunk.ownedFrameByteOffset }),
-      ...(chunk.ownedFrameCount > 0 ? { ownedFrameCount: chunk.ownedFrameCount } : {}),
-      ...(chunk.firstTimestamp === undefined ? {} : { firstTimestamp: chunk.firstTimestamp }),
-      ...(chunk.lastTimestamp === undefined ? {} : { lastTimestamp: chunk.lastTimestamp }),
-      ...(chunk.trailingContextFrameCount ? { trailingContextFrameCount: chunk.trailingContextFrameCount } : {}),
-      ...(chunk.parserBootstrapHash ? { parserBootstrapHash: chunk.parserBootstrapHash } : {}),
-    }));
-    let recordStart = 0;
-    for (const chunk of publishedChunks) {
-      chunk.sourceStart = recordStart;
-      chunk.firstOrdinal = recordStart;
-      recordStart = chunk.sourceEnd;
-    }
     const manifest: Manifest = Schema.decodeSync(ManifestSchema)({
       version: 3, gameId: "lmu", sourceRevision: identity, sourceByteLength: sourceByteOffset,
       sourceRecordCount: ordinal, sourceCoordinates: "native-wire-v1",
-      opponentRetention: "removed", cleanupPending: [basename(candidate.path)], chunks: publishedChunks,
+      opponentRetention: "removed", cleanupPending: [basename(candidate.path)], chunks: describeRewrittenChunks(chunks),
     });
     for (const chunk of chunks) cleanupPaths.push(chunk.path);
     await persistCaptureManifest(manifestPath, manifest);
@@ -370,45 +428,7 @@ async function rewriteLegacyCandidate(candidate: Candidate): Promise<{ freedByte
     const currentSource = await stat(candidate.path);
     const currentRevision = `${currentSource.dev}:${currentSource.ino}:${currentSource.size}:${currentSource.mtimeMs}`;
     if (currentRevision !== candidate.revision) throw new Error("Legacy source changed during staged rewrite");
-    await withDatabaseWrite(() => db.transaction(async (tx) => {
-      const ownerRows = await tx.select({ id: sessions.id, rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile }).from(sessions).all();
-      const owners = ownerRows.filter((row) =>
-        (row.rawFile !== null && resolve(row.rawFile) === candidate.path) ||
-        (row.captureManifestFile !== null && resolve(row.captureManifestFile) === candidate.path),
-      ).map(({ id }) => id).sort((a, b) => a - b);
-      if (owners.length !== 1 || owners[0] !== sessionId || ownerRows.some((row) => row.id === sessionId && row.captureManifestFile !== null)) {
-        throw new Error("Legacy source references changed during staged rewrite");
-      }
-      const checkedSession = await tx.select({
-        gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId,
-        captureLayoutVersion: sessions.captureLayoutVersion, captureFormatVersion: sessions.captureFormatVersion,
-      }).from(sessions).where(eq(sessions.id, sessionId)).get();
-      if (!checkedSession || checkedSession.gameId !== session.gameId || checkedSession.carId !== session.carId ||
-          checkedSession.trackId !== session.trackId || checkedSession.captureLayoutVersion !== null ||
-          checkedSession.captureFormatVersion !== session.captureFormatVersion) {
-        throw new Error("Legacy session metadata changed during staged rewrite");
-      }
-      const checkedLaps = await tx.select({
-        id: laps.id, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
-      }).from(laps).where(eq(laps.sessionId, sessionId)).all();
-      if (checkedLaps.length !== lapRows.length || checkedLaps.some((lap) => {
-        const expected = lapRows.find((row) => row.id === lap.id);
-        return !expected || expected.rawByteOffset !== lap.rawByteOffset || expected.rawFrameCount !== lap.rawFrameCount;
-      })) throw new Error("Legacy lap references changed during staged rewrite");
-      const updated = await tx.update(sessions).set({
-        rawFile: manifestPath, captureLayoutVersion: 1, captureManifestFile: manifestPath,
-        captureArchiveFile: null, captureFormatVersion: 1,
-      }).where(and(eq(sessions.id, sessionId), eq(sessions.rawFile, candidate.path))).run();
-      if (updated.rowsAffected !== 1) throw new Error("Legacy session changed during staged rewrite");
-      for (const lap of windows) {
-        const chunk = chunks.find((entry) => entry.kind === "lap" && entry.lapId === String(lap.id));
-        if (!chunk) throw new Error(`Missing rewritten capture chunk for lap ${lap.id}`);
-        const bound = await tx.update(laps).set({
-          captureChunkId: chunk.id, sourceFrameStart: lap.startOrdinal, sourceFrameCount: lap.rawFrameCount,
-        }).where(and(eq(laps.id, lap.id), eq(laps.sessionId, sessionId))).run();
-        if (bound.rowsAffected !== 1) throw new Error(`Lap ${lap.id} changed during staged rewrite`);
-      }
-    }));
+    await bindRewrittenSession(candidate, session, lapRows, windows, chunks, manifestPath);
     cleanupPaths.splice(cleanupPaths.indexOf(manifestPath), 1);
     for (const chunk of chunks) cleanupPaths.splice(cleanupPaths.indexOf(chunk.path), 1);
     clearCaptureManifestCache(manifestPath);
@@ -466,6 +486,63 @@ function snapshot(): OpponentRemovalStatus {
 
 export function getSessionOpponentRemovalStatus(): OpponentRemovalStatus { return snapshot(); }
 
+async function removeCandidateOpponents(candidate: Candidate, report: OpponentRemovalStatus): Promise<void> {
+  try {
+    const current = await buildPlan({ sessionIds: candidate.sessionIds });
+    const revalidated = current.candidates.find((item) => item.path === candidate.path);
+    if (!revalidated || revalidated.revision !== candidate.revision) throw new Error("Source changed after preview");
+    await executeCandidate(candidate);
+    const publishedPath = candidate.legacy ? `${candidate.path}.opponents-removed.capture-manifest.json` : candidate.path;
+    // executeCandidate has durably published removal; later cleanup failures cannot roll it back.
+    report.removedSessionIds.push(...candidate.sessionIds);
+    report.cleanupPendingSessionIds.push(...candidate.sessionIds);
+    const cleanup = await recoverPendingOpponentRemovalCleanupDetailed(publishedPath);
+    const published = await readManifest(publishedPath);
+    report.freedBytes += cleanup.bytes;
+    if (!(published.cleanupPending?.length ?? 0)) {
+      report.cleanupPendingSessionIds = report.cleanupPendingSessionIds.filter((id) => !candidate.sessionIds.includes(id));
+    }
+  } catch (error) {
+    if (report.removedSessionIds.some((id) => candidate.sessionIds.includes(id)) &&
+        !report.cleanupPendingSessionIds.some((id) => candidate.sessionIds.includes(id))) {
+      report.cleanupPendingSessionIds.push(...candidate.sessionIds);
+    }
+    report.failed.push({ sessionIds: candidate.sessionIds, message: error instanceof Error ? error.message : String(error) });
+  } finally { report.done += candidate.sessionIds.length; }
+}
+
+/** Sessions an automatic pass is done with, so the next one does not read their files again. A failure is tried again after a restart. */
+const settledSessions = new Set<number>();
+
+/** LMU sessions the current settings remove opponents from. A favorite session, or one with a favorite lap, is never among them. */
+async function findSessionsPastOpponentAge(): Promise<number[]> {
+  const { opponentRemovalEnabled, opponentRemovalAgeDays } = loadSettings();
+  if (!opponentRemovalEnabled || isSessionActive()) return [];
+  const cutoffMs = Date.now() - opponentRemovalAgeDays * 24 * 60 * 60 * 1000;
+  const favoriteLaps = readDb.select({ id: laps.sessionId }).from(laps).where(eq(laps.isFavorite, true));
+  const rows = await readDb.select({ id: sessions.id, createdAt: sessions.createdAt }).from(sessions).where(and(
+    eq(sessions.gameId, "lmu"), isNotNull(sessions.rawFile), eq(sessions.isFavorite, false), notInArray(sessions.id, favoriteLaps),
+  )).all();
+  return rows.filter(({ id, createdAt }) => !settledSessions.has(id) && Date.parse(createdAt) < cutoffMs).map(({ id }) => id);
+}
+
+/** Removes opponents from every session past the configured age. The caller holds the maintenance admission. */
+export async function removeAgedOpponents(): Promise<OpponentRemovalStatus> {
+  const report = initialStatus();
+  const sessionIds = await findSessionsPastOpponentAge();
+  if (sessionIds.length === 0) return report;
+  const plan = await buildPlan({ sessionIds });
+  for (const id of plan.preview.skipped.flatMap((item) => item.sessionIds)) settledSessions.add(id);
+  for (const candidate of plan.candidates) {
+    // The driver can start a session, mark a favorite or turn the setting off while earlier recordings are handled.
+    const wanted = new Set(await findSessionsPastOpponentAge());
+    if (!candidate.sessionIds.every((id) => wanted.has(id))) continue;
+    await removeCandidateOpponents(candidate, report);
+    if (!isSessionActive()) for (const id of candidate.sessionIds) settledSessions.add(id);
+  }
+  return report;
+}
+
 export async function startSessionOpponentRemoval(request: OpponentRemovalRequest): Promise<void> {
   assertAvailable();
   const plan = await buildPlan(request);
@@ -476,30 +553,7 @@ export async function startSessionOpponentRemoval(request: OpponentRemovalReques
     cleanupPendingSessionIds: [], skipped: [...plan.preview.skipped], failed: [], error: null };
   const task = Effect.promise(async () => {
     try {
-      for (const candidate of plan.candidates) {
-        try {
-          const current = await buildPlan({ sessionIds: candidate.sessionIds });
-          const revalidated = current.candidates.find((item) => item.path === candidate.path);
-          if (!revalidated || revalidated.revision !== candidate.revision) throw new Error("Source changed after preview");
-          await executeCandidate(candidate);
-          const publishedPath = candidate.legacy ? `${candidate.path}.opponents-removed.capture-manifest.json` : candidate.path;
-          // executeCandidate has durably published removal; later cleanup failures cannot roll it back.
-          status.removedSessionIds.push(...candidate.sessionIds);
-          status.cleanupPendingSessionIds.push(...candidate.sessionIds);
-          const cleanup = await recoverPendingOpponentRemovalCleanupDetailed(publishedPath);
-          const published = await readManifest(publishedPath);
-          status.freedBytes += cleanup.bytes;
-          if (!(published.cleanupPending?.length ?? 0)) {
-            status.cleanupPendingSessionIds = status.cleanupPendingSessionIds.filter((id) => !candidate.sessionIds.includes(id));
-          }
-        } catch (error) {
-          if (status.removedSessionIds.some((id) => candidate.sessionIds.includes(id)) &&
-              !status.cleanupPendingSessionIds.some((id) => candidate.sessionIds.includes(id))) {
-            status.cleanupPendingSessionIds.push(...candidate.sessionIds);
-          }
-          status.failed.push({ sessionIds: candidate.sessionIds, message: error instanceof Error ? error.message : String(error) });
-        } finally { status.done += candidate.sessionIds.length; }
-      }
+      for (const candidate of plan.candidates) await removeCandidateOpponents(candidate, status);
       status.done += status.total - status.done;
       status.status = status.failed.length === 0 && status.skipped.length === 0 && status.cleanupPendingSessionIds.length === 0
         ? "success" : status.removedSessionIds.length > 0 ? "partial" : "error";
@@ -579,8 +633,9 @@ async function recoverPendingOpponentRemovalCleanupDetailed(onlyManifestPath?: s
         cleanupUpdate = { sourceRevision: manifest.sourceRevision, original: pending, remaining };
       }
       if (reclaimedBytes > 0) {
-        reclaimedNativeBytes = manifest.opponentCompanion ? reclaimedBytes
-          : Math.max(0, reclaimedBytes - manifest.chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
+        const storedChunkBytes = manifest.opponentCompanion ? [] : await Promise.all(manifest.chunks.map((chunk) =>
+          stat(resolve(directory, chunk.path)).then((info) => info.size).catch(() => 0)));
+        reclaimedNativeBytes = Math.max(0, reclaimedBytes - storedChunkBytes.reduce((sum, bytes) => sum + bytes, 0));
       }
     });
     for (const sourcePath of indexSources) {

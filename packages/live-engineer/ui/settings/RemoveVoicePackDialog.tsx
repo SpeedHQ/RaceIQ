@@ -1,7 +1,8 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useMessages } from "../bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { m } from "@raceiq/client-platform/messages";
 
 export function RemoveVoicePackDialog({ languageName, onCancel, onConfirm }: { languageName: string | null; onCancel: () => void; onConfirm: () => void }) {
-  const m = useMessages();
   const name = languageName ?? "";
   return <Dialog open={languageName !== null} onOpenChange={(open) => { if (!open) onCancel(); }}>
     <DialogContent size="sm">

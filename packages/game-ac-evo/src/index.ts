@@ -3,7 +3,7 @@ import { acEvoTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
-import { getAcEvoCarByDisplayName, getAcEvoCarByModel, getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
+import { getAcEvoCarByDisplayName, getAcEvoCarByModel, getAcEvoCarName, isSameAcEvoCar } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { LapDetectorAcEvo } from "./lap-detector";
 import { acEvoSetupRanges } from "./setup-ranges";
@@ -67,15 +67,23 @@ export const acEvoServerAdapter: ServerGameAdapter = {
   },
   getCarName(identity: string): string { return getAcEvoCarName(identity); },
   getCarIdByName(name: string): string | undefined { return (getAcEvoCarByModel(name) ?? getAcEvoCarByDisplayName(name))?.name.trim(); },
+  isSameCar: isSameAcEvoCar,
   getTrackName(identity: string): string { return getAcEvoTrackName(identity); },
   getSharedTrackName(identity: string): string | undefined { return getAcEvoSharedTrackName(identity); },
   canHandle: acEvoParser.canHandle,
-  tryParse(buf, state, timestampMs) { return acEvoParser.tryParse(buf, state as never, timestampMs ?? Date.now()); },
-  tryParseLapIndex(buf, state, timestampMs) { return acEvoParser.tryParseLapIndex(buf, state as never, timestampMs ?? Date.now()); },
+  tryParse(buf, state, timestampMs) { return acEvoParser.tryParse(buf, state as never, timestampMs); },
+  tryParseLapIndex(buf, state, timestampMs) { return acEvoParser.tryParseLapIndex(buf, state as never, timestampMs); },
   primeParserState(buf, state) { acEvoParser.primeParserState(buf, state as never); },
   createParserState: acEvoParser.createParserState,
   captureParserCheckpoint(state) { return captureAcEvoParserCheckpoint(state as AcEvoParserCache); },
   restoreParserCheckpoint(_state, payload) { return restoreAcEvoParserCheckpoint(payload); },
+  invalidateDriverEvidence(state) {
+    const cache = state as AcEvoParserCache;
+    cache.driverEvidence.captureAtMs = null;
+    cache.driverEvidence.physicsObservedAtMs = null;
+    cache.driverEvidence.graphicsObservedAtMs = null;
+    cache.driverEvidence.actor = null;
+  },
   createLapDetector: (opts) => new LapDetectorAcEvo(opts),
   aiSystemPrompt: AC_EVO_SYSTEM_PROMPT,
   buildAiContext(packets: TelemetryPacket[]): string { return buildKunosAiContext(packets, false); },

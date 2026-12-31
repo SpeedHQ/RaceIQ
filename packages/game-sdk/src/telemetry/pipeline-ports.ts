@@ -4,6 +4,7 @@ import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/t
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -18,6 +19,14 @@ import {
   TELEMETRY_RESOLVER_VERSION,
 } from "@raceiq/shared/telemetry/resolver/versions";
 import type { ExclusionScopeLap } from "../experiments/auto-exclude";
+import type { DriverAttributionStint, GameIdentityBinding, LapDriverAttribution, NativeDriverActor } from "@raceiq/shared/driver-attribution";
+
+
+export interface CapturedDriverAttribution {
+  stints: DriverAttributionStint[];
+  attribution: LapDriverAttribution;
+  source: { domain: string; startMs: number; endMs: number };
+}
 
 export function currentTelemetryVersionIdentity(gameId: GameId): TelemetryVersionIdentity {
   return {
@@ -60,9 +69,11 @@ export interface CapturedLap {
   classification: LapClassification | null;
   sectors: number[] | null;
   nativeSectors?: number[] | null;
+  timingSource?: "native" | "derived-boundary" | null;
   /** Populated by parseDump helpers for test assertions only — not present in production. */
   packets?: TelemetryPacket[];
   versionIdentity?: TelemetryVersionIdentity;
+  driverAttribution?: CapturedDriverAttribution;
 }
 
 export interface PersistedLapBinding {
@@ -84,6 +95,12 @@ export interface TimeAttackRunRecord {
 export type InsertLapParams = Parameters<DbAdapter["insertLap"]>;
 
 export interface DbAdapter {
+  /** Reserve a persisted recording source before its session starts changing; absent when nothing is persisted. */
+  tryBeginSourceMutation?(sessionId: number): Promise<boolean>;
+  getDriverBindings(actor?: NativeDriverActor | null): Promise<{ revision: number; bindings: GameIdentityBinding[] }>;
+  setSessionDriverAttribution(sessionId: number, stints: readonly DriverAttributionStint[]): Promise<void>;
+  /** Only a genuine fully drained native source close may publish complete original coverage. */
+  finalizeOriginalActivitySource(sessionId: number): Promise<void>;
   resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined | Promise<SessionIdentity | undefined>;
   insertSession(
     carId: string,
@@ -96,6 +113,8 @@ export interface DbAdapter {
   ): Promise<number>;
   /** Stores the game's event ID once; a stored value is never replaced. */
   fillSessionSourceEventId?(sessionId: number, sourceEventId: string): Promise<void>;
+  /** Stores the session's parked suspension height, replacing an earlier estimate. */
+  saveSuspensionIdle?(sessionId: number, idle: SuspensionIdle): Promise<void>;
   insertLap(
     sessionId: number,
     lapNumber: number,
@@ -110,7 +129,11 @@ export interface DbAdapter {
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
     nativeSectors?: number[] | null,
+    timingSource?: "native" | "derived-boundary" | null,
+    driverAttribution?: CapturedDriverAttribution,
   ): Promise<number>;
+  /** Complete the exact retained provisional row without changing its durable identity. */
+  completeProvisionalLap(lapId: number, ...args: InsertLapParams): Promise<number>;
   deleteLap(lapId: number): Promise<void>;
   /** Persist precomputed per-lap fuel/tyre metrics (migration v32 columns).
    *  Called right after insertLap so /lap-metrics is a pure column read and
@@ -184,12 +207,27 @@ export class CapturingDbAdapter implements DbAdapter {
   private _sessionId = 0;
   private _lapId = 0;
   private readonly _lapIds: number[] = [];
+  readonly finalizedOriginalActivities: number[] = [];
+  readonly sessionAttribution = new Map<number, readonly DriverAttributionStint[]>();
+  driverBindings: { revision: number; bindings: GameIdentityBinding[] } = { revision: 0, bindings: [] };
+  getDriverBindings(): Promise<{ revision: number; bindings: GameIdentityBinding[] }> {
+    return Promise.resolve(this.driverBindings);
+  }
+  setSessionDriverAttribution(sessionId: number, stints: readonly DriverAttributionStint[]): Promise<void> {
+    this.sessionAttribution.set(sessionId, structuredClone(stints));
+    return Promise.resolve();
+  }
+  finalizeOriginalActivitySource(sessionId: number): Promise<void> {
+    this.finalizedOriginalActivities.push(sessionId);
+    return Promise.resolve();
+  }
 
   insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
     this.sessions.push({ carId, trackId, gameId, sessionType, versionIdentity, ownership, sourceEventId });
     return Promise.resolve(++this._sessionId);
   }
 
+  // fallow-ignore-next-line unused-class-member -- implements the optional DbAdapter method
   fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session) session.sourceEventId ??= sourceEventId;
@@ -197,19 +235,30 @@ export class CapturingDbAdapter implements DbAdapter {
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {
-    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors] = args;
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution] = args;
     const id = ++this._lapId;
-    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity });
+    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, timingSource, driverAttribution });
     this._lapIds.push(id);
     return Promise.resolve(id);
   }
 
+  completeProvisionalLap(lapId: number, ...args: InsertLapParams): Promise<number> {
+    const index = this._lapIds.indexOf(lapId);
+    const existing = this.laps[index];
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource, driverAttribution] = args;
+    if (!existing || existing.sessionId !== sessionId || existing.lapNumber !== lapNumber ||
+      existing.rawByteOffset !== rawByteOffset || existing.rawFrameCount > rawFrameCount || existing.isValid) {
+      return Promise.reject(new Error("Provisional lap source window changed"));
+    }
+    this.laps[index] = { id: lapId, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId,
+      tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, timingSource, driverAttribution };
+    return Promise.resolve(lapId);
+  }
   /** Resolve the retained raw window for a saved replay identity, including provisional deletions. */
   getCapturedLap(lapId: number): CapturedLap | undefined {
     const index = this._lapIds.indexOf(lapId);
     return index < 0 ? undefined : this.laps[index];
   }
-
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session?.gameId === "ac-evo" && (session.sessionType ?? null) === provisionalType) {
@@ -286,11 +335,17 @@ export class NullWsAdapter implements WsAdapter {
 
 /** No-op database adapter. Used in benchmarks and tests that don't need DB output. */
 export class NullDbAdapter implements DbAdapter {
+  getDriverBindings(): Promise<{ revision: number; bindings: GameIdentityBinding[] }> { return Promise.resolve({ revision: 0, bindings: [] }); }
+  setSessionDriverAttribution(_sessionId: number, _stints: readonly DriverAttributionStint[]): Promise<void> { return Promise.resolve(); }
+  finalizeOriginalActivitySource(_sessionId: number): Promise<void> { return Promise.resolve(); }
   insertSession(_carId: string, _trackId: string, _gameId: GameId, _sessionType?: string, _versionIdentity?: TelemetryVersionIdentity, _ownership?: SessionOwnership): Promise<number> {
     return Promise.resolve(1);
   }
   insertLap(..._args: InsertLapParams): Promise<number> {
     return Promise.resolve(1);
+  }
+  completeProvisionalLap(lapId: number, ..._args: InsertLapParams): Promise<number> {
+    return Promise.resolve(lapId);
   }
   setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null, _tyreCompound: string): Promise<void> {
     return Promise.resolve();

@@ -1,6 +1,8 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { SpectateController, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import { m } from "@raceiq/client-platform/messages";
 import { AnalyseSegmentList } from "./AnalyseSegmentList";
+import { useSegmentInput } from "./use-segment-times";
 
 export function ReplaySegmentsPanel({ lap, controller, segments }: {
   lap: SpectateLap;
@@ -8,17 +10,8 @@ export function ReplaySegmentsPanel({ lap, controller, segments }: {
   segments: readonly SpectateSegment[];
 }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-  const telemetry = useMemo(() => lap.samples.map((sample) => ({
-    values: {
-      ...sample.values,
-      "timing.distance-traveled": lap.trackLengthM ? sample.values["timing.distance-traveled"] : Number.isFinite(sample.distance) ? sample.distance : null,
-      "timing.current-lap": sample.time,
-    },
-    states: {},
-    run: sample.run,
-    freshness: {},
-  })), [lap]);
-  const segmentList = useMemo(() => "opponentLapId" in lap.replay && !(typeof lap.trackLengthM === "number" && Number.isFinite(lap.trackLengthM) && lap.trackLengthM > 0) ? null : Array.from(segments), [lap, segments]);
+  const { complete, telemetry, segmentList } = useSegmentInput(lap, segments);
+  if (!complete) return <p className="p-3 text-app-detail text-app-text-muted">{m.spectate_whole_lap_loading()}</p>;
   let low = 0, high = lap.samples.length;
   while (low < high) {
     const middle = (low + high) >>> 1;

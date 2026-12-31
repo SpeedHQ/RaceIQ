@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 test("packaged access policy stays in production without runtime NODE_ENV", () => {
-  const directory = mkdtempSync(join(tmpdir(), "raceiq-compiled-access-"));
+  // CI keeps temporary files in /dev/shm, where Linux containers refuse to run programs.
+  const cache = fileURLToPath(new URL("../../../node_modules/.cache/", import.meta.url));
+  mkdirSync(cache, { recursive: true });
+  const directory = mkdtempSync(join(cache, "raceiq-compiled-access-"));
   try {
     const entry = join(directory, "entry.ts");
     const binary = join(directory, process.platform === "win32" ? "access.exe" : "access");
@@ -14,7 +16,8 @@ test("packaged access policy stays in production without runtime NODE_ENV", () =
     writeFileSync(
       entry,
       `
-      import { httpAccess } from ${JSON.stringify(source)};
+      import { getHttpAccess } from ${JSON.stringify(source)};
+      const httpAccess = getHttpAccess();
       const req = (origin) => new Request("http://localhost:3117/ws", { headers: { origin } });
       const [unlisted, local] = await Promise.all([
         httpAccess.authorize(req("http://unrelated.localhost:1355")),

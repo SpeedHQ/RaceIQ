@@ -4,6 +4,7 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
+    "./lap-selections": "./lap-selections.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -28,19 +29,48 @@
     "./worker-sql": "./worker-sql.ts",
     "./write-coordination": "./write-coordination.ts",
     "./transaction-statements": "./transaction-statements.ts",
-    "./experiment-run-queries": "./experiment-run-queries.ts"
+    "./test-data-dir": "./test-data-dir.ts",
+    "./test-preload": "./test-preload.ts",
+    "./test-support/native-database-test": "./test-support/native-database-test.ts",
+    "./test-support/migrations": "./test-support/migrations.ts",
+    "./experiment-run-queries": "./experiment-run-queries.ts",
+    "./migration-history": "./migration-history.ts",
+    "./driver-summary-ledger-queries": "./driver-summary-ledger-queries.ts",
+    "./lap-guid": "./lap-guid.ts",
+    "./local-account-queries": "./local-account-queries.ts",
+    "./online-fastest-lap-queries": "./online-fastest-lap-queries.ts",
+    "./online-recording-source-queries": "./online-recording-source-queries.ts",
+    "./online-upload-queries": "./online-upload-queries.ts",
+    "./original-activity-queries": "./original-activity-queries.ts",
+    "./recording-origin": "./recording-origin.ts"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@raceiq/capture-formats": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.2.1"
+    "effect": "4.2.2",
+    "libsql": "^0.5.29"
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/db",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/db",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/db"
+  },
+  "devDependencies": {
+    "libsql": "^0.5.29"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "./test-preload.ts"
+      ]
+    }
   }
 }

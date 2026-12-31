@@ -1,5 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
+import { InfoTooltip } from "@raceiq/client-ui/InfoTooltip";
+import { Button } from "@raceiq/client-ui/button";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { ConsistencyCard } from "./ConsistencyCard";
 import type { TrackLap } from "../../../contracts/laps";
 import { rangeBandGradient } from "./helpers";
 import { summariseConsistency } from "@raceiq/shared/racing/sessions/dashboard";
@@ -8,9 +15,9 @@ import { buildPaceStats, paceTrend, rollingMedian, sessionDeviations, type PaceT
 const RECORD = "var(--lap-record)";
 const IMPROVED = "var(--lap-pace-on-target)";
 const REGRESSED = "var(--lap-pace-off-target)";
-const PANEL = "rounded-lg border border-app-border bg-app-bg p-3";
-const LABEL = "text-app-label uppercase tracking-wider text-app-text-muted";
-const SCOPE = "font-mono text-app-compact text-app-text-dim";
+const PANEL = "rounded-app-card bg-app-card px-[22px] pt-5 pb-[22px]";
+const LABEL = "text-app-heading font-semibold text-app-text";
+const SCOPE = "text-app-compact text-app-text-dim";
 const EMPTY = "—";
 
 export function signedSeconds(seconds: number): string {
@@ -32,7 +39,6 @@ interface PacePoint {
 }
 
 function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: TrackLap[]; grouping: PaceGrouping }) {
-  const { formatLapTime, m } = useTracksCatalogueHost();
   const [hovered, setHovered] = useState<number | null>(null);
   const medians = points.map((point) => point.median);
   let fastest = Infinity;
@@ -52,9 +58,9 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
   const ticks = [high, low + range * 2 / 3, low + range / 3, low];
   return (
     <div className="flex gap-2">
-      <div className="relative h-40 w-14 shrink-0 font-mono text-app-compact tabular-nums text-app-text-dim" aria-hidden="true" data-testid="pace-chart-y-axis">
-        {ticks.map((tick) => (
-          <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: `${(y(tick) / CHART_H) * 100}%` }}>
+      <div className="relative h-40 w-14 shrink-0 text-app-compact tabular-nums text-app-text-dim" aria-hidden="true" data-testid="pace-chart-y-axis">
+        {ticks.map((tick, index) => (
+          <span key={index} className="absolute right-0 -translate-y-1/2" style={{ top: `${(y(tick) / CHART_H) * 100}%` }}>
             {formatLapTime(tick)}
           </span>
         ))}
@@ -68,8 +74,8 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
         onPointerLeave={() => setHovered(null)}
       >
         <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" className="h-40 w-full" role="img" aria-label={m.trackdetail_pace_over_time()} data-testid="pace-chart">
-          {ticks.map((tick) => (
-            <line key={tick} x1={0} x2={CHART_W} y1={y(tick)} y2={y(tick)} stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {ticks.map((tick, index) => (
+            <line key={index} x1={0} x2={CHART_W} y1={y(tick)} y2={y(tick)} stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
           {hovered != null && (
             <line x1={x(hovered)} x2={x(hovered)} y1={0} y2={CHART_H} stroke="var(--app-text-secondary)" strokeWidth={1} vectorEffect="non-scaling-stroke" data-testid="pace-chart-cursor" />
@@ -92,11 +98,11 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
             data-testid="pace-chart-tooltip"
           >
             <div className="text-app-text-dim">{hoveredPoint.label}</div>
-            <div className="font-mono tabular-nums" style={{ color: hoveredPoint.time === runningBest[hovered] ? RECORD : undefined }}>
+            <div className="tabular-nums" style={{ color: hoveredPoint.time === runningBest[hovered] ? RECORD : undefined }}>
               {formatLapTime(hoveredPoint.time)} <span className="text-app-text-dim">{signedSeconds(hoveredPoint.time - low)}</span>
             </div>
             <div className="text-app-text-dim">
-              {m.track_detail_median()} <span className="font-mono tabular-nums text-app-text">{formatLapTime(hoveredPoint.median)}</span>
+              {m.track_detail_median()} <span className="tabular-nums text-app-text">{formatLapTime(hoveredPoint.median)}</span>
             </div>
           </div>
         )}
@@ -106,28 +112,27 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
 }
 
 function TrendTile({ label, tooltip, trend, format, testId }: { label: string; tooltip?: string; trend: PaceTrend | null; format: (value: number) => string; testId: string }) {
-  const { InfoTooltip, m } = useTracksCatalogueHost();
   const series = trend?.series ?? [];
   const low = Math.min(...series);
   const range = Math.max(...series) - low || 1;
   const points = series.map((value, index) => `${(index / (series.length - 1)) * 100},${22 - ((value - low) / range) * 20}`).join(" ");
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid={testId}>
-      <div className={`${LABEL} flex items-center gap-1`}>
+      <div className="flex items-center gap-1 text-app-label text-app-text-muted">
         {label}
         {tooltip && <InfoTooltip width="xs">{tooltip}</InfoTooltip>}
       </div>
-      <div className="font-mono text-app-subtext tabular-nums text-app-text">{trend ? format(trend.overall) : EMPTY}</div>
+      <div className="text-app-subtext tabular-nums text-app-text">{trend ? format(trend.overall) : EMPTY}</div>
       <div className="truncate text-app-compact text-app-text-dim">
         {trend?.change != null ? (
           <>
-            <span className="font-mono tabular-nums" style={{ color: trend.change < 0 ? IMPROVED : trend.change > 0 ? REGRESSED : undefined }}>
+            <span className="tabular-nums" style={{ color: trend.change < 0 ? IMPROVED : trend.change > 0 ? REGRESSED : undefined }}>
               {signedSeconds(trend.change)}
             </span>{" "}
             {m.trackdetail_vs_first_session()}
           </>
         ) : (
-          <span className="font-mono">{m.track_detail_last_100()}</span>
+          <span>{m.track_detail_last_100()}</span>
         )}
       </div>
       <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-6 w-full" aria-hidden="true">
@@ -160,7 +165,6 @@ function RangeBar({ min, max, med, p25, p75, height }: { min: number; max: numbe
 }
 
 function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sectorCount: number; leading: ReactNode }) {
-  const { InfoTooltip, formatLapTime, m } = useTracksCatalogueHost();
   const times = laps.map((lap) => lap.lapTime).sort((a, b) => a - b);
   const hasLaps = times.length > 0;
   const minT = times[0];
@@ -202,12 +206,12 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
     </div>
   );
   return (
-    <div className="-mb-3 columns-1 gap-3 *:mb-3 *:break-inside-avoid @2xl/workspace:columns-2 @5xl/workspace:mb-0 @5xl/workspace:grid @5xl/workspace:grid-cols-4 @5xl/workspace:items-start @5xl/workspace:*:mb-0">
+    <div className="-mb-[14px] columns-1 gap-[14px] *:mb-[14px] *:break-inside-avoid @2xl/workspace:columns-2 @[84rem]/workspace:sticky @[84rem]/workspace:top-(--lap-toolbar-height) @[84rem]/workspace:col-start-1 @[84rem]/workspace:row-span-2 @[84rem]/workspace:row-start-1 @[84rem]/workspace:mb-0 @[84rem]/workspace:flex @[84rem]/workspace:max-h-[calc(100cqh-var(--lap-toolbar-height))] @[84rem]/workspace:flex-col @[84rem]/workspace:self-start @[84rem]/workspace:overflow-y-auto @[84rem]/workspace:rounded-app-card @[84rem]/workspace:*:mb-0 @[84rem]/workspace:*:shrink-0">
       {leading}
       <div className={`${PANEL} flex min-w-0 flex-col gap-2`} data-testid="pace-distribution">
         {panelHeader(m.trackdetail_lap_spread(), m.trackdetail_lap_spread_caption())}
         {hasLaps ? <RangeBar min={minT} max={maxT} med={medT} p25={p25} p75={p75} height="h-2" /> : <div className="h-2 rounded-full bg-app-surface-alt" />}
-        <div className="flex items-center justify-between font-mono text-app-detail tabular-nums">
+        <div className="flex items-center justify-between text-app-detail tabular-nums">
           <span style={{ color: hasLaps ? RECORD : undefined }}>{hasLaps ? formatLapTime(minT) : EMPTY}</span>
           <span className="text-app-text-dim" data-testid="pace-distribution-worst">{hasLaps ? formatLapTime(maxT) : EMPTY}</span>
         </div>
@@ -216,12 +220,12 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
             <span className="inline-block h-1.5 w-2.5 rounded-sm" style={{ background: IMPROVED, opacity: 0.7 }} />
             {m.track_detail_typical_range()}
           </span>
-          <span className="font-mono tabular-nums text-app-text" data-testid="pace-distribution-typical">{hasLaps ? `${formatLapTime(p25)} – ${formatLapTime(p75)}` : EMPTY}</span>
+          <span className="tabular-nums text-app-text" data-testid="pace-distribution-typical">{hasLaps ? `${formatLapTime(p25)} – ${formatLapTime(p75)}` : EMPTY}</span>
         </div>
       </div>
       <div className={`${PANEL} flex min-w-0 flex-col gap-2`} data-testid="pace-sector-ranges">
         {panelHeader(m.trackdetail_sector_spread(), m.trackdetail_sector_spread_caption())}
-        {sectorStats.length === 0 && <div className="font-mono text-app-detail text-app-text-dim">{EMPTY}</div>}
+        {sectorStats.length === 0 && <div className="text-app-detail text-app-text-dim">{EMPTY}</div>}
         {sectorStats.map((sector) => (
           <div key={sector.label} className="flex flex-col gap-0.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -231,7 +235,7 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
                   <InfoTooltip width="xs">{m.trackdetail_most_variance_tooltip()}</InfoTooltip>
                 )}
               </span>
-              <div className="flex items-baseline gap-2 font-mono text-app-detail tabular-nums" data-testid={`pace-sector-${sector.label}`}>
+              <div className="flex items-baseline gap-2 text-app-detail tabular-nums" data-testid={`pace-sector-${sector.label}`}>
                 <span className="text-app-text-secondary">{formatLapTime(sector.med)}</span>
                 <span style={{ color: REGRESSED }}>{signedSeconds(sector.med - sector.min)}</span>
               </div>
@@ -242,14 +246,14 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
       </div>
       <div className={`${PANEL} flex min-w-0 flex-col gap-1.5`} data-testid="pace-by-lap-number">
         {panelHeader(m.trackdetail_best_by_lap_number(), m.trackdetail_best_by_lap_number_caption())}
-        {lapNumbers.length < 2 && <div className="font-mono text-app-detail text-app-text-dim">{EMPTY}</div>}
+        {lapNumbers.length < 2 && <div className="text-app-detail text-app-text-dim">{EMPTY}</div>}
         {lapNumbers.length > 1 && lapNumbers.map((entry) => (
           <div key={entry.lapNumber} className="flex items-center gap-2">
-            <span className="w-6 shrink-0 text-right font-mono text-app-label text-app-text-secondary">#{entry.lapNumber}</span>
+            <span className="w-6 shrink-0 text-right text-app-label text-app-text-secondary">#{entry.lapNumber}</span>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-app-surface-alt">
               <div className="h-full rounded-full" style={{ width: `${100 - ((entry.best - lapNumberBest) / lapNumberRange) * 100}%`, background: "var(--app-accent)", opacity: 0.4 }} />
             </div>
-            <span className="shrink-0 font-mono text-app-detail tabular-nums" style={{ color: entry.best === lapNumberBest ? RECORD : "var(--app-text)" }}>{formatLapTime(entry.best)}</span>
+            <span className="shrink-0 text-app-detail tabular-nums" style={{ color: entry.best === lapNumberBest ? RECORD : "var(--app-text)" }}>{formatLapTime(entry.best)}</span>
             <span className="shrink-0 text-app-compact text-app-text-secondary">×{entry.count}</span>
           </div>
         ))}
@@ -258,8 +262,7 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
   );
 }
 
-export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onShowLaps }: { laps: TrackLap[]; sectorCount: number; freeRoamRuns: boolean; emptyMessage: string; onShowLaps: (lapIds: number[]) => void }) {
-  const { Button, ConsistencyCard, InfoTooltip, ToggleGroup03, formatLapTime, m, parseUtcTimestamp } = useTracksCatalogueHost();
+export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onShowLaps, lapTable }: { laps: TrackLap[]; sectorCount: number; freeRoamRuns: boolean; emptyMessage: string; onShowLaps: (lapIds: number[]) => void; lapTable?: ReactNode }) {
   const [grouping, setGrouping] = useState<PaceGrouping>("laps");
   const stats = useMemo(() => buildPaceStats(laps, sectorCount, freeRoamRuns), [laps, sectorCount, freeRoamRuns]);
   const consistency = useMemo(() => summariseConsistency(sessionDeviations(stats?.sessions ?? [])), [stats]);
@@ -292,13 +295,14 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
     { key: "left-on-table", label: m.trackdetail_left_on_table(), tooltip: m.trackdetail_left_on_table_tooltip(), trend: paceTrend(sessions, (session) => session.leftOnTable, theoretical?.gap ?? null), format: seconds },
   ];
   return (
-    <div className="flex flex-col gap-3" data-testid="pace-panel">
-      <div className="grid gap-3 @3xl/workspace:grid-cols-2">
+    <div className="flex flex-col gap-[14px] @[84rem]/workspace:grid @[84rem]/workspace:grid-cols-[minmax(300px,372px)_minmax(0,1fr)] @[84rem]/workspace:grid-rows-[auto_1fr]" data-testid="pace-panel">
+      <div className="grid gap-[14px] @3xl/workspace:grid-cols-2 @[84rem]/workspace:col-start-2 @[84rem]/workspace:grid-cols-[minmax(0,9fr)_minmax(0,5fr)]">
         <div className={`${PANEL} flex min-w-0 flex-col gap-3`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className={LABEL}>{m.trackdetail_pace_over_time()}</div>
               <ToggleGroup03
+                variant="pills"
                 ariaLabel={m.trackdetail_pace_over_time()}
                 value={grouping}
                 onValueChange={(value) => setGrouping(value as PaceGrouping)}
@@ -316,7 +320,7 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
             {headline.map((item) => (
               <div key={item.key} data-testid={`pace-${item.key}`}>
                 <div className="text-app-label text-app-text-dim">{item.label}</div>
-                <div className="font-mono text-app-subtext tabular-nums" style={{ color: item.color }}>{item.value}</div>
+                <div className="text-app-subtext tabular-nums" style={{ color: item.color }}>{item.value}</div>
               </div>
             ))}
           </div>
@@ -328,13 +332,13 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pl-16 text-app-compact text-app-text-dim">
-            <span className="font-mono">{stats ? 1 : 0}</span>
+            <span>{stats ? 1 : 0}</span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-3" style={{ background: RECORD }} />{m.label_best()}</span>
               <span className="flex items-center gap-1"><span className="inline-block w-3 border-t border-dashed border-app-text-secondary" />{m.track_detail_median()}</span>
               <span className="flex items-center gap-1"><span className="inline-block w-3 border-t border-dashed" style={{ borderColor: REGRESSED }} />{m.track_detail_p95()}</span>
             </span>
-            <span className="font-mono">{pacePoints.length}</span>
+            <span>{pacePoints.length}</span>
           </div>
         </div>
         <div className="flex min-w-0" data-testid="pace-consistency-chart">
@@ -355,19 +359,19 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
                 </div>
                 <div className={SCOPE}>{m.track_detail_last_100()}</div>
               </div>
-              <div className="font-mono text-xl tabular-nums" style={{ color: theoretical ? RECORD : undefined }} data-testid="pace-theoretical-total">
-                {theoretical ? formatLapTime(theoretical.total) : EMPTY}
+              <div className="text-logbook-figure leading-[1.1] font-semibold tabular-nums" style={{ color: theoretical ? RECORD : undefined }} data-testid="pace-theoretical-total">
+                <DotNumber value={theoretical ? formatLapTime(theoretical.total) : EMPTY} />
               </div>
               {theoretical && (
                 <>
                   <div className="text-app-compact text-app-text-dim">
-                    {m.trackdetail_gap_to_best()} <span className="font-mono tabular-nums text-app-text-secondary">{signedSeconds(-theoretical.gap)}</span>
+                    {m.trackdetail_gap_to_best()} <span className="tabular-nums text-app-text-secondary">{signedSeconds(-theoretical.gap)}</span>
                   </div>
                   <Button
                     type="button"
                     variant="app-ghost"
                     onClick={() => onShowLaps([...new Set(theoretical.sectors.map((sector) => sector.lap.lapId))])}
-                    className="-mx-2 flex h-auto flex-col items-stretch gap-1 rounded-md border-t border-app-border px-2 pt-2 pb-1 font-normal hover:bg-app-surface-alt"
+                    className="flex h-auto flex-col items-stretch gap-1 !rounded-[14px] !border-0 bg-app-card-raised px-[14px] py-3 font-normal hover:bg-app-surface-hover"
                     data-testid="pace-theoretical-laps"
                   >
                     {theoretical.sectors.map((sector, index) => (
@@ -376,7 +380,7 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
                         <span className="min-w-0 flex-1 truncate text-left text-app-compact text-app-text-dim">
                           {shortDate(sector.lap.createdAt)} · {m.label_lap()} {sector.lap.lapNumber}
                         </span>
-                        <span className="font-mono tabular-nums text-app-text">{formatLapTime(sector.time)}</span>
+                        <span className="tabular-nums text-app-text">{formatLapTime(sector.time)}</span>
                       </div>
                     ))}
                     <span className="text-left text-app-compact text-app-accent">{m.trackdetail_show_source_laps()}</span>
@@ -394,7 +398,7 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
               {stats.carBests.map((car) => (
                 <div key={car.carId} className="flex items-baseline justify-between gap-2 text-app-label">
                   <span className="min-w-0 truncate text-app-text-secondary">{car.carName}</span>
-                  <span className="font-mono tabular-nums text-app-text">{formatLapTime(car.best)}</span>
+                  <span className="tabular-nums text-app-text">{formatLapTime(car.best)}</span>
                 </div>
               ))}
             </div>
@@ -405,6 +409,7 @@ export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onSho
         </div>
         }
       />
+      {lapTable && <div className="min-w-0 @[84rem]/workspace:col-start-2 @[84rem]/workspace:grid">{lapTable}</div>}
     </div>
   );
 }

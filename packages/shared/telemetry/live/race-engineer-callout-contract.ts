@@ -105,7 +105,7 @@ export const RACE_ENGINEER_AUTOMATIC_EVENTS = [
   "OvertakingAidsMonitor", "FrozenOrderMonitor", "Ratings", "MulticlassWarnings", "DriverSwaps", "SessionEndMessages",
 ] as const;
 
-export type RaceEngineerAutomaticEvent = (typeof RACE_ENGINEER_AUTOMATIC_EVENTS)[number];
+type RaceEngineerAutomaticEvent = (typeof RACE_ENGINEER_AUTOMATIC_EVENTS)[number];
 export type RaceEngineerEventFamily = RaceEngineerAutomaticEvent | "Spotter";
 export const RACE_ENGINEER_CALLOUT_SEMANTIC_IDS = Object.freeze(
   [...new Set(Object.values(RACE_ENGINEER_SEMANTIC_GROUPS).flat())],

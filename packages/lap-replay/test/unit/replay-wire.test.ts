@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { LmuLiveContextWire, LmuObservationWire, LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
-import { createSemanticReplayEncoder, decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
+import { createSemanticReplayEncoder, decodeBackgroundLapTelemetry, decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import type { SemanticLapTelemetry, SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
 
 function resolved(semanticId: string, value: unknown, unit: string | null): LmuResolvedValueWire {
@@ -200,4 +200,15 @@ describe("semantic replay wire codec", () => {
     sparseContext.envelopes[0]!.lmu!.supplemental = Array(1);
     expect(() => decodeSemanticLapTelemetry(sparseContext)).toThrow();
   });
+});
+
+test("background decoding returns the same replay and shares unchanged scalars between frames", async () => {
+  const input = lap(Array.from({ length: 70 }, (_, index) => frame(index, context([setup()]))));
+  const decoded = await decodeBackgroundLapTelemetry(json(packSemanticLapTelemetry(input)));
+  expect(decoded).toEqual(input);
+  const [first, second] = decoded.envelopes;
+  expect(second!.values[2]).toBe(first!.values[2]!);
+  expect(second!.values[3]).toBe(first!.values[3]!);
+  expect(Object.isFrozen(first!.values[3])).toBe(true);
+  expect(second!.values[1]).not.toBe(first!.values[1]!);
 });

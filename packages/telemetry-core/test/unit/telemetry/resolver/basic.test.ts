@@ -350,4 +350,41 @@ describe("compiled telemetry resolver", () => {
       state: "missing",
     });
   });
+
+  test("shares a resolved value within one frame and never across frames", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "acc", requested: [{ semanticId: "motion.speed" }] });
+    const slot = resolver.slot("motion.speed");
+    const observation = (updateSequence: bigint) => ({ timestamp: { domain: "session" as const, milliseconds: 1_000 }, updateSequence });
+    const view = resolver.createFrameView(packet("acc", { Speed: 42 }), observation(1n));
+    const first = view.resolveValue(slot);
+    expect(view.resolveMany([slot, slot])).toEqual([first, first]);
+    expect(view.resolveMany([slot])[0]).toBe(first);
+    expect(view.resolveBoolean(slot).value).toBe(true);
+    const sample = view.resolveSample(slot);
+    expect(Object.keys(sample).sort()).toEqual(["freshness", "semanticId", "state", "unit", "value"]);
+    sample.value = 0;
+    expect(view.resolveValue(slot)).toBe(first);
+    expect(view.resolveSample(slot).value).toBe(42);
+
+    const next = resolver.createFrameView(packet("acc", { Speed: 43 }), observation(2n), view);
+    expect(next.resolveValue(slot)).toMatchObject({ value: 43 });
+    expect(first.value).toBe(42);
+  });
+});
+
+test("a value resolved as another type is converted or reported invalid", () => {
+  const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+    simulator: "acc",
+    requested: [{ semanticId: "motion.speed" }, { semanticId: "race.pit-status" }],
+  });
+  const view = resolver.createFrameView(packet("acc", { acc: { pitStatus: "out" } as never }), {
+    timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n,
+  });
+  const speed = resolver.slot("motion.speed");
+  const pitStatus = resolver.slot("race.pit-status");
+  expect(view.resolveNumber(speed)).toMatchObject({ value: 42, state: "ok" });
+  expect(view.resolveBoolean(speed)).toMatchObject({ value: true, state: "ok" });
+  expect(view.resolveValue(pitStatus)).toMatchObject({ value: "out", state: "ok" });
+  expect(view.resolveNumber(pitStatus)).toMatchObject({ value: null, state: "invalid", confidence: 0, confidenceComponents: { inputCompleteness: 0 } });
+  expect(view.resolveBoolean(pitStatus)).toMatchObject({ value: null, state: "invalid", confidence: 0 });
 });

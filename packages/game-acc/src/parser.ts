@@ -6,7 +6,6 @@
 
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { PHYSICS, GRAPHICS, STATIC, FLAG_STATUS } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "./utils";
 
@@ -62,6 +61,207 @@ const PENALTY_TYPE_NAMES: Record<number, string> = {
   22: "disqualified-wrong-way",
 };
 
+export function hasAccPages(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
+  return physicsBuf.length >= PHYSICS.SIZE && graphicsBuf.length >= GRAPHICS.MIN_SIZE && staticBuf.length >= STATIC.SIZE;
+}
+
+/** Slot of the player's car in the graphics page's 60-entry car arrays; 0 when it is not listed. */
+export function accPlayerSlot(graphicsBuf: Buffer): number {
+  const playerCarID = graphicsBuf.readInt32LE(GRAPHICS.playerCarID.offset);
+  if (playerCarID <= 0) return 0;
+  for (let slot = 0; slot < 60; slot++) {
+    if (graphicsBuf.readInt32LE(GRAPHICS.carIDBase.offset + slot * 4) === playerCarID) return slot;
+  }
+  return 0;
+}
+
+/** ACC reports an unset lap time as i32 max. */
+export function accLapSeconds(milliseconds: number): number {
+  return milliseconds > 0 && milliseconds !== 0x7fffffff ? milliseconds / 1000 : 0;
+}
+
+export function accPitStatus(graphicsBuf: Buffer): "in_pit" | "pit_lane" | "out" {
+  if (graphicsBuf.readInt32LE(GRAPHICS.isInPit.offset)) return "in_pit";
+  return graphicsBuf.readInt32LE(GRAPHICS.isInPitLane.offset) ? "pit_lane" : "out";
+}
+
+/** V3-only tail field, absent in legacy 1320-byte recordings. */
+export function accIsValidLap(graphicsBuf: Buffer): boolean | null {
+  if (graphicsBuf.length < GRAPHICS.isValidLap.offset + 4) return null;
+  const value = graphicsBuf.readInt32LE(GRAPHICS.isValidLap.offset);
+  if (value === 1) return true;
+  return value === 0 ? false : null;
+}
+
+/** Live rev limit from physics, or the static page's maximum while physics reports 0. */
+function engineMaxRpm(liveMaxRpm: number, staticMaxRpm: number): number {
+  return liveMaxRpm || staticMaxRpm;
+}
+
+type AccForecastFields = Pick<KunosExtendedData, "rainIntensityCode" | "rainIntensityIn10min" | "rainIntensityIn30min" | "gapAheadMs" | "gapBehindMs">;
+
+/** Graphics tail fields; each key exists only when the captured page reaches it. */
+function readAccForecastFields(graphicsBuf: Buffer): AccForecastFields {
+  return {
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensity.offset + 4
+      ? { rainIntensityCode: graphicsBuf.readInt32LE(GRAPHICS.rainIntensity.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn10min.offset + 4
+      ? { rainIntensityIn10min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn10min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn30min.offset + 4
+      ? { rainIntensityIn30min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn30min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.gapBehind.offset + 4
+      ? {
+          gapAheadMs: graphicsBuf.readInt32LE(GRAPHICS.gapAhead.offset),
+          gapBehindMs: graphicsBuf.readInt32LE(GRAPHICS.gapBehind.offset),
+        } : {}),
+  };
+}
+
+function readAccExtendedData(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): KunosExtendedData {
+  // Runtime intervention — reading all candidate offsets so we can see
+  // which ones ACC populates on this install.
+  const tcFloat = physicsBuf.readFloatLE(PHYSICS.tc.offset);
+  const absFloat = physicsBuf.readFloatLE(PHYSICS.abs.offset);
+
+  const penalty = graphicsBuf.readInt32LE(GRAPHICS.penalty.offset);
+  const rainTyres = graphicsBuf.readInt32LE(GRAPHICS.rainTyres.offset);
+  const tireCompound = readWString(graphicsBuf, GRAPHICS.currentTyreCompound.offset, GRAPHICS.currentTyreCompound.size);
+  const chBase = PHYSICS.contactHeadingBase.offset;
+
+  return {
+    sessionType: SESSION_TYPE_NAMES[graphicsBuf.readInt32LE(GRAPHICS.session.offset)] ?? "unknown",
+    sessionTimeLeftMs: accSessionTimeLeftMs(graphicsBuf),
+    totalLaps: accTotalLaps(graphicsBuf),
+    penalty,
+    penaltyType: PENALTY_TYPE_NAMES[penalty] ?? "unknown",
+    penaltyTime: graphicsBuf.readFloatLE(GRAPHICS.penaltyTime.offset),
+    tireCompound: tireCompound || (rainTyres ? "wet_compound" : "dry_compound"),
+    // Tire core temps (°C)
+    tireCoreTemp: [
+      physicsBuf.readFloatLE(PHYSICS.tyreCoreFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreCoreFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreCoreRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreCoreRR.offset),
+    ],
+    // Reserved inner/middle/outer fields; ACC does not populate them.
+    tireInnerTemp: [
+      physicsBuf.readFloatLE(PHYSICS.tyreTempInnerFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempInnerFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempInnerRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempInnerRR.offset),
+    ],
+    tireMiddleTemp: [
+      physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleRR.offset),
+    ],
+    tireOuterTemp: [
+      physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRR.offset),
+    ],
+    // Camber (radians, negative = top of tire leaning in)
+    tireCamber: [
+      physicsBuf.readFloatLE(PHYSICS.camberFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.camberFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.camberRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.camberRR.offset),
+    ],
+    // Vertical wheel load per tyre (N) — offsets 72-84, previously skipped
+    wheelLoad: [
+      physicsBuf.readFloatLE(PHYSICS.wheelLoadFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.wheelLoadFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.wheelLoadRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.wheelLoadRR.offset),
+    ],
+    // Ride height (m) front/rear + CG height (m) — previously skipped
+    rideHeight: [
+      physicsBuf.readFloatLE(PHYSICS.rideHeightF.offset),
+      physicsBuf.readFloatLE(PHYSICS.rideHeightR.offset),
+    ],
+    cgHeight: physicsBuf.readFloatLE(PHYSICS.cgHeight.offset),
+    tireRadius: [
+      staticBuf.readFloatLE(STATIC.tyreRadiusFL.offset),
+      staticBuf.readFloatLE(STATIC.tyreRadiusFR.offset),
+      staticBuf.readFloatLE(STATIC.tyreRadiusRL.offset),
+      staticBuf.readFloatLE(STATIC.tyreRadiusRR.offset),
+    ],
+    // Per-tire contact heading (unit vec, world space, forward-rolling dir)
+    tireContactHeading: [
+      [
+        physicsBuf.readFloatLE(chBase),
+        physicsBuf.readFloatLE(chBase + 4),
+        physicsBuf.readFloatLE(chBase + 8),
+      ],
+      [
+        physicsBuf.readFloatLE(chBase + 12),
+        physicsBuf.readFloatLE(chBase + 16),
+        physicsBuf.readFloatLE(chBase + 20),
+      ],
+      [
+        physicsBuf.readFloatLE(chBase + 24),
+        physicsBuf.readFloatLE(chBase + 28),
+        physicsBuf.readFloatLE(chBase + 32),
+      ],
+      [
+        physicsBuf.readFloatLE(chBase + 36),
+        physicsBuf.readFloatLE(chBase + 40),
+        physicsBuf.readFloatLE(chBase + 44),
+      ],
+    ],
+    brakePadCompound: 0,
+    // Brake pad & disc life (mm remaining)
+    brakePadWear: [
+      physicsBuf.readFloatLE(PHYSICS.padLifeFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.padLifeFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.padLifeRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.padLifeRR.offset),
+    ],
+    // Electronics from graphics (integers, the "setting level" values)
+    tc: graphicsBuf.readInt32LE(GRAPHICS.tcGraphics.offset),
+    tcCut: graphicsBuf.readInt32LE(GRAPHICS.tcCut.offset),
+    abs: graphicsBuf.readInt32LE(GRAPHICS.absGraphics.offset),
+    engineMap: graphicsBuf.readInt32LE(GRAPHICS.engineMap.offset),
+    brakeBias: physicsBuf.readFloatLE(PHYSICS.brakeBias.offset),
+    tcIntervention: tcFloat > 0.01 ? 1 : 0,
+    absIntervention: absFloat > 0.01 ? 1 : 0,
+    tcRaw: tcFloat,
+    absRaw: absFloat,
+    slipVibrations: physicsBuf.readFloatLE(PHYSICS.slipVibrations.offset),
+    absVibrations: physicsBuf.readFloatLE(PHYSICS.absVibrations.offset),
+    rainIntensity: 0,
+    trackGripStatus: "unknown", // extended field, not in base .h
+    windSpeed: graphicsBuf.readFloatLE(GRAPHICS.windSpeed.offset),
+    windDirection: graphicsBuf.readFloatLE(GRAPHICS.windDirection.offset),
+    // Ambient air / track surface temp (°C) — base-struct fields (airTemp @288,
+    // roadTemp @292) from the official SharedFileOut.h.
+    airTempC: physicsBuf.readFloatLE(PHYSICS.airTemp.offset),
+    roadTempC: physicsBuf.readFloatLE(PHYSICS.roadTemp.offset),
+    flagStatus: FLAG_STATUS[graphicsBuf.readInt32LE(GRAPHICS.flag.offset)] ?? "none",
+    drsAvailable: false,
+    drsEnabled: false,
+    pitStatus: accPitStatus(graphicsBuf),
+    isValidLap: accIsValidLap(graphicsBuf),
+    sessionTimeRemainingSeconds: graphicsBuf.readFloatLE(GRAPHICS.sessionTimeLeft.offset) / 1000,
+    penaltyCode: penalty,
+    waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
+    ...readAccForecastFields(graphicsBuf),
+    fuelPerLap: graphicsBuf.readFloatLE(GRAPHICS.fuelXLap.offset), // litres
+    currentSectorIndex: graphicsBuf.readInt32LE(GRAPHICS.currentSectorIndex.offset),
+    lastSectorTime: graphicsBuf.readInt32LE(GRAPHICS.lastSectorTime.offset),
+    // Damage (0..1)
+    carDamage: {
+      front: physicsBuf.readFloatLE(PHYSICS.damFront.offset),
+      rear: physicsBuf.readFloatLE(PHYSICS.damRear.offset),
+      left: physicsBuf.readFloatLE(PHYSICS.damLeft.offset),
+      right: physicsBuf.readFloatLE(PHYSICS.damRight.offset),
+      centre: physicsBuf.readFloatLE(PHYSICS.damCentre.offset),
+    },
+  };
+}
+
 /**
  * Parse the three ACC shared memory buffers into a unified TelemetryPacket.
  * Returns null if the buffers are too small.
@@ -70,15 +270,9 @@ export function parseAccBuffers(
   physicsBuf: Buffer,
   graphicsBuf: Buffer,
   staticBuf: Buffer,
-  overrides?: { carId?: string; trackId?: string; gameId?: GameId; playerSlot?: number; timestampMs?: number }
+  overrides?: { carId?: string; trackId?: string; timestampMs?: number }
 ): TelemetryPacket | null {
-  if (
-    physicsBuf.length < PHYSICS.SIZE ||
-    graphicsBuf.length < GRAPHICS.MIN_SIZE ||
-    staticBuf.length < STATIC.SIZE
-  ) {
-    return null;
-  }
+  if (!hasAccPages(physicsBuf, graphicsBuf, staticBuf)) return null;
 
   // --- Physics ---
   const gas = physicsBuf.readFloatLE(PHYSICS.gas.offset);
@@ -110,104 +304,34 @@ export function parseAccBuffers(
   const pressRL = physicsBuf.readFloatLE(PHYSICS.tyrePressureRL.offset);
   const pressRR = physicsBuf.readFloatLE(PHYSICS.tyrePressureRR.offset);
 
-  // Tire core temps (°C)
-  const coreFL = physicsBuf.readFloatLE(PHYSICS.tyreCoreFL.offset);
-  const coreFR = physicsBuf.readFloatLE(PHYSICS.tyreCoreFR.offset);
-  const coreRL = physicsBuf.readFloatLE(PHYSICS.tyreCoreRL.offset);
-  const coreRR = physicsBuf.readFloatLE(PHYSICS.tyreCoreRR.offset);
-
   // Legacy ACC tire-temperature alias (°C); ACC exposes core, not surface.
   const tempFL = physicsBuf.readFloatLE(PHYSICS.tyreTempFL.offset);
   const tempFR = physicsBuf.readFloatLE(PHYSICS.tyreTempFR.offset);
   const tempRL = physicsBuf.readFloatLE(PHYSICS.tyreTempRL.offset);
   const tempRR = physicsBuf.readFloatLE(PHYSICS.tyreTempRR.offset);
 
-  // Reserved inner/middle/outer fields; ACC does not populate them.
+  const coreFL = physicsBuf.readFloatLE(PHYSICS.tyreCoreFL.offset);
+  const coreFR = physicsBuf.readFloatLE(PHYSICS.tyreCoreFR.offset);
+  const coreRL = physicsBuf.readFloatLE(PHYSICS.tyreCoreRL.offset);
+  const coreRR = physicsBuf.readFloatLE(PHYSICS.tyreCoreRR.offset);
   const innerFL = physicsBuf.readFloatLE(PHYSICS.tyreTempInnerFL.offset);
   const innerFR = physicsBuf.readFloatLE(PHYSICS.tyreTempInnerFR.offset);
   const innerRL = physicsBuf.readFloatLE(PHYSICS.tyreTempInnerRL.offset);
   const innerRR = physicsBuf.readFloatLE(PHYSICS.tyreTempInnerRR.offset);
-  const outerFL = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFL.offset);
-  const outerFR = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFR.offset);
-  const outerRL = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRL.offset);
-  const outerRR = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRR.offset);
-
   const middleFL = physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleFL.offset);
   const middleFR = physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleFR.offset);
   const middleRL = physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleRL.offset);
   const middleRR = physicsBuf.readFloatLE(PHYSICS.tyreTempMiddleRR.offset);
-
-  // Camber (radians, negative = top of tire leaning in)
-  const camberFL = physicsBuf.readFloatLE(PHYSICS.camberFL.offset);
-  const camberFR = physicsBuf.readFloatLE(PHYSICS.camberFR.offset);
-  const camberRL = physicsBuf.readFloatLE(PHYSICS.camberRL.offset);
-  const camberRR = physicsBuf.readFloatLE(PHYSICS.camberRR.offset);
-
-  // Vertical wheel load per tyre (N) — offsets 72-84, previously skipped
-  const loadFL = physicsBuf.readFloatLE(PHYSICS.wheelLoadFL.offset);
-  const loadFR = physicsBuf.readFloatLE(PHYSICS.wheelLoadFR.offset);
-  const loadRL = physicsBuf.readFloatLE(PHYSICS.wheelLoadRL.offset);
-  const loadRR = physicsBuf.readFloatLE(PHYSICS.wheelLoadRR.offset);
-
-  // Ride height (m) front/rear + CG height (m) — previously skipped
-  const rideHeightF = physicsBuf.readFloatLE(PHYSICS.rideHeightF.offset);
-  const rideHeightR = physicsBuf.readFloatLE(PHYSICS.rideHeightR.offset);
-  const cgHeight = physicsBuf.readFloatLE(PHYSICS.cgHeight.offset);
-
-  // Ambient air / track surface temp (°C) — base-struct fields (airTemp @288,
-  // roadTemp @292) from the official SharedFileOut.h. Guard on buffer length so
-  // truncated legacy bins yield null rather than reading past the end.
-  const airTempC =
-    physicsBuf.length >= PHYSICS.airTemp.offset + 4
-      ? physicsBuf.readFloatLE(PHYSICS.airTemp.offset)
-      : null;
-  const roadTempC =
-    physicsBuf.length >= PHYSICS.roadTemp.offset + 4
-      ? physicsBuf.readFloatLE(PHYSICS.roadTemp.offset)
-      : null;
-
-  // Per-tire contact heading (unit vec, world space, forward-rolling dir)
-  const chBase = PHYSICS.contactHeadingBase.offset;
-  const contactHeading: [
-    [number, number, number],
-    [number, number, number],
-    [number, number, number],
-    [number, number, number],
-  ] = [
-    [
-      physicsBuf.readFloatLE(chBase),
-      physicsBuf.readFloatLE(chBase + 4),
-      physicsBuf.readFloatLE(chBase + 8),
-    ],
-    [
-      physicsBuf.readFloatLE(chBase + 12),
-      physicsBuf.readFloatLE(chBase + 16),
-      physicsBuf.readFloatLE(chBase + 20),
-    ],
-    [
-      physicsBuf.readFloatLE(chBase + 24),
-      physicsBuf.readFloatLE(chBase + 28),
-      physicsBuf.readFloatLE(chBase + 32),
-    ],
-    [
-      physicsBuf.readFloatLE(chBase + 36),
-      physicsBuf.readFloatLE(chBase + 40),
-      physicsBuf.readFloatLE(chBase + 44),
-    ],
-  ];
-
+  const outerFL = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFL.offset);
+  const outerFR = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterFR.offset);
+  const outerRL = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRL.offset);
+  const outerRR = physicsBuf.readFloatLE(PHYSICS.tyreTempOuterRR.offset);
 
   // Brake temps (°C)
   const brTempFL = physicsBuf.readFloatLE(PHYSICS.brakeTempFL.offset);
   const brTempFR = physicsBuf.readFloatLE(PHYSICS.brakeTempFR.offset);
   const brTempRL = physicsBuf.readFloatLE(PHYSICS.brakeTempRL.offset);
   const brTempRR = physicsBuf.readFloatLE(PHYSICS.brakeTempRR.offset);
-
-  // Brake pad & disc life (mm remaining)
-  const padFL = physicsBuf.readFloatLE(PHYSICS.padLifeFL.offset);
-  const padFR = physicsBuf.readFloatLE(PHYSICS.padLifeFR.offset);
-  const padRL = physicsBuf.readFloatLE(PHYSICS.padLifeRL.offset);
-  const padRR = physicsBuf.readFloatLE(PHYSICS.padLifeRR.offset);
 
   // Suspension
   const suspFL = physicsBuf.readFloatLE(PHYSICS.suspTravelFL.offset);
@@ -236,77 +360,23 @@ export function parseAccBuffers(
   const rotRL = physicsBuf.readFloatLE(PHYSICS.wheelRotRL.offset);
   const rotRR = physicsBuf.readFloatLE(PHYSICS.wheelRotRR.offset);
 
-  // Damage (0..1)
-  const damFront = physicsBuf.readFloatLE(PHYSICS.damFront.offset);
-  const damRear = physicsBuf.readFloatLE(PHYSICS.damRear.offset);
-  const damLeft = physicsBuf.readFloatLE(PHYSICS.damLeft.offset);
-  const damRight = physicsBuf.readFloatLE(PHYSICS.damRight.offset);
-  const damCentre = physicsBuf.readFloatLE(PHYSICS.damCentre.offset);
-
-  // Runtime intervention — reading all candidate offsets so we can see
-  // which ones ACC populates on this install.
-  const tcFloat = physicsBuf.readFloatLE(PHYSICS.tc.offset);
-  const absFloat = physicsBuf.readFloatLE(PHYSICS.abs.offset);
-  const slipVib = physicsBuf.readFloatLE(PHYSICS.slipVibrations.offset);
-  const absVib = physicsBuf.readFloatLE(PHYSICS.absVibrations.offset);
-  const tcActive = tcFloat > 0.01 ? 1 : 0;
-  const absActive = absFloat > 0.01 ? 1 : 0;
-  const brakeBias = physicsBuf.readFloatLE(PHYSICS.brakeBias.offset);
   const currentMaxRpm = physicsBuf.readInt32LE(PHYSICS.currentMaxRpm.offset);
 
   // --- Graphics ---
   const status = graphicsBuf.readInt32LE(GRAPHICS.status.offset);
   const completedLaps = graphicsBuf.readInt32LE(GRAPHICS.completedLaps.offset);
   const position = graphicsBuf.readInt32LE(GRAPHICS.position.offset);
-  const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS.iCurrentTime.offset);
-  const iLastTime = graphicsBuf.readInt32LE(GRAPHICS.iLastTime.offset);
-  const iBestTime = graphicsBuf.readInt32LE(GRAPHICS.iBestTime.offset);
+  const currentLap = accLapSeconds(graphicsBuf.readInt32LE(GRAPHICS.iCurrentTime.offset));
+  const lastLap = accLapSeconds(graphicsBuf.readInt32LE(GRAPHICS.iLastTime.offset));
+  const bestLap = accLapSeconds(graphicsBuf.readInt32LE(GRAPHICS.iBestTime.offset));
   const distanceTraveled = graphicsBuf.readFloatLE(GRAPHICS.distanceTraveled.offset);
-  const isInPit = graphicsBuf.readInt32LE(GRAPHICS.isInPit.offset);
-  const isInPitLane = graphicsBuf.readInt32LE(GRAPHICS.isInPitLane.offset);
-  const currentSectorIndex = graphicsBuf.readInt32LE(GRAPHICS.currentSectorIndex.offset);
-  const lastSectorTime = graphicsBuf.readInt32LE(GRAPHICS.lastSectorTime.offset);
-  const flag = graphicsBuf.readInt32LE(GRAPHICS.flag.offset);
+  const rainTyres = graphicsBuf.readInt32LE(GRAPHICS.rainTyres.offset);
 
   // Car world position from graphics: find player slot via playerCarID
-  // overrides.playerSlot takes precedence (used by AC Evo which calibrates slot externally)
-  let playerSlot = overrides?.playerSlot ?? 0;
-  if (overrides?.playerSlot === undefined) {
-    const playerCarID = graphicsBuf.readInt32LE(GRAPHICS.playerCarID.offset);
-    if (playerCarID > 0) {
-      for (let i = 0; i < 60; i++) {
-        if (graphicsBuf.readInt32LE(GRAPHICS.carIDBase.offset + i * 4) === playerCarID) {
-          playerSlot = i;
-          break;
-        }
-      }
-    }
-  }
+  const playerSlot = accPlayerSlot(graphicsBuf);
   const carX = graphicsBuf.readFloatLE(GRAPHICS.carCoordinatesBase.offset + playerSlot * 12);
   const carY = graphicsBuf.readFloatLE(GRAPHICS.carCoordinatesBase.offset + playerSlot * 12 + 4);
   const carZ = graphicsBuf.readFloatLE(GRAPHICS.carCoordinatesBase.offset + playerSlot * 12 + 8);
-
-  // Electronics from graphics (integers, the "setting level" values)
-  const tc = graphicsBuf.readInt32LE(GRAPHICS.tcGraphics.offset);
-  const tcCut = graphicsBuf.readInt32LE(GRAPHICS.tcCut.offset);
-  const engineMap = graphicsBuf.readInt32LE(GRAPHICS.engineMap.offset);
-  const absLevel = graphicsBuf.readInt32LE(GRAPHICS.absGraphics.offset);
-  const fuelPerLap = graphicsBuf.readFloatLE(GRAPHICS.fuelXLap.offset); // litres
-
-  const windSpeed = graphicsBuf.readFloatLE(GRAPHICS.windSpeed.offset);
-  const windDirection = graphicsBuf.readFloatLE(GRAPHICS.windDirection.offset);
-  const rainTyres = graphicsBuf.readInt32LE(GRAPHICS.rainTyres.offset);
-  const penalty = graphicsBuf.readInt32LE(GRAPHICS.penalty.offset);
-  const penaltyTime = graphicsBuf.readFloatLE(GRAPHICS.penaltyTime.offset);
-
-
-  // V3-only tail fields (absent in legacy 1320-byte recordings). Null on V2.
-  const isValidLapValue = graphicsBuf.length >= GRAPHICS.isValidLap.offset + 4
-    ? graphicsBuf.readInt32LE(GRAPHICS.isValidLap.offset)
-    : null;
-  const isValidLap = isValidLapValue === 1 ? true : isValidLapValue === 0 ? false : null;
-
-  const tireCompound = readWString(graphicsBuf, GRAPHICS.currentTyreCompound.offset, GRAPHICS.currentTyreCompound.size);
 
   // --- Static ---
   const maxRpm = staticBuf.readInt32LE(STATIC.maxRpm.offset);
@@ -315,107 +385,23 @@ export function parseAccBuffers(
   const suspMaxFR = staticBuf.readFloatLE(STATIC.suspMaxFR.offset);
   const suspMaxRL = staticBuf.readFloatLE(STATIC.suspMaxRL.offset);
   const suspMaxRR = staticBuf.readFloatLE(STATIC.suspMaxRR.offset);
-  const tyreRadFL = staticBuf.readFloatLE(STATIC.tyreRadiusFL.offset);
-  const tyreRadFR = staticBuf.readFloatLE(STATIC.tyreRadiusFR.offset);
-  const tyreRadRL = staticBuf.readFloatLE(STATIC.tyreRadiusRL.offset);
-  const tyreRadRR = staticBuf.readFloatLE(STATIC.tyreRadiusRR.offset);
 
   // --- Derived values ---
-  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
   const speed = speedKmh / 3.6;
-
-  const INV = 0x7fffffff;
-  const currentLap = iCurrentTime > 0 && iCurrentTime !== INV ? iCurrentTime / 1000 : 0;
-  const lastLap = iLastTime > 0 && iLastTime !== INV ? iLastTime / 1000 : 0;
-  const bestLap = iBestTime > 0 && iBestTime !== INV ? iBestTime / 1000 : 0;
-
-  const trackGripStatus = "unknown"; // extended field, not in base .h
-  const flagStatus = FLAG_STATUS[flag] ?? "none";
-
-  let pitStatus = "out";
-  if (isInPit) pitStatus = "in_pit";
-  else if (isInPitLane) pitStatus = "pit_lane";
-
+  // ACC gear: 0=R, 1=N, 2+=forward. App uses 0=R, 11=N, 1+=forward
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const isRaceOn = status === 2 ? 1 : 0;
 
-  const acc: KunosExtendedData = {
-    sessionType: SESSION_TYPE_NAMES[graphicsBuf.readInt32LE(GRAPHICS.session.offset)] ?? "unknown",
-    sessionTimeLeftMs: accSessionTimeLeftMs(graphicsBuf),
-    totalLaps: accTotalLaps(graphicsBuf),
-    penalty,
-    penaltyType: PENALTY_TYPE_NAMES[penalty] ?? "unknown",
-    penaltyTime,
-    tireCompound: tireCompound || (rainTyres ? "wet_compound" : "dry_compound"),
-    tireCoreTemp: [coreFL, coreFR, coreRL, coreRR],
-    tireInnerTemp: [innerFL, innerFR, innerRL, innerRR],
-    tireMiddleTemp: [middleFL, middleFR, middleRL, middleRR],
-    tireOuterTemp: [outerFL, outerFR, outerRL, outerRR],
-    tireCamber: [camberFL, camberFR, camberRL, camberRR],
-    wheelLoad: [loadFL, loadFR, loadRL, loadRR],
-    rideHeight: [rideHeightF, rideHeightR],
-    cgHeight,
-    tireRadius: [tyreRadFL, tyreRadFR, tyreRadRL, tyreRadRR],
-    tireContactHeading: contactHeading,
-    brakePadCompound: 0,
-    brakePadWear: [padFL, padFR, padRL, padRR],
-    tc,
-    tcCut,
-    abs: absLevel,
-    engineMap,
-    brakeBias,
-    tcIntervention: tcActive,
-    absIntervention: absActive,
-    tcRaw: tcFloat,
-    absRaw: absFloat,
-    slipVibrations: slipVib,
-    absVibrations: absVib,
-    rainIntensity: 0,
-    trackGripStatus,
-    windSpeed,
-    windDirection,
-    airTempC,
-    roadTempC,
-    flagStatus,
-    drsAvailable: false,
-    drsEnabled: false,
-    pitStatus,
-    isValidLap,
-    sessionTimeRemainingSeconds: graphicsBuf.readFloatLE(GRAPHICS.sessionTimeLeft.offset) / 1000,
-    penaltyCode: graphicsBuf.readInt32LE(GRAPHICS.penalty.offset),
-    waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
-    ...(graphicsBuf.length >= GRAPHICS.rainIntensity.offset + 4
-      ? { rainIntensityCode: graphicsBuf.readInt32LE(GRAPHICS.rainIntensity.offset) } : {}),
-    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn10min.offset + 4
-      ? { rainIntensityIn10min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn10min.offset) } : {}),
-    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn30min.offset + 4
-      ? { rainIntensityIn30min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn30min.offset) } : {}),
-    ...(graphicsBuf.length >= GRAPHICS.gapBehind.offset + 4
-      ? {
-          gapAheadMs: graphicsBuf.readInt32LE(GRAPHICS.gapAhead.offset),
-          gapBehindMs: graphicsBuf.readInt32LE(GRAPHICS.gapBehind.offset),
-        } : {}),
-    fuelPerLap,
-    currentSectorIndex,
-    lastSectorTime,
-    carDamage: {
-      front: damFront,
-      rear: damRear,
-      left: damLeft,
-      right: damRight,
-      centre: damCentre,
-    },
-  };
-
   const packet: TelemetryPacket = {
-    gameId: overrides?.gameId ?? "acc",
-    acc,
+    gameId: "acc",
+    acc: readAccExtendedData(physicsBuf, graphicsBuf, staticBuf),
     IsRaceOn: isRaceOn,
     TimestampMS: overrides?.timestampMs ?? 0,
 
-    EngineMaxRpm: currentMaxRpm || maxRpm,
+    EngineMaxRpm: engineMaxRpm(currentMaxRpm, maxRpm),
     EngineIdleRpm: 0,
     CurrentEngineRpm: rpms,
 

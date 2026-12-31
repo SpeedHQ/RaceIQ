@@ -1,4 +1,4 @@
-import type { AssistantUiSpeechPlayback, AssistantUiSpeechPlayer, AssistantUiVoiceHost } from "../../../contracts";
+import type { SpeechPlayback, SpeechPlayer, VoiceIo } from "./voice-io";
 
 export type SpeechNotice = "tts-missing" | "tts-start-failed" | "tts-crashed" | "tts-failed";
 
@@ -6,8 +6,8 @@ const PREEMPTED_RETRY_MS = 500;
 const MAX_PREEMPTED_RETRIES = 30;
 
 interface SpeechQueueOptions {
-  synthesize: AssistantUiVoiceHost["synthesize"];
-  player: AssistantUiSpeechPlayer;
+  synthesize: VoiceIo["synthesize"];
+  player: SpeechPlayer;
   /** True while speech is being generated and none of the reply has been heard yet. */
   onPreparing: (preparing: boolean) => void;
   onSpeaking: () => void;
@@ -20,7 +20,7 @@ interface Sentence { text: string; failures: number; preempted: number; broken?:
 /** Speaks sentences in order, fetching at most one ahead of the one playing. */
 export class SpeechQueue {
   private queue: Sentence[] = [];
-  private inflight: { sentence: Sentence; playback: AssistantUiSpeechPlayback }[] = [];
+  private inflight: { sentence: Sentence; playback: SpeechPlayback }[] = [];
   private controller = new AbortController();
   private pumping = false;
   private finished = false;
@@ -103,7 +103,7 @@ export class SpeechQueue {
   }
 
   private async speak(sentence: Sentence, signal: AbortSignal): Promise<void> {
-    let playback: AssistantUiSpeechPlayback | undefined;
+    let playback: SpeechPlayback | undefined;
     try {
       const response = await this.options.synthesize(sentence.text, signal);
       if (signal.aborted) return;
@@ -131,7 +131,7 @@ export class SpeechQueue {
     else await delay(PREEMPTED_RETRY_MS);
   }
 
-  private async abandonSpeech(response: Awaited<ReturnType<AssistantUiVoiceHost["synthesize"]>>, signal: AbortSignal): Promise<void> {
+  private async abandonSpeech(response: Awaited<ReturnType<VoiceIo["synthesize"]>>, signal: AbortSignal): Promise<void> {
     const body = await response.json().catch(() => null) as { reason?: string } | null;
     if (signal.aborted) return;
     this.queue = [];
@@ -140,7 +140,7 @@ export class SpeechQueue {
     this.options.onNotice(body?.reason === "executable-missing" ? "tts-missing" : body?.reason === "crashed" ? "tts-crashed" : "tts-start-failed");
   }
 
-  private play(sentence: Sentence, body: ReadableStream<Uint8Array>, signal: AbortSignal): AssistantUiSpeechPlayback {
+  private play(sentence: Sentence, body: ReadableStream<Uint8Array>, signal: AbortSignal): SpeechPlayback {
     const playback = this.options.player.play(body);
     const entry = { sentence, playback };
     this.inflight.push(entry);
@@ -160,14 +160,14 @@ export class SpeechQueue {
     return playback;
   }
 
-  private async retryFailed(sentence: Sentence, playback: AssistantUiSpeechPlayback | undefined): Promise<void> {
+  private async retryFailed(sentence: Sentence, playback: SpeechPlayback | undefined): Promise<void> {
     if (playback) this.requeueBroken(sentence, playback);
     sentence.failures += 1;
     if (sentence.failures > 1) this.drop("tts-failed");
     else await delay(PREEMPTED_RETRY_MS);
   }
 
-  private requeueBroken(sentence: Sentence, playback: AssistantUiSpeechPlayback): void {
+  private requeueBroken(sentence: Sentence, playback: SpeechPlayback): void {
     const index = this.inflight.findIndex((entry) => entry.playback === playback);
     if (index >= 0) this.inflight.splice(index, 1);
     playback.cancel();

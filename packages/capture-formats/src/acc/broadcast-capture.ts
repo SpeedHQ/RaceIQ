@@ -1,13 +1,16 @@
 const META_FRAME_MAGIC = 0xffffffff;
 
 export const ACC_BROADCAST_CAPTURE_MAGIC = 0x42434341;
-export const ACC_BROADCAST_CAPTURE_VERSION = 2;
+const ACC_BROADCAST_CAPTURE_VERSION = 3;
 const ACC_BROADCAST_CAPTURE_MIN_VERSION = 1;
+const ACC_BROADCAST_RESTART_VERSION = 3;
 export const ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES = 8 * 1024 * 1024;
 
 export type AccBroadcastCaptureEventKind = "datagram" | "socket-open" | "socket-close" | "socket-error" | "explicit-reset" | "queue-overflow";
 export type AccBroadcastCaptureEvent = { sequence: number; receivedAtMs: number; kind: AccBroadcastCaptureEventKind; payload: Buffer };
 export type AccBroadcastCaptureBatch = { frameReceivedAtMs: number; events: readonly AccBroadcastCaptureEvent[] };
+/** Recorders before version 3 did not notice a restart that kept its session index, so their recordings hold no new entry list for it. */
+export type RecordedAccBroadcastBatch = AccBroadcastCaptureBatch & { detectsRestarts: boolean };
 export type AccBroadcastCaptureCursor = { sequence: number; frameReceivedAtMs: number };
 
 const KIND: Record<AccBroadcastCaptureEventKind, number> = { datagram: 1, "socket-open": 2, "socket-close": 3, "socket-error": 4, "explicit-reset": 5, "queue-overflow": 6 };
@@ -33,7 +36,7 @@ export function encodeAccBroadcastCaptureRecord(batch: AccBroadcastCaptureBatch)
   return payload;
 }
 
-export function decodeAccBroadcastCaptureRecord(bytes: Uint8Array): AccBroadcastCaptureBatch {
+export function decodeAccBroadcastCaptureRecord(bytes: Uint8Array): RecordedAccBroadcastBatch {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (data.length < 20 || data.readUInt32LE(0) !== ACC_BROADCAST_CAPTURE_MAGIC) throw new Error("invalid ACCB magic");
   const version = data.readUInt32LE(4);
@@ -55,5 +58,5 @@ export function decodeAccBroadcastCaptureRecord(bytes: Uint8Array): AccBroadcast
     at += length;
   }
   if (at !== data.length) throw new Error("trailing ACCB bytes");
-  return { frameReceivedAtMs, events };
+  return { frameReceivedAtMs, events, detectsRestarts: version >= ACC_BROADCAST_RESTART_VERSION };
 }

@@ -1,6 +1,6 @@
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 
-export interface IRacingMapPoint {
+interface IRacingMapPoint {
   x: number;
   z: number;
 }
@@ -8,13 +8,13 @@ export interface IRacingMapPoint {
 export interface IRacingMapLabel extends IRacingMapPoint {
   text: string;
 }
-export type IRacingPitLineKind = "pit-road" | "merge-line";
+type IRacingPitLineKind = "pit-road" | "merge-line";
 
 export interface IRacingPitLine {
   kind: IRacingPitLineKind;
   points: IRacingMapPoint[];
 }
-export interface IRacingMapEdges {
+interface IRacingMapEdges {
   leftEdge: IRacingMapPoint[];
   rightEdge: IRacingMapPoint[];
 }
@@ -453,6 +453,11 @@ function arcPoints(
   return result;
 }
 
+/** Numbers each supported path command consumes. */
+const PATH_ARGUMENT_COUNTS: Partial<Record<string, number>> = {
+  M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0,
+};
+
 /**
  * Parse and flatten the commands used by iRacing's Illustrator-exported map
  * layers. Keeping this server-side turns the filled active-layer ribbon into
@@ -478,14 +483,11 @@ function parsePathData(pathData: string): ParsedPath {
     index + count <= tokens.length &&
     !tokens.slice(index, index + count).some(isCommand);
   const take = () => Number(tokens[index++]);
-  const absolutePoint = (
-    x: number,
-    y: number,
-    relative: boolean,
-  ): SvgPoint =>
-    relative
-      ? { x: current.x + x, y: current.y + y }
-      : { x, y };
+  const takePoint = (relative: boolean): SvgPoint => {
+    const x = take();
+    const y = take();
+    return relative ? { x: current.x + x, y: current.y + y } : { x, y };
+  };
   const append = (point: SvgPoint) => {
     if (!contour) {
       contour = [current];
@@ -495,121 +497,94 @@ function parsePathData(pathData: string): ParsedPath {
     current = point;
   };
 
+  const appendCubic = (control1: SvgPoint, control2: SvgPoint, end: SvgPoint) => {
+    const start = current;
+    for (let step = 1; step <= 10; step++) {
+      append(cubicPoint(start, control1, control2, end, step / 10));
+    }
+    lastCubicControl = control2;
+  };
+  const appendQuadratic = (control: SvgPoint, end: SvgPoint) => {
+    const start = current;
+    for (let step = 1; step <= 10; step++) {
+      append(quadraticPoint(start, control, end, step / 10));
+    }
+    lastQuadraticControl = control;
+  };
+  /** Smooth curves mirror the previous curve's control point, when there is one. */
+  const mirrored = (control: SvgPoint | null): SvgPoint =>
+    control
+      ? { x: current.x * 2 - control.x, y: current.y * 2 - control.y }
+      : current;
+
   while (index < tokens.length) {
     if (isCommand(tokens[index])) command = tokens[index++];
-    if (!command) break;
-    const relative = command === command.toLowerCase();
     const upper = command.toUpperCase();
+    const argumentCount = PATH_ARGUMENT_COUNTS[upper];
+    // A malformed or unsupported command must not spin forever.
+    if (argumentCount === undefined || !hasNumbers(argumentCount)) break;
+    const relative = command !== upper;
+    const cubicControl = lastCubicControl;
+    const quadraticControl = lastQuadraticControl;
+    lastCubicControl = null;
+    lastQuadraticControl = null;
 
-    if (upper === "Z") {
-      if (contour && !pointEquals(contour.at(-1)!, contourStart)) {
-        contour.push({ ...contourStart });
+    switch (upper) {
+      case "M":
+        current = takePoint(relative);
+        contourStart = { ...current };
+        contour = [current];
+        contours.push(contour);
+        // Further coordinate pairs after a move are lines.
+        command = relative ? "l" : "L";
+        break;
+      case "L":
+        append(takePoint(relative));
+        break;
+      case "H": {
+        const x = take();
+        append({ x: relative ? current.x + x : x, y: current.y });
+        break;
       }
-      current = { ...contourStart };
-      contour = null;
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-      command = "";
-      continue;
+      case "V": {
+        const y = take();
+        append({ x: current.x, y: relative ? current.y + y : y });
+        break;
+      }
+      case "C":
+        appendCubic(takePoint(relative), takePoint(relative), takePoint(relative));
+        break;
+      case "S":
+        appendCubic(mirrored(cubicControl), takePoint(relative), takePoint(relative));
+        break;
+      case "Q":
+        appendQuadratic(takePoint(relative), takePoint(relative));
+        break;
+      case "T":
+        appendQuadratic(mirrored(quadraticControl), takePoint(relative));
+        break;
+      case "A": {
+        const start = current;
+        const rx = take();
+        const ry = take();
+        const rotation = take();
+        const largeArc = take() !== 0;
+        const sweep = take() !== 0;
+        const end = takePoint(relative);
+        for (const point of arcPoints(start, rx, ry, rotation, largeArc, sweep, end)) {
+          append(point);
+        }
+        break;
+      }
+      case "Z":
+        if (contour && !pointEquals(contour.at(-1)!, contourStart)) {
+          contour.push({ ...contourStart });
+        }
+        current = { ...contourStart };
+        contour = null;
+        command = "";
+        break;
     }
-
-    if (upper === "M") {
-      if (!hasNumbers(2)) break;
-      const next = absolutePoint(take(), take(), relative);
-      current = next;
-      contourStart = { ...next };
-      contour = [next];
-      contours.push(contour);
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-      command = relative ? "l" : "L";
-      continue;
-    }
-
-    if (upper === "L" && hasNumbers(2)) {
-      append(absolutePoint(take(), take(), relative));
-    } else if (upper === "H" && hasNumbers(1)) {
-      const x = take();
-      append({ x: relative ? current.x + x : x, y: current.y });
-    } else if (upper === "V" && hasNumbers(1)) {
-      const y = take();
-      append({ x: current.x, y: relative ? current.y + y : y });
-    } else if (upper === "C" && hasNumbers(6)) {
-      const start = current;
-      const control1 = absolutePoint(take(), take(), relative);
-      const control2 = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(cubicPoint(start, control1, control2, end, step / 10));
-      }
-      lastCubicControl = control2;
-      lastQuadraticControl = null;
-    } else if (upper === "S" && hasNumbers(4)) {
-      const start = current;
-      const control1 = lastCubicControl
-        ? {
-            x: start.x * 2 - lastCubicControl.x,
-            y: start.y * 2 - lastCubicControl.y,
-          }
-        : start;
-      const control2 = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(cubicPoint(start, control1, control2, end, step / 10));
-      }
-      lastCubicControl = control2;
-      lastQuadraticControl = null;
-    } else if (upper === "Q" && hasNumbers(4)) {
-      const start = current;
-      const control = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(quadraticPoint(start, control, end, step / 10));
-      }
-      lastQuadraticControl = control;
-      lastCubicControl = null;
-    } else if (upper === "T" && hasNumbers(2)) {
-      const start = current;
-      const control: SvgPoint = lastQuadraticControl
-        ? {
-            x: start.x * 2 - lastQuadraticControl.x,
-            y: start.y * 2 - lastQuadraticControl.y,
-          }
-        : start;
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(quadraticPoint(start, control, end, step / 10));
-      }
-      lastQuadraticControl = control;
-      lastCubicControl = null;
-    } else if (upper === "A" && hasNumbers(7)) {
-      const start = current;
-      const rx = take();
-      const ry = take();
-      const rotation = take();
-      const largeArc = take() !== 0;
-      const sweep = take() !== 0;
-      const end = absolutePoint(take(), take(), relative);
-      for (const point of arcPoints(
-        start,
-        rx,
-        ry,
-        rotation,
-        largeArc,
-        sweep,
-        end,
-      )) {
-        append(point);
-      }
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-    } else {
-      // A malformed or unsupported command must not spin forever.
-      break;
-    }
-
-    if (upper !== "C" && upper !== "S") lastCubicControl = null;
-    if (upper !== "Q" && upper !== "T") lastQuadraticControl = null;
   }
 
   return {
@@ -630,6 +605,45 @@ function allContours(svg: string): SvgPoint[][] {
     (pathData) => parsePathData(pathData).contours,
   );
 }
+function transformedPoint(tag: string, point: SvgPoint): SvgPoint {
+  let { x, y } = point;
+  const transforms = [...(svgAttribute(tag, "transform") ?? "").matchAll(/(translate|rotate|scale)\(([^)]*)\)/gi)].reverse();
+  for (const transform of transforms) {
+    const values = numberTokens(transform[2]!);
+    switch (transform[1]!.toLowerCase()) {
+      case "translate":
+        x += values[0] ?? 0; y += values[1] ?? 0;
+        break;
+      case "scale":
+        x *= values[0] ?? 1; y *= values[1] ?? values[0] ?? 1;
+        break;
+      case "rotate": {
+        const angle = (values[0] ?? 0) * Math.PI / 180;
+        const cx = values[1] ?? 0, cy = values[2] ?? 0;
+        const dx = x - cx, dy = y - cy;
+        x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+        y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+        break;
+      }
+    }
+  }
+  return { x, y };
+}
+
+/** Centers of start-finish lines drawn as plain shapes. Polygons are direction arrows, not the line. */
+function startFinishLineCenters(svg: string): SvgPoint[] {
+  const centers: SvgPoint[] = [];
+  for (const [tag, shape] of svg.matchAll(/<(rect|line)\b[^>]*>/gi)) {
+    const value = (name: string) => Number.parseFloat(svgAttribute(tag, name) ?? "");
+    const center = shape!.toLowerCase() === "rect"
+      ? { x: value("x") + value("width") / 2, y: value("y") + value("height") / 2 }
+      : { x: (value("x1") + value("x2")) / 2, y: (value("y1") + value("y2")) / 2 };
+    const marker = transformedPoint(tag, center);
+    if (Number.isFinite(marker.x) && Number.isFinite(marker.y)) centers.push(marker);
+  }
+  return centers;
+}
+
 function startFinishMarkerContours(svg: string): SvgPoint[] {
   const symbols = new Map<string, SvgPoint>();
   for (const match of svg.matchAll(/<symbol\b([^>]*)>([\s\S]*?)<\/symbol>/gi)) {
@@ -647,28 +661,8 @@ function startFinishMarkerContours(svg: string): SvgPoint[] {
     const id = href.replace(/^#/, "");
     const point = symbols.get(id);
     if (!point) continue;
-    let { x, y } = point;
-    const transforms = [...(svgAttribute(tag, "transform") ?? "").matchAll(/(translate|rotate|scale)\(([^)]*)\)/gi)].reverse();
-    for (const transform of transforms) {
-      const values = numberTokens(transform[2]!);
-      switch (transform[1]!.toLowerCase()) {
-        case "translate":
-          x += values[0] ?? 0; y += values[1] ?? 0;
-          break;
-        case "scale":
-          x *= values[0] ?? 1; y *= values[1] ?? values[0] ?? 1;
-          break;
-        case "rotate": {
-          const angle = (values[0] ?? 0) * Math.PI / 180;
-          const cx = values[1] ?? 0, cy = values[2] ?? 0;
-          const dx = x - cx, dy = y - cy;
-          x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
-          y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
-          break;
-        }
-      }
-    }
-    if (Number.isFinite(x) && Number.isFinite(y)) markers.push({ x, y });
+    const marker = transformedPoint(tag, point);
+    if (Number.isFinite(marker.x) && Number.isFinite(marker.y)) markers.push(marker);
   }
   return markers;
 }
@@ -835,9 +829,152 @@ export function parseIRacingTurnLabels(svg: string): IRacingMapLabel[] {
   return labels;
 }
 
+interface SplitRibbon {
+  first: SvgPoint[];
+  second: SvgPoint[];
+  /** False for a point-to-point route, whose ends do not meet. */
+  closed: boolean;
+}
+
+/** Largest gap between a cut ribbon's ends, as a share of its length, that still reads as one lap. */
+const MAX_LAP_GAP = 0.1;
+/** Largest mean ribbon width, as a share of the outline, for a single outline to be a cut ribbon. */
+const MAX_RIBBON_WIDTH = 0.015;
+
+function interpolate(from: SvgPoint, to: SvgPoint, amount: number): SvgPoint {
+  return { x: from.x + (to.x - from.x) * amount, y: from.y + (to.y - from.y) * amount };
+}
+
+/**
+ * Where a track passes under itself iRacing cuts the ribbon, which joins its two
+ * edges into one outline around both ends. Fold that outline back into two edges.
+ */
+function splitCutRibbon(outline: readonly SvgPoint[]): SplitRibbon | null {
+  const points = resampleClosed(outline, SAMPLE_COUNT * 4);
+  const count = points.length;
+  const half = count / 2;
+  if (count === 0) return null;
+  const width = (cap: number, offset: number) => {
+    const a = points[(cap + offset) % count]!;
+    const b = points[(cap - offset + count) % count]!;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  let cap = 0;
+  let narrowest = Number.POSITIVE_INFINITY;
+  for (let candidate = 0; candidate < half; candidate++) {
+    let total = 0;
+    for (let offset = 0; offset < half && total < narrowest; offset += 4) total += width(candidate, offset);
+    if (total < narrowest) {
+      narrowest = total;
+      cap = candidate;
+    }
+  }
+  if (narrowest / (half / 4) > closedPerimeter(points) * MAX_RIBBON_WIDTH) return null;
+
+  const start = points[cap]!;
+  const end = points[(cap + half) % count]!;
+  const length = closedPerimeter(points) / 2;
+  const gap = Math.hypot(end.x - start.x, end.y - start.y);
+  const closed = gap < length * MAX_LAP_GAP;
+  const bridge = closed ? Math.round(gap / (length + gap) * SAMPLE_COUNT) : 0;
+  const drawn = SAMPLE_COUNT - bridge;
+  const edge = (direction: 1 | -1) => {
+    const at = (offset: number) => points[(cap + direction * offset + count) % count]!;
+    const side = Array.from({ length: drawn }, (_, index) => {
+      const offset = index / (drawn - 1) * half;
+      const whole = Math.min(Math.floor(offset), half - 1);
+      return interpolate(at(whole), at(whole + 1), offset - whole);
+    });
+    const bridged = Array.from({ length: bridge }, (_, index) => interpolate(end, start, (index + 1) / (bridge + 1)));
+    return [...side, ...bridged];
+  };
+  return { first: edge(1), second: edge(-1), closed };
+}
+
+/** Whether the turn numbers run against the line's point order; null when too few turns tell. */
+function turnsRunBackwards(points: readonly SvgPoint[], labels: readonly IRacingMapLabel[]): boolean | null {
+  const turns = labels
+    .filter((label) => /^\d+$/.test(label.text))
+    .sort((a, b) => Number(a.text) - Number(b.text))
+    .map((label) => nearestPointIndex(points, [{ x: label.x, y: label.z }]));
+  if (turns.length < 2 || turns[0] === turns[1]) return null;
+  const steps = turns.slice(1).map((turn, index) => (turn - turns[index]! + points.length) % points.length);
+  const backwards = steps.filter((step) => step > points.length / 2).length / steps.length;
+  // The start can sit between turns 1 and 2, so only trust that pair alone when the full order is unclear.
+  if (steps.length >= 3 && (backwards <= 1 / 3 || backwards >= 2 / 3)) return backwards >= 2 / 3;
+  return turns[0]! > turns[1]!;
+}
+
+interface TrackRibbon {
+  centerline: SvgPoint[];
+  edges: { first: SvgPoint[]; second: SvgPoint[] } | null;
+  /** False for a point-to-point route, whose ends do not meet. */
+  closed: boolean;
+}
+
+function readRibbon(activeSvg: string): TrackRibbon | null {
+  const [outline, innerOutline] = allContours(activeSvg)
+    .filter((points) => points.length >= 4)
+    .sort((a, b) => closedPerimeter(b) - closedPerimeter(a));
+  if (!outline) return null;
+  const hasInnerEdge = innerOutline !== undefined && closedPerimeter(innerOutline) > closedPerimeter(outline) / 4;
+  const cutRibbon = hasInnerEdge ? null : splitCutRibbon(outline);
+  const first = cutRibbon?.first ?? resampleClosed(outline, SAMPLE_COUNT);
+  if (first.length !== SAMPLE_COUNT) return null;
+  const inner = hasInnerEdge ? resampleClosed(innerOutline, SAMPLE_COUNT) : [];
+  const second = cutRibbon?.second ?? (inner.length === SAMPLE_COUNT ? alignBoundary(first, inner) : null);
+  return {
+    centerline: second ? first.map((point, index) => interpolate(point, second[index]!, 0.5)) : first,
+    edges: second && { first, second },
+    closed: cutRibbon?.closed ?? true,
+  };
+}
+
+function reorderRibbon(ribbon: TrackRibbon, reorder: (points: SvgPoint[]) => SvgPoint[]): TrackRibbon {
+  const { centerline, edges, closed } = ribbon;
+  return { centerline: reorder(centerline), edges: edges && { first: reorder(edges.first), second: reorder(edges.second) }, closed };
+}
+
+function startMarkerPoints(startFinishSvg: string): SvgPoint[] {
+  const drawnMarkers = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
+  return drawnMarkers.length > 0 ? drawnMarkers : startFinishLineCenters(startFinishSvg);
+}
+
+function startRibbonAt(ribbon: TrackRibbon, markers: readonly SvgPoint[]): TrackRibbon {
+  if (ribbon.closed) {
+    const startIndex = nearestPointIndex(ribbon.centerline, markers);
+    return reorderRibbon(ribbon, (points) => rotateToIndex(points, startIndex));
+  }
+  // Both ends carry a line; the direction arrow makes the start end the better marked one.
+  const distanceFrom = (end: SvgPoint) => markers.reduce((sum, point) => sum + Math.hypot(point.x - end.x, point.y - end.y), 0);
+  const startsAtLastPoint = distanceFrom(ribbon.centerline.at(-1)!) < distanceFrom(ribbon.centerline[0]!);
+  return startsAtLastPoint ? reorderRibbon(ribbon, (points) => [...points].reverse()) : ribbon;
+}
+
+function mapPoint(point: SvgPoint): IRacingMapPoint {
+  return { x: point.x, z: point.y };
+}
+
+/** Ribbon edges named by the driver's left and right. */
+function handedEdges({ centerline, edges }: TrackRibbon): IRacingMapEdges | null {
+  if (!edges) return null;
+  let firstSide = 0;
+  for (const [index, point] of centerline.entries()) {
+    const previous = centerline.at(index - 1)!;
+    const next = centerline[(index + 1) % centerline.length]!;
+    // Positive means the first edge is on the driver's left.
+    firstSide += (edges.first[index]!.x - point.x) * (next.y - previous.y)
+      - (edges.first[index]!.y - point.y) * (next.x - previous.x);
+  }
+  if (!Number.isFinite(firstSide) || firstSide === 0) return null;
+  const [left, right] = firstSide > 0 ? [edges.first, edges.second] : [edges.second, edges.first];
+  return { leftEdge: left.map(mapPoint), rightEdge: right.map(mapPoint) };
+}
+
 /**
  * Convert iRacing's filled SVG track ribbon into a centerline. The two longest
- * closed contours are the ribbon edges; sampling and averaging them produces
+ * closed contours, or the two sides of a cut ribbon, are the ribbon edges;
+ * sampling and averaging them produces
  * a stable line suitable for LapDistPct projection.
  */
 export function parseIRacingActiveSvg(
@@ -846,88 +983,23 @@ export function parseIRacingActiveSvg(
   turnsSvg?: string | null,
   pitRoadSvg?: string | null,
 ): IRacingSvgTrackMap | null {
-  const contours = allContours(activeSvg)
-    .filter((points) => points.length >= 4)
-    .sort((a, b) => closedPerimeter(b) - closedPerimeter(a));
-  if (contours.length === 0) return null;
+  let ribbon = readRibbon(activeSvg);
+  if (!ribbon) return null;
 
-  const first = resampleClosed(contours[0], SAMPLE_COUNT);
-  if (first.length !== SAMPLE_COUNT) return null;
-  let centerline = first;
-  let firstEdge: SvgPoint[] | null = null;
-  let secondEdge: SvgPoint[] | null = null;
-  if (contours.length >= 2) {
-    const second = resampleClosed(contours[1], SAMPLE_COUNT);
-    if (second.length === SAMPLE_COUNT) {
-      const aligned = alignBoundary(first, second);
-      firstEdge = first;
-      secondEdge = aligned;
-      centerline = first.map((point, index) => ({
-        x: (point.x + aligned[index].x) / 2,
-        y: (point.y + aligned[index].y) / 2,
-      }));
-    }
-  }
+  const markers = startFinishSvg ? startMarkerPoints(startFinishSvg) : [];
+  const startFinishAligned = markers.length > 0;
+  if (startFinishAligned) ribbon = startRibbonAt(ribbon, markers);
 
-  let startFinishAligned = false;
-  if (startFinishSvg) {
-    const markerPoints = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
-    if (markerPoints.length > 0) {
-      const startIndex = nearestPointIndex(centerline, markerPoints);
-      centerline = rotateToIndex(centerline, startIndex);
-      if (firstEdge && secondEdge) {
-        firstEdge = rotateToIndex(firstEdge, startIndex);
-        secondEdge = rotateToIndex(secondEdge, startIndex);
-      }
-      startFinishAligned = true;
-    }
-  }
-
-  const rawLabels = turnsSvg ? parseIRacingTurnLabels(turnsSvg) : [];
-  const numericLabels = rawLabels
-    .filter((label) => /^\d+$/.test(label.text))
-    .sort((a, b) => Number(a.text) - Number(b.text))
-    .slice(0, 2)
-    .map((label) => ({ x: label.x, y: label.z }));
-  const turn1Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[0]]) : -1;
-  const turn2Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[1]]) : -1;
-  const forwardDirectionKnown = turn1Index >= 0 && turn2Index >= 0 && turn1Index !== turn2Index;
-  if (
-    forwardDirectionKnown &&
-    turn1Index > turn2Index
-  ) {
-    centerline = [centerline[0], ...centerline.slice(1).reverse()];
-    if (firstEdge && secondEdge) {
-      firstEdge = [firstEdge[0], ...firstEdge.slice(1).reverse()];
-      secondEdge = [secondEdge[0], ...secondEdge.slice(1).reverse()];
-    }
-  }
-
-  let ribbonEdges: IRacingMapEdges | null = null;
-  if (firstEdge && secondEdge) {
-    let firstSide = 0;
-    for (let index = 0; index < centerline.length; index++) {
-      const previous = centerline[(index + centerline.length - 1) % centerline.length];
-      const next = centerline[(index + 1) % centerline.length];
-      // Positive means the first edge is on the driver's left.
-      firstSide += (firstEdge[index].x - centerline[index].x) * (next.y - previous.y)
-        - (firstEdge[index].y - centerline[index].y) * (next.x - previous.x);
-    }
-    if (Number.isFinite(firstSide) && firstSide !== 0) {
-      const mapPoint = (point: SvgPoint): IRacingMapPoint => ({ x: point.x, z: point.y });
-      ribbonEdges = {
-        leftEdge: (firstSide > 0 ? firstEdge : secondEdge).map(mapPoint),
-        rightEdge: (firstSide > 0 ? secondEdge : firstEdge).map(mapPoint),
-      };
-    }
-  }
+  const labels = turnsSvg ? parseIRacingTurnLabels(turnsSvg) : [];
+  const backwards = ribbon.closed ? turnsRunBackwards(ribbon.centerline, labels) : null;
+  if (backwards) ribbon = reorderRibbon(ribbon, ([start, ...rest]) => [start!, ...rest.reverse()]);
 
   return {
-    points: centerline.map((point) => ({ x: point.x, z: point.y })),
-    labels: rawLabels,
+    points: ribbon.centerline.map(mapPoint),
+    labels,
     pitLines: pitRoadSvg ? parseIRacingPitRoadSvg(pitRoadSvg) : [],
     startFinishAligned,
-    forwardDirectionKnown,
-    ribbonEdges,
+    forwardDirectionKnown: backwards !== null || (!ribbon.closed && startFinishAligned),
+    ribbonEdges: handedEdges(ribbon),
   };
 }

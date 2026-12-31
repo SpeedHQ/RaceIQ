@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { stat as statFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
+import type { Transaction } from "@libsql/client";
 import { z } from "zod";
 import { client, readClient } from "@raceiq/db";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
@@ -13,7 +14,7 @@ import type {
 } from "@raceiq/shared/racing/laps/classification-migration";
 
 export const CLASSIFICATION_MIGRATION_VERSION = 3;
-export type ClassificationBarrierName = "beforeTransaction" | "insideTransaction" | "afterCommitBeforeAggregates" | "duringDecodeBatch";
+type ClassificationBarrierName = "beforeTransaction" | "insideTransaction" | "afterCommitBeforeAggregates" | "duringDecodeBatch";
 const MARK_CAPTURE_FACTS_DIRTY_SQL = `INSERT INTO dashboard_summary_state
   (session_id,source_revision,metadata_dirty,capture_dirty,capture_ready)
   SELECT id,1,1,1,1 FROM sessions
@@ -73,6 +74,47 @@ export async function invalidateClassificationMigrationSource(sourcePath: string
     await tx.execute({ sql: MARK_CAPTURE_FACTS_DIRTY_SQL, args: [sourcePath] });
     await tx.execute("UPDATE classification_migration_meta SET revision=revision+1 WHERE id=1");
   });
+}
+
+interface ClassificationSource {
+  state: string;
+  reason: string | null;
+  sourceSignature: string | null;
+}
+
+export async function readClassificationSource(tx: Transaction, sourcePath: string): Promise<ClassificationSource | null> {
+  const row = (await tx.execute({
+    sql: "SELECT state,reason,source_signature FROM classification_migration_recordings WHERE source_key=?",
+    args: [`file:${sourcePath}`],
+  })).rows[0];
+  if (!row) return null;
+  return { state: String(row.state), reason: row.reason == null ? null : String(row.reason), sourceSignature: row.source_signature == null ? null : String(row.source_signature) };
+}
+
+/** Keeps a recording classified after its records moved to `targetPath` unchanged. `before` is its state before the move. */
+export async function carryClassificationSource(tx: Transaction, before: ClassificationSource, sourcePath: string, targetPath: string): Promise<void> {
+  const sourceKey = `file:${sourcePath}`;
+  const targetKey = `file:${targetPath}`;
+  const completed = before.state === "completed" && before.sourceSignature !== null;
+  await tx.execute({
+    sql: `INSERT INTO classification_migration_recordings
+      (recording_id,source_key,version,source_revision,result_revision,attempt,state,reason,source_signature)
+      SELECT ?,?,version,1,result_revision,0,?,?,? FROM classification_migration_recordings WHERE source_key=?`,
+    args: [
+      recordingId(targetKey), targetKey, completed ? "completed" : "pending", completed ? before.reason : "source_changed",
+      completed ? classificationSourceSignature(await statFile(targetPath)) : null, sourceKey,
+    ],
+  });
+  const stillUsed = await tx.execute({ sql: "SELECT 1 FROM sessions WHERE raw_file=? LIMIT 1", args: [sourcePath] });
+  if (stillUsed.rows.length === 0) {
+    await tx.execute({ sql: "DELETE FROM classification_migration_recordings WHERE source_key=?", args: [sourceKey] });
+  } else if (completed) {
+    await tx.execute({
+      sql: "UPDATE classification_migration_recordings SET state='completed',reason=?,source_signature=? WHERE source_key=?",
+      args: [before.reason, before.sourceSignature, sourceKey],
+    });
+  }
+  await tx.execute("UPDATE classification_migration_meta SET revision=revision+1 WHERE id=1");
 }
 
 export async function invalidateStaleCompletedClassificationSources(
@@ -220,9 +262,9 @@ export async function reconcileClassificationMigrationInventory(options: { reset
 
   await withDatabaseTransaction(client, async (cleanup) => {
     const removed = await cleanup.execute({
-      sql: `DELETE FROM classification_migration_recordings WHERE NOT EXISTS (
-        SELECT 1 FROM sessions s WHERE s.id<=? AND coalesce(s.source,'')!='motec' AND
-          (CASE WHEN s.raw_file IS NULL THEN 'session:' || s.id ELSE 'file:' || s.raw_file END)=classification_migration_recordings.source_key
+      sql: `DELETE FROM classification_migration_recordings WHERE source_key NOT IN (
+        SELECT CASE WHEN s.raw_file IS NULL THEN 'session:' || s.id ELSE 'file:' || s.raw_file END
+        FROM sessions s WHERE s.id<=? AND coalesce(s.source,'')!='motec'
       )`,
       args: [cutoff],
     });
@@ -246,21 +288,31 @@ function migrationStatusFrom(
   return { version: CLASSIFICATION_MIGRATION_VERSION, revision, status, total, pending, running, completed, limited, failed, aggregatesPending };
 }
 
+async function recordingStateCounts(tx: Transaction): Promise<{ state: unknown; count: unknown }[]> {
+  const counts = await tx.execute({
+    sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
+    args: [CLASSIFICATION_MIGRATION_VERSION],
+  });
+  return counts.rows.map((row) => ({ state: row.state, count: row.count }));
+}
+
+async function dashboardAggregatesPending(tx: Transaction): Promise<boolean> {
+  const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
+    WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
+      AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+  return dirty.rows.length > 0;
+}
+
 export async function getClassificationMigrationStatus(): Promise<ClassificationMigrationStatus> {
   const tx = await readClient.transaction("read");
   try {
-    const counts = await tx.execute({
-      sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
-      args: [CLASSIFICATION_MIGRATION_VERSION],
-    });
+    const counts = await recordingStateCounts(tx);
     const meta = await tx.execute("SELECT revision FROM classification_migration_meta WHERE id=1");
-    const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
-      WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
-        AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+    const aggregatesPending = await dashboardAggregatesPending(tx);
     const result = migrationStatusFrom(
-      counts.rows.map((row) => ({ state: row.state, count: row.count })),
+      counts,
       Number(meta.rows[0]?.revision ?? 0),
-      dirty.rows.length > 0,
+      aggregatesPending,
     );
     await tx.commit();
     return result;
@@ -276,19 +328,14 @@ type MigrationCursor = z.infer<typeof ClassificationMigrationCursorSchema>;
 export async function listClassificationMigrationRecordings(limit: number, cursor?: string): Promise<{ revision: number; recordings: ClassificationMigrationRecording[]; nextCursor: string | null } | null> {
   const tx = await readClient.transaction("read");
   try {
-    const counts = await tx.execute({
-      sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
-      args: [CLASSIFICATION_MIGRATION_VERSION],
-    });
+    const counts = await recordingStateCounts(tx);
     const meta = await tx.execute("SELECT revision,cutoff_session_id FROM classification_migration_meta WHERE id=1");
     const cutoff = Number(meta.rows[0]?.cutoff_session_id ?? 0);
-    const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
-      WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
-        AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+    const aggregatesPending = await dashboardAggregatesPending(tx);
     const status = migrationStatusFrom(
-      counts.rows.map((row) => ({ state: row.state, count: row.count })),
+      counts,
       Number(meta.rows[0]?.revision ?? 0),
-      dirty.rows.length > 0,
+      aggregatesPending,
     );
     let after = "";
     if (cursor) {
@@ -334,8 +381,14 @@ export async function listClassificationMigrationRecordings(limit: number, curso
   }
 }
 
+let wakeWorker: (() => void) | undefined;
+/** The running worker registers here, so that a retry does not wait for its next idle check. */
+export function setClassificationMigrationWake(wake: (() => void) | undefined): void {
+  wakeWorker = wake;
+}
+
 export async function retryClassificationMigrationRecording(id: string): Promise<"pending" | "running" | "completed" | null> {
-  return withDatabaseTransaction(client, async (tx) => {
+  const state = await withDatabaseTransaction(client, async (tx) => {
     const rows = await tx.execute({
       sql: "SELECT state,source_key FROM classification_migration_recordings WHERE recording_id=?",
       args: [id],
@@ -354,6 +407,8 @@ export async function retryClassificationMigrationRecording(id: string): Promise
       }
       await tx.execute("UPDATE classification_migration_meta SET revision=revision+1 WHERE id=1");
     }
-    return "pending";
+    return "pending" as const;
   });
+  if (state === "pending") wakeWorker?.();
+  return state;
 }

@@ -1,12 +1,14 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { AlertTriangle, ArrowUpCircle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useEffect } from "react";
-import { Button, useMessages, useSettings } from "../bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { VoicePackDownloadProgress } from "./VoicePackDownloadProgress";
 import { useLiveEngineerVoicePackCheckAll, useLiveEngineerVoicePackUpdateAll, useLiveEngineerVoicePacks } from "../voice-pack";
 
 export function LiveEngineerVoiceUpdateCard({ checkRequest = 0 }: { checkRequest?: number }) {
-  const m = useMessages();
   const enabled = useFeatureFlag("liveSpotterEngineer");
   const collection = useLiveEngineerVoicePacks(enabled);
   const checkAll = useLiveEngineerVoicePackCheckAll();
@@ -30,22 +32,19 @@ export function LiveEngineerVoiceUpdateCard({ checkRequest = 0 }: { checkRequest
     : outdated ? m.live_engineer_package_status_update()
     : data.lastChecked ? m.live_engineer_package_status_ready()
     : m.live_engineer_package_never_checked();
-  return <div className={`space-y-2 rounded-lg border p-4 text-sm ${outdated || updating ? "border-app-accent/30 bg-app-accent/5" : "border-app-border"}`}>
-    <div className="flex items-center gap-3">
-      <ArrowUpCircle className={`size-5 shrink-0 ${outdated || updating ? "text-app-accent" : "text-app-text-muted"}`} aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium text-app-text">
-          {installedVersion ? m.live_engineer_package_card_title({ version: installedVersion }) : m.live_engineer_package_card_title_unversioned()}
-        </p>
-        <p className="text-app-text-muted">{status}</p>
-        {data.lastChecked && <p className="text-xs text-app-text-muted">
-          {m.live_engineer_package_last_checked({ time: new Date(data.lastChecked).toLocaleString(locale) })}
-        </p>}
-      </div>
-      {(outdated || updating) && latestVersion && <Button size="sm" disabled={updating} onClick={() => updateAll.mutate()}>
+  return <div className="space-y-2 text-app-detail">
+    <SettingRow
+      id="voice-update"
+      label={installedVersion ? m.live_engineer_package_card_title({ version: installedVersion }) : m.live_engineer_package_card_title_unversioned()}
+      help={<>
+        <p>{status}</p>
+        {data.lastChecked && <p>{m.live_engineer_package_last_checked({ time: new Date(data.lastChecked).toLocaleString(locale) })}</p>}
+      </>}
+    >
+      {(outdated || updating) && latestVersion && <Button className="!rounded-full" disabled={updating} onClick={() => updateAll.mutate()}>
         {updating ? <><Loader2 className="size-3.5 animate-spin" aria-hidden />{m.live_engineer_package_installing()}</> : m.live_engineer_package_update_to({ version: latestVersion })}
       </Button>}
-    </div>
+    </SettingRow>
     {data.download && <VoicePackDownloadProgress
       download={data.download}
       label={new Intl.DisplayNames([locale], { type: "language" }).of(data.download.language) ?? data.download.language}

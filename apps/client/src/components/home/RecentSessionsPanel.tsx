@@ -1,10 +1,12 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { DashboardRecentSession, DashboardSessionLap } from "@raceiq/shared/racing/sessions/dashboard";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatDay, formatLaps, formatTimeOfDay, inSentence, NO_VALUE, sessionResultLabel } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
+import { GAME_MARKS } from "../game-marks";
 import { gameBrand } from "./game-brands";
 import { Panel, PanelTitle } from "./panels";
 import type { HomeDashboardProps } from "./types";
@@ -49,11 +51,11 @@ function RecentSessionRow({ session, track, car, showGame, disabled, onOpen }: {
       : <span />}
     <span>
       <b title={track}>{track}</b>
-      <span className="recent-summary">{showGame && <img data-game-brand={session.gameId} src={brand?.logo} alt={brand?.name ?? session.gameId} />}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
+      <span className="recent-summary">{showGame && <img data-game-brand={session.gameId} src={GAME_MARKS[session.gameId]} alt={brand.name} />}<span title={summary.join(", ")}>{summary.join(", ")}</span></span>
     </span>
     <time className="recent-when" dateTime={parseUtcTimestamp(session.createdAt).toISOString()}><span>{formatTimeOfDay(session.createdAt)}</span> <span className="dash-muted">{formatDay(session.createdAt)}</span></time>
     <LapStrip laps={session.laps} bestLapSeconds={session.bestLapSeconds} />
-    <span className="recent-lap">{formatBestLap(session.bestLapSeconds)}{session.isPersonalBest && <small>{m.home_dash_new_pb()}</small>}</span>
+    <span className="recent-lap"><DotNumber value={formatBestLap(session.bestLapSeconds)} />{session.isPersonalBest && <small>{m.home_dash_new_pb()}</small>}</span>
   </button>;
 }
 

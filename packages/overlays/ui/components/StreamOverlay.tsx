@@ -25,7 +25,7 @@ import { DEFAULT_INPUT_MARKER_REFERENCE, type InputMarkerReference } from "@race
 import type { TrackMapZoom } from "../../contracts/layout";
 import { OverlayEditingContext, OverlaySampleContext } from "../lib/overlay-widgets/sample";
 import { getSampleOverlayTelemetry, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom; mapZoomLevel?: number }
 

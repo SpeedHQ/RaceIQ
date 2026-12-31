@@ -1,5 +1,5 @@
 import { createHash, type Hash } from "node:crypto";
-import { encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, encodeSparseCaptureFormatFrame, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { encodeMetaFrame, encodeParserBootstrapFrame, encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import type { LapWindow } from "./contract";
 import { encodeStreamingFrame, updateNativeRecordDigest, type StreamingMemberDescriptor, type StreamingMemberKind, type StreamingMemberStage, type StreamingSplitterOptions } from "./streaming";
@@ -43,6 +43,18 @@ interface ActiveMember {
   lastTimestamp?: number;
 }
 
+const ownedFrames = (active: ActiveMember, selected: Candidate): number => active.frames - (selected.prefixFrames ?? 0);
+const reachesOtherLap = (current: Candidate, next: Candidate | undefined): boolean => next !== undefined && next.id !== current.id;
+
+/** The lap's window with its settled frame count, including the completion frame it shares with the following lap. */
+const completedWindow = (window: LapWindow, owned: number, reachesNext: boolean): LapWindow => {
+  const missing = window.frameCount - owned;
+  const overlap = reachesNext && missing === 1;
+  if (missing !== 0 && !overlap) throw new Error("Lap ownership overlaps beyond one completion frame");
+  if (owned < 1) throw new Error("Lap ownership has no owned frames");
+  return { ...window, frameCount: owned, trailingContextFrameCount: overlap ? 1 : window.trailingContextFrameCount ?? 0 };
+};
+
 /** Fixed-RAM ingress queue and disk-staged, unknown-length authoritative lap windows. */
 export class StreamingCaptureSplitter {
   private readonly queue: Queued[] = [];
@@ -84,12 +96,6 @@ export class StreamingCaptureSplitter {
     this.resumeOffset = sourceByteOffset;
     this.lastQueuedEnd = sourceByteOffset;
     this.watermark = sourceByteOffset;
-  }
-
-  addWindow(window: LapWindow): void {
-    this.startCandidate(window.lapId, window.lapNumber, window.startByteOffset, window.parserCheckpoint ?? new Uint8Array());
-    this.bindCandidate(window.lapId, window.lapId);
-    this.finalizeCandidate(window.lapId, window, 0);
   }
 
   startCandidate(candidateId: string, lapNumber: number, startByteOffset: number, parserCheckpoint: Uint8Array, preparationOnly = false): void {
@@ -151,7 +157,7 @@ export class StreamingCaptureSplitter {
 
   enqueue(record: SessionCaptureRecord): boolean {
     this.assertLive();
-    const wireBytes = (record.kind === "frame" ? record.frame.byteLength : record.kind === "parser-bootstrap" ? record.payload.byteLength : 16) + 64;
+    const wireBytes = (record.kind === "frame" ? record.frame.byteLength : record.kind === "parser-bootstrap" ? record.payload.byteLength : record.kind === "clock-anchor" ? 32 : 16) + 64;
     if (this.queuedBytes + wireBytes > Math.min(this.options.host.maxQueuedBytes, this.options.host.maxUnresolvedBytes)) return false;
     if (!Number.isSafeInteger(record.offset) || !Number.isSafeInteger(record.endOffset) || record.offset < this.lastQueuedEnd || record.endOffset <= record.offset) throw new Error("Source records are not ordered");
     this.lastQueuedEnd = record.endOffset;
@@ -289,54 +295,73 @@ export class StreamingCaptureSplitter {
   }
 
   private async consume(record: SessionCaptureRecord): Promise<void> {
-    const next = [...this.candidates.values()].find((candidate) => !candidate.preparationOnly && candidate.startByteOffset === record.offset);
-    const active = this.active;
-    if (active?.candidate) {
-      const selected = active.selected ?? active.candidate;
-      const owned = active.frames - (selected.prefixFrames ?? 0);
-      const window = selected.window;
-      const reachesNext = next && next.id !== active.candidate.id;
-      if (window && (owned >= window.frameCount || reachesNext)) {
-        const overlap = reachesNext && window.frameCount - owned === 1;
-        if (window.frameCount - owned > (overlap ? 1 : 0) || owned > window.frameCount) throw new Error("Lap ownership overlaps beyond one completion frame");
-        const normalized = { ...window, frameCount: owned, trailingContextFrameCount: overlap ? 1 : window.trailingContextFrameCount ?? 0 };
-        if (normalized.frameCount < 1) throw new Error("Lap ownership has no owned frames");
-        this.options.host.finalizeWindow?.(normalized);
-        if (normalized.trailingContextFrameCount === 1) {
-          if (record.kind !== "frame") throw new Error("Lap completion context is not a native frame");
-          await this.append(active, record, true);
-        }
-        active.lap = normalized;
-        await this.finishActive();
-      } else if (reachesNext || record.kind !== "frame") {
-        if (reachesNext && this.candidates.has(active.candidate.id)) throw new Error("Ownership must resolve before advancing to the next candidate");
-        if (window) throw new Error("Lap source window crosses a reset or unaligned boundary");
-        await this.finishActive();
-      }
-    } else if (active && next) await this.finishActive();
-    if (this.active?.candidate) {
-      for (const candidate of this.candidates.values()) {
-        if (candidate.preparationOnly && candidate.startByteOffset === record.offset) {
-          candidate.prefixFrames = this.active.frames;
-          candidate.prefixRecords = this.active.records;
-          candidate.prefixDigest = this.active.digest.copy().digest("hex");
-          candidate.digest = createHash("sha256");
-          if (candidate.window) this.active.selected = candidate;
-        }
-      }
-    }
-    if (!this.active) this.active = await this.begin(next && record.kind === "frame" ? next : undefined, record, this.ordinal);
+    const next = this.lapStartingAt(record.offset);
+    if (this.active && this.endsMember(this.active, next, record)) await this.endMember(this.active, next, record);
+    if (this.active?.candidate) this.markPreparedStarts(this.active, record.offset);
+    if (!this.active) this.active = await this.begin(record.kind === "frame" ? next : undefined, record, this.ordinal);
     this.options.sourceRecord?.(record);
     await this.append(this.active, record, false);
-    if (this.active.candidate) {
-      for (const candidate of this.candidates.values()) {
-        if (candidate.preparationOnly && candidate.digest && candidate.digestSnapshot === undefined && record.offset >= candidate.startByteOffset) {
-          updateNativeRecordDigest(candidate.digest, record);
-        }
-      }
-    }
+    if (this.active.candidate) this.updatePreparedDigests(record);
     this.ordinal++;
     if (!this.active.candidate && this.active.bytes >= (this.options.host.auxiliaryMemberBytes ?? 64 * 1024 * 1024)) await this.finishActive();
+  }
+
+  private lapStartingAt(offset: number): Candidate | undefined {
+    for (const candidate of this.candidates.values()) {
+      if (!candidate.preparationOnly && candidate.startByteOffset === offset) return candidate;
+    }
+    return undefined;
+  }
+
+  /** True when this record cannot be added to the active member as one of its own records. */
+  private endsMember(active: ActiveMember, next: Candidate | undefined, record: SessionCaptureRecord): boolean {
+    if (!active.candidate) return next !== undefined;
+    if (record.kind !== "frame" || reachesOtherLap(active.candidate, next)) return true;
+    const selected = active.selected ?? active.candidate;
+    return selected.window !== undefined && ownedFrames(active, selected) >= selected.window.frameCount;
+  }
+
+  private async endMember(active: ActiveMember, next: Candidate | undefined, record: SessionCaptureRecord): Promise<void> {
+    if (active.candidate) {
+      const selected = active.selected ?? active.candidate;
+      const window = selected.window;
+      const owned = ownedFrames(active, selected);
+      const reachesNext = reachesOtherLap(active.candidate, next);
+      if (window && (reachesNext || owned >= window.frameCount)) await this.completeLap(active, completedWindow(window, owned, reachesNext), record);
+      else if (reachesNext && this.candidates.has(active.candidate.id)) throw new Error("Ownership must resolve before advancing to the next candidate");
+      else if (window) throw new Error("Lap source window crosses a reset or unaligned boundary");
+    }
+    await this.finishActive();
+  }
+
+  private async completeLap(active: ActiveMember, lap: LapWindow, record: SessionCaptureRecord): Promise<void> {
+    this.options.host.finalizeWindow?.(lap);
+    if (lap.trailingContextFrameCount === 1) {
+      if (record.kind !== "frame") throw new Error("Lap completion context is not a native frame");
+      await this.append(active, record, true);
+    }
+    active.lap = lap;
+  }
+
+  /** Record how much of the active member precedes a prepared lap that starts at this offset. */
+  private markPreparedStarts(active: ActiveMember, offset: number): void {
+    for (const candidate of this.candidates.values()) {
+      if (candidate.preparationOnly && candidate.startByteOffset === offset) {
+        candidate.prefixFrames = active.frames;
+        candidate.prefixRecords = active.records;
+        candidate.prefixDigest = active.digest.copy().digest("hex");
+        candidate.digest = createHash("sha256");
+        if (candidate.window) active.selected = candidate;
+      }
+    }
+  }
+
+  private updatePreparedDigests(record: SessionCaptureRecord): void {
+    for (const candidate of this.candidates.values()) {
+      if (candidate.preparationOnly && candidate.digest && candidate.digestSnapshot === undefined && record.offset >= candidate.startByteOffset) {
+        updateNativeRecordDigest(candidate.digest, record);
+      }
+    }
   }
 
   private async begin(candidate: Candidate | undefined, record: SessionCaptureRecord, ordinal: number): Promise<ActiveMember> {
@@ -378,9 +403,7 @@ export class StreamingCaptureSplitter {
       if (!context) active.frames++;
     } else {
       if (context) throw new Error("Completion context must be a native frame");
-      const bytes = "bytes" in record ? record.bytes : record.kind === "segment-boundary" ? encodeSegmentBoundaryFrame()
-        : record.kind === "segment-context" ? encodeSegmentContextFrame()
-        : record.kind === "segment-context-end" ? encodeSegmentContextEndFrame() : encodeParserBootstrapFrame(record.gameId, record.payload);
+      const bytes = encodeSessionMetadataRecord(record);
       await active.stage.append(bytes); active.bytes += bytes.length;
       if (record.kind !== "segment-context" && !("bytes" in record)) active.encoder.reset();
     }

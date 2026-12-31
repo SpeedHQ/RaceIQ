@@ -1,7 +1,7 @@
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"] as const;
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"] as const;
 
-export const liveEngineerIntegerAtoms = (value: number): string[] => {
+const liveEngineerIntegerAtoms = (value: number): string[] => {
   if (!Number.isInteger(value) || value < 0 || value > 999) return [];
   if (value < 20) return [ONES[value]!];
   if (value < 100) return value % 10 ? [TENS[Math.floor(value / 10)]!, ONES[value % 10]!] : [TENS[value / 10]!];
@@ -9,7 +9,7 @@ export const liveEngineerIntegerAtoms = (value: number): string[] => {
   return [ONES[Math.floor(value / 100)]!, "hundred", ...(remainder ? liveEngineerIntegerAtoms(remainder) : [])];
 };
 
-export function liveEngineerNumberAtoms(value: number, decimals = 1): string[] {
+function liveEngineerNumberAtoms(value: number, decimals = 1): string[] {
   if (!Number.isFinite(value) || value < 0 || value > 999) return [];
   const rounded = Number(value.toFixed(decimals));
   const integer = Math.floor(rounded);

@@ -1,8 +1,9 @@
+import type { BenchmarkMetricReport } from "./benchmark-metrics";
 import type { RetainedHeapChildReport, TimingChildReport } from "./process-bench-runtime";
 
 export type { RetainedHeapChildReport, TimingChildReport } from "./process-bench-runtime";
 
-export type TimingChildConfig = {
+type TimingChildConfig = {
   readonly command: string[];
   readonly cwd?: string;
   readonly env?: Record<string, string>;
@@ -10,14 +11,14 @@ export type TimingChildConfig = {
   readonly expectedSamples: { min: number; max: number };
 };
 
-export type RetainedHeapChildConfig = {
+type RetainedHeapChildConfig = {
   readonly command: string[];
   readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly kind: "retainedHeap";
 };
 
-export type ChildBenchmarkConfig = TimingChildConfig | RetainedHeapChildConfig;
+type ChildBenchmarkConfig = TimingChildConfig | RetainedHeapChildConfig;
 
 export type ProcessBenchmarkConfig = {
   processes: number;
@@ -30,18 +31,10 @@ export type ProcessBenchmarkConfig = {
   caseOrder: "forward" | "reverse";
 };
 
-export type ProcessBenchmarkContext = {
-  runtime: string;
-  cpu: { name: string; logicalCount: number };
-  os: { platform: string; release: string; arch: string };
-};
-
-export type ProcessBenchmarkReport = {
-  schemaVersion: 2;
+export type ProcessBenchmarkReport = BenchmarkMetricReport & {
   revision: string;
   suite: "replay";
   config: ProcessBenchmarkConfig;
-  context: ProcessBenchmarkContext;
   cases: Record<string, { timing: TimingChildReport[]; retainedHeapDeltas: number[] }>;
 };
 

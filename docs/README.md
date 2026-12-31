@@ -6,6 +6,7 @@ Documentation is organized by audience. Users start with the [user documentation
 
 - [Contributing](../CONTRIBUTING.md) — repository entry point and contribution workflow.
 - [Development](contributing/development.md) — install, run, seed data, and manage schema changes.
+- [Working with Effect](contributing/effect.md) — required Effect Solutions guidance, pinned v4 API checks, lifecycle and durable retry conventions, and verification.
 - [AI provider testing](contributing/ai-provider-testing.md) — DeepSeek provider internals, AI quality evaluations, and the LM Studio smoke test.
 - [macOS desktop build](../apps/desktop/README.md) — build the local Tauri app and verify its Bun backend lifecycle.
 - [Frontend development](contributing/frontend.md) — component ownership, live-state boundaries, and routing contracts.
@@ -15,7 +16,7 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Telemetry recordings](contributing/telemetry-recordings.md) — capture, import, and preserve development telemetry.
 - [AMS2 dump recording](development/ams2-dump-recording.md) — record raw AMS2 session transitions for fixture testing.
 - [Adding new game support](contributing/adding-new-game-support.md) — implementation locations, human capture steps, sparse recording, fixture preparation, and correctness verification.
-- [Choosing a test tier](contributing/testing.md) — unit, integration and smoke rules, with a good and a bad example per tier.
+- [Tests](contributing/tests.md) — how to write a test, where it goes, and the unit, integration and smoke rules.
 - [Test troubleshooting](contributing/test-troubleshooting.md) — diagnose test processes that do not exit.
 - [End-to-end testing](contributing/e2e-testing.md) — audit route surfaces, seeded five-game coverage, telemetry semantics, and visual evidence.
 - [Setup range data](contributing/setup-range-data.md) — maintain game setup limits and provenance.
@@ -25,9 +26,11 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Overview](architecture/overview.md) — service boundaries, five game adapters, ports, and telemetry flow.
 - [Feature packages](architecture/feature-packages.md) — agreed target pattern: one feature workspace with `ui/`, `server/`, `contracts/` and colocated E2Es; import boundaries, host composition and Turbo selection.
 - [Race results](architecture/race-results.md) — persisted results, pit events, provenance, and reconciliation.
+- [AI system](architecture/ai-system.md) — agents, experiment focus, Mastra setup, and evaluators.
 - [Setup Engineer](architecture/setup-engineer.md) — tuning experiment and agent boundaries.
 - [Telemetry recording](architecture/telemetry-recording.md) — raw capture, replay, and reprocessing formats.
 - [Lap telemetry cache](architecture/lap-cache.md) — in-memory cache policy and invalidation.
+- [Driver corner analytics](architecture/driver-corner-analytics.md) — Parquet store, build and query rules for turn repeatability.
 - [Lap detection](architecture/lap-detection.md) — per-game detector behavior and lifecycle.
 - [Spectate View behaviour](architecture/spectate-view.md) — alignment, estimates, focus modes, installed scenery, and rendering rules.
 

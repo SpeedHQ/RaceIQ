@@ -1,6 +1,7 @@
 import { exec } from "node:child_process";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 
 /** Normalized process names (lowercase, no extension) per adapter, cached by adapter identity. */
 const processNamesByAdapter = new WeakMap<ServerGameAdapter, string[]>();
@@ -22,7 +23,9 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
  */
 let _processNames: Set<string> = new Set();
 let _mirroredGameId: string | null = null;
+const _mirroredExitedGames = new Set<string>();
 let _refreshing = false;
+let _processObservationFresh = false;
 let _gamePid: number | null = null;
 let _lastScanAt = 0;
 /** While a known game stays alive, how often to look for other games starting. */
@@ -33,7 +36,7 @@ function isAlive(pid: number): boolean {
   catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
-function refreshProcessCache(): void {
+export function refreshProcessCache(): void {
   if (_refreshing) return;
   // Launching a process blocks the event loop for ~25ms on Windows, long enough to lose telemetry frames.
   if (_gamePid !== null && performance.now() - _lastScanAt < RESCAN_WHILE_PLAYING_MS && isAlive(_gamePid)) return;
@@ -43,7 +46,10 @@ function refreshProcessCache(): void {
     { encoding: "utf-8", timeout: 3000, windowsHide: true },
     (err, stdout) => {
       _refreshing = false;
-      if (err || !stdout) return; // keep stale cache on error
+      if (err || !stdout) {
+        _processObservationFresh = false;
+        return; // keep stale cache on error
+      }
       const gameNames = new Set(getAllServerGames().flatMap((adapter) => processNamesOf(adapter) ?? []));
       const names = new Set<string>();
       _gamePid = null;
@@ -53,7 +59,9 @@ function refreshProcessCache(): void {
         if (gameNames.has(name)) _gamePid = Number(pid);
       }
       _processNames = names;
+      _processObservationFresh = true;
       _lastScanAt = performance.now();
+      announceRunningGame();
     }
   );
 }
@@ -72,6 +80,16 @@ export function startGameProcessMonitor(): void {
   _processCacheInterval.unref?.();
 }
 
+/** Presence/absence is trusted only after a successful process-list refresh. */
+export function getGameProcessStatus(gameId: string): "running" | "absent" | "unknown" {
+  if (_mirroredExitedGames.has(gameId)) return "absent";
+  if (!_processObservationFresh) return "unknown";
+  const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
+  const names = adapter && processNamesOf(adapter);
+  if (!names?.length) return "unknown";
+  return names.some((name) => _processNames.has(name)) ? "running" : "absent";
+}
+
 /** Check if a specific game's process is running. */
 export function isGameRunning(gameId: string): boolean {
   const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
@@ -81,6 +99,13 @@ export function isGameRunning(gameId: string): boolean {
 /** Workers do not scan processes; main tells them what it detected. */
 export function setMirroredRunningGame(gameId: string | null): void {
   _mirroredGameId = gameId;
+  announceRunningGame();
+}
+
+/** Records in a worker that main confirmed a game's exit, or saw it start again. */
+export function setMirroredGameExited(gameId: string, exited: boolean): void {
+  if (exited) _mirroredExitedGames.add(gameId);
+  else _mirroredExitedGames.delete(gameId);
 }
 
 /** Find which registered game is currently running. Returns null if none detected. */
@@ -91,4 +116,20 @@ export function getRunningGame(): ServerGameAdapter | null {
     if (processNamesOf(adapter)?.some((name) => _processNames.has(name))) return adapter;
   }
   return null;
+}
+
+const _runningGameListeners = new Set<(gameId: GameId | null) => void>();
+let _announcedGameId: GameId | null = null;
+
+function announceRunningGame(): void {
+  const gameId = getRunningGame()?.id ?? null;
+  if (gameId === _announcedGameId) return;
+  _announcedGameId = gameId;
+  for (const listener of [..._runningGameListeners]) listener(gameId);
+}
+
+/** Called whenever `getRunningGame()` starts returning another game, or none. */
+export function subscribeRunningGame(listener: (gameId: GameId | null) => void): () => void {
+  _runningGameListeners.add(listener);
+  return () => { _runningGameListeners.delete(listener); };
 }

@@ -10,7 +10,8 @@ import { LibSQLStore } from "@mastra/libsql";
 import { createClient } from "@libsql/client";
 import { resolve } from "node:path";
 import { cancelChatRun } from "./chat-run-registry";
-import type { ChatTurnMessage } from "./chat-message-context";
+import { sanitizeChatHistoryMessages, type ChatTurnMessage } from "./chat-message-context";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 
 /**
  * Resolve the chat memory db path. Uses DATA_DIR env override when set,
@@ -23,18 +24,18 @@ function chatMemoryDbPath(): string {
   return `file:${root}/chat-memory.db`;
 }
 
-// Singleton memory instance — stores chat threads in a separate SQLite file
-const memory = new Memory({
-  storage: new LibSQLStore({
-    id: "chat-memory",
-    client: createClient({ url: chatMemoryDbPath() }),
-  }),
-  options: { lastMessages: 50 },
-});
+// Create the persistent store only when an AI operation first uses it.
+let memory: Memory | undefined;
 
 /** Get the shared memory instance for direct thread management. */
 export function getChatMemory() {
-  return memory;
+  return (memory ??= new Memory({
+    storage: new LibSQLStore({
+      id: "chat-memory",
+      client: createClient({ url: chatMemoryDbPath() }),
+    }),
+    options: { lastMessages: 50 },
+  }));
 }
 
 export type DiagnosticChatSnapshot = {
@@ -43,7 +44,7 @@ export type DiagnosticChatSnapshot = {
   messageCount: number;
 };
 
-export async function collectDiagnosticChatContext(mem = memory): Promise<DiagnosticChatSnapshot> {
+export async function collectDiagnosticChatContext(mem = getChatMemory()): Promise<DiagnosticChatSnapshot> {
   const output: DiagnosticChatSnapshot = { threads: [], error: null, messageCount: 0 };
   try {
     const listed = await (mem as unknown as { listThreads(args: unknown): Promise<{ threads: Array<{ id: string; metadata?: unknown }> }> }).listThreads({
@@ -113,27 +114,80 @@ export type ChatExportMemory = {
 
 type ChatThreadRecord = { id: string; title?: string; metadata?: Record<string, unknown> };
 
-/** Persist initial prompt in thread metadata, once per generation. */
+/** Persist initial prompt and the chat's game in thread metadata, once per generation. */
 export async function ensureSystemPrompt(
   threadId: string,
   systemPrompt: string,
-  mem: ChatExportMemory = memory as unknown as ChatExportMemory,
+  gameId?: string,
+  mem: ChatExportMemory = getChatMemory() as unknown as ChatExportMemory,
 ): Promise<void> {
   if (!systemPrompt.trim() || !mem.getThreadById) return;
   const thread = (await mem.getThreadById({ threadId })) as ChatThreadRecord | null;
+  const missing = {
+    ...(thread?.metadata?.raceiqSystemPrompt === undefined && { raceiqSystemPrompt: systemPrompt }),
+    ...(gameId !== undefined && thread?.metadata?.raceiqGameId === undefined && { raceiqGameId: gameId }),
+  };
   if (!thread) {
-    if (mem.createThread) await mem.createThread({ threadId, resourceId: CHAT_RESOURCE_ID, metadata: { raceiqSystemPrompt: systemPrompt } });
+    if (mem.createThread) await mem.createThread({ threadId, resourceId: CHAT_RESOURCE_ID, metadata: missing });
     return;
   }
-  if (thread.metadata?.raceiqSystemPrompt !== undefined || !mem.updateThread) return;
+  if (Object.keys(missing).length === 0 || !mem.updateThread) return;
   await mem.updateThread({
     id: thread.id,
     title: thread.title ?? "",
-    metadata: { ...(thread.metadata ?? {}), raceiqSystemPrompt: systemPrompt },
+    metadata: { ...thread.metadata, ...missing },
   });
 }
 
-export async function getChatSystemPrompt(threadId: string, mem: ChatExportMemory = memory as unknown as ChatExportMemory): Promise<string | undefined> {
+/** The game a chat belongs to, from the metadata of any of its generations. */
+export function storedChatGameId(generations: ReadonlyArray<{ metadata?: Record<string, unknown> }>): GameId | null {
+  for (const { metadata } of generations) {
+    const stored = GameIdSchema.safeParse(metadata?.raceiqGameId);
+    if (stored.success) return stored.data;
+  }
+  // Lap chats from before the game was stored name it in their prompt.
+  for (const { metadata } of generations) {
+    if (typeof metadata?.raceiqSystemPrompt !== "string") continue;
+    const line = /^Game ID: (.+)$/m.exec(metadata.raceiqSystemPrompt);
+    const named = GameIdSchema.safeParse(line?.[1]?.trim());
+    if (named.success) return named.data;
+  }
+  return null;
+}
+
+const QUESTION_MESSAGES_READ = 20;
+const QUESTION_MAX_LENGTH = 160;
+
+function shortenQuestion(text: string): string {
+  if (text.length <= QUESTION_MAX_LENGTH) return text;
+  const cut = text.slice(0, QUESTION_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+  return `${cut}…`;
+}
+
+/** First message the driver typed, looking through the given threads in order. */
+export async function readFirstQuestion(threadIds: readonly string[]): Promise<string | null> {
+  for (const threadId of threadIds) {
+    const { messages } = await getChatMemory().recall({
+      threadId,
+      perPage: QUESTION_MESSAGES_READ,
+      orderBy: { field: "createdAt", direction: "ASC" },
+    });
+    for (const message of sanitizeChatHistoryMessages(chatMemoryMessagesToUiMessages(messages))) {
+      if (message.role !== "user") continue;
+      const { metadata } = message as { metadata?: { deterministic?: unknown } };
+      if (metadata?.deterministic === true) continue;
+      const text = (message.parts as Array<{ type?: unknown; text?: unknown }>)
+        .map((part) => part.type === "text" && typeof part.text === "string" ? part.text : "")
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (text) return shortenQuestion(text);
+    }
+  }
+  return null;
+}
+
+export async function getChatSystemPrompt(threadId: string, mem: ChatExportMemory = getChatMemory() as unknown as ChatExportMemory): Promise<string | undefined> {
   const thread = (await mem.getThreadById?.({ threadId })) as ChatThreadRecord | null | undefined;
   const value = thread?.metadata?.raceiqSystemPrompt;
   return typeof value === "string" ? value : undefined;
@@ -219,7 +273,7 @@ export function generationThreadId(base: string, gen: number): string {
  * PROCESS-global in Bun and would hand a stubbed `getChatMemory()` to every
  * later test file in the run.
  */
-export type ThreadProbeMemory = {
+type ThreadProbeMemory = {
   getThreadById(args: { threadId: string }): Promise<{ id: string } | null>;
 };
 
@@ -245,7 +299,7 @@ export async function listThreadGenerations(
   return out;
 }
 
-export async function deleteChatLineage(baseThreadId: string, mem: ChatExportMemory = memory as unknown as ChatExportMemory): Promise<void> {
+export async function deleteChatLineage(baseThreadId: string, mem: ChatExportMemory = getChatMemory() as unknown as ChatExportMemory): Promise<void> {
   if (!mem.deleteThread || !mem.getThreadById) throw new Error("Chat memory cannot delete threads");
   const generations = await listThreadGenerations(baseThreadId, {
     getThreadById: mem.getThreadById.bind(mem) as ThreadProbeMemory["getThreadById"],
@@ -327,7 +381,7 @@ export async function saveChatMessages(
   await mem.saveMessages({ messages });
   return messages.map((m) => m.id);
 }
-export type ChatMutationMemory = {
+type ChatMutationMemory = {
   recall(args: { threadId: string; perPage?: false }): Promise<{ messages?: unknown[] }>;
   deleteMessages(input: string[]): Promise<void>;
 };

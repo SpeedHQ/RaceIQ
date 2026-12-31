@@ -72,6 +72,7 @@ describe("Kunos line crossing", () => {
     expect(completed!.packets.slice(-2).map(frame => frame.CurrentLap)).toEqual([92.420, 0.052]);
     expect(next!.byteOffset).toBe(9_300);
     expect(next!.packets.slice(0, 3).map(frame => frame.CurrentLap)).toEqual([92.446, 0.052, 0.307]);
+    expect(completed!.nextLapStart).toBe(next!.packets[0]);
   });
 
   test("a capture ending between the crossing and the clock reset interpolates the lap time at the line", async () => {
@@ -247,5 +248,62 @@ describe("Kunos open-route ownership", () => {
       if (window && (kind === "window-finalized" || kind === "final-incomplete" || kind === "window-abandoned")) open.delete(window.startOffset!);
     }
     expect([...open.keys()]).toEqual([]);
+  });
+});
+
+describe("Kunos open-route runs", () => {
+  function openRouteRun() {
+    const laps: KunosLapCapture[] = [];
+    let finished = false;
+    let offset = 0;
+    const detector = new KunosDetectorEngine({
+      createSession: async () => {}, backfillSessionIdentifiers: () => {}, isPitOnly: () => false,
+      isOpenRoute: () => true, openRouteFinished: () => finished,
+      emitLap: async (capture) => { laps.push(capture); },
+    });
+    const feed = async (CurrentLap: number, DistanceTraveled: number, fields: Partial<TelemetryPacket> = {}) => {
+      await detector.feed(packet("ac-evo", { LapNumber: 1, LastLap: 0, IsRaceOn: 1, acc: { isValidLap: true } as never, CurrentLap, DistanceTraveled, ...fields }), offset);
+      offset += 100;
+    };
+    return { laps, feed, finish: () => { finished = true; } };
+  }
+
+  test("a car reset and a restart each abort the run without the frame that revealed them", async () => {
+    const { laps, feed } = openRouteRun();
+    await feed(0, 0);
+    await feed(5, 50);
+    await feed(10, 200);
+    await feed(11, 20);
+    await feed(0, 20);
+    await feed(3, 50);
+    await feed(0, 50);
+    expect(laps.map(({ lapNumber, lapTime, invalidReason, byteOffset, frameCount, packets }) => ({ lapNumber, lapTime, invalidReason, byteOffset, frameCount, packets: packets.length }))).toEqual([
+      { lapNumber: 1, lapTime: 10, invalidReason: "car reset", byteOffset: 0, frameCount: 3, packets: 3 },
+      { lapNumber: 2, lapTime: 3, invalidReason: "restarted", byteOffset: 400, frameCount: 2, packets: 2 },
+    ]);
+  });
+
+  test("a run whose lap counter advances waits for the reported time", async () => {
+    const { laps, feed } = openRouteRun();
+    await feed(0, 0);
+    await feed(5, 50);
+    await feed(10, 100);
+    await feed(10.5, 105, { LapNumber: 2 });
+    await feed(10.6, 106, { LapNumber: 2 });
+    expect(laps).toEqual([]);
+    await feed(1, 107, { LapNumber: 2, LastLap: 10.2 });
+    expect(laps.map(({ lapTime, invalidReason, packets }) => ({ lapTime, invalidReason, clocks: packets.map((item) => item.CurrentLap) }))).toEqual([
+      { lapTime: 10.2, invalidReason: undefined, clocks: [0, 5, 10, 10.5, 1] },
+    ]);
+  });
+
+  test("a run the game marks finished closes on the peak timer", async () => {
+    const { laps, feed, finish } = openRouteRun();
+    await feed(0, 0);
+    await feed(5, 50);
+    await feed(10, 100);
+    finish();
+    await feed(10, 100);
+    expect(laps.map(({ lapTime, trigger, packets }) => ({ lapTime, trigger, packets: packets.length }))).toEqual([{ lapTime: 10, trigger: undefined, packets: 3 }]);
   });
 });

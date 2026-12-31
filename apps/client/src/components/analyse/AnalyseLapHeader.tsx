@@ -1,38 +1,36 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getLocale } from "@raceiq/client-platform/runtime";
-import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { ChevronDown, Download, FileDown, NotebookPen, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, FileDown, NotebookPen, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { formatLapTime } from "@raceiq/client-platform/format/format";
+import type { DockAction } from "@raceiq/lap-replay/ui";
 import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/hooks/catalog-queries";
 import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { FavoriteToggleButton } from "../FavoriteToggleButton";
-import { ProcessingStatus } from "../ProcessingStatus";
+import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
-function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
-  return {
-    value: String(lap.id),
-    label: m.analyse_lap_option({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime), ownership: lap.ownership === "others" ? m.import_ownership_others({}, { locale }) : m.import_ownership_mine({}, { locale }), invalid: !lap.isValid ? " ✕" : "" }),
-  };
-}
+import { buildAnalyseLapOption, lapSessionLabel } from "./lap-options";
+import { CompareLapPicker } from "./CompareLapPicker";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { NoteModal } from "@raceiq/client-ui/NoteModal";
 import { DataGuideModal } from "./DataGuideModal";
-import { MotecImportModal } from "./MotecImportModal";
-import { MotecBadge } from "@raceiq/sessions-page/ui";
-import { OwnershipChoice } from "../import/OwnershipChoice";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+const PILL_CLASS = "h-9.5 !rounded-full !border-transparent bg-app-card px-3.75 text-app-text hover:bg-app-card-raised";
+const PICKER_CLASS = "h-9.5 min-w-0 rounded-full border-transparent bg-app-card pl-1.5 hover:bg-app-card-raised dark:bg-app-card [&_input]:text-ellipsis";
+const ROW_PICKER_CLASS = `${PICKER_CLASS} w-full @3xl/workspace:w-48`;
+
 interface Props {
   gameId: GameId;
   onBack?: () => void;
   sessionFocused?: boolean;
   onAnalyseSession?: () => void;
   panelHeaderRef: Ref<HTMLDivElement>;
+  /** Spectate dock page actions, listed in this header's Actions menu. */
+  dockActions: readonly DockAction[];
   // Selection state
   selectedTrack: string | null;
   selectedCar: string | null;
@@ -78,6 +76,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   sessionFocused,
   onAnalyseSession,
   panelHeaderRef,
+  dockActions,
   selectedTrack,
   selectedCar,
   selectedLapId,
@@ -130,8 +129,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
     }
     return filteredLaps.map((lap) => {
       const sessionLaps = sessions.get(lap.sessionId) ?? [lap];
-      const sessionDate = parseUtcTimestamp(sessionLaps[sessionLaps.length - 1].createdAt);
-      const sessionLabel = m.analyse_session_group({ date: sessionDate.toLocaleDateString(getLocale()), time: sessionDate.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }), count: sessionLaps.length });
+      const sessionLabel = lapSessionLabel(sessionLaps);
       const processing = lap.processing;
       const status = processing?.state === "queued" ? m.recording_processing_queued()
         : processing?.state === "processing" ? m.recording_processing_running()
@@ -145,11 +143,17 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   const [pendingImport, setPendingImport] = useState<File | null>(null);
   return (
     <>
-      <div data-replay-page-header="" className="flex items-center gap-2 px-3 pt-3 border-b border-app-border flex-wrap shrink-0">
+      <div data-replay-page-header="" className="flex shrink-0 flex-wrap items-center gap-2.5 px-4 py-3.5 @4xl/workspace:px-7">
         {onBack && (
-          <Button variant="app-outline" size="app-md" onClick={onBack}>
-            {m.label_sessions()}
+          <Button variant="app-outline" size="icon-sm" onClick={onBack} aria-label={m.label_sessions()} title={m.label_sessions()} className={`${PILL_CLASS} w-9.5 !px-0`}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
           </Button>
+        )}
+        {sessionFocused && (
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="min-w-0 text-app-visualization-emphasis leading-tight font-semibold tracking-tight text-app-text">{selectedLap?.freeRoamRun?.routeName ?? trackNames[selectedTrack ?? ""] ?? selectedLap?.trackId ?? ""}</h1>
+            <span className="min-w-0 text-app-subtext text-app-text-muted">{carNames[selectedCar ?? ""] ?? selectedLap?.carId ?? ""}</span>
+          </div>
         )}
         {!sessionFocused && (
           <>
@@ -159,7 +163,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
               onChange={(v) => onTrackChange(v ? tracks.find(([key]) => String(key) === v)?.[0] ?? null : null)}
               options={trackOptions}
               placeholder={m.analyse_search_tracks_placeholder()}
-              className="w-full min-w-0 @3xl/workspace:w-auto @3xl/workspace:min-w-[200px] @3xl/workspace:flex-1 @5xl/workspace:flex-none"
+              className={ROW_PICKER_CLASS}
               fallbackLabel={selectedTrack != null ? trackNames[selectedTrack] || `Track ${selectedTrack}` : undefined}
             />
             <SearchSelect
@@ -168,19 +172,19 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
               options={carOptions}
               placeholder={m.analyse_search_cars_placeholder()}
               disabled={selectedTrack == null}
-              className="w-full min-w-0 @3xl/workspace:w-auto @3xl/workspace:min-w-[200px] @3xl/workspace:flex-1 @5xl/workspace:flex-none"
+              className={ROW_PICKER_CLASS}
               fallbackLabel={selectedCar != null ? carNames[selectedCar] || `Car ${selectedCar}` : undefined}
             />
           </>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
           <SearchSelect
             value={selectedLapId != null ? String(selectedLapId) : ""}
             onChange={(v) => onLapChange(v ? Number(v) : null)}
             options={lapOptions}
             placeholder={m.analyse_search_laps_placeholder()}
             disabled={selectedCar == null}
-            className="w-full min-w-0 @3xl/workspace:w-auto @3xl/workspace:min-w-[160px] @3xl/workspace:flex-1 @5xl/workspace:flex-none"
+            className={`${PICKER_CLASS} w-52`}
             fallbackLabel={selectedLap ? buildAnalyseLapOption(selectedLap).label : selectedLapId != null ? `Lap ${selectedLapId}` : undefined}
             ariaLabel={m.analyse_search_laps_placeholder()}
           />
@@ -188,20 +192,21 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           {selectedLap && <FavoriteToggleButton target="lap" id={selectedLap.id} isFavorite={Boolean(selectedLap.isFavorite)} />}
           {selectedLapId != null && selectedLap?.source === "motec" && <MotecBadge />}
         </div>
+        {selectedLap?.sourceAuthorDisplayName && <p className="px-1 text-app-detail text-app-text-muted">{m.online_lap_by_author({ author: selectedLap.sourceAuthorDisplayName })} · {selectedLap.recordedAt ? new Date(selectedLap.recordedAt).toLocaleString(getLocale()) : m.online_lap_recording_time_unavailable()}</p>}
+        {selectedLap && <CompareLapPicker key={selectedLap.id} gameId={gameId} lap={selectedLap} className={`${PICKER_CLASS} w-48`} />}
 
         {/* Tune / setup controls.
           F1 25 laps capture the full car setup on-packet, surfaced via the
           Car Setup modal — the Forza-style tune picker doesn't apply there,
           so we hide it and render only the Car Setup button. */}
         {selectedLapId && (hasTelemetry || hasF1Setup) && (
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-app-subtext">
             {hasF1Setup ? (
-              <Button variant="app-outline" size="app-md" onClick={onShowSetup}>
+              <Button variant="app-outline" size="app-md" onClick={onShowSetup} className={PILL_CLASS}>
                 {m.analyse_car_setup_button()}
               </Button>
             ) : (
               <>
-                <span className="text-app-text-muted">{m.analyse_tune_label()}</span>
                 <SearchSelect
                   value={selectedLap?.tuneId != null ? String(selectedLap.tuneId) : ""}
                   onChange={(value) => onTuneChange(value ? Number.parseInt(value, 10) : null)}
@@ -212,10 +217,10 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                   placeholder={m.analyse_no_tune()}
                   ariaLabel={m.analyse_tune_label()}
                   disabled={tunePending}
-                  className="min-w-[160px]"
+                  className={`${PICKER_CLASS} w-36`}
                 />
                 {selectedLap?.tuneId != null && (
-                  <Button variant="app-outline" size="app-sm" onClick={() => onViewTune(selectedLap.tuneId as number)}>
+                  <Button variant="app-outline" size="app-md" onClick={() => onViewTune(selectedLap.tuneId as number)} className={PILL_CLASS}>
                     {m.label_view()}
                   </Button>
                 )}
@@ -224,14 +229,8 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             )}
           </div>
         )}
-        <div className="order-2 flex w-full min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          {sessionFocused && (
-            <div className="flex min-w-0 max-w-full flex-col text-app-caption text-app-text-muted @3xl/workspace:max-w-xs">
-              <span className="truncate">Track: {selectedLap?.freeRoamRun?.routeName ?? trackNames[selectedTrack ?? ""] ?? selectedLap?.trackId ?? ""}</span>
-              <span className="truncate">Car: {carNames[selectedCar ?? ""] ?? selectedLap?.carId ?? ""}</span>
-            </div>
-          )}
-          <div ref={panelHeaderRef} data-replay-panel-header="" className="-mr-3 ml-auto flex min-w-0 max-w-full flex-wrap items-end justify-end" />
+        <div className="order-1 flex w-full min-w-0 items-center justify-end">
+          <div ref={panelHeaderRef} data-replay-panel-header="" className="flex min-w-0 max-w-full empty:hidden" />
         </div>
 
         {noteOpen && (
@@ -244,13 +243,13 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             onClose={() => setNoteOpen(false)}
           />
         )}
-        <div className={`flex flex-wrap items-center gap-2 ${sessionFocused ? "order-1 w-full @3xl/workspace:ml-auto @3xl/workspace:w-auto" : "w-full @3xl/workspace:ml-auto @3xl/workspace:w-auto"}`}>
+        <div className="flex w-full flex-wrap items-center gap-2 @3xl/workspace:ml-auto @3xl/workspace:w-auto">
           {selectedLapId != null && (
             <Button
               variant="app-outline"
               size="app-md"
               onClick={() => setNoteOpen(true)}
-              className={selectedLap?.notes ? "text-app-accent border-app-accent/40" : ""}
+              className={`${PILL_CLASS} ${selectedLap?.notes ? "!text-app-accent" : ""}`}
               title={selectedLap?.notes || m.analyse_add_notes_button()}
             >
               <NotebookPen className="size-3.5" />
@@ -258,7 +257,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             </Button>
           )}
           {hasTelemetry && (
-            <Button variant="app-outline" size="app-md" onClick={() => setGuideOpen(true)}>
+            <Button variant="app-outline" size="app-md" onClick={() => setGuideOpen(true)} className={PILL_CLASS}>
               {m.analyse_guide_button()}
             </Button>
           )}
@@ -278,7 +277,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           />
           <DropdownMenu
             trigger={
-              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin}>
+              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin} data-lap-actions="" className={PILL_CLASS}>
                 {exportingBin ? m.analyse_exporting() : importingBin ? m.analyse_importing() : m.label_actions()}
                 <ChevronDown className="size-3.5" />
               </Button>
@@ -289,7 +288,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                     {
                       key: "analyse-session",
                       label: m.sessions_analyse_session(),
-                      icon: <Sparkles className="size-3.5" />,
                       disabled: !onAnalyseSession,
                       onClick: () => onAnalyseSession?.(),
                     },
@@ -327,6 +325,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                     },
                   ]
                 : []),
+              ...(dockActions.length ? [{ key: "dock-separator", type: "separator" as const }, ...dockActions] : []),
             ]}
           />
           {loading && <span className="text-xs text-app-text-muted animate-pulse">{m.common_loading()}</span>}

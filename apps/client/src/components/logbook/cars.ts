@@ -1,6 +1,7 @@
 import { sortIRacingCars } from "@raceiq/frontend-pure/iracing-car-sort";
-import { f1Teams } from "@raceiq/frontend-pure/f1-teams";
-import type { AccCatalogueCar, AcEvoCatalogueCar, Car, CarsCatalogueHost, F1CatalogueCar, IRacingCatalogueCar, LMUCatalogueCar } from "@raceiq/cars-catalogue/contracts";
+import { f1CarImage, f1Teams } from "@raceiq/frontend-pure/f1-teams";
+import type { AccCatalogueCar, AcEvoCatalogueCar, Car, F1CatalogueCar, IRacingCatalogueCar, LMUCatalogueCar } from "@raceiq/cars-catalogue/contracts";
+import { loadAccCars, loadAcEvoCars, loadCars, loadF1Cars, loadIRacingCars, loadLMUCars } from "@raceiq/cars-catalogue/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { m } from "@raceiq/client-platform/messages";
 
@@ -119,7 +120,7 @@ function accCar(car: AccCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class,
-    imageUrl: `/car-images/acc-${car.id}.jpg`,
+    imageUrl: `/game-images/acc/cars/acc-${car.id}.jpg`,
     powerHp: known(car.specs?.hp),
     weightKg,
     weightLb: weightKg && weightKg * LB_PER_KG,
@@ -136,7 +137,7 @@ function acEvoCar(car: AcEvoCatalogueCar): LogbookCar {
     shelfName: withoutMaker(car.name, maker),
     group: maker,
     division: car.class === "Unknown" ? undefined : car.class,
-    imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : undefined,
+    imageUrl: car.imageModel ? `/game-images/ac-evo/cars/ac-evo-${car.imageModel}.png` : undefined,
     studioImage: true,
   };
 }
@@ -181,24 +182,24 @@ function f1Car({ id, name }: F1CatalogueCar): LogbookCar {
     shelfName: team?.chassis ?? name,
     group: name,
     division: team?.fullName,
-    imageUrl: team?.image,
+    imageUrl: f1CarImage(id),
   };
 }
 
-export async function loadLogbookCars(host: CarsCatalogueHost, gameId: GameId): Promise<LogbookCar[]> {
+export async function loadLogbookCars(gameId: GameId): Promise<LogbookCar[]> {
   switch (gameId) {
     case "acc":
-      return (await host.loadAccCars()).map(accCar).sort(byName);
+      return (await loadAccCars()).map(accCar).sort(byName);
     case "ac-evo":
-      return (await host.loadAcEvoCars()).map(acEvoCar).sort(byName);
+      return (await loadAcEvoCars()).map(acEvoCar).sort(byName);
     case "iracing":
     case "ams2":
-      return sortIRacingCars((await host.loadIRacingCars(gameId)).map(classCar));
+      return sortIRacingCars((await loadIRacingCars(gameId)).map(classCar));
     case "lmu":
-      return (await host.loadLMUCars()).map(lmuCar).sort(byName);
+      return (await loadLMUCars()).map(lmuCar).sort(byName);
     case "f1-2025":
-      return (await host.loadF1Cars()).map(f1Car).sort(byName);
+      return (await loadF1Cars()).map(f1Car).sort(byName);
     default:
-      return (await host.loadCars(gameId)).map(forzaCar).sort(byName);
+      return (await loadCars(gameId)).map(forzaCar).sort(byName);
   }
 }

@@ -9,12 +9,15 @@ import { sessions, laps } from "@raceiq/db/schema";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { DirectCaptureRecording, DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
-import { LIVE_INGRESS_PACKET_OVERHEAD_BYTES, LIVE_INGRESS_QUEUE_BYTES, LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { DIRECT_SOURCE_QUEUE_BYTES, LIVE_INGRESS_PACKET_OVERHEAD_BYTES, LIVE_INGRESS_QUEUE_BYTES, LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { readOriginalActivitySourceProof } from "@raceiq/db/original-activity-queries";
 import { parsePacket, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { iterateSessionCaptureRecords, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, IRacingSourceFrameEncoder, type IRacingValue } from "@raceiq/capture-formats/iracing/source-frame";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_GAME_VERSION_OFFSET, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLES_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
@@ -109,7 +112,8 @@ test("paused ingress rejects excess packets before release and drains accepted p
   const packet = { gameId: "fm-2023", TimestampMS: 0 } as TelemetryPacket;
   const sourceBytes = 16 * 1024;
   const capacity = LIVE_INGRESS_QUEUE_BYTES / (LIVE_INGRESS_PACKET_OVERHEAD_BYTES + sourceBytes);
-  const submit = (index: number) => pipeline.processPacket({ ...packet, TimestampMS: index }, Buffer.alloc(sourceBytes));
+  const source = Buffer.alloc(sourceBytes);
+  const submit = (index: number) => pipeline.processPacket({ ...packet, TimestampMS: index }, source);
   const accepted = Array.from({ length: capacity }, (_, i) => submit(i));
   try {
     const rejected = Array.from({ length: 64 }, (_, i) => submit(capacity + i).then(() => null, error => error.message));
@@ -125,15 +129,146 @@ test("paused ingress rejects excess packets before release and drains accepted p
   expect(pipeline["_queuedPacketBytes"]).toBe(0);
 });
 
-test("direct recording retains queued native input across a delayed lap binding and exports without a monolith", async () => {
+async function startPausedRecording(gameId: GameId) {
+  const notices: Record<string, unknown>[] = [];
+  const ws = new class extends NullWsAdapter {
+    override broadcastNotification(event: Record<string, unknown>) { if (event.type === "recording-failed") notices.push(event); }
+  }();
+  const recorder = new DirectSessionRecorderAdapter("others");
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter(), ws, { recorder });
+  recorder.start(gameId);
+  const capture = recorder.capture!;
+  await capture.ready;
+  pipeline["_recordingSession"] = { sessionId: 7, gameId, directCapture: capture };
+  const gate = Promise.withResolvers<void>();
+  const pause = pipeline["_withIngressPaused"](() => gate.promise);
+  return {
+    pipeline, capture, notices,
+    resume: () => { gate.resolve(); return pause; },
+    async dispose() {
+      gate.resolve();
+      await pause;
+      await capture.stop().catch(() => {});
+      await rm(dirname(capture.path), { recursive: true, force: true });
+    },
+  };
+}
+
+test("15 s of the largest F1 packets wait for a blocked save without failing the recording", async () => {
+  initServerGameAdapters(); resetParserState("f1-2025");
+  const recording = await startPausedRecording("f1-2025");
+  const { pipeline, capture, notices } = recording;
+  const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
+  let processed = 0;
+  let inOrder = true;
+  pipeline["_processPacket"] = async packet => { inOrder &&= packet.TimestampMS === processed++; };
+  try {
+    const waiting = Array.from({ length: 15_000 }, (_, index) => {
+      const datagram = Buffer.alloc(1_470);
+      datagram.writeUInt16LE(2025, 0);
+      datagram.writeUInt8(25, 2);
+      datagram.writeUInt8(1, 5);
+      datagram.writeUInt32LE(index, 19);
+      parsePacket(datagram, index);
+      return pipeline.processPacket({ gameId: "f1-2025", TimestampMS: index } as TelemetryPacket, datagram).then(() => null, error => error.message);
+    });
+    expect(pipeline["_pendingDirectSources"]).toHaveLength(15_000);
+    expect(pipeline["_pendingDirectHistory"].bytes).toBeGreaterThan(0);
+    await recording.resume();
+    expect((await Promise.all(waiting)).filter(Boolean)).toEqual([]);
+    expect(processed).toBe(15_000);
+    expect(inOrder).toBe(true);
+    expect(capture.hasFailed).toBe(false);
+    expect(notices).toEqual([]);
+    expect(pipeline["_queuedPacketBytes"] + pipeline["_queuedPacketHistory"].bytes).toBe(0);
+  } finally {
+    unsubscribe();
+    await recording.dispose();
+    resetParserState("f1-2025");
+  }
+}, 30_000);
+
+test("an overflow of queued native input tells the driver once that the recording failed", async () => {
+  const recording = await startPausedRecording("fm-2023");
+  try {
+    const frame = Buffer.alloc(1024 * 1024);
+    for (let sequence = 0; sequence < DIRECT_SOURCE_QUEUE_BYTES / frame.length + 8; sequence++) {
+      recording.pipeline.captureParserSource({ gameId: "fm-2023", sequence, frame, locator: null });
+    }
+    expect(recording.capture.hasFailed).toBe(true);
+    expect(recording.notices).toEqual([{ type: "recording-failed", sessionId: 7, error: "Direct recording source queue capacity exhausted" }]);
+  } finally {
+    await recording.dispose();
+  }
+});
+
+/** Records the Forza fixture and reads its laps back. `packetsDuringSave` packets arrive while the first lap save waits for the database. */
+async function recordWithSlowLapSave(packetsDuringSave: number, { idleCheckDuringSave = false } = {}) {
   initServerGameAdapters(); resetParserState("fm-2023");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
   const adapter = new HeldTuneDb({ notifyDriverProfile: false });
+  const recorder = new DirectSessionRecorderAdapter("others");
+  const pipeline = new LiveTelemetryPipeline(adapter, new NullWsAdapter(), { recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true });
+  const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
+  const submit = (index: number) => {
+    const bytes = Buffer.from(frames[index]!.bytes), timestampMs = frames[index]!.timestampMs;
+    const packet = parsePacket(bytes, timestampMs);
+    return packet ? pipeline.processPacket(packet, bytes, timestampMs) : Promise.resolve();
+  };
+  let held = false;
+  try {
+    for (let index = 0; index < frames.length; index++) {
+      const processing = submit(index);
+      if (!held && await Promise.race([processing.then(() => false), adapter.entered.promise.then(() => true)])) {
+        held = true;
+        const idleCheck = idleCheckDuringSave ? pipeline.flushStaleSession() : Promise.resolve();
+        const waiting = Array.from({ length: packetsDuringSave }, () => submit(++index));
+        adapter.release.resolve();
+        await Promise.all([processing, idleCheck, ...waiting]);
+        expect(pipeline["_pendingDirectBytes"] + pipeline["_pendingDirectHistory"].bytes).toBe(0);
+      } else await processing;
+      if ((index & 127) === 127) await nextTurn();
+    }
+    await pipeline.finalizeCurrentSession();
+    expect(held).toBe(true);
+    const created = (await db.select({ id: sessions.id }).from(sessions).all()).filter(row => !before.has(row.id)).map(row => row.id);
+    const saved = await db.select({ id: laps.id, lapNumber: laps.lapNumber, frames: laps.rawFrameCount }).from(laps).where(inArray(laps.sessionId, created)).orderBy(laps.id).all();
+    const telemetry = new Map((await getLapsByIds(saved.map(lap => lap.id))).map(lap => [lap.id, lap.telemetry.map(telemetrySampleKey)]));
+    return saved.map(({ id, lapNumber, frames }) => {
+      const packets = telemetry.get(id) ?? [];
+      return { lapNumber, frames, packets: packets.length, digest: createHash("sha256").update(packets.join("\n")).digest("hex") };
+    });
+  } finally {
+    adapter.release.resolve();
+    await pipeline.finalizeCurrentSession().catch(() => {});
+    unsubscribe();
+    resetParserState("fm-2023");
+    await removeSessionsCreatedSince(before);
+  }
+}
+
+test("10000 packets that arrive during one lap save are all recorded and read back", async () => {
+  const undisturbed = await recordWithSlowLapSave(0);
+  expect(undisturbed.length).toBeGreaterThan(1);
+  for (const lap of undisturbed) expect(lap.packets).toBeGreaterThan(0);
+  expect(await recordWithSlowLapSave(10_000)).toEqual(undisturbed);
+}, 60_000);
+
+test("an idle check while packets wait keeps the laps that start in those packets", async () => {
+  const undisturbed = await recordWithSlowLapSave(0);
+  expect(await recordWithSlowLapSave(10_000, { idleCheckDuringSave: true })).toEqual(undisturbed);
+}, 60_000);
+
+test("direct recording retains queued native input across a delayed lap binding and exports without a monolith", async () => {
+  initServerGameAdapters(); resetParserState("fm-2023");
+  const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
+  const adapter = new HeldTuneDb({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } });
   const finalSyncStarted = Promise.withResolvers<void>();
   const releaseFinalSync = Promise.withResolvers<void>();
   let holdFinalSync = false;
-  const recorder = new ObservedDirectRecorder("others", { writerOptions: {
+  const recorder = new ObservedDirectRecorder("mine", { writerOptions: {
     onDurable: async () => {
       if (holdFinalSync) { finalSyncStarted.resolve(); await releaseFinalSync.promise; }
     },
@@ -193,6 +328,10 @@ test("direct recording retains queued native input across a delayed lap binding 
     const imported = await importLapsZip(exported.bytes, { ownership: "others" });
     expect(imported.errors).toEqual([]);
     expect(imported.laps.map(lap => lap.lapTime)).toEqual(selected.map(lap => lap.lapTime));
+    const retainedSessions = await db.select().from(sessions).where(inArray(sessions.id, rows.map(row => row.id))).all();
+    expect(new Map(retainedSessions.map(row => [row.id, [row.ownership, row.ownerUserId]]))).toEqual(new Map(rows.map(row => [row.id, [row.ownership, row.ownerUserId]])));
+    const retainedLaps = await db.select().from(laps).where(inArray(laps.id, selected.map(lap => lap.id))).all();
+    expect(new Map(retainedLaps.map(lap => [lap.id, lap.lapGuid]))).toEqual(new Map(selected.map(lap => [lap.id, lap.lapGuid])));
   } finally {
     adapter.release.resolve(); unsubscribe();
     releaseFinalSync.resolve();
@@ -203,19 +342,102 @@ test("direct recording retains queued native input across a delayed lap binding 
   }
 }, 60_000);
 
+test.each(["uninterrupted", "overloaded"] as const)("native original completion during final recorder durability stays truthful when %s", async (mode) => {
+  initServerGameAdapters(); resetParserState("lmu");
+  const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")), "lmu");
+  const durableEntered = Promise.withResolvers<void>(), releaseDurable = Promise.withResolvers<void>();
+  let attributionClosed = false, held = false;
+  const adapter = new class extends RealDbAdapter {
+    override setOriginalActivitySourceRevision(...args: Parameters<RealDbAdapter["setOriginalActivitySourceRevision"]>) {
+      super.setOriginalActivitySourceRevision(...args);
+      attributionClosed = true;
+    }
+  }({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } });
+  const recorder = new ObservedDirectRecorder("mine", { writerOptions: {
+    onDurable: async () => {
+      if (attributionClosed && !held) { held = true; durableEntered.resolve(); await releaseDurable.promise; }
+    },
+  } });
+  const failures: { sessionId: unknown; error: unknown }[] = [];
+  const ws = new class extends NullWsAdapter { override broadcastNotification(event: Record<string, unknown>) { if (event.type === "recording-failed") failures.push({ sessionId: event.sessionId, error: event.error }); } }();
+  const pipeline = new LiveTelemetryPipeline(adapter, ws, { recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true });
+  const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
+  let finalization: Promise<PromiseSettledResult<void>[]> | null = null;
+  const replay = async () => {
+    let last: TelemetryPacket | null = null;
+    for (const input of frames) {
+      const bytes = Buffer.from(input.bytes), packet = parsePacket(bytes, input.timestampMs);
+      if (packet) { last = packet; await pipeline.processPacket(packet, bytes, input.timestampMs); }
+      while ((recorder.capture?.queuedBytes ?? 0) > 512 * 1024) {
+        if (recorder.capture?.hasFailed) throw recorder.capture.error;
+        await nextTurn();
+      }
+      if (recorder.capture?.hasFailed) throw recorder.capture.error;
+    }
+    if (!last) throw new Error("Genuine LMU fixture must produce native telemetry");
+    return last;
+  };
+  try {
+    const lastPacket = await replay();
+    expect(pipeline.isSessionActive).toBe(true);
+    const activeSessions = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+    expect(activeSessions).toHaveLength(1);
+    finalization = Promise.allSettled([pipeline.finalizeCurrentSession(true)]);
+    await durableEntered.promise;
+    const affected = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+    expect(affected).toHaveLength(1);
+    const session = affected[0]!;
+    const committed = await db.select({ id: laps.id, guid: laps.lapGuid, time: laps.lapTime }).from(laps).where(eq(laps.sessionId, session.id)).all();
+    expect(await readOriginalActivitySourceProof(session.id)).toBeNull();
+    const waiting = mode === "overloaded"
+      ? Promise.allSettled(Array.from({ length: LIVE_INGRESS_QUEUE_BYTES / LIVE_INGRESS_PACKET_OVERHEAD_BYTES + 128 }, () => pipeline.processPacket(lastPacket)))
+      : Promise.resolve([]);
+    releaseDurable.resolve();
+    await finalization;
+    const admitted = await waiting;
+    // Packets that fit still start the next session; only the ones beyond the queue budget are refused.
+    expect(admitted.filter(result => result.status === "rejected")).toHaveLength(mode === "overloaded" ? 128 : 0);
+    expect(pipeline.isSessionActive).toBe(mode === "overloaded");
+    expect(await db.select({ id: laps.id, guid: laps.lapGuid, time: laps.lapTime }).from(laps).where(eq(laps.sessionId, session.id)).all()).toEqual(committed);
+    const retained = (await db.select().from(sessions).where(eq(sessions.id, session.id)).all())[0]!;
+    expect([retained.ownerUserId, retained.ownership]).toEqual([session.ownerUserId, session.ownership]);
+    const proof = await readOriginalActivitySourceProof(session.id);
+    const manifest = JSON.parse(await readFile(session.rawFile!, "utf8")) as { sourceClosed: boolean };
+    // The refused packets arrived after this source closed, so they belong to the next session.
+    expect(proof).not.toBeNull(); expect(manifest.sourceClosed).toBe(true); expect(failures.filter(failure => failure.sessionId === session.id)).toEqual([]);
+    if (mode === "overloaded") {
+      const created = async () => (await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id).filter(id => !before.has(id) && id !== session.id);
+      await pipeline.finalizeCurrentSession(true).catch(() => {});
+      const interrupted = await created();
+      expect(interrupted).toHaveLength(1);
+      expect(await readOriginalActivitySourceProof(interrupted[0]!)).toBeNull();
+      await replay(); await pipeline.finalizeCurrentSession(true);
+      const recovered = (await created()).filter(id => !interrupted.includes(id));
+      expect(recovered).toHaveLength(1);
+      expect(await readOriginalActivitySourceProof(recovered[0]!)).not.toBeNull();
+    }
+  } finally {
+    releaseDurable.resolve(); await finalization; unsubscribe();
+    await pipeline.finalizeCurrentSession().catch(() => {});
+    const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+    if (created.length) await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
+    for (const row of created) if (row.rawFile) await rm(row.rawFile.endsWith("manifest.json") ? dirname(row.rawFile) : row.rawFile, { recursive: row.rawFile.endsWith("manifest.json"), force: true });
+  }
+}, 60_000);
 
 test("direct iRacing pipeline promotes only confirmed lap changes and conserves native source", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
-  const recorder = new ObservedDirectRecorder("others");
+  const recorder = new ObservedDirectRecorder("mine");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
     override broadcastNotification(event: Record<string, unknown>) {
       if (event.type === "recording-failed") failures.push(event.error);
     }
   }();
-  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } }), ws, {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
   });
   const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
@@ -292,14 +514,14 @@ test("direct iRacing pipeline rejects transient lap candidate without a false la
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
-  const recorder = new ObservedDirectRecorder("others");
+  const recorder = new ObservedDirectRecorder("mine");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
     override broadcastNotification(event: Record<string, unknown>) {
       if (event.type === "recording-failed") failures.push(event.error);
     }
   }();
-  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } }), ws, {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
   });
   const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
@@ -350,14 +572,14 @@ test("direct iRacing session stop keeps unresolved deferred frames auxiliary to 
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
-  const recorder = new ObservedDirectRecorder("others");
+  const recorder = new ObservedDirectRecorder("mine");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
     override broadcastNotification(event: Record<string, unknown>) {
       if (event.type === "recording-failed") failures.push(event.error);
     }
   }();
-  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } }), ws, {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
   });
   const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
@@ -555,14 +777,14 @@ test("direct ACC pipeline retains replacement start and exports completed lap ar
   initServerGameAdapters(); resetParserState("acc");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")), "acc");
-  const recorder = new ObservedDirectRecorder("others");
+  const recorder = new ObservedDirectRecorder("mine");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
     override broadcastNotification(event: Record<string, unknown>) {
       if (event.type === "recording-failed") failures.push(event.error);
     }
   }();
-  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false, sourceOrigin: { kind: "native_capture" } }), ws, {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
   });
   const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));

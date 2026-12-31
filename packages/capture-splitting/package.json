@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./live-worker": "./src/live-worker.ts",
     "./protocol": "./src/protocol.ts",
@@ -12,12 +13,13 @@
   },
   "dependencies": {
     "@raceiq/capture-formats": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun run test:integration",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/capture-splitting",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-splitting",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/capture-splitting"
   }
 }

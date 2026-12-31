@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 import {
   normalizeKunosCatalogName,
   parseKunosTrackCatalog,
@@ -8,7 +6,7 @@ import {
 } from "@raceiq/shared/racing/tracks/catalogs/kunos";
 import { acEvoTrackId, parseAcEvoTrackId } from "../../../identity";
 
-export interface AcEvoTrack extends Omit<KunosTrack, "id"> {
+interface AcEvoTrack extends Omit<KunosTrack, "id"> {
   id: string;
 }
 
@@ -30,7 +28,7 @@ export interface AcEvoFreeRoamMap {
 export const AC_EVO_FREE_ROAM_MAPS: readonly AcEvoFreeRoamMap[] = [
   {
     id: acEvoTrackId("Eifel", "Freeroam"), key: "eifel", name: "Eifel", variant: "Freeroam",
-    mapSvg: "free-roam/eifel.map.svg", timeAttacks: "free-roam/eifel.time-attacks.json", sprintRaces: "free-roam/eifel.sprint-races.json",
+    mapSvg: "tracks/eifel.map.svg", timeAttacks: "tracks/eifel.time-attacks.json", sprintRaces: "tracks/eifel.sprint-races.json",
   },
 ];
 
@@ -39,7 +37,7 @@ const discoveredTracksById = new Map<string, AcEvoTrack>();
 const discoveredTracksBySource = new Map<string, AcEvoTrack>();
 
 function getTracks(): Map<number, KunosTrack> {
-  tracks ??= parseKunosTrackCatalog(readFileSync(resolve(gameCatalogDir("ac-evo"), "tracks.csv"), "utf-8"));
+  tracks ??= parseKunosTrackCatalog(readCatalogText("ac-evo", "tracks.csv"));
   return tracks;
 }
 

@@ -95,9 +95,9 @@ export interface LiveTrackIncident {
   clearSide: "left" | "centre" | "right" | "none" | null;
 }
 
-export const LIVE_RISK_LEVELS = ["clean", "low", "medium", "high"] as const;
+const LIVE_RISK_LEVELS = ["clean", "low", "medium", "high"] as const;
 export type LiveRiskLevel = (typeof LIVE_RISK_LEVELS)[number];
-export type LiveFlaggedRiskLevel = Exclude<LiveRiskLevel, "clean">;
+type LiveFlaggedRiskLevel = Exclude<LiveRiskLevel, "clean">;
 
 /** Clean only when the source grades risk and the car is not flagged; null when risk is unknown. */
 export function carRiskLevel(

@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 // Keep this TypeScript dependency inside Playwright's source transform instead of external package loading.
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 /** Native FM Dash packets exercise the real UDP parser and pipeline, not an API mock. */
 export interface NativeLap {
@@ -124,17 +125,18 @@ export async function ingestNativeRun(run: NativeRun, port = Number(process.env.
   const send = (packet: Buffer) => new Promise<void>((resolveSend, reject) => {
     socket.send(packet, port, "127.0.0.1", (error) => error ? reject(error) : resolveSend());
   });
+  const pace = telemetryPace(2);
   try {
     for (const packet of nativeRunFrames(run)) {
       await send(packet);
-      await delay(6);
+      await pace();
     }
   } finally {
     socket.close();
   }
 }
 
-/** Publish runner-owned source segments, including a real canonical segment marker, for production reprocessing. */
+/** Replace the session source with runner-owned segments; swapped bytes no longer carry the native original identity. */
 export async function writeSegmentedNativeCapture(dataDir: string, sessionId: number, segments: readonly (readonly Buffer[])[]): Promise<void> {
   const rawFile = resolve(dataDir, "a4-segmented-source.capture");
   await mkdir(dataDir, { recursive: true });
@@ -146,7 +148,7 @@ export async function writeSegmentedNativeCapture(dataDir: string, sessionId: nu
   await writeFile(rawFile, Buffer.concat(records));
   const database = resolve(dataDir, "app.db");
   const update = spawn("bun", ["-e",
-    'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run("PRAGMA busy_timeout=5000"); db.run("UPDATE sessions SET raw_file=?, capture_format_version=1, capture_layout_version=NULL, capture_manifest_file=NULL, capture_archive_file=NULL WHERE id=?", [process.argv[3], Number(process.argv[2])]); db.close();',
+    'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run("PRAGMA busy_timeout=5000"); db.run("DROP TRIGGER sessions_original_activity_immutable"); db.run("DROP TRIGGER sessions_original_source_revision_immutable"); db.run("UPDATE sessions SET raw_file=?, capture_format_version=1, capture_layout_version=NULL, native_capture_origin=0, original_activity_id=NULL, original_source_revision=NULL, capture_manifest_file=NULL, capture_archive_file=NULL WHERE id=?", [process.argv[3], Number(process.argv[2])]); db.close();',
     database, String(sessionId), rawFile], { stdio: "inherit" });
   const code = await new Promise<number | null>((resolveExit, reject) => {
     update.once("error", reject);

@@ -6,11 +6,12 @@ import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
+import { DEFAULT_LOCAL_ENDPOINT, isSameSelection, LOCAL_REASONING_OPTIONS, normalizeLocalEndpoint, selectionApplies, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/runtime-config/settings";
+import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema, RUNNING_APP_VERSION, type AppSettings } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
@@ -24,6 +25,8 @@ import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 
 import { getAnthropicModelsDetailed, getDeepSeekModelsDetailed, getGeminiModelsDetailed, getOpenAiCompatibleModelsDetailed, getOpenAiModelsDetailed, getProviders } from "@raceiq/assistant/ai/providers";
+import type { LmStudioReasoningWire } from "@raceiq/assistant/ai/lm-studio-metadata";
+import { checkLmStudioReasoning, isReasoningVerified } from "@raceiq/assistant/ai/lm-studio-reasoning";
 import { getAiProviderApiKey, getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { getChatGptCatalog } from "@raceiq/assistant/ai/chatgpt-subscription-catalog";
@@ -31,10 +34,10 @@ import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { ChatGptAccountError, type ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, CHATGPT_SUBSCRIPTION_PROVIDER, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
-import type { AiFeature } from "@raceiq/assistant/ai/ai-features";
+import { AI_FEATURES, subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
 
 /** App-owned services the settings routes depend on; supplied at the registration site. */
-export interface SettingsRoutesDeps {
+interface SettingsRoutesDeps {
   udpListener: {
     readonly receiving: boolean;
     readonly packetsPerSec: number;
@@ -49,16 +52,17 @@ export interface SettingsRoutesDeps {
   isTrustedLocalRequest(request: Request): boolean;
   hasDirectLocalAiAccess(): boolean;
   checkAutomaticLiveEngineerVoicePackUpdate(): Promise<unknown>;
+  lmStudioReasoning?: { wire?: LmStudioReasoningWire; checkTimeoutMs?: number };
 }
 
-const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile"] as const satisfies readonly AiFeature[];
+const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer"] as const satisfies readonly AiFeature[];
 const MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MODELS_EMPTY_RETRY_MS = 10 * 1000;
-let cachedGeminiModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
-let cachedOpenAiModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
-let cachedAnthropicModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
-let cachedDeepseekModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
-let cachedLocalModels: { endpoint: string; key: string; models: { id: string; name: string; contextLength?: number }[]; at: number } | null = null;
+type ModelOption = { id: string; name: string };
+type LocalModelOption = ModelOption & { contextLength?: number; reasoning?: LocalModelReasoning | null };
+type ModelList<T extends ModelOption = ModelOption> = { models: T[]; error: string | null };
+const cachedKeyedModels = new Map<AiProvider, { key: string; models: ModelOption[]; at: number }>();
+let cachedLocalModels: { endpoint: string; key: string; models: LocalModelOption[]; at: number } | null = null;
 let cachedLocalEmpty: { endpoint: string; key: string; at: number } | null = null;
 type AiProviderDiscovery = {
   id: string;
@@ -77,7 +81,109 @@ function shouldCheckCredentialStatus(env: NodeJS.ProcessEnv = process.env): bool
 }
 
 
-export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate }: SettingsRoutesDeps) {
+const SILENT_LOG: Pick<Console, "info" | "warn"> = { info: () => {}, warn: () => {} };
+
+function freshKeyedModels(provider: AiProvider, key: string): ModelOption[] | null {
+  const cached = cachedKeyedModels.get(provider);
+  return cached?.key === key && Date.now() - cached.at < MODELS_CACHE_TTL_MS ? cached.models : null;
+}
+
+/** Models of a provider that needs an API key; `fallback` is listed until a fetch returns models. */
+async function listKeyedModels(
+  provider: AiProvider,
+  { label, fetchModels, forceRefresh, fallback = [], log = SILENT_LOG }: {
+    label: string;
+    fetchModels: (apiKey: string) => Promise<ModelList>;
+    forceRefresh: boolean;
+    fallback?: ModelOption[];
+    log?: Pick<Console, "info" | "warn">;
+  },
+): Promise<ModelList> {
+  const key = await getAiProviderApiKey(provider);
+  if (!key) {
+    log.warn(`[AI] ${label} API key missing while fetching model list`);
+    cachedKeyedModels.delete(provider);
+    return { models: fallback, error: `${label} API key not set.` };
+  }
+  const freshModels = forceRefresh ? null : freshKeyedModels(provider, key);
+  if (freshModels) {
+    log.info(`[AI] ai-models ${provider} cache hit`);
+    return { models: freshModels, error: null };
+  }
+  log.info(`[AI] ai-models ${provider} cache miss`);
+  const { models, error } = await fetchModels(key);
+  if (models.length > 0) {
+    cachedKeyedModels.set(provider, { key, models, at: Date.now() });
+    return { models, error };
+  }
+  // Read again: another request may have filled the cache during the fetch.
+  const lastSuccessful = cachedKeyedModels.get(provider);
+  if (lastSuccessful?.key !== key) return { models: fallback, error };
+  log.warn(`[AI] ${label} fetch returned empty; keeping last successful cached models`);
+  return { models: lastSuccessful.models, error };
+}
+
+const REASONING_CHECK_STATUS = {
+  reasoning_not_advertised: 409,
+  reasoning_not_available: 409,
+  server_error: 502,
+  server_unreachable: 503,
+  check_timeout: 504,
+} as const;
+
+/** Drop thinking choices that belong to another provider, server or model, so no caller has to clear them. */
+function clearOutdatedReasoning(settings: AppSettings): void {
+  for (const feature of ["analysis", "chat"] as const) {
+    const { localReasoningSetting } = AI_FEATURES[feature];
+    if (!localReasoningSetting) continue;
+    const { provider, model } = selectedAiSettings(settings, feature);
+    if (provider !== "openai-compatible" || !selectionApplies(settings[localReasoningSetting], settings.localEndpoint, model.trim())) {
+      settings[localReasoningSetting] = null;
+    }
+  }
+}
+
+function hasUnverifiedReasoning(next: AppSettings, current: AppSettings): boolean {
+  return (["aiLocalReasoning", "chatLocalReasoning"] as const).some((setting) => {
+    const selection = next[setting];
+    return selection !== null && !isSameSelection(selection, current[setting]) && !isReasoningVerified(selection);
+  });
+}
+
+async function listLocalModels(endpoint: string, forceRefresh: boolean, reasoningWire?: LmStudioReasoningWire): Promise<ModelList<LocalModelOption>> {
+  const localKey = await getLocalApiKey();
+  const key = localKey || "";
+  const isSameServer = (entry: { endpoint: string; key: string }) => entry.endpoint === endpoint && entry.key === key;
+  const isFresh = (entry: { endpoint: string; key: string; at: number }, ttlMs: number) =>
+    !forceRefresh && isSameServer(entry) && Date.now() - entry.at < ttlMs;
+  // An old thinking control would describe a server that no longer answers.
+  const lastSuccessfulModels = () => cachedLocalModels && isSameServer(cachedLocalModels)
+    ? cachedLocalModels.models.map(({ reasoning: _reasoning, ...model }) => model)
+    : [];
+
+  if (cachedLocalModels && isFresh(cachedLocalModels, MODELS_CACHE_TTL_MS)) {
+    console.info("[AI] ai-models local cache hit");
+    cachedLocalModels.at = Date.now();
+    cachedLocalEmpty = null;
+    return { models: cachedLocalModels.models, error: null };
+  }
+  if (cachedLocalEmpty && isFresh(cachedLocalEmpty, MODELS_EMPTY_RETRY_MS)) {
+    console.info("[AI] ai-models local recent-empty cache hit");
+    cachedLocalEmpty.at = Date.now();
+    return { models: lastSuccessfulModels(), error: null };
+  }
+  console.info("[AI] ai-models local cache miss");
+  const { models, error } = await getOpenAiCompatibleModelsDetailed(endpoint, localKey || undefined, reasoningWire);
+  if (models.length > 0) {
+    cachedLocalModels = { endpoint, key, models, at: Date.now() };
+    cachedLocalEmpty = null;
+    return { models, error };
+  }
+  cachedLocalEmpty = { endpoint, key, at: Date.now() };
+  return { models: lastSuccessfulModels(), error };
+}
+
+export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate, lmStudioReasoning }: SettingsRoutesDeps) {
   return new Hono()
   // GET /api/status
   .get("/api/status", (c) => {
@@ -164,169 +270,50 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
         .map((p) => p.trim())
         .filter(isSupportedAiProvider),
     );
-    const useRequestedProviders = requestedProviders.size > 0;
-    const shouldFetchGemini = useRequestedProviders
-      ? requestedProviders.has("gemini")
-      : settings.aiProvider === "gemini" || settings.chatProvider === "gemini";
-    let geminiModels: { id: string; name: string }[] = [];
-    let geminiError: string | null = null;
-    if (shouldFetchGemini) {
-      const geminiKey = await getSecret("gemini-api-key");
-      if (geminiKey) {
-        const geminiCacheHit = !forceRefresh
-          && cachedGeminiModels
-          && cachedGeminiModels.key === geminiKey
-          && (Date.now() - cachedGeminiModels.at) < MODELS_CACHE_TTL_MS;
-        if (geminiCacheHit && cachedGeminiModels) {
-          console.info("[AI] ai-models gemini cache hit");
-          geminiModels = cachedGeminiModels.models;
-        } else {
-          console.info("[AI] ai-models gemini cache miss");
-          const fetchedGemini = await getGeminiModelsDetailed(geminiKey);
-          geminiError = fetchedGemini.error;
-          const fetchedGeminiModels = fetchedGemini.models;
-          if (fetchedGeminiModels.length > 0) {
-            geminiModels = fetchedGeminiModels;
-            cachedGeminiModels = { key: geminiKey, models: geminiModels, at: Date.now() };
-          } else if (cachedGeminiModels && cachedGeminiModels.key === geminiKey) {
-            console.warn("[AI] Gemini fetch returned empty; keeping last successful cached models");
-            geminiModels = cachedGeminiModels.models;
-          } else {
-            geminiModels = [];
-          }
-        }
-      } else {
-        console.warn("[AI] Gemini API key missing while fetching model list");
-        geminiError = "Gemini API key not set.";
-        cachedGeminiModels = null;
-      }
+    const wants = (provider: AiProvider, ...selected: unknown[]) =>
+      requestedProviders.size > 0 ? requestedProviders.has(provider) : selected.includes(provider);
+
+    let gemini: ModelList = { models: [], error: null };
+    if (wants("gemini", settings.aiProvider, settings.chatProvider)) {
+      gemini = await listKeyedModels("gemini", { label: "Gemini", fetchModels: getGeminiModelsDetailed, forceRefresh, log: console });
     } else {
       console.info("[AI] ai-models gemini fetch skipped (provider not gemini)");
     }
 
-    const shouldFetchDeepSeek = useRequestedProviders
-      ? requestedProviders.has("deepseek")
-      : settings.aiProvider === "deepseek" || settings.chatProvider === "deepseek"
-        || settings.autoTuneProvider === "deepseek" || settings.driverProfileProvider === "deepseek";
     // Static fallback keeps the picker usable before a successful fetch.
-    let deepseekModels: { id: string; name: string }[] = [
-      { id: "deepseek-flash", name: "DeepSeek Flash" },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
-    ];
-    let deepseekError: string | null = null;
-    if (shouldFetchDeepSeek) {
-      const deepseekKey = await getSecret("deepseek-api-key");
-      if (!deepseekKey) {
-        deepseekError = "DeepSeek API key not set.";
-        cachedDeepseekModels = null;
-      } else if (!forceRefresh && cachedDeepseekModels?.key === deepseekKey
-        && Date.now() - cachedDeepseekModels.at < MODELS_CACHE_TTL_MS) {
-        deepseekModels = cachedDeepseekModels.models;
-      } else {
-        const fetchedDeepSeek = await getDeepSeekModelsDetailed(deepseekKey);
-        deepseekError = fetchedDeepSeek.error;
-        if (fetchedDeepSeek.models.length > 0) {
-          deepseekModels = fetchedDeepSeek.models.map((m) => ({ id: m.id, name: m.name }));
-          cachedDeepseekModels = { key: deepseekKey, models: deepseekModels, at: Date.now() };
-        } else if (cachedDeepseekModels?.key === deepseekKey) {
-          deepseekModels = cachedDeepseekModels.models;
-        }
-      }
+    let deepseek: ModelList = {
+      models: [
+        { id: "deepseek-flash", name: "DeepSeek Flash" },
+        { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
+      ],
+      error: null,
+    };
+    if (wants("deepseek", settings.aiProvider, settings.chatProvider, settings.autoTuneProvider, settings.driverProfileProvider)) {
+      deepseek = await listKeyedModels("deepseek", {
+        label: "DeepSeek",
+        forceRefresh,
+        fallback: deepseek.models,
+        fetchModels: async (apiKey) => {
+          const { models, error } = await getDeepSeekModelsDetailed(apiKey);
+          return { models: models.map(({ id, name }) => ({ id, name })), error };
+        },
+      });
     }
 
-    const shouldFetchOpenAi = useRequestedProviders
-      ? requestedProviders.has("openai")
-      : settings.aiProvider === "openai" || settings.chatProvider === "openai";
-    let openAiModels: { id: string; name: string }[] = [];
-    let openAiError: string | null = null;
-    if (shouldFetchOpenAi) {
-      const openAiKey = await getAiProviderApiKey("openai");
-      if (!openAiKey) {
-        openAiError = "OpenAI API key not set.";
-        cachedOpenAiModels = null;
-      } else if (!forceRefresh && cachedOpenAiModels?.key === openAiKey
-        && Date.now() - cachedOpenAiModels.at < MODELS_CACHE_TTL_MS) {
-        openAiModels = cachedOpenAiModels.models;
-      } else {
-        const fetchedOpenAi = await getOpenAiModelsDetailed(openAiKey);
-        openAiError = fetchedOpenAi.error;
-        openAiModels = fetchedOpenAi.models.length > 0
-          ? fetchedOpenAi.models
-          : cachedOpenAiModels?.key === openAiKey ? cachedOpenAiModels.models : [];
-        if (fetchedOpenAi.models.length > 0) {
-          cachedOpenAiModels = { key: openAiKey, models: openAiModels, at: Date.now() };
-        }
-      }
+    let openAi: ModelList = { models: [], error: null };
+    if (wants("openai", settings.aiProvider, settings.chatProvider)) {
+      openAi = await listKeyedModels("openai", { label: "OpenAI", fetchModels: getOpenAiModelsDetailed, forceRefresh });
     }
 
-    const shouldFetchAnthropic = useRequestedProviders
-      ? requestedProviders.has("anthropic")
-      : settings.aiProvider === "anthropic" || settings.chatProvider === "anthropic";
-    let anthropicModels: { id: string; name: string }[] = [];
-    let anthropicError: string | null = null;
-    if (shouldFetchAnthropic) {
-      const anthropicKey = await getAiProviderApiKey("anthropic");
-      if (!anthropicKey) {
-        anthropicError = "Anthropic API key not set.";
-        cachedAnthropicModels = null;
-      } else if (!forceRefresh && cachedAnthropicModels?.key === anthropicKey
-        && Date.now() - cachedAnthropicModels.at < MODELS_CACHE_TTL_MS) {
-        anthropicModels = cachedAnthropicModels.models;
-      } else {
-        const fetchedAnthropic = await getAnthropicModelsDetailed(anthropicKey);
-        anthropicError = fetchedAnthropic.error;
-        anthropicModels = fetchedAnthropic.models.length > 0
-          ? fetchedAnthropic.models
-          : cachedAnthropicModels?.key === anthropicKey ? cachedAnthropicModels.models : [];
-        if (fetchedAnthropic.models.length > 0) {
-          cachedAnthropicModels = { key: anthropicKey, models: anthropicModels, at: Date.now() };
-        }
-      }
+    let anthropic: ModelList = { models: [], error: null };
+    if (wants("anthropic", settings.aiProvider, settings.chatProvider)) {
+      anthropic = await listKeyedModels("anthropic", { label: "Anthropic", fetchModels: getAnthropicModelsDetailed, forceRefresh });
     }
 
-
-
-    const shouldFetchLocal = useRequestedProviders
-      ? requestedProviders.has("openai-compatible")
-      : settings.aiProvider === "openai-compatible" || settings.chatProvider === "openai-compatible";
-    let localModels: { id: string; name: string; contextLength?: number }[] = [];
-    let localError: string | null = null;
-    if (shouldFetchLocal) {
-      const endpoint = settings.localEndpoint || "http://localhost:1234/v1";
-      const localKey = await getLocalApiKey();
-      const localCacheKey = localKey || "";
-      const localCacheHit = !forceRefresh
-        && cachedLocalModels
-        && cachedLocalModels.endpoint === endpoint
-        && cachedLocalModels.key === localCacheKey
-        && (Date.now() - cachedLocalModels.at) < MODELS_CACHE_TTL_MS;
-      const localEmptyRecent = !forceRefresh
-        && cachedLocalEmpty
-        && cachedLocalEmpty.endpoint === endpoint
-        && cachedLocalEmpty.key === localCacheKey
-        && (Date.now() - cachedLocalEmpty.at) < MODELS_EMPTY_RETRY_MS;
-      let fetchedLocal: Awaited<ReturnType<typeof getOpenAiCompatibleModelsDetailed>>;
-      if (localCacheHit && cachedLocalModels) {
-        console.info("[AI] ai-models local cache hit");
-        fetchedLocal = { models: cachedLocalModels.models, error: null };
-      } else if (localEmptyRecent) {
-        console.info("[AI] ai-models local recent-empty cache hit");
-        fetchedLocal = { models: [], error: localError };
-      } else {
-        console.info("[AI] ai-models local cache miss");
-        fetchedLocal = await getOpenAiCompatibleModelsDetailed(endpoint, localKey || undefined);
-      }
-      localError = fetchedLocal.error;
-      const fetchedLocalModels = fetchedLocal.models;
-      localModels = fetchedLocalModels.length > 0
-        ? fetchedLocalModels
-        : (cachedLocalModels && cachedLocalModels.endpoint === endpoint && cachedLocalModels.key === localCacheKey ? cachedLocalModels.models : []);
-      if (fetchedLocalModels.length > 0) {
-        cachedLocalModels = { endpoint, key: localCacheKey, models: localModels, at: Date.now() };
-        cachedLocalEmpty = null;
-      } else if (!localCacheHit) {
-        cachedLocalEmpty = { endpoint, key: localCacheKey, at: Date.now() };
-      }
+    let local: ModelList<LocalModelOption> = { models: [], error: null };
+    const wantsLocal = wants("openai-compatible", settings.aiProvider, settings.chatProvider);
+    if (wantsLocal) {
+      local = await listLocalModels(settings.localEndpoint || DEFAULT_LOCAL_ENDPOINT, forceRefresh, lmStudioReasoning?.wire);
     } else {
       console.info("[AI] ai-models local fetch skipped (provider not local)");
     }
@@ -340,16 +327,37 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     if (subscription) c.header("Cache-Control", "no-store");
 
     return c.json({
-      "gemini": geminiModels,
-      "openai": openAiModels,
-      "anthropic": anthropicModels,
+      "gemini": gemini.models,
+      "openai": openAi.models,
+      "anthropic": anthropic.models,
       // Live catalogue when available, otherwise the built-in model list.
-      "deepseek": deepseekModels,
-      "openai-compatible": localModels,
+      "deepseek": deepseek.models,
+      "openai-compatible": local.models,
+      ...(wantsLocal ? { "_localEndpoint": normalizeLocalEndpoint(settings.localEndpoint) } : {}),
       ...(subscription ? { [CHATGPT_SUBSCRIPTION_PROVIDER]: subscriptionResult.models } : {}),
-      "_errors": { gemini: geminiError, openai: openAiError, anthropic: anthropicError, "openai-compatible": localError, deepseek: deepseekError,
+      "_errors": { gemini: gemini.error, openai: openAi.error, anthropic: anthropic.error, "openai-compatible": local.error, deepseek: deepseek.error,
         ...(subscription ? { [CHATGPT_SUBSCRIPTION_PROVIDER]: subscriptionResult.error } : {}) },
     });
+  })
+
+  // POST /api/ai-reasoning-check — tries a thinking option on the saved local server
+  .post("/api/ai-reasoning-check", zValidator("json", z.object({
+    model: z.string().trim().min(1).max(512),
+    option: z.enum(LOCAL_REASONING_OPTIONS),
+  }).strict(), (result, c) => {
+    if (!result.success) return c.json({ code: "invalid_request" as const, error: "Invalid thinking check request." }, 400);
+  }), async (c) => {
+    const { model, option } = c.req.valid("json");
+    const outcome = await checkLmStudioReasoning({
+      endpoint: normalizeLocalEndpoint(loadSettings().localEndpoint),
+      apiKey: await getLocalApiKey() || undefined,
+      model,
+      option,
+      signal: c.req.raw.signal,
+      wire: lmStudioReasoning?.wire,
+      timeoutMs: lmStudioReasoning?.checkTimeoutMs,
+    });
+    return "code" in outcome ? c.json(outcome, REASONING_CHECK_STATUS[outcome.code]) : c.json(outcome);
   })
 
   // PUT /api/ai-key — store or clear an AI provider API key
@@ -406,7 +414,12 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     }
     const keepRunningWhenClosed = provided.keepRunningWhenClosed;
     delete provided.keepRunningWhenClosed;
-    const merged = { ...current, ...provided };
+    const merged: AppSettings = { ...current, ...provided };
+    if (provided.onboardingComplete === true) merged.setupVersion = RUNNING_APP_VERSION;
+    clearOutdatedReasoning(merged);
+    if (hasUnverifiedReasoning(merged, current)) {
+      return c.json({ code: "reasoning_not_verified", error: "Choose the thinking option again so RaceIQ can check it." }, 409);
+    }
     const subscriptionsToCheck = subscriptionFeatures.flatMap((feature) => {
       const next = selectedAiSettings(merged, feature);
       if (next.provider !== CHATGPT_SUBSCRIPTION_PROVIDER) return [];
@@ -421,7 +434,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
         const binding = await chatGptAccounts.bindActive();
         const catalog = await getChatGptCatalog(binding);
         for (const { feature, model } of subscriptionsToCheck) {
-          if (!catalog.some((entry) => entry.id === model && entry.features.includes(feature))) {
+          if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
             return c.json({ code: "model_unavailable", error: "Choose an available ChatGPT model in Settings." }, 409);
           }
         }
@@ -489,7 +502,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     });
     return c.json(
       files.map((f) => {
-        const name = f.substring(0, f.lastIndexOf("./index"));
+        const name = f.substring(0, f.lastIndexOf("."));
         return { id: f, name, src: `/wheels/${f}` };
       }),
     );
@@ -520,3 +533,5 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     });
   });
 }
+
+export type SettingsRoutes = ReturnType<typeof createSettingsRoutes>;

@@ -1,14 +1,16 @@
-import { ROOT_DIR } from "../root";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { packRepositoryPath } from "@raceiq/shared/racing/tracks/storage/pack-repository";
+import { resolve } from "node:path";
+import type { IRacingCatalogTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 import { optionValue } from "../lib/cli";
-import { csvCell } from "../lib/csv";
+import { readJsonSource } from "./read-json-source";
+import { saveCatalogCsv } from "./save-catalog-csv";
 
 const DEFAULT_TRACKS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks.json";
 const DEFAULT_ASSETS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks_assets.json";
-const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/tracks.csv");
+const CATALOG_FILE = { kind: "catalog", gameId: "iracing", path: "tracks.csv" } as const;
+const USER_AGENT = "RaceIQ iRacing track catalog seed";
 const MILES_TO_KM = 1.609344;
 
 /**
@@ -18,14 +20,29 @@ const MILES_TO_KM = 1.609344;
  */
 const COMMON_TRACK_NAMES = new Map<number, string>([
   [18, "road-america"],
+  [20, "homestead-oval"],
+  [21, "homestead"],
   [26, "daytona"],
+  [27, "daytona-oval"],
+  [44, "silverstone-s"],
   [95, "sebring"],
-  [126, "road-atlanta-s"],
+  [96, "sebring-school"],
   [127, "road-atlanta"],
+  [128, "road-atlanta-s"],
+  [133, "indianapolis-oval"],
   [145, "brands-hatch"],
   [146, "brands-hatch-indy"],
+  [149, "zandvoort"],
+  [153, "mid-ohio"],
+  [163, "spa"],
+  [165, "spa"],
   [168, "suzuka"],
+  [174, "suzuka-east"],
+  [175, "suzuka-west"],
+  [178, "indianapolis-oval"],
   [180, "oulton-park"],
+  [181, "oulton-park-fosters"],
+  [191, "daytona-oval"],
   [192, "daytona"],
   [199, "zolder"],
   [212, "interlagos"],
@@ -33,10 +50,14 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [219, "mount-panorama"],
   [229, "austin"],
   [233, "donington"],
+  [234, "donington-national"],
   [239, "monza"],
+  [244, "monza-curva-grande"],
   [249, "nurburgring-nord"],
   [250, "nurburgring"],
   [252, "nordschleife"],
+  [253, "nurburgring-nord"],
+  [255, "nurburgring"],
   [259, "nurburgring-s"],
   [266, "imola"],
   [268, "le-mans"],
@@ -47,20 +68,34 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [343, "silverstone-s"],
   [345, "catalunya"],
   [352, "lime-rock"],
+  [362, "homestead-oval"],
   [390, "hockenheim"],
+  [391, "hockenheim-s"],
+  [393, "hockenheim-s2"],
   [403, "spielberg"],
+  [413, "budapest"],
   [433, "watkins-glen-s"],
   [434, "watkins-glen"],
   [444, "fuji"],
+  [445, "fuji-classic"],
   [448, "indianapolis"],
   [453, "indianapolis-oval"],
   [465, "vir"],
+  [466, "vir-gw"],
   [467, "vir-n"],
   [468, "vir-s"],
   [485, "zandvoort"],
   [498, "mugello"],
   [501, "misano"],
+  [508, "lime-rock"],
+  [509, "portimao"],
+  [522, "indianapolis-oval"],
+  [164, "spa"],
   [523, "spa"],
+  [524, "spa"],
+  [525, "spa"],
+  [539, "miami"],
+  [572, "mexico-city"],
   [586, "laguna-seca"],
 ]);
 
@@ -96,52 +131,8 @@ interface IRacingDataApiTrackAsset {
   };
 }
 
-interface SeedTrack {
-  ordinal: number;
-  name: string;
-  location: string;
-  country: string;
-  variant: string;
-  lengthKm: number;
-  commonTrackName: string;
-  category: string;
-  path: string;
-  mapUrl: string;
-  pitMapUrl: string;
-  startFinishMapUrl: string;
-  turnsMapUrl: string;
-  cornersPerLap: number;
-  pitRoadSpeedLimitMph: number | null;
-  numberPitStalls: number;
-  maxCars: number;
-  nightLighting: boolean;
-  rainEnabled: boolean;
-  latitude: number;
-  longitude: number;
-  timeZone: string;
+interface SeedTrack extends IRacingCatalogTrack {
   retired: boolean;
-}
-
-
-
-async function readSource(source: string): Promise<unknown> {
-  if (/^https?:\/\//i.test(source)) {
-    const response = await fetch(source, {
-      headers: { "User-Agent": "RaceIQ iRacing track catalog seed" },
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Could not download ${source}: ${response.status} ${response.statusText}`,
-      );
-    }
-    return response.json();
-  }
-
-  const sourcePath = resolve(source);
-  if (!existsSync(sourcePath)) {
-    throw new Error(`Seed source does not exist: ${sourcePath}`);
-  }
-  return JSON.parse(readFileSync(sourcePath, "utf-8"));
 }
 
 function parseAssets(payload: unknown): Map<number, IRacingDataApiTrackAsset> {
@@ -287,40 +278,36 @@ function parseTracks(
   return filtered.sort((a, b) => a.ordinal - b.ordinal);
 }
 
-function writeCatalog(output: string, tracks: SeedTrack[]): void {
-  const lines = [
+function writeCatalog(output: string | undefined, tracks: SeedTrack[]): void {
+  saveCatalogCsv(
+    CATALOG_FILE,
+    output,
     "ordinal,name,location,country,variant,lengthKm,commonTrackName,category,path,mapUrl,pitMapUrl,startFinishMapUrl,turnsMapUrl,cornersPerLap,pitRoadSpeedLimitMph,numberPitStalls,maxCars,nightLighting,rainEnabled,latitude,longitude,timeZone",
-    ...tracks.map((track) =>
-      [
-        track.ordinal,
-        track.name,
-        track.location,
-        track.country,
-        track.variant,
-        track.lengthKm,
-        track.commonTrackName,
-        track.category,
-        track.path,
-        track.mapUrl,
-        track.pitMapUrl,
-        track.startFinishMapUrl,
-        track.turnsMapUrl,
-        track.cornersPerLap,
-        track.pitRoadSpeedLimitMph ?? "",
-        track.numberPitStalls,
-        track.maxCars,
-        track.nightLighting,
-        track.rainEnabled,
-        track.latitude,
-        track.longitude,
-        track.timeZone,
-      ]
-        .map(csvCell)
-        .join(","),
-    ),
-  ];
-  mkdirSync(dirname(output), { recursive: true });
-  writeFileSync(output, `${lines.join("\n")}\n`, "utf-8");
+    tracks.map((track) => [
+      track.ordinal,
+      track.name,
+      track.location,
+      track.country,
+      track.variant,
+      track.lengthKm,
+      track.commonTrackName,
+      track.category,
+      track.path,
+      track.mapUrl,
+      track.pitMapUrl,
+      track.startFinishMapUrl,
+      track.turnsMapUrl,
+      track.cornersPerLap,
+      track.pitRoadSpeedLimitMph ?? "",
+      track.numberPitStalls,
+      track.maxCars,
+      track.nightLighting,
+      track.rainEnabled,
+      track.latitude,
+      track.longitude,
+      track.timeZone,
+    ]),
+  );
 }
 
 const tracksSource =
@@ -330,18 +317,19 @@ const tracksSource =
 const assetsSource =
   optionValue("--assets-source") ??
   DEFAULT_ASSETS_SOURCE;
-const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
+const outputOption = optionValue("--output");
+const output = outputOption ? resolve(outputOption) : packRepositoryPath(CATALOG_FILE);
 const includeRetired = process.argv.includes("--include-retired");
 const [tracksPayload, assetsPayload] = await Promise.all([
-  readSource(tracksSource),
-  readSource(assetsSource),
+  readJsonSource(tracksSource, USER_AGENT),
+  readJsonSource(assetsSource, USER_AGENT),
 ]);
 const tracks = parseTracks(
   tracksPayload,
   parseAssets(assetsPayload),
   includeRetired,
 );
-writeCatalog(output, tracks);
+writeCatalog(outputOption && output, tracks);
 
 console.log(
   `[iRacing Tracks] Seeded ${tracks.length} ${includeRetired ? "total" : "non-retired"} layouts to ${output}`,

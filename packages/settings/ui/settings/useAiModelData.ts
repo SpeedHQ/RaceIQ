@@ -1,20 +1,24 @@
-import { useSettingsHost } from "../host";
+import { fetchAiProviders } from "../rpc";
+import { m } from "@raceiq/client-platform/messages";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type SubscriptionFeature = "analysis" | "chat" | "autoTune" | "driverProfile";
 
+import { normalizeLocalEndpoint, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 export { isAiProvider } from "@raceiq/shared/integrations/ai/providers";
 
 type ProviderId = AiProvider;
-export type ModelInfo = { id: string; name: string; contextLength?: number };
-export type ModelsResponse = {
+type ModelInfo = { id: string; name: string; contextLength?: number; reasoning?: LocalModelReasoning | null };
+type ModelsResponse = {
   gemini: ModelInfo[];
   openai: ModelInfo[];
   anthropic?: ModelInfo[];
   deepseek?: ModelInfo[];
   "openai-compatible": ModelInfo[];
   "chatgpt-subscription"?: (ModelInfo & { features: SubscriptionFeature[]; supportsImages: boolean })[];
+  /** Server the `openai-compatible` models came from. */
+  _localEndpoint?: string;
   _errors?: Partial<Record<ProviderId, string | null>>;
 };
 
@@ -29,18 +33,13 @@ export type AiModelData = {
 
 
 export function useAiModelData(selectedProviders: ProviderId[], keyStatus: Record<string, boolean>): AiModelData {
-  const { client, m } = useSettingsHost();
   const qc = useQueryClient();
   const selectedProvidersForFetch = selectedProviders.filter((provider) =>
     provider === "openai-compatible" || provider === "openai" || provider === "chatgpt-subscription" || Boolean(keyStatus[provider]));
   const selectedProvidersCsv = selectedProvidersForFetch.join(",");
   const { data: aiProviders } = useQuery({
     queryKey: ["ai-providers"],
-    queryFn: async () => {
-      const response = await client.api["ai-providers"].$get();
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      return response.json();
-    },
+    queryFn: fetchAiProviders,
   });
   const {
     data: aiModels,
@@ -71,6 +70,9 @@ export function useAiModelData(selectedProviders: ProviderId[], keyStatus: Recor
       return response.json() as Promise<ModelsResponse>;
     },
     onSuccess: (data) => {
+      // The endpoint can change while a refresh runs; the previous server's list must not replace the new one.
+      const settings = qc.getQueryData<{ localEndpoint?: string }>(["settings"]);
+      if (settings && data._localEndpoint && data._localEndpoint !== normalizeLocalEndpoint(settings.localEndpoint)) return;
       qc.setQueryData(["ai-models", selectedProvidersCsv], data);
     },
   });

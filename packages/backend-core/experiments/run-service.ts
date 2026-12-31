@@ -11,6 +11,7 @@ import {
   getRunLap,
   getRunSession,
   getRunVersion,
+  hasLapInOuting,
   insertRun,
   setExperimentIdentity,
   updateRun,
@@ -28,12 +29,14 @@ import {
   suggestedTargetLaps,
 } from "@raceiq/shared/racing/experiments/run";
 import { parseTestChanges } from "@raceiq/shared/racing/experiments/test-changes";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { Data, Effect } from "effect";
 import { wsManager } from "../runtime/websocket-manager";
-import { isSessionTypeAllowed, isUnknownSessionType, lapRejectReason, type RunLapFacts } from "./lap-rules";
+import { isCountedLap, isSessionTypeAllowed, isUnknownSessionType, lapRejectReason, type RunLapFacts } from "./lap-rules";
+import { continuesDrive, type DrivePosition, type PitMove, PitSignal, type Trip } from "./live-drive";
 import { type ExperimentRunEvent, publishExperimentRunEvent } from "./run-events";
 
-export interface OpenRunSummary {
+interface OpenRunSummary {
   id: number;
   experimentId: number;
   experimentName: string;
@@ -51,16 +54,17 @@ export interface LiveSessionIdentity {
   trackId: string;
 }
 
-export type ExperimentRunComparator = (
+type ExperimentRunComparator = (
   experimentId: number,
   comparedVersionId: number,
   versionId: number,
 ) => Promise<{ verdict: RunVerdict; deltaSec: number | null }>;
 
 /** Takes over publication and live-session tracking from a thread that only reads the game. */
-export interface ExperimentRunForwarder {
+interface ExperimentRunForwarder {
   publish(runId: number, kind: ExperimentRunEventKind): void;
   liveSessionChanged(session: LiveSessionIdentity | null): void;
+  inPitsChanged(inPits: boolean | null): void;
 }
 
 type ExperimentRow = NonNullable<Awaited<ReturnType<typeof getRunExperiment>>>;
@@ -75,8 +79,12 @@ let forwarder: ExperimentRunForwarder | null = null;
 let live: LiveSessionIdentity | null = null;
 let published: ExperimentRunView | null = null;
 let publishing: Promise<void> = Promise.resolve();
-/** Sessions recorded from the running game. Laps of imported or re-read recordings are never in here. */
-const liveSessionIds = new Set<number>();
+/** Latest trip of each session recorded from the running game. Imported or re-read recordings are never in here. */
+const liveTrips = new Map<number, Trip>();
+let currentTrip: Trip | null = null;
+let drive: DrivePosition | null = null;
+let pitSignal = new PitSignal();
+let inPits: boolean | null = null;
 
 export function setExperimentRunComparator(comparator: ExperimentRunComparator | null): void {
   compare = comparator;
@@ -89,6 +97,16 @@ export function setExperimentRunForwarder(next: ExperimentRunForwarder | null): 
 /** Follows a session read on another thread, which also applies its effect on the open run. */
 export function mirrorLiveSession(session: LiveSessionIdentity | null): void {
   live = session;
+}
+
+export function mirrorInPits(next: boolean | null): void {
+  inPits = next;
+}
+
+function reportInPits(next: boolean | null): void {
+  if (inPits === next) return;
+  inPits = next;
+  forwarder?.inPitsChanged(next);
 }
 
 function followSession(session: LiveSessionIdentity | null): void {
@@ -107,23 +125,23 @@ function activeState(run: ExperimentRunRow, gameId: string, version: VersionRow 
   return needsSetup(gameId, version) && !run.setupConfirmedAt ? "waiting-setup" : "recording";
 }
 
+function sameCar(gameId: string, carId: string, otherCarId: string): boolean {
+  return carId === otherCarId || (tryGetServerGame(gameId)?.isSameCar?.(carId, otherCarId) ?? false);
+}
+
 function identityConflicts(experiment: ExperimentRow, identity: LiveSessionIdentity): boolean {
   return identity.gameId !== experiment.gameId ||
-    (!!identity.carId && !!experiment.carId && identity.carId !== experiment.carId) ||
+    (!!identity.carId && !!experiment.carId && !sameCar(identity.gameId, identity.carId, experiment.carId)) ||
     (!!identity.trackId && !!experiment.trackId && identity.trackId !== experiment.trackId);
 }
 
 function identityMatches(experiment: ExperimentRow, identity: { gameId: string; carId: string; trackId: string }): boolean {
   return !!identity.carId && !!identity.trackId && identity.gameId === experiment.gameId &&
-    identity.carId === experiment.carId && identity.trackId === experiment.trackId;
-}
-
-function isCounted(lap: RunLapRow): boolean {
-  return lapRejectReason(lap) === null && !(lap.experimentExcluded && lap.experimentExcludedSource === "manual");
+    !!experiment.carId && sameCar(identity.gameId, identity.carId, experiment.carId) && identity.trackId === experiment.trackId;
 }
 
 function cleanLapCount(run: ExperimentRunRow, runLaps: RunLapRow[]): number {
-  return runLaps.filter((lap) => lap.experimentVersionId === run.versionId && isCounted(lap)).length;
+  return runLaps.filter((lap) => lap.experimentVersionId === run.versionId && isCountedLap(lap)).length;
 }
 
 async function countCleanLaps(run: ExperimentRunRow): Promise<number> {
@@ -133,7 +151,7 @@ async function countCleanLaps(run: ExperimentRunRow): Promise<number> {
 async function bestLapSec(versionId: number): Promise<number | null> {
   let best: number | null = null;
   for (const lap of await getLapsOfVersion(versionId)) {
-    if (isCounted(lap) && (best === null || lap.lapTime < best)) best = lap.lapTime;
+    if (isCountedLap(lap) && (best === null || lap.lapTime < best)) best = lap.lapTime;
   }
   return best;
 }
@@ -162,6 +180,20 @@ async function versionView(version: VersionRow): Promise<NonNullable<ExperimentR
     setupFileName: fileName(version.setupPath),
     bestLapSec: await bestLapSec(version.id),
   };
+}
+
+function outingViews(run: ExperimentRunRow, runLaps: RunLapRow[]): ExperimentRunView["outings"] {
+  const outings = new Map<number, ExperimentRunView["outings"][number]>();
+  for (const lap of runLaps) {
+    if (lap.experimentVersionId !== run.versionId || lap.experimentOuting === null) continue;
+    let outing = outings.get(lap.experimentOuting);
+    if (!outing) outings.set(lap.experimentOuting, outing = { number: lap.experimentOuting, cleanLaps: 0, lapCount: 0, bestLapSec: null });
+    outing.lapCount++;
+    if (!isCountedLap(lap)) continue;
+    outing.cleanLaps++;
+    outing.bestLapSec = Math.min(outing.bestLapSec ?? lap.lapTime, lap.lapTime);
+  }
+  return [...outings.values()].sort((a, b) => a.number - b.number);
 }
 
 function lastLapView(run: ExperimentRunRow, last: NonNullable<Awaited<ReturnType<typeof getRunLap>>>): NonNullable<ExperimentRunView["lastLap"]> {
@@ -210,6 +242,9 @@ async function buildView(runId: number): Promise<ExperimentRunView | null> {
     endReason: run.endReason,
     targetLaps: run.targetLaps,
     cleanLaps: cleanLapCount(run, runLaps),
+    outing: run.outing,
+    inPits: live && inPits,
+    outings: outingViews(run, runLaps),
     unassignedLapIds: unassignedLapIds(run, runLaps),
     lastLap: last && lastLapView(run, last),
     changes: changeViews(version),
@@ -268,7 +303,7 @@ export async function getOpenRunView(): Promise<ExperimentRunView | null> {
 
 const requireView = (runId: number) => io(async () => (await buildView(runId))!);
 
-export interface StartRunInput {
+interface StartRunInput {
   versionId?: number;
   targetLaps?: number;
   allowUnknownSession?: boolean;
@@ -450,14 +485,23 @@ function lapEventKind(reason: string | null, counted: boolean, onTarget: boolean
 }
 
 export interface LapRunLink {
-  fields: { experimentId: number; experimentVersionId: number | null; experimentRunId: number } | null;
+  fields: { experimentId: number; experimentVersionId: number | null; experimentRunId: number; experimentOuting: number } | null;
   /** Call inside the same write as the lap insert. Resolves to the publication to await after the write. */
   record: (lapId: number) => Promise<() => Promise<void>>;
 }
 
+/** The trip a lap that just ended was driven in. Read it before waiting for the database: the car may leave the pits meanwhile. */
+export function liveTripOf(sessionId: number): Trip | undefined {
+  return liveTrips.get(sessionId);
+}
+
+function outingOf(trip: Trip, run: ExperimentRunRow): number {
+  return trip.ended?.runId === run.id ? trip.ended.outing : run.outing;
+}
+
 /** Decides which open run a new lap belongs to. Call inside the write that inserts the lap. */
-export async function linkLapToRun(sessionId: number, lap: RunLapFacts): Promise<LapRunLink | null> {
-  if (!liveSessionIds.has(sessionId)) return null;
+export async function linkLapToRun(sessionId: number, trip: Trip | undefined, lap: RunLapFacts): Promise<LapRunLink | null> {
+  if (!trip) return null;
   const run = await getOpenRun();
   if (!run || run.state === "paused") return null;
   const experiment = await getRunExperiment(run.experimentId);
@@ -468,52 +512,131 @@ export async function linkLapToRun(sessionId: number, lap: RunLapFacts): Promise
   const confirmed = run.state === "recording";
   const reason = lapRejectReason(lap) ?? (allowed ? null : "session-type");
   const counted = confirmed && reason === null;
+  const experimentOuting = outingOf(trip, run);
+  // The car left the pits before this lap was saved, so the exit found nothing to count yet.
+  const lateForExit = allowed && trip !== currentTrip && trip.ended?.runId === run.id && experimentOuting === run.outing;
   return {
-    fields: allowed ? { experimentId: run.experimentId, experimentVersionId: confirmed ? run.versionId : null, experimentRunId: run.id } : null,
+    fields: allowed ? { experimentId: run.experimentId, experimentVersionId: confirmed ? run.versionId : null, experimentRunId: run.id, experimentOuting } : null,
     record: async (lapId) => {
       const { cleanLaps, reached } = await lapProgress(run, counted);
-      await updateRun(run.id, { lastLapId: lapId, lastLapReason: reason, ...(reached ? await verdictPatch(run) : {}) });
+      await updateRun(run.id, { lastLapId: lapId, lastLapReason: reason, ...(lateForExit ? { outing: run.outing + 1 } : {}), ...(reached ? await verdictPatch(run) : {}) });
       const kind = lapEventKind(reason, counted, cleanLaps === run.targetLaps);
       return () => publishExperimentRun(run.id, kind);
     },
   };
 }
 
-async function reconcile(identity: LiveSessionIdentity): Promise<void> {
+/** Call inside a serialized write, when a trip is over and the next one starts. */
+async function startNextOuting(run: ExperimentRunRow, ended: Trip): Promise<boolean> {
+  ended.ended ??= { runId: run.id, outing: run.outing };
+  if (!await hasLapInOuting(run.id, run.outing)) return false;
+  await updateRun(run.id, { outing: run.outing + 1 });
+  return true;
+}
+
+async function followIdentity(run: ExperimentRunRow, experiment: ExperimentRow, identity: LiveSessionIdentity): Promise<boolean> {
+  if (run.state !== "paused") return false;
+  if (identityMatches(experiment, identity)) await resumePaused(run, experiment);
+  else if (run.pauseReason === "restarted") await updateRun(run.id, { pauseReason: "identity-unknown" });
+  else return false;
+  return true;
+}
+
+/** `endedTrip` is the trip of the session this one replaced. */
+async function reconcile(identity: LiveSessionIdentity, endedTrip: Trip | undefined): Promise<void> {
   const changed = await withDatabaseWrite(async () => {
     const run = await getOpenRun();
     if (!run) return null;
     const experiment = await getRunExperiment(run.experimentId);
     if (!experiment) return null;
-    if (identityConflicts(experiment, identity)) await endOpenRun(run, "identity-changed");
-    else if (run.state !== "paused") return null;
-    else if (identityMatches(experiment, identity)) await resumePaused(run, experiment);
-    else if (run.pauseReason === "restarted") await updateRun(run.id, { pauseReason: "identity-unknown" });
-    else return null;
-    return run.id;
+    if (identityConflicts(experiment, identity)) {
+      await endOpenRun(run, "identity-changed");
+      return run.id;
+    }
+    const nextOuting = !!endedTrip && await startNextOuting(run, endedTrip);
+    const resumed = await followIdentity(run, experiment, identity);
+    return nextOuting || resumed ? run.id : null;
   }, undefined, "experiment.run");
   if (changed !== null) await publishExperimentRun(changed, "updated");
 }
 
+/** Call inside a serialized write. */
+async function applyPitMove(run: ExperimentRunRow, trip: Trip, move: PitMove): Promise<void> {
+  if (move === "left") {
+    // A run that started in the pits has no trip behind it yet.
+    if (trip.ended?.runId === run.id && await startNextOuting(run, trip)) return;
+  } else if (move === "entered" || (inPits && await hasLapInOuting(run.id, run.outing))) {
+    trip.ended ??= { runId: run.id, outing: run.outing };
+  }
+  await updateRun(run.id, {});
+}
+
+function beginTrip(sessionId: number, trip: Trip): void {
+  liveTrips.set(sessionId, trip);
+  currentTrip = trip;
+}
+
+async function movePits(sessionId: number, move: PitMove): Promise<void> {
+  const changed = await withDatabaseWrite(async () => {
+    const run = await getOpenRun();
+    if (run) await applyPitMove(run, liveTrips.get(sessionId)!, move);
+    if (move === "left") beginTrip(sessionId, { ended: null });
+    return run?.id ?? null;
+  }, undefined, "experiment.run");
+  if (changed !== null) await publishExperimentRun(changed, "updated");
+}
+
+function observeDrive(sessionId: number, packet: TelemetryPacket): Promise<void> | undefined {
+  drive ??= { sessionId, sessionUID: undefined, lapNumber: 0, lapClockSec: 0 };
+  drive.sessionId = sessionId;
+  drive.sessionUID = packet.sessionUID;
+  drive.lapNumber = packet.LapNumber;
+  drive.lapClockSec = packet.CurrentLap;
+  const move = pitSignal.observe(packet);
+  if (!move) return undefined;
+  reportInPits(pitSignal.inPits);
+  return movePits(sessionId, move).catch((error) => console.error("[Experiments] Failed to follow the pits:", error));
+}
+
+/** Gives a new session its trip. Returns the trip it ends, or undefined when the drive goes on. */
+function openSession(sessionId: number, packet: TelemetryPacket): Trip | undefined {
+  const previous = drive ? liveTrips.get(drive.sessionId) : undefined;
+  if (!drive || drive.sessionId === sessionId || continuesDrive(drive, packet)) {
+    if (!liveTrips.has(sessionId)) beginTrip(sessionId, previous ?? { ended: null });
+    return undefined;
+  }
+  beginTrip(sessionId, { ended: null });
+  pitSignal = new PitSignal();
+  reportInPits(null);
+  return previous;
+}
+
 /**
- * Feed the live session on every packet. Cheap until the session or its identity changes,
- * which ends, resumes or leaves the open run.
+ * Feed the live session on every packet. Cheap until the session, its identity or the pits change,
+ * which ends, resumes or leaves the open run, or starts its next outing.
  */
-export function observeLiveSession(session: LiveSessionIdentity): Promise<void> | undefined {
-  if (live && live.sessionId === session.sessionId && live.carId === session.carId && live.trackId === session.trackId) return;
+export function observeLiveSession(session: LiveSessionIdentity, packet: TelemetryPacket): Promise<void> | undefined {
+  if (live && live.sessionId === session.sessionId && live.carId === session.carId && live.trackId === session.trackId) {
+    return observeDrive(session.sessionId, packet);
+  }
   const identity = { sessionId: session.sessionId, gameId: session.gameId, carId: session.carId, trackId: session.trackId };
   followSession(identity);
-  liveSessionIds.add(identity.sessionId);
-  return reconcile(identity).catch((error) => {
+  const endedTrip = openSession(identity.sessionId, packet);
+  return reconcile(identity, endedTrip).then(() => observeDrive(identity.sessionId, packet), (error) => {
     followSession(null);
     console.error("[Experiments] Failed to follow the live session:", error);
   });
 }
 
-async function pauseOpenRun(pauseReason: "game-disconnected" | "restarted"): Promise<void> {
+async function pauseOpenRun(pauseReason: "game-disconnected" | "restarted", leavesPitsUnknown = false): Promise<void> {
   const changed = await withDatabaseWrite(async () => {
     const run = await getOpenRun();
-    if (!run || (run.state === "paused" && (pauseReason !== "restarted" || run.pauseReason === pauseReason))) return null;
+    if (!run) return null;
+    if (run.state === "paused" && (pauseReason !== "restarted" || run.pauseReason === pauseReason)) {
+      if (!leavesPitsUnknown) return null;
+      await updateRun(run.id, {});
+      return run.id;
+    }
     await updateRun(run.id, { state: "paused", pauseReason });
     return run.id;
   }, undefined, "experiment.run");
@@ -521,17 +644,23 @@ async function pauseOpenRun(pauseReason: "game-disconnected" | "restarted"): Pro
 }
 
 export function liveGameLost(): Promise<void> {
+  const leavesPitsUnknown = live !== null && inPits !== null;
   followSession(null);
-  return pauseOpenRun("game-disconnected");
+  return pauseOpenRun("game-disconnected", leavesPitsUnknown);
 }
 
 /** Call when the thread reading the game exits; it can no longer report the game as lost. */
 export async function liveSourceStopped(): Promise<void> {
   if (live) await liveGameLost();
+  inPits = null;
 }
 
 export function pauseOpenRunOnStartup(): Promise<void> {
   live = null;
-  liveSessionIds.clear();
+  liveTrips.clear();
+  currentTrip = null;
+  drive = null;
+  pitSignal = new PitSignal();
+  inPits = null;
   return pauseOpenRun("restarted");
 }

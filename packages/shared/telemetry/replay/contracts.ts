@@ -28,7 +28,7 @@ export interface TelemetryRawReference {
   /** Encoding of the bytes addressed by byteOffset and hashed by contentHash. */
   readonly contentEncoding?: "identity" | "gzip";
   /** Encoding used by persisted storage before logical capture decoding. */
-  readonly storageEncoding?: "identity" | "gzip";
+  readonly storageEncoding?: "identity" | "gzip" | "zstd";
   readonly byteOffset?: number;
   readonly frameCount?: number;
 }

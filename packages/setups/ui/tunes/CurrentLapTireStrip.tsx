@@ -1,19 +1,23 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildLiveRanges, CornerBars, tuneMetricsFor } from "@raceiq/session-analyse/ui";
-import { useSetupsHost } from "../host";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 
 /**
- * CurrentLapTireStrip — compact horizontal row of per-corner range bars,
+ * CurrentLapTireStrip — compact rows of per-corner range bars,
  * with tighter spacing, for live dashboard's bottom strip. Live dashboard
  * replacement for sector-by-sector breakdown, which reviews completed lap
  * rather than what car is doing right now.
  */
 export function CurrentLapTireStrip({ telemetry }: { telemetry: SemanticTuneSample[] }) {
-  const { m, useUnits } = useSetupsHost();
   const units = useUnits();
   const models = useMemo(
-    () => tuneMetricsFor(telemetry).map((metric) => ({ metric, model: buildLiveRanges(telemetry, metric) })),
+    () =>
+      tuneMetricsFor(telemetry).flatMap((metric) => {
+        const model = buildLiveRanges(telemetry, metric);
+        return model && Object.values(model.ranges).some((range) => range.n > 0) ? [{ metric, model }] : [];
+      }),
     [telemetry],
   );
 
@@ -40,32 +44,37 @@ export function CurrentLapTireStrip({ telemetry }: { telemetry: SemanticTuneSamp
     };
   }, [telemetry]);
 
+  const temperatures = models.filter(({ metric }) => metric.quantity === "temperature");
+  const others = models.filter(({ metric }) => metric.quantity !== "temperature");
+  const bars = ({ metric, model }: (typeof models)[number]) => (
+    <BarGroup key={metric.key} label={metric.label} unit={metric.quantity === "temperature" ? units.tempLabel : metric.unit}>
+      <CornerBars ranges={model.ranges} domain={model.domain} metric={metric} height={64} tempLabel={units.tempLabel} temperatureUnit={units.temperatureUnit} />
+    </BarGroup>
+  );
+
   return (
-    <div className="flex gap-4 p-2">
-      {models.map(({ metric, model }) => (
-        <div key={metric.key} className="flex-1 min-w-0">
-          <div className="flex items-baseline justify-between mb-1">
-            <span className="text-app-caption font-semibold uppercase tracking-wider text-app-text-muted">{metric.label}</span>
-            <span className="text-app-micro text-app-text-dim">{metric.quantity === "temperature" ? units.tempLabel : metric.unit}</span>
-          </div>
-          {model ? (
-            <CornerBars ranges={model.ranges} domain={model.domain} metric={metric} height={64} tempLabel={units.tempLabel} temperatureUnit={units.temperatureUnit} />
-          ) : (
-            <div className="h-[64px] flex items-center justify-center text-app-caption text-app-text-dim">—</div>
-          )}
-        </div>
-      ))}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-baseline justify-between mb-1">
-          <span className="text-app-caption font-semibold uppercase tracking-wider text-app-text-muted">{m.label_fuel()}</span>
-          <span className="text-app-micro text-app-text-dim">{fuel?.unit ?? "—"}</span>
-        </div>
-        {fuel ? (
-          <FuelCell min={fuel.min} median={fuel.median} max={fuel.max} domain={fuel.domain} unit={fuel.unit} />
-        ) : (
-          <div className="h-[64px] flex items-center justify-center text-app-caption text-app-text-dim">—</div>
+    <div className="grid gap-2">
+      {temperatures.length > 0 && <div className="grid grid-cols-2 gap-x-6 gap-y-2">{temperatures.map(bars)}</div>}
+      <div className="grid grid-cols-3 gap-x-3 gap-y-2">
+        {others.map(bars)}
+        {fuel && (
+          <BarGroup label={m.label_fuel()} unit={fuel.unit}>
+            <FuelCell min={fuel.min} median={fuel.median} max={fuel.max} domain={fuel.domain} unit={fuel.unit} />
+          </BarGroup>
         )}
       </div>
+    </div>
+  );
+}
+
+function BarGroup({ label, unit, children }: { label: string; unit: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 flex items-baseline justify-between gap-1">
+        <span title={label} className="truncate text-app-caption font-semibold uppercase tracking-wider text-app-text-muted">{label}</span>
+        <span className="shrink-0 text-app-micro text-app-text-dim">{unit}</span>
+      </div>
+      {children}
     </div>
   );
 }

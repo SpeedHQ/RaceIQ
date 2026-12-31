@@ -6,7 +6,7 @@ export interface SpotterObserverOptions {
   trackZoneM?: number;
   behindExtraLengthM?: number;
 }
-export interface NativeSpotterFrame {
+interface NativeSpotterFrame {
   sessionId: string;
   timelineEpoch: number;
   sourceSequence: number;

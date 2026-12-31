@@ -1,9 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { AccBroadcastClient } from "@raceiq/game-acc/broadcast-client";
-import { AccBroadcastState } from "@raceiq/capture-formats/acc/broadcast-state";
+import { AccBroadcastState, applyAccBroadcastEvent } from "@raceiq/capture-formats/acc/broadcast-state";
 import { AccBroadcastCaptureBuffer } from "@raceiq/game-acc/broadcast-capture";
 import { ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES, decodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
-import { parseAccBroadcastMessage } from "@raceiq/capture-formats/acc/broadcast-protocol";
 
 const realtimeCarUpdate = (carIndex: number): Buffer => {
   const bytes = new Uint8Array(128);
@@ -48,6 +47,128 @@ function completeGridDatagrams(): Buffer[] {
   return [session, Buffer.from([4, 42, 0, 0, 0, 1, 0, 7, 0]), identity, realtimeCarUpdate(7)];
 }
 
+function fakeBroadcastSocket() {
+  const sent: Uint8Array[] = [];
+  let listener: ((message: Buffer) => void) | undefined;
+  return {
+    sent,
+    receive: (message: Buffer) => listener?.(message),
+    socket: {
+      connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
+      send: (message: Uint8Array) => { sent.push(message); },
+      on: (event: string, handler: (message: Buffer) => void) => { if (event === "message") listener = handler; },
+      close: (callback?: () => void) => callback?.(),
+    },
+  };
+}
+
+function replayRecord(state: AccBroadcastState, record: Buffer): void {
+  for (const event of decodeAccBroadcastCaptureRecord(record.subarray(8)).events) applyAccBroadcastEvent(state, event);
+}
+
+const accepted = (connectionId = 42): Buffer => Buffer.from([1, connectionId, 0, 0, 0, 1, 0, 0, 0]);
+
+/** A client on a fake clock that gets a new in-memory socket for each connection. */
+function connectingClient() {
+  const clock = { now: 0 };
+  const connections: { sent: Uint8Array[]; receive(message: Buffer): void }[] = [];
+  const capture = new AccBroadcastCaptureBuffer();
+  const client = new AccBroadcastClient({
+    capture, now: () => clock.now,
+    socketFactory: () => {
+      const connection = fakeBroadcastSocket();
+      connections.push(connection);
+      return connection.socket;
+    },
+  });
+  return { clock, connections, capture, client };
+}
+
+test("a server that goes silent is left after 5 s, then after 5, 10 and 30 s until a session update arrives", async () => {
+  const { clock, connections, capture, client } = connectingClient();
+  await client.start();
+  connections[0]!.receive(accepted());
+  for (const wait of [5_000, 5_000, 10_000, 30_000, 30_000]) {
+    const count = connections.length;
+    clock.now += wait - 1;
+    await client.start();
+    expect(connections).toHaveLength(count);
+    clock.now += 1;
+    await client.start();
+    expect(connections).toHaveLength(count + 1);
+    expect(connections.at(-1)!.sent.map(([opcode]) => opcode)).toEqual([1]);
+    connections.at(-1)!.receive(accepted());
+  }
+  const events = decodeAccBroadcastCaptureRecord(capture.encode(capture.prepare(clock.now)).subarray(8)).events;
+  expect(events.slice(0, 5).map(({ kind }) => kind)).toEqual(["socket-open", "datagram", "socket-close", "socket-open", "datagram"]);
+
+  connections.at(-1)!.receive(completeGridDatagrams()[0]!);
+  const count = connections.length;
+  clock.now += 5_000;
+  await client.start();
+  expect(connections).toHaveLength(count + 1);
+  await client.stop();
+});
+
+test("valid messages keep a connection open, unreadable ones do not", async () => {
+  const { clock, connections, client } = connectingClient();
+  await client.start();
+  connections[0]!.receive(accepted());
+  clock.now = 4_000;
+  connections[0]!.receive(completeGridDatagrams()[0]!);
+  clock.now = 8_000;
+  connections[0]!.receive(Buffer.from([255]));
+  await client.start();
+  expect(connections).toHaveLength(1);
+  clock.now = 9_000;
+  await client.start();
+  expect(connections).toHaveLength(2);
+  await client.stop();
+});
+
+test("a refused registration is sent again on the same socket and reported once", async () => {
+  const { clock, connections, client } = connectingClient();
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await client.start();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      connections[0]!.receive(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 0]));
+      clock.now += 2_000;
+      await client.start();
+    }
+    expect(connections).toHaveLength(1);
+    expect(connections[0]!.sent.map(([opcode]) => opcode)).toEqual([1, 1, 1, 1, 1]);
+    expect(warning).toHaveBeenCalledTimes(1);
+    await client.stop();
+    expect(connections[0]!.sent.some(([opcode]) => opcode === 9)).toBe(false);
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+test("an accepted connection is unregistered once before its socket closes", async () => {
+  const { connections, client } = connectingClient();
+  await client.start();
+  connections[0]!.receive(accepted(0x2a));
+  await client.stop();
+  await client.stop();
+  expect(connections[0]!.sent.filter(([opcode]) => opcode === 9)).toEqual([Uint8Array.from([9, 0x2a, 0, 0, 0])]);
+});
+
+test("a failed unregister does not stop the socket from closing", async () => {
+  const { socket, receive } = fakeBroadcastSocket();
+  let closed = false;
+  const client = new AccBroadcastClient({ socketFactory: () => ({
+    ...socket,
+    send: ([opcode]: Uint8Array) => { if (opcode === 9) throw new Error("network down"); },
+    close: (callback?: () => void) => { closed = true; callback?.(); },
+  }) });
+  await client.start();
+  receive(accepted());
+  await client.stop();
+  expect(closed).toBe(true);
+});
+
 test("registers ACC broadcast client and applies inbound messages", async () => {
   const sent: Uint8Array[] = [];
   let onMessage: ((message: Buffer) => void) | undefined;
@@ -69,78 +190,50 @@ test("registers ACC broadcast client and applies inbound messages", async () => 
   expect(closed).toBe(true);
 });
 test("requests ACC entry list after successful registration", async () => {
-  const sent: Uint8Array[] = [];
-  let onMessage: ((message: Buffer) => void) | undefined;
-  const socket = {
-    connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
-    send: (message: Uint8Array) => sent.push(message),
-    on: (event: string, listener: (message: Buffer) => void) => { if (event === "message") onMessage = listener; },
-    close: (callback?: () => void) => callback?.(),
-  };
+  const { sent, receive, socket } = fakeBroadcastSocket();
   const client = new AccBroadcastClient({ state: new AccBroadcastState(), socketFactory: () => socket });
   await client.start();
   const result = new Uint8Array([1, 42, 0, 0, 0, 1, 0, 0, 0]);
-  onMessage?.(Buffer.from(result));
+  receive(Buffer.from(result));
   expect(sent.some((datagram) => datagram[0] === 10 && new DataView(datagram.buffer, datagram.byteOffset, datagram.byteLength).getInt32(1, true) === 42)).toBe(true);
   await client.stop();
 });
 
 test("re-requests ACC entry list once when realtime data references an unknown car", async () => {
-  const sent: Uint8Array[] = [];
-  let onMessage: ((message: Buffer) => void) | undefined;
+  const { sent, receive, socket } = fakeBroadcastSocket();
   let now = 0;
-  const socket = {
-    connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
-    send: (message: Uint8Array) => sent.push(message),
-    on: (event: string, listener: (message: Buffer) => void) => { if (event === "message") onMessage = listener; },
-    close: (callback?: () => void) => callback?.(),
-  };
   const client = new AccBroadcastClient({ state: new AccBroadcastState(), socketFactory: () => socket, now: () => now } as never);
   await client.start();
-  onMessage?.(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
+  receive(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
   const requests = () => sent.filter((datagram) => datagram[0] === 10).length;
   expect(requests()).toBe(1);
   now = 2_000;
-  onMessage?.(realtimeCarUpdate(7));
-  onMessage?.(realtimeCarUpdate(7));
+  receive(realtimeCarUpdate(7));
+  receive(realtimeCarUpdate(7));
   expect(requests()).toBe(2);
   await client.stop();
 });
 
 test("does not request ACC entry list after failed registration", async () => {
-  const sent: Uint8Array[] = [];
-  let onMessage: ((message: Buffer) => void) | undefined;
-  const socket = {
-    connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
-    send: (message: Uint8Array) => sent.push(message),
-    on: (event: string, listener: (message: Buffer) => void) => { if (event === "message") onMessage = listener; },
-    close: (callback?: () => void) => callback?.(),
-  };
+  const { sent, receive, socket } = fakeBroadcastSocket();
   const client = new AccBroadcastClient({ state: new AccBroadcastState(), socketFactory: () => socket });
   await client.start();
-  onMessage?.(Buffer.from([1, 42, 0, 0, 0, 0, 0, 0, 0]));
+  receive(Buffer.from([1, 42, 0, 0, 0, 0, 0, 0, 0]));
   expect(sent).toHaveLength(1);
   await client.stop();
 });
 
 test("malformed and overflow evidence request throttled recovery and retain raw capture", async () => {
-  const sent: Uint8Array[] = [];
-  let onMessage: ((message: Buffer) => void) | undefined;
+  const { sent, receive, socket } = fakeBroadcastSocket();
   let now = 0;
-  const socket = {
-    connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
-    send: (message: Uint8Array) => sent.push(message),
-    on: (event: string, listener: (message: Buffer) => void) => { if (event === "message") onMessage = listener; },
-    close: (callback?: () => void) => callback?.(),
-  };
   const state = new AccBroadcastState({ now: () => now });
   const capture = new AccBroadcastCaptureBuffer();
   const client = new AccBroadcastClient({ state, capture, socketFactory: () => socket, now: () => now });
   await client.start();
-  onMessage?.(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
+  receive(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
   now = 1_001;
-  onMessage?.(Buffer.from([255]));
-  onMessage?.(Buffer.from([255]));
+  receive(Buffer.from([255]));
+  receive(Buffer.from([255]));
   expect(state.snapshot().source.reasonCode).toBe("malformed-datagram");
   expect(sent.filter((datagram) => datagram[0] === 10)).toHaveLength(2);
   const malformed = capture.prepare(now);
@@ -150,75 +243,50 @@ test("malformed and overflow evidence request throttled recovery and retain raw 
   capture.acknowledge(malformed);
   capture.recordDatagram(Buffer.alloc(ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES - 17), now);
   now = 2_002;
-  onMessage?.(realtimeCarUpdate(7));
+  receive(realtimeCarUpdate(7));
   expect(state.snapshot().source.reasonCode).toBe("capture-overflow");
   expect(sent.filter((datagram) => datagram[0] === 10)).toHaveLength(3);
   const overflow = decodeAccBroadcastCaptureRecord(capture.encode(capture.prepare(now)).subarray(8));
   expect(overflow.events.map((event) => event.kind)).toEqual(["queue-overflow", "socket-close"]);
   await client.start(); // Native supervisor calls start every poll while ACC runs.
   expect(sent.filter((datagram) => datagram[0] === 1)).toHaveLength(2);
-  onMessage?.(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
+  receive(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
   expect(decodeAccBroadcastCaptureRecord(capture.encode(capture.prepare(now)).subarray(8)).events.map((event) => event.kind))
     .toEqual(["queue-overflow", "socket-close", "socket-open", "datagram"]);
   expect(state.snapshot().source.reasonCode).toBe("capture-overflow");
-  for (const raw of completeGridDatagrams()) onMessage?.(raw);
+  for (const raw of completeGridDatagrams()) receive(raw);
   expect(state.snapshot().source.state).toBe("available");
   const replay = new AccBroadcastState({ now: () => now });
-  for (const event of decodeAccBroadcastCaptureRecord(capture.encode(capture.prepare(now)).subarray(8)).events) {
-    if (event.kind === "socket-open") replay.setSocketConnected(true);
-    else if (event.kind === "socket-close") replay.setSocketConnected(false);
-    else if (event.kind === "queue-overflow") replay.markMalformed("capture-overflow");
-    else if (event.kind === "datagram") {
-      const parsed = parseAccBroadcastMessage(event.payload);
-      if (parsed) replay.apply(parsed, event.receivedAtMs);
-      else replay.markMalformed();
-    }
-  }
+  replayRecord(replay, capture.encode(capture.prepare(now)));
   expect(replay.snapshot()).toEqual(state.snapshot());
   await client.stop();
 });
 
 test("second recording replays acknowledged raw context without restarting the live socket", async () => {
   let now = 1_000;
-  let onMessage: ((message: Buffer) => void) | undefined;
+  const { receive, socket } = fakeBroadcastSocket();
   let socketCount = 0;
   const state = new AccBroadcastState({ now: () => now });
   const capture = new AccBroadcastCaptureBuffer();
   const client = new AccBroadcastClient({ state, capture, now: () => now, socketFactory: () => {
     socketCount++;
-    return {
-      connect: (_port: number, _host: string, callback?: () => void) => callback?.(),
-      send: () => {},
-      on: (event: string, listener: (message: Buffer) => void) => { if (event === "message") onMessage = listener; },
-      close: (callback?: () => void) => callback?.(),
-    };
+    return socket;
   } });
   await client.start();
-  onMessage?.(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
-  for (const raw of completeGridDatagrams()) onMessage?.(raw);
+  receive(Buffer.from([1, 42, 0, 0, 0, 1, 0, 0, 0]));
+  for (const raw of completeGridDatagrams()) receive(raw);
   const first = capture.prepare(now);
   capture.encode(first);
   capture.acknowledge(first, 7);
   now = 1_100;
-  onMessage?.(realtimeCarUpdate(7));
+  receive(realtimeCarUpdate(7));
   const second = capture.prepare(now);
   const expected = state.snapshot();
   const prefix = capture.encode(second);
-  onMessage?.(Buffer.from([255])); // Later UDP must not leak into the prepared context.
+  receive(Buffer.from([255])); // Later UDP must not leak into the prepared context.
   const baseline = capture.encodeSessionContext(second);
   const replay = new AccBroadcastState({ now: () => second.frameReceivedAtMs });
-  for (const record of [...baseline, prefix]) {
-    for (const event of decodeAccBroadcastCaptureRecord(record.subarray(8)).events) {
-      if (event.kind === "socket-open") replay.setSocketConnected(true);
-      else if (event.kind === "socket-close" || event.kind === "socket-error") replay.setSocketConnected(false);
-      else if (event.kind === "queue-overflow") replay.markMalformed("capture-overflow");
-      else if (event.kind === "datagram") {
-        const parsed = parseAccBroadcastMessage(event.payload);
-        if (parsed) replay.apply(parsed, event.receivedAtMs);
-        else replay.markMalformed();
-      }
-    }
-  }
+  for (const record of [...baseline, prefix]) replayRecord(replay, record);
   replay.setPlayerCarIndex(7);
   expect(replay.snapshot()).toEqual(expected);
   expect(replay.snapshot().source.state).toBe("available");
@@ -229,24 +297,15 @@ test("second recording replays acknowledged raw context without restarting the l
   capture.acknowledge(second, 7);
   const resetCursor = capture.prepare(now);
   capture.acknowledge(resetCursor, 7);
-  for (const raw of completeGridDatagrams()) onMessage?.(raw);
+  for (const raw of completeGridDatagrams()) receive(raw);
   capture.acknowledge(capture.prepare(now), 7);
   const invalid = realtimeCarUpdate(7);
   invalid.writeUInt16LE(1, 3);
   invalid[5] = 2;
-  onMessage?.(invalid);
+  receive(invalid);
   capture.acknowledge(capture.prepare(now), 7);
   const malformedReplay = new AccBroadcastState({ now: () => now });
-  for (const record of capture.encodeSessionContext(capture.prepare(now))) {
-    for (const event of decodeAccBroadcastCaptureRecord(record.subarray(8)).events) {
-      if (event.kind === "socket-open") malformedReplay.setSocketConnected(true);
-      else if (event.kind === "datagram") {
-        const parsed = parseAccBroadcastMessage(event.payload);
-        if (parsed) malformedReplay.apply(parsed, event.receivedAtMs);
-        else malformedReplay.markMalformed();
-      }
-    }
-  }
+  for (const record of capture.encodeSessionContext(capture.prepare(now))) replayRecord(malformedReplay, record);
   expect(malformedReplay.snapshot().source).toEqual({ state: "malformed", reasonCode: "invalid-driver-index" });
   await client.stop();
 });
@@ -294,4 +353,38 @@ test("socket errors clear registration and record lifecycle before shutdown", as
   expect(decodeAccBroadcastCaptureRecord(capture.encode(capture.prepare(Date.now())).subarray(8)).events.map((event) => event.kind))
     .toEqual(["socket-open", "datagram", "socket-error", "socket-close"]);
   await client.stop();
+});
+
+test("explicit connection options win over the environment, which wins over the defaults", async () => {
+  const keys = ["ACC_BROADCAST_HOST", "ACC_BROADCAST_PORT"] as const;
+  const saved = keys.map((key) => process.env[key]);
+  const connections: [port: number, host: string][] = [];
+  const connectWith = async (options: { host?: string; port?: number }) => {
+    const { socket } = fakeBroadcastSocket();
+    const client = new AccBroadcastClient({
+      ...options,
+      state: new AccBroadcastState(),
+      socketFactory: () => ({
+        ...socket,
+        connect: (port: number, host: string, callback?: () => void) => { connections.push([port, host]); callback?.(); },
+      }),
+    });
+    await client.start();
+    await client.stop();
+  };
+  try {
+    for (const key of keys) delete process.env[key];
+    await connectWith({});
+    process.env.ACC_BROADCAST_HOST = "10.0.0.5";
+    process.env.ACC_BROADCAST_PORT = "9123";
+    await connectWith({});
+    await connectWith({ host: "10.0.0.9", port: 9456 });
+  } finally {
+    keys.forEach((key, index) => {
+      const value = saved[index];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+  expect(connections).toEqual([[9000, "127.0.0.1"], [9123, "10.0.0.5"], [9456, "10.0.0.9"]]);
 });

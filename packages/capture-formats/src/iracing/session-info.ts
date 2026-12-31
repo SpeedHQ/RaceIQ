@@ -193,6 +193,18 @@ export function parseIRacingSessionType(yaml: string, sessionNum: number): strin
   return "unknown";
 }
 
+/** Current iRacing driver identity from native SessionInfo, matched by active DriverCarIdx. */
+export function parseIRacingDriverUserId(yaml: string): string | null {
+  const lines = yaml.split(/\r?\n/);
+  const driverCarIdx = toNumber(findScalar(lines, "DriverCarIdx"), -1);
+  if (!Number.isInteger(driverCarIdx) || driverCarIdx < 0) return null;
+  const driver = parseDrivers(lines).find(
+    (entry) => toNumber(entry.CarIdx, -2) === driverCarIdx,
+  );
+  const userId = driver?.UserID;
+  return userId && /^\d+$/.test(userId) && Number(userId) > 0 ? userId : null;
+}
+
 export function parseIRacingSessionInfo(
   yaml: string,
   sessionNumOverride?: number,
@@ -361,4 +373,21 @@ export function parseIRacingLiveSessionChannels(
     result["SessionInfo.SessionInfo.Sessions[].SessionType"] = session.fields.SessionType;
   }
   return result;
+}
+
+/** Every car setup value, keyed `SessionInfo.CarSetup.<path>` like the catalog sources. */
+export function parseIRacingCarSetup(yaml: string): Readonly<Record<string, number | string>> {
+  const values: Record<string, number | string> = {};
+  const parents: { indent: number; key: string }[] = [];
+  for (const line of sectionLines(yaml.split(/\r?\n/), "CarSetup")) {
+    const match = line.trim().match(YAML_FIELD);
+    if (!match) continue;
+    const indent = indentOf(line);
+    while (parents.length > 0 && parents[parents.length - 1].indent >= indent) parents.pop();
+    const key = match[1];
+    const text = unquote(match[2]);
+    if (text === "") parents.push({ indent, key });
+    else values[["SessionInfo.CarSetup", ...parents.map((parent) => parent.key), key].join(".")] = text;
+  }
+  return values;
 }

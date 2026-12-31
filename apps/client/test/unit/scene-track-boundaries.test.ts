@@ -17,7 +17,7 @@ const config: SceneRuntimeConfig = {
   toggles: { ...DEFAULT_TOGGLES, track: true, grid: false, inputs: false, trails: false, wheelInfo: false, springs: false, drivetrain: false, dimensions: false },
   viewPreset: "3/4", carModel: { modelPath: "", halfWheelbase: 1.35, halfFrontTrack: 0.93, halfRearTrack: 0.91, bodyLength: 4.5, tireRadius: 0.33, hasModel: false },
   modelOffsetX: 0, hideModelWheels: false, autoOrbit: false, fpsCap: 60, fmtTemp: String,
-  suspThresholds: [25, 65, 85], temperatureThresholds: { cold: 70, warm: 100, hot: 120 }, temperatureSemanticId: "tire.temperature.carcass.middle",
+  suspThresholds: [[25, 65, 85], [25, 65, 85], [25, 65, 85], [25, 65, 85]], temperatureThresholds: { cold: 70, warm: 100, hot: 120 }, temperatureSemanticId: "tire.temperature.carcass.middle",
 };
 
 function renderedWalls(scene: THREE.Scene): THREE.Mesh[] {

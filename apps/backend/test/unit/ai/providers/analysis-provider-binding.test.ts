@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { lapAnalystAgent } from "../../../../src/mastra/agents/lap-analyst";
+import { compareEngineerAgent } from "../../../../src/mastra/agents/compare-engineer";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
 
@@ -8,7 +8,7 @@ type ModelLookupAgent = {
   getModel(options: { requestContext: RequestContext }): Promise<unknown>;
 };
 
-describe("lap analyst provider binding", () => {
+describe("analysis provider binding", () => {
   test("uses request-scoped resolved model for structured analysis", async () => {
     const requestModel = getMastraModelId(
       "openai-compatible",
@@ -18,7 +18,7 @@ describe("lap analyst provider binding", () => {
     const requestContext = new RequestContext();
     requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, requestModel);
     const model = (await (
-      lapAnalystAgent as unknown as ModelLookupAgent
+      compareEngineerAgent as unknown as ModelLookupAgent
     ).getModel({
       requestContext,
     })) as { provider: string; modelId: string };

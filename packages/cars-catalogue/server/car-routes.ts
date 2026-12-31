@@ -2,31 +2,23 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { CarIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { fmCarCatalog, getFmCarSpecs } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { getAllIRacingCars } from "@raceiq/game-iracing-metadata/racing/cars/iracing";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
+import { gameImagesPath } from "@raceiq/shared/games/game-image-owner";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getLMUCar, lmuCarCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
+import { raceRoomCars } from "@raceiq/game-raceroom-metadata/index";
 import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
-// Optional local thumbnails extracted from the user's AMS2 installation.
-function ams2CarImagePath(carId: string): string | null {
-  if (!/^\d{1,10}$/.test(carId)) return null;
-  const file = resolve(gameAssetsDir("ams2"), "cars", `${carId}.webp`);
-  return existsSync(file) ? file : null;
-}
-
-const CAR_DIMENSIONS_PATH = resolve(gameCatalogDir("fm-2023"), "car-dimensions.csv");
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 
 // ─── Car dimensions (loaded at module init) ─────────────────────────────────────
 
@@ -35,24 +27,15 @@ const carDimensions: Record<
   { halfWheelbase: number; halfFrontTrack: number; halfRearTrack: number; bodyLength: number }
 > = {};
 
-try {
-  if (existsSync(CAR_DIMENSIONS_PATH)) {
-    const lines = readFileSync(CAR_DIMENSIONS_PATH, "utf-8").trim().split("\n");
-    for (let i = 1; i < lines.length; i++) {
-      const [ordinal, , halfWheelbase, , halfFrontTrack, , halfRearTrack, bodyLength] = lines[i].split(",");
-      carDimensions[ordinal] = {
-        halfWheelbase: parseFloat(halfWheelbase),
-        halfFrontTrack: parseFloat(halfFrontTrack),
-        halfRearTrack: parseFloat(halfRearTrack),
-        bodyLength: parseFloat(bodyLength),
-      };
-    }
-    if (Object.keys(carDimensions).length > 0) {
-      console.log(`[Cars] Loaded dimensions for ${Object.keys(carDimensions).length} cars`);
-    }
-  }
-} catch {}
-
+for (const line of readCatalogText("fm-2023", "car-dimensions.csv").trim().split("\n").slice(1)) {
+  const [ordinal, , halfWheelbase, , halfFrontTrack, , halfRearTrack, bodyLength] = line.split(",");
+  carDimensions[ordinal] = {
+    halfWheelbase: parseFloat(halfWheelbase),
+    halfFrontTrack: parseFloat(halfFrontTrack),
+    halfRearTrack: parseFloat(halfRearTrack),
+    bodyLength: parseFloat(bodyLength),
+  };
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 export const CarModelConfigUpdateSchema = z.object({ glbOffsetX: z.number() }).strict();
@@ -116,7 +99,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
         manufacturer: car.manufacturer,
         path: car.thumbnail ?? "",
         category: car.class,
-        imageUrl: car.thumbnail ? `/api/lmu-assets/cars/${encodeURIComponent(car.id)}` : "",
+        imageUrl: car.thumbnail?.replace("images/", gameImagesPath("lmu")) ?? "",
       }));
       const discovered = (await listDiscoveredCars("lmu")).map(
         ({ carId, name }) => ({
@@ -133,8 +116,12 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
       return c.json(getAllF1Cars());
     }
 
+    if (gameIdResult.data === "raceroom") {
+      return c.json(raceRoomCars.map(car => ({ ...car, path: "", imageUrl: "" }))
+        .sort((a, b) => a.name.localeCompare(b.name)));
+    }
     if (gameIdResult.data === "ams2") {
-      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: ams2CarImagePath(car.id) ? `/api/ams2-assets/cars/${car.id}` : "" }]));
+      const cars: Map<string, {id:string;name:string;path:string;category:string;imageUrl:string}> = new Map(ams2CarCatalog.map(car => [car.id, { ...car, path: "", category: car.classes.join(" / "), imageUrl: `${gameImagesPath("ams2")}cars/${car.id}.webp` }]));
       for (const { carId, name } of await listDiscoveredCars("ams2")) {
         if (!cars.has(carId)) cars.set(carId, { id: carId, name, path: "", category: "discovered", imageUrl: "" });
       }
@@ -182,24 +169,6 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     return c.json(cars);
   })
 
-  .get("/api/ams2-assets/cars/:id", (c) => {
-    const file = ams2CarImagePath(c.req.param("id"));
-    if (!file) return c.json({ error: "AMS2 car image not found" }, 404);
-    return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=3600" },
-    });
-  })
-
-  .get("/api/lmu-assets/cars/:id", (c) => {
-    const car = getLMUCar(c.req.param("id"));
-    if (!car?.thumbnail) return c.json({ error: "LMU car asset not found" }, 404);
-    const file = resolve(gameAssetsDir("lmu"), car.thumbnail);
-    if (!existsSync(file)) return c.json({ error: "LMU car asset not found" }, 404);
-    return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" },
-    });
-  })
-
   // GET /api/cars/:carId — single car details
   .get("/api/cars/:carId", zValidator("param", CarIdParamSchema), async (c) => {
     const gameIdResult = GameIdSchema.safeParse(
@@ -218,6 +187,10 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
       return name
         ? c.json({ id: carId, name })
         : c.json({ error: "Car not found" }, 404);
+    }
+    if (gameIdResult.data === "raceroom") {
+      const car = raceRoomCars.find(car => car.id === carId);
+      return car ? c.json(car) : c.json({ error: "Car not found" }, 404);
     }
     if (gameIdResult.data === "ams2") {
       const car = ams2CarCatalog.find(car => car.id === carId);

@@ -16,10 +16,10 @@ import { gunzipSync } from "node:zlib";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../../src/lap-detector"
-import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { parseRawLapFramesFromBuffer } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { sessionBinFrames } from "../support/session-frames";
 
 registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
@@ -45,13 +45,6 @@ async function replaySessionBin(
   const raw = readFileSync(filePath);
   const buf: Buffer = filePath.endsWith(".gz") ? Buffer.from(gunzipSync(raw)) : raw;
 
-  // Skip meta frame at offset 0 if present: [0xFFFFFFFF][payloadLen][payload]
-  let offset = 0;
-  if (buf.length >= 8 && buf.readUInt32LE(0) === META_FRAME_MAGIC) {
-    const payloadLen = buf.readUInt32LE(4);
-    offset = 8 + payloadLen;
-  }
-
   const serverGame = getServerGame(gameId);
   const parserState = serverGame.createParserState?.() ?? null;
 
@@ -59,26 +52,11 @@ async function replaySessionBin(
   const detector = new LapDetectorAcEvo({ db });
   const packets: TelemetryPacket[] = [];
 
-  while (offset < buf.length) {
-    if (offset + 4 > buf.length) break;
-    const frameLen = buf.readUInt32LE(offset);
-    if (frameLen === META_FRAME_MAGIC) {
-      if (offset + 8 > buf.length) break;
-      const payloadLen = buf.readUInt32LE(offset + 4);
-      offset += 8 + payloadLen;
-      continue;
-    }
-    offset += 4;
-    if (offset + frameLen > buf.length) break;
-    const sourceFrame = buf.subarray(offset, offset + frameLen);
-    const frameStart = offset - 4;
-    offset += frameLen;
-
-    const packet = serverGame.tryParse(sourceFrame, parserState);
-    if (packet) {
-      packets.push(packet);
-      await detector.feed(packet, frameStart);
-    }
+  for (const { frame, offset } of sessionBinFrames(buf)) {
+    const packet = serverGame.tryParse(frame, parserState);
+    if (!packet) continue;
+    packets.push(packet);
+    await detector.feed(packet, offset);
   }
 
   await detector.flushIncompleteLap?.();

@@ -21,8 +21,8 @@ You can't open Settings, so send the log files instead. Open the RaceIQ data fol
 | System | How to open it |
 | --- | --- |
 | Windows | Paste `%APPDATA%\RaceIQ` into the File Explorer address bar. |
-| macOS | In Finder, press **Shift-Command-G** and enter `~/RaceIQ`. |
-| Linux | In your file manager, press **Ctrl-L** and enter `~/RaceIQ`. |
+| macOS | In Finder, press **Shift-Command-G** and enter `~/Library/Application Support/com.speedhq.raceiq/RaceIQ`. If it does not exist, enter `~/RaceIQ`. |
+| Linux | In your file manager, press **Ctrl-L** and enter `~/.local/share/com.speedhq.raceiq/RaceIQ`. If it does not exist, enter `~/RaceIQ`. |
 
 Send these files:
 

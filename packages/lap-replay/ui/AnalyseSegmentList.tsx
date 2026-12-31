@@ -1,6 +1,7 @@
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { lapWrappedSegmentGroup, segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { memo, useMemo } from "react";
-import { useMessages } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
 
@@ -112,6 +113,14 @@ export function buildSegmentData(telemetry: SegmentFrame[], segments: Segment[],
   });
   return { cumDist, totalDist, staticSegments };
 }
+
+const LAP_END_TOLERANCE = 1e-6;
+
+function isWithinSegment(lapFraction: number, { startFrac, endFrac }: Pick<Segment, "startFrac" | "endFrac">): boolean {
+  const endsWithLap = endFrac >= 1 - LAP_END_TOLERANCE;
+  return lapFraction >= startFrac && (lapFraction < endFrac || endsWithLap);
+}
+
 function segmentStateSignature({ telemetry, segments, cursorIdx, trackLengthM }: SegmentListProps): string | null {
   if (!segments || telemetry.length < 2) return null;
   const firstDistance = semanticNumber(telemetry[0], "timing.distance-traveled");
@@ -123,7 +132,7 @@ function segmentStateSignature({ telemetry, segments, cursorIdx, trackLengthM }:
   let completed = 0;
   for (let index = 0; index < segments.length; index++) {
     const segment = segments[index];
-    if (cursorFraction >= segment.startFrac && cursorFraction < segment.endFrac) active = index;
+    if (isWithinSegment(cursorFraction, segment)) active = index;
     if (cursorFraction >= segment.endFrac) completed++;
   }
   return `${active}:${completed}`;
@@ -137,7 +146,6 @@ function areSegmentListPropsEqual(previous: SegmentListProps, next: SegmentListP
 }
 
 export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, segments, cursorIdx, trackLengthM }: SegmentListProps) {
-  const m = useMessages();
   const segmentData = useMemo(() => (segments ? buildSegmentData(telemetry, segments, trackLengthM) : null), [segments, telemetry, trackLengthM]);
 
   // Derive cursor-dependent active/completed state cheaply
@@ -149,7 +157,7 @@ export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, 
       name: seg.name,
       type: seg.type,
       time: seg.time,
-      active: seg.ranges.some((range) => cursorDistFrac >= range.startFrac && cursorDistFrac < range.endFrac),
+      active: seg.ranges.some((range) => isWithinSegment(cursorDistFrac, range)),
       completed: seg.ranges.every((range) => cursorDistFrac >= range.endFrac),
     }));
   }, [segmentData, cursorIdx]);
@@ -161,12 +169,12 @@ export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, 
   return (
     <div className="space-y-0.5">
       {segmentTimes.map((seg) => (
-        <div key={seg.key} aria-current={seg.active ? "true" : undefined} className={`flex items-center justify-between px-1.5 py-1 rounded text-app-compact font-mono ${seg.active ? "bg-app-surface-alt ring-1 ring-inset ring-app-text-dim" : ""}`}>
-          <div className="flex items-center gap-1.5">
-            <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: seg.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)" }} />
+        <div key={seg.key} aria-current={seg.active ? "true" : undefined} className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-app-detail ${seg.active ? "bg-app-selected" : ""}`}>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: seg.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)" }} />
             <span className={seg.active ? "text-app-text" : "text-app-text-secondary"}>{seg.name}</span>
           </div>
-          <span className={seg.active ? "text-app-text" : "text-app-text-muted"}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)}s` : "-"}</span>
+          <span className={`shrink-0 whitespace-nowrap tabular-nums ${seg.active ? "text-app-text" : "text-app-text-muted"}`}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)} s` : EMPTY_VALUE}</span>
         </div>
       ))}
     </div>

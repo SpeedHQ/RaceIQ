@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { ExperimentArmComparison, ExperimentVersion, SetupsMessages } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import type { ExperimentArmComparison, ExperimentVersion } from "../../../contracts";
+import { m } from "@raceiq/client-platform/messages";
+import { useExperimentArmComparison } from "../../queries/experiments";
 
-const SELECT_CLASS = "rounded border border-app-border bg-app-surface-alt/30 px-2 py-1 text-xs text-app-text";
+const SELECT_CLASS = "h-[34px] min-w-0 max-w-full rounded-full bg-app-card-raised px-3 text-app-detail text-app-text focus-visible:outline-2 focus-visible:outline-app-accent";
 
 function fmt(value: number | null, unit: string): string {
   return value == null ? "—" : `${value.toFixed(3)} ${unit}`.trim();
 }
 
-function significanceLabel(m: SetupsMessages, significance: ExperimentArmComparison["significance"]): string {
+function significanceLabel(significance: ExperimentArmComparison["significance"]): string {
   if (significance === "significant") return m.tunes_compare_significant();
   if (significance === "not-significant") return m.tunes_compare_not_significant();
   return m.tunes_compare_inconclusive();
@@ -27,18 +28,17 @@ function deltaSuffix(data: ExperimentArmComparison): string {
 }
 
 function ComparisonResult({ data }: { data: ExperimentArmComparison }) {
-  const { m } = useSetupsHost();
   const favoured = favouredLabel(data);
   return (
-    <div className="flex flex-col gap-1 text-xs text-app-text-dim">
+    <div className="flex flex-col gap-1 text-app-detail text-app-text-muted">
       <div className="text-app-text">
-        {significanceLabel(m, data.significance)}
+        {significanceLabel(data.significance)}
         {data.significance === "significant" && favoured ? ` — ${m.tunes_compare_favours({ label: favoured })}` : ""}
       </div>
-      <div className="font-mono tabular-nums">
+      <div className="tabular-nums">
         {data.a.label}: {fmt(data.a.mean, data.unit)} ({data.a.n}) · {data.b.label}: {fmt(data.b.mean, data.unit)} ({data.b.n})
       </div>
-      <div className="font-mono tabular-nums">
+      <div className="tabular-nums">
         {m.tunes_compare_delta()}: {fmt(data.deltaMean, data.unit)}
         {deltaSuffix(data)}
       </div>
@@ -49,17 +49,16 @@ function ComparisonResult({ data }: { data: ExperimentArmComparison }) {
 }
 
 function ComparisonBody({ same, isError, isFetching, data }: { same: boolean; isError: boolean; isFetching: boolean; data: ExperimentArmComparison | undefined }) {
-  const { m } = useSetupsHost();
-  if (same) return <div className="text-xs text-app-text-dim">{m.tunes_compare_pick_two()}</div>;
+  if (same) return <div className="text-app-detail text-app-text-muted">{m.tunes_compare_pick_two()}</div>;
   if (isError) {
     return (
-      <div role="alert" className="text-xs text-status-danger">
+      <div role="alert" className="text-app-detail text-status-danger">
         {m.tunes_compare_error()}
       </div>
     );
   }
   if (data) return <ComparisonResult data={data} />;
-  return isFetching ? <div className="text-xs text-app-text-dim">{m.tunes_comparing()}</div> : null;
+  return isFetching ? <div className="text-app-detail text-app-text-muted">{m.tunes_comparing()}</div> : null;
 }
 
 /**
@@ -68,7 +67,6 @@ function ComparisonBody({ same, isError, isFetching, data }: { same: boolean; is
  * whether the change was good — the verdict stays the driver's call.
  */
 export function ArmComparisonPanel({ sessionId, tests }: { sessionId: number; tests: ExperimentVersion[] }) {
-  const { m, useExperimentArmComparison } = useSetupsHost();
   const [pickedA, setPickedA] = useState<number | null>(null);
   const [pickedB, setPickedB] = useState<number | null>(null);
   const ids = new Set(tests.map((t) => t.id));
@@ -84,13 +82,12 @@ export function ArmComparisonPanel({ sessionId, tests }: { sessionId: number; te
   ));
 
   return (
-    <div className="mx-2 mb-2 flex flex-col gap-2 rounded-lg border border-app-border p-2">
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_compare_versions()}</span>
         <select aria-label={m.tunes_compare_version_a()} className={SELECT_CLASS} value={a ?? ""} onChange={(e) => setPickedA(Number(e.target.value))}>
           {options}
         </select>
-        <span className="text-xs text-app-text-muted">vs</span>
+        <span className="text-app-detail text-app-text-muted">vs</span>
         <select aria-label={m.tunes_compare_version_b()} className={SELECT_CLASS} value={b ?? ""} onChange={(e) => setPickedB(Number(e.target.value))}>
           {options}
         </select>

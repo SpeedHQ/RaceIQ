@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 interface DeferredPacket { packet: TelemetryPacket; rawByteOffset?: number; rawOrdinal?: number }
 const MAX_DEFERRED_PACKETS = 1_200;
-export interface IRacingEngineOptions {
+interface IRacingEngineOptions {
   now(): number;
   feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void>;
   flushStaleLap(): Promise<void>;

@@ -4,7 +4,7 @@
  * Two files describe a track layout.
  *
  *   packages/shared/data/tracks/meta/<slug>.json         facts  — what the circuit IS
- *   packages/shared/data/tracks/<gameId>/<slug>-segments.json   geometry — where it is, per game
+ *   packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json   geometry — where it is, per game
  *
  * The facts file carries turn numbers, turn names, named straights, groups and
  * layout identity. It is game-agnostic and holds no fractions. Every game that
@@ -65,6 +65,8 @@ export interface TrackFacts {
    * this is the citation that makes them auditable. Never invent one.
    */
   source?: string;
+  /** Venue turn numbers this layout never drives, when its map keeps the main circuit's numbering (COTA National: 7-11). */
+  skippedTurns?: number[];
   corners: CornerFact[];
   /** Only gaps that carry a real name. */
   straights?: StraightFact[];

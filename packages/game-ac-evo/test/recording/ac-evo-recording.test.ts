@@ -1,4 +1,4 @@
-import { readAcEvoPackets } from "../support/recordings";
+import { readAcEvoPackets, readKunosFramesOnce } from "../support/recordings";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { acEvoServerAdapter } from "../../src/index";
@@ -15,17 +15,20 @@ import { acEvoRecordingSupport } from "../support/recordings";
  *   - Static may be empty in solo/time-attack sessions — session=-1 (AC_UNKNOWN)
  */
 import { describe, test, expect, beforeAll } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
-import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
+import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
+import { runInsightScan } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
+import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 
 type CapturedLapWithPackets = CapturedLap & { packets: TelemetryPacket[] };
 
@@ -37,6 +40,15 @@ function longestNativeInvalidRun(packets: readonly TelemetryPacket[]): number {
 		longest = Math.max(longest, run);
 	}
 	return longest;
+}
+
+function describeLap({ lapNumber, lapTime, isValid, invalidReason, sectors }: CapturedLap): string {
+	const sectorText = sectors
+		? `${sectors.map((time, index) => `s${index + 1}=${time.toFixed(3)}`).join(" ")} Σ=${sectors.reduce((sum, time) => sum + time, 0).toFixed(3)}`
+		: "sectors=null";
+	const validity = isValid ? "valid" : "invalid";
+	const reason = invalidReason ? ` (${invalidReason})` : "";
+	return `lap ${lapNumber}: ${lapTime.toFixed(3)}s ${validity}${reason} ${sectorText}`;
 }
 
 const AC_EVO_RECORDING =
@@ -179,7 +191,7 @@ describe("AC Evo v0.6 recording", () => {
 		const cache = createAcEvoParserCache();
 		const db = new CapturingDbAdapter();
 		const detector = new LapDetectorAcEvo({ db });
-		for (const frame of readKunosFrames(recording)) {
+		for (const frame of readKunosFramesOnce(recording)) {
 			const packet = parseAcEvoLapIndex(frame.physics, frame.graphics, frame.staticData, cache);
 			// Compact projection supplies fields consumed by lap detection, not full live telemetry.
 			if (packet) await detector.feed(packet as unknown as TelemetryPacket);
@@ -201,15 +213,7 @@ describe("AC Evo v0.6 recording", () => {
 	test("lap detection: outlap, a thrown-away flying lap, incomplete final lap", () => {
 		if (!recording) return;
 		// Log what we got for debugging
-		for (const l of laps) {
-			const s = l.sectors;
-			const sectorStr = s
-				? ` ${s.map((time, index) => `s${index + 1}=${time.toFixed(3)}`).join(" ")} Σ=${s.reduce((sum, time) => sum + time, 0).toFixed(3)}`
-				: " sectors=null";
-			console.log(
-				`  lap ${l.lapNumber}: ${l.lapTime.toFixed(3)}s ${l.isValid ? "valid" : "invalid"}${l.invalidReason ? ` (${l.invalidReason})` : ""}${sectorStr}`,
-			);
-		}
+		for (const l of laps) console.log(`  ${describeLap(l)}`);
 
 		expect(laps.length).toBe(3);
 
@@ -251,6 +255,26 @@ describe("AC Evo v0.6 recording", () => {
 		expect(last.isValid).toBe(false);
 		expect(last.invalidReason).toBe("incomplete");
 	});
+
+	test("the insights of a track-limits lap name the corners where the car left the track", async () => {
+		const state = acEvoServerAdapter.createParserState!();
+		const capture = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
+		const recorded: TelemetryPacket[] = [];
+		for (const record of iterateSessionCaptureRecords(capture)) {
+			const packet = record.kind === "frame" ? acEvoServerAdapter.tryParse(record.frame, state) : null;
+			if (packet) recorded.push(packet);
+		}
+		const db = new CapturingDbAdapter();
+		const detector = new LapDetectorAcEvo({ db });
+		for (const packet of recorded) await detector.feed(packet);
+		await detector.flushIncompleteLap();
+		const lap = db.laps.find(({ invalidReason }) => invalidReason === "track limits")!;
+		const lapPackets = recorded.filter(({ LapNumber }) => LapNumber === lap.lapNumber);
+		const insights = runInsightScan(lapPackets, "ac-evo", resolveLapAnalysisContext("ac-evo", lapPackets[0].trackId, lapPackets));
+		expect(insights.find(({ label }) => label === "Wheels Off Track")?.detail).toBe(
+			"The car left the track 3 times: Paddock Hill Bend (4.9s), Westfield Bend (1.3s), Stirling's Bend (2.5s). Most games invalidate the lap for this.",
+		);
+	}, 60_000);
 
 	test("stored lap time matches game's last_laptime_ms at lap transition", () => {
 		if (!recording) return;

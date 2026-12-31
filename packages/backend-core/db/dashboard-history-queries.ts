@@ -17,16 +17,16 @@ import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
 type Row = Record<string, unknown>;
 type SqlValue = string | number | null;
 export type DashboardExecute = (statement: { sql: string; args?: SqlValue[] }) => { rows: Row[] };
-interface DashboardBounds { from: number; to: number }
+export interface DashboardBounds { from: number; to: number }
 interface MatchedRoute { route: NonNullable<DashboardEntityTotal["route"]>; lengthMeters: number }
 
 const DAY_MS = 86_400_000;
-const PUBLISHED_SQL = `st.metadata_dirty=0 AND st.deleted=0
+export const PUBLISHED_SQL = `st.metadata_dirty=0 AND st.deleted=0
   AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
   AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision`;
 const PACE_LAP_SQL = `l.is_valid=1 AND l.lap_time>0 AND l.lap_time<=${Number.MAX_VALUE}
   AND (l.classification IS NULL OR l.classification='pace')`;
-const FREE_ROAM_TRACK_IDS = AC_EVO_FREE_ROAM_MAPS.map((map) => map.id);
+export const FREE_ROAM_TRACK_IDS = AC_EVO_FREE_ROAM_MAPS.map((map) => map.id);
 const FREE_ROAM_TRACKS_SQL = FREE_ROAM_TRACK_IDS.map(() => "?").join(",");
 const ROUTE_LAP_SQL = "COALESCE(l.invalid_reason,'')!='incomplete'";
 
@@ -113,7 +113,7 @@ export function readDashboardHistory(execute: DashboardExecute, request: Dashboa
           COALESCE(si.game_id='ac-evo' AND si.track_id IN (${FREE_ROAM_TRACKS_SQL}),0) free_roam,
           p.driven_seconds,CASE WHEN p.pace_laps>0 THEN p.best_lap_seconds END best_lap_seconds,
           p.first_lap_at_ms,p.last_lap_at_ms,p.track_length_meters
-        FROM dashboard_session_index si
+        FROM dashboard_history_session_index si
         LEFT JOIN dashboard_summary_state st ON st.session_id=si.session_id
         LEFT JOIN dashboard_session_summaries p ON p.session_id=si.session_id
         WHERE si.ownership='mine' AND si.game_id IN (${gamesSql})
@@ -131,7 +131,7 @@ export function readDashboardHistory(execute: DashboardExecute, request: Dashboa
           CASE WHEN ${PACE_LAP_SQL} AND l.created_at_ms>=? AND l.created_at_ms<? THEN l.lap_time END,
           CASE WHEN s.measured=1 THEN s.track_length_meters END,s.measured,
           s.session_id,s.created_at_ms,l.lap_id,l.created_at_ms
-        FROM scoped s CROSS JOIN dashboard_lap_index l ON l.session_id=s.session_id
+        FROM scoped s CROSS JOIN dashboard_history_lap_index l ON l.session_id=s.session_id
         LEFT JOIN time_attack_runs r ON s.free_roam=1 AND r.lap_id=l.lap_id AND ${ROUTE_LAP_SQL}
         WHERE s.published=0 OR s.free_roam=1
         UNION ALL
@@ -139,7 +139,7 @@ export function readDashboardHistory(execute: DashboardExecute, request: Dashboa
           CASE WHEN l.created_at_ms<? THEN l.lap_time END,
           CASE WHEN l.created_at_ms>=? AND l.created_at_ms<? THEN l.lap_time END,NULL,0,
           s.session_id,s.created_at_ms,l.lap_id,l.created_at_ms
-        FROM scoped s CROSS JOIN dashboard_lap_index l ON l.session_id=s.session_id
+        FROM scoped s CROSS JOIN dashboard_history_lap_index l ON l.session_id=s.session_id
         WHERE s.published=1 AND s.free_roam=0 AND ${PACE_LAP_SQL}
           AND ((s.first_lap_at_ms<? AND s.last_lap_at_ms>=?) OR (s.first_lap_at_ms<? AND s.last_lap_at_ms>=?))
       ), ranked AS (
@@ -158,7 +158,7 @@ export function readDashboardHistory(execute: DashboardExecute, request: Dashboa
           AND d.session_id IN (SELECT session_id FROM scoped WHERE published=1)
         UNION ALL
         SELECT date(l.created_at_ms/1000,'unixepoch'),l.lap_time
-        FROM scoped s CROSS JOIN dashboard_lap_index l ON l.session_id=s.session_id
+        FROM scoped s CROSS JOIN dashboard_history_lap_index l ON l.session_id=s.session_id
         WHERE s.published=0 AND l.lap_time>0 AND l.created_at_ms>=? AND l.created_at_ms<?
       ) a GROUP BY a.utc_day`,
     args: [
@@ -216,8 +216,8 @@ export function readDashboardTrackBests(execute: DashboardExecute, history: Dash
   const { rows } = execute({
     sql: `WITH picks(slot,track_id,map,route_id,best) AS (VALUES ${selected.map(() => "(?,?,?,?,?)").join(",")})
       SELECT picks.slot,MIN(l.created_at_ms) set_at_ms FROM picks
-      CROSS JOIN dashboard_session_index si ON si.game_id=? AND si.ownership='mine' AND si.track_id=picks.track_id
-      CROSS JOIN dashboard_lap_index l ON l.session_id=si.session_id AND l.lap_time=picks.best
+      CROSS JOIN dashboard_history_session_index si ON si.game_id=? AND si.ownership='mine' AND si.track_id=picks.track_id
+      CROSS JOIN dashboard_history_lap_index l ON l.session_id=si.session_id AND l.lap_time=picks.best
       LEFT JOIN time_attack_runs r ON r.lap_id=l.lap_id AND si.track_id IN (${FREE_ROAM_TRACKS_SQL}) AND ${ROUTE_LAP_SQL}
       WHERE ${PACE_LAP_SQL} AND ((picks.route_id IS NULL AND r.lap_id IS NULL) OR (r.map=picks.map AND r.route_id=picks.route_id))
       GROUP BY picks.slot`,
@@ -256,7 +256,7 @@ export function measureDashboardDistance(
   if (groups.some(isFreeRoam)) {
     const { rows } = execute({
       sql: `SELECT si.track_id,si.car_id,r.map,r.route_id,COUNT(*) laps
-        FROM time_attack_runs r JOIN dashboard_lap_index l ON l.lap_id=r.lap_id JOIN dashboard_session_index si ON si.session_id=l.session_id
+        FROM time_attack_runs r JOIN dashboard_history_lap_index l ON l.lap_id=r.lap_id JOIN dashboard_history_session_index si ON si.session_id=l.session_id
         WHERE si.ownership='mine' AND si.game_id='ac-evo' AND si.track_id IN (${FREE_ROAM_TRACKS_SQL})
           AND l.created_at_ms>=? AND l.created_at_ms<? AND ${ROUTE_LAP_SQL}
         GROUP BY si.track_id,si.car_id,r.map,r.route_id`,

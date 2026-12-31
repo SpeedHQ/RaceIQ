@@ -4,7 +4,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { getLocale } from "@raceiq/client-platform/runtime";
 
-export interface ImportedLapSummary {
+interface ImportedLapSummary {
   lapId: number;
   lapNumber: number;
   lapTime: number;
@@ -24,9 +24,9 @@ interface Props {
 export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameLabel, onGoToSession, onClose }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="sm" showCloseButton={false} overlayClassName="bg-app-bg/60">
+      <DialogContent size="sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.analyse_import_result_title()}</DialogTitle>
+          <DialogTitle>{m.analyse_import_result_title()}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-app-text-muted truncate" title={fileName}>
           {fileName} · {packetCount.toLocaleString(getLocale())} {m.analyse_import_packets_label()}
@@ -37,7 +37,7 @@ export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameL
           <div className="max-h-64 overflow-auto border border-app-border-input rounded">
             {laps.map((lap) => (
               <div key={lap.lapId} className="flex items-center justify-between px-3 py-1.5 text-sm border-b border-app-border-input last:border-b-0">
-                <span className="text-app-text">Lap {lap.lapNumber}</span>
+                <span className="text-app-text">{m.analyse_lap_number({ lap: lap.lapNumber })}</span>
                 <span className="text-app-text-muted">{formatLapTime(lap.lapTime)}</span>
                 {!lap.isValid && <span className="text-xs text-status-danger">{m.analyse_import_invalid_badge()}</span>}
               </div>
@@ -45,7 +45,7 @@ export function ImportResultModal({ fileName, packetCount, laps, sameGame, gameL
           </div>
         )}
         {!sameGame && laps.length > 0 && <p className="text-xs text-app-text-muted">{m.analyse_import_different_game({ game: gameLabel })}</p>}
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
+        <DialogFooter>
           <Button variant="app-ghost" size="app-sm" onClick={onClose}>
             {m.common_close()}
           </Button>

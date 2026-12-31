@@ -1,7 +1,7 @@
 import { copyFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-export interface ParaglideDeclarationOptions {
+interface ParaglideDeclarationOptions {
   /** Directory receiving .d.ts files; defaults to sourceDir (emit beside the .js). */
   outDir?: string;
   /**

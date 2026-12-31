@@ -31,7 +31,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install Turbo
+        run: |
+          mkdir "$RUNNER_TEMP/turbo" && cd "$RUNNER_TEMP/turbo" && echo '{}' > package.json
+          bun add --ignore-scripts "turbo@$(jq -r .devDependencies.turbo "$GITHUB_WORKSPACE/package.json")"
+          mv node_modules "$GITHUB_WORKSPACE/"
       - name: Emit verification plan
         id: select
         env:
@@ -44,7 +48,7 @@ jobs:
     if: ${{ fromJSON(needs.plan.outputs.plan).benchmark == true }}
     timeout-minutes: 30
     runs-on:
-      - mars-ubuntu-2vcpu-4gmem
+      - mars-ubuntu-3vcpu-2gmem
       - mars-retry-3
     steps:
       - name: Checkout PR
@@ -68,8 +72,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-bench-${{ runner.os }}-${{ hashFiles('pr/packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-bench-${{ runner.os }}-
+          key: raceiq-fixtures-bench-pipeline-${{ runner.os }}-${{ hashFiles('pr/packages/test-fixtures/remote-fixtures.json', 'pr/packages/shared/data/game-packs.json') }}
+          restore-keys: |
+            raceiq-fixtures-bench-pipeline-${{ runner.os }}-
+            raceiq-fixtures-bench-${{ runner.os }}-
       - name: Run counterbalanced benchmark rounds
         run: bun pr/packages/tooling/ci/workflow-ops.ts bench-run
       - name: Upload benchmark comment

@@ -10,13 +10,14 @@
  */
 
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { KunosExtendedData, AcEvoExtendedData } from "@raceiq/shared/telemetry/kunos";
-import type { GameId } from "@raceiq/shared/games/ids";
+import type { AcEvoExtendedData, KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
+import type { NativeDriverActor } from "@raceiq/shared/driver-attribution";
 import { createAcEvoDistanceState, integrateDistance, type AcEvoDistanceState } from "./distance";
 import { calibratePlayerSlot, createPlayerSlotState, type PlayerSlotState } from "./player-slot";
 import {
   createAcEvoPlayerIdentityState,
   readAcEvoPlayerIdentities,
+  type AcEvoPlayerIdentities,
   type AcEvoPlayerIdentityState,
 } from "./player-identity";
 import {
@@ -47,6 +48,7 @@ export interface AcEvoParserCache {
   framesUntilSlotRecheck: number;
   slotCheckActiveCars: number;
   distanceState: AcEvoDistanceState;
+  driverEvidence: AcEvoDriverEvidenceState;
 }
 
 const LOCKED_SLOT_RECHECK_FRAMES = 30;
@@ -63,9 +65,9 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     framesUntilSlotRecheck: 0,
     slotCheckActiveCars: -1,
     distanceState: createAcEvoDistanceState(),
+    driverEvidence: createDriverEvidenceState(),
   };
 }
-export type AcEvoParserCheckpointBytes = Uint8Array;
 
 interface AcEvoParserCheckpointV1 {
   format: "raceiq:ac-evo-parser";
@@ -181,17 +183,181 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
       previousCoordinates: Float32Array.from(player.previousCoordinates),
     },
     distanceState: { ...distance },
+    driverEvidence: createDriverEvidenceState(),
+  };
+}
+type AcEvoGuidWords = [number, number, number, number];
+
+/**
+ * Versions whose player, focus and AI-control fields sit at the documented 2026-03-31 offsets.
+ * Checked on recordings: the player ID stays constant and the player slot's coordinates match the
+ * physics contact points beside the AI flag. Other versions keep no driver until a recording proves them.
+ */
+const PROVEN_IDENTITY_VERSIONS = /^(?:0\.6(?:\.\d+)*|0\.8\.0\.1|0\.9\.1|0\.10\.[12])$/;
+
+// Both native pages normally update many times within this interval. A stalled
+// page cannot borrow freshness from the other page or from wrapper timestamps.
+const DRIVER_EVIDENCE_MAX_AGE_MS = 500;
+
+interface AcEvoDriverEvidenceState {
+  physicsPacketId: number | null;
+  graphicsPacketId: number | null;
+  captureAtMs: number | null;
+  physicsObservedAtMs: number | null;
+  graphicsObservedAtMs: number | null;
+  isAIControlled: number | null;
+  playerCarIdWords: AcEvoGuidWords | null;
+  focusedCarIdWords: AcEvoGuidWords | null;
+  sessionId: string;
+  actor: NativeDriverActor | null;
+}
+
+function createDriverEvidenceState(): AcEvoDriverEvidenceState {
+  return {
+    physicsPacketId: null,
+    graphicsPacketId: null,
+    captureAtMs: null,
+    physicsObservedAtMs: null,
+    graphicsObservedAtMs: null,
+    isAIControlled: null,
+    playerCarIdWords: null,
+    focusedCarIdWords: null,
+    sessionId: "",
+    actor: null,
   };
 }
 
-function hasRequiredBufferSizes(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
+function invalidateDriverEvidence(state: AcEvoDriverEvidenceState): void {
+  state.physicsObservedAtMs = null;
+  state.graphicsObservedAtMs = null;
+  state.actor = null;
+}
+
+function readGuidWords(buffer: Buffer, offset: number, previous: AcEvoGuidWords | null): AcEvoGuidWords {
+  const a = buffer.readUInt32LE(offset);
+  const b = buffer.readUInt32LE(offset + 4);
+  const c = buffer.readUInt32LE(offset + 8);
+  const d = buffer.readUInt32LE(offset + 12);
+  return previous && previous[0] === a && previous[1] === b && previous[2] === c && previous[3] === d
+    ? previous
+    : [a, b, c, d];
+}
+
+function guidFromWords(words: AcEvoGuidWords): string {
+  return words[0].toString(16).padStart(8, "0") +
+    words[1].toString(16).padStart(8, "0") +
+    words[2].toString(16).padStart(8, "0") +
+    words[3].toString(16).padStart(8, "0");
+}
+
+function hasGuid(words: AcEvoGuidWords): boolean {
+  return (words[0] | words[1] | words[2] | words[3]) !== 0;
+}
+
+// Unsigned deltas handle signed int32 rollover, not backwards/reset counters.
+function packetDelta(previous: number | null, current: number): number {
+  return previous === null ? 0 : (current - previous) >>> 0;
+}
+
+function isContinuousCapture(captureAtMs: number | null, timestampMs: number, pagesAdvanced: boolean): boolean {
+  if (captureAtMs === null || !(timestampMs >= captureAtMs && timestampMs - captureAtMs <= DRIVER_EVIDENCE_MAX_AGE_MS)) return false;
+  return timestampMs > captureAtMs || !pagesAdvanced;
+}
+
+/** Whether the new pages extend the observed player without a reset, a swap or a page that changed without advancing. */
+function continuesDriverEvidence(
+  state: AcEvoDriverEvidenceState,
+  physicsDelta: number,
+  graphicsDelta: number,
+  isAIControlled: number,
+  playerCarIdWords: AcEvoGuidWords,
+  focusedCarIdWords: AcEvoGuidWords,
+  timestampMs: number,
+): boolean {
+  if (state.physicsPacketId === null || state.graphicsPacketId === null) return false;
+  if (physicsDelta >= 0x80000000 || graphicsDelta >= 0x80000000) return false;
+  if (!hasGuid(playerCarIdWords) || !hasGuid(focusedCarIdWords)) return false;
+  if (isAIControlled !== 0 && isAIControlled !== 1) return false;
+  if (state.playerCarIdWords !== playerCarIdWords) return false;
+  if (physicsDelta === 0 && state.isAIControlled !== isAIControlled) return false;
+  if (graphicsDelta === 0 && state.focusedCarIdWords !== focusedCarIdWords) return false;
+  return isContinuousCapture(state.captureAtMs, timestampMs, physicsDelta > 0 || graphicsDelta > 0);
+}
+
+function resolveDriverActor(
+  state: AcEvoDriverEvidenceState,
+  isAIControlled: number,
+  playerCarIdWords: AcEvoGuidWords,
+  focusedCarIdWords: AcEvoGuidWords,
+  observedAtMs: number,
+): NativeDriverActor {
+  const sameCar = playerCarIdWords[0] === focusedCarIdWords[0] &&
+    playerCarIdWords[1] === focusedCarIdWords[1] && playerCarIdWords[2] === focusedCarIdWords[2] &&
+    playerCarIdWords[3] === focusedCarIdWords[3];
+  const actorId = isAIControlled === 1 || !sameCar ? "ac-evo-control:other" : "ac-evo-control:local-player";
+  if (state.actor && state.actor.actorId === actorId && state.actor.observedAtMs === observedAtMs) return state.actor;
+  return {
+    gameId: "ac-evo",
+    source: "ac-evo-shared-memory",
+    actorId,
+    bindingScope: "installation",
+    sessionId: state.sessionId,
+    clockDomain: "ac-evo-capture-utc-ms",
+    observedAtMs,
+  };
+}
+
+function observeDriverEvidence(
+  state: AcEvoDriverEvidenceState,
+  physicsPacketId: number,
+  graphicsPacketId: number,
+  isAIControlled: number,
+  playerCarIdWords: AcEvoGuidWords,
+  focusedCarIdWords: AcEvoGuidWords,
+  timestampMs: number,
+  liveSupportedLayout: boolean,
+): NativeDriverActor | null {
+  const physicsDelta = packetDelta(state.physicsPacketId, physicsPacketId);
+  const graphicsDelta = packetDelta(state.graphicsPacketId, graphicsPacketId);
+  const playerChanged = state.playerCarIdWords !== playerCarIdWords;
+  const continuous = continuesDriverEvidence(
+    state, physicsDelta, graphicsDelta, isAIControlled, playerCarIdWords, focusedCarIdWords, timestampMs,
+  );
+  state.physicsPacketId = physicsPacketId;
+  state.graphicsPacketId = graphicsPacketId;
+  state.captureAtMs = Number.isFinite(timestampMs) && timestampMs > 0 ? timestampMs : null;
+  state.isAIControlled = isAIControlled;
+  state.playerCarIdWords = playerCarIdWords;
+  state.focusedCarIdWords = focusedCarIdWords;
+  if (playerChanged) state.sessionId = `ac-evo-player-car:${guidFromWords(playerCarIdWords)}`;
+  if (!liveSupportedLayout || !continuous) {
+    invalidateDriverEvidence(state);
+    return null;
+  }
+  if (physicsDelta > 0) state.physicsObservedAtMs = timestampMs;
+  if (graphicsDelta > 0) state.graphicsObservedAtMs = timestampMs;
+  if (state.physicsObservedAtMs === null || state.graphicsObservedAtMs === null ||
+      timestampMs - state.physicsObservedAtMs > DRIVER_EVIDENCE_MAX_AGE_MS ||
+      timestampMs - state.graphicsObservedAtMs > DRIVER_EVIDENCE_MAX_AGE_MS) {
+    state.actor = null;
+    return null;
+  }
+  const observedAtMs = Math.min(state.physicsObservedAtMs, state.graphicsObservedAtMs);
+  state.actor = resolveDriverActor(state, isAIControlled, playerCarIdWords, focusedCarIdWords, observedAtMs);
+  return state.actor;
+}
+
+export function hasRequiredBufferSizes(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
   return physicsBuf.length >= PHYSICS.SIZE && graphicsBuf.length >= GRAPHICS_EVO.SIZE && staticBuf.length >= STATIC_EVO.SIZE;
 }
 
-function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: AcEvoParserCache) {
+export function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: AcEvoParserCache) {
   const carModelStr = readCString(graphicsBuf, GRAPHICS_EVO.car_model.offset, GRAPHICS_EVO.car_model.size);
   const trackStr = readCString(staticBuf, STATIC_EVO.track.offset, STATIC_EVO.track.size);
   const trackCfgStr = readCString(staticBuf, STATIC_EVO.track_configuration.offset, STATIC_EVO.track_configuration.size);
+  if (carModelStr !== cache.lastCarModel || trackStr !== cache.lastTrack || trackCfgStr !== cache.lastTrackConfiguration) {
+    cache.driverEvidence = createDriverEvidenceState();
+  }
   if (carModelStr !== cache.lastCarModel) {
     cache.lastCarModel = carModelStr;
     cache.carId = acEvoCarId(carModelStr);
@@ -204,7 +370,7 @@ function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: 
   return { carModelStr, trackStr, trackCfgStr };
 }
 
-function isAcEvoSessionOver(status: number): boolean {
+export function isAcEvoSessionOver(status: number): boolean {
   return status === ACEVO_STATUS.AC_OFF || status === ACEVO_STATUS.AC_REPLAY;
 }
 
@@ -232,15 +398,34 @@ function resolveAcEvoLapSeconds(rawMs: number): number {
   return rawMs > 0 && rawMs !== invalid ? rawMs / 1000 : 0;
 }
 
-function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
+export function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
   if (isInPitBox) return "in_pit";
   if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) return "pit_lane";
   return carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
 }
 
-function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
+/** Travel arrives in metres around the design ride height; ±50 mm spans the 0–1 scale. */
+export function normalizeAcEvoSuspensionTravel(travelM: number): number {
+  return Math.max(0, Math.min(1, 0.5 + travelM / 0.1));
+}
+
+export function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
   if (isValidLap) return true;
   return isInPitLane || isInPitBox ? null : false;
+}
+
+type CarIdentityFields = Pick<AcEvoExtendedData, "playerCarIndex" | "competitorCarIndexes" | "competitorCarNumbers" | "playerSlot">;
+
+/** Car-ID table fields; the calibrated slot stands in only when the table cannot name the player. */
+function carIdentityFields(identities: AcEvoPlayerIdentities | null, calibratedSlot: number, lobbyCarCount: number): CarIdentityFields {
+  const competitors = identities && {
+    competitorCarIndexes: identities.competitorCarIndexes,
+    competitorCarNumbers: identities.competitorCarNumbers,
+  };
+  const playerCarIndex = identities?.playerCarIndex;
+  if (playerCarIndex !== undefined) return { playerCarIndex, ...competitors };
+  const slotInLobby = calibratedSlot >= 0 && calibratedSlot < lobbyCarCount;
+  return slotInLobby ? { ...competitors, playerSlot: calibratedSlot } : { ...competitors };
 }
 
 function readAcEvoExtendedData(
@@ -255,7 +440,7 @@ function readAcEvoExtendedData(
   carPositionZ: number[],
   lobbyCarCount: number,
   engineMapLevel: number,
-): AcEvoExtendedData {
+): Omit<AcEvoExtendedData, "sharedMemoryVersion" | "status" | "sourceCaptureUtcMs" | "isAIControlled" | "focusedCarIdWords" | "playerCarIdWords"> {
   const elecBase = GRAPHICS_EVO.electronics_base.offset;
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
   const timBase = GRAPHICS_EVO.timing_state_base.offset;
@@ -297,14 +482,7 @@ function readAcEvoExtendedData(
     carPositionX,
     carPositionY,
     carPositionZ,
-    ...(playerIdentities?.playerCarIndex !== undefined ? { playerCarIndex: playerIdentities.playerCarIndex } : {}),
-    ...(playerIdentities ? {
-      competitorCarIndexes: playerIdentities.competitorCarIndexes,
-      competitorCarNumbers: playerIdentities.competitorCarNumbers,
-    } : {}),
-    ...(playerIdentities?.playerCarIndex === undefined && cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount
-      ? { playerSlot: cache.playerSlotState.slot }
-      : {}),
+    ...carIdentityFields(playerIdentities, cache.playerSlotState.slot, lobbyCarCount),
 
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,
@@ -360,6 +538,26 @@ function readAcEvoExtendedData(
     timeOfDaySeconds: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_seconds.offset),
   };
 }
+function hasProvenIdentityLayout(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer, sharedMemoryVersion: string, acEvoVersion: string | undefined): boolean {
+  return sharedMemoryVersion === "1.0" && PROVEN_IDENTITY_VERSIONS.test(acEvoVersion ?? "") &&
+    physicsBuf.length === PHYSICS.SIZE &&
+    (graphicsBuf.length === GRAPHICS_EVO.SIZE || graphicsBuf.length === GRAPHICS_EVO.MAPPED_SIZE) &&
+    staticBuf.length === STATIC_EVO.SIZE;
+}
+
+function readCarPositions(graphicsBuf: Buffer, coordBase: number, carCount: number, xs: number[], ys: number[], zs: number[]): void {
+  for (let slot = 0; slot < carCount; slot++) {
+    xs.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    ys.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
+    zs.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
+  }
+}
+
+function canonicalGear(accGear: number): number {
+  if (accGear <= 0) return 0;
+  return accGear === 1 ? 11 : accGear - 1;
+}
+
 export function parseAcEvoBuffers(
   physicsBuf: Buffer,
   graphicsBuf: Buffer,
@@ -367,7 +565,10 @@ export function parseAcEvoBuffers(
   cache: AcEvoParserCache,
   timestampMs = 0,
 ): TelemetryPacket | null {
-  if (!hasRequiredBufferSizes(physicsBuf, graphicsBuf, staticBuf)) return null;
+  if (!hasRequiredBufferSizes(physicsBuf, graphicsBuf, staticBuf)) {
+    cache.driverEvidence = createDriverEvidenceState();
+    return null;
+  }
 
   // --- Identify car/track ---
   // v0.6 puts car_model inside GRAPHICS_EVO, track inside STATIC_EVO
@@ -379,7 +580,7 @@ export function parseAcEvoBuffers(
   const brake = physicsBuf.readFloatLE(PHYSICS.brake.offset);
   const fuel = physicsBuf.readFloatLE(PHYSICS.fuel.offset);
   const maxFuel = graphicsBuf.readFloatLE(GRAPHICS_EVO.max_fuel.offset);
-  const accGear = physicsBuf.readInt32LE(PHYSICS.gear.offset);
+  const gear = canonicalGear(physicsBuf.readInt32LE(PHYSICS.gear.offset));
   const rpms = physicsBuf.readInt32LE(PHYSICS.rpms.offset);
   const steerAngle = physicsBuf.readFloatLE(PHYSICS.steerAngle.offset);
   const speedKmh = physicsBuf.readFloatLE(PHYSICS.speedKmh.offset);
@@ -521,7 +722,10 @@ export function parseAcEvoBuffers(
   // keeps `_lastActivePacketTime` fresh and doesn't falsely mark a paused
   // session as stale. Only hard-exit to main menu (AC_OFF) or replay viewer
   // (AC_REPLAY) is treated as session-over.
-  if (isAcEvoSessionOver(status)) return null;
+  if (isAcEvoSessionOver(status)) {
+    cache.driverEvidence = createDriverEvidenceState();
+    return null;
+  }
   const completedLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
   // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
   const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
@@ -565,24 +769,46 @@ export function parseAcEvoBuffers(
   const carPositionX: number[] = [];
   const carPositionY: number[] = [];
   const carPositionZ: number[] = [];
-  for (let slot = 0; slot < lobbyCarCount; slot++) {
-    carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
-    carPositionY.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
-    carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
-  }
+  readCarPositions(graphicsBuf, coordBase, lobbyCarCount, carPositionX, carPositionY, carPositionZ);
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
   const startingGround = staticBuf.readFloatLE(STATIC_EVO.starting_ground_temperature_c.offset);
   const trackLengthM = staticBuf.readFloatLE(STATIC_EVO.track_length_m.offset);
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
-  const acEvoExt: AcEvoExtendedData = readAcEvoExtendedData(
+  const baseExt = readAcEvoExtendedData(
     physicsBuf, graphicsBuf, staticBuf, cache, physPacketId, currentKm,
     carPositionX, carPositionY, carPositionZ, lobbyCarCount, engineMapLevel,
   );
+  const sharedMemoryVersion = readCString(staticBuf, STATIC_EVO.sm_version.offset, STATIC_EVO.sm_version.size);
+  const supportedLayout = hasProvenIdentityLayout(physicsBuf, graphicsBuf, staticBuf, sharedMemoryVersion, baseExt.acEvoVersion);
+  const focusedCarIdWords = supportedLayout
+    ? readGuidWords(graphicsBuf, GRAPHICS_EVO.focused_car_id_a.offset, cache.driverEvidence.focusedCarIdWords)
+    : null;
+  const playerCarIdWords = supportedLayout
+    ? readGuidWords(graphicsBuf, GRAPHICS_EVO.player_car_id_a.offset, cache.driverEvidence.playerCarIdWords)
+    : null;
+  const isAIControlled = supportedLayout ? physicsBuf.readInt32LE(PHYSICS.isAIControlled.offset) : null;
+  const acEvoExt: AcEvoExtendedData = {
+    ...baseExt,
+    sharedMemoryVersion,
+    status,
+    sourceCaptureUtcMs: Number.isFinite(timestampMs) && timestampMs > 0 ? timestampMs : null,
+    isAIControlled,
+    focusedCarIdWords,
+    playerCarIdWords,
+  };
+  let driverActor: NativeDriverActor | null = null;
+  if (playerCarIdWords && focusedCarIdWords && isAIControlled !== null) {
+    driverActor = observeDriverEvidence(
+      cache.driverEvidence, physPacketId, acEvoExt.graphicsPacketId, isAIControlled,
+      playerCarIdWords, focusedCarIdWords, timestampMs, status === ACEVO_STATUS.AC_LIVE,
+    );
+  } else {
+    cache.driverEvidence = createDriverEvidenceState();
+  }
 
   // --- Derived ---
-  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
@@ -657,7 +883,8 @@ export function parseAcEvoBuffers(
   (acc as any).trackLengthM = trackLengthM;
 
   const packet: TelemetryPacket = {
-    gameId: "ac-evo" as GameId,
+    gameId: "ac-evo",
+    driverActor,
     carId: cache.carId,
     trackId: cache.trackId,
     acEvoIdentity: { carName: carModelStr, trackName: trackStr, trackConfiguration: trackCfgStr },
@@ -687,10 +914,10 @@ export function parseAcEvoBuffers(
     // Encode as centered 0–1 so the bar fills correctly: 0.5 = rest,
     // >0.5 = compressed, <0.5 = extended. ±50 mm assumed full range.
     // SuspensionTravelMFL carries the raw metres for the mm display label.
-    NormSuspensionTravelFL: Math.max(0, Math.min(1, 0.5 + suspFL / 0.1)),
-    NormSuspensionTravelFR: Math.max(0, Math.min(1, 0.5 + suspFR / 0.1)),
-    NormSuspensionTravelRL: Math.max(0, Math.min(1, 0.5 + suspRL / 0.1)),
-    NormSuspensionTravelRR: Math.max(0, Math.min(1, 0.5 + suspRR / 0.1)),
+    NormSuspensionTravelFL: normalizeAcEvoSuspensionTravel(suspFL),
+    NormSuspensionTravelFR: normalizeAcEvoSuspensionTravel(suspFR),
+    NormSuspensionTravelRL: normalizeAcEvoSuspensionTravel(suspRL),
+    NormSuspensionTravelRR: normalizeAcEvoSuspensionTravel(suspRR),
 
     TireSlipRatioFL: slipRatioFL,
     TireSlipRatioFR: slipRatioFR,

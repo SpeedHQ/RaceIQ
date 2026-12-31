@@ -4,7 +4,7 @@ import { useControlLabels } from "./control-labels";
 import { Button } from "./button";
 import { AppInput } from "./AppInput";
 
-export interface SearchMultiSelectOption<K extends string | number = string | number> {
+interface SearchMultiSelectOption<K extends string | number = string | number> {
   key: K;
   label: string;
   search?: string;

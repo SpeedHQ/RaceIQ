@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Input, Label, useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 
 type PitFallbackKey = "pitLaneLossSeconds" | "pitServiceBaseSeconds" | "pitFuelSecondsPerUnit" | "pitTyreChangeSeconds" | "pitEnergySecondsPerFraction" | "pitRepairSeconds";
 type PitFallbackValues = Record<PitFallbackKey, string>;
@@ -27,7 +30,6 @@ function parsedFallbacks(values: PitFallbackValues): Partial<Record<PitFallbackK
 }
 
 export function PitTimeFallbackControls() {
-  const { m } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const [draft, setDraft] = useState<PitFallbackValues>({
@@ -46,7 +48,7 @@ export function PitTimeFallbackControls() {
             : key === "pitTyreChangeSeconds" ? m.pit_fallback_tyre_change()
               : key === "pitEnergySecondsPerFraction" ? m.pit_fallback_energy_fraction() : m.pit_fallback_repair_seconds(),
     }));
-  }, [m]);
+  }, []);
 
   useEffect(() => {
     if (!settingsLoaded || dirty) return;
@@ -82,22 +84,13 @@ export function PitTimeFallbackControls() {
     }
   }
 
-  return <div className="mt-4 max-w-xl space-y-3 rounded border border-app-border-input bg-app-surface p-3">
-    <div>
-      <h3 className="text-sm font-semibold text-app-text">{m.pit_fallback_title()}</h3>
-      <p className="mt-1 text-xs text-app-text-muted">{m.pit_fallback_desc()}</p>
-    </div>
-    <div className="grid gap-3 sm:grid-cols-2">
-      {fields.map(({ key, label }) => <div key={key} className="min-w-0">
-        <Label htmlFor={`pit-fallback-${key}`} className="text-xs text-app-text-secondary">{label}</Label>
-        <Input id={`pit-fallback-${key}`} aria-label={label} type="text" inputMode="decimal" disabled={locked} value={draft[key]} onChange={(event) => change(key, event.target.value)} className="mt-1 h-9 w-full" />
-      </div>)}
-    </div>
-    {invalid && <p role="alert" className="text-xs text-status-danger">{m.pit_fallback_invalid()}</p>}
-    {error && <p role="alert" className="text-xs text-status-danger">{m.pit_fallback_save_failed()}</p>}
-    {saved && <p role="status" className="text-xs text-app-text-muted">{m.pit_fallback_saved()}</p>}
-    <div className="flex justify-end">
-      <Button type="button" variant="app-primary" size="app-sm" disabled={locked || invalid || !dirty} onClick={() => void save()}>{saveSettings.isPending ? m.common_saving() : m.pit_fallback_save()}</Button>
-    </div>
-  </div>;
+  return <SettingGroup title={m.pit_fallback_title()} description={m.pit_fallback_desc()}>
+    {fields.map(({ key, label }) => <SettingRow key={key} id={key} htmlFor={`pit-fallback-${key}`} label={label}>
+      <Input id={`pit-fallback-${key}`} type="text" inputMode="decimal" disabled={locked} value={draft[key]} onChange={(event) => change(key, event.target.value)} className="w-24 tabular-nums" />
+    </SettingRow>)}
+    {invalid && <p role="alert" className="text-app-detail text-status-danger">{m.pit_fallback_invalid()}</p>}
+    {error && <p role="alert" className="text-app-detail text-status-danger">{m.pit_fallback_save_failed()}</p>}
+    {saved && <p role="status" className="text-app-detail text-app-text-secondary">{m.pit_fallback_saved()}</p>}
+    <Button type="button" className="!rounded-full" disabled={locked || invalid || !dirty} onClick={() => void save()}>{saveSettings.isPending ? m.common_saving() : m.pit_fallback_save()}</Button>
+  </SettingGroup>;
 }

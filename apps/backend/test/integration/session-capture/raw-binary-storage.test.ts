@@ -2,18 +2,25 @@
  * Raw binary storage, byte offsets, and non-destructive session reprocessing.
  */
 import { describe, test, expect, afterEach, beforeEach } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { insertTune } from "@raceiq/db/tune-queries";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import {
   META_FRAME_MAGIC,
+  SESSION_SEGMENT_BOUNDARY,
+  SESSION_SEGMENT_CONTEXT,
+  SESSION_SEGMENT_CONTEXT_END,
+  decompressIfGzipSync,
   encodeMetaFrame,
 } from "@raceiq/capture-formats/session/framing";
+import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
+import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
+import { readOnlineRecordingSource, claimOnlineRecordingSourceReprocess, releaseOnlineRecordingSourceReprocess } from "@raceiq/db/online-recording-source-queries";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -23,10 +30,54 @@ import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/proc
 import { evidence, provenance } from "../../support/race-results/fixtures";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../../src/games/session-identity";
+import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "@raceiq/backend-core/session-capture/source-mutation-activity";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { executeSessionCleanup } from "@raceiq/backend-core/session-capture/session-cleanup";
-import { copyAcEvoTouristCapture } from "../../support/seed-capture";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
+import { seedCaptureFrames } from "../../support/seed-capture";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
+
+// Source frame ordinals of the two completed attempts, each recorded in its own segment.
+const TOURIST_ATTEMPTS = [
+  { start: 15_676, end: 52_739 },
+  { start: 186_648, end: 223_495 },
+] as const;
+const TOURIST_MARGIN_FRAMES = 320;
+
+function* touristAttemptFrames(bytes: Buffer) {
+  let ordinal = 0;
+  let attemptIndex = 0;
+  for (const frame of seedCaptureFrames(bytes)) {
+    if (typeof frame === "symbol") continue;
+    const attempt = TOURIST_ATTEMPTS[attemptIndex]!;
+    if (ordinal === attempt.start - TOURIST_MARGIN_FRAMES) {
+      yield SESSION_SEGMENT_BOUNDARY;
+      yield SESSION_SEGMENT_CONTEXT;
+    }
+    if (ordinal === attempt.start) yield SESSION_SEGMENT_CONTEXT_END;
+    if (ordinal >= attempt.start - TOURIST_MARGIN_FRAMES) yield frame;
+    ordinal++;
+    if (ordinal === attempt.end + TOURIST_MARGIN_FRAMES && ++attemptIndex === TOURIST_ATTEMPTS.length) return;
+  }
+}
+
+async function writeTouristAttempts(destination: string): Promise<void> {
+  const recording = await combineRecordingParts([
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  ]);
+  try {
+    const bytes = decompressIfGzipSync(readFileSync(recording.path));
+    const converted = await convertSeedFramesToSparse("ac-evo", touristAttemptFrames(bytes));
+    try {
+      copyFileSync(converted.path, destination);
+    } finally {
+      converted.cleanup();
+    }
+  } finally {
+    recording.cleanup();
+  }
+}
 
 
 initGameAdapters();
@@ -148,6 +199,27 @@ describe("reprocessSession", () => {
     writeFileSync(path, encodeMetaFrame());
   }
 
+  test("failed manual reprocess release clears its lock and allows explicit retry", async () => {
+    sessionId = await insertTestSession(null);
+    const initial = await readOnlineRecordingSource(sessionId);
+    const first = await claimOnlineRecordingSourceReprocess(sessionId, initial!.generation, false);
+    expect(first).not.toBeNull();
+    expect(await readOnlineRecordingSource(sessionId)).toMatchObject({
+      generation: first!.generation, reprocessPending: true, reprocessToken: first!.token,
+    });
+    expect(await releaseOnlineRecordingSourceReprocess(sessionId, first!.token)).toBe(true);
+    expect(await readOnlineRecordingSource(sessionId)).toMatchObject({
+      generation: first!.generation, reprocessPending: false, reprocessToken: null,
+    });
+    const retry = await claimOnlineRecordingSourceReprocess(sessionId, first!.generation, false);
+    expect(retry).not.toBeNull();
+    expect(await releaseOnlineRecordingSourceReprocess(sessionId, first!.token)).toBe(false);
+    expect(await readOnlineRecordingSource(sessionId)).toMatchObject({
+      generation: retry!.generation, reprocessPending: true, reprocessToken: retry!.token,
+    });
+    expect(await releaseOnlineRecordingSourceReprocess(sessionId, retry!.token)).toBe(true);
+  });
+
   test("throws if session has no raw file", async () => {
     sessionId = await insertTestSession(null);
     await expect(reprocessSession(sessionId)).rejects.toThrow("no raw file");
@@ -241,10 +313,28 @@ describe("reprocessSession", () => {
       error: `Session ${missingSessionId} not found`,
     });
   });
+  test("returns typed busy and leaves source unchanged when reprocess overlaps active source mutation", async () => {
+    sessionId = await insertTestSession(null);
+    const before = await readOnlineRecordingSource(sessionId);
+    expect(before).not.toBeNull();
+    const release = beginSessionSourceMutation(sessionId);
+    try {
+      const response = await sessionRoutes.request(`/api/sessions/${sessionId}/reprocess`, { method: "POST" });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        error: `Session ${sessionId} source mutation is already active`, code: "SOURCE_MUTATION_ACTIVE",
+      });
+      expect(await readOnlineRecordingSource(sessionId)).toMatchObject({
+        generation: before!.generation, reprocessPending: false, reprocessToken: null,
+      });
+    } finally {
+      release();
+    }
+  });
 
-  test("AC EVO Tourist repair is repeatable and preserves session metadata", async () => {
+  test("AC EVO Tourist repair preserves metadata and fences overlapping reprocess publication", async () => {
     const binPath = join(tmpDir, "ac-evo-tourist.bin");
-    await copyAcEvoTouristCapture(binPath);
+    await writeTouristAttempts(binPath);
     const row = await db.insert(sessions).values({
       gameId: "ac-evo",
       carId: "test-car",
@@ -258,7 +348,8 @@ describe("reprocessSession", () => {
 
     await reprocessSession(sessionId);
     const lapsBefore = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).all();
-    expect(lapsBefore.length).toBeGreaterThan(0);
+    // Both attempts are numbered lap 1, so only their source windows tell them apart.
+    expect(lapsBefore.map(({ lapNumber, lapTime }) => [lapNumber, lapTime])).toEqual([[1, 401.277], [1, 398.781]]);
     const selected = lapsBefore.find((lap) => lap.rawByteOffset != null && (lap.rawFrameCount ?? 0) > 0)!;
     const tuneId = await insertTune({
       gameId: "ac-evo", name: "Repair tune", author: "test", carId: "test-car",
@@ -287,6 +378,23 @@ describe("reprocessSession", () => {
     const session = await db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
     expect(session).toMatchObject({ gameId: "ac-evo", trackId: '["Nurburgring","Touristenfahrten"]', notes: "Tourist repair metadata", isFavorite: true });
     expect(session?.carId).not.toBe("test-car");
+    const entered = Promise.withResolvers<void>();
+    const hold = Promise.withResolvers<void>();
+    const heldLock = withSessionCaptureMaintenanceLock(async () => {
+      entered.resolve();
+      await hold.promise;
+    });
+    await entered.promise;
+    const firstReprocess = reprocessSession(sessionId);
+    const secondReprocess = reprocessSession(sessionId);
+    hold.resolve();
+    await heldLock;
+    const outcomes = await Promise.allSettled([firstReprocess, secondReprocess]);
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+    const failed = outcomes.find((outcome) => outcome.status === "rejected");
+    expect(failed?.status).toBe("rejected");
+    if (failed?.status !== "rejected") throw new Error("Concurrent reprocess did not reject");
+    expect(failed.reason).toBeInstanceOf(SessionSourceMutationActiveError);
   }, { timeout: 180_000 });
 });
 

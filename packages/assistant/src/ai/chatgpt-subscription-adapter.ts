@@ -28,6 +28,7 @@ export class ChatGptSubscriptionAdapter {
     }), undefined, modelOptions));
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateText(input: TextRequest): Promise<AiResult> {
     return this.#generate(input);
   }

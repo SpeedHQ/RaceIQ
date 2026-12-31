@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
+import { getAllServerGames, tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID
@@ -34,7 +34,7 @@ export interface ParserReplayLocator {
   /** Anchor payload plus preceding raw delta bytes; target frame excluded. */
   readonly byteCost: number;
 }
-export interface ParserInitializationReplayPlan {
+interface ParserInitializationReplayPlan {
   gameId: string;
   sequence: number;
   anchorSequence: number;
@@ -61,6 +61,44 @@ interface ParserReplayLocatorData {
   precedingTail: ParserDelta | null;
 }
 const parserReplayLocatorData = new WeakMap<ParserReplayLocator, ParserReplayLocatorData>();
+/** Memory that queued locators keep alive. Locators of one anchor share its payload and records, so those count once. */
+export class RetainedParserHistory {
+  private readonly groups = new Map<object, { holders: number; bytes: number }>();
+  private total = 0;
+
+  get bytes(): number { return this.total; }
+
+  growth(locator: ParserReplayLocator | null): number {
+    if (!locator) return 0;
+    return Math.max(0, locator.byteCost - (this.groups.get(anchorOf(locator))?.bytes ?? 0));
+  }
+
+  retain(locator: ParserReplayLocator | null): void {
+    if (!locator) return;
+    const growth = this.growth(locator);
+    const anchor = anchorOf(locator);
+    const group = this.groups.get(anchor);
+    if (group) {
+      group.holders++;
+      group.bytes += growth;
+    } else {
+      this.groups.set(anchor, { holders: 1, bytes: growth });
+    }
+    this.total += growth;
+  }
+
+  release(locator: ParserReplayLocator | null): void {
+    if (!locator) return;
+    const anchor = anchorOf(locator);
+    const group = this.groups.get(anchor);
+    if (!group || --group.holders > 0) return;
+    this.groups.delete(anchor);
+    this.total -= group.bytes;
+  }
+}
+
+const anchorOf = (locator: ParserReplayLocator): object => parserReplayLocatorData.get(locator)?.anchor ?? locator;
+
 const parserHistories = new Map<string, ParserHistory>();
 let lastParsedFrame: { gameId: string; sequence: number } | null = null;
 
@@ -80,6 +118,22 @@ export function subscribeParserSource(listener: ParserSourceListener): () => voi
   parserSourceListeners.add(listener);
   return () => {
     parserSourceListeners.delete(listener);
+  };
+}
+
+interface ParserDriverEvidenceInvalidation {
+  gameId: GameId;
+  /** Explicit source capture clock when available; never synthesized at replay. */
+  timestampMs?: number;
+}
+type ParserDriverEvidenceInvalidationListener = (input: ParserDriverEvidenceInvalidation) => void;
+const parserDriverEvidenceInvalidationListeners = new Set<ParserDriverEvidenceInvalidationListener>();
+
+/** Native gates notify attribution consumers even when the source frame is suppressed. */
+export function subscribeParserDriverEvidenceInvalidation(listener: ParserDriverEvidenceInvalidationListener): () => void {
+  parserDriverEvidenceInvalidationListeners.add(listener);
+  return () => {
+    parserDriverEvidenceInvalidationListeners.delete(listener);
   };
 }
 
@@ -109,6 +163,34 @@ export function resetParserState(gameId: string): void {
   history.usable = payload !== null;
 }
 
+/** Native status gates may hide frames without resetting telemetry calibration. */
+export function invalidateParserDriverEvidence(gameId: GameId, timestampMs?: number): void {
+  const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
+  if (!adapter?.invalidateDriverEvidence) return;
+  const state = parserStates.get(gameId);
+  if (state != null) {
+    adapter.invalidateDriverEvidence(state);
+    const history = parserHistories.get(gameId);
+    if (history) {
+      // Do not replay pre-boundary frames to reconstruct fresh driver evidence.
+      // Previously published immutable locators keep their original anchors.
+      const payload = checkpointFor(adapter);
+      history.anchor = payload ? { sequence: history.nextSequence, payload } : null;
+      history.tail = null;
+      history.deltaBytes = 0;
+      history.usable = payload !== null;
+    }
+  }
+  if (parserDriverEvidenceInvalidationListeners.size > 0) {
+    const input: ParserDriverEvidenceInvalidation = { gameId, timestampMs };
+    let remaining = parserDriverEvidenceInvalidationListeners.size;
+    for (const listener of parserDriverEvidenceInvalidationListeners) {
+      if (remaining-- === 0) break;
+      listener(input);
+    }
+  }
+}
+
 function historyFor(gameId: string): ParserHistory {
   let history = parserHistories.get(gameId);
   if (!history) {
@@ -121,7 +203,7 @@ function historyFor(gameId: string): ParserHistory {
 function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs?: number, deferCapture = false): number {
   const history = historyFor(adapter.id);
   const sequence = history.nextSequence++;
-  if (sequence % PARSER_ANCHOR_INTERVAL === 0) {
+  if (sequence % PARSER_ANCHOR_INTERVAL === 0 || (adapter.id === "raceroom" && history.deltaBytes + frame.length > MAX_ANCHOR_DELTA_BYTES)) {
     const payload = checkpointFor(adapter);
     history.anchor = payload ? { sequence, payload } : null;
     history.tail = null;
@@ -175,6 +257,11 @@ const liveNativeValues = new WeakMap<TelemetryPacket, Readonly<Record<string, un
 /** Native channels snapshotted when `packet` was parsed; undefined for games without a hook. */
 export function liveNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
   return liveNativeValues.get(packet);
+}
+
+/** Every native channel of the newest frame parsed for `packet`'s game; falls back to the snapshot for games without a hook. */
+export function readNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
+  return tryGetServerGame(packet.gameId)?.readNativeValues?.(parserStates.get(packet.gameId)) ?? liveNativeValuesFor(packet);
 }
 
 function parseRecognizedFrame(

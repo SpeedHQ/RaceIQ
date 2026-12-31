@@ -1,4 +1,4 @@
-export interface ParsedLapTime {
+interface ParsedLapTime {
   seconds: number;
   raw: string;
   track: string | null;

@@ -68,6 +68,7 @@ import {
   enrichCatalogContracts,
   telemetryCatalogSourceHash,
 } from "./contract-enrichment";
+import { linkedSources } from "./contract-inference";
 import type {
   AvailableLink,
   BuiltTelemetryCatalog,
@@ -144,7 +145,7 @@ export async function buildTelemetryCatalog(): Promise<{
     typesSource,
     typesTree,
     "TelemetryPacket",
-  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2", "gt7"].includes(field.name));
+  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2", "gt7", "raceroom"].includes(field.name));
   const packetFieldNames = packetFields.map((field) => field.name);
   const packetSets = wheelFieldSets(packetFieldNames);
 
@@ -167,6 +168,7 @@ export async function buildTelemetryCatalog(): Promise<{
     lmu: [],
     ams2: [],
     gt7: [],
+    raceroom: [],
   };
   for (const set of packetSets) {
     const semantic = normalizedSemantic(set);
@@ -476,9 +478,7 @@ export async function buildTelemetryCatalog(): Promise<{
   for (const variable of variables.values()) {
     const link = variable.games.iracing;
     if (link.kind === "unavailable") continue;
-    const sources = Array.isArray(link.sources)
-      ? link.sources
-      : Object.values(link.sources).flat();
+    const sources = linkedSources(link.sources);
     for (const source of sources) {
       if (source.startsWith("iRacing.")) {
         existingIRacingSources.set(source.slice("iRacing.".length), variable.id);
@@ -650,12 +650,8 @@ export async function buildTelemetryCatalog(): Promise<{
         existing.sources[key] = target;
       }
     } else {
-      const existingSources = Array.isArray(existing.sources)
-        ? existing.sources
-        : Object.values(existing.sources).flat();
-      const newSources = Array.isArray(sourceShape)
-        ? sourceShape
-        : Object.values(sourceShape).flat();
+      const existingSources = linkedSources(existing.sources);
+      const newSources = linkedSources(sourceShape);
       existing.sources = [...new Set([...existingSources, ...newSources])];
     }
     for (const member of members) {
@@ -693,8 +689,21 @@ export async function buildTelemetryCatalog(): Promise<{
   addSectorDerivedVariables(variables, groups);
 
   for (const variable of variables.values()) {
+    variable.games.raceroom ??= {kind: "unavailable", reason: "source-not-provided", description: "RaceRoom does not expose this channel."};
     variable.games.ams2 ??= {kind: "unavailable", reason: "source-not-provided", description: "AMS2 stable shared-memory prefix does not provide this semantic."};
   }
+  for (const [semantic, path, unit] of [
+    ["timing.track-length", "raceroom.trackLengthM", "m"],
+    ["timing.lap-fraction", "raceroom.lapFraction", "fraction"],
+    ["race.on-pit-road", "raceroom.inPits", "boolean"],
+    ["session.session-type", "raceroom.sessionType", "text"],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.raceroom = {kind: "direct", nativeUnit: unit, sources: [path], freshness: "continuous", description: "RaceRoom shared memory"};
+    addSource(inventories, "raceroom", {path, label: path, semanticId: semantic, unit, dataType: unit === "boolean" ? "boolean" : unit === "text" ? "string" : "number", description: "RaceRoom shared memory", sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
+  }
+
   for (const [semantic, path, unit] of [
     ["timing.track-length", "ams2.trackLengthM", "m"],
     ["race.on-pit-road", "ams2.inPits", "boolean"],

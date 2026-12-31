@@ -1,9 +1,14 @@
-import { Button, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { getWheelStyle } from "@raceiq/client-platform/settings/settings-storage";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useState } from "react";
+import { PillToggle } from "../../settings/PillToggle";
+import { ChoiceCards } from "../ChoiceCards";
+import { ExampleDash } from "../DashPreview";
+import { StepFrame } from "../StepFrame";
 
 export function UnitsStep() {
-  const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [unitSystem, setUnitSystem] = useState<"metric" | "imperial">(displaySettings.unit);
@@ -24,47 +29,27 @@ export function UnitsStep() {
     await saveUnitSettings({ temperatureUnit: next });
   }
   return (
-    <div>
-      <h2 className="text-sm font-semibold text-app-text mb-1">{m.label_units()}</h2>
-      <p className="text-sm text-app-text-muted mb-4">{m.ob_units_desc()}</p>
-      <div className="grid grid-cols-2 gap-3">
-        <Button
-          type="button"
-          onClick={() => selectUnit("imperial")}
-          className={`rounded-lg border p-4 text-left transition-all ${unitSystem === "imperial" ? "border-app-accent bg-app-accent/10 ring-1 ring-app-accent/30" : "border-app-border bg-app-surface-alt hover:border-app-border-hover"}`}
-        >
-          <div className="text-sm font-medium text-app-text">{m.ob_units_imperial()}</div>
-          <div className="text-xs text-app-text-muted mt-1">mph, ft, lb</div>
-        </Button>
-        <Button
-          type="button"
-          onClick={() => selectUnit("metric")}
-          className={`rounded-lg border p-4 text-left transition-all ${unitSystem === "metric" ? "border-app-accent bg-app-accent/10 ring-1 ring-app-accent/30" : "border-app-border bg-app-surface-alt hover:border-app-border-hover"}`}
-        >
-          <div className="text-sm font-medium text-app-text">{m.ob_units_metric()}</div>
-          <div className="text-xs text-app-text-muted mt-1">km/h, m, kg</div>
-        </Button>
-      </div>
-      <div className="mt-5 pt-5 border-t border-app-border">
-        <h3 className="text-sm font-semibold text-app-text mb-1">{m.label_temperature()}</h3>
-        <p className="text-xs text-app-text-muted mb-3">{m.ob_units_temperature_desc()}</p>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            onClick={() => selectTemperatureUnit("F")}
-            className={`rounded-lg border px-4 py-2 text-sm transition-all ${temperatureUnit === "F" ? "border-app-accent bg-app-accent/10 ring-1 ring-app-accent/30" : "border-app-border bg-app-surface-alt hover:border-app-border-hover"}`}
-          >
-            °F
-          </Button>
-          <Button
-            type="button"
-            onClick={() => selectTemperatureUnit("C")}
-            className={`rounded-lg border px-4 py-2 text-sm transition-all ${temperatureUnit === "C" ? "border-app-accent bg-app-accent/10 ring-1 ring-app-accent/30" : "border-app-border bg-app-surface-alt hover:border-app-border-hover"}`}
-          >
-            °C
-          </Button>
-        </div>
-      </div>
-    </div>
+    <StepFrame
+      title={m.ob_units_title()}
+      help={m.ob_units_desc()}
+      previewTitle={m.ob_welcome_feature_live()}
+      example
+      preview={<ExampleDash unit={unitSystem} temperatureUnit={temperatureUnit} wheel={getWheelStyle()} />}
+    >
+      <ChoiceCards
+        ariaLabel={m.label_units()}
+        value={unitSystem}
+        onValueChange={(unit) => void selectUnit(unit === "imperial" ? "imperial" : "metric")}
+        options={[{ value: "imperial", label: m.ob_units_imperial(), detail: "mph, ft, lb" }, { value: "metric", label: m.ob_units_metric(), detail: "km/h, m, kg" }]}
+      />
+      <SettingRow id="onboarding-temperature" label={m.label_temperature()} help={m.ob_units_temperature_desc()}>
+        <PillToggle
+          ariaLabel={m.label_temperature()}
+          value={temperatureUnit}
+          onValueChange={(unit) => void selectTemperatureUnit(unit === "F" ? "F" : "C")}
+          options={[{ value: "F", label: "°F" }, { value: "C", label: "°C" }]}
+        />
+      </SettingRow>
+    </StepFrame>
   );
 }

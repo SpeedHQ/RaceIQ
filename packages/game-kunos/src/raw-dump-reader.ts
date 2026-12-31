@@ -10,7 +10,7 @@ import type { IRealtimeKunosMemoryReader } from "./memory-reader";
 type PageKey = "physics" | "graphics" | "staticData";
 const PAGES: readonly PageKey[] = ["physics", "graphics", "staticData"];
 
-export interface KunosMappingNames {
+interface KunosMappingNames {
   physics: string;
   graphics: string;
   staticData: string;

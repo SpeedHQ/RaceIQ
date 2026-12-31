@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
+import { getLMUTrackBoundaries, getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 
 
 interface Point {
@@ -67,4 +67,31 @@ describe("LMU track boundaries", () => {
     expect(lateralOffset(outside, boundaries.leftEdge)).toBeGreaterThan(6);
     expect(lateralOffset(outside, boundaries.rightEdge)).toBeGreaterThan(20);
   });
+});
+
+test.each([
+  ["bahrainwec_2023/bahrainwec_endce", "bahrainwec_2023/bahrainwec"],
+  ["bahrainwec_2023/bahrainwec_outer", "bahrainwec_2023/bahrainwec"],
+  ["bahrainwec_2023/bahrainwec_paddock", "bahrainwec_2023/bahrainwec"],
+  ["cotawec_2024/cotawec_national", "cotawec_2024/cotawec"],
+  ["paulricard_2025/paulricard1a-v2-short", "paulricard_2025/paulricard1a"],
+  ["paulricard_2025/paulricard3a", "paulricard_2025/paulricard1a"],
+  ["qatar_2024/qatarwec_short", "qatar_2024/qatarwec"],
+  ["sebring_2023/sebringwec_school", "sebring_2023/sebringwec"],
+  // The National pit straight carries its own timing line, which the ELMS layout also uses.
+  ["silverstone_2025/silverstone_national", "silverstone_2025/silverstoneelms"],
+])("%s starts its lap at the timing line of %s", (layout, timingLineLayout) => {
+  const start = getLMUTrackOutline(layout)![0]!;
+  const timingLine = getLMUTrackBoundaries(timingLineLayout)!.centerLine![0]!;
+  expect(Math.hypot(start.x - timingLine.x, start.z - timingLine.z)).toBeLessThan(10);
+});
+
+test("track limits carry road heights matched to their own points", () => {
+  const { leftEdge, rightEdge, centerLine } = getLMUTrackBoundaries("spa_2023/spawec")! as Record<"leftEdge" | "rightEdge" | "centerLine", { x: number; y?: number; z: number }[]>;
+  const heights = centerLine.map(({ y }) => y!);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(95);
+  // The two edges are stored in opposite directions; a height list applied to the wrong one would tilt the road by tens of metres.
+  for (const index of [100, 500, 900, 1300]) {
+    for (const edge of [leftEdge, rightEdge]) expect(Math.abs(edge[index]!.y! - centerLine[index]!.y!)).toBeLessThan(1.5);
+  }
 });

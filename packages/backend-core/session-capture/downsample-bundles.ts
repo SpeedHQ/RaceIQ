@@ -1,5 +1,7 @@
 import { rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
+import type { DownsampleRecordingRewrite } from "@raceiq/capture-downsampling";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { prepareCaptureBundle } from "@raceiq/capture-splitting/prepare-bundle";
 import { captureSourceFiles } from "@raceiq/capture-splitting/source-files";
@@ -8,7 +10,10 @@ import { readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { bundleRewrittenRecording, isCompactRecording, readRecordedSession, type RecordedSession } from "./recording-pass";
+import { createSplitCodec } from "./split-windows";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
+import { zstdCaptureFileInPlace } from "./zstd-swap";
 
 export type DownsampleCaptureBundle = {
   sessionId: number;
@@ -35,8 +40,74 @@ export async function downsampleSourceFiles(rawFile: string, sessionIds: readonl
   });
 }
 
+/** What the sessions of a downsampled recording switch to. */
+export interface DownsampleReplacement {
+  rawFile: string;
+  lapIndexes: DownsampleRecordingRewrite["lapIndexes"];
+  bundles: DownsampleCaptureBundle[];
+  bytes: number;
+}
+
+/** The session when it is stored as compact lap files, which a lower rate must keep. */
+export async function compactDownsampleSession(sessionIds: readonly number[]): Promise<RecordedSession | null> {
+  if (sessionIds.length !== 1) return null;
+  const session = await readRecordedSession(sessionIds[0]!);
+  return session && await isCompactRecording(session) ? session : null;
+}
+
+async function bundleBytes(bundles: readonly DownsampleCaptureBundle[]): Promise<number> {
+  let bytes = 0;
+  for (const bundle of bundles) {
+    bytes += (await stat(bundle.manifestPath)).size;
+    for (const chunk of bundle.manifest.chunks) bytes += (await stat(join(dirname(bundle.manifestPath), chunk.path))).size;
+  }
+  return bytes;
+}
+
+async function prepareCompactReplacement(session: RecordedSession, result: DownsampleRecordingRewrite): Promise<DownsampleReplacement> {
+  const lapRows = await readDb.select({
+    id: laps.id, captureChunkId: laps.captureChunkId, sourceFrameStart: laps.sourceFrameStart, sourceFrameCount: laps.sourceFrameCount,
+  }).from(laps).where(eq(laps.sessionId, session.id)).all();
+  const { manifestPath, bundle } = await bundleRewrittenRecording(session, result.outputPath, result.lapIndexes);
+  const starts = new Map(bundle.laps.map((lap) => [lap.lapId, lap]));
+  const bundles: DownsampleCaptureBundle[] = [{
+    sessionId: session.id, expectedManifestFile: session.captureManifestFile, expectedArchiveFile: session.captureArchiveFile,
+    expectedLayoutVersion: session.captureLayoutVersion, expectedLaps: lapRows, manifestPath, manifest: bundle.manifest,
+  }];
+  return {
+    rawFile: manifestPath,
+    lapIndexes: result.lapIndexes.map((index) => {
+      const { startOffset, frameCount } = starts.get(index.lapId)!;
+      return { ...index, rawByteOffset: startOffset, rawFrameCount: frameCount };
+    }),
+    bundles,
+    bytes: await bundleBytes(bundles),
+  };
+}
+
+export async function discardDownsampleBundles(bundles: readonly DownsampleCaptureBundle[]): Promise<void> {
+  for (const bundle of bundles) await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
+}
+
+/** Null when the new files would take as much space as the old ones. */
+export async function prepareDownsampleReplacement(
+  source: SessionCaptureSource, sessionIds: readonly number[], compact: RecordedSession | null, result: DownsampleRecordingRewrite, currentBytes: number,
+): Promise<DownsampleReplacement | null> {
+  let replacement: DownsampleReplacement;
+  if (compact) replacement = await prepareCompactReplacement(compact, result);
+  else {
+    const rawBytes = (await stat(result.outputPath)).size;
+    if (rawBytes >= currentBytes) return null;
+    const bundles = await prepareDownsampleCaptureBundles({ ...source, rawFile: result.outputPath }, sessionIds, result.lapIndexes);
+    replacement = { rawFile: result.outputPath, lapIndexes: result.lapIndexes, bundles, bytes: rawBytes + await bundleBytes(bundles) };
+  }
+  if (replacement.bytes < currentBytes) return replacement;
+  await discardDownsampleBundles(replacement.bundles);
+  return null;
+}
+
 /** Build immutable replacement artifacts before the transaction switches replay authority. */
-export async function prepareDownsampleCaptureBundles(
+async function prepareDownsampleCaptureBundles(
   source: SessionCaptureSource,
   sessionIds: readonly number[],
   indexes: readonly { lapId: number; rawByteOffset: number; rawFrameCount: number }[],
@@ -49,31 +120,40 @@ export async function prepareDownsampleCaptureBundles(
     for (const row of rows) {
       const lapRows = await readDb.select().from(laps).where(eq(laps.sessionId, row.id)).all();
       if (row.captureLayoutVersion === null && !row.captureManifestFile && !row.captureArchiveFile && !lapRows.some((lap) => lap.captureChunkId !== null)) continue;
-      const windows = lapRows.map((lap) => {
+      const metadataWindows = lapRows.map((lap) => {
         const index = rewritten.get(lap.id);
         if (!index) throw new Error(`Cannot publish downsampled bundle without lap ${lap.id} index`);
-        return { lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: index.rawByteOffset, frameCount: index.rawFrameCount };
-      }).sort((a, b) => a.startByteOffset - b.startByteOffset);
+        return {
+          lapId: String(lap.id), lapNumber: lap.lapNumber,
+          startByteOffset: index.rawByteOffset, frameCount: index.rawFrameCount,
+          ...(lap.lapGuid == null ? {} : { lapGuid: lap.lapGuid }),
+          ...(row.originalActivityId == null ? {} : { originalActivityId: row.originalActivityId }),
+          ...(row.originalSourceRevision == null ? {} : { originalSourceRevision: row.originalSourceRevision }),
+          ...(lap.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
+          ...(lap.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
+          ...(lap.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+          ...(lap.driverAttribution == null ? {} : { driverAttribution: lap.driverAttribution }),
+          ...(lap.driverAttributionStints == null ? {} : { driverAttributionStints: lap.driverAttributionStints }),
+          sourceCoverageComplete: false,
+        };
+      });
+      const sourceRevision = getSessionCaptureSourceRevision(await stat(source.rawFile), metadataWindows, source.gameId);
+      const windows = metadataWindows.map((window) => ({ ...window, sourceRevision }));
       const game = getServerGame(source.gameId);
       const directory = `${source.rawFile}.session-${row.id}.bundle`;
       const bundle = await prepareCaptureBundle({
         sourcePath: source.rawFile,
         outputDirectory: directory,
-        sourceRevision: getSessionCaptureSourceRevision(await stat(source.rawFile), windows, source.gameId),
+        sourceRevision,
         windows,
         source: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
-        codec: {
-          gameId: game.id,
-          appendsDelayedFinishFrame: game.appendsDelayedFinishFrame,
-          createState: () => game.createParserState(),
-          ...(game.captureParserCheckpoint ? { captureCheckpoint: (state: unknown) => game.captureParserCheckpoint!(state) } : {}),
-          ...(game.restoreParserCheckpoint ? { restoreCheckpoint: (state: unknown, payload: Uint8Array) => game.restoreParserCheckpoint!(state, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)) } : {}),
-          parseFrame: (frame: Uint8Array, state: unknown) => game.tryParse(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-          primeFrame: (frame: Uint8Array, state: unknown) => game.primeParserState(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), state),
-        },
+        codec: createSplitCodec(game),
         bootstrapVersion: PARSER_BOOTSTRAP_VERSION,
       });
       created.push(directory);
+      for (const chunk of bundle.manifest.chunks) {
+        await zstdCaptureFileInPlace(join(dirname(bundle.manifestPath), chunk.path), chunk.byteLength, () => false);
+      }
       bundles.push({
         sessionId: row.id, expectedManifestFile: row.captureManifestFile,
         expectedArchiveFile: row.captureArchiveFile, expectedLayoutVersion: row.captureLayoutVersion,

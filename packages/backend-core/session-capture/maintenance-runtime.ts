@@ -1,7 +1,7 @@
 import { Effect, Fiber, Layer, ManagedRuntime, Ref, Schema } from "effect";
 import type { SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
 
-export type RecordingMaintenanceState = "idle" | "maintenance" | "downsample" | "stopping";
+type RecordingMaintenanceState = "idle" | "maintenance" | "downsample" | "stopping";
 
 export class RecordingMaintenanceBusyError extends Schema.TaggedError<RecordingMaintenanceBusyError>()("RecordingMaintenanceBusyError", {
   code: Schema.Literals(["IMPORT_ACTIVE", "MOVE_ACTIVE"]),
@@ -51,7 +51,7 @@ function createController(): RecordingMaintenanceController {
   };
 }
 
-export function getRecordingMaintenanceRuntime(): ManagedRuntime.ManagedRuntime<never, never> {
+function getRecordingMaintenanceRuntime(): ManagedRuntime.ManagedRuntime<never, never> {
   if (disposal) throw new RecordingMaintenanceBusyError({ code: "MOVE_ACTIVE", message: "Recording maintenance is stopping" });
   controller ??= createController();
   return controller.managed;

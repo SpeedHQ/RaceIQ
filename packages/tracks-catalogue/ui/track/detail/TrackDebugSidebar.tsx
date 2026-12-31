@@ -1,4 +1,9 @@
-import { useTracksCatalogueHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Card } from "@raceiq/client-ui/card";
+import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { isDevelopment } from "../../env";
 import type { TrackInfo, TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 interface TrackDebugSidebarProps {
@@ -30,7 +35,6 @@ interface TrackDebugSidebarProps {
 }
 
 export function TrackDebugSidebar(props: TrackDebugSidebarProps) {
-  const { AppInput, Button, Card, SECTOR_COLOR_VARS, isDevelopment, m } = useTracksCatalogueHost();
   const {
     track,
     gameId,

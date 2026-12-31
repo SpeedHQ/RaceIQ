@@ -8,12 +8,12 @@
     "./routes": "./server/routes.ts"
   },
   "dependencies": {
-    "@hono/zod-validator": "0.9.1",
+    "@hono/zod-validator": "0.9.3",
     "@libsql/client": "^0.18.0",
     "@raceiq/db": "workspace:*",
-    "hono": "5.0.3",
+    "hono": "5.0.6",
     "zod": "^4.6.7",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

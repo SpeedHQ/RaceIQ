@@ -1,4 +1,4 @@
-import { eq, desc, and, inArray, isNull } from "drizzle-orm";
+import { eq, desc, and, inArray, isNull, type SQL } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { toLapMeta } from "@raceiq/db/lap-meta";
@@ -139,6 +139,7 @@ const experimentLapSelection = {
   source: sessions.source,
   experimentId: laps.experimentId,
   experimentVersionId: laps.experimentVersionId,
+  experimentOuting: laps.experimentOuting,
   experimentExcluded: laps.experimentExcluded,
   experimentExcludedSource: laps.experimentExcludedSource,
   fuelPerLap: laps.fuelPerLap,
@@ -146,21 +147,25 @@ const experimentLapSelection = {
   tyreCompound: laps.tyreCompound,
 };
 
-/**
- * Insert a completed lap with compressed telemetry.
- */
-
-export async function getLapsForExperiment(experimentId: number): Promise<LapMeta[]> {
+async function readExperimentLaps(where: SQL | undefined): Promise<LapMeta[]> {
   const rows = await readDb.select(experimentLapSelection)
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
-    .where(eq(laps.experimentId, experimentId))
+    .where(where)
     .orderBy(desc(laps.id))
     .all();
 
   return (await withLapProcessingMetadata(rows)).map(toLapMeta);
+}
+
+/**
+ * Insert a completed lap with compressed telemetry.
+ */
+
+export async function getLapsForExperiment(experimentId: number): Promise<LapMeta[]> {
+  return readExperimentLaps(eq(laps.experimentId, experimentId));
 }
 
 /**
@@ -171,6 +176,7 @@ export async function getLapsForExperiment(experimentId: number): Promise<LapMet
  */
 
 export async function getLapMetaForExperimentVersion(experimentVersionId: number): Promise<LapMeta[]> {
+  // fallow-ignore-next-line code-duplication -- Drizzle infers the row type from each select, so the shared joins stay in the query
   const rows = await readDb.select({ ...experimentLapSelection, rawFrameCount: laps.rawFrameCount })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
@@ -198,16 +204,7 @@ export async function getImportableLapsForExperiment(
   if (carId != null) conds.push(eq(sessions.carId, carId));
   if (trackId != null) conds.push(eq(sessions.trackId, trackId));
 
-  const rows = await readDb.select(experimentLapSelection)
-    .from(laps)
-    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
-    .leftJoin(tunes, eq(laps.tuneId, tunes.id))
-    .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
-    .where(and(...conds))
-    .orderBy(desc(laps.id))
-    .all();
-
-  return (await withLapProcessingMetadata(rows)).map(toLapMeta);
+  return readExperimentLaps(and(...conds));
 }
 
 /**
@@ -226,7 +223,7 @@ export async function importLapsToExperiment(
   if (lapIds.length === 0) return [];
   const result = await withDatabaseWrite(() => db
     .update(laps)
-    .set({ experimentId, experimentVersionId })
+    .set({ experimentId, experimentVersionId, experimentOuting: null })
     .where(and(inArray(laps.id, lapIds), isNull(laps.experimentId)))
     .returning({ id: laps.id })
     .all());

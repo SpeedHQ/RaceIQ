@@ -8,13 +8,17 @@ import type { ResolvedValue, SourceObservation } from "@raceiq/shared/telemetry/
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { wheelSlipRatios } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 
-export const DEMO_SEMANTIC_IDS = [
-  "identity.track-id", "identity.car-id", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "motion.pitch", "motion.roll",
-  "inputs.accel", "inputs.brake", "inputs.gear", "inputs.steer", "timing.distance-traveled", "timing.current-lap", "diagnostics.timestamp-ms",
-  "suspension.norm-suspension-travel", "tires.tire-slip-ratio", "tires.normalized-tire-slip-angle", "tires.wheel-rotation-speed", "tires.tire-wear", "tire.temperature.surface.representative",
+const DEMO_SEMANTIC_IDS = [
+  "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "motion.pitch", "motion.roll",
+  "inputs.accel", "inputs.brake", "inputs.steer", "timing.current-lap",
+  "suspension.norm-suspension-travel", "tires.tire-slip-ratio", "tires.normalized-tire-slip-angle", "tires.wheel-rotation-speed", "tire.temperature.surface.representative",
 ] as const;
 
-export interface DemoSemanticFrame {
+const WINDOW_START_SECONDS = 6.5;
+const WINDOW_HZ = 60;
+const FULL_TURN = 2 * Math.PI;
+
+interface DemoSemanticFrame {
   values: Record<string, unknown>;
   states: Record<string, string>;
   freshness: Record<string, string>;
@@ -60,9 +64,40 @@ export function buildDemoFixture(packets: readonly TelemetryPacket[]): DemoSeman
   });
 }
 
+const headingChange = (from: number, to: number) => (to - from) - FULL_TURN * Math.round((to - from) / FULL_TURN);
+const round = (value: number) => Math.round(value * 10_000) / 10_000;
+
+function blend(id: string, from: unknown, to: unknown, share: number): unknown {
+  if (Array.isArray(from) && Array.isArray(to)) return from.map((value, index) => blend(id, value, to[index], share));
+  if (typeof from !== "number" || typeof to !== "number") return from;
+  return round(from + (id === "motion.yaw" ? headingChange(from, to) : to - from) * share);
+}
+
+/** The part of the lap in which the car's heading, and so the camera behind it, makes one full circle: it loops without a turn of the camera. */
+export function cutDemoLap(frames: readonly DemoSemanticFrame[]): { hz: number; frames: DemoSemanticFrame[] } {
+  const read = (index: number, id: string) => frames[index].values[id] as number;
+  const first = frames.findIndex((_, index) => read(index, "timing.current-lap") >= WINDOW_START_SECONDS);
+  if (first < 0) throw new Error("Demo lap ends before its window starts");
+  let last = first;
+  for (let turned = 0; Math.abs(turned) < FULL_TURN; last += 1) {
+    if (last + 1 >= frames.length) throw new Error("Demo lap has no full turn after its window starts");
+    turned += headingChange(read(last, "motion.yaw"), read(last + 1, "motion.yaw"));
+  }
+  const cut: DemoSemanticFrame[] = [];
+  const start = read(first, "timing.current-lap"), end = read(last, "timing.current-lap");
+  for (let index = first, time = start; time < end; time = start + cut.length / WINDOW_HZ) {
+    while (read(index + 1, "timing.current-lap") <= time) index += 1;
+    const from = frames[index], to = frames[index + 1], at = read(index, "timing.current-lap");
+    const share = (time - at) / (read(index + 1, "timing.current-lap") - at);
+    const values = Object.fromEntries(Object.entries(from.values).map(([id, value]) => [id, blend(id, value, to.values[id], share)]));
+    cut.push({ ...from, values });
+  }
+  return { hz: WINDOW_HZ, frames: cut };
+}
+
 if (import.meta.main) {
   const root = process.cwd();
-  const frames = buildDemoFixture(parseCsv(join(root, "packages/tooling-data/src/telemetry/fixtures/demo-lap.csv")));
-  writeFileSync(join(root, "apps/client/public/demo-lap.json.gz"), gzipSync(JSON.stringify({ simulator: "fm-2023", frames }), { level: 9 }));
-  console.log(`Generated ${frames.length} canonical demo frames`);
+  const lap = cutDemoLap(buildDemoFixture(parseCsv(join(root, "packages/tooling-data/src/telemetry/fixtures/demo-lap.csv"))));
+  writeFileSync(join(root, "apps/client/public/demo-lap.json.gz"), gzipSync(JSON.stringify({ simulator: "fm-2023", ...lap }), { level: 9 }));
+  console.log(`Generated ${lap.frames.length} canonical demo frames`);
 }

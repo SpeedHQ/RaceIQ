@@ -24,7 +24,7 @@ import type { InputMarkerReference } from "@raceiq/shared/racing/live/input-mark
 /** Editor-side bound for x/y; the contract only requires safe integers. */
 const OVERLAY_COORD_LIMIT = 100_000;
 
-export type EditablePlacementField = "x" | "y" | "width" | "height" | "opacity";
+type EditablePlacementField = "x" | "y" | "width" | "height" | "opacity";
 type PlacementPatch = Partial<Pick<OverlayPlacement, "enabled" | "monitor" | "x" | "y" | "width" | "height" | "opacity" | "widget">>;
 
 function clampInt(value: number, min: number, max: number, fallback: number): number {

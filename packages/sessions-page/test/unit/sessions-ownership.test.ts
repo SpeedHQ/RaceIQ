@@ -86,4 +86,24 @@ describe("sessions route search", () => {
     expect(validateSessionsSearch({ activity: "sprint-race" })).toEqual({ tab: undefined, activity: "sprint-race" });
     expect(validateSessionsSearch({ activity: "drift" })).toEqual({ tab: undefined });
   });
+
+  const searchTexts: [string, unknown, string | undefined][] = [
+    ["loses the spaces around it", "  silver stone ", "silver stone"],
+    ["with only spaces is dropped", "   ", undefined],
+    ["that is empty is dropped", "", undefined],
+    ["that the router read as a number is kept", 42, "42"],
+    ["that is neither text nor a number is dropped", { a: 1 }, undefined],
+    ["that is huge is cut to 200 characters", "x".repeat(100_000), "x".repeat(200)],
+    ["cut after a space has no trailing space", `${"x".repeat(199)}  y`, "x".repeat(199)],
+    ["cut inside an emoji loses the whole emoji", `${"x".repeat(199)}🏁`, "x".repeat(199)],
+  ];
+  test.each(searchTexts)("search text %s", (_, q, expected) => {
+    expect(validateSessionsSearch({ q }).q).toBe(expected);
+    expect(validateSessionsSearch({ q: expected }).q).toBe(expected);
+  });
+
+  const favoriteValues: [unknown, true | undefined][] = [[true, true], ["true", true], [false, undefined], ["false", undefined], [1, undefined], ["1", undefined], ["yes", undefined]];
+  test.each(favoriteValues)("favorites %p", (favorites, expected) => {
+    expect(validateSessionsSearch({ favorites }).favorites).toBe(expected);
+  });
 });

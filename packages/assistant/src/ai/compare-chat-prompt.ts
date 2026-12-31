@@ -1,7 +1,6 @@
 /**
  * System prompt for the compare-chat agent.
- * Provides comparison context; cached analyses are retrieved through the
- * visible get_lap_analysis tool call instead of being embedded here.
+ * Provides comparison context.
  */
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonResult } from "@raceiq/backend-core/lap-analysis/comparison";
@@ -92,7 +91,7 @@ export function buildCompareChatSystemPrompt(
 ): string {
   return `${compareEngineerPersona(unit, temperatureUnit, language)}${TRACK_GUIDE_PROMPT}
 
-Answer the driver's comparison question from the measured telemetry. Use get_lap_analysis only if the driver asks about an existing report. Never generate a report unless explicitly requested.
+Answer the driver's comparison question from the measured telemetry.
 
 ${buildCompareChatContext(lapA, lapB, comparison)}${CHAT_CORNER_NAMES_PROMPT}`;
 }

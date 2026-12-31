@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -88,4 +88,52 @@ test.each([1, 3, 8])("a segment boundary %i frame(s) past the line delivers the 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+async function replayAcEvoRecords(records: (index: number) => Buffer[], frameCount: number, options: Parameters<typeof detectCaptureLaps>[3]) {
+  const packets = acEvoLapEndingPastTheLine(1);
+  const game: ServerGameAdapter = { ...getServerGame("ac-evo"), tryParse: (buffer) => packets[buffer.readUInt32LE(0)] ?? null };
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-capture-lap-detection-"));
+  try {
+    const capture = join(directory, "ac-evo.bin.gz");
+    writeFileSync(capture, gzipSync(Buffer.concat([encodeMetaFrame(frameCount), ...Array.from({ length: frameCount }, (_, index) => records(index)).flat()])));
+    const db = new CapturingDbAdapter();
+    const result = await detectCaptureLaps({ rawFile: capture, source: null, gameId: "ac-evo", carId: "car", trackId: "track" } as never, game, db, { allowLegacyFullFrames: true, ...options });
+    return { result, laps: db.laps };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function numberedFrame(index: number): Buffer[] {
+  const payload = Buffer.alloc(4);
+  payload.writeUInt32LE(index, 0);
+  return [encodeFrameLength(payload.length), payload];
+}
+
+test("stopping between batches ends the replay without delivering the unfinished lap", async () => {
+  const ordinals: number[] = [];
+  let batches = 0;
+  const { result, laps } = await replayAcEvoRecords(numberedFrame, 40, {
+    batchSize: 4,
+    onFrame: (_offset, ordinal) => { ordinals.push(ordinal); },
+    onFrameBatch: async () => ++batches < 2,
+  });
+  expect(result).toBeNull();
+  expect(ordinals).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect(laps).toEqual([]);
+});
+
+test("context frames count as source records but are never reported as owned telemetry", async () => {
+  const ordinals: number[] = [];
+  const ownedClocks: number[] = [];
+  const { result } = await replayAcEvoRecords((index) => index === 3
+    ? [encodeSegmentContextFrame(), ...numberedFrame(index), encodeSegmentContextEndFrame()]
+    : numberedFrame(index), 6, {
+    onFrame: (_offset, ordinal) => { ordinals.push(ordinal); },
+    onOwnedPacket: (packet) => { ownedClocks.push(packet.CurrentLap); },
+  });
+  expect(result).not.toBeNull();
+  expect(ordinals).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(ownedClocks).toEqual([0, 1, 2, 4, 5]);
 });

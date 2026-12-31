@@ -1,6 +1,7 @@
-import { Button } from "../host-components";
+import { Button } from "@raceiq/client-ui/button";
 import { splitCornerActionSpans, type CornerAction } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import { CORNER_PILL } from "./corner-pill";
 
 /**
  * Renders AI analysis text with schema-validated corner references inline
@@ -33,7 +34,7 @@ export function CornerActionText({
             disabled={disabled}
             data-corner-action={part.action.id}
             data-corner-path={part.action.path}
-            className="inline h-auto min-h-0 p-0 align-baseline text-app-accent underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-app-accent"
+            className={CORNER_PILL}
             aria-label={part.action.label}
             title={part.action.label}
             onClick={(event) => {

@@ -18,6 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
+import raceRoomSources from "@raceiq/game-raceroom/packet-sources.json" with { type: "json" };
 import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
@@ -54,12 +55,15 @@ const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   },
 };
 
+const RACEROOM_PACKET_SOURCES: Record<string, string[]> = raceRoomSources;
+
 const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
   Fuel: ["AMS2.mFuelLevel", "AMS2.mFuelCapacity"],
   DistanceTraveled: ["AMS2.mParticipantInfo.mCurrentLapDistance", "AMS2.mParticipantInfo.mLapsCompleted", "AMS2.mTrackLength"],
   nativeInputs: ["AMS2.mUnfilteredSteering", "AMS2.mUnfilteredThrottle", "AMS2.mUnfilteredBrake"],
   carId: ["AMS2.mCarName"],
+  CarClass: ["AMS2.mCarClassName"],
   trackId: ["AMS2.mTrackLocation", "AMS2.mTrackVariation"],
   sessionUID: ["AMS2.SharedMemory.connectionEpoch", "AMS2.mSessionState", "AMS2.mCarName", "AMS2.mTrackLocation", "AMS2.mTrackVariation"],
 };
@@ -114,6 +118,7 @@ const GT7_PACKET_SOURCES: Record<string, string[]> = {
 const PACKET_SOURCE_OVERRIDES: Partial<
   Record<GameId, Record<string, string[]>>
 > = {
+  raceroom: RACEROOM_PACKET_SOURCES,
   ams2: AMS2_PACKET_SOURCES,
   gt7: GT7_PACKET_SOURCES,
   "f1-2025": {
@@ -127,6 +132,13 @@ const PACKET_SOURCE_OVERRIDES: Partial<
     trackId: ["ACC.Static.track"],
   },
   "ac-evo": {
+    driverActor: [
+      "AC-Evo.Physics.isAIControlled",
+      "AC-Evo.Graphics.player_car_id_a",
+      "AC-Evo.Graphics.player_car_id_b",
+      "AC-Evo.Graphics.focused_car_id_a",
+      "AC-Evo.Graphics.focused_car_id_b",
+    ],
     carId: ["AC-Evo.Graphics.car_model"],
     trackId: [
       "AC-Evo.Static.track",
@@ -460,6 +472,9 @@ function nativeSources(
 
 function specialIRacingSources(field: string): string[] | undefined {
   if (field === "TimestampMS") return ["iRacing.SessionTime"];
+  if (field === "driverActor") return [
+    "iRacing.SessionInfo.DriverInfo.DriverCarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].CarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].UserID",
+  ];
   if (field === "CurrentLap") return [
     "iRacing.SessionInfo.subSessionId", "iRacing.SessionInfo.sessionId", "iRacing.SessionInfo.sessionNum",
     "iRacing.Lap", "iRacing.SessionTime", "iRacing.LapCurrentLapTime",
@@ -550,6 +565,7 @@ function packetNativeMetadata(
       nativeUnit: "ratio",
       normalization: key === "Steer" ? "clamp to -1..1, multiply by 127 and round" : "clamp to 0..1, multiply by 255 and round",
     };
+    if (key === "CarClass") return { nativeUnit: "text", normalization: "stable RaceIQ ID from the native class name; zero when unavailable or colliding" };
     if (key === "Fuel") return { nativeUnit: "fraction and L", normalization: "native fuel fraction * capacity litres" };
     if (key === "carId" || key === "trackId") return { nativeUnit: "text", normalization: "UTF-8 FNV-1a hash of the native car name or joined circuit and layout names, masked to a positive 31-bit integer and represented as a string" };
   }

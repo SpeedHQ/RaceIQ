@@ -5,10 +5,10 @@ import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { RADIO_AUDIO_MAX_UNSENT_MS, RADIO_AUDIO_PROTOCOL_VERSION, type RadioAudioClient, type RadioAudioEndpointMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { PrewarmedSpeechListener } from "@raceiq/live-engineer/server";
-import type { RadioStationSettings } from "@raceiq/live-engineer/server/radio";
+import type { RadioAnswerEnd, RadioStationSettings } from "@raceiq/live-engineer/server/radio";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
-import { beginRequestAuthorization, httpAccess } from "../runtime/http-access";
+import { beginRequestAuthorization, getHttpAccess } from "../runtime/http-access";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { parseReadiness, unsentSocketMs } from "./clients";
 import { RadioProducer } from "./producer";
@@ -25,6 +25,9 @@ interface RadioWorkerOptions {
   /** Statuses of lines this thread produced. */
   onStatus(status: LiveEngineerDeliveryStatusV3): void;
   onListeningChange?(listening: boolean): void;
+  /** The callout or announcement playing now, or null when an answer may play. */
+  onCalloutChange?(text: string | null): void;
+  onAnswerEnd?(id: string, status: RadioAnswerEnd): void;
   createWorker?(data: RadioWorkerData): Worker;
   /** Port clients use for the backend. */
   mainHttpPort?: number;
@@ -154,6 +157,8 @@ class RadioWorkerRun implements WorkerRun {
     ready: (message) => this.relay.workerReady({ post: (relayed) => this.post(relayed), socketPort: message.socketPort }),
     status: (message) => this.producer.receive(message.status),
     speaking: (message) => wsManager.setRadioSpeaking(message.speaking),
+    callout: (message) => this.options.onCalloutChange?.(message.text),
+    "answer-end": (message) => this.options.onAnswerEnd?.(message.id, message.status),
     listening: (message) => this.options.onListeningChange?.(message.listening),
     synthesize: (message) => { void this.synthesize(message.id, message.text); },
     "synthesize-abort": (message) => this.synthesizing.get(message.id)?.abort(),
@@ -185,7 +190,7 @@ class RadioWorkerRun implements WorkerRun {
         port: this.mainHttpPort,
         requestIP: () => ({ address, family: address.includes(":") ? "IPv6" : "IPv4", port: 0 }),
       });
-      const denied = await (this.options.authorize ?? httpAccess.authorize)(request);
+      const denied = await (this.options.authorize ?? getHttpAccess().authorize)(request);
       deniedStatus = denied?.status ?? null;
     } catch (error) {
       console.error("[RadioWorker] Audio socket authorization failed:", error);
@@ -200,6 +205,7 @@ class RadioWorkerRun implements WorkerRun {
     for (const abort of this.synthesizing.values()) abort.abort();
     wsManager.setRadioSpeaking(false);
     this.options.onListeningChange?.(false);
+    this.options.onCalloutChange?.(null);
     this.producer.connect(null);
     this.relay.workerLost();
   }
@@ -236,6 +242,14 @@ export class RadioWorkerHost {
     this.run?.post({ type: "announcement", text, volume });
   }
 
+  playAnswer(id: string, wav: ArrayBuffer): void {
+    this.run?.post({ type: "answer", id, wav });
+  }
+
+  stopAnswer(id: string): void {
+    this.run?.post({ type: "answer-stop", id });
+  }
+
   /** The live worker's end of a new direct channel, or null while no radio worker runs. */
   openLiveChannel(): MessagePort | null {
     if (!this.run) return null;
@@ -251,8 +265,8 @@ export class RadioWorkerHost {
   }
 
   private startRun(options: RadioWorkerOptions): RadioWorkerRun {
-    const mainHttpPort = options.mainHttpPort ?? httpAccess.port;
-    const worker = (options.createWorker ?? createRadioWorker)({ mainHttpPort, hosts: options.hosts ?? httpAccess.hosts, settings: stationSettings() });
+    const mainHttpPort = options.mainHttpPort ?? getHttpAccess().port;
+    const worker = (options.createWorker ?? createRadioWorker)({ mainHttpPort, hosts: options.hosts ?? getHttpAccess().hosts, settings: stationSettings() });
     const run = new RadioWorkerRun(worker, options, mainHttpPort, this.relay, this.producer);
     this.changeRun(run);
     return run;

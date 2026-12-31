@@ -2,7 +2,7 @@ import { getGame } from "@raceiq/shared/games/registry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { resolveWheelMetric } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { suspensionCompressionBias } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
-import { Info } from "lucide-react";
+import { InfoTooltip } from "@raceiq/client-ui/InfoTooltip";
 import { operatingRangeColor } from "@raceiq/scene-3d/colors";
 import { m } from "@raceiq/client-platform/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -29,12 +29,9 @@ export function AnalyseSuspensionPanel({ frame, gameId }: Props) {
       ? suspensionCompressionBias([normalized[0]!, normalized[1]!, normalized[2]!, normalized[3]!])
       : null;
   const title = (
-    <span className="flex items-center gap-1 group relative">
+    <span className="flex items-center gap-1">
       {m.dataguide_suspension()}
-      <Info className="w-3 h-3 text-app-text-dim cursor-help inline" />
-      <span className="absolute left-0 bottom-full mb-2 hidden group-hover:block bg-app-surface-alt border border-app-border-input rounded px-2 py-1 text-app-caption text-app-text-secondary whitespace-nowrap z-10 pointer-events-none normal-case tracking-normal">
-        {m.analyse_suspension_compression_tooltip()}
-      </span>
+      <InfoTooltip>{m.analyse_suspension_compression_tooltip()}</InfoTooltip>
     </span>
   );
   const cell = (index: number) =>

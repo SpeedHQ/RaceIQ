@@ -4,15 +4,22 @@ import { useAuiState } from "@assistant-ui/react";
 import { useThreadTokenUsage } from "@assistant-ui/react-ai-sdk";
 import { contextWindowFor } from "@raceiq/shared/integrations/ai/context-window"
 import { estimateChatGptApiCost, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
+import { selectionApplies, type LocalModelReasoning, type LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 
-import { Button } from "../host-components";
-import { useSettings } from "../host-components";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { localReasoningLabels, reasoningLevelLabels } from "@raceiq/settings/ui";
+import { fetchAiChatPricing } from "../rpc";
 import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
-import { useAssistantUiHost } from "../host";
+import { VoiceFooterMode } from "./voice/voice-bar";
+import { useVoiceControls } from "./voice/voice-context";
 
 const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   gemini: { in: 0.1, out: 0.4 },
@@ -20,18 +27,32 @@ const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   "openai-compatible": { in: 0, out: 0 },
 };
 
+type LocalModel = { id: string; contextLength?: number; reasoning?: LocalModelReasoning | null };
+
+function localReasoningEffort(
+  selection: LocalReasoningSelection | null | undefined,
+  endpoint: string | undefined,
+  model: string,
+  models: LocalModel[] | undefined,
+): string | null {
+  if (selectionApplies(selection, endpoint, model)) return localReasoningLabels[selection.option]();
+  return models?.find(({ id }) => id === model)?.reasoning ? m.ai_chat_model_default_effort() : null;
+}
+
 export function TokenUsageFooter({
   generations,
   viewingGen,
   activeGen,
   onViewGen,
+  start,
 }: {
   generations: ChatGeneration[];
   viewingGen: number;
   activeGen: number;
   onViewGen: (gen: number) => void;
+  start?: ReactNode;
 }) {
-  const { m, getLocale, fetchAiChatPricing, reasoningLevelLabels } = useAssistantUiHost();
+  const voice = useVoiceControls();
   const usage = useThreadTokenUsage();
   const { displaySettings } = useSettings();
   const isRunning = useAuiState((s) => s.thread.isRunning);
@@ -50,7 +71,7 @@ export function TokenUsageFooter({
   const provider = displaySettings.chatProvider ?? "";
   const model = displaySettings.chatModel ?? "";
   const subscriptionEffort = displaySettings.chatSubscriptionReasoningLevel;
-  const effort = provider === "openai"
+  const cloudEffort = provider === "openai"
     ? reasoningLevelLabels[openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)]
     : provider === "chatgpt-subscription" && model
       ? subscriptionEffort && chatGptReasoningLevels(model).includes(subscriptionEffort)
@@ -61,12 +82,15 @@ export function TokenUsageFooter({
     queryFn: async () => {
       const res = await fetch("/api/ai-models?providers=openai-compatible");
       if (!res.ok) throw new Error(`ai-models failed (${res.status})`);
-      const body = (await res.json()) as { "openai-compatible"?: { id: string; contextLength?: number }[] };
+      const body = (await res.json()) as { "openai-compatible"?: LocalModel[] };
       return body["openai-compatible"] ?? [];
     },
     enabled: provider === "openai-compatible",
     staleTime: 60_000,
   });
+  const effort = provider === "openai-compatible"
+    ? localReasoningEffort(displaySettings.chatLocalReasoning, displaySettings.localEndpoint, model, openAiCompatibleModels)
+    : cloudEffort;
   const openAiCompatibleContext =
     provider === "openai-compatible"
       ? (openAiCompatibleModels?.find((m) => m.id === model) ?? (openAiCompatibleModels?.length === 1 ? openAiCompatibleModels[0] : undefined))?.contextLength
@@ -91,8 +115,9 @@ export function TokenUsageFooter({
   const maxGen = generations.length ? generations[generations.length - 1].generation : activeGen;
   const hasUsage = (usage?.totalTokens ?? 0) > 0;
   return (
-    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border px-3 py-1.5 text-app-compact text-app-text-muted tabular-nums">
-      {effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
+    <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 px-8 pt-2 text-app-label text-app-text-muted tabular-nums">
+      {start}
+      {voice?.session.active ? <VoiceFooterMode voice={voice} /> : effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
       <span className="flex items-center gap-1" title={level === "ok" ? undefined : m.ai_chat_context_filling()}>
         <span>
           {formatTokens(used)} / {limit != null ? formatTokens(limit) : "?"}
@@ -122,19 +147,19 @@ export function TokenUsageFooter({
             type="button"
             onClick={() => onViewGen(Math.max(1, viewingGen - 1))}
             disabled={viewingGen <= 1}
-            className="px-1 rounded border border-app-border/50 hover:bg-app-surface-hover/20 disabled:opacity-30"
+            className="px-1 border-0 bg-transparent text-app-text-muted hover:bg-app-selected hover:text-app-text disabled:opacity-30"
             title={m.ai_chat_previous_generation()}
           >
             ‹
           </Button>
           <span>
-            gen {viewingGen}/{maxGen}
+            {m.chat_generation({ current: viewingGen, total: maxGen })}
           </span>
           <Button
             type="button"
             onClick={() => onViewGen(Math.min(maxGen, viewingGen + 1))}
             disabled={viewingGen >= maxGen}
-            className="px-1 rounded border border-app-border/50 hover:bg-app-surface-hover/20 disabled:opacity-30"
+            className="px-1 border-0 bg-transparent text-app-text-muted hover:bg-app-selected hover:text-app-text disabled:opacity-30"
             title={m.ai_chat_next_generation()}
           >
             ›

@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./parser": "./src/parser.ts",
     "./routing": "./src/routing.ts",
     "./batch": "./src/batch.ts"
@@ -26,7 +25,8 @@
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/game-ams2": "workspace:*",
-    "@raceiq/game-gt7": "workspace:*"
+    "@raceiq/game-gt7": "workspace:*",
+    "@raceiq/game-raceroom": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/test-fixtures": "workspace:*",

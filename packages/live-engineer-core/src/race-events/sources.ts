@@ -12,6 +12,7 @@ export const SOURCE_IDS = {
     lmu: ["timing.gap.car-ahead", "timing.gap.car-behind"],
     ams2: null,
     gt7: null,
+    raceroom: null,
   },
   radar: {
     "fm-2023": null,
@@ -54,5 +55,6 @@ export const SOURCE_IDS = {
     ],
     ams2: null,
     gt7: null,
+    raceroom: null,
   },
 } as const satisfies { [S in Exclude<CalloutSource, "frame">]: { [G in GameId]: readonly TelemetryAvailableId<G>[] | null } };

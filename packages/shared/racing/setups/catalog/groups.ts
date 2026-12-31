@@ -1,11 +1,11 @@
-export type SetupCatalogShape =
+type SetupCatalogShape =
   | "scalar"
   | "per-wheel"
   | "vector"
   | "array"
   | "structured";
 
-export interface SetupGroupDefinition {
+interface SetupGroupDefinition {
   id: string;
   label: string;
   description: string;

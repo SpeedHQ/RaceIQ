@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { packRepositoryPath, savePackRepositoryFile } from "@raceiq/shared/racing/tracks/storage/pack-repository";
 import { API, BATCH, type CarSpecRow, type WikiCar } from "./types";
 import { fetchJson } from "./wiki";
 
@@ -34,21 +34,19 @@ function jsonPages(value: unknown): unknown[] {
   return isRecord(value.pages) ? Object.values(value.pages) : [];
 }
 
-export async function downloadImages(rows: CarSpecRow[], projectRoot: string): Promise<void> {
-  const imgDir = resolve(projectRoot, "packages/game-fm-2023/assets/public/car-images");
-  mkdirSync(imgDir, { recursive: true });
+export async function downloadImages(rows: CarSpecRow[]): Promise<void> {
   let downloaded = 0, skipped = 0, failed = 0;
   for (let i = 0; i < rows.length; i += 10) {
     await Promise.all(rows.slice(i, i + 10).map(async row => {
       if (!row.cdnImageUrl) { row.imageUrl = ""; return; }
       const extension = row.cdnImageUrl.match(/\.(png|jpg|jpeg|webp)/i)?.[1] ?? "png";
-      const localFile = resolve(imgDir, `${row.ordinal}.${extension}`);
-      row.imageUrl = `/car-images/${row.ordinal}.${extension}`;
-      if (existsSync(localFile)) { skipped++; return; }
+      const image = { kind: "asset", gameId: "fm-2023", path: `images/cars/${row.ordinal}.${extension}` } as const;
+      row.imageUrl = `/game-images/fm-2023/cars/${row.ordinal}.${extension}`;
+      if (existsSync(packRepositoryPath(image))) { skipped++; return; }
       try {
         const response = await fetch(row.cdnImageUrl);
         if (!response.ok) { failed++; row.imageUrl = ""; return; }
-        writeFileSync(localFile, Buffer.from(await response.arrayBuffer())); downloaded++;
+        savePackRepositoryFile(image, Buffer.from(await response.arrayBuffer())); downloaded++;
       } catch { failed++; row.imageUrl = ""; }
     }));
     process.stdout.write(`\r  ${Math.min(i + 10, rows.length)}/${rows.length} (${downloaded} new, ${skipped} cached, ${failed} failed)`);
@@ -56,8 +54,8 @@ export async function downloadImages(rows: CarSpecRow[], projectRoot: string): P
   console.log("\n  Done.");
 }
 
-export function writeCsv(rows: CarSpecRow[], outputPath: string): void {
+export function carSpecsCsv(rows: CarSpecRow[]): string {
   const header = "ordinal,hp,torque,weightLbs,weightKg,displacement,engine,drivetrain,gears,aspiration,frontWeightPct,pi,speedRating,brakingRating,handlingRating,accelRating,price,division,topSpeedMph,quarterMile,zeroToSixty,zeroToHundred,braking60,braking100,lateralG60,lateralG120,imageUrl,wikiUrl,synopsis";
   const lines = rows.map(row => [row.ordinal, row.hp, row.torque, row.weightLbs, row.weightKg, row.displacement, `"${row.engine}"`, row.drivetrain, row.gears, row.aspiration, row.frontWeightPct, row.pi, row.speedRating, row.brakingRating, row.handlingRating, row.accelRating, row.price, `"${row.division}"`, row.topSpeedMph, row.quarterMile, row.zeroToSixty, row.zeroToHundred, row.braking60, row.braking100, row.lateralG60, row.lateralG120, `"${row.imageUrl}"`, `"${row.wikiUrl}"`, `"${row.synopsis}"`].join(","));
-  writeFileSync(outputPath, `${[header, ...lines].join("\n")}\n`);
+  return `${[header, ...lines].join("\n")}\n`;
 }

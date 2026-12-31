@@ -29,6 +29,7 @@ type StoredLapMetaRow = {
   source: string | null;
   experimentId: number | null;
   experimentVersionId: number | null;
+  experimentOuting?: number | null;
   experimentExcluded: boolean | number | null;
   experimentExcludedSource: string | null;
   fuelPerLap: number | null;
@@ -46,6 +47,9 @@ type StoredLapMetaRow = {
   isFavorite?: boolean | number | null;
   telemetryAvailable?: boolean | number | null;
   ownership?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  sourceAuthorUserId?: string | null;
+  recordedAt?: string | null;
   standaloneCaptureReady?: boolean | number | null;
   captureManifestFile?: string | null;
   capturePhase?: SessionCaptureSplitPhase | null;
@@ -80,6 +84,7 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     source,
     experimentId,
     experimentVersionId,
+    experimentOuting,
     experimentExcluded,
     experimentExcludedSource,
     fuelPerLap,
@@ -145,10 +150,11 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     // List reads stay readable when a stored session names a game this build no longer ships.
     gameId: isKnownGameId(gameId) ? gameId : undefined,
     sectorTimes: sectorTimes ?? undefined,
-    source: source === "motec" || source === "ibt" ? source : null,
+    source: source === "motec" || source === "ibt" || source === "cloud-import" ? source : null,
     ownership: ownership === "others" ? "others" : "mine",
     experimentId: experimentId ?? null,
     experimentVersionId: experimentVersionId ?? null,
+    experimentOuting: experimentOuting ?? null,
     experimentExcluded: Boolean(experimentExcluded),
     // Manual provenance must travel with the flag or review selection can
     // incorrectly rank an excluded lap back into the fastest-N pool.

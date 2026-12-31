@@ -1,9 +1,10 @@
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
 import type { LibraryTune, StartGameId } from "../../contracts/start";
 import { hasGameSource } from "../tunes/start/useBaseSetup";
 
 export function GameFileStatus({ gameId, tune }: { gameId: StartGameId; tune: LibraryTune }) {
-  const { Badge, m } = useSetupsHost();
   if (!tune.gameFile) return null;
   const [label, note] =
     tune.gameFile === "present"
@@ -22,7 +23,6 @@ export function GameFileStatus({ gameId, tune }: { gameId: StartGameId; tune: Li
 }
 
 export function StartFromSetupButton({ gameId, tune, onStart }: { gameId: StartGameId; tune: LibraryTune; onStart: () => void }) {
-  const { Button, m } = useSetupsHost();
   if (!tune.gameFile) return null;
   return (
     <Button type="button" variant="app-primary" size="app-sm" disabled={!hasGameSource(gameId, tune)} onClick={onStart}>

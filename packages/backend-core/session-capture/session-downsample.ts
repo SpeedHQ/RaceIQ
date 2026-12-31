@@ -1,13 +1,14 @@
 import { eq, inArray, isNotNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { open, readdir, rm, stat, unlink } from "node:fs/promises";
+import { readdir, rm, stat, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionDownsamplePreview, SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
 import type { DownsampleLapIndex, DownsampleRecordingInput, DownsampleRecordingInspection } from "@raceiq/capture-downsampling";
-import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "@raceiq/capture-downsampling";
+import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording, type DownsampleRecordingRewrite } from "@raceiq/capture-downsampling";
+import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { readDb } from "@raceiq/db";
+import { flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { isOwnedSessionRawFile } from "../db/session-queries";
 import { clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from "./source-loader";
@@ -15,9 +16,10 @@ import { commitSessionDownsample, commitSessionDownsampleCap } from "../db/lap-r
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
-import { listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
+import { listSessionCaptureFiles, loadReferencedCapturePaths, removeEmptyBundles } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
-import { downsampleSourceFiles, prepareDownsampleCaptureBundles, type DownsampleCaptureBundle } from "./downsample-bundles";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
+import { compactDownsampleSession, discardDownsampleBundles, downsampleSourceFiles, prepareDownsampleReplacement, type DownsampleReplacement } from "./downsample-bundles";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { Cause, Deferred, Effect, Fiber, Ref } from "effect";
@@ -246,7 +248,7 @@ export function runScheduledSessionDownsampleEffect(request: SessionDownsampleRe
   }).pipe(Effect.ensuring(Ref.update(runtime.state, (current) => (current === "downsample" ? "maintenance" : current))));
 }
 
-export type SessionDownsampleRow = {
+type SessionDownsampleRow = {
   id: number;
   gameId: GameId;
   source: string | null;
@@ -258,14 +260,14 @@ export type SessionDownsampleRow = {
   carId: string;
   trackId: string;
 };
-export type SessionDownsampleGroup = {
+type SessionDownsampleGroup = {
   path: string;
   rows: SessionDownsampleRow[];
   source: { rawFile: string; source: string | null; gameId: GameId; carId: string; trackId: string };
   inspection: DownsampleRecordingInspection;
   size: number;
 };
-export type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
+type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
 
 const DAY_MS = 86_400_000;
 const MOTEC_SOURCE = "motec";
@@ -417,17 +419,28 @@ export async function previewSessionDownsample(request: SessionDownsampleRequest
   return plan.preview;
 }
 
-export function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
-  const game = getServerGame(source.gameId);
+function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+  return createDownsampleRecordingInput(source.gameId, () => iterateSessionCaptureRecordsFromSource(source, { strict: true }), lapIndexes);
+}
+
+export function createDownsampleRecordingInput(gameId: GameId, records: DownsampleRecordingInput["records"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+  const game = getServerGame(gameId);
   return {
-    gameId: source.gameId,
-    records: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
+    gameId,
+    records,
     createTelemetryParser: () => {
       let state = game.createParserState?.() ?? null;
+      let started = false;
       return {
-        parse: (frame) => game.tryParse(frame, state) !== null,
+        parse: (frame) => {
+          const produced = game.tryParse(frame, state) !== null;
+          // Only the last datagram of a frame returns its snapshot, but every datagram feeds one.
+          started = produced || (started && game.openFrameSnapshot !== undefined);
+          return started;
+        },
         reset: () => {
           state = game.createParserState?.() ?? null;
+          started = false;
         },
       };
     },
@@ -436,7 +449,7 @@ export function createSessionDownsampleRecordingInput(source: SessionDownsampleG
   };
 }
 
-export type SessionDownsampleGroupResult =
+type SessionDownsampleGroupResult =
   | { kind: "converted"; sessionIds: number[]; freedBytes: number; warning: string | null }
   | { kind: "cap-only"; sessionIds: number[] }
   | { kind: "skipped"; skip: SessionDownsampleSkip };
@@ -448,16 +461,15 @@ async function assertDownsampleQuiescent(): Promise<void> {
   if (!isRecordingRetentionPolicyValid(loadSettings())) throw new Error("Invalid recording retention policy");
 }
 
-async function isGzipCapture(path: string): Promise<boolean> {
-  const file = await open(path, "r");
-  try {
-    const prefix = Buffer.allocUnsafe(2);
-    const { bytesRead } = await file.read(prefix, 0, 2, 0);
-    return bytesRead === 2 && prefix[0] === 0x1f && prefix[1] === 0x8b;
-  } finally {
-    await file.close();
-  }
+/** Keeps the encoding of a single file, so the replacement is compared with it fairly. Bundles store zstd. */
+async function downsampleOutputEncoding(path: string): Promise<DownsampleRecordingRewrite["encoding"]> {
+  if (path.endsWith("manifest.json")) return "zstd";
+  const encoding = await readStoredEncoding(path);
+  return encoding === "compact" ? "identity" : encoding;
 }
+
+/** Sources whose rewrite came out no smaller, so scheduled passes do not repeat the rewrite until they change. */
+const notSmallerSources = new Map<string, string>();
 
 /** Caller owns a storage reservation; this function acquires the shared lock once. */
 export async function executeSessionDownsampleGroup(request: SessionDownsampleRequest, planned: SessionDownsampleGroup): Promise<SessionDownsampleGroupResult> {
@@ -469,6 +481,10 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       throw error;
     });
     if (sourceState === null) return { kind: "skipped", skip: { sessionIds, reason: "missing" } };
+    const rewriteIdentity = `${request.targetHz}:${planned.size}:${sourceState.ino}:${sourceState.mtimeMs}`;
+    if (notSmallerSources.get(planned.path) === rewriteIdentity) return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
+    const releaseSources = await acquireSessionSourceMutations(sessionIds);
+    try {
     const currentPlan = await buildSessionDownsamplePlan(request, { onlyPath: planned.path });
     const group = currentPlan.groups.find((candidate) => candidate.path === planned.path);
     if (!group) {
@@ -493,15 +509,18 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       rawByteOffset: lap.expectedRawByteOffset,
       rawFrameCount: lap.expectedRawFrameCount,
     }));
-    const gzip = group.path.endsWith("manifest.json") || await isGzipCapture(group.path);
-    const newPath = join(dirname(group.path), `${group.source.gameId}.downsample-${randomUUID()}.bin${gzip ? ".gz" : ""}`);
+    const compact = await compactDownsampleSession(sessionIds);
+    const encoding = compact ? "identity" : await downsampleOutputEncoding(group.path);
+    // Lap files are cut from a plain copy beside their folder, where cleanup finds it when the app stops.
+    const directory = compact ? dirname(dirname(group.path)) : dirname(group.path);
+    const newPath = join(directory, `${group.source.gameId}.downsample-${randomUUID()}.bin${encoding === "gzip" ? ".gz" : ""}`);
     let outputCreated = false;
     let committed = false;
     let derivedFreedBytes = 0;
-    let captureBundles: DownsampleCaptureBundle[] = [];
+    let replacement: DownsampleReplacement | null = null;
     const sourceFiles = await downsampleSourceFiles(group.path, sessionIds);
     try {
-      const result = await rewriteDownsampleRecording(createSessionDownsampleRecordingInput(group.source, oldIndexes), group.inspection, { targetHz: request.targetHz, outputPath: newPath, gzip });
+      const result = await rewriteDownsampleRecording(createSessionDownsampleRecordingInput(group.source, oldIndexes), group.inspection, { targetHz: request.targetHz, outputPath: newPath, encoding });
       outputCreated = true;
       await validateDownsampleRecording(
         createSessionDownsampleRecordingInput(
@@ -527,24 +546,11 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
         });
         return { kind: "cap-only", sessionIds };
       }
-      const outputState = await stat(newPath);
-      if (outputState.size >= group.size) {
+      replacement = await prepareDownsampleReplacement(group.source, sessionIds, compact, result, group.size);
+      if (!replacement) {
         await unlink(newPath);
         outputCreated = false;
-        return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
-      }
-      captureBundles = await prepareDownsampleCaptureBundles(
-        { ...group.source, rawFile: newPath }, sessionIds, result.lapIndexes,
-      );
-      let outputBytes = outputState.size;
-      for (const bundle of captureBundles) {
-        outputBytes += (await stat(bundle.manifestPath)).size;
-        for (const chunk of bundle.manifest.chunks) outputBytes += chunk.byteLength;
-      }
-      if (outputBytes >= group.size) {
-        for (const bundle of captureBundles) await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
-        await unlink(newPath);
-        outputCreated = false;
+        notSmallerSources.set(planned.path, rewriteIdentity);
         return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
       }
       await assertDownsampleQuiescent();
@@ -554,11 +560,11 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       }
       await commitSessionDownsample({
         oldRawFile: group.path,
-        newRawFile: newPath,
-        captureBundles,
+        newRawFile: replacement.rawFile,
+        captureBundles: replacement.bundles,
         sessionIds,
         targetHz: request.targetHz,
-        lapIndexes: result.lapIndexes,
+        lapIndexes: replacement.lapIndexes,
       });
       committed = true;
       const indexInventory = await inventoryLmuOpponentIndex(resolve(`${group.path}.opponent-index`));
@@ -576,9 +582,13 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
         clearSessionCaptureCache(path);
       }
       const referenced = await loadReferencedCapturePaths();
+      if (compact) sourceFiles.set(newPath, 0);
       let freedBytes = 0;
       const warnings: string[] = [];
-      for (const [path, bytes] of sourceFiles) {
+      // After a power cut the database could otherwise point to the originals again. Cleanup removes the ones kept here.
+      const flushed = await flushDatabaseToDisk();
+      if (!flushed) warnings.push("the database is in use and could not be saved to disk yet");
+      for (const [path, bytes] of flushed ? sourceFiles : []) {
         if (!isOwnedSessionRawFile(path) || referenced.has(resolve(path)) || referenced.has(dirname(resolve(path)))) continue;
         try {
           await unlink(path);
@@ -587,8 +597,9 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
           warnings.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
+      await removeEmptyBundles([...sourceFiles.keys()]);
       return {
-        kind: "converted", sessionIds, freedBytes: Math.max(0, freedBytes - outputBytes) + derivedFreedBytes,
+        kind: "converted", sessionIds, freedBytes: Math.max(0, freedBytes - replacement.bytes) + derivedFreedBytes,
         warning: warnings.length ? `Replacement committed; original files could not be removed: ${warnings.join("; ")}` : null,
       };
     } catch (error) {
@@ -604,13 +615,14 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
           });
         }
         const manifestRefs = await readDb.select({ path: sessions.captureManifestFile }).from(sessions).all();
-        for (const bundle of captureBundles) {
-          if (!manifestRefs.some((row) => row.path !== null && resolve(row.path) === resolve(bundle.manifestPath))) {
-            await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
-          }
-        }
+        await discardDownsampleBundles((replacement?.bundles ?? []).filter((bundle) => (
+          !manifestRefs.some((row) => row.path !== null && resolve(row.path) === resolve(bundle.manifestPath))
+        )));
       }
       throw error;
+    }
+    } finally {
+      releaseSources();
     }
   });
 }

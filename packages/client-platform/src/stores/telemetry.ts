@@ -10,7 +10,7 @@ import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/
 import { DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY } from "@raceiq/shared/telemetry/live/radar";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
-import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import type { GamePackStatus, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
@@ -23,12 +23,18 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   aiModel: "",
   aiThinkingBudget: null,
   aiReasoningLevel: "medium",
+  aiLocalReasoning: null,
   chatProvider: "gemini",
   chatModel: "",
   chatThinkingBudget: null,
   aiChatVoiceMode: "auto",
   chatReasoningLevel: "medium",
   chatSubscriptionReasoningLevel: null,
+  chatLocalReasoning: null,
+  raceEngineerProvider: "",
+  raceEngineerModel: "",
+  raceEngineerTalkKey: "",
+  raceEngineerWakeWord: false,
   autoTuneProvider: "gemini",
   autoTuneModel: "",
   localEndpoint: "http://localhost:1234/v1",
@@ -51,6 +57,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   liveEngineerCalloutLanguage: "default",
   sessionCleanupEnabled: false,
   sessionCleanupAgeDays: 90,
+  opponentRemovalEnabled: false,
+  opponentRemovalAgeDays: 30,
   sessionDownsampleEnabled: false,
   sessionDownsampleAgeDays: 30,
   sessionDownsampleFrequencyHz: 50,
@@ -125,6 +133,7 @@ export interface TelemetryState {
   devState: unknown | null;
   devStatePaused: boolean;
   devStateConsumers: number;
+  lmuContextConsumers: number;
 }
 
 const initialTelemetryState = {
@@ -158,9 +167,10 @@ const initialTelemetryState = {
   devState: null,
   devStatePaused: false,
   devStateConsumers: 0,
+  lmuContextConsumers: 0,
 } as TelemetryState;
 
-export interface TelemetryActions extends StoreActionMap {
+interface TelemetryActions extends StoreActionMap {
   setConnected: (connected: boolean) => void;
   setTelemetrySchema: (schema: LiveTelemetrySchemaMessageV1) => void;
   setTelemetryFrame: (frame: LiveTelemetryFrameMessageV1) => void;
@@ -176,12 +186,16 @@ export interface TelemetryActions extends StoreActionMap {
   setUpdateAvailable: (version: string | null) => void;
   setUpdateProgress: (progress: TelemetryState["updateProgress"]) => void;
   setVersionInfo: (info: VersionInfo) => void;
+  /** Ignored until version info has loaded; that request carries the same list. */
+  setGamePacks: (packs: GamePackStatus[]) => void;
   setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
   setReprocessProgress: (progress: TelemetryState["reprocessProgress"]) => void;
   setBackgroundProcessing: (active: boolean) => void;
   setDevState: (state: unknown) => void;
   toggleDevStatePause: () => void;
   acquireDevState: () => () => void;
+  /** Keeps `lmuLiveContext` streaming until the returned release runs. */
+  acquireLmuLiveContext: () => () => void;
   setDisplayUnits: (unit: "metric" | "imperial", temperatureUnit: "C" | "F") => void;
   setOpponentRecordingError: (error: string | null) => void;
 }
@@ -211,12 +225,14 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
         liveIssues: [...(telemetryFrame.context.liveIssues ?? [])],
       };
     }),
-  setLmuLiveContext: (context) =>
+  setLmuLiveContext: (context) => {
+    if (store.get().lmuContextConsumers === 0) return;
     store.setState((prev) => ({
       ...prev,
       lmuLiveContext: context,
       telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: context } : null,
-    })),
+    }));
+  },
   setRaceStrategySnapshot: (snapshot) => store.setState((prev) => {
     const current = prev.raceStrategySnapshot;
     if (current && current.sessionId === snapshot.sessionId && snapshot.revision <= current.revision) return prev;
@@ -244,6 +260,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setBackgroundProcessing: (active) => store.setState((prev) => ({ ...prev, backgroundProcessing: active })),
   setUpdateProgress: (progress) => store.setState((prev) => ({ ...prev, updateProgress: progress })),
   setVersionInfo: (info) => store.setState((prev) => ({ ...prev, versionInfo: info })),
+  setGamePacks: (packs) => store.setState((prev) => (prev.versionInfo ? { ...prev, versionInfo: { ...prev.versionInfo, packs } } : prev)),
   setDevState: (state) => {
     if (store.get().devStatePaused) return;
     store.setState((prev) => ({ ...prev, devState: state }));
@@ -256,6 +273,17 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
       if (released) return;
       released = true;
       store.setState((prev) => ({ ...prev, devStateConsumers: prev.devStateConsumers - 1 }));
+    };
+  },
+  acquireLmuLiveContext: () => {
+    store.setState((prev) => ({ ...prev, lmuContextConsumers: prev.lmuContextConsumers + 1 }));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      store.setState((prev) => prev.lmuContextConsumers > 1
+        ? { ...prev, lmuContextConsumers: prev.lmuContextConsumers - 1 }
+        : { ...prev, lmuContextConsumers: 0, lmuLiveContext: null, telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: undefined } : null });
     };
   },
   setDisplayUnits: (unit, temperatureUnit) => store.setState((prev) => ({ ...prev, unitSystem: unit, temperatureUnit })),

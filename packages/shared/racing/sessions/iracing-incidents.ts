@@ -11,7 +11,7 @@ export type IRacingIncidentCoverageReason =
   | "segment-boundary"
   | "decode-failure";
 
-export interface IRacingIncidentEventBase {
+interface IRacingIncidentEventBase {
   id: string;
   lapId: number;
   lapNumber: number;
@@ -33,7 +33,7 @@ export type IRacingIncidentEvent =
       endObserved: boolean;
     });
 
-export interface IRacingIncidentLapSummary {
+interface IRacingIncidentLapSummary {
   lapId: number;
   lapNumber: number;
   incidentStatus: IRacingEvidenceStatus;

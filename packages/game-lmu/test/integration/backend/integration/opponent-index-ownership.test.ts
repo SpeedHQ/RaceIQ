@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { MessageChannel } from "node:worker_threads";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
@@ -24,7 +24,7 @@ try {
   const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
   const { MessageChannel } = await import("node:worker_threads");
   const { getLapReplaySource } = await import("@raceiq/backend-core/db/telemetry-replay-storage");
-  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: "shutdown-" + crypto.randomUUID() }), "lmu", { notifyDriverProfile: false });
+  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: "shutdown-" + crypto.randomUUID(), durationSeconds: 14 }), "lmu", { notifyDriverProfile: false });
   const lapSource = await getLapReplaySource(imported.laps[0].lapId);
   if (!lapSource) throw new Error("Missing source after import");
   const source = { ...lapSource, rawFile: lapSource.captureManifestFile ?? lapSource.rawFile };
@@ -99,7 +99,7 @@ try {
   const { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } = await import("@raceiq/backend-core/session-capture/relocate-recordings");
   const { replayRoutes } = await import("@raceiq/lap-replay/server");
   const { readFile } = await import("node:fs/promises");
-  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: "relocation-e6" }), "lmu", { notifyDriverProfile: false });
+  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: "relocation-e6", durationSeconds: 14 }), "lmu", { notifyDriverProfile: false });
   const lapId = imported.laps[0].lapId;
   await runtime.reconcileLmuOpponentIndexes({ awaitPreparation: true });
   const sourceBefore = await getLapReplaySource(lapId);
@@ -189,10 +189,13 @@ import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
-import { reconcileLmuOpponentIndexes, getLmuOpponentIndexStatus, setLmuOpponentIndexTestPortForTest, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { reconcileLmuOpponentIndexes, getLmuOpponentIndexStatus, setLmuOpponentIndexTestPortForTest, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { startSessionOpponentRemoval, getSessionOpponentRemovalStatus } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
+import { replayRoutes } from "@raceiq/lap-replay/server";
+import type { OpponentLapCatalog } from "@raceiq/lap-replay-contracts";
 async function readSessionCaptureSource(lapId: number): Promise<SessionCaptureSource> {
   const source = await getLapReplaySource(lapId);
   if (!source) throw new Error(`Missing replay source for lap ${lapId}`);
@@ -217,13 +220,108 @@ function registerLmu(): void {
   registerServerGame(lmuServerAdapter);
 }
 
-test("shared imported source keeps opponent blocks until its final player-lap owner is deleted", async () => {
+interface IndexTestEvent { type: string; name?: string; id?: string; sourcePath?: string }
+
+function openIndexTestPort() {
+  const channel = new MessageChannel();
+  const discovered = new Set<string>();
+  const discoveryWaiters: { count: number; resolve(): void }[] = [];
+  let held: { name: string; resolve(event: IndexTestEvent): void } | null = null;
+  const release = (event: IndexTestEvent) => channel.port2.postMessage({ type: "release", id: event.id });
+  const closeRuntimePort = setLmuOpponentIndexTestPortForTest(channel.port1);
+  channel.port2.on("message", (event: IndexTestEvent) => {
+    if (event.type === "scheduler-request") {
+      discovered.add(event.sourcePath!);
+      for (const waiter of discoveryWaiters) if (discovered.size >= waiter.count) waiter.resolve();
+      return;
+    }
+    if (event.type !== "barrier") return;
+    if (!held || held.name !== event.name) { release(event); return; }
+    const { resolve } = held;
+    held = null;
+    resolve(event);
+  });
+  channel.port2.start();
+  return {
+    release,
+    holdNext(name: string): Promise<IndexTestEvent> {
+      const { promise, resolve } = Promise.withResolvers<IndexTestEvent>();
+      held = { name, resolve };
+      return promise;
+    },
+    /** An import requests one background discovery; wait for it so it cannot overlap later source writes. */
+    async importsDiscovered(count: number): Promise<void> {
+      startLmuOpponentIndexRuntime();
+      if (discovered.size >= count) return;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      discoveryWaiters.push({ count, resolve });
+      await promise;
+    },
+    close() {
+      closeRuntimePort();
+      channel.port1.close();
+      channel.port2.close();
+    },
+  };
+}
+
+/** Starts a removal and waits for its whole storage operation. */
+async function removeOpponents(sessionIds: number[]): Promise<void> {
+  const maintenance = getRecordingMaintenanceController();
+  const before = new Set(maintenance.fibers);
+  await startSessionOpponentRemoval({ sessionIds });
+  const started = [...maintenance.fibers].filter((fiber) => !before.has(fiber));
+  expect(started).toHaveLength(1);
+  await Promise.all(started.map((fiber) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    fiber.addObserver(() => resolve());
+    return promise;
+  }));
+}
+
+test("source changed while queued behind another build is indexed at its current identity", async () => {
   registerLmu();
-  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `ownership-${crypto.randomUUID()}` }), "lmu", { notifyDriverProfile: false });
+  const port = openIndexTestPort();
+  const sessionIds = new Set<number>();
+  const allowBuilds = beginRecordingStorageImport();
+  try {
+    const sources: SessionCaptureSource[] = [];
+    for (let index = 0; index < 2; index++) {
+      const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `queued-change-${crypto.randomUUID()}`, durationSeconds: 14 }), "lmu", { notifyDriverProfile: false });
+      for (const { sessionId } of imported.laps) sessionIds.add(sessionId);
+      sources.push(await readSessionCaptureSource(imported.laps[0]!.lapId));
+    }
+    const firstAdmission = port.holdNext("admission-granted");
+    allowBuilds();
+    startLmuOpponentIndexRuntime();
+    const admitted = await firstAdmission;
+    const waiting = sources.find(({ rawFile }) => rawFile !== admitted.sourcePath)!;
+    utimesSync(waiting.rawFile, new Date(1_700_000_100_000), new Date(1_700_000_100_000));
+    const secondAdmission = port.holdNext("admission-granted");
+    port.release(admitted);
+    const queued = await secondAdmission;
+    expect(queued.sourcePath).toBe(waiting.rawFile);
+    const preparation = reconcileLmuOpponentIndexes({ awaitPreparation: true });
+    port.release(queued);
+
+    expect(await preparation).toBe("ready");
+    for (const source of sources) expect((await getLmuOpponentIndexStatus(source)).indexState).toBe("ready");
+  } finally {
+    allowBuilds();
+    port.close();
+    for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
+  }
+});
+
+test("shared imported source keeps opponent lap files until its final player-lap owner is deleted", async () => {
+  registerLmu();
+  const port = openIndexTestPort();
+  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `ownership-${crypto.randomUUID()}`, durationSeconds: 26 }), "lmu", { notifyDriverProfile: false });
   const lapIds = [...new Set(imported.laps.map(({ lapId }) => lapId))];
   const sessionIds = [...new Set(imported.laps.map(({ sessionId }) => sessionId))];
-  expect(lapIds.length).toBeGreaterThan(1);
   try {
+    expect(lapIds.length).toBeGreaterThan(1);
+    await port.importsDiscovered(1);
     await reconcileLmuOpponentIndexes({ awaitPreparation: true });
     const source = await readSessionCaptureSource(lapIds[0]!);
     const sourcePath = source.rawFile;
@@ -247,13 +345,14 @@ test("shared imported source keeps opponent blocks until its final player-lap ow
     for (const lapId of lapIds.slice(1)) expect(await deleteLap(lapId)).toBe(true);
     expect(existsSync(ready.publicationPath!)).toBe(false);
   } finally {
+    port.close();
     for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
   }
 });
 
 test("removal while an index worker is gated cannot republish opponent artifacts", async () => {
   registerLmu();
-  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `removal-race-${crypto.randomUUID()}` }), "lmu", { notifyDriverProfile: false });
+  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `removal-race-${crypto.randomUUID()}`, durationSeconds: 14 }), "lmu", { notifyDriverProfile: false });
   const lapId = imported.laps[0]!.lapId;
   const sessionIds = [...new Set(imported.laps.map(({ sessionId }) => sessionId))];
   const source = await readSessionCaptureSource(lapId);
@@ -279,16 +378,7 @@ test("removal while an index worker is gated cannot republish opponent artifacts
     });
     channel.port2.postMessage({ type: "release", id: held.id });
     await preparation.catch(() => {});
-    const maintenance = getRecordingMaintenanceController();
-    const fibersBeforeRemoval = new Set(maintenance.fibers);
-    await startSessionOpponentRemoval({ sessionIds });
-    const removalFibers = [...maintenance.fibers].filter((fiber) => !fibersBeforeRemoval.has(fiber));
-    expect(removalFibers).toHaveLength(1);
-    await Promise.all(removalFibers.map((fiber) => {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      fiber.addObserver(() => resolve());
-      return promise;
-    }));
+    await removeOpponents(sessionIds);
     expect(getSessionOpponentRemovalStatus().status).toBe("success");
     const after = await getLmuOpponentIndexStatus(source);
     expect(after.indexState).not.toBe("ready");
@@ -303,3 +393,65 @@ test("removal while an index worker is gated cannot republish opponent artifacts
     for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
   }
 });
+
+type LapFileState = "loaded" | "deleted";
+
+/** Runs `change` after a request has read its opponent lap, or failed to, and before it answers. */
+async function answerAfterChange(
+  lapFile: LapFileState,
+  change: (source: SessionCaptureSource, sessionIds: number[]) => Promise<void> | void,
+  check: (response: Response, lapDirectory: string) => Promise<void>,
+): Promise<void> {
+  registerLmu();
+  const port = openIndexTestPort();
+  const imported = await importSessionBin(makeLmuOpponentCapture({ identity: `changed-read-${crypto.randomUUID()}`, durationSeconds: 14 }), "lmu", { notifyDriverProfile: false });
+  const lapId = imported.laps[0]!.lapId;
+  const sessionIds = [...new Set(imported.laps.map(({ sessionId }) => sessionId))];
+  const headers = { "X-Game-Id": "lmu" };
+  try {
+    await port.importsDiscovered(1);
+    await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+    const source = await readSessionCaptureSource(lapId);
+    const { publicationPath } = await getLmuOpponentIndexStatus(source);
+    const lapDirectory = join(dirname(publicationPath!), "laps");
+    const catalog = await (await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers })).json() as OpponentLapCatalog;
+    if (lapFile === "deleted") for (const name of readdirSync(lapDirectory)) rmSync(join(lapDirectory, name));
+
+    const atResponse = port.holdNext("before-opponent-response");
+    const response = replayRoutes.request(
+      `/api/laps/${lapId}/opponent-laps/${catalog.laps[0]!.opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`,
+      { headers },
+    );
+    const held = await atResponse;
+    await change(source, sessionIds);
+    port.release(held);
+    await check(await response, lapDirectory);
+  } finally {
+    port.close();
+    for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
+  }
+}
+
+for (const lapFile of ["loaded", "deleted"] as const) {
+  test(`removal while a request has its opponent lap ${lapFile} answers that the data was removed`, () => answerAfterChange(
+    lapFile,
+    (_source, sessionIds) => removeOpponents(sessionIds),
+    async (response, lapDirectory) => {
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ code: "OPPONENT_DATA_REMOVED" });
+      expect(existsSync(lapDirectory)).toBe(false);
+    },
+  ), 60_000);
+
+  test(`a new source revision while a request has its opponent lap ${lapFile} answers that the source changed`, () => answerAfterChange(
+    lapFile,
+    ({ rawFile }) => {
+      const manifest = JSON.parse(readFileSync(rawFile, "utf8")) as Record<string, unknown>;
+      writeFileSync(rawFile, JSON.stringify({ ...manifest, sourceRevision: crypto.randomUUID() }));
+    },
+    async (response) => {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "SOURCE_CHANGED" });
+    },
+  ), 60_000);
+}

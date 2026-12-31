@@ -12,7 +12,6 @@ import type {
 } from "./catalog/groups";
 
 export { SETUP_FORM_TAB_ORDER };
-export { normalizeAcEvoTuneSettings };
 
 // ACC stores nested JSON click values; AC Evo stores decoded flat knob values.
 // Both schemas retain native units and use the same field readers and writers.

@@ -16,10 +16,11 @@ import { createGunzip, createGzip } from "node:zlib";
 import { parseArgs } from "node:util";
 import { AMS2_DUMP_MAGIC } from "@raceiq/capture-formats/ams2/dump";
 import { IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION } from "@raceiq/capture-formats/iracing/dump-decoder";
+import { KUNOS_DUMP_FORMATS } from "@raceiq/capture-formats/kunos/dump";
 import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import { type GameId, KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { dumpSourceFramesAsync, KUNOS_DUMP_MAGIC } from "./dump-source-frames";
+import { dumpSourceFramesAsync } from "./dump-source-frames";
 import {
   RECORDING_FIXTURE_PART_BYTES,
   type RecordingFixtureIndexV3,
@@ -28,7 +29,7 @@ import {
 
 const root = resolve(import.meta.dir, "../../../..");
 
-export interface CreateRecordingFixtureOptions {
+interface CreateRecordingFixtureOptions {
   dumpPath: string;
   /** Directory that receives `<name>/fixture.json`. */
   outDir: string;
@@ -37,16 +38,16 @@ export interface CreateRecordingFixtureOptions {
 }
 
 /**
- * Header that dump mode writes for games with a native dump format: magic plus the current version, whose
+ * Headers that dump mode writes for games with a native dump format: magic plus the current version, whose
  * files carry raw records. UDP games write capture framing, which the `.riqdump` name alone identifies.
  */
-const DUMP_MODE_HEADERS: Partial<Record<GameId, { magic: Buffer; version: number }>> = {
-  // KunosRecorder's RECORDER_VERSION.
-  acc: { magic: KUNOS_DUMP_MAGIC, version: 3 },
-  "ac-evo": { magic: KUNOS_DUMP_MAGIC, version: 3 },
-  lmu: { magic: LMU_DUMP_MAGIC, version: LMU_DUMP_VERSION },
-  iracing: { magic: IRACING_DUMP_MAGIC, version: IRACING_DUMP_VERSION },
-  ams2: { magic: AMS2_DUMP_MAGIC, version: 1 },
+const DUMP_MODE_HEADERS: Partial<Record<GameId, readonly { magic: Buffer; version: number }[]>> = {
+  acc: [KUNOS_DUMP_FORMATS.acc],
+  // Dump mode wrote the same AC Evo records under ACC's header before AC Evo had its own.
+  "ac-evo": [KUNOS_DUMP_FORMATS["ac-evo"], KUNOS_DUMP_FORMATS.acc],
+  lmu: [{ magic: LMU_DUMP_MAGIC, version: LMU_DUMP_VERSION }],
+  iracing: [{ magic: IRACING_DUMP_MAGIC, version: IRACING_DUMP_VERSION }],
+  ams2: [{ magic: AMS2_DUMP_MAGIC, version: 1 }],
 };
 
 function fixtureNameFromPath(path: string): string {
@@ -94,7 +95,7 @@ async function assertDumpModeRecording(path: string, gameId: GameId, gzipped: bo
     if (size >= 12) break;
   }
   const header = Buffer.concat(chunks);
-  if (header.length < 12 || !header.subarray(0, 8).equals(expected.magic) || header.readUInt32LE(8) !== expected.version) {
+  if (header.length < 12 || !expected.some(({ magic, version }) => header.subarray(0, 8).equals(magic) && header.readUInt32LE(8) === version)) {
     throw new Error(legacy);
   }
 }

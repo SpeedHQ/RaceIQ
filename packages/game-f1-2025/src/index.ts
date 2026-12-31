@@ -107,6 +107,9 @@ export const f1ServerAdapter = {
   primeParserState(buf, state) {
     f1Parser.primeParserState(buf, state as never);
   },
+  openFrameSnapshot(state) {
+    return (state as F1StateAccumulator).openFrameSnapshot();
+  },
   createParserState: f1Parser.createParserState,
   captureParserCheckpoint(state) {
     if (!(state instanceof F1StateAccumulator)) throw new Error("Missing f1-2025 parser state for checkpoint");
@@ -116,6 +119,10 @@ export const f1ServerAdapter = {
     if (!(state instanceof F1StateAccumulator)) throw new Error("Missing f1-2025 parser state for checkpoint restore");
     state.restoreCheckpoint(payload);
     return state;
+  },
+  invalidateDriverEvidence(state) {
+    if (!(state instanceof F1StateAccumulator)) throw new Error("Missing f1-2025 parser state for driver evidence invalidation");
+    state.invalidateDriverEvidence();
   },
 
   aiSystemPrompt: F1_SYSTEM_PROMPT,

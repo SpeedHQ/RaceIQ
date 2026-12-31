@@ -3,13 +3,13 @@ import type { TrackFacts } from "@raceiq/shared/racing/tracks/facts";
 import type { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 import type { TrackSectors } from "@raceiq/shared/racing/tracks/sectors";
 import {
-  loadLabelledSegments,
   loadTrackFacts,
   loadTrackGeometry,
 } from "@raceiq/shared/racing/tracks/storage/meta";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { outlineLengthMeters } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
+import { loadTrackSegments } from "@raceiq/game-sdk/tracks/segments";
 
 interface Point {
   x: number;
@@ -54,9 +54,9 @@ export function resolveTrack(gameId: string | undefined, trackId: string | null 
   const id = trackId ?? null;
   const slug = gameId && id != null ? (tryGetServerGame(gameId)?.getSharedTrackName?.(id) ?? undefined) : undefined;
 
-  const facts = slug ? loadTrackFacts(slug) : null;
+  const facts = slug ? loadTrackFacts(slug, gameId) : null;
   const geometry = slug && gameId ? loadTrackGeometry(slug, gameId) : null;
-  const segments = slug && gameId ? loadLabelledSegments(slug, gameId) : [];
+  const segments = slug && gameId && id != null ? loadTrackSegments(slug, gameId, id) : [];
   const sectors = geometry?.sectors ?? { s1End: 1 / 3, s2End: 2 / 3 };
 
   return {

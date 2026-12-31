@@ -1,19 +1,26 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { buildRows, type RawUserTune } from "../tune/browser/buildRows";
+import { buildRows, type RawUserTune, rowTrackIds } from "../tune/browser/buildRows";
 import { SetupBrowser } from "../tune/browser/SetupBrowser";
-import type { SourceTab, TuneRow } from "../tune/browser/types";
+import type { SettingsSource, SourceTab, TuneRow } from "../tune/browser/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { SetupSettingsPanel } from "./SetupSettingsPanel";
-import type { CatalogTune, GameCarOption, SetupsMessages } from "../../contracts";
-import { useSetupsHost } from "../host";
+import { summarizeAcEvoKnobs } from "@raceiq/shared/racing/setups/ac-evo-content";
+import type { InspectedCarSetup } from "../../contracts";
+import { useInspectCarSetup } from "../queries/setup-files";
+import { accSettingGroups, acEvoSettingGroups } from "../tune/browser/setting-groups";
+import { PAGE_PILL } from "../tune/browser/styles";
+import type { CatalogTune, GameCarOption } from "../../contracts";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useCatalogTunes, useCloneCatalogTune, useDeleteTune, useDuplicateTune, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import type { InitialSetup, LibraryTune } from "../../contracts/start";
 import { NewExperimentModal } from "../tunes/experiment/NewExperimentModal";
 import { GameFileStatus, StartFromSetupButton } from "./GameFileStatus";
 
 const SOURCE_KEYS: Pick<SourceTab, "key">[] = [{ key: "all" }, { key: "community" }, { key: "user" }];
 
-function sourceLabels(m: SetupsMessages): Record<string, () => string> {
+function sourceLabels(): Record<string, () => string> {
   return { all: m.browser_all, community: m.browser_community, user: m.browser_yours };
 }
 
@@ -33,12 +40,30 @@ function useStartColumns(gameId: "acc" | "ac-evo" | null, tunes: LibraryTune[], 
   };
 }
 
-/** Timing-tower style tune browser for ACC / AC-EVO — same layout, filters,
- *  and pagination as the FM browser, with a game-specific read-only settings
- *  summary and an "Import from file" link instead of the built-in JSON
- *  file-picker (ACC/AC-EVO import from the game's own Setups folder). */
+/** AC Evo setups that kept their source file are read from it; older ones only have the values they were saved with. */
+function useSettingsSource(gameId: GameId): SettingsSource {
+  const { mutateAsync: inspect } = useInspectCarSetup();
+  return (row) => {
+    const settings = row.settings as Record<string, unknown>;
+    if (gameId !== "ac-evo") return accSettingGroups(settings);
+    const file = settings.carSetupBase64;
+    if (typeof file !== "string") {
+      const recorded = summarizeAcEvoKnobs(settings).map((section) => ({ ...section, rows: section.rows.filter((entry) => entry.num != null) }));
+      return acEvoSettingGroups(recorded, settings, settings as Record<string, number>);
+    }
+    return {
+      queryKey: ["carsetup-content", file],
+      queryFn: () => inspect(file),
+      toGroups: (data) => {
+        const { sections, knobs } = data as InspectedCarSetup;
+        return acEvoSettingGroups(sections, settings, knobs);
+      },
+    };
+  };
+}
+
+/** The setups list of ACC and AC Evo, whose setups are imported from the game's own Setups folder. */
 export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId; routePrefix: string; cars: GameCarOption[] }) {
-  const { formatLapTime, m, useCatalogTunes, useCloneCatalogTune, useDeleteTune, useDuplicateTune, useResolveNames, useUiStore, useUserTunes } = useSetupsHost();
   const navigate = useNavigate();
   const { data: userTunes = [] } = useUserTunes(gameId);
   const { data: apiCatalog = [] } = useCatalogTunes();
@@ -50,10 +75,12 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
   const startGameId = gameId === "acc" || gameId === "ac-evo" ? gameId : null;
   const startColumns = useStartColumns(startGameId, userTunes as LibraryTune[], setStarting);
 
-  const catalog: CatalogTune[] = apiCatalog;
-  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[], m, formatLapTime), [catalog, userTunes, m, formatLapTime]);
+  const settings = useSettingsSource(gameId);
 
-  const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
+  const catalog: CatalogTune[] = apiCatalog;
+  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
+
+  const trackIds = useMemo(() => rowTrackIds(rows), [rows]);
   const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);
   const { data: names } = useResolveNames(trackIds, carIds);
 
@@ -89,11 +116,12 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
     return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...opts];
   }, [rows, names, uiLocale]);
 
-  const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: sourceLabels(m)[s.key]() })), [m, uiLocale]);
+  const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: sourceLabels()[s.key]() })), [uiLocale]);
 
   return (
     <>
     <SetupBrowser
+      gameId={gameId}
       {...startColumns}
       rows={rows}
       carNames={carNames}
@@ -101,7 +129,7 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
       trackOptions={trackOptions}
       carOptions={carOptions}
       sources={sources}
-      renderSettings={(row: TuneRow) => <SetupSettingsPanel gameId={gameId} settings={row.settings as Record<string, unknown>} />}
+      settings={settings}
       onClone={(row: TuneRow) => clone.mutate(row.id)}
       onEdit={(row: TuneRow) => {
         if (row.dbId != null) navigate({ to: `${routePrefix}/setups/edit/${row.dbId}` });
@@ -117,7 +145,7 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId
       headerExtra={
         <Link
           to={`${routePrefix}/setups/import` as string}
-          className="text-app-compact font-semibold uppercase tracking-wide border border-app-border text-app-text-secondary hover:text-app-text px-3.5 py-2 rounded no-underline"
+          className={PAGE_PILL}
         >
           {m.setuptune_import_from_file()}
         </Link>

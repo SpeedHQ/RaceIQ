@@ -1,8 +1,9 @@
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { type PointerEvent, type ReactNode, useMemo, useState } from "react";
 import { cornerLabelsAt, type TrackPath } from "../debrief-model";
-import { PANEL_CLASS, PanelHeader, type Priority, SECTOR_COLORS, type Sectors, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
+import { CARD_CLASS, PanelHeader, type Priority, SECTOR_COLORS, type Sectors, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
 import { m } from "@raceiq/client-platform/messages";
+import { DotNumber } from "@raceiq/client-ui/dot-number";
 
 /** Issues at one corner share a lap fraction, so each spot shows its worst severity. */
 function issueMarkers(issues: readonly TuneIssue[]) {
@@ -74,7 +75,7 @@ export function TrackMapPanel({ path, sectors, sectorStarts, priorities, issues,
   const cursor = path && activeFraction != null ? path.at(activeFraction) : null;
   const corner = activeFraction == null ? undefined : cornerLabelsAt(corners ?? [], [activeFraction])[0];
   return (
-    <section aria-label={m.review_debrief_where_time_went()} className={`${PANEL_CLASS} ${className}`}>
+    <section aria-label={m.review_debrief_where_time_went()} className={`${CARD_CLASS} flex flex-col px-4.5 pt-5 pb-6 @4xl/workspace:px-7 @4xl/workspace:pb-7 ${className}`}>
       <PanelHeader title={m.review_debrief_where_time_went()}>
         <span className="text-app-compact text-app-text-muted">{m.review_debrief_where_time_went_hint()}</span>
       </PanelHeader>
@@ -114,14 +115,14 @@ export function TrackMapPanel({ path, sectors, sectorStarts, priorities, issues,
         </div>
       )}
       {sectors && (
-        <ul className="grid auto-cols-fr grid-flow-col divide-x divide-app-border border-t border-app-border">
+        <ul className="mt-4 grid auto-cols-fr grid-flow-col gap-x-4 border-t border-app-border pt-3">
           {sectors.map((sector) => (
-            <li key={sector.index} className="flex min-w-0 flex-col gap-0.5 px-3 py-1.5 hover:bg-app-surface-hover" onPointerEnter={() => setHoveredSector(sector.index)} onPointerLeave={() => setHoveredSector(null)}>
+            <li key={sector.index} className="-mx-2 flex min-w-0 flex-col gap-2 rounded-lg px-2 py-1 hover:bg-app-surface-hover" onPointerEnter={() => setHoveredSector(sector.index)} onPointerLeave={() => setHoveredSector(null)}>
               <span className="flex items-center gap-1.5 text-app-compact font-medium text-app-text-muted">
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SECTOR_COLORS[sector.status] }} />
                 S{sector.index}
               </span>
-              <span className="font-mono text-app-subtext font-semibold tabular-nums text-app-text">{sector.bestLapSec.toFixed(3)}</span>
+              <DotNumber value={sector.bestLapSec.toFixed(3)} className="text-xl leading-none text-app-text" />
               <span className="text-app-compact text-app-text-muted">{sector.status === "lost" ? `+${(sector.bestLapSec - sector.sessionBestSec).toFixed(3)}` : statusLabel[sector.status]()}</span>
             </li>
           ))}

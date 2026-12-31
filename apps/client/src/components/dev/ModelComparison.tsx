@@ -5,7 +5,7 @@ import { Switch } from "@raceiq/client-ui/switch";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody"
 import { SceneRuntime } from "@raceiq/scene-3d/wireframe/SceneRuntime"
 import { THREE_COLORS } from "@raceiq/scene-3d/wireframe-utils"
-import { DEMO_CAR, F1_CAR, LMU_HYPERCAR_CAR } from "../../data/car-models";
+import { DEMO_CAR, F1_CAR, LMU_HYPERCAR_CAR } from "@raceiq/client-platform/models/car-models";
 
 type ModelId = "gt3" | "f1" | "peugeot";
 type AssetChoice = "original" | "optimized";

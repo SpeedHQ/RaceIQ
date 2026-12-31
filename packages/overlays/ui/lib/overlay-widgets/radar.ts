@@ -17,7 +17,7 @@ export interface RadarDrawableCar {
   risk: LiveRiskLevel | null;
 }
 
-export type RadarProjection =
+type RadarProjection =
   | { state: "unsupported" }
   | { state: "waiting" }
   | {

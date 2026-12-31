@@ -6,8 +6,10 @@ import { radioWorker } from "./radio";
 import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
+import { gameImageOwner, gameImagesPath } from "@raceiq/shared/games/game-image-owner";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { assetPackManifest, gameFileRoots } from "@raceiq/shared/platform/runtime/asset-packs";
+import { beginRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -30,6 +32,23 @@ interface HttpServerOptions {
   access?: HttpAccess;
 }
 
+/** Folders that can hold one game's images; a packed build has only the installed packs. */
+function gameImageRoots(gameId: GameId, staticDir: string | null, devPublicDir: string | null): string[] {
+  if (staticDir && !assetPackManifest()) return [resolve(staticDir, "game-images", gameId)];
+  return assetPackManifest() || devPublicDir ? gameFileRoots(gameId).map((root) => resolve(root, "images")) : [];
+}
+
+async function gameImageResponse(path: string, roots: readonly string[]): Promise<Response> {
+  for (const root of roots) {
+    const filePath = resolve(root, path);
+    if (!filePath.startsWith(`${root}${sep}`)) continue;
+    const file = Bun.file(filePath);
+    if (await file.exists()) return new Response(file, { headers: { "X-RaceIQ": "1" } });
+  }
+  // The image can arrive with its asset pack, so browsers must ask again.
+  return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-RaceIQ": "1" } });
+}
+
 export function clearHttpPort(port: number): void {
   try {
     if (IS_WINDOWS) {
@@ -46,9 +65,10 @@ export function clearHttpPort(port: number): void {
 }
 
 export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
-  ...httpAccess,
-  authorize: (request) => httpAccess.authorize(request),
-  allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
+  ...getHttpAccess(),
+  authorize: (request) => getHttpAccess().authorize(request),
+  isSignedIn: (request) => getHttpAccess().isSignedIn(request),
+  allowsOrigin: (origin, request) => getHttpAccess().allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
   const listenSockets = new WeakSet<WSData>();
   const radioSockets = new WeakMap<WSData, RadioAudioClient>();
@@ -64,16 +84,26 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const denied = await access.authorize(req);
       if (denied) return denied;
       const url = new URL(req.url);
+      // Online account/transfer controls are local-only, even when telemetry
+      // endpoints intentionally listen on LAN interfaces.
+      if (url.pathname === "/api/online" || url.pathname.startsWith("/api/online/")) {
+        const peer = server.requestIP(req)?.address;
+        if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") {
+          return Response.json({ error: { code: "invalid_request", retryable: false, retryAfter: null } }, { status: 403 });
+        }
+      }
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });
+        const upgraded = server.upgrade(req, { data: {
+          createdAt: Date.now(), devTelemetrySubscribed: false, conversationAccess: await access.isSignedIn(req),
+        } });
         if (upgraded) return undefined as unknown as Response;
       }
 
       if (url.pathname === "/api/voice-chat/listen") {
         const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false };
         listenSockets.add(data);
-        if (server.upgrade(req, { data })) return undefined as unknown as Response;
+        if (withDirectLocalAiAccess(req, () => server.upgrade(req, { data }))) return undefined as unknown as Response;
       }
 
       if (url.pathname === RADIO_AUDIO_MAIN_PATH) {
@@ -88,6 +118,9 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
       }
+
+      const imageOwner = gameImageOwner(url.pathname);
+      if (imageOwner) return gameImageResponse(decodeURIComponent(url.pathname.slice(gameImagesPath(imageOwner).length)), gameImageRoots(imageOwner, staticDir, devPublicDir));
 
       if (staticDir) {
         const pathname = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
@@ -125,27 +158,6 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
           }
         }
       }
-      const pathname = decodeURIComponent(url.pathname);
-      const gameAsset = pathname.startsWith("/car-images/f1/")
-        ? { game: "f1-2025", relative: pathname.slice(1) }
-        : pathname.startsWith("/car-images/ac-evo-")
-          ? { game: "ac-evo", relative: pathname.slice(1) }
-        : pathname.startsWith("/car-images/acc-")
-          ? { game: "acc", relative: pathname.slice(1) }
-          : pathname.startsWith("/car-images/")
-            ? { game: "fm-2023", relative: pathname.slice(1) }
-            : pathname.startsWith("/iracing-car-images/")
-              ? { game: "iracing", relative: pathname.slice(1) }
-              : null;
-      if (devPublicDir && gameAsset) {
-        const root = resolve(gameAssetsDir(gameAsset.game), "public");
-        const filePath = resolve(root, gameAsset.relative);
-        if (filePath.startsWith(`${root}${sep}`)) {
-          const file = Bun.file(filePath);
-          if (await file.exists()) return new Response(file);
-        }
-      }
-
       return app.fetch(req);
     },
     websocket: {

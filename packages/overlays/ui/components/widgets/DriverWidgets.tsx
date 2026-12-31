@@ -2,7 +2,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import { DASH, deltaColor, formatOverlayDelta, formatOverlayFixed, formatOverlayLapTime, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const SHIFT_LIGHTS = 15;
 const SHIFT_LIGHT_START = 0.6;

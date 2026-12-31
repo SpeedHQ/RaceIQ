@@ -1,15 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { constants } from "node:fs";
-import type { Stats } from "node:fs";
+import type { BigIntStats, Stats } from "node:fs";
 import { copyFile, lstat, mkdir, open, readFile, realpath, rename, rm, readdir, unlink, rmdir, link, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { clearSessionCaptureCache } from "./source-loader";
-import { getSessionCaptureSourceRevision } from "../db/session-queries";
+import { getSessionCaptureSourceRevision, recordedLapSelection, recordedLapWindows } from "../db/session-queries";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
@@ -18,7 +18,8 @@ import { isSessionActive } from "./session-activity";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { enqueueLmuOpponentIndex, invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
-import { hasPendingLayoutMigration } from "./layout-migration-journal";
+import { canonicalFilesystemPath, hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 
 export type RecordingDirectoryMoveStatus = { operationId: string | null; state: "idle" | "moving" | "complete" | "error"; phase: "copying" | "committing" | "removing-sources" | null; completedFiles: number; totalFiles: number; directory: string; code: string | null; error: string | null };
 type Entry = { source: string; destination: string; size: number; sha256: string; published: boolean; publication?: { dev: string; ino: string } };
@@ -30,11 +31,18 @@ const defaultMoveHooks: Required<MoveTestHooks> = { copyFile, saveSettings, unli
 const journalPath = resolve(resolveDataDir(), "recording-directory-move.json");
 let status: RecordingDirectoryMoveStatus = { operationId: null, state: "idle", phase: null, completedFiles: 0, totalFiles: 0, directory: resolveRecordingDirectory(), code: null, error: null };
 let active = false;
-function isContained(root: string, path: string): boolean { const part = relative(root, path); return part !== "" && part !== ".." && !part.startsWith(`..${sep}`) && !isAbsolute(part); }
 async function hashFile(path: string): Promise<{ size: number; sha256: string }> {
   const hash = createHash("sha256"); let size = 0;
   for await (const chunk of createReadStream(path)) { size += chunk.length; hash.update(chunk); }
   return { size, sha256: hash.digest("hex") };
+}
+async function holdsRecording(path: string, entry: Entry): Promise<boolean> {
+  const digest = await hashFile(path);
+  return digest.size === entry.size && digest.sha256 === entry.sha256;
+}
+/** Whether this move wrote the file; journals from older versions recorded no identity to compare. */
+function isPublishedFile(info: BigIntStats, publication: Entry["publication"]): boolean {
+  return info.isFile() && (!publication || String(info.dev) === publication.dev && String(info.ino) === publication.ino);
 }
 async function persistJournal(journal: Journal): Promise<void> {
   const temporary = `${journalPath}.${journal.operationId}.tmp`;
@@ -60,24 +68,108 @@ async function canonicalExistingParent(path: string): Promise<string> {
     }
   }
 }
-async function canonicalizePath(path: string): Promise<string> {
-  let current = resolve(path);
-  const suffix: string[] = [];
-  while (true) {
-    try { return resolve(await realpath(current), ...suffix); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      const parent = dirname(current);
-      if (parent === current) throw error;
-      suffix.unshift(basename(current));
-      current = parent;
-    }
+const JOURNAL_REFERENCE_FIELDS = new Map<JournalReference["table"], ReadonlyArray<JournalReference["field"]>>([
+  ["sessions", ["rawFile", "captureManifestFile", "captureArchiveFile"]],
+  ["sessionCaptureSplitJobs", ["sourcePath", "stagingPath"]],
+  ["liveCaptures", ["sourcePath", "archivePath"]],
+]);
+const LEGACY_ENTRY_KEYS = ["source", "destination", "size", "sha256"];
+const ENTRY_KEYS = [...LEGACY_ENTRY_KEYS, "published"];
+const PUBLISHED_ENTRY_KEYS = [...ENTRY_KEYS, "publication"];
+const LEGACY_REFERENCE_KEYS = ["sessionId", "oldPath", "newPath"];
+const REFERENCE_KEYS = [...LEGACY_REFERENCE_KEYS, "table", "field"];
+function hasExactKeys(record: object, keys: string[]): boolean {
+  return Object.keys(record).length === keys.length && keys.every((key) => Object.hasOwn(record, key));
+}
+function isAbsolutePath(path: unknown): path is string {
+  return typeof path === "string" && isAbsolute(path);
+}
+/** The destination keeps the source's place below the root, and the source is not already in the new root. */
+function isMirroredPath(oldRoot: string, newRoot: string, source: string, destination: string): boolean {
+  return isContained(oldRoot, source) && !isContained(newRoot, source) && destination === resolve(newRoot, relative(oldRoot, source));
+}
+function isValidPublication(publication: Entry["publication"]): boolean {
+  return !!publication && typeof publication === "object" && hasExactKeys(publication, ["dev", "ino"])
+    && typeof publication.dev === "string" && typeof publication.ino === "string";
+}
+/** Older versions wrote entries without the publication state, or without the published file's identity. */
+function hasKnownEntryFields(entry: Entry): boolean {
+  if (hasExactKeys(entry, LEGACY_ENTRY_KEYS)) return true;
+  if (typeof entry.published !== "boolean") return false;
+  return hasExactKeys(entry, ENTRY_KEYS) || hasExactKeys(entry, PUBLISHED_ENTRY_KEYS) && isValidPublication(entry.publication);
+}
+function hasValidDigest(entry: Entry): boolean {
+  return Number.isSafeInteger(entry.size) && entry.size >= 0 && typeof entry.sha256 === "string" && /^[a-f0-9]{64}$/.test(entry.sha256);
+}
+function isValidEntryShape(entry: Entry, oldRoot: string, newRoot: string): boolean {
+  if (!hasKnownEntryFields(entry) || !hasValidDigest(entry)) return false;
+  if (!isAbsolutePath(entry.source) || !isAbsolutePath(entry.destination)) return false;
+  const destination = resolve(entry.destination);
+  return isContained(newRoot, destination) && isMirroredPath(oldRoot, newRoot, resolve(entry.source), destination);
+}
+async function isFileOrMissing(path: string): Promise<boolean> {
+  try { return (await lstat(path)).isFile(); }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; }
+}
+async function hasParentInside(root: string, path: string): Promise<boolean> {
+  try {
+    const parent = await canonicalExistingParent(dirname(path));
+    return parent === root || isContained(root, parent);
+  } catch { return false; }
+}
+/** Neither path leaves its root through a link or is occupied by anything but a file. */
+async function hasSafeLocations(oldRoot: string, source: string, newRoot: string, destination: string): Promise<boolean> {
+  if (await hasSymlinkDirectory(oldRoot, source) || await hasSymlinkDirectory(newRoot, destination)) return false;
+  if (!(await isFileOrMissing(source)) || !(await isFileOrMissing(destination))) return false;
+  return await hasParentInside(oldRoot, source) && await hasParentInside(newRoot, destination);
+}
+async function hasValidEntries(entries: Entry[], oldRoot: string, newRoot: string): Promise<boolean> {
+  const entrySources = new Set<string>(), entryDestinations = new Set<string>();
+  for (const entry of entries) {
+    if (!isValidEntryShape(entry, oldRoot, newRoot)) return false;
+    const source = resolve(entry.source), destination = resolve(entry.destination);
+    if (entrySources.has(source) || entryDestinations.has(destination)) return false;
+    if (!(await hasSafeLocations(oldRoot, source, newRoot, destination))) return false;
+    entrySources.add(source); entryDestinations.add(destination);
   }
+  return true;
+}
+/** Older versions relocated only `sessions.rawFile`, so their references name no column. */
+function hasKnownReferenceFields(reference: JournalReference): boolean {
+  if (hasExactKeys(reference, LEGACY_REFERENCE_KEYS)) return true;
+  return hasExactKeys(reference, REFERENCE_KEYS) && !!JOURNAL_REFERENCE_FIELDS.get(reference.table)?.includes(reference.field);
+}
+function isValidReferenceShape(value: unknown): value is JournalReference {
+  if (!value || typeof value !== "object") return false;
+  const reference = value as JournalReference;
+  return hasKnownReferenceFields(reference) && Number.isSafeInteger(reference.sessionId) && reference.sessionId > 0
+    && isAbsolutePath(reference.oldPath) && isAbsolutePath(reference.newPath);
+}
+/** The path itself when the recording or its root no longer exists; null when either cannot be inspected. */
+async function canonicalRecordingPath(root: string, path: string): Promise<string | null> {
+  try {
+    if (!(await lstat(root)).isDirectory()) return null;
+    return await canonicalFilesystemPath(path);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? path : null;
+  }
+}
+async function hasValidReferences(references: unknown[], oldRoot: string, newRoot: string): Promise<boolean> {
+  const referenceKeys = new Set<string>();
+  for (const reference of references) {
+    if (!isValidReferenceShape(reference)) return false;
+    const key = `${reference.table ?? "sessions"}\0${reference.field ?? "rawFile"}\0${reference.sessionId}`;
+    const newPath = resolve(reference.newPath);
+    if (referenceKeys.has(key) || !isContained(newRoot, newPath)) return false;
+    const canonicalPath = await canonicalRecordingPath(oldRoot, resolve(reference.oldPath));
+    if (canonicalPath === null || !isMirroredPath(oldRoot, newRoot, canonicalPath, newPath)) return false;
+    referenceKeys.add(key);
+  }
+  return true;
 }
 async function isValidJournal(value: unknown): Promise<boolean> {
   if (!value || typeof value !== "object") return false;
   const journal = value as Journal;
-  const hasExactKeys = (record: object, keys: string[]) => Object.keys(record).length === keys.length && keys.every((key) => Object.hasOwn(record, key));
   if (!hasExactKeys(journal, ["version", "operationId", "oldDirectory", "newDirectory", "oldSetting", "entries", "references"])
     || journal.version !== 1 || typeof journal.operationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(journal.operationId)
     || typeof journal.oldDirectory !== "string" || typeof journal.newDirectory !== "string"
@@ -87,70 +179,13 @@ async function isValidJournal(value: unknown): Promise<boolean> {
   const oldRoot = resolve(journal.oldDirectory), newRoot = resolve(journal.newDirectory);
   if (oldRoot !== journal.oldDirectory || newRoot !== journal.newDirectory || oldRoot === newRoot || isContained(newRoot, oldRoot)) return false;
   const dataRoot = await realpath(resolveDataDir()).catch(() => "");
-  const nestedDestination = isContained(oldRoot, newRoot);
-  if (!dataRoot || oldRoot === parse(oldRoot).root || newRoot === parse(newRoot).root
-    || oldRoot === dataRoot || isContained(oldRoot, dataRoot)
-    || newRoot === dataRoot || isContained(dataRoot, newRoot) && !(nestedDestination && isContained(dataRoot, oldRoot))
-    || isContained(newRoot, dataRoot)) return false;
-  const entrySources = new Set<string>(), entryDestinations = new Set<string>();
-  for (const entry of journal.entries) {
-    const legacyEntry = hasExactKeys(entry, ["source", "destination", "size", "sha256"]);
-    const currentEntry = hasExactKeys(entry, ["source", "destination", "size", "sha256", "published"]);
-    const ownedEntry = hasExactKeys(entry, ["source", "destination", "size", "sha256", "published", "publication"]);
-    if ((!legacyEntry && !currentEntry && !ownedEntry) || typeof entry.source !== "string" || typeof entry.destination !== "string"
-      || (!legacyEntry && typeof entry.published !== "boolean")
-      || (ownedEntry && (!entry.publication || typeof entry.publication !== "object"
-        || !hasExactKeys(entry.publication, ["dev", "ino"]) || typeof entry.publication.dev !== "string" || typeof entry.publication.ino !== "string"))
-      || !isAbsolute(entry.source) || !isAbsolute(entry.destination) || !isContained(oldRoot, resolve(entry.source))
-      || isContained(newRoot, resolve(entry.source)) || !isContained(newRoot, resolve(entry.destination))
-      || resolve(entry.destination) !== resolve(newRoot, relative(oldRoot, resolve(entry.source)))
-      || !Number.isSafeInteger(entry.size) || entry.size < 0 || typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)) return false;
-    const source = resolve(entry.source), destination = resolve(entry.destination);
-    if (entrySources.has(source) || entryDestinations.has(destination)) return false;
-    if (await hasSymlinkDirectory(oldRoot, source) || await hasSymlinkDirectory(newRoot, destination)) return false;
-    for (const path of [source, destination]) {
-      try { if (!(await lstat(path)).isFile()) return false; }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false; }
-    }
-    try {
-      const sourceParent = await canonicalExistingParent(dirname(source));
-      const destinationParent = await canonicalExistingParent(dirname(destination));
-      if (!isContained(oldRoot, sourceParent) && sourceParent !== oldRoot) return false;
-      if (!isContained(newRoot, destinationParent) && destinationParent !== newRoot) return false;
-    } catch { return false; }
-    entrySources.add(source); entryDestinations.add(destination);
-  }
-  const referenceKeys = new Set<string>();
-  for (const rawRef of journal.references as unknown[]) {
-    if (!rawRef || typeof rawRef !== "object") return false;
-    const ref = rawRef as JournalReference;
-    const legacyRef = hasExactKeys(rawRef, ["sessionId", "oldPath", "newPath"]);
-    const currentRef = hasExactKeys(rawRef, ["sessionId", "table", "field", "oldPath", "newPath"]);
-    const validCurrentReference = !currentRef
-      || (ref.table === "sessions" && (ref.field === "rawFile" || ref.field === "captureManifestFile" || ref.field === "captureArchiveFile"))
-      || (ref.table === "sessionCaptureSplitJobs" && (ref.field === "sourcePath" || ref.field === "stagingPath"))
-      || (ref.table === "liveCaptures" && (ref.field === "sourcePath" || ref.field === "archivePath"));
-    if ((!legacyRef && !currentRef) || !Number.isSafeInteger(ref.sessionId) || ref.sessionId <= 0
-      || !validCurrentReference || typeof ref.oldPath !== "string" || !isAbsolute(ref.oldPath)
-      || typeof ref.newPath !== "string" || !isAbsolute(ref.newPath)) return false;
-    const field = legacyRef ? "rawFile" : ref.field;
-    const table = legacyRef ? "sessions" : ref.table;
-    const key = `${table}\0${field}\0${ref.sessionId}`;
-    const oldPath = resolve(ref.oldPath), newPath = resolve(ref.newPath);
-    if (referenceKeys.has(key) || !isContained(newRoot, newPath)) return false;
-    let canonicalPath: string;
-    try {
-      const rootInfo = await lstat(oldRoot);
-      if (!rootInfo.isDirectory()) return false;
-      canonicalPath = await canonicalizePath(oldPath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
-      canonicalPath = oldPath;
-    }
-    if (isContained(newRoot, canonicalPath) || !isContained(oldRoot, canonicalPath) || newPath !== resolve(newRoot, relative(oldRoot, canonicalPath))) return false;
-    referenceKeys.add(key);
-  }
-  return true;
+  if (!dataRoot) return false;
+  const nestedDestination = isContained(oldRoot, newRoot) && isContained(dataRoot, oldRoot);
+  const oldRootReserved = oldRoot === parse(oldRoot).root || oldRoot === dataRoot || isContained(oldRoot, dataRoot);
+  const newRootReserved = newRoot === parse(newRoot).root || newRoot === dataRoot || isContained(newRoot, dataRoot)
+    || isContained(dataRoot, newRoot) && !nestedDestination;
+  if (oldRootReserved || newRootReserved) return false;
+  return await hasValidEntries(journal.entries, oldRoot, newRoot) && await hasValidReferences(journal.references, oldRoot, newRoot);
 }
 async function validateDirectory(input: string): Promise<string> {
   if (typeof input !== "string" || !input.trim() || input.includes("\0") || !isAbsolute(input)) throw Object.assign(new Error("Directory must be an absolute path"), { code: "INVALID_DIRECTORY" });
@@ -267,14 +302,11 @@ async function updateReferences(references: Journal["references"], pathKey: "old
               .where(eq(sessionCaptureSplitJobs.sessionId, reference.sessionId)).run();
           } else {
             const [session, lapRows] = await Promise.all([
-              tx.select({ gameId: sessions.gameId }).from(sessions).where(eq(sessions.id, reference.sessionId)).get(),
-              tx.select({ id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
-                .from(laps).where(eq(laps.sessionId, reference.sessionId)).all(),
+              tx.select({ gameId: sessions.gameId, originalActivityId: sessions.originalActivityId, originalSourceRevision: sessions.originalSourceRevision }).from(sessions).where(eq(sessions.id, reference.sessionId)).get(),
+              tx.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, reference.sessionId)).all(),
             ]);
             if (!session) throw new Error(`Split job session ${reference.sessionId} disappeared during recording relocation`);
-            const windows = lapRows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-              .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-              .sort((a, b) => a.startByteOffset - b.startByteOffset);
+            const windows = recordedLapWindows(lapRows, session);
             const pendingSourceRevision = getSessionCaptureSourceRevision(source, windows, session.gameId);
             await tx.update(sessionCaptureSplitJobs).set({ sourcePath, pendingSourceRevision })
               .where(eq(sessionCaptureSplitJobs.sessionId, reference.sessionId)).run();
@@ -328,12 +360,15 @@ async function invalidateRelocatedOpponentIndexes(journal: Journal): Promise<str
 }
 
 async function cleanupSources(journal: Journal, removeSource: typeof unlink = unlink): Promise<void> {
+  // After a power cut the database could otherwise point to the old folder again.
+  if (!await flushDatabaseToDisk()) {
+    throw Object.assign(new Error("The database is in use, so the old recordings were kept"), { code: "SOURCE_CLEANUP_FAILED" });
+  }
   const relocatedOpponentSources = await invalidateRelocatedOpponentIndexes(journal);
   const residual: string[] = [];
   for (const entry of journal.entries) {
     try {
-      const digest = await hashFile(entry.source);
-      if (digest.size === entry.size && digest.sha256 === entry.sha256) await removeSource(entry.source);
+      if (await holdsRecording(entry.source, entry)) await removeSource(entry.source);
       else residual.push(entry.source);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") residual.push(entry.source);
@@ -352,27 +387,45 @@ async function cleanupOwnedTemporary(entry: Entry, operationId: string, root: st
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   });
-  if (!info || !info.isFile() || String(info.dev) !== entry.publication.dev || String(info.ino) !== entry.publication.ino) return;
-  const digest = await hashFile(temporary);
-  if (digest.size !== entry.size || digest.sha256 !== entry.sha256) return;
-  await rm(temporary);
+  if (!info || !isPublishedFile(info, entry.publication)) return;
+  if (await holdsRecording(temporary, entry)) await rm(temporary);
 }
-async function executeMove(directory: string, operationId: string, hooks: Required<MoveTestHooks>): Promise<void> {
-  const setting = loadSettings().recordingDirectory;
-  const rawOld = resolveRecordingDirectory();
-  const oldDirectory = await realpath(rawOld).catch((error) => (error as NodeJS.ErrnoException).code === "ENOENT" ? resolve(rawOld) : Promise.reject(error));
-  const newDirectory = await validateDirectory(directory);
-  const lexicalOldDirectory = resolve(rawOld);
-  const liveCapture = await readDb.select({ sessionId: liveCaptures.sessionId }).from(liveCaptures)
-    .where(sql`${liveCaptures.status} IN ('recording', 'finalizing', 'recovering')`).limit(1).get();
-  if (liveCapture) throw Object.assign(new Error("Live capture storage is active or recovering"), { code: "RECORDING_ACTIVE" });
-  if (oldDirectory === newDirectory) return;
+/** A member that no longer exists is skipped, so its manifest and the other members still move. */
+async function addManifestMember(files: Set<string>, oldDirectory: string, manifestPath: string, member: string): Promise<void> {
+  const path = resolve(dirname(manifestPath), member);
+  if (!isContained(oldDirectory, path) || await hasSymlinkDirectory(oldDirectory, path)) return;
+  try {
+    if ((await lstat(path)).isFile()) files.add(await realpath(path));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+async function addManifestMembers(files: Set<string>, oldDirectory: string, manifestPath: string): Promise<void> {
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    archiveFile?: unknown;
+    opponentCompanion?: { file?: unknown };
+    chunks?: Array<{ path?: unknown }>;
+  };
+  if (typeof manifest.archiveFile === "string") {
+    await addManifestMember(files, oldDirectory, manifestPath, manifest.archiveFile);
+  }
+  const companionFile = manifest.opponentCompanion?.file;
+  if (typeof companionFile === "string" && basename(companionFile) === companionFile) {
+    await addManifestMember(files, oldDirectory, manifestPath, companionFile);
+  }
+  for (const chunk of manifest.chunks ?? []) {
+    if (typeof chunk.path === "string") await addManifestMember(files, oldDirectory, manifestPath, chunk.path);
+  }
+}
+/** Lists every file to move and every database path to rewrite, without changing either. */
+async function collectRelocation(oldDirectory: string, lexicalOldDirectory: string, newDirectory: string): Promise<{ files: Set<string>; references: JournalReference[] }> {
   const [rows, jobs, captures] = await Promise.all([
     readDb.select({ id: sessions.id, rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile }).from(sessions).all(),
     readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId, sourcePath: sessionCaptureSplitJobs.sourcePath, stagingPath: sessionCaptureSplitJobs.stagingPath }).from(sessionCaptureSplitJobs).all(),
     readDb.select({ sessionId: liveCaptures.sessionId, sourcePath: liveCaptures.sourcePath, archivePath: liveCaptures.archivePath }).from(liveCaptures).where(eq(liveCaptures.status, "sealed")).all(),
   ]);
-  const files = new Set(await enumerate(oldDirectory, newDirectory)); const references: Journal["references"] = [];
+  const files = new Set(await enumerate(oldDirectory, newDirectory));
+  const references: Journal["references"] = [];
   const relocateReference = async (sessionId: number, table: "sessions" | "sessionCaptureSplitJobs" | "liveCaptures", field: ReferenceField, value: string | null) => {
     if (!value) return;
     const rawPath = resolve(value);
@@ -384,34 +437,8 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
       if (!sourceInfo.isFile()) return;
       const canonicalSource = await realpath(rawPath);
       if (!isContained(oldDirectory, canonicalSource) || isContained(newDirectory, canonicalSource)) return;
+      if (table === "sessions" && field === "captureManifestFile") await addManifestMembers(files, oldDirectory, canonicalSource);
       references.push({ sessionId, table, field, oldPath: value, newPath: resolve(newDirectory, relative(oldDirectory, canonicalSource)) });
-      if (table === "sessions" && field === "captureManifestFile") {
-        const manifest = JSON.parse(await readFile(canonicalSource, "utf8")) as {
-          archiveFile?: unknown;
-          opponentCompanion?: { file?: unknown };
-          chunks?: Array<{ path?: unknown }>;
-        };
-        if (typeof manifest.archiveFile === "string") {
-          const archivePath = resolve(dirname(canonicalSource), manifest.archiveFile);
-          if (isContained(oldDirectory, archivePath) && !await hasSymlinkDirectory(oldDirectory, archivePath)) {
-            try { if ((await lstat(archivePath)).isFile()) files.add(await realpath(archivePath)); }
-            catch (archiveError) { if ((archiveError as NodeJS.ErrnoException).code !== "ENOENT") throw archiveError; }
-          }
-        }
-        if (typeof manifest.opponentCompanion?.file === "string" && basename(manifest.opponentCompanion.file) === manifest.opponentCompanion.file) {
-          const companionPath = resolve(dirname(canonicalSource), manifest.opponentCompanion.file);
-          if (isContained(oldDirectory, companionPath) && !await hasSymlinkDirectory(oldDirectory, companionPath)) {
-            try { if ((await lstat(companionPath)).isFile()) files.add(await realpath(companionPath)); }
-            catch (companionError) { if ((companionError as NodeJS.ErrnoException).code !== "ENOENT") throw companionError; }
-          }
-        }
-        for (const chunk of manifest.chunks ?? []) {
-          if (typeof chunk.path !== "string") continue;
-          const chunkPath = resolve(dirname(canonicalSource), chunk.path);
-          if (!isContained(oldDirectory, chunkPath) || await hasSymlinkDirectory(oldDirectory, chunkPath)) continue;
-          if ((await lstat(chunkPath)).isFile()) files.add(await realpath(chunkPath));
-        }
-      }
       files.add(canonicalSource);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -432,70 +459,92 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     await relocateReference(row.sessionId, "liveCaptures", "sourcePath", row.sourcePath);
     await relocateReference(row.sessionId, "liveCaptures", "archivePath", row.archivePath);
   }
+  return { files, references };
+}
+async function publishEntries(journal: Journal, temporaryFiles: string[], copyRecording: typeof copyFile): Promise<void> {
+  for (const entry of journal.entries) {
+    if (await hasSymlinkDirectory(journal.newDirectory, entry.destination)) throw Object.assign(new Error(`Destination path contains a symbolic link: ${entry.destination}`), { code: "DESTINATION_CONFLICT" });
+    await mkdir(dirname(entry.destination), { recursive: true });
+    const temporary = `${entry.destination}.move-${journal.operationId}.tmp`;
+    await copyRecording(entry.source, temporary, constants.COPYFILE_EXCL);
+    temporaryFiles.push(temporary);
+    const out = await open(temporary, "r+"); try { await out.sync(); } finally { await out.close(); }
+    if (!(await holdsRecording(temporary, entry))) throw Object.assign(new Error("Copied recording verification failed"), { code: "STORAGE_IO_ERROR" });
+    const stagedInfo = await lstat(temporary, { bigint: true });
+    entry.publication = { dev: String(stagedInfo.dev), ino: String(stagedInfo.ino) };
+    await persistJournal(journal);
+    try { await link(temporary, entry.destination); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw Object.assign(new Error(`Destination recording already exists: ${entry.destination}`), { code: "DESTINATION_CONFLICT" });
+      throw error;
+    }
+    await unlink(temporary);
+    temporaryFiles.pop();
+    entry.published = true;
+    await persistJournal(journal);
+    const finalFile = await open(entry.destination, "r+");
+    try { await finalFile.sync(); } finally { await finalFile.close(); }
+    status = { ...status, completedFiles: status.completedFiles + 1 };
+  }
+}
+/** Deletes only files this move published and nobody changed since. */
+async function removePublishedDestinations(journal: Journal): Promise<void> {
+  for (const entry of journal.entries) {
+    if ((!entry.published && !entry.publication) || await hasSymlinkDirectory(journal.newDirectory, entry.destination)) continue;
+    try {
+      const info = await lstat(entry.destination, { bigint: true });
+      if (isPublishedFile(info, entry.publication) && await holdsRecording(entry.destination, entry)) await rm(entry.destination);
+    } catch (cleanupError) {
+      if ((cleanupError as NodeJS.ErrnoException).code !== "ENOENT") throw cleanupError;
+    }
+  }
+}
+async function executeMove(directory: string, operationId: string, hooks: Required<MoveTestHooks>): Promise<void> {
+  const setting = loadSettings().recordingDirectory;
+  const rawOld = resolveRecordingDirectory();
+  const oldDirectory = await realpath(rawOld).catch((error) => (error as NodeJS.ErrnoException).code === "ENOENT" ? resolve(rawOld) : Promise.reject(error));
+  const newDirectory = await validateDirectory(directory);
+  const lexicalOldDirectory = resolve(rawOld);
+  const liveCapture = await readDb.select({ sessionId: liveCaptures.sessionId }).from(liveCaptures)
+    .where(sql`${liveCaptures.status} IN ('recording', 'finalizing', 'recovering')`).limit(1).get();
+  if (liveCapture) throw Object.assign(new Error("Live capture storage is active or recovering"), { code: "RECORDING_ACTIVE" });
+  if (oldDirectory === newDirectory) return;
+  const { files, references } = await collectRelocation(oldDirectory, lexicalOldDirectory, newDirectory);
   const entries: Entry[] = [];
   for (const source of files) {
     const digest = await hashFile(source);
     entries.push({ source, destination: resolve(newDirectory, relative(oldDirectory, source)), ...digest, published: false });
   }
   const journal: Journal = { version: 1, operationId, oldDirectory, newDirectory, oldSetting: setting, entries, references };
-  await persistJournal(journal);
-  status = { ...status, phase: "copying", totalFiles: entries.length, completedFiles: 0 };
-  const temporaryFiles: string[] = [];
-  let referencesUpdated = false;
+  const sessionIds = [...new Set(references.map((reference) => reference.sessionId))].sort((a, b) => a - b);
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
-    for (const entry of entries) {
-      if (await hasSymlinkDirectory(newDirectory, entry.destination)) throw Object.assign(new Error(`Destination path contains a symbolic link: ${entry.destination}`), { code: "DESTINATION_CONFLICT" });
-      await mkdir(dirname(entry.destination), { recursive: true });
-      const temporary = `${entry.destination}.move-${operationId}.tmp`;
-      await hooks.copyFile(entry.source, temporary, constants.COPYFILE_EXCL);
-      temporaryFiles.push(temporary);
-      const out = await open(temporary, "r+"); try { await out.sync(); } finally { await out.close(); }
-      const digest = await hashFile(temporary);
-      if (digest.size !== entry.size || digest.sha256 !== entry.sha256) throw Object.assign(new Error("Copied recording verification failed"), { code: "STORAGE_IO_ERROR" });
-      const stagedInfo = await lstat(temporary, { bigint: true });
-      entry.publication = { dev: String(stagedInfo.dev), ino: String(stagedInfo.ino) };
-      await persistJournal(journal);
-      try { await link(temporary, entry.destination); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") throw Object.assign(new Error(`Destination recording already exists: ${entry.destination}`), { code: "DESTINATION_CONFLICT" });
-        throw error;
-      }
-      await unlink(temporary);
-      temporaryFiles.pop();
-      entry.published = true;
-      await persistJournal(journal);
-      const finalFile = await open(entry.destination, "r+");
-      try { await finalFile.sync(); } finally { await finalFile.close(); }
-      status = { ...status, completedFiles: status.completedFiles + 1 };
-    }
+  const temporaryFiles: string[] = [];
+  let referencesTouched = false;
+  try {
+    await persistJournal(journal);
+    status = { ...status, phase: "copying", totalFiles: entries.length, completedFiles: 0 };
+    await publishEntries(journal, temporaryFiles, hooks.copyFile);
     status = { ...status, phase: "committing" };
-    await updateReferences(references, "newPath"); referencesUpdated = true;
+    // Set before the update: it can fail after the database already accepted the new paths.
+    referencesTouched = true;
+    await updateReferences(references, "newPath");
     hooks.saveSettings({ ...loadSettings(), recordingDirectory: newDirectory });
     status = { ...status, directory: newDirectory, phase: "removing-sources" };
     await cleanupSources(journal, hooks.unlink);
   } catch (error) {
-    if (resolveRecordingDirectory() !== newDirectory) {
-      if (referencesUpdated) await updateReferences(references, "oldPath");
-      for (const temporary of temporaryFiles) await rm(temporary, { force: true });
-      for (const entry of entries) {
-        if ((!entry.published && !entry.publication) || await hasSymlinkDirectory(newDirectory, entry.destination)) continue;
-        try {
-          const info = await lstat(entry.destination, { bigint: true });
-          if (!info.isFile()) continue;
-          if (entry.publication && (String(info.dev) !== entry.publication.dev || String(info.ino) !== entry.publication.ino)) continue;
-          const digest = await hashFile(entry.destination);
-          if (digest.size !== entry.size || digest.sha256 !== entry.sha256) continue;
-          await rm(entry.destination);
-        } catch (cleanupError) {
-          if ((cleanupError as NodeJS.ErrnoException).code !== "ENOENT") throw cleanupError;
-        }
-      }
-      await removeEmptyDestinationDirs(journal);
-      await rm(journalPath, { force: true });
-    } else {
+    if (resolveRecordingDirectory() === newDirectory) {
       throw Object.assign(error instanceof Error ? error : new Error(String(error)), { code: "SOURCE_CLEANUP_FAILED" });
     }
+    if (referencesTouched) await updateReferences(references, "oldPath");
+    for (const temporary of temporaryFiles) await rm(temporary, { force: true });
+    await removePublishedDestinations(journal);
+    await removeEmptyDestinationDirs(journal);
+    await rm(journalPath, { force: true });
     throw error;
+  }
+  } finally {
+    releaseSources();
   }
 }
 

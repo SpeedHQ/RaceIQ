@@ -28,7 +28,7 @@ async function legacyTrial(gameId: GameId, frames: Frames, root: string, run: nu
     import("@raceiq/db"), import("@raceiq/db/init"), import("@raceiq/db/schema"),
     import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/game-sdk/telemetry/pipeline-ports"), import("@raceiq/backend-core/telemetry/live-pipeline"),
     import("@raceiq/backend-core/games/packet-dispatch"), import("../../src/games/init"), import("drizzle-orm"),
-    import("../../src/session-capture/split-runner"),
+    import("@raceiq/backend-core/session-capture/split-runner"),
     import("@raceiq/backend-core/db/telemetry-replay-storage"),
   ]);
   await initDb(); games.initServerGameAdapters(); dispatch.resetParserState(gameId);

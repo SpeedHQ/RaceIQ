@@ -1,4 +1,3 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { deriveConnectionStatusView } from "./connection-status-logic";
@@ -7,7 +6,7 @@ interface Props {
   connected: boolean;
   packetsPerSec: number;
   forzaReceiving: boolean;
-  collapsed?: boolean;
+  labelClassName: string;
 }
 
 const DOT_CLASS: Record<"green" | "red" | "cyan" | "amber" | "dim", string> = {
@@ -18,7 +17,7 @@ const DOT_CLASS: Record<"green" | "red" | "cyan" | "amber" | "dim", string> = {
   dim: "status-dot-unavailable",
 };
 
-export function ConnectionStatus({ connected, packetsPerSec, forzaReceiving, collapsed = false }: Props) {
+export function ConnectionStatus({ connected, packetsPerSec, forzaReceiving, labelClassName }: Props) {
   const detectedGame = useTelemetryStore((s) => s.serverStatus?.detectedGame);
   const view = deriveConnectionStatusView({ connected, forzaReceiving, detectedGame });
 
@@ -43,36 +42,15 @@ export function ConnectionStatus({ connected, packetsPerSec, forzaReceiving, col
   const packetText = forzaReceiving && packetsPerSec > 0 ? `${m.browser_source()}: ${packetsPerSec} Hz` : null;
   const accessibleLabel = packetText ? `${statusText}. ${packetText}` : statusText;
 
-  if (collapsed) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <span
-              role="status"
-              // oxlint-disable-next-line a11y/noNoninteractiveTabindex: a non-action status needs keyboard focus to reveal its tooltip.
-              tabIndex={0}
-              aria-label={accessibleLabel}
-              className="flex h-9 w-full items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-app-accent"
-            />
-          }
-        >
-          <span className={`size-2.5 rounded-full ${DOT_CLASS[view.dotColor]}`} />
-        </TooltipTrigger>
-        <TooltipContent side="right" role="tooltip">
-          {accessibleLabel}
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
-
   return (
-    <div role="status" aria-label={accessibleLabel} className="flex w-full flex-col gap-0.5 pl-4 pr-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className={`size-2.5 shrink-0 rounded-full ${DOT_CLASS[view.dotColor]}`} />
-        <span className="truncate text-xs font-medium text-app-text">{statusText}</span>
-      </div>
-      {packetText && <span className="pl-[18px] text-xs font-mono tabular-nums text-app-text-muted">{packetText}</span>}
+    <div role="status" aria-label={accessibleLabel} className="flex min-h-8 items-center gap-3 pl-2.5">
+      <span className="grid size-5 shrink-0 place-items-center">
+        <span className={`size-2.5 rounded-full ${DOT_CLASS[view.dotColor]}`} />
+      </span>
+      <span className={`${labelClassName} text-xs`}>
+        <span className="block font-medium text-app-text">{statusText}</span>
+        {packetText && <span className="block font-mono tabular-nums text-app-text-muted">{packetText}</span>}
+      </span>
     </div>
   );
 }

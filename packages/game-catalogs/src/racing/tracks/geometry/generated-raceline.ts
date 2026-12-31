@@ -1,7 +1,5 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
+import { gamePackFile, gameTrackSvgFile } from "@raceiq/shared/platform/runtime/asset-packs";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { loadGeneratedRaceLine } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { AC_EVO_FREE_ROAM_MAPS, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
@@ -38,41 +36,39 @@ export function generatedRacelineKey(gameId: string, trackId: string): string | 
 
 function ams2LayoutSvg(layout: string): string | null {
   if (!ams2TrackSvgByLayout) {
-    const content = readDataFile(resolve(gameAssetsDir("ams2"), "tracks.json"));
-    const tracks: { layout: string; trackSvg: string }[] = content ? JSON.parse(content).tracks : [];
+    const { tracks } = readCatalogJson<{ tracks: { layout: string; trackSvg: string }[] }>("ams2", "geometry.json");
     ams2TrackSvgByLayout = new Map(tracks.map((track) => [track.layout, track.trackSvg]));
   }
   const trackSvg = ams2TrackSvgByLayout.get(layout);
-  return trackSvg ? resolve(gameAssetsDir("ams2"), trackSvg) : null;
+  return trackSvg ? gamePackFile("ams2", trackSvg) : null;
+}
+
+function inFile(file: string | null, routeId: string | null = null): GeneratedRacelineSource | null {
+  return file ? { file, routeId } : null;
 }
 
 function freeRoamSource(key: string): GeneratedRacelineSource | null {
   const [mapKey, routeId] = key.slice(FREE_ROAM_PREFIX.length).split("/");
   const map = AC_EVO_FREE_ROAM_MAPS.find((candidate) => candidate.key === mapKey);
-  return map && routeId ? { file: resolve(gameAssetsDir("ac-evo"), map.mapSvg), routeId } : null;
+  return map && routeId ? inFile(gamePackFile("ac-evo", map.mapSvg), routeId) : null;
 }
 
 function acEvoTrackSource(trackId: string): GeneratedRacelineSource | null {
   if (isAcEvoTouristLayout(parseAcEvoTrackId(trackId))) return null;
   const slug = getAcEvoSharedTrackName(trackId);
-  if (!slug) return null;
-  const native = resolve(gameAssetsDir("ac-evo"), "tracks", `${slug}.track.svg`);
-  return { file: existsSync(native) ? native : resolve(gameAssetsDir("acc"), "tracks", `${slug}.track.svg`), routeId: null };
+  return slug ? inFile(gameTrackSvgFile("ac-evo", slug) ?? gameTrackSvgFile("acc", slug)) : null;
 }
 
 /** The SVG a corridor's edges are read from, mirroring each game's boundary loader; null when it has none. */
 export function generatedRacelineSource(gameId: string, key: string): GeneratedRacelineSource | null {
-  if (gameId === "ams2") {
-    const file = key.startsWith(AMS2_LAYOUT_PREFIX) ? ams2LayoutSvg(key.slice(AMS2_LAYOUT_PREFIX.length)) : null;
-    return file ? { file, routeId: null } : null;
-  }
+  if (gameId === "ams2") return key.startsWith(AMS2_LAYOUT_PREFIX) ? inFile(ams2LayoutSvg(key.slice(AMS2_LAYOUT_PREFIX.length))) : null;
   if (gameId === "lmu") {
     const track = lmuTrackCatalog.find((candidate) => candidate.id === key);
-    return track ? { file: resolve(gameAssetsDir("lmu"), track.boundariesSvg), routeId: null } : null;
+    return track ? inFile(gamePackFile("lmu", track.boundariesSvg)) : null;
   }
   if (gameId === "ac-evo") return key.startsWith(FREE_ROAM_PREFIX) ? freeRoamSource(key) : acEvoTrackSource(key);
   const slug = getBundledTrackName(gameId, Number(key));
-  return slug ? { file: resolve(gameAssetsDir(gameId), "tracks", `${slug}.track.svg`), routeId: null } : null;
+  return slug ? inFile(gameTrackSvgFile(gameId, slug)) : null;
 }
 
 /**

@@ -8,11 +8,11 @@
  *   - Live capture accepts AC_LIVE/AC_PAUSE; dumps retain raw buffers with optional live display
  */
 
-import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
+import { captureMetricsEnabledByDefault, TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -39,12 +39,18 @@ function isLiveOnlyFrame(graphics: Buffer, staticData: Buffer): boolean {
 
 /** Gates live capture while AC Evo is outside a live or paused session. */
 export class AcEvoStatusCheckProcessor implements TripletProcessor {
+  private readonly ingest: GameIngestPort | undefined;
   private loggedInvalidStatus = false;
 
-  async process(triplet: { graphics: Buffer }): Promise<boolean> {
+  constructor(ingest?: GameIngestPort) {
+    this.ingest = ingest;
+  }
+
+  async process(triplet: { graphics: Buffer; frameTimeMs?: number }): Promise<boolean> {
     const status = triplet.graphics.readInt32LE(GRAPHICS_EVO.status.offset);
     if (!isLiveStatus(status)) {
       if (!this.loggedInvalidStatus) {
+        this.ingest?.invalidateParserDriverEvidence("ac-evo", triplet.frameTimeMs);
         console.log(
           `[AC Evo StatusCheck] Pausing pipeline, status=${status} ` +
             `(AC_OFF=${ACEVO_STATUS.AC_OFF}, AC_REPLAY=${ACEVO_STATUS.AC_REPLAY})`,
@@ -93,7 +99,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
         this.liveOnly = false;
         ingest.resetParserState("ac-evo");
       }
-      const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? Date.now());
+      const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? 0);
       if (packet) await ingest.processPacket(packet, sourceFrame, triplet.frameTimeMs);
     } catch (err) {
       console.error("[AC Evo ParsingProcessor] Error:", err instanceof Error ? err.message : err);
@@ -103,7 +109,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
   }
 }
 
-export interface AcEvoSharedMemoryReaderOptions {
+interface AcEvoSharedMemoryReaderOptions {
   recordingEnabled?: boolean;
   memoryReader?: IRealtimeKunosMemoryReader;
   recorder?: KunosRecorder;
@@ -160,8 +166,7 @@ export class AcEvoSharedMemoryReader {
       sessionIdOffset: null,
       logPrefix: "AC Evo",
     }), { physics: "Local\\acevo_pmf_physics", graphics: "Local\\acevo_pmf_graphics", staticData: "Local\\acevo_pmf_static" });
-    const enableMetrics = config.enableMetrics ??
-      (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
+    const enableMetrics = config.enableMetrics ?? captureMetricsEnabledByDefault();
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? acEvoRecorder;
@@ -175,15 +180,8 @@ export class AcEvoSharedMemoryReader {
     }
   }
 
-  get connected(): boolean {
-    return this._connected;
-  }
-
-  get running(): boolean {
-    return this._running;
-  }
-
   /** Read current raw buffers for debugging. Returns null if not connected. */
+  // fallow-ignore-next-line unused-class-member -- called through getAcEvoReader in runtime/live-readers.ts
   getDebugBuffers(): { physics: Buffer; graphics: Buffer; staticData: Buffer } | null {
     return this._bufferedReader.getDebugBuffers();
   }

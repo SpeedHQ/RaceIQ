@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { copyLibsqlAddon, libsqlTarget } from "./copy-libsql-addon";
 import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
@@ -16,6 +16,13 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
   const code = await proc.exited;
   if (code !== 0) {
     throw new Error(`Command failed (${code}): ${cmd.join(" ")}`);
+  }
+}
+
+/** Pulled game files are read-only, and installers must be able to sign and replace the copies. */
+function makeFilesWritable(folder: string): void {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) chmodSync(join(entry.parentPath, entry.name), 0o644);
   }
 }
 
@@ -41,6 +48,7 @@ async function main() {
   mkdirSync(distDir, { recursive: true });
   await run(["bun", "packages/tooling-build/src/build/copy-shared-data.ts"]);
   await run(["bun", "packages/tooling-build/src/build/copy-client-dist.ts"]);
+  makeFilesWritable(distDir);
 
   const compileArgs = [
     "bun",
@@ -52,6 +60,10 @@ async function main() {
     "--external",
     "@duckdb/node-bindings-*",
   ];
+
+  if (process.env.RACEIQ_RELEASE_BUILD === "1") {
+    compileArgs.push("--define", 'process.env.RACEIQ_RELEASE_BUILD="1"');
+  }
 
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
     compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
@@ -69,10 +81,10 @@ async function main() {
     );
   }
 
-  compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts",
+  compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/runtime/online-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
     "packages/lap-replay/server/scene-worker.ts",
-    "apps/backend/src/session-capture/live-worker-entry.ts", "apps/backend/src/worker-pool/entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "packages/voice-chat/server/recognition-worker.ts",
+    "apps/backend/src/session-capture/live-worker-entry.ts", "apps/backend/src/worker-pool/entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "apps/backend/src/driver-profile/corners/duckdb-worker.ts", "packages/voice-chat/server/recognition-worker.ts",
     // The speech runtime is downloaded on demand and loaded from the data directory.
     "--external", "sherpa-onnx-node", "--compile-autoload-package-json", "--outfile", join(distDir, "raceiq"));
 

@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 
-export interface FmTrackInfo {
+interface FmTrackInfo {
   name: string;
   location: string;
   country: string;
@@ -14,7 +12,7 @@ export interface FmTrackInfo {
 export const fmTrackCatalog = new Map<number, FmTrackInfo>();
 const bundledNameByOrdinal = new Map<number, string>();
 
-const raw = readFileSync(resolve(gameCatalogDir("fm-2023"), "tracks.csv"), "utf-8");
+const raw = readCatalogText("fm-2023", "tracks.csv");
 for (const line of raw.split(/\r?\n/)) {
   if (!line.trim()) continue;
   const fields = parseCsvLine(line);

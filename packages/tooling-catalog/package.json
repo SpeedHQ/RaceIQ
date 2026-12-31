@@ -18,13 +18,16 @@
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-ams2": "workspace:*",
-    "@raceiq/live-engineer-core": "workspace:*"
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/game-raceroom": "workspace:*"
   },
   "devDependencies": {
-    "@babel/parser": "^8.1.7"
+    "@babel/parser": "^8.1.9"
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-catalog",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-catalog"
   }
 }

@@ -28,7 +28,7 @@ export interface DetectorOwnershipTransition {
   readonly window: DetectorOwnershipWindow | null;
   readonly state: DetectorOwnershipState;
 }
-export interface OrdinalSession {
+interface OrdinalSession {
   /** Monotonic processor-local key. Never a database identifier. */
   sessionKey: number;
   carId: string;
@@ -36,7 +36,7 @@ export interface OrdinalSession {
   gameId: TelemetryPacket["gameId"];
   sessionUID?: string;
 }
-export interface OrdinalFuelData { lap: number; fuelStart: number; fuelEnd: number; fuelUsed: number }
+interface OrdinalFuelData { lap: number; fuelStart: number; fuelEnd: number; fuelUsed: number }
 export interface OrdinalTireWearData {
   lap: number;
   start: { fl: number; fr: number; rl: number; rr: number };
@@ -69,7 +69,7 @@ export interface OrdinalEngineState {
   packetRate: number;
   lowRateWindows: number;
 }
-export interface OrdinalEngineEffects {
+interface OrdinalEngineEffects {
   now(): number;
   createSession(packet: TelemetryPacket): Promise<Omit<OrdinalSession, "sessionKey"> | null>;
   finalizeLap(packet: TelemetryPacket, state: Readonly<OrdinalEngineState>): Promise<boolean>;
@@ -377,10 +377,6 @@ export class OrdinalDetectorEngine {
   /** Recorded time for the current lap if it ends here without crossing the line; null drops it. */
   incompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
     return this.policy.resolveIncompleteLapTime ? this.policy.resolveIncompleteLapTime(packets) : resolveIncompleteLapTime(packets);
-  }
-  finalizeRetainedIncompleteOwnership(): void {
-    this.processingSourceOrdinal = this.currentSourceOrdinal;
-    this.publishOwnership("final-incomplete", this.activeWindow("incomplete"));
   }
 
   discardIncompleteLap(): void {

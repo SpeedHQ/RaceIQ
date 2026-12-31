@@ -1,17 +1,2 @@
-export type {
-  AssistantUiButtonSize,
-  AssistantUiButtonVariant,
-  AssistantUiDisplaySettings,
-  AssistantUiDropdownMenuActionItem,
-  AssistantUiDropdownMenuCheckboxItem,
-  AssistantUiDropdownMenuItem,
-  AssistantUiHost,
-  AssistantUiModelInfo,
-  AssistantUiModelsResponse,
-  AssistantUiResponse,
-  AssistantUiSpeechPlayback,
-  AssistantUiSpeechPlayer,
-  AssistantUiVoiceHost,
-  ChatKind,
-} from "./ui";
-export type { AssistantUiMessages } from "./messages";
+/** What a chat is about; decides the empty chat's title and starter questions. */
+export type ChatKind = "lap" | "compare" | "experiment" | "race-plan";

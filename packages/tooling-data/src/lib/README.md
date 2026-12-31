@@ -7,7 +7,6 @@ Small, side-effect-free utilities shared by multiple script domains.
 ## Modules
 
 - `cli.ts`: positional option lookup shared by script entrypoints.
-- `compression.ts`: gzip magic detection and conditional decompression.
 - `csv.ts`: standards-safe CSV cell escaping.
 - `http.ts`: retry and delay primitives for network scrapers.
 - `pool.ts`: bounded asynchronous work scheduling.

@@ -1,4 +1,4 @@
-import type { CornerAction, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import type { CornerAction, DistanceRange, ReplaySession, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
 
@@ -9,9 +9,7 @@ import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
  * AI path never introduces a second navigation system or frame indices.
  */
 
-export type DistanceRange = { start: number; end: number };
-
-export type DistanceScale = {
+type DistanceScale = {
   /** Authoritative lap length in metres. */
   maximum: number;
   /** Distance origin when the recording does not start at zero. */
@@ -32,12 +30,28 @@ export function segmentToDistanceRange(
   return { start, end };
 }
 
-export type CornerFocusCoverage = {
+/** Whether a session still replays the same laps, so a running focus goes on while their data loads. */
+export function replaysSameLaps(previous: ReplaySession | null, next: ReplaySession | null): boolean {
+  if (previous === next) return true;
+  if (!previous || !next) return false;
+  if (previous.gameId !== next.gameId
+    || previous.comparison.lapA.id !== next.comparison.lapA.id
+    || previous.comparison.lapB?.id !== next.comparison.lapB?.id) return false;
+  return sameRecording(previous.a, next.a) && sameRecording(previous.b, next.b);
+}
+
+function sameRecording(previous: SpectateLap | null, next: SpectateLap | null): boolean {
+  const before = previous?.parts?.source.list;
+  const after = next?.parts?.source.list;
+  return !before || !after || before === after;
+}
+
+type CornerFocusCoverage = {
   a: { distance: number; hasProgress: boolean };
   b: { distance: number; hasProgress: boolean } | null;
 };
 
-export type CornerFocusScaleSet = {
+type CornerFocusScaleSet = {
   a: DistanceScale;
   b: DistanceScale | null;
   /** Loaded progress; when supplied, ranges beyond it are refused. */
@@ -134,9 +148,9 @@ export type CornerFocusHandle = {
   exit: number;
 };
 
-export type CornerFocusExit = { side: "a" | "b"; distance: number };
+type CornerFocusExit = { side: "a" | "b"; distance: number };
 
-export type CornerFocusOptions = {
+type CornerFocusOptions = {
   ranges: readonly DistanceRange[];
   loop: boolean;
   /** Called once when playback paused at the exit (not called for loops). */
@@ -153,7 +167,7 @@ export type CornerFocusOptions = {
   onCancel?: () => void;
 };
 
-export type CornerFocusResolution = {
+type CornerFocusResolution = {
   ranges: DistanceRange[];
   /** Ranges grouped by the lap they were resolved against. */
   rangesBySide: { a: DistanceRange[]; b: DistanceRange[] };
@@ -281,7 +295,7 @@ export function startCornerFocus(
   return { stop, entry, exit };
 }
 
-export type CornerActionFocusRequest = {
+type CornerActionFocusRequest = {
   action: { cornerKey: string };
   turns: readonly TurnIdentity[];
   segments: readonly SpectateSegment[];

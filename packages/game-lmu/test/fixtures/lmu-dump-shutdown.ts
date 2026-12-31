@@ -39,4 +39,5 @@ source.pollOnce = async () => {
 };
 setLmuSource(source);
 await bootServer({ httpPort: 0, udpPort: 0, recordingGameId: "lmu" });
+console.log("[E2E] LMU backend booted");
 source.start();

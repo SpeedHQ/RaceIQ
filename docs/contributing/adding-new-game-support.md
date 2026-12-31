@@ -9,7 +9,7 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 - Add the stable game ID in `packages/shared/games/ids.ts`.
 - Add `packages/game-<id>/` for the telemetry source, parser, backend adapter, lap detector, and recording/replay support. Implement `ServerGameAdapter` from `packages/backend-core/games/types.ts`, including full parsing, lap-index parsing, and parser-state priming.
 - Add `packages/game-<id>-metadata/` for the browser-safe `GameAdapter` from `packages/shared/games/types.ts`, car/track metadata, coordinate conventions, and telemetry capabilities. Keep Node catalog leaves separate from browser-safe exports.
-- Register metadata in `packages/game-catalogs/src/games/init.ts` and the backend adapter in `apps/backend/src/games/init.ts`; wire workspace dependencies/exports using existing game packages as examples. Respect release flags when registering or exposing the game.
+- Register metadata in `packages/game-catalogs/src/games/init.ts` and the backend adapter in `packages/game-servers/src/index.ts`; wire workspace dependencies/exports using existing game packages as examples. Respect release flags when registering or exposing the game.
 - Wire native sources in `apps/backend/src/runtime/native-sources.ts` and `apps/backend/src/runtime/live-readers.ts`. For UDP sources, integrate with `apps/backend/src/runtime/udp-listener.ts` and registered parser dispatch in `packages/backend-core/games/packet-dispatch.ts`.
 - Connect the source to the existing live pipeline in `packages/backend-core/telemetry/live-pipeline.ts`. Keep game-specific behavior in the adapter; do not add another game's fallback.
 
@@ -26,8 +26,8 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 
 `commonTrackName` links each game's track identity to a shared circuit identity so **track facts and guides can be shared across games**, rather than duplicated for each game's naming convention. Geometry and layout alignment remain game-specific.
 
-- Add the game's track catalog at `packages/game-<id>-metadata/src/tracks.csv`, following the appropriate existing catalog schema. Map each game-specific track ID/name/layout to the shared canonical slug in `commonTrackName`; this is not the display name or setup-folder key.
-- Reuse an existing common slug for the same circuit, even when the game uses another name. For example, ACC maps `Barcelona` to `catalunya` and `Spa-Francorchamps` to `spa`. Check existing `packages/shared/data/tracks/meta/<slug>.json` entries before introducing a new common name; coordinate new names with the maintainer.
+- Add the game's track catalog as `<id>/tracks.csv` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), the only place where car and track data is edited; RaceIQ downloads it to `packages/game-<id>-metadata/assets/` ([how to test it](development.md#track-maps-images-and-data)). Follow the schema of an existing catalog. Map each game-specific track ID/name/layout to the shared canonical slug in `commonTrackName`; this is not the display name or setup-folder key.
+- Reuse an existing common slug for the same circuit, even when the game uses another name. For example, ACC maps `Barcelona` to `catalunya` and `Spa-Francorchamps` to `spa`. Check existing `shared/tracks/meta/<slug>.json` files in raceiq-game-packs before introducing a new common name; coordinate new names with the maintainer.
 - Preserve game-specific IDs and layout/variant distinctions. Different game IDs may share a common circuit name, but must still resolve to the correct layout geometry.
 - Wire the catalog's `commonTrackName` through the adapter's `getSharedTrackName()` resolver. Existing ACC implementation: `packages/game-acc-metadata/src/racing/tracks/catalogs/acc.ts`. Keep unknown mappings explicit rather than substituting another circuit.
 - Use the resolved common slug to look up shared track facts, guides, and metadata. For example, games mapping their Barcelona circuit to `catalunya` share the same circuit facts and guides. Resolve SVG geometry separately for the correct game and layout; a common name does not make different games' geometry interchangeable.
@@ -43,7 +43,7 @@ id,name,variant,commonTrackName,setupFolder
 ### Extract track edges for every track type/layout
 
 - Contact the maintainer to obtain access to the private track-extraction repository, tooling, and SVG pattern instructions. Use its prescribed workflow; do not invent a replacement extractor or assume access is available.
-- Extract left and right track edges for **each track type/layout** supported by the new game. Save each output using the naming pattern `packages/game-<id>/assets/tracks/<slug>.track.svg`, following the existing ACC assets as a reference. Give distinct layouts distinct slugs.
+- Extract left and right track edges for **each track type/layout** supported by the new game. Save each output as `<id>/tracks/<slug>.track.svg` in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs), following the existing ACC files as a reference; RaceIQ downloads it to `packages/game-<id>/assets/tracks/` ([how to test it](development.md#track-maps-images-and-data)). Give distinct layouts distinct slugs.
 - Register the SVG assets with the game's track metadata/geometry lookup. Verify both edges align with the game's coordinates and the correct track/layout; follow [track curation and verification](track-curation.md).
 
 ### Catalog data and generated outputs
@@ -130,7 +130,7 @@ Fixture tests can use `parseDump` from `@raceiq/test-support/recordings/parse-du
 - [ ] `tracks.csv` maps game tracks through `commonTrackName` to shared **track facts and guides**, preserving layout distinctions.
 - [ ] **Tracks page** populated with the new game's correct track names, IDs, and layouts; each track resolves to its intended geometry and shared **facts and guides** through `commonTrackName`. No missing, duplicate, or incorrectly mapped entries.
 - [ ] **Cars page** populated with the new game's correct car names, IDs, and available metadata; entries resolve to the intended cars without another game's fallback data.
-- [ ] Track edges extracted for every supported track type/layout using the private tooling's SVG pattern, saved as `<slug>.track.svg`, registered, and alignment verified.
+- [ ] Track edges extracted for every supported track type/layout using the private tooling's SVG pattern, saved as `<slug>.track.svg` in raceiq-game-packs, registered, and alignment verified.
 - [ ] Existing lossless sparse recording integrated; source bytes, checkpoints, timestamps, lap seeks, and exports verified.
 - [ ] Real fixtures gzip-compressed; each committed file or ordered split part **strictly below 100,000,000 bytes**. Reassembly and gzip integrity verified. **No Git LFS.**
 - [ ] Import/replay produces expected game, car, track, and laps.

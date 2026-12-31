@@ -1,7 +1,7 @@
+import { removeProcessDirectory } from "../support/upgrade/process";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import Database from "libsql";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
@@ -14,24 +14,11 @@ import { DASHBOARD_PROCESSOR_VERSION } from "@raceiq/backend-core/db/dashboard-s
 import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { IRacingIbtReader } from "@raceiq/game-iracing/ibt-reader";
+import { navarraIbt } from "@raceiq/test-support/data/navarra-ibt";
 import type { CanonicalTelemetryEnvelope, SemanticTelemetryReplay } from "@raceiq/shared/telemetry/replay/contracts";
 import type { SyntheticIbtRecording } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
-
-async function removeDatabaseDirectory(directory: string) {
-  // Release unreachable native handles before deleting the Windows fixture.
-  if (process.platform === "win32") Bun.gc(true);
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await rm(directory, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      const isBusyOnWindows = process.platform === "win32" && error instanceof Error && "code" in error && error.code === "EBUSY";
-      if (!isBusyOnWindows || attempt === 9) throw error;
-      await new Promise<void>((resolve) => setTimeout(resolve, 200));
-    }
-  }
-}
+import { dashboardLapAttribution } from "@raceiq/shared/dashboard-input";
 
 const ROOT = resolve(import.meta.dir, "../../../..");
 const PublicationSchema = z.object({ type: z.enum(["candidatePrepared", "transactionOpen", "beforeCommit", "afterCommit"]), eventId: z.number(), sessionId: z.number() });
@@ -66,7 +53,7 @@ type PausedStage = "dashboard" | "replay-stale";
 interface Backend {
   api(path: string, init?: RequestInit): Promise<Response>;
   ready(waitForDashboard?: boolean): Promise<void>;
-  stage(): Promise<{ type: "stageEntered"; stage: PausedStage; eventId: number }>;
+  stage(stage: PausedStage): Promise<{ type: "stageEntered"; stage: PausedStage; eventId: number }>;
   releaseStage(stage: { eventId: number }): Promise<void>;
   pause(type: Publication["type"], sessionId?: number): Promise<void>;
   next(type: Publication["type"]): Promise<Publication>;
@@ -80,6 +67,10 @@ interface Backend {
   rejectImports(reject: boolean): Promise<void>;
   republish(sessionId: number): Promise<void>;
   command(type: "stopWorker" | "terminateWorker"): Promise<void>;
+  reset(): Promise<void>;
+  /** Starts the next worker in the same process, as the next app start would, and waits until it reaches the dashboard. */
+  restartWorker(): Promise<void>;
+  restartWorkerPausedAt(stage: PausedStage): Promise<void>;
   output(): string;
   stop(): Promise<void>;
 }
@@ -88,6 +79,8 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
   const child = Bun.spawn([process.execPath, "--eval", `
     import { MessageChannel } from "node:worker_threads";
     import { bootServer } from "./apps/backend/src/runtime/boot";
+    import { startStartupWorker } from "./apps/backend/src/runtime/startup-worker";
+    import { getSessionIdHighWater } from "./packages/backend-core/db/session-queries";
     import { withDatabaseWrite } from "./packages/db/write-coordination";
     import { client } from "./packages/db/index";
     import { markDashboardCaptureCheckpoint } from "./packages/backend-core/session-capture/dashboard-processor";
@@ -117,7 +110,11 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
         return pending.promise;
       }
       const body = request.method === "POST" ? await request.json() : {};
-      if (url.pathname === "/pause") {
+      if (url.pathname === "/reset") { selected = null; selectedSession = null; selectedStage = null; events.length = 0; }
+      else if (url.pathname === "/restart-worker") {
+        selectedStage = body.stage ?? null;
+        startStartupWorker(() => {}, () => {}, () => {}, () => {}, port1, await getSessionIdHighWater());
+      } else if (url.pathname === "/pause") {
         selected = body.type ?? null; selectedSession = body.sessionId ?? null;
         for (let index = events.length - 1; index >= 0; index--) if (events[index].type === "writeWaiting") events.splice(index, 1);
       } else if (url.pathname === "/release-stage") port2.postMessage({ type: "release", eventId: body.eventId });
@@ -145,11 +142,15 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
     } });
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
-  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_STAGE: pausedStage ?? "" }, stdout: "pipe", stderr: "pipe" });
+  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "test", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", RACEIQ_LIVE_WORKER: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_STAGE: pausedStage ?? "",
+    RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:1",
+    RACEIQ_LAUNCHER_OPENS_BROWSER: "1", RACEIQ_DISABLE_TRAY: "1",
+  }, stdout: "pipe", stderr: "pipe" });
   let output = "";
   let ports: { api: number; control: number } | undefined;
   const ready = Promise.withResolvers<void>();
   const dashboardStarted = Promise.withResolvers<void>();
+  let nextDashboardStart = Promise.withResolvers<void>();
   // Failure deadline only; successful readiness comes from the actual worker.
   const startupDeadline = AbortSignal.timeout(30_000);
   const failStartup = () => {
@@ -161,12 +162,20 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
   void Promise.all([ready.promise, dashboardStarted.promise]).finally(() => startupDeadline.removeEventListener("abort", failStartup)).catch(() => {});
   const consume = async (stream: ReadableStream<Uint8Array>) => {
     const decoder = new TextDecoder();
+    let line = "";
     for await (const chunk of stream) {
-      output += decoder.decode(chunk, { stream: true });
+      const text = decoder.decode(chunk, { stream: true });
+      output += text;
+      const lines = (line + text).split("\n");
+      line = lines.pop()!;
+      for (const complete of lines) {
+        if (!complete.includes("[StartupWorker] Starting dashboard processor")) continue;
+        dashboardStarted.resolve();
+        nextDashboardStart.resolve();
+      }
       if (output.length > 120_000) output = output.slice(-120_000);
       const match = output.match(/\[W-E2E\] READY (\d+) (\d+)/);
       if (match && !ports) { ports = { api:Number(match[1]), control:Number(match[2]) }; ready.resolve(); }
-      if (output.includes("[StartupWorker] Starting dashboard processor")) dashboardStarted.resolve();
     }
   };
   const drained = Promise.all([consume(child.stdout), consume(child.stderr)]);
@@ -204,7 +213,7 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
       if (setup.status !== 200 && setup.status !== 409) throw new Error(`Auth setup failed ${setup.status}: ${await setup.text()}\n${output}`);
       if (waitForDashboard) await dashboardStarted.promise;
     },
-    stage: async () => z.object({ type:z.literal("stageEntered"), stage:z.enum(["dashboard", "replay-stale"]), eventId:z.number() }).parse(await event("stageEntered", pausedStage)),
+    stage: async (stage: PausedStage) => z.object({ type:z.literal("stageEntered"), stage:z.enum(["dashboard", "replay-stale"]), eventId:z.number() }).parse(await event("stageEntered", stage)),
     releaseStage: (stage: { eventId: number }) => control("/release-stage", stage),
     pause: (type: Publication["type"], sessionId?: number) => control("/pause", { type, sessionId }),
     next: async (type: Publication["type"]) => PublicationSchema.parse(await event(type)),
@@ -218,6 +227,13 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
     rejectImports: (reject: boolean) => control("/reject-imports", { reject }),
     republish: (sessionId: number) => control("/republish", { sessionId }),
     command: (type: "stopWorker" | "terminateWorker") => control("/command", { type }),
+    reset: () => control("/reset"),
+    async restartWorker() {
+      nextDashboardStart = Promise.withResolvers<void>();
+      await control("/restart-worker");
+      await Promise.race([nextDashboardStart.promise, exited.then(() => { throw new Error(`Backend exited while its worker restarted:\n${output}`); })]);
+    },
+    restartWorkerPausedAt: (stage: PausedStage) => control("/restart-worker", { stage }),
     output: () => output,
     stop() {
       if (stopPromise) return stopPromise;
@@ -233,6 +249,25 @@ function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
     },
   };
 }
+
+test("Online worker serves account state after the startup SQL lease handshake", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-online-startup-e2e-"));
+  const backend = startBackend(directory);
+  try {
+    await backend.ready();
+    const response = await backend.api("/api/online/state");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      service: "available",
+      connection: { status: "signed_out" },
+      policy: { status: "unavailable" },
+      uploadAllowed: false,
+    });
+  } finally {
+    await backend.stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 60_000);
 
 async function postFile(backend: Backend, path: string, name: string, bytes: Uint8Array<ArrayBuffer>, fields: Record<string,string> = {}) {
   const body = new FormData();
@@ -251,32 +286,72 @@ function scalar(database: InstanceType<typeof Database>, sql: string): number {
   return z.object({n:z.coerce.number()}).parse(database.prepare(sql).get()).n;
 }
 async function drain(database: InstanceType<typeof Database>) {
-  const deadline = Date.now() + 180_000;
+  const unsettled = database.prepare(`SELECT
+    (SELECT COUNT(*) FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id LEFT JOIN dashboard_session_summaries d ON d.session_id=st.session_id WHERE st.source_revision!=st.published_revision OR st.metadata_dirty!=0 OR st.capture_dirty!=0 OR st.processor_version!=${DASHBOARD_PROCESSOR_VERSION} OR (s.id IS NOT NULL AND (st.deleted!=0 OR d.session_id IS NULL)) OR (s.id IS NULL AND (st.deleted!=1 OR d.session_id IS NOT NULL)))
+    + (SELECT COUNT(*) FROM session_capture_split_jobs WHERE status IN ('queued','splitting','verifying','publishing')) n`);
+  const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    const pending = scalar(database, `SELECT COUNT(*) n FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id LEFT JOIN dashboard_session_summaries d ON d.session_id=st.session_id WHERE st.source_revision!=st.published_revision OR st.metadata_dirty!=0 OR st.capture_dirty!=0 OR st.processor_version!=${DASHBOARD_PROCESSOR_VERSION} OR (s.id IS NOT NULL AND (st.deleted!=0 OR d.session_id IS NULL)) OR (s.id IS NULL AND (st.deleted!=1 OR d.session_id IS NOT NULL))`);
-    const splitting = scalar(database, "SELECT COUNT(*) n FROM session_capture_split_jobs WHERE status IN ('queued','splitting','verifying','publishing')");
-    if (!pending && !splitting) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (z.object({ n: z.number() }).parse(unsettled.get()).n === 0) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
   }
   throw new Error("Dashboard did not drain source revisions");
 }
-async function fixture() {
+let fmCapturePromise: ReturnType<typeof convertFmCapture> | undefined;
+const fmCapture = () => fmCapturePromise ??= convertFmCapture();
+async function convertFmCapture() {
+  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
+    for (const record of iterateSessionCaptureRecords(raw)) {
+      if (record.kind === "frame") yield record.frameTimeMs === undefined ? record.frame : { frame:record.frame, frameTimeMs:record.frameTimeMs };
+      else if (record.kind === "segment-boundary") yield SESSION_SEGMENT_BOUNDARY;
+      else if (record.kind === "segment-context") yield SESSION_SEGMENT_CONTEXT;
+      else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
+    }
+  })());
+  try { return Uint8Array.from(readFileSync(converted.path)); } finally { converted.cleanup(); }
+}
+interface SharedApp { directory: string; dataDir: string; backend: Backend; database: InstanceType<typeof Database> }
+let shared: SharedApp | undefined;
+async function bootApp(pausedStage?: PausedStage): Promise<SharedApp> {
   const directory = mkdtempSync(join(tmpdir(),"raceiq-write-e2e-"));
   const dataDir = join(directory,"data"); mkdirSync(dataDir);
-  const backend = startBackend(dataDir);
-  let database: InstanceType<typeof Database> | undefined;
+  const backend = startBackend(dataDir, pausedStage);
   try {
-    await backend.ready();
-    const imported = await stagedIbt(backend);
+    await backend.ready(!pausedStage);
+    const database = new Database(join(dataDir,"app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
+    return { directory, dataDir, backend, database };
+  } catch (error) { await backend.stop(); await removeProcessDirectory(directory); throw error; }
+}
+async function closeApp(app: SharedApp) {
+  await app.backend.stop();
+  app.database.close();
+  await removeProcessDirectory(app.directory);
+}
+afterAll(async () => { if (shared) await closeApp(shared); }, 30_000);
+/** Runs a test against the shared app. A failed test may leave it paused or without a worker, so the next one boots its own. */
+async function withApp(run: (app: SharedApp) => Promise<void>, boot = () => bootApp()) {
+  const app = shared ??= await boot();
+  try {
+    await app.backend.reset();
+    await run(app);
+  } catch (error) {
+    shared = undefined;
+    await closeApp(app);
+    throw error;
+  }
+}
+type LapFixture = SharedApp & { lap: { lapId: number; sessionId: number } };
+async function withLap(run: (fixture: LapFixture) => Promise<void>) {
+  await withApp(async (app) => {
+    const imported = await stagedIbt(app.backend);
     expect(imported.status).toBe(200);
     const result = ImportedSchema.parse(await imported.json());
     expect(result.imported).toBe(1);
     const lap = result.laps?.[0]; if (!lap) throw new Error("IBT fixture did not persist a lap");
-    const openedDatabase = new Database(join(dataDir,"app.db"));
-    database = openedDatabase;
-    await drain(openedDatabase);
-    return {directory,dataDir,backend,database:openedDatabase,lap,async close() { await backend.stop(); openedDatabase.close(); await removeDatabaseDirectory(directory); }};
-  } catch(error) { await backend.stop(); database?.close(); await removeDatabaseDirectory(directory); throw error; }
+    await drain(app.database);
+    await run(Object.assign(app, { lap }));
+  });
 }
 async function dirty(backend: Backend, lap: { lapId: number; sessionId: number }, favorite: boolean) {
   const response = await backend.api(`/api/laps/${lap.lapId}/favorite`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({favorite})});
@@ -294,7 +369,8 @@ async function publication(backend: Backend, lap: {lapId:number;sessionId:number
   expect(event.sessionId).toBe(lap.sessionId);
   return event;
 }
-const SourceLapSchema = z.object({session_id:z.number(),game_id:z.string(),car_id:z.string(),track_id:z.string(),created_at:z.string(),lap_time:z.number(),is_valid:z.number()});
+const SourceLapSchema = z.object({session_id:z.number(),game_id:z.string(),car_id:z.string(),track_id:z.string(),created_at:z.string(),lap_time:z.number(),is_valid:z.number(),
+  lap_stints:z.string().nullable(),session_stints:z.string().nullable(),clock_domain:z.string().nullable(),lap_start:z.number().nullable(),lap_end:z.number().nullable()});
 type Totals = {lap_count:number;positive_laps:number;valid_laps:number;driven_seconds:number;valid_seconds:number};
 function assertSourceTotals(database: InstanceType<typeof Database>) {
   const expected = {sessions:new Map<string,Totals>(),days:new Map<string,Totals>(),months:new Map<string,Totals>(),buckets:new Map<string,Totals>()};
@@ -302,8 +378,14 @@ function assertSourceTotals(database: InstanceType<typeof Database>) {
     let total=map.get(key); if(!total) {total={lap_count:0,positive_laps:0,valid_laps:0,driven_seconds:0,valid_seconds:0};map.set(key,total);}
     total.lap_count++; if(time>0) {total.positive_laps++;total.driven_seconds+=time;if(valid){total.valid_laps++;total.valid_seconds+=time;}}
   };
-  const rows=z.array(SourceLapSchema).parse(database.prepare("SELECT l.session_id,s.game_id,s.car_id,s.track_id,l.created_at,l.lap_time,l.is_valid FROM laps l JOIN sessions s ON s.id=l.session_id WHERE s.ownership='mine' ORDER BY l.id").all());
+  const rows=z.array(SourceLapSchema).parse(database.prepare(`SELECT l.session_id,s.game_id,s.car_id,s.track_id,l.created_at,l.lap_time,l.is_valid,
+    l.driver_attribution_stints AS lap_stints,s.driver_attribution_stints AS session_stints,l.source_clock_domain AS clock_domain,
+    l.source_lap_start_ms AS lap_start,l.source_lap_end_ms AS lap_end
+    FROM laps l JOIN sessions s ON s.id=l.session_id WHERE s.ownership='mine' ORDER BY l.id`).all());
   for(const row of rows) {
+    const sessionKey=String(row.session_id);
+    if(!expected.sessions.has(sessionKey)) expected.sessions.set(sessionKey,{lap_count:0,positive_laps:0,valid_laps:0,driven_seconds:0,valid_seconds:0});
+    if(dashboardLapAttribution(row.lap_stints,row.session_stints,row.clock_domain,row.lap_start,row.lap_end)!=="Self") continue;
     const stamp=Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(row.created_at)?row.created_at:row.created_at.replace(" ","T")+"Z");
     const day=new Date(stamp).toISOString().slice(0,10),car=dashboardCarIdentity(row.game_id as GameId,row.car_id)??"",track=dashboardTrackIdentity(row.game_id as GameId,row.track_id)??"";
     add(expected.sessions,String(row.session_id),row.lap_time,row.is_valid===1);
@@ -329,9 +411,65 @@ function assertSourceTotals(database: InstanceType<typeof Database>) {
   }
 }
 
-test("W-E1: stale candidate cannot resurrect a deleted session or double-subtract aggregates",async()=>{
-  const f=await fixture();
+test("startup strategy backfill publishes committed history to main WebSocket listeners", async () => {
+  const fixture = await fmCapture();
+  let socket: WebSocket | undefined;
+  let backfillStage: ReturnType<Backend["stage"]> | undefined;
+  // The backfill must run in the worker the app itself starts, so this test boots the shared app at that stage.
+  if (shared) await closeApp(shared);
+  shared = undefined;
   try {
+    await withApp(async ({ backend, database }) => {
+      const stage = await backfillStage!;
+      const root = await backend.api("/");
+      socket = new WebSocket(root.url.replace(/^http/, "ws").replace(/\/$/, "") + "/ws");
+      const opened = Promise.withResolvers<void>();
+      socket.addEventListener("open", () => opened.resolve(), { once: true });
+      const failed = Promise.withResolvers<never>();
+      socket.addEventListener("error", () => failed.reject(new Error("Main WebSocket connection failed")), { once: true });
+      await Promise.race([opened.promise, failed.promise]);
+      const imported = await postFile(backend, "/api/laps/import", "fm-backfill.bin", fixture, { ownership: "mine" });
+      const importedText = await imported.text();
+      if (imported.status !== 200) throw new Error(`Native FM import failed (${imported.status}): ${importedText}`);
+      const importedBody = z.object({ laps: z.array(z.object({ sessionId: z.number() })) }).parse(JSON.parse(importedText));
+      const sessionId = importedBody.laps[0]?.sessionId;
+      if (sessionId === undefined) throw new Error("Native FM import returned no lap session");
+      expect(scalar(database, `SELECT COUNT(*) n FROM strategy_stints WHERE session_id=${sessionId}`)).toBe(0);
+      const historyEvent = new Promise<z.infer<typeof StrategyHistoryEventSchema>>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("Strategy history WebSocket notification did not arrive")), 180_000);
+        const onMessage = (message: MessageEvent) => {
+          let payload: unknown;
+          try { payload = JSON.parse(String(message.data)); } catch { return; }
+          const parsed = StrategyHistoryEventSchema.safeParse(payload);
+          if (!parsed.success) return;
+          clearTimeout(timeout);
+          socket!.removeEventListener("message", onMessage);
+          resolve(parsed.data);
+        };
+        socket!.addEventListener("message", onMessage);
+      });
+      await backend.releaseStage(stage);
+      const event = await historyEvent;
+      const persisted = database.prepare(`
+        SELECT COUNT(*) AS stint_count, COUNT(json_extract(payload,'$.algorithmVersion')) AS versioned_count
+        FROM strategy_stints WHERE session_id=?
+      `).get(sessionId) as { stint_count: number; versioned_count: number };
+      const revision = database.prepare("SELECT revision FROM strategy_history_revisions WHERE game_id=? AND driver_key=?").get("fm-2023", event.driverKey) as { revision: number } | undefined;
+      expect(persisted.stint_count).toBeGreaterThan(0);
+      expect(persisted.versioned_count).toBe(persisted.stint_count);
+      expect(revision?.revision).toBe(event.historyRevision);
+    }, async () => {
+      const app = await bootApp("dashboard");
+      backfillStage = app.backend.stage("dashboard");
+      await backfillStage;
+      return app;
+    });
+  } finally {
+    socket?.close();
+  }
+}, 60_000);
+
+test("W-E1: stale candidate cannot resurrect a deleted session or double-subtract aggregates",async()=>withLap(async(f)=>{
     const candidate=await publication(f.backend,f.lap,"candidatePrepared");
     expect((await deletion(f.backend,f.lap.sessionId)).status).toBe(200);
     await f.backend.resume();await f.backend.release(candidate);await drain(f.database);
@@ -342,12 +480,9 @@ test("W-E1: stale candidate cannot resurrect a deleted session or double-subtrac
     }
     assertSourceTotals(f.database);
     expect(f.backend.output()).not.toContain("SQLITE_BUSY");
-  } finally {await f.close();}
-},180_000);
+}),180_000);
 
-test("W-E4: raw-source checkpoint invalidates a prepared candidate before publication", async () => {
-  const f = await fixture();
-  try {
+test("W-E4: raw-source checkpoint invalidates a prepared candidate before publication", async () => withLap(async (f) => {
     const candidate = await publication(f.backend, f.lap, "candidatePrepared");
     const before = z.object({ source_revision: z.number(), published_revision: z.number() }).parse(f.database.prepare("SELECT source_revision,published_revision FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId));
     await dirty(f.backend, f.lap, false);
@@ -364,12 +499,9 @@ test("W-E4: raw-source checkpoint invalidates a prepared candidate before public
     const settled = z.object({ source_revision: z.number(), published_revision: z.number(), capture_dirty: z.number() }).parse(f.database.prepare("SELECT source_revision,published_revision,capture_dirty FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId));
     expect(settled).toEqual({ source_revision: changed.source_revision, published_revision: changed.source_revision, capture_dirty: 0 });
     assertSourceTotals(f.database);
-  } finally { await f.close(); }
-}, 180_000);
+}), 180_000);
 
-test("W-E2/W-E6: deletion waits for real publication; reads retain committed snapshot and bypass permit-only admission",async()=>{
-  const f=await fixture();
-  try {
+test("W-E2/W-E6: deletion waits for real publication; reads retain committed snapshot and bypass permit-only admission",async()=>withLap(async(f)=>{
     await f.backend.holdPermit();
     const read=await f.backend.api("/api/sessions?gameId=iracing",{signal:AbortSignal.timeout(10_000)});expect(read.status).toBe(200);
     expect(z.array(z.object({id:z.number()})).parse(await read.json()).map(row=>row.id)).toContain(f.lap.sessionId);
@@ -378,6 +510,8 @@ test("W-E2/W-E6: deletion waits for real publication; reads retain committed sna
     const from=new Date(Date.now()-86400000).toISOString(),to=new Date(Date.now()+86400000).toISOString();
     const dashboard=`/api/dashboard?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
     const baseline=await (await f.backend.api(dashboard)).json();
+    // An uncommitted read would show the held publication as ready.
+    expect(z.object({coverage:z.object({pendingSessions:z.number()})}).parse(baseline).coverage.pendingSessions).toBe(1);
     await f.backend.pause("beforeCommit",f.lap.sessionId);await f.backend.release(candidate);
     const commit=await f.backend.next("beforeCommit");
     const snapshot=await f.backend.api(dashboard,{signal:AbortSignal.timeout(10_000)});expect(snapshot.status).toBe(200);expect(await snapshot.json()).toEqual(baseline);
@@ -385,95 +519,87 @@ test("W-E2/W-E6: deletion waits for real publication; reads retain committed sna
     await f.backend.waiting("session.delete");expect(settled).toBe(false);
     await f.backend.resume();await f.backend.release(commit);expect((await pending).status).toBe(200);await drain(f.database);
     assertSourceTotals(f.database);expect(f.backend.output()).not.toContain("SQLITE_BUSY");
-  } finally {await f.close();}
-},180_000);
+}),180_000);
 
 for(const format of ["bin","zip","ibt","duckdb","motec"] as const) {
-  test(`W-E3/W-E4: ${format} persistence and rollback overlap real worker publication without lost source data`,async()=>{
-    const f=await fixture();
-    try {
-      const exported=await f.backend.api(`/api/laps/export-zip?ids=${f.lap.lapId}`);expect(exported.status).toBe(200);
-      const zip=Uint8Array.from(new Uint8Array(await exported.arrayBuffer()));
-      const runImport=()=>format==="ibt"?stagedIbt(f.backend):format==="zip"?postFile(f.backend,"/api/laps/import-zip","roundtrip.zip",zip,{ownership:"mine"}):format==="motec"?postFile(f.backend,"/api/laps/import-motec","recording.zip",motecBytes,{ownership:"mine",gameId:"acc",carId:"33",trackId:"8"}):postFile(f.backend,"/api/laps/import",format==="bin"?"lmu-spa.bin":"lmu-import.duckdb",format==="bin"?binBytes:duckdbBytes,{ownership:"mine"});
-      for(const fail of [false,true]) {
-        const before=scalar(f.database,"SELECT COUNT(*) n FROM sessions");
-        const lapsBefore=scalar(f.database,"SELECT COUNT(*) n FROM laps");
-        if(fail) await f.backend.rejectImports(true);
-        const commit=await publication(f.backend,f.lap,"beforeCommit",!fail);
-        await f.backend.pause("beforeCommit", f.lap.sessionId);
-        let settled=false;const pending=runImport().then(value=>{settled=true;return value;});
-        let admittedWait = false;
-        await Promise.race([
-          f.backend.waiting().then(() => { admittedWait = true; }),
-          pending.then(async (response) => { if (!admittedWait) throw new Error(`Import completed before write admission (${response.status}): ${await response.clone().text()}`); }),
-        ]);
-        expect(settled).toBe(false);
+  test(`W-E3/W-E4: ${format} persistence and rollback overlap real worker publication without lost source data`,async()=>withLap(async(f)=>{
+    const exported=await f.backend.api(`/api/laps/export-zip?ids=${f.lap.lapId}`);expect(exported.status).toBe(200);
+    const zip=Uint8Array.from(new Uint8Array(await exported.arrayBuffer()));
+    const runImport=()=>format==="ibt"?stagedIbt(f.backend):format==="zip"?postFile(f.backend,"/api/laps/import-zip","roundtrip.zip",zip,{ownership:"mine"}):format==="motec"?postFile(f.backend,"/api/laps/import-motec","recording.zip",motecBytes,{ownership:"mine",gameId:"acc",carId:"33",trackId:"8"}):postFile(f.backend,"/api/laps/import",format==="bin"?"lmu-spa.bin":"lmu-import.duckdb",format==="bin"?binBytes:duckdbBytes,{ownership:"mine"});
+    for(const fail of [false,true]) {
+      const before=scalar(f.database,"SELECT COUNT(*) n FROM sessions");
+      const lapsBefore=scalar(f.database,"SELECT COUNT(*) n FROM laps");
+      if(fail) await f.backend.rejectImports(true);
+      const commit=await publication(f.backend,f.lap,"beforeCommit",!fail);
+      await f.backend.pause("beforeCommit", f.lap.sessionId);
+      let settled=false;const pending=runImport().then(value=>{settled=true;return value;});
+      let admittedWait = false;
+      await Promise.race([
+        f.backend.waiting().then(() => { admittedWait = true; }),
+        pending.then(async (response) => { if (!admittedWait) throw new Error(`Import completed before write admission (${response.status}): ${await response.clone().text()}`); }),
+      ]);
+      expect(settled).toBe(false);
+      expect(scalar(f.database,"SELECT COUNT(*) n FROM sessions")).toBe(before);
+      await f.backend.resume();await f.backend.release(commit);
+      const response=await pending;const body=ImportedSchema.parse(await response.json());
+      if(fail) {
+        expect(response.ok && body.ok!==false && (body.imported??0)>0 && !(body.errors?.length)).toBe(false);
         expect(scalar(f.database,"SELECT COUNT(*) n FROM sessions")).toBe(before);
-        await f.backend.resume();await f.backend.release(commit);
-        const response=await pending;const body=ImportedSchema.parse(await response.json());
-        if(fail) {
-          expect(response.ok && body.ok!==false && (body.imported??0)>0 && !(body.errors?.length)).toBe(false);
-          expect(scalar(f.database,"SELECT COUNT(*) n FROM sessions")).toBe(before);
-          expect(scalar(f.database,"SELECT COUNT(*) n FROM laps")).toBe(lapsBefore);
-          await f.backend.rejectImports(false);
-        } else {
-          expect(response.status).toBe(200);expect(body.ok).not.toBe(false);expect(body.errors??[]).toEqual([]);expect(body.imported).toBeGreaterThan(0);
-          expect(body.laps).toHaveLength(body.imported!);
-          expect(scalar(f.database,"SELECT COUNT(*) n FROM sessions")).toBe(before + new Set(body.laps!.map((lap) => lap.sessionId)).size);
-          expect(scalar(f.database,"SELECT COUNT(*) n FROM laps")).toBe(lapsBefore + body.imported!);
-          for (const lap of body.laps!) {
-            expect(f.database.prepare("SELECT id AS lapId,session_id AS sessionId FROM laps WHERE id=?").get(lap.lapId)).toMatchObject(lap);
-          }
+        expect(scalar(f.database,"SELECT COUNT(*) n FROM laps")).toBe(lapsBefore);
+        await f.backend.rejectImports(false);
+      } else {
+        expect(response.status).toBe(200);expect(body.ok).not.toBe(false);expect(body.errors??[]).toEqual([]);expect(body.imported).toBeGreaterThan(0);
+        expect(body.laps).toHaveLength(body.imported!);
+        expect(scalar(f.database,"SELECT COUNT(*) n FROM sessions")).toBe(before + new Set(body.laps!.map((lap) => lap.sessionId)).size);
+        expect(scalar(f.database,"SELECT COUNT(*) n FROM laps")).toBe(lapsBefore + body.imported!);
+        for (const lap of body.laps!) {
+          expect(f.database.prepare("SELECT id AS lapId,session_id AS sessionId FROM laps WHERE id=?").get(lap.lapId)).toMatchObject(lap);
         }
-        await drain(f.database);assertSourceTotals(f.database);
       }
-      expect(f.backend.output()).not.toContain("SQLITE_BUSY");
-    } finally { await f.close(); }
-  },600_000);
+      await drain(f.database);assertSourceTotals(f.database);
+    }
+    expect(f.backend.output()).not.toContain("SQLITE_BUSY");
+  }),600_000);
 }
 
 
 for(const phase of ["beforeCommit","afterCommit"] as const) {
-  test(`W-E5: stop at ${phase} reports settled rollback or commit and releases every resource`,async()=>{
-    const f=await fixture();let restarted:Backend|undefined;
-    try {
-      const old=z.object({published_revision:z.number()}).parse(f.database.prepare("SELECT published_revision FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId)).published_revision;
-      await publication(f.backend,f.lap,phase);
-      await f.backend.command("stopWorker");await f.backend.lifecycle("workerStopping");await f.backend.lifecycle("workerStopped");await f.backend.lifecycle("workerExited");
-      const state=z.object({source_revision:z.number(),published_revision:z.number()}).parse(f.database.prepare("SELECT source_revision,published_revision FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId));
-      expect(state.published_revision).toBe(phase==="beforeCommit"?old:state.source_revision);
-      expect((await deletion(f.backend,f.lap.sessionId)).status).toBe(200);
-      await f.backend.stop();restarted=startBackend(f.dataDir);await restarted.ready();await drain(f.database);assertSourceTotals(f.database);
-    } finally {await restarted?.stop();await f.close();}
-  },180_000);
+  test(`W-E5: stop at ${phase} reports settled rollback or commit and releases every resource`,async()=>withLap(async(f)=>{
+    const old=z.object({published_revision:z.number()}).parse(f.database.prepare("SELECT published_revision FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId)).published_revision;
+    await publication(f.backend,f.lap,phase);
+    await f.backend.command("stopWorker");await f.backend.lifecycle("workerStopping");await f.backend.lifecycle("workerStopped");await f.backend.lifecycle("workerExited");
+    const state=z.object({source_revision:z.number(),published_revision:z.number()}).parse(f.database.prepare("SELECT source_revision,published_revision FROM dashboard_summary_state WHERE session_id=?").get(f.lap.sessionId));
+    expect(state.published_revision).toBe(phase==="beforeCommit"?old:state.source_revision);
+    expect((await deletion(f.backend,f.lap.sessionId)).status).toBe(200);
+    await f.backend.reset();await f.backend.restartWorker();await drain(f.database);assertSourceTotals(f.database);
+  }),180_000);
 }
 
 for (const action of ["stopWorker", "terminateWorker"] as const) {
-  test(`W-E5/W-E7: ${action} while queued cancels the worker's unused grant`, async () => {
-    const f = await fixture();
-    try {
-      const candidate = await publication(f.backend, f.lap, "candidatePrepared");
-      await f.backend.holdPermit();
-      await f.backend.pause("beforeCommit", f.lap.sessionId);
-      await f.backend.release(candidate);
-      await f.backend.waiting("worker");
-      await f.backend.command(action);
-      if (action === "stopWorker") {
-        await f.backend.lifecycle("workerStopping");
-        await f.backend.lifecycle("workerStopped");
-      }
-      await f.backend.lifecycle("workerExited");
-      await f.backend.releasePermit();
-      expect((await deletion(f.backend, f.lap.sessionId)).status).toBe(200);
-      expect(scalar(f.database, "SELECT COUNT(*) n FROM sessions")).toBe(0);
-      expect(f.backend.output()).not.toContain("SQLITE_BUSY");
-    } finally { await f.close(); }
-  }, 180_000);
+  test(`W-E5/W-E7: ${action} while queued cancels the worker's unused grant`, async () => withLap(async (f) => {
+    const candidate = await publication(f.backend, f.lap, "candidatePrepared");
+    await f.backend.holdPermit();
+    await f.backend.pause("beforeCommit", f.lap.sessionId);
+    await f.backend.release(candidate);
+    await f.backend.waiting("worker");
+    await f.backend.command(action);
+    if (action === "stopWorker") {
+      await f.backend.lifecycle("workerStopping");
+      await f.backend.lifecycle("workerStopped");
+    }
+    await f.backend.lifecycle("workerExited");
+    await f.backend.releasePermit();
+    expect((await deletion(f.backend, f.lap.sessionId)).status).toBe(200);
+    expect(scalar(f.database, `SELECT COUNT(*) n FROM sessions WHERE id=${f.lap.sessionId}`)).toBe(0);
+    await f.backend.reset();
+    await f.backend.restartWorker();
+    await drain(f.database);
+    assertSourceTotals(f.database);
+    expect(f.backend.output()).not.toContain("SQLITE_BUSY");
+  }), 180_000);
 }
 
-test("W-E7: worker exit rolls back mutated projections before a queued HTTP deletion acquires ownership",async()=>{
-  const f=await fixture();let restarted:Backend|undefined;
-  try {
+test("W-E7: worker exit rolls back mutated projections before a queued HTTP deletion acquires ownership",async()=>withLap(async(f)=>{
     const old=z.object({source_revision:z.number()}).parse(f.database.prepare("SELECT source_revision FROM dashboard_session_summaries WHERE session_id=?").get(f.lap.sessionId)).source_revision;
     await publication(f.backend,f.lap,"beforeCommit");
     let settled=false;const pending=deletion(f.backend,f.lap.sessionId).then(value=>{settled=true;return value;});
@@ -483,117 +609,29 @@ test("W-E7: worker exit rolls back mutated projections before a queued HTTP dele
     const deleted = await pending;
     if (deleted.status !== 200) throw new Error(`Queued deletion after worker exit returned ${deleted.status}: ${await deleted.text()}\n${f.backend.output().slice(-12_000)}`);
     expect(z.object({source_revision:z.number()}).parse(f.database.prepare("SELECT source_revision FROM dashboard_session_summaries WHERE session_id=?").get(f.lap.sessionId)).source_revision).toBe(old);
-    await f.backend.stop();restarted=startBackend(f.dataDir);await restarted.ready();await drain(f.database);assertSourceTotals(f.database);
-    expect(restarted.output()).not.toContain("SQLITE_BUSY");
-  } finally {await restarted?.stop();await f.close();}
-},180_000);
-test("startup strategy backfill publishes committed history to main WebSocket listeners", async () => {
-  const temporary = mkdtempSync(join(tmpdir(), "raceiq-strategy-backfill-"));
-  const dataDir = join(temporary, "data");
-  mkdirSync(dataDir);
-  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
-  const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
-    for (const record of iterateSessionCaptureRecords(raw)) {
-      if (record.kind === "frame") yield record.frameTimeMs === undefined ? record.frame : { frame:record.frame, frameTimeMs:record.frameTimeMs };
-      else if (record.kind === "segment-boundary") yield SESSION_SEGMENT_BOUNDARY;
-      else if (record.kind === "segment-context") yield SESSION_SEGMENT_CONTEXT;
-      else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
-    }
-  })());
-  const fixture = Uint8Array.from(readFileSync(converted.path));
-  converted.cleanup();
-  let backend: Backend | undefined;
-  let database: InstanceType<typeof Database> | undefined;
-  let socket: WebSocket | undefined;
-  try {
-    backend = startBackend(dataDir, "dashboard");
-    await backend.ready(false);
-    const stageResult = backend.stage().then((stage) => ({ stage }), (error: unknown) => ({ error }));
-    const root = await backend.api("/");
-    socket = new WebSocket(root.url.replace(/^http/, "ws").replace(/\/$/, "") + "/ws");
-    const opened = Promise.withResolvers<void>();
-    socket.addEventListener("open", () => opened.resolve(), { once: true });
-    const failed = Promise.withResolvers<never>();
-    socket.addEventListener("error", () => failed.reject(new Error("Main WebSocket connection failed")), { once: true });
-    await Promise.race([opened.promise, failed.promise]);
-    const imported = await postFile(backend, "/api/laps/import", "fm-backfill.bin", fixture, { ownership: "mine" });
-    const importedText = await imported.text();
-    if (imported.status !== 200) throw new Error(`Native FM import failed (${imported.status}): ${importedText}`);
-    const importedBody = z.object({ laps: z.array(z.object({ sessionId: z.number() })) }).parse(JSON.parse(importedText));
-    const sessionId = importedBody.laps[0]?.sessionId;
-    if (sessionId === undefined) throw new Error("Native FM import returned no lap session");
-    const stageOutcome = await stageResult;
-    if ("error" in stageOutcome) throw stageOutcome.error;
-    const stage = stageOutcome.stage;
-    database = new Database(join(dataDir, "app.db"));
-    database.exec("PRAGMA busy_timeout=5000;");
-    expect(scalar(database, `SELECT COUNT(*) n FROM strategy_stints WHERE session_id=${sessionId}`)).toBe(0);
-    const historyEvent = new Promise<z.infer<typeof StrategyHistoryEventSchema>>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Strategy history WebSocket notification did not arrive")), 180_000);
-      const onMessage = (message: MessageEvent) => {
-        let payload: unknown;
-        try { payload = JSON.parse(String(message.data)); } catch { return; }
-        const parsed = StrategyHistoryEventSchema.safeParse(payload);
-        if (!parsed.success) return;
-        clearTimeout(timeout);
-        socket!.removeEventListener("message", onMessage);
-        resolve(parsed.data);
-      };
-      socket!.addEventListener("message", onMessage);
-    });
-    await backend.releaseStage(stage);
-    const event = await historyEvent;
-    const driverKey = z.string().parse(event.driverKey);
-    const persisted = database.prepare(`
-      SELECT COUNT(*) AS stint_count, MAX(json_extract(payload,'$.algorithmVersion')) AS algorithm_version
-      FROM strategy_stints WHERE session_id=?
-    `).get(sessionId) as { stint_count: number; algorithm_version: string };
-    const revision = database.prepare("SELECT revision FROM strategy_history_revisions WHERE game_id=? AND driver_key=?").get("fm-2023", driverKey) as { revision: number } | undefined;
-    expect(persisted.stint_count).toBeGreaterThan(0);
-    expect(persisted.algorithm_version).toBeDefined();
-    expect(revision?.revision).toBe(event.historyRevision);
-    expect(event).toMatchObject({ type:"strategy-history-updated", gameId:"fm-2023", driverKey });
-  } finally {
-    socket?.close();
-    await backend?.stop();
-    database?.close();
-    rmSync(temporary, { recursive:true, force:true });
-  }
-}, 240_000);
-
+    await f.backend.reset();await f.backend.restartWorker();await drain(f.database);assertSourceTotals(f.database);
+    expect(f.backend.output()).not.toContain("SQLITE_BUSY");
+}),180_000);
 test("stopping during session repair finishes the current session and leaves the rest for the next start", async () => {
-  const temporary = mkdtempSync(join(tmpdir(), "raceiq-repair-stop-"));
-  const dataDir = join(temporary, "data");
-  mkdirSync(dataDir);
-  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
-  const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
-    for (const record of iterateSessionCaptureRecords(raw)) if (record.kind === "frame") yield record.frame;
-  })());
-  const capture = Uint8Array.from(readFileSync(converted.path));
-  converted.cleanup();
-  let backend: Backend | undefined;
-  let database: InstanceType<typeof Database> | undefined;
-  try {
-    backend = startBackend(dataDir);
-    await backend.ready();
-    await backend.stop();
+  const capture = await fmCapture();
+  await withApp(async ({ backend, database, dataDir }) => {
+    await backend.command("stopWorker");
+    await backend.lifecycle("workerExited");
 
-    database = new Database(join(dataDir, "app.db"));
-    database.exec("PRAGMA busy_timeout=5000;");
     const insert = database.prepare("INSERT INTO sessions (game_id, car_id, track_id, raw_file, capture_format_version) VALUES ('fm-2023', '0', '0', ?, 1)");
-    for (const name of ["first", "second", "third"]) {
+    const ids = ["first", "second"].map((name) => {
       const path = join(dataDir, `${name}.bin`);
       writeFileSync(path, capture);
-      insert.run(path);
-    }
-    const repaired = () => z.array(z.object({ repaired: z.number(), laps: z.number() })).parse(database!.prepare(
-      "SELECT s.lap_detector_version IS NOT NULL AS repaired, (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.id) AS laps FROM sessions s ORDER BY s.id",
+      return Number(insert.run(path).lastInsertRowid);
+    });
+    const repaired = () => z.array(z.object({ repaired: z.number(), laps: z.number() })).parse(database.prepare(
+      `SELECT s.lap_detector_version IS NOT NULL AS repaired, (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.id) AS laps FROM sessions s WHERE s.id IN (${ids.join(",")}) ORDER BY s.id`,
     ).all());
 
-    backend = startBackend(dataDir, "replay-stale");
-    await backend.ready(false);
-    const stage = await backend.stage();
-    expect(repaired().map((row) => row.repaired)).toEqual([0, 0, 0]);
+    await backend.reset();
+    await backend.restartWorkerPausedAt("replay-stale");
+    const stage = await backend.stage("replay-stale");
+    expect(repaired().map((row) => row.repaired)).toEqual([0, 0]);
     await backend.holdPermit();
     await backend.releaseStage(stage);
     await backend.waiting("worker");
@@ -604,24 +642,20 @@ test("stopping during session repair finishes the current session and leaves the
     const [current, ...deferred] = repaired();
     expect(current!.repaired).toBe(1);
     expect(current!.laps).toBeGreaterThan(0);
-    expect(deferred).toEqual([{ repaired: 0, laps: 0 }, { repaired: 0, laps: 0 }]);
-    await backend.stop();
+    expect(deferred).toEqual([{ repaired: 0, laps: 0 }]);
 
-    backend = startBackend(dataDir);
-    await backend.ready();
+    await backend.reset();
+    await backend.restartWorker();
     const resumed = repaired();
-    expect(resumed.map((row) => row.repaired)).toEqual([1, 1, 1]);
+    expect(resumed.map((row) => row.repaired)).toEqual([1, 1]);
     expect(resumed.every((row) => row.laps === current!.laps)).toBe(true);
-  } finally {
-    await backend?.stop();
-    database?.close();
-    await removeDatabaseDirectory(temporary);
-  }
-}, 240_000);
+    await drain(database);
+  });
+}, 60_000);
 
-test("IBT E1–E5: separate imports retain measured geography and optional brake bias through HTTP replay reload", async () => {
-  const f = await fixture();
-  let reloaded: Backend | undefined;
+test("IBT E1–E5: separate imports retain measured geography and optional brake bias through HTTP replay reload", async () => withLap(async (f) => {
+  // Inside lap 1 of the Navarra cut, while turning on both pedals.
+  const MEASURED_AT = 198.50000000352702;
   const recordings: SyntheticIbtRecording[] = [];
   const value = (frame: CanonicalTelemetryEnvelope, id: string) => {
     const found = frame.values.find((entry) => entry.semanticId === id);
@@ -657,15 +691,11 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
     return imported.laps;
   };
   const storedColumns = (row: unknown) => {
-    const { _metadata, ...columns } = z.record(z.string(), z.unknown()).parse(row);
+    // The next boot assigns imported laps to the driver profile.
+    const { _metadata, profile_id: _profile, ...columns } = z.record(z.string(), z.unknown()).parse(row);
     return columns;
   };
   try {
-    // Settle the existing boot-time profile backfill before taking isolation evidence.
-    await f.backend.stop();
-    f.backend = startBackend(f.dataDir);
-    await f.backend.ready();
-    await drain(f.database);
     const baselineSession = storedColumns(f.database.prepare("SELECT * FROM sessions WHERE id = ?").get(f.lap.sessionId));
     const baselineLaps = f.database.prepare("SELECT * FROM laps WHERE session_id = ? ORDER BY id").all(f.lap.sessionId).map(storedColumns);
     const baselineSource = source(f.lap.sessionId);
@@ -699,25 +729,25 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
     };
     for (const lap of biasedLaps) assertBias(await replay(f.backend, lap.lapId), lap.middle);
 
-    const realPath = join(ROOT, "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+    const realBytes = navarraIbt(ROOT, "one");
+    const realPath = join(f.directory, "navarra.ibt");
+    writeFileSync(realPath, realBytes);
     const reader = new IRacingIbtReader(realPath);
     let native: { values: Readonly<Record<string, unknown>> } | null = null;
     try {
       reader.start();
       while (!reader.done) {
         const row = reader.readLatest();
-        if (row?.values.SessionTime === 794.8166666697496 && row.values.RPM === 6366.2939453125) { native = row; break; }
+        if (row?.values.SessionTime === MEASURED_AT) { native = row; break; }
       }
     } finally { await reader.stop(); }
-    if (!native) throw new Error("Navarra original lacks matching SessionTime/RPM sample");
-    const realBytes = new Uint8Array(readFileSync(realPath));
+    if (!native) throw new Error("Navarra original lacks the measured sample");
     const realLaps = await importBytes(realBytes, "navarra.ibt");
-    let matchingLap: number | undefined;
     const assertMeasured = (frame: CanonicalTelemetryEnvelope) => {
       for (const [id, expected] of [
-        ["motion.latitude", 42.56038796677783], ["motion.longitude", -2.1656309237694855],
-        ["motion.altitude", 427.71051025390625], ["motion.yaw-north", 0.5409646034240723],
-        ["engine.current-engine-rpm", 6366.2939453125], ["timing.current-race-time", 794.8166666697496],
+        ["motion.latitude", 42.560223314775854], ["motion.longitude", -2.1634926293821852],
+        ["motion.altitude", 422.31048583984375], ["motion.yaw-north", 5.459681987762451],
+        ["engine.current-engine-rpm", 5808.541015625], ["timing.current-race-time", MEASURED_AT],
         ["motion.speed", native!.values.Speed], ["motion.yaw", Number(native!.values.Yaw)],
         ["inputs.accel", Math.round(Number(native!.values.Throttle) * 255)],
         ["inputs.brake", Math.round(Number(native!.values.Brake) * 255)],
@@ -734,32 +764,23 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
         "tire.temperature.core", "tire.temperature.carcass.representative",
       ]) expect(value(frame, id)).toMatchObject({ value: null, state: "missing" });
     };
-    for (const lap of realLaps) {
-      const body = await replay(f.backend, lap.lapId);
-      const frame = body.envelopes.find((entry) => value(entry, "timing.current-race-time").value === 794.8166666697496 && value(entry, "engine.current-engine-rpm").value === 6366.2939453125);
-      if (frame) { matchingLap = lap.lapId; assertMeasured(frame); break; }
-    }
-    expect(matchingLap).toBeDefined();
+    expect(realLaps).toHaveLength(1);
+    const realLap = realLaps[0]!;
+    assertMeasured(atTime(await replay(f.backend, realLap.lapId), MEASURED_AT));
     await drain(f.database);
     // A fresh backend process must reload native values from persisted original bytes.
     await f.backend.stop();
-    reloaded = startBackend(f.dataDir);
-    await reloaded.ready();
-    assertMeasured(atTime(await replay(reloaded, matchingLap!), 794.8166666697496));
-    for (const lap of biasedLaps) assertBias(await replay(reloaded, lap.lapId), lap.middle);
-    expect(await replay(reloaded, f.lap.lapId)).toEqual(baseline);
-    expect(source(realLaps[0]!.sessionId).equals(Buffer.from(realBytes))).toBe(true);
+    f.backend = startBackend(f.dataDir);
+    await f.backend.ready();
+    assertMeasured(atTime(await replay(f.backend, realLap.lapId), MEASURED_AT));
+    for (const lap of biasedLaps) assertBias(await replay(f.backend, lap.lapId), lap.middle);
+    expect(await replay(f.backend, f.lap.lapId)).toEqual(baseline);
+    expect(source(realLap.sessionId).equals(realBytes)).toBe(true);
     expect(storedColumns(f.database.prepare("SELECT * FROM sessions WHERE id = ?").get(f.lap.sessionId))).toEqual(baselineSession);
     expect(f.database.prepare("SELECT * FROM laps WHERE session_id = ? ORDER BY id").all(f.lap.sessionId).map(storedColumns)).toEqual(baselineLaps);
     expect(source(f.lap.sessionId).equals(baselineSource)).toBe(true);
-    expect(new Set([f.lap.sessionId, ...biasedLaps.map((lap) => lap.sessionId), realLaps[0]!.sessionId]).size).toBe(4);
-  } catch (error) {
-    console.error("IBT HTTP replay assertion failed:", error);
-    throw error;
+    expect(new Set([f.lap.sessionId, ...biasedLaps.map((lap) => lap.sessionId), realLap.sessionId]).size).toBe(4);
   } finally {
-    await reloaded?.stop();
-    await f.backend.stop();
-    await f.close();
     for (const recording of recordings) recording.cleanup();
   }
-}, 180_000);
+}), 60_000);

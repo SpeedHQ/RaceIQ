@@ -133,7 +133,16 @@ describe("overlay preset routes", () => {
     expect((await put(GAME_B, uuid(98), { name: "Other game", layout: layout() })).status).toBe(200);
   });
 
+  // E5 (PW5): wrong reference value, or a reference on a non-marker widget, is rejected.
+  test("E5 valid reference on a marker widget is stored", async () => {
+    const response = await put(GAME_A, ID_A, { name: "Race", layout: layout([placement(ID_A, { widget: "brakepoints", reference: "session-best" })]) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ layout: { placements: [{ reference: "session-best" }] } });
+  });
+
   const invalid: Record<string, unknown> = {
+    "E5 unknown reference value": { name: "Race", layout: layout([placement(ID_A, { widget: "throttlepoints", reference: "fastest" as never })]) },
+    "E5 reference on a non-marker widget": { name: "Race", layout: layout([placement(ID_A, { widget: "delta", reference: "last" })]) },
     "not an object": "nope",
     "missing name": { layout: layout() },
     "blank name": { name: "   ", layout: layout() },

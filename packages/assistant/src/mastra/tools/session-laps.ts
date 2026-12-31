@@ -5,7 +5,7 @@ import { allowReferenceLap, resolveScopedLap } from "./lap-scope";
 
 export const listSessionLapsTool = createTool({
   id: "list_session_laps",
-  description: "List every recorded lap in the same session as the current lap: internal lapId, lap number, lap time in seconds, validity and which one is current. Call this whenever the driver asks about other laps, a different lap number or the whole session, then pass the returned lapIds to get_lap_insights, get_corner_coaching, get_corner_metrics or get_lap_window.",
+  description: "List every recorded lap in the same session as the current lap: internal lapId, lap number, lap time in seconds, validity and which one is current. Call this whenever the driver asks about other laps, a different lap number or the whole session, then pass the returned lapIds to get_lap_insights, get_corner_coaching, get_corner_metrics or get_lap_window, or pass them together to compare_corner_across_laps for one corner across laps.",
   inputSchema: z.object({}),
   outputSchema: z.object({
     available: z.boolean(),

@@ -1,3 +1,5 @@
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
+import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
@@ -15,10 +17,17 @@ const devLocalAiProxyToken = process.env.NODE_ENV !== "production" ? process.env
 /**
  * Read-only data the stream overlay page (`/overlay`) needs. Public on purpose, so OBS browser
  * sources work without signing in: live telemetry (`/ws`, which accepts only subscription
- * messages), the overlay layout and host status, the session list and recap, and track geometry.
+ * messages), the displayed overlay layout and host status, the session list and recap, track geometry, and each game's car and track names.
  * Only GET/HEAD; other writes still need sign-in.
  */
-const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+const PUBLIC_OVERLAY_READS = new RegExp(/^\/(?:ws|api\/overlays\/(?:host|displayed-layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+|api\/game-data\/(?:GAME_ID))$/.source.replace("GAME_ID", KNOWN_GAME_IDS.join("|")));
+
+/** Layouts the desktop overlay canvas loads to edit. Browsers send no Origin on same-origin GETs, so none is required. */
+function isLocalOverlayLayoutRead(request: Request, pathname: string): boolean {
+  return request.method === "GET" && ["/api/overlays/active-layout", "/api/overlays/presets"].includes(pathname) && isTrustedLocalRequest(request);
+}
+
+const LOCAL_OVERLAY_LAYOUT_WRITES = /^\/api\/overlays\/(?:active-layout|presets\/[^/]+)$/;
 
 /**
  * Edits from the desktop overlay canvas (`/overlay?monitors=…`), which runs over the game without a
@@ -26,14 +35,14 @@ const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessi
  * required, so other web pages cannot forge them.
  */
 function isLocalOverlayEdit(request: Request, pathname: string): boolean {
-  const edit = (request.method === "PUT" && pathname === "/api/overlays/layout")
+  const edit = (request.method === "PUT" && LOCAL_OVERLAY_LAYOUT_WRITES.test(pathname))
     || (request.method === "POST" && pathname === "/api/overlays/host/editing");
   return edit && isTrustedLocalRequest(request, true);
 }
 
 function isPublicOverlayAccess(request: Request, pathname: string): boolean {
   if (["GET", "HEAD"].includes(request.method) && PUBLIC_OVERLAY_READS.test(pathname)) return true;
-  return isLocalOverlayEdit(request, pathname);
+  return isLocalOverlayLayoutRead(request, pathname) || isLocalOverlayEdit(request, pathname);
 }
 
 /**
@@ -70,7 +79,7 @@ function preflightResponse(request: Request, origin: string): Response {
 // public overlay reads, application data, Studio and telemetry stay
 // behind the session gate.
 function isSessionBootstrapOrShell(request: Request, pathname: string): boolean {
-  if (["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(pathname)) return true;
+  if (["/api/auth/status", "/api/auth/setup", "/api/auth/login", "/api/auth/discord/start", "/api/auth/discord/finish", "/api/auth/discord/cancel"].includes(pathname)) return true;
   return !API_PATH.test(pathname) && ["GET", "HEAD"].includes(request.method);
 }
 
@@ -98,7 +107,7 @@ function trustedLocalOrigin(request: Request): string | null {
     if (!devLocalAiProxyToken || !/^[a-f0-9]{64}$/.test(devLocalAiProxyToken) || !/^[a-f0-9]{64}$/.test(proof)
       || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
     const forwardedHost = request.headers.get("x-forwarded-host");
-    const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(url.pathname);
+    const scene = LOCAL_SCENE_PATH.test(url.pathname);
     if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
       || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
         && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
@@ -203,8 +212,12 @@ function forwardedOriginOf(request: Request, target: URL): string | null {
   return new URL(`${forwardedProtocol}://${forwardedHost}`).origin;
 }
 
-export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth) {
+export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth): Promise<HttpAccess> {
   const network = auth ? await auth.getNetwork() : undefined;
+  return createHttpAccessPolicy(env, auth, network);
+}
+
+function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, network?: DashboardNetwork): HttpAccess {
   const hosts = resolveListenHosts(env, network);
   const hostname = hosts[0];
   const password = auth ? "" : env.SERVER_PASSWORD || "";
@@ -250,6 +263,15 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     }
   }
 
+  function isSignInCallback(request: Request, url: URL, host: string | null): boolean {
+    if (request.method !== "GET") return false;
+    if (url.pathname === "/api/auth/discord/callback") return true;
+    return url.protocol === "http:"
+      && url.hostname === "127.0.0.1" && url.port === String(port)
+      && host === `127.0.0.1:${port}` && !url.username && !url.password
+      && url.pathname === "/api/online/auth/callback";
+  }
+
   async function authorizeUncached(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
     const host = request.headers.get("host");
@@ -259,10 +281,12 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     if (host && host.toLowerCase() !== url.host.toLowerCase()) {
       return new Response("Forbidden", { status: 403 });
     }
-    if (auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
+    const signInCallback = isSignInCallback(request, url, host);
+    if (!signInCallback && auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });
-    if (!origin && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
+    if (!origin && !signInCallback && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
+    if (signInCallback) return;
     // Browser preflight carries no credentials. Only trusted origins get past
     // the checks above; the subsequent actual request still needs authentication.
     // End preflight here: never forward an unauthenticated OPTIONS request
@@ -296,7 +320,14 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     sharedAuthorizationCache.set(request, pending);
     return pending;
   }
-  return { hostname, hosts, port, authorize, allowsOrigin, usesSessions: !!auth };
+  /** Public overlay reads pass `authorize` without a sign-in, so data that needs one asks here. */
+  async function isSignedIn(request: Request): Promise<boolean> {
+    if (!auth) return !password || !passwordDenial(request);
+    const status = await auth.status(request);
+    return !status.pending && (!status.protected || status.authenticated);
+  }
+
+  return { hostname, hosts, port, authorize, isSignedIn, allowsOrigin, usesSessions: !!auth };
 }
 
 export interface HttpAccess {
@@ -304,10 +335,14 @@ export interface HttpAccess {
   hosts: string[];
   port: number;
   authorize(request: Request): Promise<Response | undefined>;
+  isSignedIn(request: Request): Promise<boolean>;
   allowsOrigin(origin: string, request: Request): boolean;
   usesSessions: boolean;
 }
-export let httpAccess: HttpAccess = await createHttpAccess();
+let httpAccess: HttpAccess | undefined;
+export function getHttpAccess(): HttpAccess {
+  return httpAccess ??= createHttpAccessPolicy(process.env);
+}
 export async function configureHttpAccess(auth: DashboardAuth, port = Number(process.env.SERVER_PORT) || 3117) {
   httpAccess = await createHttpAccess({ ...process.env, SERVER_PORT: String(port) }, auth);
 }

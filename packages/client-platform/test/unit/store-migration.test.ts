@@ -61,11 +61,10 @@ describe("TanStack store contracts", () => {
   });
 
   it("supports UI open and close transitions", () => {
-    uiStore.actions.openSettings("display");
-    expect(uiStore.get().settingsOpen).toBe(true);
-    expect(uiStore.get().settingsSection).toBe("display");
-    uiStore.actions.closeSettings();
-    expect(uiStore.get().settingsOpen).toBe(false);
+    uiStore.actions.openOnboarding();
+    expect(uiStore.get().onboardingOpen).toBe(true);
+    uiStore.actions.closeOnboarding();
+    expect(uiStore.get().onboardingOpen).toBe(false);
   });
 
   it("clears dev telemetry while retaining subscription intent", () => {
@@ -101,6 +100,24 @@ describe("TanStack store contracts", () => {
     } finally {
       releasePage();
       releaseDevtools();
+    }
+  });
+
+  it("retains LMU context demand until the last consumer closes, including across reconnect", () => {
+    const releaseFirst = telemetryStore.actions.acquireLmuLiveContext();
+    const releaseSecond = telemetryStore.actions.acquireLmuLiveContext();
+    try {
+      telemetryStore.actions.setConnected(false);
+      telemetryStore.actions.clearTelemetry();
+      telemetryStore.actions.setConnected(true);
+      releaseFirst();
+      releaseFirst();
+      expect(telemetryStore.get().lmuContextConsumers).toBe(1);
+      releaseSecond();
+      expect(telemetryStore.get().lmuContextConsumers).toBe(0);
+    } finally {
+      releaseFirst();
+      releaseSecond();
     }
   });
 

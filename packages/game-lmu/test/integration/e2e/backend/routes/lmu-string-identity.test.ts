@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
+import { laps, sessionCaptureSplitJobs } from "@raceiq/db/schema";
+import { inArray } from "drizzle-orm";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -12,7 +13,7 @@ import { trackRoutes } from "@raceiq/tracks-catalogue/server"
 import { createSettingsRoutes } from "@raceiq/settings/server";
 import { udpListener } from "@raceiq/backend/test-support/udp-listener";
 import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
-import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -82,6 +83,9 @@ describe("LMU string identity routes", () => {
     const mapResponse = await trackRoutes.request(mapUrl!);
     expect(mapResponse.status).toBe(200);
     expect(mapResponse.headers.get("content-type")).toBe("image/svg+xml");
+    expect(mapResponse.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    const staleMapResponse = await trackRoutes.request(mapUrl!.replace(/v=.*/, "v=outdated"));
+    expect(staleMapResponse.headers.get("cache-control")).toBe("private, max-age=3600");
 
     const nameResponse = await trackRoutes.request(`/api/track-name/${encoded}?gameId=lmu`);
     expect(nameResponse.status).toBe(200);
@@ -186,6 +190,56 @@ describe("LMU string identity routes", () => {
       resolved[id] = (await response.json() as { id: string } | null)?.id;
     }
     expect(resolved).toEqual(expected);
+  });
+
+  // Turn numbers as printed on each layout's map; apex is one landmark turn's position as a lap fraction.
+  test.each([
+    { id: "bahrainwec_2023/bahrainwec_endce", turns: "1-24", landmark: { turn: 14, apex: 0.4256 } },
+    { id: "bahrainwec_2023/bahrainwec_outer", turns: "1-11", landmark: { turn: 1, apex: 0.2026 } },
+    { id: "bahrainwec_2023/bahrainwec_paddock", turns: "1-10", landmark: { turn: 4, apex: 0.2631 } },
+    { id: "cotawec_2024/cotawec_national", turns: "1-6,12-20", landmark: { turn: 12, apex: 0.5442 } },
+    { id: "paulricard_2025/paulricard1a-v2-short", turns: "1-13", landmark: { turn: 9, apex: 0.7526 } },
+    { id: "paulricard_2025/paulricard3a", turns: "1-7", landmark: { turn: 1, apex: 0.1019 } },
+    { id: "qatar_2024/qatarwec_short", turns: "1-11", landmark: { turn: 10, apex: 0.6859 } },
+    { id: "sebring_2023/sebringwec_school", turns: "1-6", landmark: { turn: 2, apex: 0.2621 } },
+    { id: "silverstone_2025/silverstone_international", turns: "1-8", landmark: { turn: 7, apex: 0.8335 } },
+    { id: "silverstone_2025/silverstone_national", turns: "1-6", landmark: { turn: 4, apex: 0.6897 } },
+  ])("shows the mapped corners of $id", async ({ id, turns, landmark }) => {
+    const encoded = encodeURIComponent(id);
+    const response = await trackRoutes.request(`/api/track-sectors/${encoded}?gameId=lmu`);
+    const data = await response.json() as { source: string; segments: Array<{ type: string; number?: number; covers?: number[]; direction?: string; startFrac: number; endFrac: number }> };
+    expect(data.source).toBe("shared");
+
+    const expectedTurns = turns.split(",").flatMap((range) => {
+      const [first, last] = range.split("-").map(Number);
+      return Array.from({ length: last! - first! + 1 }, (_, index) => first! + index);
+    });
+    const corners = data.segments.filter((segment) => segment.type === "corner");
+    expect(corners.flatMap((corner) => [corner.number, ...(corner.covers ?? [])])).toEqual(expectedTurns);
+
+    const outlineResponse = await trackRoutes.request(`/api/track-outline/${encoded}?gameId=lmu`);
+    const { points } = await outlineResponse.json() as { points: Array<{ x: number; z: number }> };
+    const distances = [0];
+    for (let index = 1; index < points.length; index++) {
+      distances.push(distances[index - 1]! + Math.hypot(points[index]!.x - points[index - 1]!.x, points[index]!.z - points[index - 1]!.z));
+    }
+    const headingAt = (fraction: number) => {
+      const index = Math.max(1, distances.findIndex((distance) => distance >= fraction * distances.at(-1)!));
+      return Math.atan2(points[index]!.z - points[index - 1]!.z, points[index]!.x - points[index - 1]!.x);
+    };
+    for (const corner of corners) {
+      let turned = 0;
+      const steps = 40;
+      for (let step = 1; step <= steps; step++) {
+        const from = headingAt(corner.startFrac + (corner.endFrac - corner.startFrac) * (step - 1) / steps);
+        const to = headingAt(corner.startFrac + (corner.endFrac - corner.startFrac) * step / steps);
+        turned += Math.atan2(Math.sin(to - from), Math.cos(to - from));
+      }
+      expect(turned > 0 ? "right" : "left", `${id} T${corner.number}`).toBe(corner.direction!);
+    }
+
+    const landmarkSegment = data.segments.find((segment) => landmark.apex >= segment.startFrac && landmark.apex < segment.endFrac);
+    expect(landmarkSegment).toMatchObject({ type: "corner", number: landmark.turn });
   });
 
   test("places every Barcelona no-chicane turn in a separate segment", async () => {
@@ -297,6 +351,8 @@ describe("LMU string identity routes", () => {
     for (const id of [secondStringSession, numericNative, otherGame, others]) {
       await insertLap(id, 1, 150, true, null, 1, null, null, null, null, null);
     }
+    await db.update(laps).set({ driverAttribution: "Self" })
+      .where(inArray(laps.sessionId, [stringSession, secondStringSession, numericNative, otherGame, others])).run();
 
     const stats = await getLapStats("lmu");
     expect(stats.totalLaps - before.totalLaps).toBe(5);
@@ -317,7 +373,7 @@ describe("LMU string identity routes", () => {
   });
 
   test("sector boundaries match generated track metadata", async () => {
-    for (const track of tracksJson.tracks) {
+    for (const track of readCatalogJson<{ tracks: { id: string; lengthKm: number; sectorFractions: number[] }[] }>("lmu", "tracks.json").tracks) {
       const response = await trackRoutes.request(`/api/track-sector-boundaries/${encodeURIComponent(track.id)}?gameId=lmu`);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({

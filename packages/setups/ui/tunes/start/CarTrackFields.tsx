@@ -1,4 +1,5 @@
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { StartCar, StartSetupFiles } from "../../../contracts/start";
 import { filesForTrack, isCarFile } from "./matching";
 
@@ -18,7 +19,6 @@ export function CarTrackFields({
   onCar: (carId: string) => void;
   onTrack: (trackId: string) => void;
 }) {
-  const { SearchSelect, m } = useSetupsHost();
   const files = data?.files ?? [];
   const trackOptions = data?.trackOptions ?? [];
   const carOptions = (data?.cars ?? [])
@@ -32,12 +32,12 @@ export function CarTrackFields({
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
       {!lockedCar && (
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.label_car()}</span>
+          <span className="text-app-detail text-app-text-muted">{m.label_car()}</span>
           <SearchSelect className="w-full" ariaLabel={m.label_car()} value={car?.carId ?? ""} onChange={onCar} options={carOptions} placeholder={data ? m.experiment_search_cars() : m.common_loading()} />
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.experiment_track_layout()}</span>
+        <span className="text-app-detail text-app-text-muted">{m.experiment_track_layout()}</span>
         <SearchSelect
           className="w-full"
           ariaLabel={m.experiment_track_layout()}

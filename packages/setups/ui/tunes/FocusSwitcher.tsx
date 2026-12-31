@@ -1,6 +1,10 @@
 import { EXPERIMENT_FOCUSES, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { useEffect, useRef, useState } from "react";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import { useSetExperimentFocus } from "../queries/experiments";
+import { CARD_PILL, PRIMARY_PILL } from "../tune/browser/styles";
 
 /**
  * Switch what an experiment is working on, mid-session.
@@ -16,7 +20,6 @@ import { useSetupsHost } from "../host";
  * switch is recorded honestly as unexplained rather than blocked or invented.
  */
 export function FocusSwitcher({ experimentId, focus }: { experimentId: number; focus: ExperimentFocus }) {
-  const { AppInput, Button, m, useSetExperimentFocus } = useSetupsHost();
   const setFocus = useSetExperimentFocus();
   const [pending, setPending] = useState<ExperimentFocus | null>(null);
   const [note, setNote] = useState("");
@@ -38,50 +41,35 @@ export function FocusSwitcher({ experimentId, focus }: { experimentId: number; f
       await setFocus.mutateAsync({ id: experimentId, focus: pending, note: note.trim() || null });
       setPending(null);
       setNote("");
-    } catch (err: any) {
-      setError(err?.message ?? m.experiment_focus_switch_error());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : m.experiment_focus_switch_error());
     }
   };
 
+  const focusName = (value: ExperimentFocus) => (value === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup());
+
   return (
     <div className="relative">
-      <div className="flex items-center gap-2">
-        <span className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.experiment_working_on()}</span>
-        {/* fieldset rather than role="group": the native element carries the
-            grouping semantics, and the legend names it for screen readers. */}
-        <fieldset className="flex rounded-md border border-app-border overflow-hidden">
-        <legend className="sr-only">{m.experiment_focus_legend()}</legend>
-          {EXPERIMENT_FOCUSES.map((f) => {
-            const active = focus === f;
-            return (
-              <Button
-                key={f}
-                variant={active ? (f === "driver" ? "focus-toggle-driver" : "focus-toggle-setup") : "focus-toggle"}
-                size="app-sm"
-                aria-pressed={active}
-                title={f === "driver" ? m.experiment_focus_driver_hint() : m.experiment_focus_setup_hint()}
-                onClick={() => {
-                  // Re-picking the active focus is a no-op server-side; don't
-                  // open a dialog that would record nothing.
-                  if (active) return;
-                  setPending(f);
-                  setNote("");
-                }}
-              >
-                {f === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()}
-              </Button>
-            );
-          })}
-        </fieldset>
-      </div>
+      <ToggleGroup03
+        ariaLabel={m.experiment_focus_legend()}
+        options={EXPERIMENT_FOCUSES.map((value) => ({ value, label: focusName(value) }))}
+        value={focus}
+        onValueChange={(value) => {
+          const next = EXPERIMENT_FOCUSES.find((option) => option === value);
+          if (!next || next === focus) return;
+          setPending(next);
+          setNote("");
+        }}
+        variant="pills"
+      />
 
       {pending && (
-        <div className="absolute right-0 z-20 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-app-border bg-app-surface p-3 shadow-xl">
-          <p className="text-xs text-app-text">
-            {m.experiment_switch_to()} <span className="font-semibold">{pending === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()}</span>
+        <div className="absolute right-0 z-20 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl bg-app-card-raised p-3.5">
+          <p className="text-app-detail text-app-text">
+            {m.experiment_switch_to()} <span className="font-semibold">{focusName(pending)}</span>
           </p>
-          <p className="mt-1 text-app-compact text-app-text-dim">{pending === "driver" ? m.experiment_focus_driver_hint() : m.experiment_focus_setup_hint()}</p>
-          <p className="mt-1 text-app-compact text-app-text-dim">{m.experiment_focus_versions_note()}</p>
+          <p className="mt-1 text-app-detail text-app-text-muted">{pending === "driver" ? m.experiment_focus_driver_hint() : m.experiment_focus_setup_hint()}</p>
+          <p className="mt-1 text-app-detail text-app-text-muted">{m.experiment_focus_versions_note()}</p>
           <AppInput
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -92,16 +80,16 @@ export function FocusSwitcher({ experimentId, focus }: { experimentId: number; f
             placeholder={m.experiment_focus_reason_placeholder()}
             maxLength={2000}
             ref={noteRef}
-            className="mt-2 w-full text-xs"
+            className="mt-2 w-full text-app-detail"
           />
-          {error && <div className="mt-1.5 text-app-compact text-status-danger">{error}</div>}
+          {error && <div className="mt-1.5 text-app-detail text-status-danger">{error}</div>}
           <div className="mt-2 flex justify-end gap-2">
-            <Button variant="app-outline" size="app-sm" onClick={() => setPending(null)}>
+            <button type="button" className={`${CARD_PILL} !bg-app-selected`} onClick={() => setPending(null)}>
               {m.common_cancel()}
-            </Button>
-            <Button variant="app-primary" size="app-sm" onClick={() => void commit()} disabled={setFocus.isPending}>
+            </button>
+            <button type="button" className={PRIMARY_PILL} onClick={() => void commit()} disabled={setFocus.isPending}>
               {setFocus.isPending ? m.experiment_switching() : m.experiment_switch()}
-            </Button>
+            </button>
           </div>
         </div>
       )}

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { AppInput } from "@raceiq/client-ui/AppInput";
 import { Segmented } from "./Segmented";
 import { SessionSelectionTray, type SessionSelectionTrayProps } from "./SessionSelectionTray";
 import type { SessionsActivity, SessionsTab, SessionsView } from "./types";
 import { useCountLabels } from "./useCountLabels";
 
-export type SessionToolbarProps = SessionSelectionTrayProps & {
+type SessionToolbarProps = SessionSelectionTrayProps & {
   /** Events in the Events view, recordings in the List view. */
   count: number;
   view: SessionsView;
@@ -31,7 +33,6 @@ export type SessionToolbarProps = SessionSelectionTrayProps & {
 
 export function SessionToolbar(props: SessionToolbarProps) {
   const { count, view, setView, showEmpty, setShowEmpty, isLoading, sessionsError, tab, setTab, favoriteOnly, setFavoriteOnly, activity, setActivity, search, setSearch, setImportOpen, deleteError, selectAll } = props;
-  const { m, Button, AppInput } = useSessionsPageHost();
   const counts = useCountLabels();
   return (
     <>

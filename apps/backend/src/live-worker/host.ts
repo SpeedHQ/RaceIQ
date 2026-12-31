@@ -5,16 +5,19 @@ import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { client } from "@raceiq/db";
 import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
-import { liveSourceStopped, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
+import { liveSourceStopped, mirrorInPits, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { beginSessionSourceMutation } from "@raceiq/backend-core/session-capture/source-mutation-activity";
+import { notifyOnlineSync } from "@raceiq/online/server/sync-events";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
-import { isSessionActive, liveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { isSessionActive, liveIssuesEnabled, localNativeBindingCandidates, nativeBindingCandidateHost } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { setRemoteLivePipeline, type RemoteLivePipeline, type RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyChanges, setActiveStrategySession, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
-import { httpAccess } from "../runtime/http-access";
+import { getHttpAccess } from "../runtime/http-access";
+import { setEngineerWorker } from "../runtime/race-engineer-queries";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -26,7 +29,7 @@ import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import type { RadioWorkerHost } from "../radio-worker/host";
 import { answerCall, createCaller } from "./calls";
-import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
+import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, RelayDemand, SharedMemoryBuffers, WorkerToMain } from "./protocol";
 
 /** Longer than a pit stop, when Forza sends nothing. */
 const UDP_QUIET_MS = 120_000;
@@ -48,6 +51,15 @@ function createLiveWorker(workerData: LiveWorkerData): Worker {
   return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
 }
 
+function relayDemand(): RelayDemand {
+  return {
+    devTelemetry: wsManager.wantsDevTelemetry,
+    devState: wsManager.wantsDevState,
+    devEvents: wsManager.wantsDevEvents,
+    lmuContext: wsManager.wantsLmuContext,
+  };
+}
+
 /** Runs one worker until it exits. */
 class LiveWorkerRun implements WorkerRun {
   readonly exited: Promise<void>;
@@ -64,6 +76,7 @@ class LiveWorkerRun implements WorkerRun {
   private socketPort: number | null = null;
   private advertised = false;
   private readonly opponentSources = new Map<number, () => void>();
+  private readonly sourceMutations = new Map<number, () => void>();
   private readonly onUdpCounters: (counters: UdpCounters) => void;
   private strategySessionId: number | null = null;
 
@@ -71,15 +84,22 @@ class LiveWorkerRun implements WorkerRun {
     this.worker = worker;
     this.onUdpCounters = onUdpCounters;
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
-    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
+    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client, "live worker");
     this.unsubscribes = [
+      wsManager.subscribeDemand(() => this.postDemand()),
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
       subscribeRacePlans((gameId) => this.post({ type: "race-plans", gameId })),
       subscribeStrategyHistory((event) => {
         if (!this.applyingWorkerEvent) this.post({ type: "strategy-history", event });
       }),
     ];
+    this.postDemand();
     setRemoteLivePipeline(this.pipeline);
+    setEngineerWorker({
+      engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
+      engineerQuery: (tool, args, context) => this.calls.call("engineerQuery", tool, args, context),
+      engineerLapInfo: () => this.calls.call("engineerLapInfo"),
+    });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.exited = promise;
     worker.on("message", (message: WorkerToMain) => this.receive(message));
@@ -110,6 +130,10 @@ class LiveWorkerRun implements WorkerRun {
     if (this.alive) this.worker.postMessage(message);
   }
 
+  private postDemand(): void {
+    this.post({ type: "relay-demand", demand: relayDemand() });
+  }
+
   private readonly pipeline: RemoteLivePipeline & { state: RemoteLiveState } = {
     state: IDLE_STATE,
     recoverDeletedSessions: async (sessionIds) =>
@@ -118,6 +142,11 @@ class LiveWorkerRun implements WorkerRun {
     awaitSessionCaptureClosed: async (sessionId) =>
       !this.pipeline.state.recordingSessionIds.includes(sessionId) || this.calls.call("awaitSessionCaptureClosed", sessionId),
     setLiveIssuesEnabled: (enabled) => this.post({ type: "live-issues", enabled }),
+    listNativeBindingCandidates: () => this.calls.call("listNativeBindingCandidates"),
+    resolveNativeBindingCandidate: (candidateId, expectedBindingRevision) =>
+      this.calls.call("resolveNativeBindingCandidate", candidateId, expectedBindingRevision),
+    consumeNativeBindingCandidate: (candidateId, sourceRevision) =>
+      this.calls.call("consumeNativeBindingCandidate", candidateId, sourceRevision),
   };
 
   private readonly hostCalls: LiveHostCalls = {
@@ -154,14 +183,12 @@ class LiveWorkerRun implements WorkerRun {
       wsManager.recordRemotePackets(message.packets, message.samples);
       if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
       if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
-      this.post({
-        type: "relay-ack",
-        demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
-      });
+      this.post({ type: "relay-ack", demand: relayDemand() });
     },
     "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
     "experiment-run": (message) => { void publishExperimentRun(message.runId, message.kind); },
     "experiment-live-session": (message) => mirrorLiveSession(message.session),
+    "experiment-in-pits": (message) => mirrorInPits(message.inPits),
     log: (message) => console[message.level](message.text),
     stopped: () => this.terminate(),
     idle: () => { wsManager.clearRemoteTelemetry(); },
@@ -185,7 +212,16 @@ class LiveWorkerRun implements WorkerRun {
       publishStrategyChanges([message.event]);
       this.applyingWorkerEvent = false;
     },
-    "dashboard-updated": () => { wsManager.notifyDashboardUpdated(); },
+    "dashboard-updated": () => {
+      wsManager.notifyDashboardUpdated();
+      notifyOnlineSync();
+    },
+    "online-sync": () => notifyOnlineSync(),
+    "native-bindings-changed": (message) => localNativeBindingCandidates.announce(message.sourceRevision),
+    "source-mutation": (message) => {
+      if (message.active) this.sourceMutations.set(message.sessionId, beginSessionSourceMutation(message.sessionId));
+      else this.releaseSourceMutation(message.sessionId);
+    },
     "driver-profile-lap": (message) => { notifyDriverProfileLap(message.gameId); },
   };
 
@@ -203,6 +239,11 @@ class LiveWorkerRun implements WorkerRun {
   private releaseOpponentSource(id: number): void {
     this.opponentSources.get(id)?.();
     this.opponentSources.delete(id);
+  }
+
+  private releaseSourceMutation(sessionId: number): void {
+    this.sourceMutations.get(sessionId)?.();
+    this.sourceMutations.delete(sessionId);
   }
 
   private applyState(state: RemoteLiveState, strategySessionId: number | null): void {
@@ -227,11 +268,14 @@ class LiveWorkerRun implements WorkerRun {
     for (const unsubscribe of this.unsubscribes) unsubscribe();
     this.calls.close("Live worker exited");
     setRemoteLivePipeline(null);
+    setEngineerWorker(null);
     if (this.strategySessionId !== null) setActiveStrategySession(null);
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();
     for (const lockId of [...this.heldLocks.keys()]) this.releaseLock(lockId);
     for (const id of [...this.opponentSources.keys()]) this.releaseOpponentSource(id);
+    for (const sessionId of [...this.sourceMutations.keys()]) this.releaseSourceMutation(sessionId);
+    localNativeBindingCandidates.invalidate();
     try {
       await this.authority.workerExited();
       await this.authority.stop();
@@ -348,10 +392,11 @@ export class LiveWorkerHost implements UdpSource {
     this.earlierCounters = this.counters;
     this.counters = { ...this.counters, forzaRaceActive: false };
     const run = new LiveWorkerRun(createWorker({
-      mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
-      authenticated: httpAccess.usesSessions,
+      mainHttpPort: this.options.mainHttpPort ?? getHttpAccess().port,
+      authenticated: getHttpAccess().usesSessions,
       liveIssuesEnabled: liveIssuesEnabled(),
       inputs: this.inputs,
+      nativeSourceRevisionBuffer: nativeBindingCandidateHost.sourceRevisionBuffer,
     }), (counters) => this.receiveCounters(counters));
     this.run = run;
     this.attachRadio();

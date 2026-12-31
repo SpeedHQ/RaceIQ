@@ -1,35 +1,35 @@
-import type { CornerTarget, GeneratedLine, RacingLinePhase } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import type { RacingLineMapLabels, RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
+import type { GeneratedLine, RacingLinePhase } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { m } from "@raceiq/client-platform/messages";
 import type { Pt } from "../track-map-geometry";
 
-interface XY {
-  x: number;
-  y: number;
-}
+export interface TrackEdges { left: Pt[]; right: Pt[] }
 
-function wrapDistance(distance: number, length: number): number {
-  if (!(length > 0)) return distance;
-  return ((distance % length) + length) % length;
-}
-
-/** Line point at lap distance `distance` (metres from points[0]), wrapping past the lap length. */
-function pointAtDistance(line: GeneratedLine, projected: readonly XY[], distance: number): XY | null {
-  const count = projected.length;
+/** Line point at lap distance `distance` (meters from points[0]), wrapping past the lap length. */
+export function pointAtDistance(line: GeneratedLine, distance: number): Pt | null {
+  const count = line.points.length;
   if (count === 0 || line.distance.length !== count) return null;
-  const at = wrapDistance(distance, line.length);
+  const at = line.length > 0 ? ((distance % line.length) + line.length) % line.length : distance;
   let low = 0;
   let high = count - 1;
   while (low < high) {
     const mid = (low + high + 1) >> 1;
-    if (line.distance[mid] <= at) low = mid;
+    if (line.distance[mid]! <= at) low = mid;
     else high = mid - 1;
   }
-  const next = projected[(low + 1) % count];
-  const start = projected[low];
-  const end = low === count - 1 ? line.length : line.distance[low + 1];
-  const span = end - line.distance[low];
-  const t = span > 0 ? Math.min(1, Math.max(0, (at - line.distance[low]) / span)) : 0;
-  return { x: start.x + (next.x - start.x) * t, y: start.y + (next.y - start.y) * t };
+  const [startX, startZ] = line.points[low]!;
+  const [nextX, nextZ] = line.points[(low + 1) % count]!;
+  const span = (low === count - 1 ? line.length : line.distance[low + 1]!) - line.distance[low]!;
+  const t = span > 0 ? Math.min(1, Math.max(0, (at - line.distance[low]!) / span)) : 0;
+  return { x: startX + (nextX - startX) * t, z: startZ + (nextZ - startZ) * t };
+}
+
+const HEADING_SPAN_M = 3;
+
+/** Direction of travel at lap distance `distance`, in degrees clockwise on the map from its +x axis. */
+export function headingAtDistance(line: GeneratedLine, distance: number): number {
+  const from = pointAtDistance(line, distance - HEADING_SPAN_M);
+  const to = pointAtDistance(line, distance + HEADING_SPAN_M);
+  return from && to ? (Math.atan2(to.z - from.z, to.x - from.x) * 180) / Math.PI : 0;
 }
 
 const PHASE_COLOR: Record<RacingLinePhase, string> = {
@@ -39,55 +39,59 @@ const PHASE_COLOR: Record<RacingLinePhase, string> = {
   full: "var(--status-success)",
 };
 
-interface PhaseRun {
-  color: string;
-  points: string;
-}
+export const svgPoints = (points: readonly Pt[]) => points.map(({ x, z }) => `${x.toFixed(2)},${z.toFixed(2)}`).join(" ");
 
-function phaseRuns(line: GeneratedLine, projected: readonly XY[]): PhaseRun[] {
-  const runs: { color: string; points: XY[] }[] = [];
-  for (let index = 0; index < projected.length - 1; index++) {
-    const color = PHASE_COLOR[line.phase[index]] ?? PHASE_COLOR.corner;
+/** Consecutive stretches of the suggested line in one color, closed over the start line. */
+export function phaseRuns(line: GeneratedLine): { color: string; points: string }[] {
+  const runs: { color: string; points: Pt[] }[] = [];
+  const at = (index: number): Pt => {
+    const [x, z] = line.points[index % line.points.length]!;
+    return { x, z };
+  };
+  for (let index = 0; index < line.points.length; index++) {
+    const color = PHASE_COLOR[line.phase[index]!];
     const current = runs[runs.length - 1];
-    if (current && current.color === color) current.points.push(projected[index + 1]);
-    else runs.push({ color, points: [projected[index], projected[index + 1]] });
+    if (current?.color === color) current.points.push(at(index + 1));
+    else runs.push({ color, points: [at(index), at(index + 1)] });
   }
-  return runs.map((run) => ({ color: run.color, points: run.points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ") }));
+  return runs.map(({ color, points }) => ({ color, points: svgPoints(points) }));
 }
 
-/** SVG viewBox framing a corner's brakeAt..fullThrottleAt span on the suggested line. */
-export function cornerViewBox(line: GeneratedLine, projected: readonly XY[], target: CornerTarget): { x: number; y: number; size: number } | null {
-  if (projected.length === 0 || line.distance.length !== projected.length) return null;
-  const length = line.length;
-  const start = wrapDistance(target.brakeAt, length);
-  const span = wrapDistance(target.fullThrottleAt - target.brakeAt, length);
-  const included: XY[] = [];
-  for (let index = 0; index < projected.length; index++) {
-    if (wrapDistance(line.distance[index] - start, length) <= span) included.push(projected[index]);
-  }
-  for (const distance of [target.brakeAt, target.apexAt, target.fullThrottleAt]) {
-    const point = pointAtDistance(line, projected, distance);
-    if (point) included.push(point);
-  }
-  if (included.length === 0) return null;
-  const xs = included.map((point) => point.x);
-  const ys = included.map((point) => point.y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
-  const content = Math.max(30, maxX - minX, maxY - minY);
-  const size = content * 1.5;
-  return { x: (minX + maxX) / 2 - size / 2, y: (minY + maxY) / 2 - size / 2, size };
+const nearest = (points: readonly Pt[], to: Pt) =>
+  points.reduce((best, point) => (Math.hypot(point.x - to.x, point.z - to.z) < Math.hypot(best.x - to.x, best.z - to.z) ? point : best));
+
+const FLAG_ROWS = 2;
+/** Half the road width where the track has no recorded edges, meters. */
+const DEFAULT_HALF_WIDTH = 6;
+
+/** The checkered start line across the road. `far` widens it so it still reads with the whole lap in view. */
+export function startFlag(line: GeneratedLine, edges: TrackEdges | null, far: boolean): { points: string; dark: boolean }[] {
+  const start = pointAtDistance(line, 0);
+  const ahead = pointAtDistance(line, 5);
+  if (!start || !ahead) return [];
+  const length = Math.hypot(ahead.x - start.x, ahead.z - start.z);
+  if (length === 0) return [];
+  const along = { x: (ahead.x - start.x) / length, z: (ahead.z - start.z) / length };
+  const left = edges && nearest(edges.left, start);
+  const right = edges && nearest(edges.right, start);
+  const center = left && right ? { x: (left.x + right.x) / 2, z: (left.z + right.z) / 2 } : start;
+  const roadHalf = left && right ? Math.abs((right.z - left.z) * along.x - (right.x - left.x) * along.z) / 2 : DEFAULT_HALF_WIDTH;
+  const half = roadHalf * (far ? 5 : 1.15);
+  const columns = far ? 6 : 5;
+  const side = (half * 2) / columns;
+  const corner = (u: number, v: number): Pt => ({ x: center.x + along.x * u - along.z * v, z: center.z + along.z * u + along.x * v });
+  return Array.from({ length: FLAG_ROWS * columns }, (_, index) => {
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    const u = (row - FLAG_ROWS / 2) * side;
+    const v = column * side - half;
+    return { points: svgPoints([corner(u, v), corner(u + side, v), corner(u + side, v + side), corner(u, v + side)]), dark: (row + column) % 2 === 1 };
+  });
 }
 
-export function projectLine(line: GeneratedLine, project: (point: Pt) => XY): XY[] {
-  return line.points.map(([x, z]) => project({ x, z }));
-}
+export type MarkerKind = "brake" | "apex" | "full-throttle" | "lap-brake" | "lap-full-throttle";
 
-type MarkerKind = "brake" | "apex" | "full-throttle" | "lap-brake" | "lap-full-throttle";
-
-const KIND_COLOR: Record<MarkerKind, string> = {
+const MARKER_COLOR: Record<MarkerKind, string> = {
   brake: "var(--status-danger)",
   apex: "var(--status-warning)",
   "full-throttle": "var(--status-success)",
@@ -95,189 +99,41 @@ const KIND_COLOR: Record<MarkerKind, string> = {
   "lap-full-throttle": "var(--status-success)",
 };
 
-const isLapKind = (kind: MarkerKind) => kind === "lap-brake" || kind === "lap-full-throttle";
-
-function markerAppearance(kind: MarkerKind, selected: boolean, unit: number) {
-  const color = KIND_COLOR[kind];
-  if (isLapKind(kind)) return { fill: "var(--app-bg)", fillOpacity: 0.35, stroke: color, strokeWidth: 1.4 * unit };
-  return { fill: color, fillOpacity: 1, stroke: "var(--app-bg)", strokeWidth: (selected ? 1.2 : 0.8) * unit };
+/** Arrowhead pointing along +x. Longer than it is wide, with a notch, so its front reads at any angle. */
+function arrowhead({ x, z }: Pt, size: number): string {
+  return svgPoints([{ x: x + size * 1.5, z }, { x: x - size * 1.1, z: z + size }, { x: x - size * 0.5, z }, { x: x - size * 1.1, z: z - size }]);
 }
 
-function markerPoints(kind: MarkerKind, at: XY, s: number) {
-  const down = kind === "brake" || kind === "lap-brake";
-  if (down) return `${at.x - s},${at.y - s} ${at.x + s},${at.y - s} ${at.x},${at.y + s}`;
-  return `${at.x - s},${at.y + s} ${at.x + s},${at.y + s} ${at.x},${at.y - s}`;
-}
-
-function Marker({ kind, corner, at, unit, selected }: { kind: MarkerKind; corner: number; at: XY; unit: number; selected: boolean }) {
-  const s = (selected ? 4.2 : 3.2) * unit;
+/** `size` is half the marker in map units; arrowheads point along `heading`; the driver's own points are hollow. */
+export function MapMarker({ kind, corner, at: { x, z }, heading, size, opacity }: { kind: MarkerKind; corner: number; at: Pt; heading: number; size: number; opacity: number }) {
+  const color = MARKER_COLOR[kind];
+  const own = kind === "lap-brake" || kind === "lap-full-throttle";
   const common = {
-    ...markerAppearance(kind, selected, unit),
     "data-testid": "racing-line-map-marker",
     "data-corner": corner,
     "data-kind": kind,
+    fill: own ? "var(--app-bg)" : color,
+    fillOpacity: own ? 0.35 : 1,
+    stroke: own ? color : "var(--app-bg)",
+    strokeWidth: size * (own ? 0.34 : 0.28),
+    opacity,
   };
-  if (kind === "apex") return <circle cx={at.x} cy={at.y} r={s} {...common} />;
-  return <polygon points={markerPoints(kind, at, s)} {...common} />;
+  if (kind === "apex") return <circle cx={x} cy={z} r={size} {...common} />;
+  return <polygon points={arrowhead({ x, z }, size)} transform={`rotate(${heading} ${x} ${z})`} {...common} />;
 }
 
-interface CornerPositions {
-  selected: boolean;
-  dimmed: boolean;
-  brake: XY | null;
-  apex: XY | null;
-  full: XY | null;
-  lapBrake: XY | null;
-  lapFull: XY | null;
+function LegendArrow({ className }: { className: string }) {
+  return <svg viewBox="-6 -5 13 10" aria-hidden="true" className={`h-2 w-2.5 fill-current ${className}`}><polygon points={arrowhead({ x: 0, z: 0 }, 4.5)} /></svg>;
 }
 
-function lapCornerFor(primaryLap: RacingLineMapOverlay["primaryLap"], index: number) {
-  return primaryLap?.find((corner) => corner.index === index) ?? null;
-}
-
-function lapPointAt(line: GeneratedLine, projected: readonly XY[], distance: number | null | undefined) {
-  return distance != null ? pointAtDistance(line, projected, distance) : null;
-}
-
-function cornerPositions(line: GeneratedLine, projected: readonly XY[], target: CornerTarget, primaryLap: RacingLineMapOverlay["primaryLap"], selectedCorner: number | null): CornerPositions {
-  const selected = selectedCorner === target.index;
-  const lap = lapCornerFor(primaryLap, target.index);
-  return {
-    selected,
-    dimmed: selectedCorner != null && !selected,
-    brake: pointAtDistance(line, projected, target.brakeAt),
-    apex: pointAtDistance(line, projected, target.apexAt),
-    full: pointAtDistance(line, projected, target.fullThrottleAt),
-    lapBrake: lapPointAt(line, projected, lap?.brakeAt),
-    lapFull: lapPointAt(line, projected, lap?.fullThrottleAt),
-  };
-}
-
-function CornerLabel({ target, apex, selected, unit, cornerLabel, formatSpeed }: {
-  target: CornerTarget;
-  apex: XY;
-  selected: boolean;
-  unit: number;
-  cornerLabel: RacingLineMapOverlay["cornerLabel"];
-  formatSpeed: RacingLineMapOverlay["formatSpeed"];
-}) {
+export function RacingLineLegend() {
   return (
-    <text
-      x={apex.x + 5 * unit}
-      y={apex.y - 5 * unit}
-      fontSize={(selected ? 9 : 7.5) * unit}
-      fontWeight={selected ? 700 : 500}
-      fill="var(--app-text)"
-      stroke="var(--app-bg)"
-      strokeWidth={2.2 * unit}
-      paintOrder="stroke"
-      data-testid="racing-line-map-label"
-      data-corner={target.index}
-    >
-      {cornerLabel(target)} · {formatSpeed(target.apexSpeed)}
-    </text>
-  );
-}
-
-function TargetMarkers({ positions, target, unit, cornerLabel, formatSpeed }: {
-  positions: CornerPositions;
-  target: CornerTarget;
-  unit: number;
-  cornerLabel: RacingLineMapOverlay["cornerLabel"];
-  formatSpeed: RacingLineMapOverlay["formatSpeed"];
-}) {
-  const { selected, lapBrake, lapFull, brake, full, apex } = positions;
-  return (
-    <>
-      {lapBrake && <Marker kind="lap-brake" corner={target.index} at={lapBrake} unit={unit} selected={selected} />}
-      {lapFull && <Marker kind="lap-full-throttle" corner={target.index} at={lapFull} unit={unit} selected={selected} />}
-      {brake && <Marker kind="brake" corner={target.index} at={brake} unit={unit} selected={selected} />}
-      {full && <Marker kind="full-throttle" corner={target.index} at={full} unit={unit} selected={selected} />}
-      {apex && (
-        <>
-          <Marker kind="apex" corner={target.index} at={apex} unit={unit} selected={selected} />
-          <CornerLabel target={target} apex={apex} selected={selected} unit={unit} cornerLabel={cornerLabel} formatSpeed={formatSpeed} />
-        </>
-      )}
-    </>
-  );
-}
-
-function selectTarget(event: React.MouseEvent, index: number, selectedCorner: number | null, onSelectCorner: RacingLineMapOverlay["onSelectCorner"]) {
-  event.stopPropagation();
-  onSelectCorner(selectedCorner === index ? null : index);
-}
-
-function CornerTargetGroup({ line, projected, target, overlay, selectedCorner, unit }: {
-  line: GeneratedLine;
-  projected: readonly XY[];
-  target: CornerTarget;
-  overlay: RacingLineMapOverlay;
-  selectedCorner: number | null;
-  unit: number;
-}) {
-  const positions = cornerPositions(line, projected, target, overlay.primaryLap, selectedCorner);
-  return (
-    <g
-      data-corner={target.index}
-      data-selected={positions.selected ? "true" : undefined}
-      opacity={positions.dimmed ? 0.45 : 1}
-      style={{ cursor: "pointer" }}
-      onClick={(event) => selectTarget(event, target.index, selectedCorner, overlay.onSelectCorner)}
-    >
-      <TargetMarkers positions={positions} target={target} unit={unit} cornerLabel={overlay.cornerLabel} formatSpeed={overlay.formatSpeed} />
-    </g>
-  );
-}
-
-export function RacingLineMapLayer({
-  overlay,
-  projected,
-  unit,
-}: {
-  overlay: RacingLineMapOverlay;
-  projected: readonly XY[];
-  unit: number;
-}) {
-  const { line, targets, selectedCorner } = overlay;
-  const runs = phaseRuns(line, projected);
-  return (
-    <g data-testid="racing-line-map">
-      {/* Thin phase-colored underlay: the primary lap's driven path is the figure, the suggested line sits beneath it. */}
-      {runs.map((run, index) => (
-        <polyline key={`${index}-${run.color}`} points={run.points} fill="none" stroke={run.color} strokeWidth={1.1 * unit} strokeOpacity={0.85} strokeLinecap="round" strokeLinejoin="round" />
-      ))}
-      {targets.map((target) => (
-        <CornerTargetGroup key={target.index} line={line} projected={projected} target={target} overlay={overlay} selectedCorner={selectedCorner} unit={unit} />
-      ))}
-    </g>
-  );
-}
-
-export function RacingLineLegend({ labels }: { labels: RacingLineMapLabels }) {
-  const dot = (shape: "line" | "down" | "circle" | "up" | "bar", color: string) => {
-    if (shape === "line") return <span className="inline-block h-1 w-3 rounded-sm" style={{ background: "linear-gradient(90deg, var(--status-danger), var(--status-warning), var(--status-success))" }} />;
-    if (shape === "circle") return <span className="inline-block h-2 w-2 rounded-full" style={{ background: color }} />;
-    if (shape === "bar") return <span className="inline-block h-1.5 w-3 rounded-sm" style={{ background: color }} />;
-    const border = "4px solid transparent";
-    return (
-      <span
-        className="inline-block"
-        style={{
-          borderLeft: border,
-          borderRight: border,
-          ...(shape === "down" ? { borderTop: `7px solid ${color}` } : { borderBottom: `7px solid ${color}` }),
-        }}
-      />
-    );
-  };
-  return (
-    <div className="pointer-events-none absolute top-5 left-2 z-10 flex max-w-[calc(100%-3.5rem)] flex-wrap gap-x-3 gap-y-0.5 rounded bg-app-bg/85 px-2 py-1 text-app-caption text-app-text-dim" data-testid="racing-line-map-legend">
-      <span className="inline-flex items-center gap-1.5">{dot("bar", "var(--app-accent)")}{labels.yourLap}</span>
-      <span className="inline-flex items-center gap-1.5">{dot("line", "")}{labels.suggestedLine}</span>
-      <span className="inline-flex items-center gap-1.5">{dot("down", "var(--status-danger)")}{labels.brake}</span>
-      <span className="inline-flex items-center gap-1.5">{dot("circle", "var(--status-warning)")}{labels.apex}</span>
-      <span className="inline-flex items-center gap-1.5">{dot("up", "var(--status-success)")}{labels.fullThrottle}</span>
+    <div className="pointer-events-none absolute top-3.5 left-3.5 z-10 flex rounded-2xl bg-app-card/85 px-2.5 py-1.5 max-w-[calc(100%-9rem)] flex-wrap gap-x-3 gap-y-0.5 text-app-caption text-app-text-muted" data-testid="racing-line-map-legend">
+      <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-sm bg-app-accent" />{m.racing_line_map_your_lap()}</span>
+      <span className="inline-flex items-center gap-1.5"><span className="h-1 w-3 rounded-sm bg-linear-to-r from-status-danger via-status-warning to-status-success" />{m.racing_line_map_suggested_line()}</span>
+      <span className="inline-flex items-center gap-1.5"><LegendArrow className="text-status-danger" />{m.racing_line_map_brake()}</span>
+      <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" />{m.racing_line_map_apex()}</span>
+      <span className="inline-flex items-center gap-1.5"><LegendArrow className="text-status-success" />{m.racing_line_map_full_throttle()}</span>
     </div>
   );
 }

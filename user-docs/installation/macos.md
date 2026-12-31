@@ -22,8 +22,8 @@ Nothing showing up? See [No telemetry in RaceIQ](../troubleshooting/no-telemetry
 
 ## Updates
 
-RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → About → Check for updates**.
+RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → Updates → Check for Updates**.
 
 ## Where your data lives
 
-Everything RaceIQ stores (database, settings and recordings) is in `~/RaceIQ`. Back up that folder to keep your history.
+Everything RaceIQ stores (database, settings and recordings) is in `~/Library/Application Support/com.speedhq.raceiq/RaceIQ`, or in `~/RaceIQ` if an earlier version already kept your data there. Back up that folder to keep your history.

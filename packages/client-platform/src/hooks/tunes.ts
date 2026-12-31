@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapCauseTrees } from "@raceiq/shared/racing/tuning/causes";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import type { CatalogTune } from "./tune-catalog";
+import type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 import { client } from "../rpc/platform-client";
 import { errorFromResponse } from "../rpc/rpc-error";
 import { rpcJson } from "../rpc/rpc-json";
@@ -21,23 +22,6 @@ export function useCatalogTunes() {
   return useQuery({
     queryKey: [...queryKeys.catalogTunes, gameId ?? null],
     queryFn: async () => rpcJson<CatalogTune[]>(await client.api.catalog.tunes.$get({ query: {} }, { headers: gameId ? { "X-Game-Id": gameId } : undefined })),
-  });
-}
-
-export interface LaptimeEntry {
-  track: string;
-  carClass: string;
-  car: string;
-  driver: string;
-  laptime: string;
-}
-
-export function useLaptimes() {
-  const gameId = useGameId();
-  return useQuery({
-    queryKey: ["laptimes", gameId ?? null],
-    queryFn: async () => rpcJson<LaptimeEntry[]>(await client.api.laptimes.$get({}, { headers: gameId ? { "X-Game-Id": gameId } : undefined })),
-    staleTime: 1000 * 60 * 30,
   });
 }
 
@@ -120,6 +104,16 @@ export function useDuplicateTune() {
       return res.json();
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.userTunes }),
+  });
+}
+
+/** Causes for the symptoms in `useLapIssues`. Reads the cache but sends no request until `enabled`. */
+export function useLapCauses(lapId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["lap-causes", lapId],
+    queryFn: async ({ signal }) => rpcJson<LapCauseTrees>(await client.api.laps[":id"].causes.$get({ param: { id: String(lapId) } }, { init: { signal } })),
+    enabled,
+    staleTime: 30_000,
   });
 }
 

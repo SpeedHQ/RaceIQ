@@ -46,7 +46,7 @@ async function readDashboardAuth(): Promise<AuthStatus> {
     applyLocale(status.language);
   }
   localeInitialized = true;
-  signedIn = status.authenticated && !status.pending && status.onboardingComplete ? { generation, status } : null;
+  signedIn = status.authenticated && !status.pending && !status.setupDue ? { generation, status } : null;
   return status;
 }
 export function loadDashboardAuth(): Promise<AuthStatus> {
@@ -79,7 +79,8 @@ export async function refreshDashboardAuth(router: AnyRouter): Promise<void> {
 }
 
 export function useDashboardAuth() {
-  const { auth: status } = useRouteContext({ from: "__root__" });
+  // Feature packages do not know the app's route types.
+  const { auth: status }: { auth: AuthStatus } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   return { status, refresh: () => refreshDashboardAuth(router) };
 }

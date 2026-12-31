@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { STABLE_PIT_PACKETS } from "@raceiq/backend-core/experiments/live-drive";
 import { liveGameLost, pauseOpenRunOnStartup } from "@raceiq/backend-core/experiments/run-service";
 import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { db } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { experiments, laps, sessions } from "@raceiq/db/schema";
@@ -35,7 +37,7 @@ const lastEventRun = () => {
 let stopEvents: () => void;
 const experimentIds: number[] = [];
 
-const gameStarts = () => new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), new NullWsAdapter(), {
+const gameStarts = (adapter = new RealDbAdapter({ notifyDriverProfile: false })) => new LiveTelemetryPipeline(adapter, new NullWsAdapter(), {
   bypassPacketRateFilter: true,
   skipHistorySeeding: true,
   skipDevState: true,
@@ -81,6 +83,33 @@ async function drive({ from = 1, laps: lapTimes, sessionType = "practice", carId
     await Bun.sleep(5);
   }
 }
+
+/** Stands at the start of `lapNumber`, where `drive` left the car, and reports each pit state for its number of packets. */
+async function stand(lapNumber: number, previousLap: number, ...states: [pitStatus: string, packets: number][]) {
+  for (const [pitStatus, packets] of states) {
+    for (let count = 0; count < packets; count++) {
+      const packet = structuredClone(template);
+      packet.carId = CAR;
+      packet.trackId = INDY;
+      packet.IsRaceOn = 1;
+      packet.LapNumber = lapNumber;
+      packet.CurrentLap = 0;
+      packet.LastLap = previousLap;
+      packet.DistanceTraveled = (lapNumber - 1) * 4_000;
+      packet.acc = { ...packet.acc!, isValidLap: true, pitStatus, acEvo: { ...packet.acc!.acEvo!, sessionType: "practice" } };
+      await pipeline.processPacket(packet);
+    }
+  }
+}
+const pitStop: [string, number][] = [["pit_lane", STABLE_PIT_PACKETS], ["in_pit", STABLE_PIT_PACKETS], ["out", STABLE_PIT_PACKETS]];
+
+async function recordingRun(targetLaps: number) {
+  const { id, v1 } = await experiment();
+  pipeline = gameStarts();
+  const run = await postRun(`/api/experiments/${id}/runs`, { targetLaps });
+  return postRun(`/api/experiments/runs/${run.id}/confirm-setup`, { versionId: v1 });
+}
+const drivenOutings = async () => (await db.select({ lapTime: laps.lapTime, outing: laps.experimentOuting }).from(laps).orderBy(laps.id)).map((lap) => [lap.lapTime, lap.outing]);
 
 const post = (path: string, body?: unknown) => app.request(path, {
   method: "POST",
@@ -157,6 +186,25 @@ describe("experiment runs through the live pipeline (AC Evo)", () => {
     run = await postRun(`/api/experiments/runs/${run.id}/end`);
     expect(run.cleanLaps).toBe(3);
     expect(run.verdict).toBe("faster");
+  });
+
+  test("a lap is saved once when its run cannot be updated, and still counts afterwards", async () => {
+    const { id, v1 } = await experiment();
+    const adapter = new RealDbAdapter({ notifyDriverProfile: false });
+    pipeline = gameStarts(adapter);
+    const run = await postRun(`/api/experiments/${id}/runs`, { targetLaps: 3 });
+    await postRun(`/api/experiments/runs/${run.id}/confirm-setup`, { versionId: v1 });
+    await withDatabaseWrite(() => db.run(sql`CREATE TRIGGER fail_run_update BEFORE UPDATE OF last_lap_id ON experiment_runs BEGIN SELECT json('unreadable'); END`));
+    try {
+      await drive({ from: 2, laps: [90] });
+      const { id: sessionId } = (await db.select({ id: sessions.id }).from(sessions).get())!;
+      await adapter.drainLapWrites(sessionId);
+      expect(await db.$count(laps)).toBe(1);
+    } finally {
+      await withDatabaseWrite(() => db.run(sql`DROP TRIGGER fail_run_update`));
+    }
+    await drive({ from: 3, laps: [90.2] });
+    expect((await openRun())!.cleanLaps).toBe(2);
   });
 
   test("E10: ending at two clean laps gives no faster or slower verdict", async () => {
@@ -237,5 +285,45 @@ describe("experiment runs through the live pipeline (AC Evo)", () => {
     const late = await post(`/api/experiments/runs/${run.id}/confirm-setup`, { versionId: v1 });
     expect([late.status, ((await late.json()) as { code: string }).code]).toEqual([409, "version-changed"]);
     expect((await db.select().from(laps).where(eq(laps.experimentVersionId, v1))).length).toBeGreaterThan(0);
+  });
+
+  test("two pit stops number the laps 1, 2 and 3, and the run stays open past its target", async () => {
+    await recordingRun(3);
+    await drive({ from: 2, laps: [90, 90.2] });
+    await stand(4, 90.2, ...pitStop);
+    await drive({ from: 4, laps: [91, 91.2] });
+    await stand(6, 91.2, ...pitStop);
+    await drive({ from: 6, laps: [92, 92.2] });
+
+    expect(await drivenOutings()).toEqual([[90, 1], [90.2, 1], [91, 2], [91.2, 2], [92, 3], [92.2, 3]]);
+    const run = (await openRun())!;
+    expect(run).toMatchObject({ state: "recording", outing: 3, inPits: false });
+    expect(run.cleanLaps).toBeGreaterThan(run.targetLaps);
+    expect(run.outings.map(({ number, lapCount }) => [number, lapCount])).toEqual([[1, 2], [2, 2], [3, 2]]);
+  });
+
+  test("pit exits without a lap and a flickering pit signal start no outing", async () => {
+    await recordingRun(5);
+    await stand(2, 0, ...pitStop, ...pitStop);
+    expect((await openRun())!.outing).toBe(1);
+
+    await drive({ from: 2, laps: [90, 90.2] });
+    await stand(4, 90.2, ["pit_lane", STABLE_PIT_PACKETS - 1], ["out", 1], ["pit_lane", STABLE_PIT_PACKETS - 1], ["out", STABLE_PIT_PACKETS]);
+    expect(await openRun()).toMatchObject({ outing: 1, inPits: false });
+  });
+
+  test("the same session after a lost connection keeps the outing, a new session starts the next one", async () => {
+    await recordingRun(5);
+    await drive({ from: 2, laps: [90, 90.2] });
+    await liveGameLost();
+    expect(await openRun()).toMatchObject({ state: "paused", inPits: null });
+    pipeline = gameStarts();
+    await drive({ from: 4, laps: [91] });
+    expect((await openRun())!.outing).toBe(1);
+
+    await liveGameLost();
+    pipeline = gameStarts();
+    await drive({ from: 1, laps: [92, 92.2] });
+    expect(await drivenOutings()).toEqual([[90, 1], [90.2, 1], [91, 1], [92, 2], [92.2, 2]]);
   });
 });

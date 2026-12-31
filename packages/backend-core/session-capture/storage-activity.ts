@@ -24,7 +24,7 @@ export function getActiveLmuOpponentSourcePaths(): string[] {
 }
 
 /** Main owns the opponent index, so a live worker reports the sources it writes and closes. */
-export interface LmuOpponentSourceHost {
+interface LmuOpponentSourceHost {
   register(path: string, kind: "live" | "import"): () => void;
   enqueueIndex(path: string): void;
 }
@@ -129,11 +129,6 @@ export async function reserveRecordingStorageOperationWhenIdle(kind: StorageOper
   }
 }
 
-export async function reserveRecordingStorageOperationAfterOpponentIndex(kind: StorageOperation): Promise<() => void> {
-  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
-  return reserveRecordingStorageOperation(kind);
-}
-
 export async function waitForOpponentIndexStorageOperation(): Promise<void> {
   while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
 }
@@ -157,6 +152,7 @@ export async function beginRecordingStorageImportAfterIndexBuild(): Promise<() =
   return beginRecordingStorageImport();
 }
 
-export function getRecordingStorageActivity(): { imports: number; relocating: boolean } {
-  return { imports, relocating };
+/** `sweeping` tells that the current operation is a cleanup sweep or index build, which ends soon by itself. */
+export function getRecordingStorageActivity(): { imports: number; relocating: boolean; sweeping: boolean } {
+  return { imports, relocating, sweeping: reservedOperation?.kind === "opponent-index" };
 }

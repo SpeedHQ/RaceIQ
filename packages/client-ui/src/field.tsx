@@ -3,14 +3,6 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 
 import { Label } from "./label";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
-  return <fieldset data-slot="field-set" className={cn("flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3", className)} {...props} />;
-}
-
-function FieldLegend({ className, variant = "legend", ...props }: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
-  return <legend data-slot="field-legend" data-variant={variant} className={cn("mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base", className)} {...props} />;
-}
-
 function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -39,10 +31,6 @@ function Field({ className, orientation = "vertical", ...props }: React.Componen
   return <div role="group" data-slot="field" data-orientation={orientation} className={cn(fieldVariants({ orientation }), className)} {...props} />;
 }
 
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="field-content" className={cn("group/field-content flex flex-1 flex-col gap-0.5 leading-snug", className)} {...props} />;
-}
-
 function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
   return (
     <Label
@@ -55,10 +43,6 @@ function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>)
       {...props}
     />
   );
-}
-
-function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="field-label" className={cn("flex w-fit items-center gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50", className)} {...props} />;
 }
 
 function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
@@ -76,4 +60,4 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
-export { Field, FieldLabel, FieldDescription, FieldGroup, FieldLegend, FieldSet, FieldContent, FieldTitle };
+export { Field, FieldLabel, FieldDescription, FieldGroup };

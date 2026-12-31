@@ -6,8 +6,10 @@ const flags = {
   experimentOverlayActions: true, f1Experiments: true,
   gameOverlays: true,
   gt7: true,
+  leaderboard: true,
   liveSpotterEngineer: true,
   racePlanner: true,
+  raceRoom: true,
 } as const;
 
 const original = featureFlags();
@@ -16,7 +18,7 @@ afterEach(() => setFeatureFlags(original));
 
 describe("release feature bootstrap", () => {
   test("loads all flags from public authentication status before login", async () => {
-    setFeatureFlags({ experimentOverlayActions: false, f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: false, racePlanner: false });
+    setFeatureFlags({ experimentOverlayActions: false, f1Experiments: false, gameOverlays: false, gt7: false, leaderboard: false, liveSpotterEngineer: false, racePlanner: false, raceRoom: false });
     const result = await loadClientReleaseFeatures(async () => Response.json({ authenticated: false, features: flags }));
     expect(result).toEqual(flags);
     expect(featureFlags()).toEqual(flags);

@@ -49,7 +49,6 @@ export interface ResolveAdherenceCheckpointsInput {
   laps: readonly Pick<LapMeta, "id" | "sessionId" | "lapNumber">[];
 }
 export type ResolveSessionAdherenceCheckpointsInput = Omit<ResolveAdherenceCheckpointsInput, "stintId">;
-export type ResolveSessionAdherenceCheckpoints = (input: ResolveSessionAdherenceCheckpointsInput) => AdherenceCheckpoint[];
 export interface BuildStrategyAdherenceInput {
   plan: RacePlan;
   currentLap: number | null;

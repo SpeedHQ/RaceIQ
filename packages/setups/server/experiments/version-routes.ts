@@ -17,8 +17,10 @@ import {
   getExperimentVersionSetupCopy,
   setExperimentVersionSetupPath,
 } from "@raceiq/db/experiment-version-queries";
+import { readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { otherAcEvoCarIn, SetupPathError, writeSetupExclusive } from "../tunes/setup-folder";
+import { otherAcEvoCarIn, SetupPathError, sha256, writeSetupExclusive } from "../tunes/setup-folder";
+import { lmuSetupFailure } from "./lmu-setup-guard";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { tuneSessionThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import type { AccGameId } from "../services";
@@ -64,7 +66,7 @@ const IncludeDeletedQuerySchema = z.object({
 
 const SESSION_NOT_FOUND = "Tuning session not found";
 
-async function findSessionVersion({ id, versionId }: { id: number; versionId: number }) {
+export async function findSessionVersion({ id, versionId }: { id: number; versionId: number }) {
   const session = await getExperiment(id);
   if (!session) return { error: SESSION_NOT_FOUND };
   const version = await getExperimentVersion(versionId);
@@ -75,6 +77,11 @@ async function findSessionVersion({ id, versionId }: { id: number; versionId: nu
 type Session = NonNullable<Awaited<ReturnType<typeof getExperiment>>>;
 type GuardedSetupFile = Extract<Awaited<ReturnType<SetupsServerServices["resolveGuardedSetupFile"]>>, { ok: true }>;
 type VersionList = Awaited<ReturnType<typeof listExperimentVersions>>;
+
+/** LMU versions keep the path relative to its Settings folder; other games keep the absolute path. */
+function storedSetupPath(guarded: GuardedSetupFile): string {
+  return guarded.relativePath ?? guarded.realPath;
+}
 
 function acEvoBaseRejection(session: Session, guarded: GuardedSetupFile): { error: string; code: "corrupt-setup" | "wrong-car" } | null {
   if (!guarded.setup) return { error: "Couldn't decode that .carsetup file", code: "corrupt-setup" };
@@ -105,6 +112,22 @@ async function createBaseVersion(experimentId: number, tests: VersionList, body:
     engine: null,
   });
   return { versionId, label };
+}
+
+async function restoreSetupCopy(version: { id: number; setupPath: string }, stored: Buffer, baseDir: string): Promise<string> {
+  const written = writeSetupExclusive(baseDir, dirname(version.setupPath), basename(version.setupPath), stored, { reuseIdentical: false });
+  await setExperimentVersionSetupPath(version.id, written.absolutePath);
+  return written.absolutePath;
+}
+
+/** Versions that share a file the driver has since saved over get their tested setup back in a file of their own. */
+async function separateOverwrittenVersions(tests: VersionList, setupPath: string, baseDir: string): Promise<void> {
+  const currentHash = sha256(readFileSync(setupPath));
+  for (const test of tests) {
+    if (test.setupPath !== setupPath || !test.setupSha256 || test.setupSha256 === currentHash) continue;
+    const stored = await getExperimentVersionSetupCopy(test.id);
+    if (stored) await restoreSetupCopy({ id: test.id, setupPath }, stored, baseDir);
+  }
 }
 
 /** Best-effort undo log and chat ack; neither may fail the request. */
@@ -165,6 +188,8 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
       if (!session) return c.json({ error: "Tuning session not found" }, 404);
 
       const body = c.req.valid("json");
+      const setupFailure = await lmuSetupFailure(resolveGuardedSetupFile, session.gameId, body.setupPath);
+      if (setupFailure) return c.json({ error: setupFailure.error }, setupFailure.status);
       const version = await nextVersion(id);
       const versionId = await createExperimentVersion({
         experimentId: id,
@@ -327,7 +352,16 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
         return c.json({ error: "Version not found in this session" }, 404);
       }
       const setHead = body.setHead ?? isFirstBase(tests, body.parentVersionId);
-      const { versionId, label } = await createBaseVersion(id, tests, body, guarded.realPath);
+      const setupPath = storedSetupPath(guarded);
+      const baseDir = await getSetupsBaseDir(session.gameId as AccGameId);
+      if (baseDir && guarded.relativePath === undefined) {
+        try {
+          await separateOverwrittenVersions(tests, setupPath, baseDir);
+        } catch (err: any) {
+          return c.json({ error: `Couldn't write setup: ${err.message}` }, 500);
+        }
+      }
+      const { versionId, label } = await createBaseVersion(id, tests, body, setupPath);
 
       const prevHeadTestId = session.headVersionId ?? null;
       if (setHead) await setSessionHead(id, versionId);
@@ -351,9 +385,7 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
       const baseDir = await getSetupsBaseDir(session.gameId as AccGameId, { create: true });
       if (!baseDir) return c.json({ error: "Setups folder not found" }, 404);
       try {
-        const written = writeSetupExclusive(baseDir, dirname(version.setupPath), basename(version.setupPath), stored, { reuseIdentical: false });
-        await setExperimentVersionSetupPath(versionId, written.absolutePath);
-        return c.json({ path: written.absolutePath });
+        return c.json({ path: await restoreSetupCopy({ id: versionId, setupPath: version.setupPath }, stored, baseDir) });
       } catch (err: any) {
         return c.json({ error: `Couldn't write setup: ${err.message}` }, err instanceof SetupPathError ? 400 : 500);
       }

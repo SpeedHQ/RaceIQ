@@ -7,7 +7,7 @@ import {
 import { SETUP_CONCEPT_DEFINITIONS, type SetupConceptId } from "@raceiq/shared/racing/setups/catalog/concepts";
 import { SETUP_GROUP_DEFINITIONS, type SetupConceptDefinition, type SetupFieldCardinality } from "@raceiq/shared/racing/setups/catalog/groups";
 
-export interface SetupCatalogVariable extends SetupConceptDefinition {
+interface SetupCatalogVariable extends SetupConceptDefinition {
   id: SetupConceptId;
 }
 
@@ -22,7 +22,7 @@ export interface SetupCatalogSourceVariable {
   cardinality?: SetupFieldCardinality;
 }
 
-export interface SetupCatalogData {
+interface SetupCatalogData {
   groups: typeof SETUP_GROUP_DEFINITIONS;
   variables: readonly SetupCatalogVariable[];
   sources: Partial<Record<GameId, readonly SetupCatalogSourceVariable[]>>;

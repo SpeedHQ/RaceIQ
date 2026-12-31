@@ -2,7 +2,7 @@ import { getBundledTrackName, loadBundledPointCsv } from "../resolve-name";
 import { loadNativeSvgRaceLine } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 
-export interface ProviderTrackGeometry {
+interface ProviderTrackGeometry {
   leftEdge: Point[];
   rightEdge: Point[];
   centerLine: Point[] | null;

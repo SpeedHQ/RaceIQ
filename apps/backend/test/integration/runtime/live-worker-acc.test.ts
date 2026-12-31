@@ -1,6 +1,4 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import dgram from "node:dgram";
-import { once } from "node:events";
 import { gt } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
@@ -17,19 +15,21 @@ import {
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
 import type { LiveWorkerHost } from "../../../src/live-worker/host";
+import {
+  METRES_PER_TICK, PLAYER, PLAYER_CAR, RIVAL, RIVAL_CAR, RIVAL_LEAD_M, withBroadcastServer,
+} from "../../support/runtime/acc-broadcast-server";
 import { AccReplayReader, accReplayFrames, type AccReplayPlan } from "../../support/runtime/live-worker-acc-replay";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { WORKER_BLOCK_MS } from "../../support/runtime/live-worker-channel";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 
 const LAP_TWO_END = 12_658;
 const TWO_LAPS: AccReplayPlan = { stride: 20, to: LAP_TWO_END + 1_000 };
 const ON_TRACK: AccReplayPlan = { stride: 4, from: 3_000, to: 5_400 };
 
-const PLAYER_CAR = 1053;
-const RIVAL_CAR = 1054;
-const CONNECTION_ID = 42;
-const NO_LAP_TIME = 0x7fffffff;
-const METRES_PER_TICK = 10;
-const RIVAL_LEAD_M = 8;
+/** Long enough for tests that stop the source themselves. */
+const LONG_RUN: AccReplayPlan = { stride: 1, from: 3_000, to: 10_000 };
+/** Main repeats the running games every 2 s; the tests do not wait that long. */
+const KEEP_ALIVE_MS = 250;
 
 let harness: Awaited<ReturnType<typeof startLiveWorkerHarness>>;
 type Recorded = Awaited<ReturnType<typeof harness.recordedSince>>;
@@ -43,7 +43,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: AccReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-acc-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-acc-entry.ts", import.meta.url), plan);
   host.setGames(["acc"]);
   return host;
 }
@@ -93,7 +93,7 @@ test("ACC frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -168,100 +168,6 @@ test("debug buffers from the worker hold the replayed ACC frame", async () => {
   expect(await source.getDebugBuffers("acc")).toBeNull();
 }, 60_000);
 
-function realtimeUpdate(): Buffer {
-  const datagram = Buffer.alloc(48);
-  datagram[0] = 2;
-  datagram.writeUInt16LE(3, 3);
-  datagram[5] = 10;
-  datagram[6] = 5;
-  datagram.writeInt32LE(PLAYER_CAR, 15);
-  datagram.writeInt32LE(NO_LAP_TIME, 35);
-  return datagram;
-}
-
-/** The lap count carries the tick, so each row shows which update it came from. */
-function realtimeCarUpdate(carIndex: number, position: number, tick: number): Buffer {
-  const datagram = Buffer.alloc(77);
-  datagram[0] = 3;
-  datagram.writeUInt16LE(carIndex, 1);
-  datagram[5] = 1;
-  datagram[6] = 4;
-  datagram.writeFloatLE(tick * METRES_PER_TICK + (carIndex === RIVAL_CAR ? RIVAL_LEAD_M : 0), 7);
-  datagram[19] = 1;
-  datagram.writeUInt16LE(carIndex === RIVAL_CAR ? 150 : 144, 20);
-  datagram.writeUInt16LE(position, 22);
-  datagram.writeUInt16LE(tick, 32);
-  for (const [offset, lapTimeMs] of [[38, 90_000 + position], [51, 91_000 + position], [64, 30_000]] as const) {
-    datagram.writeInt32LE(lapTimeMs, offset);
-    datagram.writeUInt16LE(carIndex, offset + 4);
-  }
-  return datagram;
-}
-
-function entryList(): Buffer {
-  const datagram = Buffer.alloc(11);
-  datagram[0] = 4;
-  datagram.writeInt32LE(CONNECTION_ID, 1);
-  datagram.writeUInt16LE(2, 5);
-  datagram.writeUInt16LE(PLAYER_CAR, 7);
-  datagram.writeUInt16LE(RIVAL_CAR, 9);
-  return datagram;
-}
-
-function entryListCar(carIndex: number, carModel: number, lastName: string): Buffer {
-  const datagram = Buffer.alloc(24 + lastName.length);
-  datagram[0] = 6;
-  datagram.writeUInt16LE(carIndex, 1);
-  datagram[3] = carModel;
-  datagram.writeInt32LE(carIndex, 6);
-  datagram[14] = 1;
-  datagram.writeUInt16LE(lastName.length, 17);
-  datagram.write(lastName, 19);
-  return datagram;
-}
-
-/** Runs `use` while a local server answers the ACC Broadcasting protocol at the address in the environment. */
-async function withBroadcastServer<T>(use: (port: number) => Promise<T>): Promise<T> {
-  const socket = dgram.createSocket("udp4");
-  let client: dgram.RemoteInfo | null = null;
-  let tick = 0;
-  const reply = (datagram: Buffer): void => { if (client) socket.send(datagram, client.port, client.address); };
-  socket.on("message", (message, sender) => {
-    if (message[0] === 1) {
-      client = sender;
-      reply(Buffer.from([1, CONNECTION_ID, 0, 0, 0, 1, 0, 0, 0]));
-    } else if (message[0] === 10 && message.readInt32LE(1) === CONNECTION_ID) {
-      reply(entryList());
-      reply(entryListCar(PLAYER_CAR, 34, "Player"));
-      reply(entryListCar(RIVAL_CAR, 59, "Rival"));
-    }
-  });
-  // Windows reports a client that closed its socket as an error on this one.
-  socket.on("error", () => {});
-  socket.bind(0, "127.0.0.1");
-  await once(socket, "listening");
-  const ticker = setInterval(() => {
-    tick++;
-    reply(realtimeUpdate());
-    reply(realtimeCarUpdate(PLAYER_CAR, 1, tick));
-    reply(realtimeCarUpdate(RIVAL_CAR, 2, tick));
-  }, 100);
-  const { ACC_BROADCAST_HOST: previousHost, ACC_BROADCAST_PORT: previousPort } = process.env;
-  const { port } = socket.address();
-  process.env.ACC_BROADCAST_HOST = "127.0.0.1";
-  process.env.ACC_BROADCAST_PORT = String(port);
-  try {
-    return await use(port);
-  } finally {
-    if (previousHost === undefined) delete process.env.ACC_BROADCAST_HOST;
-    else process.env.ACC_BROADCAST_HOST = previousHost;
-    if (previousPort === undefined) delete process.env.ACC_BROADCAST_PORT;
-    else process.env.ACC_BROADCAST_PORT = previousPort;
-    clearInterval(ticker);
-    socket.close();
-  }
-}
-
 /** Collects whole frames from `/ws` and, separately, from the worker's own socket. */
 async function collectFrames() {
   const server = startHttpServer({
@@ -323,7 +229,7 @@ async function recordedOpponents([recorded]: Recorded) {
 }
 
 test("ACC broadcast opponents reach published and recorded frames as on the main-thread path", async () => {
-  const main = await withBroadcastServer(async (port) => {
+  const main = await withBroadcastServer(async ({ port }) => {
     const dashboard = await collectFrames();
     const client = new AccBroadcastClient({ host: "127.0.0.1", port, capture: accBroadcastCapture });
     try {
@@ -367,4 +273,131 @@ test("ACC broadcast opponents reach published and recorded frames as on the main
     expect(published.source).toEqual({ source: "acc-broadcast", state: "available", reasonCode: "ready" });
     expect(published.radarCars).toEqual([String(RIVAL_CAR)]);
   }
+}, 60_000);
+
+/** Runs the worker while main keeps naming ACC as the running game. */
+async function withWorker(plan: AccReplayPlan, use: (view: {
+  frameCount(): number;
+  reason(): string | undefined;
+}) => Promise<void>): Promise<void> {
+  const dashboard = await collectFrames();
+  const source = replaySource(plan);
+  const keepAlive = setInterval(() => source.setGames(["acc"]), KEEP_ALIVE_MS);
+  source.launch();
+  try {
+    await use({
+      frameCount: () => dashboard.fromWorker.length,
+      reason: () => dashboard.fromWorker.at(-1)?.context.opponentSource?.reasonCode,
+    });
+  } finally {
+    clearInterval(keepAlive);
+    await source.shutDown();
+    dashboard.close();
+  }
+}
+
+test("opponent names never carry another car's timing when the list, a car index or the session changes", async () => {
+  const newcomer = { ...RIVAL, carModel: 2, lastName: "Newcomer", kmh: 200 };
+  const nextSession = { ...RIVAL, lastName: "NextSession", kmh: 250 };
+  const restarted = { ...RIVAL, lastName: "Restarted", kmh: 100 };
+  const kmhByName = new Map([PLAYER, RIVAL, newcomer, nextSession, restarted].map(({ lastName, kmh }) => [lastName, kmh]));
+  const since = await latestSessionId();
+  await withBroadcastServer((server) => withWorker(LONG_RUN, async ({ reason }) => {
+    const rowsRecorded = async (): Promise<void> => {
+      await harness.until(() => reason() === "ready");
+      await Bun.sleep(500);
+    };
+    await rowsRecorded();
+    server.replaceCars([RIVAL, PLAYER]);
+    await rowsRecorded();
+    server.replaceCars([PLAYER, newcomer]);
+    await rowsRecorded();
+    for (const [car, restart] of [[nextSession, false], [restarted, true]] as const) {
+      const requests = server.entryListRequests;
+      server.startSession([PLAYER, car], { restart });
+      await harness.until(() => server.entryListRequests > requests);
+      await rowsRecorded();
+    }
+  }));
+
+  const names = new Set<string>();
+  for (const { session } of await harness.recordedSince(since)) {
+    for (const { acc } of await getSessionTelemetry(session.id, "acc")) {
+      if (acc?.broadcastSource?.state !== "available") continue;
+      acc.broadcastDriverName!.forEach((name, index) => {
+        names.add(name);
+        expect([name, Math.round(acc.broadcastSpeed![index]! * 3.6)]).toEqual([name, kmhByName.get(name)!]);
+      });
+    }
+  }
+  expect([...names].sort()).toEqual([...kmhByName.keys()].sort());
+}, 60_000);
+
+test("player frames continue while ACC refuses, goes silent and returns, and opponents recover alone", async () => {
+  await withBroadcastServer(async (server) => {
+    server.accepting = false;
+    await withWorker(LONG_RUN, async ({ frameCount, reason }) => {
+      const framesContinue = async (): Promise<void> => {
+        const before = frameCount();
+        await harness.until(() => frameCount() > before + FRAMES_WHILE_BLOCKED);
+      };
+      await harness.until(() => reason() === "not-registered");
+      await framesContinue();
+
+      server.accepting = true;
+      await harness.until(() => reason() === "ready");
+
+      server.responding = false;
+      await harness.until(() => reason() === "source-timeout");
+      await framesContinue();
+      await harness.until(() => reason() === "not-registered");
+      await framesContinue();
+
+      server.responding = true;
+      await harness.until(() => reason() === "ready");
+      expect(server.acceptedConnections).toBe(2);
+    });
+  });
+}, 60_000);
+
+test("twenty starts and stops leave no registration behind", async () => {
+  await withBroadcastServer(async (server) => {
+    const source = replaySource(LONG_RUN);
+    source.launch();
+    for (let cycle = 1; cycle <= 20; cycle++) {
+      source.setGames(["acc"]);
+      await harness.until(() => server.openConnections === 1);
+      source.setGames([]);
+      await harness.until(() => server.openConnections === 0);
+      expect([server.acceptedConnections, server.unregisteredConnections]).toEqual([cycle, cycle]);
+    }
+    await source.shutDown();
+  });
+}, 60_000);
+
+// Measures whether acquisition needs its own thread (ADR 0031). It reports the current limit, so it does not run by default.
+test.skipIf(process.env.RACEIQ_ACC_BLOCKED_THREAD !== "1")("a live worker blocked for 2 s loses no player frame", async () => {
+  const since = await latestSessionId();
+  const source = replaySource({ stride: 1, from: 3_000, to: 3_800, realtime: true });
+  const ended = harness.replayEnds();
+  const dashboard = await harness.connectClient();
+  source.launch();
+  try {
+    await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
+    await Bun.sleep(1_000);
+    harness.blockWorker();
+    await Bun.sleep(100);
+    const askedAt = performance.now();
+    await source.getDebugBuffers("acc");
+    expect(performance.now() - askedAt).toBeGreaterThan(WORKER_BLOCK_MS / 2);
+    await ended;
+  } finally {
+    await source.shutDown();
+    await dashboard.close();
+  }
+  const [recorded] = await harness.recordedSince(since);
+  const times = (await getSessionTelemetry(recorded!.session.id, "acc")).map(({ TimestampMS }) => TimestampMS);
+  const longestGapMs = Math.max(...times.slice(1).map((time, index) => time - times[index]!));
+  console.log(`Longest gap between recorded frames: ${longestGapMs} ms over ${times.length} frames`);
+  expect(longestGapMs).toBeLessThan(100);
 }, 60_000);

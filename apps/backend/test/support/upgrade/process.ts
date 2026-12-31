@@ -22,22 +22,17 @@ export async function killAndWait(
 }
 
 export async function removeProcessDirectory(dataDir: string): Promise<void> {
-  // Windows sometimes holds file handles briefly after spawned server exits.
-  for (let attempt = 0; attempt < 10; attempt++) {
-    // The parent also opened libsql statements; closed handles finalize outside fake clocks.
-    if (process.platform === "win32") {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // The system can release files of an ended process late.
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: attempt === 0 ? 0 : 3, retryDelay: 100 });
+      return;
+    } catch (error) {
+      if (process.platform !== "win32" || attempt === 9) throw error;
+      // A closed libsql database stays open until the garbage collector finalizes its statements.
       if (typeof Bun !== "undefined") Bun.gc(true);
       else globalThis.gc?.();
       await new Promise<void>((resolveTurn) => setImmediate(resolveTurn));
-    }
-    try {
-      rmSync(dataDir, { recursive: true, force: true });
-      break;
-    } catch (error) {
-      if (attempt === 9) throw error;
-      const retry = Promise.withResolvers<void>();
-      setTimeout(retry.resolve, 200);
-      await retry.promise;
     }
   }
 }

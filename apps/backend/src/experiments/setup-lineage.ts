@@ -10,9 +10,9 @@ import { resolveGuardedSetupFile } from "../setups/file-guard";
 
 export type ExperimentGameId = AccGameId | "f1-2025";
 
-/** Only ACC/AC-EVO write a real setup file the user loads from the setup menu. */
+/** ACC, AC-EVO, and LMU write a real setup file the user loads from the setup menu. */
 export function gameHasSetupFile(gameId: ExperimentGameId): boolean {
-  return gameId === "acc" || gameId === "ac-evo";
+  return gameId === "acc" || gameId === "ac-evo" || gameId === "lmu";
 }
 
 /**
@@ -60,9 +60,9 @@ export type ActiveExperimentContext =
       session: NonNullable<Awaited<ReturnType<typeof getExperiment>>>;
       tests: Awaited<ReturnType<typeof listExperimentVersions>>;
       activeTest: Awaited<ReturnType<typeof listExperimentVersions>>[number] | null;
-      /** File games only — null for F1 (no on-disk setup). */
+      /** ACC and AC-EVO only — null for F1 and LMU. */
       baseDir: string | null;
-      /** File games only — null for F1 (no on-disk setup). */
+      /** Absolute path, or relative to the Settings folder for LMU; null for F1 (no on-disk setup). */
       realPath: string | null;
       setup: any;
     }
@@ -77,8 +77,8 @@ export async function loadActiveExperimentContext(
   if (!session) return { ok: false, status: 404, error: "Tuning session not found" };
 
   const gameId = session.gameId as GameId;
-  if (gameId !== "acc" && gameId !== "ac-evo" && gameId !== "f1-2025") {
-    return { ok: false, status: 400, error: "The setup engineer only supports ACC, AC-EVO and F1 2025" };
+  if (gameId !== "acc" && gameId !== "ac-evo" && gameId !== "lmu" && gameId !== "f1-2025") {
+    return { ok: false, status: 400, error: "The setup engineer only supports ACC, AC-EVO, LMU and F1 2025" };
   }
 
   const tests = await listExperimentVersions(sessionId);

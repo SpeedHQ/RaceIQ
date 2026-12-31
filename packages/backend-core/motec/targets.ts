@@ -41,7 +41,7 @@ type MotecConverter = (
   carTrack: MotecCarTrack,
 ) => MotecConversionResult;
 
-export interface MotecTarget {
+interface MotecTarget {
   gameId: GameId;
   displayName: string;
   routePrefix: string;
@@ -62,7 +62,7 @@ export function getMotecTargets(): MotecTarget[] {
   return [...targets.values()];
 }
 
-export function tryGetMotecTarget(gameId: string): MotecTarget | undefined {
+function tryGetMotecTarget(gameId: string): MotecTarget | undefined {
   return targets.get(gameId as GameId);
 }
 

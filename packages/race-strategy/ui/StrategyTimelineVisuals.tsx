@@ -15,7 +15,7 @@ export type TireReading = {
 
 type Marker = { kind: "now" | "fuel" | "cliff" | "dead"; lap: number; laps: number };
 
-export interface StrategyTimeline {
+interface StrategyTimeline {
   horizon: number | null;
   fuelLaps: number | null;
   firstCliff: number | null;
@@ -71,11 +71,11 @@ export function buildStrategyTimeline(currentLap: number | null, fuelLaps: numbe
   return { horizon, fuelLaps, firstCliff, firstDead, markers, lanes: markerLanes(markers, graphRange), graphRange, rangeEnd: horizon == null ? null : horizon + graphRange };
 }
 
-export function hasPitEstimate(pit: LivePitData | null): pit is LivePitData & { pitInLaps: number } {
+function hasPitEstimate(pit: LivePitData | null): pit is LivePitData & { pitInLaps: number } {
   return pit?.pitInLaps != null && Number.isFinite(pit.pitInLaps) && pit.pitInLaps >= 0;
 }
 
-export function limiterText(pit: LivePitData | null, m: RaceStrategyMessages): string {
+function limiterText(pit: LivePitData | null, m: RaceStrategyMessages): string {
   if (pit?.limitedBy === "fuel") return m.pit_timeline_fuel_first();
   if (pit?.limitedBy === "tires") return m.pit_timeline_tires_first();
   return pit?.limitedBy === null && hasPitEstimate(pit) ? m.pit_timeline_no_limiter() : m.pit_timeline_projection_unavailable();

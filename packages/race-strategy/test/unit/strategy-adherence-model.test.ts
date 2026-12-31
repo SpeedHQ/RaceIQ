@@ -163,6 +163,26 @@ describe("strategy adherence model", () => {
     expect(other.fuel.actual).toEqual([]);
     expect(other.state).toBe("unknown");
   });
+  test("live LMU energy limits the pit window on its own; fuel or a gap never stands in for it", () => {
+    const energySummary = { ...summary, gameId: "lmu" as const, compatibility: { ...summary.compatibility, virtualEnergySemanticVersion: "energy-v1" }, virtualEnergy: rate(0.07, "energyFraction/lap") };
+    const lmuPlan = { ...plan, gameId: "lmu" as const, generation: { fuelCapacity: 100, fuelReserve: 2, energyReserveFraction: 0.07 },
+      stints: plan.stints.map((stint) => ({ ...stint, startFuel: 100, evidence: energySummary })) } as RacePlan;
+    const live = (overrides: Partial<BuildStrategyAdherenceInput>) => buildStrategyAdherence(base({
+      plan: lmuPlan, currentStint: energySummary, fuelRemaining: 90, fuelCapacity: 100, virtualEnergy: 0.52, tireWear: [0.1, 0.1, 0.1, 0.1],
+      strategy: { ...base().strategy!, fuel: liveRate(2), tires: [0, 1, 2, 3].map(() => liveRate(0.02, "wearFraction/lap")) as StintSummary["tires"] }, ...overrides }));
+    const start = live({});
+    expect(start.window.state).toMatch(/^(upcoming|open)$/);
+    const missing = live({ virtualEnergy: null });
+    expect([missing.window.state, missing.window.reason, missing.state]).toEqual(["unknown", "energy", "unknown"]);
+    expect(missing.tires[0].actual.at(-1)?.value).toBe(0.1);
+    const depleted = live({ virtualEnergy: 0.25 });
+    expect(depleted.window.latestLap!).toBeLessThan(start.window.latestLap!);
+    const refuelled = live({ virtualEnergy: 0.25, fuelRemaining: 100 });
+    expect(refuelled.fuel.actual.at(-1)?.value).toBe(100);
+    expect(refuelled.window.latestLap).toBe(depleted.window.latestLap);
+    expect(live({ virtualEnergy: 0.9 }).window.latestLap!).toBeGreaterThan(start.window.latestLap!);
+    expect(live({ lapFraction: null }).state).toBe("unknown");
+  });
   test("history rates stay provisional; missing live resources or lap fraction cannot be green", () => {
     const historyOnly = buildStrategyAdherence(base());
     expect(historyOnly.fuel.basis).toBe("plan");

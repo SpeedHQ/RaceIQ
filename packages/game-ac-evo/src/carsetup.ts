@@ -77,7 +77,19 @@ export function formatCarSetup(setup: CarSetupFile, fields = setup.raw, indent =
   return lines.join("\n");
 }
 
-const CORNER_NAMES = ["Front left", "Front right", "Rear left", "Rear right"] as const;
+interface Corner {
+  title: string;
+  knob: string;
+  axle: "front" | "rear";
+}
+
+/** Order of the per-corner #2/#3/#4 blocks. */
+const CORNERS: readonly Corner[] = [
+  { title: "Front left", knob: "frontLeft", axle: "front" },
+  { title: "Front right", knob: "frontRight", axle: "front" },
+  { title: "Rear left", knob: "rearLeft", axle: "rear" },
+  { title: "Rear right", knob: "rearRight", axle: "rear" },
+];
 
 /**
  * Known anti-roll bar click numbers keyed by stiffness in kN/m.
@@ -91,7 +103,7 @@ export const ARB_CLICK_BY_KNM: Record<number, number> = { 16: 1, 22: 2, 28: 3 };
  * Map an ARB stiffness (kN/m) to a click number, tolerating float noise and
  * small per-car offsets: nearest table key within ±1 kN/m, else null.
  */
-export function arbClickFromKnm(kNm: number): number | null {
+function arbClickFromKnm(kNm: number): number | null {
   let best: number | null = null;
   let bestDiff = Infinity;
   for (const [key, click] of Object.entries(ARB_CLICK_BY_KNM)) {
@@ -112,6 +124,23 @@ function num(f: WireField | undefined): number | null {
   return null;
 }
 
+type MessageField = Extract<WireField, { type: "message" }>;
+
+function messages(fields: readonly WireField[], no: number): MessageField[] {
+  return fields.filter((f): f is MessageField => f.no === no && f.type === "message");
+}
+
+function fieldNum(fields: readonly WireField[] | undefined, no: number): number | null {
+  return num(fields?.find((f) => f.no === no));
+}
+
+/** Front and rear anti-roll bar values from the mechanical block's packed #1 pair. */
+function arbPair(mech: MessageField): readonly [front: number, rear: number] | null {
+  const packed = mech.fields.find((f): f is Extract<WireField, { type: "bytes" }> => f.no === 1 && f.type === "bytes");
+  if (packed?.floats?.length !== 2) return null;
+  return [packed.floats[0]!, packed.floats[1]!];
+}
+
 /**
  * Bumpstop range per corner (FL, FR, RL, RR) in metres, from the #2 corner
  * spring blocks: #2.#3 = { #1 range, #2 rate } (verified against the in-game
@@ -119,11 +148,11 @@ function num(f: WireField | undefined): number | null {
  * #3 block without #1 is 0 m. Null unless all four corners carry the block.
  */
 export function carSetupBumpstopRanges(setup: CarSetupFile): [number, number, number, number] | null {
-  const corners = setup.raw.filter((f): f is Extract<WireField, { type: "message" }> => f.no === 2 && f.type === "message");
+  const corners = messages(setup.raw, 2);
   if (corners.length !== 4) return null;
   const ranges: number[] = [];
   for (const corner of corners) {
-    const bumpstop = corner.fields.find((f): f is Extract<WireField, { type: "message" }> => f.no === 3 && f.type === "message");
+    const bumpstop = messages(corner.fields, 3)[0];
     if (!bumpstop) return null;
     const range = bumpstop.fields.find(f => f.no === 1);
     if (range && range.type !== "float") return null;
@@ -146,39 +175,32 @@ function fmt(v: number): string {
  *  file that have no in-game slider (fixed physics params — UI greys them). */
 type GuessEntry = string | { label: string; fixed: true };
 
-function genericRows(
-  fields: WireField[],
-  prefix: string,
-  skip: Set<number> = new Set(),
-  guesses: Record<string, GuessEntry> = {},
-  path = "",
-): SetupContentRow[] {
+type LeafField = Exclude<WireField, MessageField>;
+
+function leafValue(f: LeafField, clicks: boolean): string | null {
+  if (f.type === "bytes") return f.floats ? f.floats.map((v) => fmt(+v.toFixed(4))).join(" / ") : `0x${f.hex}`;
+  if (f.type === "string") return f.value;
+  const v = num(f);
+  if (v == null) return null;
+  return clicks ? `${fmt(v)} clicks` : fmt(v);
+}
+
+function leafRow(f: LeafField, guess: GuessEntry): SetupContentRow | null {
+  const { label, fixed }: { label: string; fixed?: true } = typeof guess === "string" ? { label: guess } : guess;
+  const value = leafValue(f, !fixed && (label === "Slow bump" || label === "Slow rebound"));
+  return value == null ? null : { label, value, fixed };
+}
+
+function genericRows(fields: readonly WireField[], guesses: Record<string, GuessEntry>, path = ""): SetupContentRow[] {
   const rows: SetupContentRow[] = [];
-  const guessFor = (no: number): { label: string; fixed?: true } | null => {
-    const g = guesses[`${path}#${no}`];
-    if (g == null) return null;
-    return typeof g === "string" ? { label: g } : g;
-  };
   for (const f of fields) {
-    if (skip.has(f.no)) continue;
     if (f.type === "message") {
-      rows.push(...genericRows(f.fields, prefix, new Set(), guesses, `${path}#${f.no}.`));
+      rows.push(...genericRows(f.fields, guesses, `${path}#${f.no}.`));
       continue;
     }
-    const g = guessFor(f.no);
-    if (g == null) continue;
-    const { label, fixed } = g;
-    if (f.type === "bytes") {
-      rows.push({ label, value: f.floats ? f.floats.map((v) => fmt(+v.toFixed(4))).join(" / ") : `0x${f.hex}`, fixed });
-    } else if (f.type === "string") {
-      rows.push({ label, value: f.value, fixed });
-    } else {
-      const v = num(f);
-      if (v != null) {
-        const clicks = !fixed && (label === "Slow bump" || label === "Slow rebound");
-        rows.push({ label, value: `${fmt(v)}${clicks ? " clicks" : ""}`, fixed });
-      }
-    }
+    const guess = guesses[`${path}#${f.no}`];
+    const row = guess == null ? null : leafRow(f, guess);
+    if (row) rows.push(row);
   }
   return rows;
 }
@@ -190,7 +212,7 @@ const ALIGNMENT_GUESSES: Record<string, string> = {
   // #3 is Toe (confirmed; promoted to real label in summarizeCarSetup)
   // #4 is NOT Toe (front-only constant, e.g. -0.0138) — leave raw
   "#5": "Caster", // front ~6.4–6.7°; rear ~3.6–3.8 also moves with caster edits; derived twin at #5/#6 tracks camber/toe live
-  // #6 is a computed twin of toe (tiny signed radians) — hidden in summarizeCarSetup, not shown
+  // #6 is a computed twin of toe (tiny signed radians), not the slider input — left unlabelled so it stays hidden
   // #7 tyre compound — captured explicitly and shown under Fuel & strategy
 };
 const SPRING_GUESSES: Record<string, GuessEntry> = {
@@ -224,6 +246,171 @@ const MECH_GUESSES: Record<string, string> = {
   "#2": "Steering ratio", // GT3: 14→15 alongside a steer-ratio change; F1 default 14
 };
 
+type SetupRanges = Record<string, SetupCapabilityRange> | null | undefined;
+
+function withRange(row: SetupContentRow, n: number, ranges: SetupRanges, key: string): SetupContentRow {
+  const r = ranges?.[key];
+  if (!r || "status" in r) return row;
+  return { ...row, num: n, min: r.min, max: r.max };
+}
+
+/**
+ * Values may be plain clicks (single digits) or per-car stiffness in N/m
+ * (verified Audi R8 GT3 Evo II front click→stiffness: 1→16, (2→22 assumed),
+ * 3→28 kN/m). Range from setup-ranges.json is in clicks, so only attach it
+ * when we have a click number.
+ */
+function arbRow(raw: number, ranges: SetupRanges, key: string): SetupContentRow {
+  // In-game the ARB sliders are plain click values (single digits) — show raw.
+  if (raw <= 100) return withRange({ label: "Anti-roll bar", value: fmt(raw) }, raw, ranges, key);
+  const kNm = raw / 1000;
+  const click = arbClickFromKnm(kNm);
+  if (click == null) return { label: "Anti-roll bar", value: `${fmt(kNm)} kN/m` };
+  return withRange({ label: "Anti-roll bar", value: `${click} (${fmt(kNm)} kN/m)` }, click, ranges, key);
+}
+
+/**
+ * #1 — mechanical/brakes/diff (verified against a Ferrari SF25 "F1 default"
+ * save with known slider values, plus the Audi R8 GT3 Evo II saves):
+ *   #1.#1 floats[2]  front/rear anti-roll bar stiffness (74000/20000 N/m for
+ *                    ARB clicks 8/4; GT3 pair moved when ARBs were changed)
+ *   #1.#3.#1 brake bias (55, within extracted 50–65) · #1.#3.#2 brake power (100)
+ *   #1.#4 diff: #1 power (0.2) · #2 coast (0.25) · #3 preload (45 Nm)
+ */
+function mechanicalSections(mech: MessageField, ranges: SetupRanges): SetupContentSection[] {
+  const front: SetupContentRow[] = [];
+  const rear: SetupContentRow[] = [];
+  const rows: SetupContentRow[] = [];
+
+  const arb = arbPair(mech);
+  if (arb) {
+    front.push(arbRow(arb[0], ranges, "frontARB"));
+    rear.push(arbRow(arb[1], ranges, "rearARB"));
+  }
+  // Brake power (#3.#2) is a fixed per-car value, not tunable in-game — hide it.
+  const bias = fieldNum(messages(mech.fields, 3)[0]?.fields, 1);
+  if (bias != null) front.push(withRange({ label: "Brake bias", value: `${fmt(bias)}% front` }, bias, ranges, "brakeBias"));
+
+  const diff = messages(mech.fields, 4)[0]?.fields;
+  const power = fieldNum(diff, 1);
+  const coast = fieldNum(diff, 2);
+  const preload = fieldNum(diff, 3);
+  if (power != null) rows.push({ label: "Diff power", value: fmt(power), fixed: true });
+  if (coast != null) rows.push({ label: "Diff coast", value: fmt(coast), fixed: true });
+  if (preload != null) rear.push(withRange({ label: "Differential preload", value: `${fmt(preload)} Nm` }, preload, ranges, "diffPreload"));
+
+  // #2 — steering ratio (verified: GT3 14→15 alongside a steer-ratio change;
+  // F1 default 14) — belongs on the Front card.
+  const steer = fieldNum(mech.fields, 2);
+  if (steer == null) rows.push(...genericRows(mech.fields, MECH_GUESSES));
+  else front.push(withRange({ label: "Steer ratio", value: fmt(steer) }, steer, ranges, "steerRatio"));
+
+  return [
+    { title: "Front", rows: front },
+    { title: "Rear", rows: rear },
+    { title: "Mechanical & brakes", rows },
+  ];
+}
+
+/** Range keys: pressure is per-wheel; camber/toe ranges are per-axle in setup-ranges.json. */
+function alignmentRows(align: MessageField, corner: Corner, ranges: SetupRanges): SetupContentRow[] {
+  const rows: SetupContentRow[] = [];
+  const pressure = fieldNum(align.fields, 1);
+  const camber = fieldNum(align.fields, 2);
+  // #3 — toe, raw slider value (verified: FL 0.1→0.06 matched the toe slider edit).
+  // proto3 omits zero-valued fields, so an absent #3 means toe 0 — always render.
+  const toe = fieldNum(align.fields, 3) ?? 0;
+  if (pressure != null) rows.push(withRange({ label: "Tyre pressure", value: `${fmt(pressure)} psi` }, pressure, ranges, `${corner.knob}TyrePressure`));
+  rows.push(withRange({ label: "Toe", value: fmt(toe) }, toe, ranges, `${corner.axle}Toe`));
+  if (camber != null) rows.push(withRange({ label: "Camber", value: `${fmt(camber)}°` }, camber, ranges, `${corner.axle}Camber`));
+  rows.push(...genericRows(align.fields, ALIGNMENT_GUESSES));
+  return rows;
+}
+
+function springRows(spring: MessageField): SetupContentRow[] {
+  const rows = genericRows(spring.fields, SPRING_GUESSES);
+  const rate = fieldNum(spring.fields, 1);
+  if (rate != null) rows.unshift({ label: "Wheel rate", value: `${fmt(rate / 1000)} kN/m` });
+  return rows;
+}
+
+function cornerSections(setup: CarSetupFile, ranges: SetupRanges): SetupContentSection[] {
+  const springs = messages(setup.raw, 2);
+  const dampers = messages(setup.raw, 3);
+  const alignment = messages(setup.raw, 4);
+  return CORNERS.map((corner, i) => {
+    const align = alignment[i];
+    const spring = springs[i];
+    const damper = dampers[i];
+    return {
+      title: corner.title,
+      rows: [
+        ...(align ? alignmentRows(align, corner, ranges) : []),
+        ...(spring ? springRows(spring) : []),
+        ...(damper ? genericRows(damper.fields, DAMPER_GUESSES) : []),
+      ],
+    };
+  });
+}
+
+/** #5 — electronics/assists (TC/ABS-style click values). */
+function electronicsRows(setup: CarSetupFile): SetupContentRow[] {
+  const electronics = messages(setup.raw, 5)[0];
+  if (!electronics) return [];
+  const rows = genericRows(electronics.fields, ELECTRONICS_GUESSES);
+  // #4 — engine map, 0-indexed (verified: UI map 6 stored as 5; absent at default).
+  const engineMap = fieldNum(electronics.fields, 4);
+  if (engineMap != null) rows.unshift({ label: "Engine map", value: fmt(engineMap + 1) });
+  return rows;
+}
+
+/**
+ * #6 — aero & ride height (verified by slider diffing + F1 default save:
+ * front wing 7 / rear wing 14 landed at #4/#5):
+ * #2 front ride height, #3 rear ride height, #4 front wing, #5 rear wing
+ * (verified: Audi save 55/75/–/4 vs extracted ranges 54–70 / 60–90 / null / 1–6).
+ */
+const AERO_ROWS = [
+  { no: 2, label: "Front ride height", key: "frontRideHeight", unit: " mm" },
+  { no: 3, label: "Rear ride height", key: "rearRideHeight", unit: " mm" },
+  { no: 4, label: "Front wing", key: "frontWing", unit: "" },
+  { no: 5, label: "Rear wing", key: "rearWing", unit: "" },
+] as const;
+
+function aeroRows(setup: CarSetupFile, ranges: SetupRanges): SetupContentRow[] {
+  const aero = messages(setup.raw, 6)[0];
+  const rows: SetupContentRow[] = [];
+  for (const { no, label, key, unit } of AERO_ROWS) {
+    const v = fieldNum(aero?.fields, no);
+    if (v != null) rows.push(withRange({ label, value: `${fmt(v)}${unit}` }, v, ranges, key));
+  }
+  return rows;
+}
+
+/** #7 tyre compound is car-wide, not per-corner: the first corner that stores one speaks for the car. */
+function tyreCompoundIndex(setup: CarSetupFile): number | null {
+  for (const align of messages(setup.raw, 4).slice(0, CORNERS.length)) {
+    const compound = fieldNum(align.fields, 7);
+    if (compound != null) return compound;
+  }
+  return null;
+}
+
+/**
+ * #7 — fuel: #7.#1 fuel load in litres (verified twice: 30 within extracted
+ * 1–120; F1 slider 14 stored as 14, prior 60). ERS deploy/recharge/heat-charging
+ * are NOT persisted in .carsetup (F1 save diff showed no change).
+ */
+function fuelRows(setup: CarSetupFile, ranges: SetupRanges): SetupContentRow[] {
+  const rows: SetupContentRow[] = [];
+  const fuelLoad = fieldNum(messages(setup.raw, 7)[0]?.fields, 1);
+  if (fuelLoad != null) rows.push(withRange({ label: "Fuel load", value: `${fmt(fuelLoad)} L` }, fuelLoad, ranges, "fuel"));
+  // No per-car display-name mapping exists for the compound index.
+  const compound = tyreCompoundIndex(setup);
+  if (compound != null) rows.push({ label: "Tyre compound", value: fmt(compound) });
+  return rows;
+}
+
 /**
  * Map the decoded wire tree to labelled, human-readable sections for the UI.
  *
@@ -238,170 +425,94 @@ export function summarizeCarSetup(
   setup: CarSetupFile,
   ranges?: Record<string, SetupCapabilityRange> | null,
 ): SetupContentSection[] {
-  const sections: SetupContentSection[] = [];
-  const msgs = (no: number) => setup.raw.filter((f): f is Extract<WireField, { type: "message" }> => f.no === no && f.type === "message");
-  const withRange = (row: SetupContentRow, n: number, key: string): SetupContentRow => {
-    const r = ranges?.[key];
-    if (!r || "status" in r) return row;
-    return { ...row, num: n, min: r.min, max: r.max };
-  };
-
-  // #1 — mechanical/brakes/diff (verified against a Ferrari SF25 "F1 default"
-  // save with known slider values, plus the Audi R8 GT3 Evo II saves):
-  //   #1.#1 floats[2]  front/rear anti-roll bar stiffness (74000/20000 N/m for
-  //                    ARB clicks 8/4; GT3 pair moved when ARBs were changed)
-  //   #1.#3.#1 brake bias (55, within extracted 50–65) · #1.#3.#2 brake power (100)
-  //   #1.#4 diff: #1 power (0.2) · #2 coast (0.25) · #3 preload (45 Nm)
-  const mech = msgs(1)[0];
-  if (mech) {
-    const frontRows: SetupContentRow[] = [];
-    const rearRows: SetupContentRow[] = [];
-    const rows: SetupContentRow[] = [];
-    const skip = new Set<number>();
-    // In-game the ARB sliders are plain click values (single digits) — show raw.
-    const arb = mech.fields.find((f): f is Extract<WireField, { type: "bytes" }> => f.no === 1 && f.type === "bytes");
-    if (arb?.floats?.length === 2) {
-      // Values may be plain clicks (single digits) or per-car stiffness in N/m
-      // (verified Audi R8 GT3 Evo II front click→stiffness: 1→16, (2→22 assumed),
-      // 3→28 kN/m). Range from setup-ranges.json is in clicks, so only attach it
-      // when we have a click number.
-      const arbRow = (raw: number, key: string): SetupContentRow => {
-        if (raw > 100) {
-          const kNm = raw / 1000;
-          const click = arbClickFromKnm(kNm);
-          const row: SetupContentRow = {
-            label: "Anti-roll bar",
-            value: click != null ? `${click} (${fmt(kNm)} kN/m)` : `${fmt(kNm)} kN/m`,
-          };
-          return click != null ? withRange(row, click, key) : row;
-        }
-        return withRange({ label: "Anti-roll bar", value: fmt(raw) }, raw, key);
-      };
-      frontRows.push(arbRow(arb.floats[0], "frontARB"));
-      rearRows.push(arbRow(arb.floats[1], "rearARB"));
-      skip.add(1);
-    }
-    const brakeMsg = mech.fields.find((f): f is Extract<WireField, { type: "message" }> => f.no === 3 && f.type === "message");
-    const bias = brakeMsg ? num(brakeMsg.fields.find((f) => f.no === 1)) : null;
-    if (bias != null) {
-      frontRows.push(withRange({ label: "Brake bias", value: `${fmt(bias)}% front` }, bias, "brakeBias"));
-      // Brake power (#3.#2) is a fixed per-car value, not tunable in-game — hide it.
-      skip.add(3);
-    }
-    // #2 — steering ratio (verified: GT3 14→15 alongside a steer-ratio change;
-    // F1 default 14) — belongs on the Front card.
-    const steer = num(mech.fields.find((f) => f.no === 2));
-    if (steer != null) {
-      frontRows.push(withRange({ label: "Steer ratio", value: fmt(steer) }, steer, "steerRatio"));
-      skip.add(2);
-    }
-    const diffMsg = mech.fields.find((f): f is Extract<WireField, { type: "message" }> => f.no === 4 && f.type === "message");
-    if (diffMsg) {
-      const power = num(diffMsg.fields.find((f) => f.no === 1));
-      const coast = num(diffMsg.fields.find((f) => f.no === 2));
-      const preload = num(diffMsg.fields.find((f) => f.no === 3));
-      if (power != null) rows.push({ label: "Diff power", value: fmt(power), fixed: true });
-      if (coast != null) rows.push({ label: "Diff coast", value: fmt(coast), fixed: true });
-      if (preload != null) rearRows.push(withRange({ label: "Differential preload", value: `${fmt(preload)} Nm` }, preload, "diffPreload"));
-      rows.push(...genericRows(diffMsg.fields, "Diff ", new Set([1, 2, 3])));
-      skip.add(4);
-    }
-    rows.push(...genericRows(mech.fields, "", skip, MECH_GUESSES));
-    if (frontRows.length) sections.push({ title: "Front", rows: frontRows });
-    if (rearRows.length) sections.push({ title: "Rear", rows: rearRows });
-    if (rows.length) sections.push({ title: "Mechanical & brakes", rows });
-  }
-
-  const springs = msgs(2);
-  const dampers = msgs(3);
-  const alignment = msgs(4);
-  let tyreCompound: number | undefined;
-  for (let i = 0; i < 4; i++) {
-    const rows: SetupContentRow[] = [];
-    const align = alignment[i];
-    if (align) {
-      // Range keys per corner (extraction order FL, FR, RL, RR): pressure is
-      // per-wheel; camber/toe ranges are per-axle in setup-ranges.json.
-      const pressureKey = ["frontLeftTyrePressure", "frontRightTyrePressure", "rearLeftTyrePressure", "rearRightTyrePressure"][i];
-      const axle = i < 2 ? "front" : "rear";
-      const pressure = num(align.fields.find((f) => f.no === 1));
-      const camber = num(align.fields.find((f) => f.no === 2));
-      if (pressure != null) rows.push(withRange({ label: "Tyre pressure", value: `${fmt(pressure)} psi` }, pressure, pressureKey));
-      // #3 — toe, raw slider value (verified: FL 0.1→0.06 matched the toe slider edit).
-      // proto3 omits zero-valued fields, so an absent #3 means toe 0 — always render.
-      const toe = num(align.fields.find((f) => f.no === 3)) ?? 0;
-      rows.push(withRange({ label: "Toe", value: fmt(toe) }, toe, `${axle}Toe`));
-      if (camber != null) rows.push(withRange({ label: "Camber", value: `${fmt(camber)}°` }, camber, `${axle}Camber`));
-      // #7 tyre compound is car-wide, not per-corner — capture once, shown under Fuel & strategy.
-      const compound = num(align.fields.find((f) => f.no === 7));
-      if (compound != null) tyreCompound ??= compound;
-      // #6 is a computed twin of toe (not the slider input) — hide it to avoid confusion.
-      rows.push(...genericRows(align.fields, "Alignment ", new Set([1, 2, 3, 6, 7]), ALIGNMENT_GUESSES));
-    }
-    const spring = springs[i];
-    if (spring) {
-      const rate = num(spring.fields.find((f) => f.no === 1));
-      if (rate != null) rows.push({ label: "Wheel rate", value: `${fmt(rate / 1000)} kN/m` });
-      rows.push(...genericRows(spring.fields, "Spring ", new Set([1]), SPRING_GUESSES));
-    }
-    const damper = dampers[i];
-    if (damper) rows.push(...genericRows(damper.fields, "Damper ", new Set(), DAMPER_GUESSES));
-    if (rows.length) sections.push({ title: CORNER_NAMES[i] ?? `Corner ${i + 1}`, rows });
-  }
-
-  // #5 — electronics/assists (TC/ABS-style click values).
-  const electronics = msgs(5)[0];
-  if (electronics) {
-    const rows: SetupContentRow[] = [];
-    // #4 — engine map, 0-indexed (verified: UI map 6 stored as 5; absent at default).
-    const engineMap = num(electronics.fields.find((f) => f.no === 4));
-    if (engineMap != null) rows.push({ label: "Engine map", value: fmt(engineMap + 1) });
-    rows.push(...genericRows(electronics.fields, "", new Set(engineMap != null ? [4] : []), ELECTRONICS_GUESSES));
-    sections.push({ title: "Electronics", rows });
-  }
-
-  // #6 — aero & ride height (verified by slider diffing + F1 default save:
-  // front wing 7 / rear wing 14 landed at #4/#5):
-  // #2 front ride height, #3 rear ride height, #4 front wing, #5 rear wing
-  // (verified: Audi save 55/75/–/4 vs extracted ranges 54–70 / 60–90 / null / 1–6).
-  const aero = msgs(6)[0];
-  if (aero) {
-    const rows: SetupContentRow[] = [];
-    const labelled: Array<[number, string, string, string]> = [
-      [2, "Front ride height", "frontRideHeight", " mm"],
-      [3, "Rear ride height", "rearRideHeight", " mm"],
-      [4, "Front wing", "frontWing", ""],
-      [5, "Rear wing", "rearWing", ""],
-    ];
-    const skip = new Set<number>();
-    for (const [no, label, key, unit] of labelled) {
-      const v = num(aero.fields.find((f) => f.no === no));
-      if (v != null) {
-        rows.push(withRange({ label, value: `${fmt(v)}${unit}` }, v, key));
-        skip.add(no);
-      }
-    }
-    rows.push(...genericRows(aero.fields, "", skip));
-    sections.push({ title: "Aero & ride height", rows });
-  }
-
-  // #7 — fuel: #7.#1 fuel load in litres (verified twice: 30 within extracted
-  // 1–120; F1 slider 14 stored as 14, prior 60). ERS deploy/recharge/heat-charging
-  // are NOT persisted in .carsetup (F1 save diff showed no change).
-  const fuel = msgs(7)[0];
-  if (fuel || tyreCompound != null) {
-    const rows: SetupContentRow[] = [];
-    if (fuel) {
-      const fuelLoad = num(fuel.fields.find((f) => f.no === 1));
-      if (fuelLoad != null) rows.push(withRange({ label: "Fuel load", value: `${fmt(fuelLoad)} L` }, fuelLoad, "fuel"));
-      rows.push(...genericRows(fuel.fields, "", new Set(fuelLoad != null ? [1] : [])));
-    }
-    // No per-car display-name mapping exists for the compound index.
-    if (tyreCompound != null) rows.push({ label: "Tyre compound", value: fmt(tyreCompound) });
-    sections.push({ title: "Fuel & strategy", rows });
-  }
-
+  const mech = messages(setup.raw, 1)[0];
+  const sections: SetupContentSection[] = [
+    ...(mech ? mechanicalSections(mech, ranges) : []),
+    ...cornerSections(setup, ranges),
+    { title: "Electronics", rows: electronicsRows(setup) },
+    { title: "Aero & ride height", rows: aeroRows(setup, ranges) },
+    { title: "Fuel & strategy", rows: fuelRows(setup, ranges) },
+  ];
   return sections.filter((s) => s.rows.length > 0);
+}
+
+type KnobValue = [key: string, value: number];
+
+function finiteKnobs(knobs: ReadonlyArray<readonly [key: string, value: number | null]>): KnobValue[] {
+  return knobs.filter((knob): knob is KnobValue => knob[1] != null && Number.isFinite(knob[1]));
+}
+
+function arbClick(raw: number): number | null {
+  return raw > 100 ? arbClickFromKnm(raw / 1000) : raw;
+}
+
+/** Fields of the first field numbered `no`, when that field is a message. */
+function nestedFields(fields: readonly WireField[] | undefined, no: number): readonly WireField[] | undefined {
+  const f = fields?.find((candidate) => candidate.no === no);
+  return f?.type === "message" ? f.fields : undefined;
+}
+
+function mechanicalKnobs(setup: CarSetupFile): KnobValue[] {
+  const mech = messages(setup.raw, 1)[0];
+  if (!mech) return [];
+  const arb = arbPair(mech);
+  return finiteKnobs([
+    ["frontARB", arb ? arbClick(arb[0]) : null],
+    ["rearARB", arb ? arbClick(arb[1]) : null],
+    ["brakeBias", fieldNum(nestedFields(mech.fields, 3), 1)],
+    ["steerRatio", fieldNum(mech.fields, 2)],
+    ["diffPreload", fieldNum(nestedFields(mech.fields, 4), 3)],
+  ]);
+}
+
+function alignmentKnobs(align: MessageField, corner: Corner): KnobValue[] {
+  return [
+    ...finiteKnobs([[`${corner.knob}TyrePressure`, fieldNum(align.fields, 1)]]),
+    // proto3 omits zero-valued fields — absent toe means 0.
+    [`${corner.axle}Toe`, fieldNum(align.fields, 3) ?? 0],
+    ...finiteKnobs([[`${corner.axle}Camber`, fieldNum(align.fields, 2)]]),
+  ];
+}
+
+/** Per-corner springs (#2), dampers (#3) and alignment (#4), FL, FR, RL, RR. */
+function cornerKnobs(setup: CarSetupFile): KnobValue[] {
+  const springs = messages(setup.raw, 2);
+  const dampers = messages(setup.raw, 3);
+  const alignment = messages(setup.raw, 4);
+  return CORNERS.flatMap((corner, i) => {
+    const align = alignment[i];
+    const bump = fieldNum(dampers[i]?.fields, 1);
+    const rebound = fieldNum(dampers[i]?.fields, 3);
+    return [
+      ...(align ? alignmentKnobs(align, corner) : []),
+      ...finiteKnobs([
+        [`${corner.axle}SpringRate`, fieldNum(springs[i]?.fields, 1)],
+        [`${corner.knob}Bump`, bump],
+        [`${corner.knob}Rebound`, rebound],
+        [`${corner.axle}Bump`, bump],
+        [`${corner.axle}Rebound`, rebound],
+      ]),
+    ];
+  });
+}
+
+/** Electronics (#5), aero and ride height (#6), fuel load in litres (#7). */
+function carWideKnobs(setup: CarSetupFile): KnobValue[] {
+  const electronics = messages(setup.raw, 5)[0]?.fields;
+  const aero = messages(setup.raw, 6)[0]?.fields;
+  // Engine map is 0-indexed in the file, 1-indexed in the UI.
+  const engineMap = fieldNum(electronics, 4);
+  return finiteKnobs([
+    ["tc", fieldNum(electronics, 1)],
+    ["tc2", fieldNum(electronics, 2)],
+    ["abs", fieldNum(electronics, 3)],
+    ["engineMap", engineMap == null ? null : engineMap + 1],
+    ["frontRideHeight", fieldNum(aero, 2)],
+    ["rearRideHeight", fieldNum(aero, 3)],
+    ["frontWing", fieldNum(aero, 4)],
+    ["rearWing", fieldNum(aero, 5)],
+    ["fuel", fieldNum(messages(setup.raw, 7)[0]?.fields, 1)],
+  ]);
 }
 
 /**
@@ -417,80 +528,9 @@ export function summarizeCarSetup(
  */
 export function carSetupToKnobValues(setup: CarSetupFile): Record<string, number> {
   const out: Record<string, number> = {};
-  const put = (key: string, v: number | null | undefined) => {
-    if (v != null && Number.isFinite(v)) out[key] = v;
-  };
-  const msgs = (no: number) =>
-    setup.raw.filter((f): f is Extract<WireField, { type: "message" }> => f.no === no && f.type === "message");
-  const field = (fields: WireField[] | undefined, no: number) => fields?.find((f) => f.no === no);
-  const msg = (fields: WireField[] | undefined, no: number) => {
-    const f = field(fields, no);
-    return f?.type === "message" ? f.fields : undefined;
-  };
-
-  // #1 — mechanical/brakes/diff
-  const mech = msgs(1)[0];
-  if (mech) {
-    const arb = mech.fields.find((f): f is Extract<WireField, { type: "bytes" }> => f.no === 1 && f.type === "bytes");
-    if (arb?.floats?.length === 2) {
-      const arbClick = (raw: number): number | null =>
-        raw > 100 ? arbClickFromKnm(raw / 1000) : raw;
-      put("frontARB", arbClick(arb.floats[0]!));
-      put("rearARB", arbClick(arb.floats[1]!));
-    }
-    put("brakeBias", num(field(msg(mech.fields, 3), 1)));
-    put("steerRatio", num(field(mech.fields, 2)));
-    const diff = msg(mech.fields, 4);
-    put("diffPreload", num(field(diff, 3)));
+  for (const [key, value] of [...mechanicalKnobs(setup), ...cornerKnobs(setup), ...carWideKnobs(setup)]) {
+    // Per-axle knobs are listed once per corner; the left corner's value wins.
+    if (out[key] === undefined) out[key] = value;
   }
-
-  // #2/#3/#4 — per-corner springs / dampers / alignment (FL, FR, RL, RR)
-  const springs = msgs(2);
-  const dampers = msgs(3);
-  const alignment = msgs(4);
-  const pressureKeys = ["frontLeftTyrePressure", "frontRightTyrePressure", "rearLeftTyrePressure", "rearRightTyrePressure"];
-  for (let i = 0; i < 4; i++) {
-    const axle = i < 2 ? "front" : "rear";
-    const align = alignment[i];
-    if (align) {
-      put(pressureKeys[i]!, num(field(align.fields, 1)));
-      // proto3 omits zero-valued fields — absent toe means 0. Per-axle keys:
-      // FL/RL fill first; FR/RR would overwrite with the same axle value.
-      if (out[`${axle}Toe`] === undefined) out[`${axle}Toe`] = num(field(align.fields, 3)) ?? 0;
-      if (out[`${axle}Camber`] === undefined) put(`${axle}Camber`, num(field(align.fields, 2)));
-    }
-    if (out[`${axle}SpringRate`] === undefined) put(`${axle}SpringRate`, num(field(springs[i]?.fields, 1)));
-    const corner = ["frontLeft", "frontRight", "rearLeft", "rearRight"][i]!;
-    const damper = dampers[i];
-    if (damper) {
-      put(`${corner}Bump`, num(field(damper.fields, 1)));
-      put(`${corner}Rebound`, num(field(damper.fields, 3)));
-      if (out[`${axle}Bump`] === undefined) put(`${axle}Bump`, num(field(damper.fields, 1)));
-      if (out[`${axle}Rebound`] === undefined) put(`${axle}Rebound`, num(field(damper.fields, 3)));
-    }
-  }
-
-  // #5 — electronics (engine map is 0-indexed in the file, 1-indexed in the UI)
-  const electronics = msgs(5)[0];
-  if (electronics) {
-    put("tc", num(field(electronics.fields, 1)));
-    put("tc2", num(field(electronics.fields, 2)));
-    put("abs", num(field(electronics.fields, 3)));
-    const map = num(field(electronics.fields, 4));
-    if (map != null) put("engineMap", map + 1);
-  }
-
-  // #6 — aero & ride height
-  const aero = msgs(6)[0];
-  if (aero) {
-    put("frontRideHeight", num(field(aero.fields, 2)));
-    put("rearRideHeight", num(field(aero.fields, 3)));
-    put("frontWing", num(field(aero.fields, 4)));
-    put("rearWing", num(field(aero.fields, 5)));
-  }
-
-  // #7 — fuel load (litres)
-  put("fuel", num(field(msgs(7)[0]?.fields, 1)));
-
   return out;
 }

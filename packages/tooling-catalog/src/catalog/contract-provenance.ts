@@ -10,6 +10,7 @@ import {
   contentHash,
   dimensionForUnit,
   ENUM_DOMAINS,
+  linkedSources,
   rangeForUnit,
   valueTypeFor,
 } from "./contract-inference";
@@ -20,7 +21,6 @@ import type {
   SourceVariable,
 } from "./model";
 
-export
 function mappingArtifact(
   gameId: GameId,
   sources: readonly string[],
@@ -87,9 +87,7 @@ export function enrichCatalogContracts(
     for (const gameId of GAME_IDS) {
       const mapping = variable.games[gameId];
       if (mapping.kind === "unavailable") continue;
-      const sources = Array.isArray(mapping.sources)
-        ? mapping.sources
-        : Object.values(mapping.sources).flat();
+      const sources = linkedSources(mapping.sources);
       if (
         mapping.kind === "direct" &&
         mapping.nativeUnit !== variable.canonicalUnit

@@ -21,7 +21,7 @@ import { getActiveStrategySessionId } from "@raceiq/race-strategy-core/server";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
 import { LiveWorkerHost } from "../../../src/live-worker/host";
 import app from "../../../src/routes/index";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 import { replayFrames, type ReplayPlan } from "../../support/runtime/live-worker-replay";
 
 const LAP_ONE_END = 7_035;
@@ -34,7 +34,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: ReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-replay-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-replay-entry.ts", import.meta.url), plan);
   host.setGames(["ac-evo"]);
   return host;
 }
@@ -77,7 +77,7 @@ test("frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(1_000)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();

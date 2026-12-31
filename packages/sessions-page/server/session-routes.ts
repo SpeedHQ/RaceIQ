@@ -4,8 +4,9 @@ import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
-import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
+import { RecordingIncompleteError, reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
+import { SessionSourceMutationActiveError } from "@raceiq/backend-core/session-capture/source-mutation-activity";
 import {
   getClassificationMigrationStatus,
   listClassificationMigrationRecordings,
@@ -106,6 +107,7 @@ export const createSessionRoutes = (
     const { gameId } = c.req.valid("query");
     return c.json<SessionMeta[]>(await getSessions(gameId));
   })
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 400 return so Hono infers the typed RPC response
   .get("/api/sessions/:id/recap", zValidator("param", IdParamSchema), zValidator("query", GameIdQuerySchema), async (c) => {
     const { id } = c.req.valid("param");
     const { gameId } = c.req.valid("query");
@@ -184,13 +186,16 @@ export const createSessionRoutes = (
       if (remaining === 0) wsManager.setStaleSessionsNotification(null);
       return c.json(result);
     } catch (error) {
+      if (error instanceof SessionSourceMutationActiveError) {
+        return c.json({ error: error.message, code: "SOURCE_MUTATION_ACTIVE" }, 409);
+      }
       if (error instanceof SessionRawFileMissingError) {
         return c.json({ error: error.message }, 410);
       }
       if (error instanceof SessionNotFoundError) {
         return c.json({ error: error.message }, 404);
       }
-      if (error instanceof SessionRecordingActiveError) {
+      if (error instanceof SessionRecordingActiveError || error instanceof RecordingIncompleteError) {
         return c.json({ error: error.message }, 409);
       }
       throw error;
@@ -218,3 +223,5 @@ export const createSessionRoutes = (
     }
     return c.json({ deleted: lapCount, sessions: ids.length });
   });
+
+export type SessionRoutes = ReturnType<typeof createSessionRoutes>;

@@ -4,7 +4,7 @@ import { useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import { LapAnalyse } from "../../../../../components/analyse/LapAnalyse";
 import { OpponentLapReplay } from "../../../../../components/analyse/OpponentLapReplay";
-import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
+import { type AnalyseSearch, validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
 import { useSessionLaps } from "@raceiq/client-platform/hooks/laps";
 import { usePrefetchReplayTrackBoundaries } from "@raceiq/client-platform/hooks/track-queries";
@@ -51,9 +51,11 @@ function LapReadinessRoute({ sessionId, lapId, opponentLap, opponentRevision }: 
   return <LapAnalyse sessionId={sessionId} initialLapId={lapId} />;
 }
 
+type ReplaySearch = Pick<AnalyseSearch, "cursor" | "viz" | "ai" | "view"> & { opponentLap?: string; opponentRevision?: string; opponentRefInvalid?: true };
+
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/replay/$lapId")({
   component: GameSessionReplayRoute,
-  validateSearch: (search) => {
+  validateSearch: (search): ReplaySearch => {
     const { cursor, viz, ai, view } = validateAnalyseSearch(search);
     return {
       cursor, viz, ai, view,

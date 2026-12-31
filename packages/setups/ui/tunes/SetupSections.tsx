@@ -1,6 +1,8 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useState } from "react";
 import type { SetupContentSection, SetupContentRow } from "@raceiq/shared/racing/setups/content";
-import { useSetupsHost } from "../host";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 
 const TAB_ORDER = ["Tyres", "Suspension", "Dampers", "Electronics", "Aero", "Fuel & strategy"];
 const CORNER_ORDER = ["Front left", "Front right", "Rear left", "Rear right"];
@@ -40,7 +42,6 @@ function SetupRow({ section, row, settings, originalKnobs, editing, onChange }: 
   editing: boolean;
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
-  const { AppInput } = useSetupsHost();
   const knob = row.knob;
   const original = knob ? originalKnobs?.[knob] : undefined;
   const current = knob ? settings?.[knob] : undefined;
@@ -57,7 +58,7 @@ function SetupRow({ section, row, settings, originalKnobs, editing, onChange }: 
   return (
     <div
       className={`${editing ? "border-b border-app-border/50 py-1 last:border-0" : "text-xs"}${row.fixed ? " opacity-45" : ""}`}
-      title={row.fixed ? "Fixed for this car — not adjustable in the in-game tune menu" : undefined}
+      title={row.fixed ? m.setup_row_fixed() : undefined}
     >
       <div className={editing ? "grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-3 text-xs" : "flex justify-between gap-2"}>
         <span className={editing ? "text-app-text-muted" : "whitespace-nowrap text-app-text-muted"}>{row.label}</span>
@@ -103,7 +104,6 @@ export function SetupSections({ sections, settings, originalKnobs, onChange }: {
   originalKnobs?: Record<string, number>;
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
-  const { ToggleGroup03 } = useSetupsHost();
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const editing = settings !== undefined && onChange !== undefined;
   const allCorners = [...sections]

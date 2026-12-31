@@ -1,9 +1,19 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
-import { gt7TrackName } from "./tracks";
-import carsJson from "./cars.json";
+import { cars as carsFile } from "#catalog-data";
+import { gt7TrackName, setGT7TrackNames } from "./tracks";
 
 const unavailable = { source: "unavailable", reason: "source-limitation" } as const;
-const carNameById = new Map(carsJson.cars.map((car) => [car.id, car.name]));
+const carNameById = new Map(carsFile.cars.map((car) => [car.id, car.name]));
+
+export function gt7Cars(): { id: string; name: string }[] {
+  return Array.from(carNameById, ([id, name]) => ({ id, name }));
+}
+
+/** Uses the names the server answered with instead of the built-in ones. */
+export function setGT7Catalog(cars: readonly { id: string; name: string }[], tracks: readonly { id: string; name: string }[]): void {
+  for (const car of cars) carNameById.set(car.id, car.name);
+  setGT7TrackNames(tracks);
+}
 
 export const gt7Adapter: GameAdapter = {
   id: "gt7",

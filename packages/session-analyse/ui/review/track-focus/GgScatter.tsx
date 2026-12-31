@@ -1,7 +1,9 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect, useMemo, useRef } from "react";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas"
 import { useMeasuredWidth } from "./use-measured-width";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
+import { indexAtFrac } from "@raceiq/analysis-core/racing/laps/trace/sample";
 import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 
 interface GgScatterProps {
@@ -18,24 +20,6 @@ const RINGS = [1, 1.5];
 /** Fixed g-domain — a friction circle should read as a circle, not an
  *  ellipse, so both axes share the same scale regardless of container width. */
 const G_RANGE = 2;
-
-/** Index of the trace frame nearest a given lap fraction. */
-function nearestIndex(t: LapTrace, f: number): number {
-  const fr = t.frac;
-  const n = fr.length;
-  if (n <= 1) return 0;
-  const target = Math.max(0, Math.min(1, f));
-  if (target <= fr[0]) return 0;
-  if (target >= fr[n - 1]) return n - 1;
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fr[mid] <= target) lo = mid;
-    else hi = mid;
-  }
-  return target - fr[lo] <= fr[hi] - target ? lo : hi;
-}
 
 /**
  * G-G friction-circle scatter: every valid lap's (latG, longG) points overlaid
@@ -127,7 +111,7 @@ export function GgScatter({ traces, primaryLapId, cursorFrac }: GgScatterProps) 
     let bestCursor: { x: number; y: number } | null = null;
     ctx.lineWidth = 1.5;
     for (const trace of withG) {
-      const idx = nearestIndex(trace, cursorFrac);
+      const idx = indexAtFrac(trace, cursorFrac);
       const x = px(trace.latG![idx]);
       const y = py(trace.longG![idx]);
       if (trace.lapId === primaryLapId) {
@@ -150,17 +134,17 @@ export function GgScatter({ traces, primaryLapId, cursorFrac }: GgScatterProps) 
   if (withG.length === 0) {
     return (
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">G-G friction circle</div>
-        <div className="h-[120px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No acceleration data for this game</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_gg()}</div>
+        <div className="h-[120px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_accel()}</div>
       </div>
     );
   }
 
   return (
     <div ref={wrapRef} className="space-y-1">
-      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">G-G friction circle (lat vs long)</div>
+      <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.trackfocus_gg_axes()}</div>
       <div className="relative" style={{ width: plotWidth, height: H }}>
-        <canvas ref={staticCanvasRef} className="absolute inset-0 h-full w-full" aria-label="G-G friction circle" />
+        <canvas ref={staticCanvasRef} className="absolute inset-0 h-full w-full" aria-label={m.trackfocus_gg()} />
         <canvas ref={cursorCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
       </div>
     </div>

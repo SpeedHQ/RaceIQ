@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { gt7TrackName, identifyGT7Track } from "@raceiq/game-gt7-metadata/tracks";
 import { decryptGT7Datagram, gt7Parser } from "../../src/parser";
-import signatures from "@raceiq/game-gt7-metadata/track-signatures.json";
+import { readCatalogJson } from "@raceiq/shared/platform/runtime/game-catalog";
 
 const packetFixture = readFileSync(new URL("../fixtures/gt7-format-c-packet.udp", import.meta.url));
 
@@ -52,10 +52,10 @@ describe("GT7 packet foundation", () => {
     const packet = makePacket((raw) => raw.write("GR3\0", 0x16c, "ascii"));
     expect(gt7Parser.tryParse(packet, state, 1_000)?.gt7?.carCategory).toBe("GR3");
     const checkpoint = gt7Parser.captureParserCheckpoint(state)!;
-    const restored = gt7Parser.restoreParserCheckpoint(null, checkpoint)!;
+    const restored = gt7Parser.restoreParserCheckpoint(null, checkpoint);
     expect(gt7Parser.tryParse(packet, restored, 2_000)).toEqual(gt7Parser.tryParse(packet, state, 2_000));
     expect(restored).toEqual(state);
-    expect(gt7Parser.restoreParserCheckpoint(null, checkpoint.subarray(0, 6))).toBeNull();
+    expect(() => gt7Parser.restoreParserCheckpoint(null, checkpoint.subarray(0, 6))).toThrow("Invalid GT7 parser checkpoint");
     expect(gt7Parser.tryParse(Buffer.concat([packet, Buffer.alloc(1)]), state)).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe("GT7 packet foundation", () => {
     expect(packet?.LapNumber).toBe(0);
     const checkpoint = gt7Parser.captureParserCheckpoint(state);
     expect(checkpoint).not.toBeNull();
-    expect(gt7Parser.restoreParserCheckpoint(state, checkpoint!)?.lapNumber).toBe(0);
+    expect(gt7Parser.restoreParserCheckpoint(state, checkpoint!).lapNumber).toBe(0);
   });
 
   it("falls back to elapsed time when the native lap time is outside its valid range", () => {
@@ -131,7 +131,8 @@ describe("GT7 track matching", () => {
   });
 
   it("keeps a high-confidence spatial match when integrated lap distance is skewed", () => {
-    const track = signatures.signatures.find((signature) => signature.name === "Deep Forest Raceway");
+    const { signatures } = readCatalogJson<{ signatures: { id: string; name: string; lengthM: number; minX: number; maxX: number; minZ: number; maxZ: number; path?: [number, number][] }[] }>("gt7", "track-signatures.json");
+    const track = signatures.find((signature) => signature.name === "Deep Forest Raceway");
     if (!track?.path) throw new Error("Deep Forest reference signature missing");
 
     expect(identifyGT7Track({

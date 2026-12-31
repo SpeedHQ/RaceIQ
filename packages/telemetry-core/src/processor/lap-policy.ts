@@ -7,7 +7,8 @@ import type { SectorPolicy } from "./sectors";
 export interface LapDetectorPolicy extends LapLifecyclePolicy, SectorPolicy {
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
-  invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;
+  invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number, next?: TelemetryPacket): string | null;
+  timingSource?(packets: readonly TelemetryPacket[], next: TelemetryPacket): "native" | "derived-boundary" | null;
   /** Pit-cycle evidence for a lap that ends without crossing the line. */
   classifyIncompletePitCycle?(packets: readonly TelemetryPacket[]): PitCycleReason | null;
 }

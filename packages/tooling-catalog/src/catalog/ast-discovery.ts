@@ -112,7 +112,7 @@ async function parserOutput(gameId: GameId): Promise<ParserOutput> {
   const source = (await readFile(resolve(ROOT, PARSER_FILES[gameId]), "utf8")).replace(/\r\n?/g, "\n");
   const tree = ast(source);
   const properties =
-    gameId === "iracing" || gameId === "lmu" || gameId === "ams2" || gameId === "gt7"
+    gameId === "iracing" || gameId === "lmu" || gameId === "ams2" || gameId === "gt7" || gameId === "raceroom"
       ? largestReturnObject(tree)
       : objectCandidate(tree, "packet");
   if (properties.size < 90) {
@@ -504,16 +504,8 @@ function memberPath(node: AstNode): string | undefined {
 }
 export {
   ast,
-  walk,
-  propertyName,
   objectProperties,
-  objectCandidate,
-  largestReturnObject,
-  variableInitializers,
   parserOutput,
-  cleanComment,
-  fieldDescription,
-  typeText,
   interfaceFields,
   interfaceLeafFields,
   humanize,

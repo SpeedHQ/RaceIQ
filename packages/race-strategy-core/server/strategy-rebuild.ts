@@ -13,6 +13,14 @@ import { randomUUID } from "node:crypto";
 import { activateStrategyRebuild } from "./strategy-queries";
 import { STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 
+/** A lap in the recording is not among the saved laps, so the new stints cannot be tied to them. */
+export class StrategyLapMismatchError extends Error {
+  constructor(lapNumber: number) {
+    super(`Strategy rebuild could not associate recorded lap ${lapNumber}; preserving stored laps`);
+    this.name = "StrategyLapMismatchError";
+  }
+}
+
 interface RebuiltLap { accumulator: StintMetricAccumulator; lapNumber: number; contribution: LapMetricContribution; window: CapturedLap | null }
 /** Stages only compact derived evidence. Never admits epochs or appends immutable estimates. */
 export class StrategyRebuild implements StrategyRebuildPort {
@@ -103,7 +111,7 @@ export class StrategyRebuild implements StrategyRebuildPort {
     const contributions = this.contributions.map((entry) => {
       const window = entry.window;
       const lapId = window ? byWindow.get(`${window.rawByteOffset}:${window.rawFrameCount}:${window.lapNumber}`) : undefined;
-      if (lapId == null) throw new Error(`Strategy rebuild could not associate recorded lap ${entry.lapNumber}; preserving stored laps`);
+      if (lapId == null) throw new StrategyLapMismatchError(entry.lapNumber);
       const summary = entry.accumulator.snapshot();
       return { sessionId: this.sessionId, driverKey: summary.driverKey, lapId, stintId: summary.id, algorithmVersion: STRATEGY_ALGORITHM_VERSION, contribution: entry.contribution };
     });

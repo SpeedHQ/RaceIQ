@@ -1,10 +1,8 @@
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { assertEveryTestHasSuite } from "./check-shards";
-import { buildImportGraph, planTestSelection } from "./import-graph";
 import { discoverTestOwners } from "./owners";
-import { integrationFilesDigest } from "./suite-legs";
 import { unitTimeReport } from "./unit-times";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -20,7 +18,6 @@ const env: Record<string, string | undefined> = {
   RACEIQ_TEST_ARCH: process.arch,
   RACEIQ_TEST_BUN_VERSION: Bun.version,
 };
-if (env.RACEIQ_TEST_LEG) env.RACEIQ_TEST_LEG_FILES_DIGEST = integrationFilesDigest(root);
 
 // Recording owners isolate DATA_DIR/temp dirs and bind OS-assigned ports; the only fixed
 // ports (apps/backend udp-recording) stay inside one owner, which runs its files serially.
@@ -98,19 +95,9 @@ const tasks = args.slice(0, firstOption < 0 ? args.length : firstOption);
 const SUITE_TASKS = ["test", "test:unit", "test:integration", "test:recording"];
 const runsSuites = tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task));
 const dryRun = args.some((arg) => arg === "--dry" || arg.startsWith("--dry="));
-// CI saves results for later runs, and a saved pass must stand for every file in the package.
-const selectsFiles = runsSuites && affectedRange !== undefined && !process.env.CI;
-if (process.env.CI) {
-  delete env.RACEIQ_TEST_SELECTION;
-  delete env.RACEIQ_TEST_SELECTION_DIGEST;
-}
-let changedFiles: string[] | undefined;
-if (runsSuites && affectedRange) {
-  changedFiles = changedFilesForRange(affectedRange);
-  if (changedFiles?.length === 0 && !dryRun) {
-    console.error("No changed files in affected range; running zero test files.");
-    process.exit(0);
-  }
+if (runsSuites && affectedRange && !dryRun && changedFilesForRange(affectedRange)?.length === 0) {
+  console.error("No changed files in affected range; running zero test files.");
+  process.exit(0);
 }
 if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith("test:")) &&
     !args.some((arg) => arg === "--filter" || arg.startsWith("--filter="))) {
@@ -166,55 +153,16 @@ function finishCiRun(path: string, passed: boolean): void {
 }
 
 const stepSummary = runsSuites && !dryRun ? process.env.GITHUB_STEP_SUMMARY : undefined;
-let selectionDir: string | undefined;
-try {
-  if (runsSuites) assertEveryTestHasSuite(root);
-  if (selectsFiles) {
-    selectionDir = mkdtempSync(resolve(tmpdir(), "raceiq-test-selection-"));
-    try {
-      const changed = changedFiles;
-      const range = affectedRange!;
-      if (changed) {
-        const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
-        const show = (ref: string, path: string): string | undefined => {
-          const shown = Bun.spawnSync(["git", "show", `${ref}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
-          return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
-        };
-        const serialized = JSON.stringify(planTestSelection(
-          root,
-          changed,
-          buildImportGraph(root),
-          (path) => (mergeBase ? show(mergeBase, path) : undefined),
-          (path) => {
-            if (range.headExplicit) return show(range.head, path);
-            try {
-              return readFileSync(resolve(root, path), "utf8");
-            } catch {
-              return undefined;
-            }
-          },
-        ));
-        const selectionPath = resolve(selectionDir, "test-selection.json");
-        writeFileSync(selectionPath, serialized);
-        env.RACEIQ_TEST_SELECTION = selectionPath;
-        env.RACEIQ_TEST_SELECTION_DIGEST = new Bun.CryptoHasher("sha256").update(serialized).digest("hex");
-      }
-    } catch (error) {
-      console.error(`File-level test selection unavailable; running full owners. ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-  // Turbo hashes the fixture pin, not files taken from a local raceiq-fixtures checkout.
-  if (process.env.RACEIQ_FIXTURES_DIR) {
-    args = args.filter((arg) => arg !== "--force" && arg !== "--no-cache");
-    args.push("--force", "--no-cache");
-  }
-  if (stepSummary && !args.includes("--summarize")) args.push("--summarize");
-  const proc = Bun.spawn(
-    [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
-    { cwd: root, env, stdout: "inherit", stderr: "inherit" },
-  );
-  process.exitCode = await proc.exited;
-  if (stepSummary) finishCiRun(stepSummary, process.exitCode === 0);
-} finally {
-  if (selectionDir) rmSync(selectionDir, { recursive: true, force: true });
+if (runsSuites) assertEveryTestHasSuite(root);
+// Turbo hashes the pins, not files taken from a local raceiq-fixtures or raceiq-game-packs checkout.
+if (process.env.RACEIQ_FIXTURES_DIR || process.env.RACEIQ_GAME_PACKS_DIR) {
+  args = args.filter((arg) => arg !== "--force" && arg !== "--no-cache");
+  args.push("--force", "--no-cache");
 }
+if (stepSummary && !args.includes("--summarize")) args.push("--summarize");
+const proc = Bun.spawn(
+  [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
+  { cwd: root, env, stdout: "inherit", stderr: "inherit" },
+);
+process.exitCode = await proc.exited;
+if (stepSummary) finishCiRun(stepSummary, process.exitCode === 0);

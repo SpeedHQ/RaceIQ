@@ -31,7 +31,7 @@ const ACC_FIXTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02
 
 describe("ACC lap detector — session re-created on race re-entry", () => {
   test("a quick practice-to-practice track switch rotates once without waiting for silence", async () => {
-    const first = readKunosFrames(ACC_FIXTURE)[0];
+    const first = readKunosFrames("acc", ACC_FIXTURE)[0];
     const db = new CapturingDbAdapter();
     const detector = new LapDetectorAcc({ db });
     const parser = new ParsingProcessor(-1, -1, packet => detector.feed(packet));
@@ -64,7 +64,7 @@ describe("ACC lap detector — session re-created on race re-entry", () => {
     // session (stale timer after 10s of silence). Re-entering a race must
     // immediately create a fresh session — not revive the old one or stay
     // "in waiting" forever.
-    const frames = readKunosFrames(ACC_FIXTURE);
+    const frames = readKunosFrames("acc", ACC_FIXTURE);
     expect(frames.length).toBeGreaterThan(0);
     const first = frames[0];
     const packet = parseAccBuffers(first.physics, first.graphics, first.staticData, {
@@ -100,7 +100,7 @@ describe("ACC lap detector — session re-created on race re-entry", () => {
     }
   });
   test("session-start callback failure does not create a duplicate session on next packet", async () => {
-    const first = readKunosFrames(ACC_FIXTURE)[0];
+    const first = readKunosFrames("acc", ACC_FIXTURE)[0];
     const packet = parseAccBuffers(first.physics, first.graphics, first.staticData, {
       carId: "1",
       trackId: "1",
@@ -130,7 +130,7 @@ describe("ACC lap detector — session re-created on race re-entry", () => {
 
 describe("ACC lap detector — session lifecycle", () => {
   test("records game-reported session modes, including hotlap and unknown", async () => {
-    const first = readKunosFrames(ACC_FIXTURE)[0];
+    const first = readKunosFrames("acc", ACC_FIXTURE)[0];
     for (const [ordinal, expected] of [
       [0, "practice"], [1, "qualifying"], [2, "race"], [3, "hotlap"],
       [4, "time-attack"], [5, "drift"], [6, "drag"], [7, "hot-stint"],
@@ -148,7 +148,7 @@ describe("ACC lap detector — session lifecycle", () => {
     }
   });
   test("exposes documented penalty enums and retains native penalty seconds", () => {
-    const first = readKunosFrames(ACC_FIXTURE)[0];
+    const first = readKunosFrames("acc", ACC_FIXTURE)[0];
     const parsePenalty = (code: number, seconds: number) => {
       const graphics = Buffer.from(first.graphics);
       graphics.writeInt32LE(code, GRAPHICS.penalty.offset);
@@ -187,7 +187,7 @@ describe("ACC lap detector — session lifecycle", () => {
   });
 
   test("flushStaleLap finalises session after 10s silence", async () => {
-    const frames = readKunosFrames(ACC_FIXTURE);
+    const frames = readKunosFrames("acc", ACC_FIXTURE);
     expect(frames.length).toBeGreaterThan(0);
 
     const first = frames[0];

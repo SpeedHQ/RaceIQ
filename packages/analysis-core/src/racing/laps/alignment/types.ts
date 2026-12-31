@@ -1,5 +1,3 @@
-export type WheelKey = "FL" | "FR" | "RL" | "RR";
-
 export interface WheelTrace<T> {
   FL: T;
   FR: T;
@@ -28,6 +26,8 @@ export interface AlignedLapTrace {
   rpm: Float32Array;
   gear: Uint8Array;
   positionX: Float32Array;
+  /** Height, NaN where the game does not report it. */
+  positionY: Float32Array;
   positionZ: Float32Array;
   yaw: Float32Array;
   elapsedTimeS: Float32Array;
@@ -80,7 +80,7 @@ export interface EncodedAlignedLapTrace {
   steer: string;
   rpm: string;
   gear: string;
-  positionX: string;
+  positionX: string; positionY: string;
   positionZ: string;
   yaw: string;
   elapsedTimeS: string;

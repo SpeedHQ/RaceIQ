@@ -1,6 +1,6 @@
 *.bin.gz -text
-/packages/game-ams2/assets/tracks.json text eol=lf
-/packages/game-ams2/assets/track-manifest.json text eol=lf
+/packages/game-ams2-metadata/assets/geometry.json text eol=lf
+/packages/game-ams2-metadata/assets/track-manifest.json text eol=lf
 /packages/game-ams2/assets/tracks/*.track.svg text eol=lf
 packages/shared/telemetry/catalog/generated/* text eol=lf
 test/artifacts/laps/*.bin.gz.part* -text
@@ -12,3 +12,4 @@ test/artifacts/sessions/**/*.bin.gz.part* -text
 /assets/marketing/promo/**/*.html text eol=lf
 /assets/marketing/promo/**/*.js text eol=lf
 /assets/marketing/promo/**/*.json text eol=lf
+packages/game-lmu-metadata/test/fixtures/*.svm -text

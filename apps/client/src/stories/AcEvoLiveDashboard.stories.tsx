@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient } from "@tanstack/react-query";
-import { AccLiveDashboard } from "../components/acc/AccLiveDashboard";
+import { LivePage } from "../components/live/LivePage";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { fakeAcEvoSemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
+import { fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeAcEvoSemanticFixture } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 
 const queryClient = new QueryClient({
@@ -21,7 +22,7 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
     telemetrySchema: schema,
     telemetryFrame: frame,
     telemetryView: view,
-    sectors: fakeSectors,
+    sectors: { ...fakeSectors, deltaReference: "best" },
     pit: fakePit,
     sessionLaps: fakeSessionLaps,
     isRaceOn: true,
@@ -43,10 +44,9 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
   return <LiveDashboardStoryFrame queryClient={queryClient} story={story} />;
 }
 
-const meta: Meta<typeof AccLiveDashboard> = {
+const meta: Meta<typeof LivePage> = {
   title: "Dashboards/AcEvoLiveDashboard",
-  component: AccLiveDashboard,
-  args: { gameId: "ac-evo" },
+  component: LivePage,
   decorators: [(Story) => <StoryDecorator story={Story} />],
   parameters: {
     layout: "fullscreen",
@@ -54,7 +54,7 @@ const meta: Meta<typeof AccLiveDashboard> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof AccLiveDashboard>;
+type Story = StoryObj<typeof LivePage>;
 
 export const VisualContract: Story = {};
 

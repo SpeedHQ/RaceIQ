@@ -66,7 +66,7 @@ before passing the file to the reader.
 Recorders use different binary formats:
 
 - FM and F1: length-prefixed raw UDP datagrams with original receipt timestamps. Diagnostic dumps bypass sparse encoding; normal saved-session recording keeps its existing encoding.
-- ACC and AC Evo: `AcRecorder` typed shared-memory frames.
+- ACC and AC Evo: `KunosRecorder` typed shared-memory frames. ACC writes an `ACCTEST` v3 header and AC Evo an `ACEVTST` v1 header, and each game's reader rejects the other game's dumps. Older AC Evo dumps carry ACC's header (v2 or v3); they still open as AC Evo because their graphics pages are at least 3944 bytes, which ACC's never are.
 - iRacing: `IRacingRecorder` SDK source frames.
 - AMS2: `AMS2DMP1` raw mapped-source frames, including menus and session transitions.
 - LMU: `LMURecorder` LMUQDMP format.
@@ -253,7 +253,7 @@ Run real-game conservation, independent offline detector, semantic replay, early
 
 ```sh
 bun apps/backend/test/benchmarks/live-lossless-release.bench.ts --trials=1 --rate-scale=1 --output=.omp/evidence/live-lossless/behavioral.json
-bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts apps/backend/test/integration/session-capture/live-recovery.test.ts apps/backend/test/integration/session-capture/live-source-reader.test.ts
+bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts apps/backend/test/integration/session-capture/live-recovery.test.ts packages/backend-core/test/integration/session-capture/live-source-reader.test.ts
 ```
 
 Prepared handover has separate deterministic file-backed coverage:

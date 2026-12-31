@@ -1,4 +1,4 @@
-import { replaceFile, syncDirectory, syncDirectoryTree } from "@raceiq/capture-formats/session/durable-directory";
+import { replaceFile, syncCreatedDirectories, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import * as zlib from "node:zlib";
@@ -148,10 +148,10 @@ test("failed staging destination rejects createStage and leaves no prepared arti
 test("directory synchronization accepts existing directories but preserves missing-path errors", async () => {
   const root = await mkdtemp(join(tmpdir(), "raceiq-directory-sync-"));
   try {
-    await expect(syncDirectoryTree(root)).resolves.toBeUndefined();
+    await expect(syncCreatedDirectories(root, undefined)).resolves.toBeUndefined();
     await expect(syncDirectory(root)).resolves.toBeUndefined();
     await expect(syncDirectory(join(root, "missing"))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(syncDirectoryTree(join(root, "missing"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(syncCreatedDirectories(join(root, "missing"), undefined)).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -163,7 +163,7 @@ if (process.platform === "win32") {
     try {
       const path = join(root, "capture.bin");
       await writeFile(path, "retained capture");
-      await expect(syncDirectoryTree(path)).rejects.toMatchObject({ code: "EPERM" });
+      await expect(syncCreatedDirectories(path, undefined)).rejects.toMatchObject({ code: "EPERM" });
       await expect(syncDirectory(path)).rejects.toMatchObject({ code: "EPERM" });
       expect(await fs.promises.readFile(path, "utf8")).toBe("retained capture");
     } finally {
