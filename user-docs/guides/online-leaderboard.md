@@ -34,13 +34,11 @@ If you signed in with Discord, **Use my Discord name** brings that name back. Yo
 
 ## Connect your channels
 
-Connect YouTube, Twitch or Kick so we can pick you for the creator spotlight on getraceiq.com. Connecting a channel does not publish anything by itself.
+Connect Twitch or Kick to submit your channel to the creator spotlight on getraceiq.com. Connecting a channel does not publish anything by itself. You submit channels and YouTube videos on your account page at online.getraceiq.com.
 
 1. Open **Settings** → **Online**.
 2. Under **Your channels**, select **Connect** next to the platform.
 3. Finish in your browser. RaceIQ then shows your channel.
-
-If RaceIQ says your Google account has no YouTube channel, try again with the account that owns your channel.
 
 Select **Disconnect** to remove a channel.
 
