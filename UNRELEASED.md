@@ -182,6 +182,7 @@
 
 ### Internal
 
+- Add the plan and early test results for reading Forza Motorsport and AC Evo standings from the screen. The feature is not built yet.
 - Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.
