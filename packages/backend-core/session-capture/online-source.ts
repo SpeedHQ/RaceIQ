@@ -193,190 +193,267 @@ async function readOnlineLapSourceInternal(lapId: number): Promise<OnlineLapSour
  */
 export async function* iterateOnlineLapSourceRecords(source: OnlineLapSource): AsyncGenerator<OnlineLapSourceRecord> {
   try {
-    yield* iteratePrimedNativeLapSource(source);
+    // One stage after another, so each record still passes through a single inner generator.
+    const opening = await readLapOpening(source);
+    yield* iterateOpeningContext(source, opening);
+    const primer = createLapPrimer(source, opening.firstOwned);
+    yield* iteratePrimingContext(source, primer);
+    yield* iterateLapWindow(source, primer);
   } catch (error) {
     if (error instanceof OnlineLapSourceError) throw error;
     throw new OnlineLapSourceError("source_context_unavailable");
   }
 }
 
-async function* iteratePrimedNativeLapSource(source: OnlineLapSource): AsyncGenerator<OnlineLapSourceRecord> {
+type NativeFrame = Extract<SessionCaptureRecord, { kind: "frame" }>;
+
+/** The last two native frames since the most recent segment boundary. */
+interface NativeTail { readonly frames: NativeFrame[]; sawBoundary: boolean }
+
+interface LapOpening {
+  readonly firstOwned: NativeFrame;
+  readonly clockAnchor: Extract<SessionCaptureRecord, { kind: "clock-anchor" }> | null;
+  readonly lmuPrefix: NativeTail;
+}
+
+function keepNativeTail(tail: NativeTail, record: SessionCaptureRecord): void {
+  if (record.kind === "segment-boundary") { tail.frames.length = 0; tail.sawBoundary = true; }
+  if (record.kind === "frame") {
+    tail.frames.push(record);
+    if (tail.frames.length > 2) tail.frames.shift();
+  }
+}
+
+async function readLapOpening(source: OnlineLapSource): Promise<LapOpening> {
   if (source.gameId === "fm-2023") throw new OnlineLapSourceError("unsupported_game");
-  type NativeFrame = Extract<SessionCaptureRecord, { kind: "frame" }>;
   let firstOwned: NativeFrame | undefined;
-  let clockAnchor: Extract<SessionCaptureRecord, { kind: "clock-anchor" }> | null = null;
-  const lmuPrefix: NativeFrame[] = [];
-  let lmuPrefixBoundary = false;
+  let clockAnchor: LapOpening["clockAnchor"] = null;
+  const lmuPrefix: NativeTail = { frames: [], sawBoundary: false };
   for await (const record of iterateSessionCaptureRecordsFromSource(source.capture, { strict: true })) {
     if (record.kind === "clock-anchor") clockAnchor = record;
     if (record.offset === source.window.startByteOffset && record.kind === "frame") { firstOwned = record; break; }
     if (record.offset > source.window.startByteOffset) break;
-    if (source.gameId === "lmu") {
-      if (record.kind === "segment-boundary") { lmuPrefix.length = 0; lmuPrefixBoundary = true; }
-      if (record.kind === "frame") {
-        lmuPrefix.push(record);
-        if (lmuPrefix.length > 2) lmuPrefix.shift();
-      }
-    }
+    if (source.gameId === "lmu") keepNativeTail(lmuPrefix, record);
   }
   if (!firstOwned) throw new OnlineLapSourceError("source_context_unavailable");
-  if (clockAnchor) {
-    if ((source.clockAnchor && (source.clockAnchor.utcTimeMs - source.clockAnchor.frameTimeMs !== clockAnchor.utcTimeMs - clockAnchor.frameTimeMs))
-      || (source.frameClock === "capture_utc" && clockAnchor.frameTimeMs !== clockAnchor.utcTimeMs)) throw new OnlineLapSourceError("source_identity_unavailable");
-    yield { record: clockAnchor, scope: "context" };
+  return { firstOwned, clockAnchor, lmuPrefix };
+}
+
+function assertSameClock(source: OnlineLapSource, captured: NonNullable<LapOpening["clockAnchor"]>): void {
+  if ((source.clockAnchor && (source.clockAnchor.utcTimeMs - source.clockAnchor.frameTimeMs !== captured.utcTimeMs - captured.frameTimeMs))
+    || (source.frameClock === "capture_utc" && captured.frameTimeMs !== captured.utcTimeMs)) throw new OnlineLapSourceError("source_identity_unavailable");
+}
+
+function decodeLmuPoll(record: NativeFrame) {
+  const native = decodeLMUSourceFrame(record.frame);
+  if (!native) throw new OnlineLapSourceError("source_context_unavailable");
+  return native;
+}
+
+async function readLmuHistory(contextParts: readonly OnlineSourceContextPart[]): Promise<NativeFrame[]> {
+  let history: NativeFrame[] = [];
+  // Original member records exclude synthetic checkpoints and duplicated finish triggers.
+  for (let index = contextParts.length - 1; index >= 0; index--) {
+    const part: NativeTail = { frames: [], sawBoundary: false };
+    for await (const record of iterateOriginalCapturePartRecords(contextParts[index]!)) keepNativeTail(part, record);
+    history = [...part.frames, ...history].slice(-2);
+    if (history.length === 2 || part.sawBoundary) break;
+  }
+  return history;
+}
+
+function historyEndsWithPrefix(history: readonly NativeFrame[], prefix: readonly NativeFrame[], length: number): boolean {
+  for (let index = 0; index < length; index++) {
+    if (!matchesNativeRecord(history[history.length - length + index]!, prefix[index]!)) return false;
+  }
+  return true;
+}
+
+/** The source clock starts at the owned sample; native lap start may precede it.
+ * Keep the last real pre-start poll and intervening poll when they straddle boundary.
+ */
+function lmuContextAtLapStart(context: NativeFrame[], firstOwned: NativeFrame): NativeFrame[] {
+  const last = context.at(-1);
+  const native = last ? decodeLmuPoll(last) : null;
+  const nativeLapStart = decodeLmuPoll(firstOwned).telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime);
+  if (!Number.isFinite(nativeLapStart)) throw new OnlineLapSourceError("source_context_unavailable");
+  if (!native) return context;
+  if (native.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime) <= nativeLapStart) return context.slice(-1);
+  if (context.length > 1 && decodeLmuPoll(context[0]!).telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime) > nativeLapStart) return context.slice(-1);
+  return context;
+}
+
+async function readLmuContext(source: OnlineLapSource, { firstOwned, lmuPrefix }: LapOpening): Promise<NativeFrame[]> {
+  const prefix = lmuPrefix.frames;
+  const history = lmuPrefix.sawBoundary ? [] : await readLmuHistory(source.contextParts);
+  const latest = history.at(-1);
+  if (latest) decodeLmuPoll(latest);
+  for (const record of prefix) decodeLmuPoll(record);
+  // Only an exact predecessor suffix/current-prefix match proves member overlap.
+  let overlap = Math.min(history.length, prefix.length);
+  while (overlap > 0 && !historyEndsWithPrefix(history, prefix, overlap)) overlap--;
+  for (let index = overlap; index < prefix.length; index++) {
+    history.push(prefix[index]!);
+  }
+  return lmuContextAtLapStart(history.slice(-2), firstOwned);
+}
+
+async function* iterateOpeningContext(source: OnlineLapSource, opening: LapOpening): AsyncGenerator<OnlineLapSourceRecord> {
+  if (opening.clockAnchor) {
+    assertSameClock(source, opening.clockAnchor);
+    yield { record: opening.clockAnchor, scope: "context" };
   }
   if (source.gameId === "lmu") {
-    let history: NativeFrame[] = [];
-    if (!lmuPrefixBoundary) {
-      // Original member records exclude synthetic checkpoints and duplicated finish triggers.
-      for (let index = source.contextParts.length - 1; index >= 0; index--) {
-        const part: NativeFrame[] = [];
-        let boundary = false;
-        for await (const record of iterateOriginalCapturePartRecords(source.contextParts[index]!)) {
-          if (record.kind === "segment-boundary") { part.length = 0; boundary = true; }
-          if (record.kind === "frame") {
-            part.push(record);
-            if (part.length > 2) part.shift();
-          }
-        }
-        history = [...part, ...history].slice(-2);
-        if (history.length === 2 || boundary) break;
-      }
-    }
-    const latest = history.at(-1);
-    if (latest && !decodeLMUSourceFrame(latest.frame)) throw new OnlineLapSourceError("source_context_unavailable");
-    for (const record of lmuPrefix) {
-      if (!decodeLMUSourceFrame(record.frame)) throw new OnlineLapSourceError("source_context_unavailable");
-    }
-    // Only an exact predecessor suffix/current-prefix match proves member overlap.
-    let overlap = Math.min(history.length, lmuPrefix.length);
-    while (overlap > 0) {
-      let matches = true;
-      for (let index = 0; index < overlap; index++) {
-        const previous = history[history.length - overlap + index]!;
-        const current = lmuPrefix[index]!;
-        if (!matchesNativeRecord(previous, current)) {
-          matches = false;
-          break;
-        }
-      }
-      if (matches) break;
-      overlap--;
-    }
-    for (let index = overlap; index < lmuPrefix.length; index++) {
-      history.push(lmuPrefix[index]!);
-    }
-    let context = history.slice(-2);
-    const last = context.at(-1);
-    const native = last ? decodeLMUSourceFrame(last.frame) : null;
-    if (last && !native) throw new OnlineLapSourceError("source_context_unavailable");
-    const firstOwnedNative = decodeLMUSourceFrame(firstOwned.frame);
-    const nativeLapStart = firstOwnedNative?.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime);
-    if (!firstOwnedNative || typeof nativeLapStart !== "number" || !Number.isFinite(nativeLapStart)) {
-      throw new OnlineLapSourceError("source_context_unavailable");
-    }
-    // The source clock starts at the owned sample; native lap start may precede it.
-    // Keep the last real pre-start poll and intervening poll when they straddle boundary.
-    if (native) {
-      const lastElapsed = native.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
-      if (lastElapsed <= nativeLapStart) context = context.slice(-1);
-      else if (context.length > 1) {
-        const previous = decodeLMUSourceFrame(context[0]!.frame);
-        if (!previous) throw new OnlineLapSourceError("source_context_unavailable");
-        if (previous.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime) > nativeLapStart) context = context.slice(-1);
-      }
-    }
-    for (const record of context) yield { record, scope: "context" };
+    for (const record of await readLmuContext(source, opening)) yield { record, scope: "context" };
   }
-  const f1Uid = source.gameId === "f1-2025" && firstOwned.frame.length >= F1_HEADER_SIZE ? parseF1Header(firstOwned.frame).sessionUID : null;
-  const f1Packets = new Map<number, { record: SessionCaptureRecord; order: number }>();
-  let order = 0;
-  let sawIRacingSession = false;
+}
+
+/** Parser context gathered before the lap. Created once per lap and changed in place. */
+interface LapPrimer {
+  readonly gameId: GameId;
+  readonly firstOwned: NativeFrame;
+  readonly f1Uid: bigint | null;
+  readonly f1Packets: Map<number, { record: SessionCaptureRecord; order: number }>;
+  f1Order: number;
+  sawIRacingSession: boolean;
+  readonly evoCutoff: number;
+  readonly evoPrefix: NativeFrame[];
+  readonly evoHistory: NativeFrame[];
+}
+
+function createLapPrimer({ gameId }: OnlineLapSource, firstOwned: NativeFrame): LapPrimer {
+  const f1Uid = gameId === "f1-2025" && firstOwned.frame.length >= F1_HEADER_SIZE ? parseF1Header(firstOwned.frame).sessionUID : null;
   const evoOwnedAt = firstOwned.frameTimeMs;
-  if (source.gameId === "ac-evo" && (typeof evoOwnedAt !== "number" || !Number.isFinite(evoOwnedAt) || evoOwnedAt <= 0)) {
+  if (gameId === "ac-evo" && (typeof evoOwnedAt !== "number" || !Number.isFinite(evoOwnedAt) || evoOwnedAt <= 0)) {
     throw new OnlineLapSourceError("source_context_unavailable");
   }
-  // The service permits two actual Evo polls. Never move their clocks or choose
-  // older records to manufacture advances; replay must prove freshness or hold.
-  const evoCutoff = typeof evoOwnedAt === "number" ? evoOwnedAt - 1000 : Number.NaN;
-  const evoPrefix: NativeFrame[] = [];
-  const evoHistory: NativeFrame[] = [];
-  const collectEvo = (record: SessionCaptureRecord, target: NativeFrame[]): void => {
-    if (record.kind !== "frame") return;
-    const at = record.frameTimeMs;
-    if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || typeof evoOwnedAt !== "number" || at > evoOwnedAt) {
-      target.length = 0;
-      return;
-    }
-    if (at < evoCutoff) return;
-    const previousAt = target.at(-1)?.frameTimeMs;
-    if (previousAt !== undefined && at < previousAt) target.length = 0;
-    target.push(record);
-    if (target.length > 2) target.shift();
+  return {
+    gameId, firstOwned, f1Uid, f1Packets: new Map(), f1Order: 0, sawIRacingSession: false,
+    // The service permits two actual Evo polls. Never move their clocks or choose
+    // older records to manufacture advances; replay must prove freshness or hold.
+    evoCutoff: typeof evoOwnedAt === "number" ? evoOwnedAt - 1000 : Number.NaN,
+    evoPrefix: [], evoHistory: [],
   };
-  const inspectContext = (record: SessionCaptureRecord): void => {
-    if (record.kind !== "frame") return;
-    if (source.gameId === "iracing" && isIRacingSessionFrame(record.frame)) sawIRacingSession = true;
-    if (source.gameId !== "f1-2025" || record.frame.length < F1_HEADER_SIZE) return;
-    const header = parseF1Header(record.frame);
-    if (header.packetFormat !== 2025 || header.sessionUID !== f1Uid || header.packetId === F1_PACKET_IDS.CAR_SETUP) return;
-    if (header.packetId > 15) throw new OnlineLapSourceError("source_context_unavailable");
-    f1Packets.set(header.packetId, { record, order: order++ });
-  };
-  const needsPriming = source.gameId === "f1-2025" || source.gameId === "iracing" || source.gameId === "ac-evo";
-  if (needsPriming) {
-    for await (const record of iterateSessionCaptureRecordsFromSource(source.capture, { strict: true })) {
-      if (record.offset >= source.window.startByteOffset) break;
-      inspectContext(record);
-      if (source.gameId === "ac-evo") collectEvo(record, evoPrefix);
-      if (record.kind === "frame" && source.gameId === "iracing") yield { record, scope: "context" };
-    }
-    for (const part of source.contextParts) {
-      if (source.gameId === "ac-evo" && part.chunk.lastTimestamp !== undefined && part.chunk.lastTimestamp < evoCutoff) continue;
-      for await (const record of iterateOriginalCapturePartRecords(part)) {
-        inspectContext(record);
-        if (source.gameId === "ac-evo") collectEvo(record, evoHistory);
-        if (record.kind === "frame" && source.gameId === "iracing") yield { record, scope: "context" };
-      }
+}
+
+function collectEvoPoll(primer: LapPrimer, record: NativeFrame, target: NativeFrame[]): void {
+  const at = record.frameTimeMs;
+  const ownedAt = primer.firstOwned.frameTimeMs;
+  if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || typeof ownedAt !== "number" || at > ownedAt) {
+    target.length = 0;
+    return;
+  }
+  if (at < primer.evoCutoff) return;
+  const previousAt = target.at(-1)?.frameTimeMs;
+  if (previousAt !== undefined && at < previousAt) target.length = 0;
+  target.push(record);
+  if (target.length > 2) target.shift();
+}
+
+function collectF1Packet(primer: LapPrimer, record: NativeFrame): void {
+  if (record.frame.length < F1_HEADER_SIZE) return;
+  const header = parseF1Header(record.frame);
+  if (header.packetFormat !== 2025 || header.sessionUID !== primer.f1Uid || header.packetId === F1_PACKET_IDS.CAR_SETUP) return;
+  if (header.packetId > 15) throw new OnlineLapSourceError("source_context_unavailable");
+  primer.f1Packets.set(header.packetId, { record, order: primer.f1Order++ });
+}
+
+/** Only iRacing replays every context frame; the other games replay a selection when the lap starts. */
+function replaysContextFrame(primer: LapPrimer, record: SessionCaptureRecord): boolean {
+  return record.kind === "frame" && primer.gameId === "iracing";
+}
+
+function primeContextRecord(primer: LapPrimer, record: SessionCaptureRecord, evoTarget: NativeFrame[]): boolean {
+  if (record.kind === "frame") {
+    if (primer.gameId === "f1-2025") collectF1Packet(primer, record);
+    else if (primer.gameId === "ac-evo") collectEvoPoll(primer, record, evoTarget);
+    else if (isIRacingSessionFrame(record.frame)) primer.sawIRacingSession = true;
+  }
+  return replaysContextFrame(primer, record);
+}
+
+/** Evo parts that ended before the context window cannot hold a usable poll, so their files stay unread. */
+function endsBeforeEvoContext(primer: LapPrimer, { chunk }: OnlineSourceContextPart): boolean {
+  return primer.gameId === "ac-evo" && chunk.lastTimestamp !== undefined && chunk.lastTimestamp < primer.evoCutoff;
+}
+
+async function* iteratePrimingContext(source: OnlineLapSource, primer: LapPrimer): AsyncGenerator<OnlineLapSourceRecord> {
+  if (source.gameId !== "f1-2025" && source.gameId !== "iracing" && source.gameId !== "ac-evo") return;
+  for await (const record of iterateSessionCaptureRecordsFromSource(source.capture, { strict: true })) {
+    if (record.offset >= source.window.startByteOffset) break;
+    if (primeContextRecord(primer, record, primer.evoPrefix)) yield { record, scope: "context" };
+  }
+  for (const part of source.contextParts) {
+    if (endsBeforeEvoContext(primer, part)) continue;
+    for await (const record of iterateOriginalCapturePartRecords(part)) {
+      if (primeContextRecord(primer, record, primer.evoHistory)) yield { record, scope: "context" };
     }
   }
-  let owned = 0;
-  let trailing = 0;
-  let primed = false;
+}
+
+function f1Context({ f1Uid, f1Packets }: LapPrimer): SessionCaptureRecord[] {
+  if (f1Uid === null || ![F1_PACKET_IDS.SESSION, F1_PACKET_IDS.LAP_DATA, F1_PACKET_IDS.PARTICIPANTS].every((id) => f1Packets.has(id))) throw new OnlineLapSourceError("source_context_unavailable");
+  return [...f1Packets.values()].sort((a, b) => a.order - b.order).map((packet) => packet.record);
+}
+
+function evoContext({ evoPrefix, evoHistory }: LapPrimer): NativeFrame[] {
+  // Prefer the original member chain. Add only genuinely earlier
+  // pre-capture records; replaying an overlapping prefix would reset counters.
+  const firstHistoryAt = evoHistory[0]?.frameTimeMs;
+  const context = [...evoPrefix.filter((record) => record.frameTimeMs !== undefined &&
+    (firstHistoryAt === undefined || record.frameTimeMs < firstHistoryAt)), ...evoHistory].slice(-2);
+  if (context.length === 0) throw new OnlineLapSourceError("source_context_unavailable");
+  return context;
+}
+
+function selectedContext(primer: LapPrimer): readonly SessionCaptureRecord[] {
+  if (primer.gameId === "f1-2025") return f1Context(primer);
+  if (primer.gameId === "ac-evo") return evoContext(primer);
+  if (primer.gameId === "iracing" && !primer.sawIRacingSession && !isIRacingSessionFrame(primer.firstOwned.frame)) throw new OnlineLapSourceError("source_context_unavailable");
+  return [];
+}
+
+/** The capture's own records before the lap, read once more after the context parts. */
+function primeLapPrefix(primer: LapPrimer, record: SessionCaptureRecord): boolean {
+  if (primer.gameId === "f1-2025" && record.kind === "frame") collectF1Packet(primer, record);
+  return replaysContextFrame(primer, record);
+}
+
+interface LapProgress { primed: boolean; owned: number; trailing: number }
+
+/** Scope of the next record at or after the lap start; null for one that is not sent, "end" once the window is full. */
+function nextLapScope({ window }: OnlineLapSource, progress: LapProgress, record: SessionCaptureRecord): "lap" | "trailing_context" | "end" | null {
+  if (record.kind !== "frame") {
+    if (progress.owned < window.frameCount) throw new OnlineLapSourceError("source_context_unavailable");
+    return null;
+  }
+  if (progress.owned < window.frameCount) {
+    progress.owned++;
+    return "lap";
+  }
+  if (progress.trailing >= window.trailingContextFrameCount) return "end";
+  progress.trailing++;
+  return "trailing_context";
+}
+
+function assertWholeLap({ window }: OnlineLapSource, { owned, trailing }: LapProgress): void {
+  if (owned !== window.frameCount || trailing !== window.trailingContextFrameCount) throw new OnlineLapSourceError("source_unavailable");
+}
+
+async function* iterateLapWindow(source: OnlineLapSource, primer: LapPrimer): AsyncGenerator<OnlineLapSourceRecord> {
+  const progress: LapProgress = { primed: false, owned: 0, trailing: 0 };
   for await (const record of iterateSessionCaptureRecordsFromSource(source.capture, { strict: true })) {
     if (record.offset < source.window.startByteOffset) {
-      if (source.gameId === "f1-2025") inspectContext(record);
-      if (record.kind === "frame" && source.gameId === "iracing") yield { record, scope: "context" };
+      if (primeLapPrefix(primer, record)) yield { record, scope: "context" };
       continue;
     }
-    if (!primed) {
-      primed = true;
-      if (source.gameId === "f1-2025") {
-        if (f1Uid === null || ![F1_PACKET_IDS.SESSION, F1_PACKET_IDS.LAP_DATA, F1_PACKET_IDS.PARTICIPANTS].every((id) => f1Packets.has(id))) throw new OnlineLapSourceError("source_context_unavailable");
-        for (const packet of [...f1Packets.values()].sort((a, b) => a.order - b.order)) yield { record: packet.record, scope: "context" };
-      }
-      if (source.gameId === "iracing" && !sawIRacingSession && !isIRacingSessionFrame(firstOwned.frame)) throw new OnlineLapSourceError("source_context_unavailable");
-      if (source.gameId === "ac-evo") {
-        // Prefer the original member chain. Add only genuinely earlier
-        // pre-capture records; replaying an overlapping prefix would reset counters.
-        const firstHistoryAt = evoHistory[0]?.frameTimeMs;
-        const context = [...evoPrefix.filter((record) => record.frameTimeMs !== undefined &&
-          (firstHistoryAt === undefined || record.frameTimeMs < firstHistoryAt)), ...evoHistory].slice(-2);
-        if (context.length === 0) throw new OnlineLapSourceError("source_context_unavailable");
-        for (const record of context) yield { record, scope: "context" };
-      }
+    if (!progress.primed) {
+      progress.primed = true;
+      for (const context of selectedContext(primer)) yield { record: context, scope: "context" };
     }
-    if (record.kind !== "frame") {
-      if (owned < source.window.frameCount) throw new OnlineLapSourceError("source_context_unavailable");
-      continue;
-    }
-    if (owned < source.window.frameCount) {
-      owned++;
-      yield { record, scope: "lap" };
-    } else if (trailing < source.window.trailingContextFrameCount) {
-      trailing++;
-      yield { record, scope: "trailing_context" };
-    } else break;
+    const scope = nextLapScope(source, progress, record);
+    if (scope === "end") break;
+    if (scope) yield { record, scope };
   }
-  if (owned !== source.window.frameCount || trailing !== source.window.trailingContextFrameCount) throw new OnlineLapSourceError("source_unavailable");
+  assertWholeLap(source, progress);
 }
