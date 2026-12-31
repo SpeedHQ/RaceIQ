@@ -64,7 +64,7 @@ const FRACTION_SEARCH_CELLS = Math.ceil(CRASH_RUNOFF_M / CELL_M);
 const CLUSTER_RADIUS_M = 30;
 const HEADING_MIN_RUN_M = 3;
 
-export interface AcEvoGapInputs {
+interface AcEvoGapInputs {
   playerRow: number;
   carIndexes: readonly unknown[] | null;
   xs: readonly unknown[];
@@ -74,7 +74,7 @@ export interface AcEvoGapInputs {
   playerLapFraction: number | null;
 }
 
-export interface AcEvoGapCar {
+interface AcEvoGapCar {
   carId: string;
   gapS: number;
 }
@@ -88,7 +88,7 @@ export interface AcEvoGapReading {
   carsCloseAhead: number;
 }
 
-export interface AcEvoIncident {
+interface AcEvoIncident {
   id: string;
   kind: "crash" | "pileup";
   carCount: number;

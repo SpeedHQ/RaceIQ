@@ -15,19 +15,19 @@ export function CareerRecord({ career, formatDistance }: { career: DriverProfile
     [m.driver_career_circuits(), formatNumber(career.circuits)],
   ];
   return (
-    <section aria-label={m.driver_career_record()} className="rounded-xl border border-app-border bg-app-surface px-4 py-3">
-      <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+    <section aria-label={m.driver_career_record()} className="text-app-text-muted">
+      <dl className="flex flex-wrap items-baseline gap-x-[22px] gap-y-0.5">
         {totals.map(([label, value]) => (
           <div key={label} className="flex flex-row-reverse items-baseline gap-1.5">
-            <dt className="text-xs text-app-text-muted">{label}</dt>
-            <dd className="text-base font-semibold tabular-nums text-app-text">{value}</dd>
+            <dt>{label}</dt>
+            <dd className="font-semibold tabular-nums text-app-text">{value}</dd>
           </div>
         ))}
       </dl>
       {career.distanceMeters !== null && career.distanceLaps < career.laps && (
-        <p className="mt-2 text-xs text-app-text-muted">{m.driver_partial_distance({ count: formatNumber(career.distanceLaps), total: formatNumber(career.laps) })}</p>
+        <p className="mt-1 text-app-detail">{m.driver_partial_distance({ count: formatNumber(career.distanceLaps), total: formatNumber(career.laps) })}</p>
       )}
-      {career.pendingSessions > 0 && <p className="mt-2 text-xs text-app-text-muted">{m.driver_still_updating({ count: formatNumber(career.pendingSessions) })}</p>}
+      {career.pendingSessions > 0 && <p className="mt-1 text-app-detail">{m.driver_still_updating({ count: formatNumber(career.pendingSessions) })}</p>}
     </section>
   );
 }

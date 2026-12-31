@@ -14,14 +14,15 @@ const SLOWER = visit(2, "2026-05-02T10:00:00.000Z", "spa", "gt3", [[139]]);
 const OTHER_CAR = visit(3, "2026-05-03T10:00:00.000Z", "spa", "lmp2", [[120]]);
 const RECORD = visit(4, "2026-05-04T10:00:00.000Z", "spa", "gt3", [[130, false], [137.25], [141]]);
 const ELSEWHERE = visit(5, "2026-05-03T18:00:00.000Z", "monza", "gt3", [[100, false]]);
+const LEFT_RUNNING = visit(7, "2026-05-05T10:00:00.000Z", "monza", "gt3", [[13_208], [90]]);
 const NEWEST_FIRST = [RECORD, ELSEWHERE, OTHER_CAR, SLOWER, FIRST];
 
 describe("logbook visits", () => {
-  test("groups by latest visit whatever order the visits arrive in", () => {
-    const groups = groupVisits([FIRST, OTHER_CAR, RECORD, ELSEWHERE, SLOWER], "trackId");
-    expect(groups.map(({ id, lapCount, visits }) => ({ id, lapCount, sessions: visits.map(({ sessionId }) => sessionId) }))).toEqual([
-      { id: "spa", lapCount: 7, sessions: [4, 3, 2, 1] },
-      { id: "monza", lapCount: 1, sessions: [5] },
+  test("groups by time driven, whatever order the visits arrive in, and leaves out a lap left running", () => {
+    const groups = groupVisits([FIRST, OTHER_CAR, RECORD, ELSEWHERE, SLOWER, LEFT_RUNNING], "trackId");
+    expect(groups.map(({ id, lapCount, drivenSeconds, visits }) => ({ id, lapCount, drivenSeconds, sessions: visits.map(({ sessionId }) => sessionId) }))).toEqual([
+      { id: "spa", lapCount: 7, drivenSeconds: 945.75, sessions: [4, 3, 2, 1] },
+      { id: "monza", lapCount: 3, drivenSeconds: 190, sessions: [7, 5] },
     ]);
   });
 

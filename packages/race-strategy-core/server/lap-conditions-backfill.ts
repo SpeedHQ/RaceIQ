@@ -1,28 +1,34 @@
+import type { Transaction } from "@libsql/client";
 import { and, asc, desc, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { readDb } from "@raceiq/db";
 import { lapConditions, laps, liveCaptures, sessions } from "@raceiq/db/schema";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { lapDamage } from "./damage-cost";
 import { classifyPitCycleLap, forzaPitTransitionEvidence } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { fuelRefillThreshold } from "./lap-metrics";
 import {
   ACTIVE_CAPTURE_STATUSES,
   buildLapConditions,
   isoTimestamp,
-  LAP_CONDITIONS_DERIVATION_VERSION,
+  currentLapConditionsVersion,
+  lapConditionsVersion,
+  notLeftToRecordingPass,
   sampleLapConditions,
   saveLapConditions,
   savePitStopMeasurement,
+  writeLapConditions,
+  writePitStopMeasurement,
+  type LapConditionsWrite,
   type PitStopMeasurementWrite,
 } from "./lap-conditions-queries";
 import { measurePitStop } from "./pit-stop-measurement";
-import { clearPaceEvidenceCache, getPaceEvidence, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
-import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState } from "./strategy-context";
+import { clearPaceEvidenceCache, getPaceEvidence, getUncommittedPaceCells, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
+import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState, tyresChanged } from "./strategy-context";
 
-export interface LapConditionsBackfillCounts {
+interface LapConditionsBackfillCounts {
   scanned: number;
   written: number;
   unavailable: number;
@@ -84,12 +90,13 @@ function lapHasFrames(session: SessionRow, lap: LapRow): boolean {
     && lap.rawByteOffset != null && (lap.rawFrameCount ?? 0) > 0;
 }
 
-function candidateSessionIds() {
+function candidateSessionIds(excludedGames: readonly GameId[]) {
   return readDb.select({ id: sessions.id }).from(sessions).where(and(
+    notLeftToRecordingPass(excludedGames),
     exists(readDb.select({ value: sql`1` }).from(laps).where(eq(laps.sessionId, sessions.id))),
     exists(readDb.select({ value: sql`1` }).from(laps).leftJoin(lapConditions, and(
       eq(lapConditions.lapId, laps.id),
-      eq(lapConditions.derivationVersion, LAP_CONDITIONS_DERIVATION_VERSION),
+      eq(lapConditions.derivationVersion, currentLapConditionsVersion(sessions.gameId)),
     )).where(and(eq(laps.sessionId, sessions.id), isNull(lapConditions.lapId)))),
     notExists(readDb.select({ value: sql`1` }).from(liveCaptures).where(and(
       eq(liveCaptures.sessionId, sessions.id),
@@ -127,26 +134,6 @@ function detectPitVisit(inLap: SessionLap, outLap: SessionLap): boolean {
 
 function positiveFinite(value: number | undefined): number | null {
   return value != null && Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function wearValue(packet: TelemetryPacket, wheel: number): number | null {
-  const channel = (["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const)[wheel]!;
-  const value = positiveFinite(packet[channel]);
-  return value != null && value <= 1 ? value : null;
-}
-
-export function tyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
-  return [0, 1, 2, 3].map((wheel) => {
-    const beforeWear = wearValue(before, wheel);
-    const afterWear = wearValue(after, wheel);
-    const compoundChanged = beforeCompounds[wheel] != null && afterCompounds[wheel] != null && beforeCompounds[wheel] !== afterCompounds[wheel];
-    if (compoundChanged) return true;
-    if (beforeWear != null && afterWear != null) {
-      if (beforeWear - afterWear >= 0.005) return true;
-      if (beforeWear >= 0.005) return false;
-    }
-    return null;
-  }) as FourWheels<boolean | null>;
 }
 
 function chooseLapClock(packets: TelemetryPacket[], lapTime: number): (index: number) => number {
@@ -211,7 +198,7 @@ export function stationaryInLap(
   return { seconds: total, label };
 }
 
-export function cleanStintLapSeconds(records: readonly LapSummary[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
+function cleanStintLapSeconds(records: readonly LapSummary[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
   const result: number[] = [];
   for (let index = stopIndex - 1; index >= 0; index--) {
     if (stopOutLapIndexes.has(index)) break;
@@ -331,17 +318,12 @@ async function* readSessionLaps(session: SessionRow, rows: LapRow[]): AsyncGener
   }
 }
 
-function hasCurrentConditions(row: LapRow): boolean {
-  return row.conditionLapId != null && row.conditionVersion === LAP_CONDITIONS_DERIVATION_VERSION;
+function hasCurrentConditions(session: SessionRow, row: LapRow): boolean {
+  return row.conditionLapId != null && row.conditionVersion === lapConditionsVersion(session.gameId);
 }
 
-async function saveSessionLapConditions(
-  session: SessionRow,
-  record: SessionLap,
-  counts: LapConditionsBackfillCounts,
-): Promise<void> {
-  const sample = record.packets.length ? sampleLapConditions(record.packets) : null;
-  const write = buildLapConditions({
+function lapConditionsOf(session: SessionRow, record: SessionLap, damaged = false): LapConditionsWrite {
+  return buildLapConditions({
     lapId: record.id,
     sessionId: session.id,
     lapSeconds: record.lapTime,
@@ -349,44 +331,113 @@ async function saveSessionLapConditions(
     classification: record.classification,
     recordedAt: isoTimestamp(record.createdAt),
     identity: { gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: record.pi },
-    sample,
-    derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+    sample: record.packets.length ? sampleLapConditions(record.packets) : null,
+    derivationVersion: lapConditionsVersion(session.gameId),
+    damaged,
   });
-  await saveLapConditions(write);
-  if (write.status === "unavailable") counts.unavailable++;
-  else counts.written++;
 }
 
-async function saveStopDrafts(
-  session: SessionRow,
-  rows: LapRow[],
-  stopDrafts: PitStopDraft[],
-  counts: LapConditionsBackfillCounts,
-  shouldStop: () => boolean,
-): Promise<void> {
-  clearPaceEvidenceCache();
-  const existingStops = new Set(rows.filter((row) => Boolean(row.hasMeasurement)).map((row) => row.lapNumber));
-  const evidence = await getPaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: rows[0]?.pi ?? null })
-    .catch(() => null);
-  const paceLap = (query: PaceLapQuery) => evidence ? paceModelLapSeconds(evidence, query) : null;
-  let measuredStops = 0;
-  for (const { write, measurement, paceQuery } of stopDrafts) {
-    const measured = measurePitStop({ ...measurement, paceModelLapSeconds: paceQuery ? paceLap(paceQuery) : null });
-    if (!measured) continue;
-    measuredStops++;
-    if (existingStops.has(write.lap)) continue;
-    if (shouldStop()) return;
-    await savePitStopMeasurement({ ...write, measured });
-    counts.pitStops++;
+/** Finds the pit stops between consecutive laps of one session. */
+class PitStopFinder {
+  private readonly session: SessionRow;
+  private readonly summaries: LapSummary[] = [];
+  private readonly stopOutLapIndexes = new Set<number>();
+  private readonly drafts: PitStopDraft[] = [];
+  private previous: SessionLap | null = null;
+
+  constructor(session: SessionRow) {
+    this.session = session;
   }
-  if (measuredStops > 0) clearPaceEvidenceCache();
+
+  accept(record: SessionLap): void {
+    const { summaries, previous } = this;
+    const index = summaries.length;
+    summaries.push({ lapTime: record.lapTime, isValid: record.isValid, classification: record.classification, cycle: record.cycle });
+    if (previous?.packets.length && record.packets.length && detectPitVisit(previous, record)) {
+      this.stopOutLapIndexes.add(index);
+      const draft = draftPitStop(this.session, previous, record, cleanStintLapSeconds(summaries, index - 1, this.stopOutLapIndexes));
+      if (draft) this.drafts.push(draft);
+    }
+    this.previous = record;
+  }
+
+  /** The pace model needs the conditions of this session, so they are saved before; `tx` when they are not committed yet. */
+  async measure(rows: readonly LapRow[], tx?: Transaction): Promise<{ measured: number; missing: PitStopMeasurementWrite[] }> {
+    clearPaceEvidenceCache();
+    if (this.drafts.length === 0) return { measured: 0, missing: [] };
+    const { gameId, carId, trackId } = this.session;
+    const existingStops = new Set(rows.filter((row) => Boolean(row.hasMeasurement)).map((row) => row.lapNumber));
+    const key = { gameId, carId, trackId, pi: rows[0]?.pi ?? null };
+    const evidence = await (tx ? getUncommittedPaceCells(key, tx) : getPaceEvidence(key)).catch(() => null);
+    const paceLap = (query: PaceLapQuery) => evidence ? paceModelLapSeconds(evidence, query) : null;
+    let measured = 0;
+    const missing: PitStopMeasurementWrite[] = [];
+    for (const { write, measurement, paceQuery } of this.drafts) {
+      const stop = measurePitStop({ ...measurement, paceModelLapSeconds: paceQuery ? paceLap(paceQuery) : null });
+      if (!stop) continue;
+      measured++;
+      if (!existingStops.has(write.lap)) missing.push({ ...write, measured: stop });
+    }
+    return { measured, missing };
+  }
 }
 
-async function processSession(
-  sessionId: number,
-  counts: LapConditionsBackfillCounts,
-  shouldStop: () => boolean,
-): Promise<void> {
+interface SessionConditionRows {
+  session: SessionRow;
+  rows: LapRow[];
+}
+
+/** Works out the conditions and pit stops of one session from laps that another reader decoded. */
+export class SessionLapConditions {
+  /** Conditions of the laps whose stored row is missing or was made by an older version. */
+  private readonly conditions: LapConditionsWrite[] = [];
+  private readonly source: SessionConditionRows;
+  private readonly repaired: boolean;
+  private readonly finder: PitStopFinder;
+  private readonly waiting = new Map<number, TelemetryPacket[]>();
+  private next = 0;
+
+  private constructor(source: SessionConditionRows, repaired: boolean) {
+    this.source = source;
+    this.repaired = repaired;
+    this.finder = new PitStopFinder(source.session);
+  }
+
+  /** Rows saved while the recording was `repaired` from damage may miss or hold wrong values, so all are made again. */
+  static async load(sessionId: number, repaired: boolean): Promise<SessionLapConditions | null> {
+    const source = await loadSessionConditionRows(sessionId);
+    return source && new SessionLapConditions(source, repaired);
+  }
+
+  /** A lap recorded before a lap with a lower number waits for it. */
+  accept(lapId: number, packets: TelemetryPacket[]): void {
+    this.waiting.set(lapId, packets);
+    const { rows } = this.source;
+    while (this.next < rows.length && (rows[this.next]!.rawByteOffset === null || this.waiting.has(rows[this.next]!.id))) this.process(rows[this.next]!);
+  }
+
+  /** Saves the conditions, then the pit stops that have no stored measurement yet. */
+  async write(tx: Transaction): Promise<void> {
+    const { rows } = this.source;
+    while (this.next < rows.length) this.process(rows[this.next]!);
+    for (const condition of this.conditions) await writeLapConditions(tx, condition);
+    for (const stop of (await this.finder.measure(rows, tx)).missing) await writePitStopMeasurement(tx, stop);
+  }
+
+  private process(row: LapRow): void {
+    const packets = this.waiting.get(row.id) ?? [];
+    this.waiting.delete(row.id);
+    this.next++;
+    const lap = { ...row, packets };
+    const record = { ...lap, cycle: lapCycle(lap) };
+    this.finder.accept(record);
+    if (hasCurrentConditions(this.source.session, row) && !(this.repaired && packets.length > 0)) return;
+    const damaged = packets.length > 0 && lapDamage(packets, this.source.session.gameId).anyDamage;
+    this.conditions.push(lapConditionsOf(this.source.session, record, damaged));
+  }
+}
+
+async function loadSessionConditionRows(sessionId: number): Promise<SessionConditionRows | null> {
   const session = await readDb.select({
     id: sessions.id,
     gameId: sessions.gameId,
@@ -398,7 +449,7 @@ async function processSession(
     captureArchiveFile: sessions.captureArchiveFile,
     captureLayoutVersion: sessions.captureLayoutVersion,
   }).from(sessions).where(eq(sessions.id, sessionId)).get() as SessionRow | undefined;
-  if (!session) return;
+  if (!session) return null;
   const rows = await readDb.select({
     id: laps.id,
     lapNumber: laps.lapNumber,
@@ -415,36 +466,46 @@ async function processSession(
     hasMeasurement: sql<number>`EXISTS (SELECT 1 FROM pit_stop_measurements p WHERE p.session_id = ${laps.sessionId} AND p.lap = ${laps.lapNumber})`,
   }).from(laps).leftJoin(lapConditions, eq(lapConditions.lapId, laps.id))
     .where(eq(laps.sessionId, sessionId)).orderBy(asc(laps.lapNumber), asc(laps.id)).all() as LapRow[];
-  const pending = rows.filter((row) => !hasCurrentConditions(row));
-  if (pending.length === 0) return;
+  return { session, rows };
+}
+
+async function processSession(
+  sessionId: number,
+  counts: LapConditionsBackfillCounts,
+  shouldStop: () => boolean,
+): Promise<void> {
+  const source = await loadSessionConditionRows(sessionId);
+  if (!source) return;
+  const { session, rows } = source;
+  if (rows.every((row) => hasCurrentConditions(session, row))) return;
   counts.scanned++;
-  const summaries: LapSummary[] = [];
-  const stopOutLapIndexes = new Set<number>();
-  const stopDrafts: PitStopDraft[] = [];
-  let previous: SessionLap | null = null;
+  const finder = new PitStopFinder(session);
   for await (const record of readSessionLaps(session, rows)) {
-    const index = summaries.length;
-    summaries.push({ lapTime: record.lapTime, isValid: record.isValid, classification: record.classification, cycle: record.cycle });
-    if (previous?.packets.length && record.packets.length && detectPitVisit(previous, record)) {
-      stopOutLapIndexes.add(index);
-      const draft = draftPitStop(session, previous, record, cleanStintLapSeconds(summaries, index - 1, stopOutLapIndexes));
-      if (draft) stopDrafts.push(draft);
-    }
-    previous = record;
-    if (hasCurrentConditions(record)) continue;
+    finder.accept(record);
+    if (hasCurrentConditions(session, record)) continue;
     if (shouldStop()) return;
-    await saveSessionLapConditions(session, record, counts);
+    const write = lapConditionsOf(session, record);
+    await saveLapConditions(write);
+    if (write.status === "unavailable") counts.unavailable++;
+    else counts.written++;
   }
-  await saveStopDrafts(session, rows, stopDrafts, counts, shouldStop);
+  const { measured, missing } = await finder.measure(rows);
+  for (const stop of missing) {
+    if (shouldStop()) return;
+    await savePitStopMeasurement(stop);
+    counts.pitStops++;
+  }
+  if (measured > 0) clearPaceEvidenceCache();
 }
 
 export async function backfillLapConditions(
   onSession?: (sessionId: number, counts: LapConditionsBackfillCounts) => void,
   shouldStop: () => boolean = () => false,
+  excludedGames: readonly GameId[] = [],
 ): Promise<LapConditionsBackfillCounts> {
   const counts: LapConditionsBackfillCounts = { scanned: 0, written: 0, unavailable: 0, pitStops: 0, failed: 0 };
   if (shouldStop()) return counts;
-  const candidates = await candidateSessionIds();
+  const candidates = await candidateSessionIds(excludedGames);
   for (const { id } of candidates) {
     if (shouldStop()) break;
     try {

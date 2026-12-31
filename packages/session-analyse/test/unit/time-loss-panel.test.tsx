@@ -1,16 +1,13 @@
 import { act, answerRequests, renderWithQueries, screen, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
-import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { TimeLossPanel } from "../../ui/time-loss/TimeLossPanel";
 import { lapMeta } from "../support/review-page";
 import { alignedAnswer, LAPS, readLoss, timeLossRoutes } from "../support/time-loss";
 
-const locale = getLocale;
 afterEach(() => {
   mock.restore();
-  overwriteGetLocale(locale);
 });
 
 /** A replay clock at `time` that moves when the panel seeks. */
@@ -84,12 +81,4 @@ test("a telemetry failure offers Retry, which shows the loss", async () => {
   failing = false;
   await user.click(panel().getByRole("button", { name: "Retry" }));
   expect((await readLoss("time-loss-panel")).gap).toBe("+1.00");
-});
-
-test("in German the panel has no English words left", async () => {
-  overwriteGetLocale(() => "de");
-  openPanel();
-  await readLoss("time-loss-panel");
-  expect(screen.getByTestId("time-loss-reference").textContent).toBe("gegen Runde 1 · 1:31.000");
-  expect(panel().queryAllByText(/\b(against|Corners|Slowest|Reference)\b/)).toEqual([]);
 });

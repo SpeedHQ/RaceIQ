@@ -1,10 +1,28 @@
+import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
+import { userEvent, within } from "storybook/test";
+import { SetupBrowser, type SetupSettingGroup, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 
-// Fixed, deterministic rows — a mix of community and user tunes across two
-// cars and two tracks, with and without lap times, so the snapshot covers
-// tabs, filters, lap-time sorting, owner actions, and pagination header.
+const noLaps = { lapCount: 0, tracks: [] };
+
+function setupValues(pressure: number, wing: number, compound = "Soft"): SetupSettingGroup[] {
+  return [
+    { title: "Tires", rows: [{ label: "Compound", value: compound }, { label: "Front pressure", value: pressure.toFixed(2), unit: "bar" }, { label: "Rear pressure", value: "1.80", unit: "bar" }] },
+    { title: "Alignment", rows: [{ label: "Front camber", value: "-1.5\u00b0" }, { label: "Rear camber", value: "-1.0\u00b0" }] },
+    { title: "Aero", rows: [{ label: "Front downforce", value: "120", unit: "kgf" }, { label: "Rear downforce", value: String(wing), unit: "kgf" }] },
+    { title: "Brakes", rows: [{ label: "Balance", value: "52%" }, { label: "Pressure", value: "100%" }] },
+  ];
+}
+
+const twoTrackLaps = {
+  lapCount: 11,
+  tracks: [
+    { trackId: "7", lapCount: 7, bestLapTime: 138.914, sectorTimes: [41.116, 58.871, 38.927] },
+    { trackId: "12", lapCount: 4, bestLapTime: 415.2, sectorTimes: null },
+  ],
+};
+
 const rows: TuneRow[] = [
   {
     key: "community-1",
@@ -20,7 +38,8 @@ const rows: TuneRow[] = [
     lapTimeRaw: "2:17.421",
     lapTimeTrack: "Spa-Francorchamps",
     description: "Low-drag qualifying setup for Spa.",
-    settings: { note: "story settings" },
+    lapStats: noLaps,
+    settings: setupValues(1.90, 240),
   },
   {
     key: "community-2",
@@ -36,7 +55,8 @@ const rows: TuneRow[] = [
     lapTimeRaw: "6:52.887",
     lapTimeTrack: "Nürburgring",
     description: "Stable long-run setup.",
-    settings: { note: "story settings" },
+    lapStats: noLaps,
+    settings: setupValues(1.80, 310),
   },
   {
     key: "user-1",
@@ -52,7 +72,8 @@ const rows: TuneRow[] = [
     lapTimeRaw: null,
     lapTimeTrack: null,
     description: "Personal race setup, work in progress.",
-    settings: { note: "story settings" },
+    lapStats: twoTrackLaps,
+    settings: setupValues(1.85, 260),
   },
   {
     key: "user-2",
@@ -68,8 +89,15 @@ const rows: TuneRow[] = [
     lapTimeRaw: null,
     lapTimeTrack: null,
     description: "Soft springs, high downforce.",
-    settings: { note: "story settings" },
+    lapStats: noLaps,
+    settings: setupValues(1.70, 330, "Wet"),
   },
+];
+
+const moreRows: TuneRow[] = [
+  ...rows,
+  { ...rows[2]!, key: "user-3", id: "user-3", dbId: 3, name: "Spa Sprint", lapStats: noLaps, settings: setupValues(1.95, 250) },
+  { ...rows[2]!, key: "user-4", id: "user-4", dbId: 4, name: "Nordschleife Night", trackId: "12", lapStats: noLaps, settings: setupValues(1.85, 300) },
 ];
 
 const carNames: Record<string, string> = {
@@ -83,15 +111,15 @@ const trackNames: Record<string, string> = {
 };
 
 const trackOptions = [
-  { value: "any", label: "Any track", count: rows.length },
-  { value: "7", label: "Spa-Francorchamps", count: 2 },
-  { value: "12", label: "Nürburgring", count: 1 },
+  { value: "any", label: "Any track" },
+  { value: "7", label: "Spa-Francorchamps" },
+  { value: "12", label: "Nürburgring" },
 ];
 
 const carOptions = [
-  { value: "any", label: "Any car", count: rows.length },
-  { value: "2860", label: "Aston Martin Vantage GT3", count: 2 },
-  { value: "1742", label: "Chevrolet Corvette C8.R", count: 2 },
+  { value: "any", label: "Any car" },
+  { value: "2860", label: "Aston Martin Vantage GT3" },
+  { value: "1742", label: "Chevrolet Corvette C8.R" },
 ];
 
 const sources: SourceTab[] = [
@@ -111,7 +139,7 @@ const meta: Meta<typeof SetupBrowser> = {
   decorators: [
     (Story) => (
       <QueryClientProvider client={queryClient}>
-        <div style={{ height: "100vh", overflow: "auto", background: "var(--app-bg)" }}>
+        <div className="[container:workspace_/_size]" style={{ height: "100vh", overflow: "auto", background: "var(--app-bg)" }}>
           <Story />
         </div>
       </QueryClientProvider>
@@ -122,26 +150,53 @@ const meta: Meta<typeof SetupBrowser> = {
 export default meta;
 type Story = StoryObj<typeof SetupBrowser>;
 
-export const AllData: Story = {
-  args: {
-    rows,
-    carNames,
-    trackNames,
-    trackOptions,
-    carOptions,
-    sources,
-    renderSettings: (row) => <div className="text-xs text-app-text-secondary p-2">Settings for {row.name}</div>,
-    onClone: () => {},
-    onEdit: () => {},
-    onDelete: async () => {},
-    onDuplicate: () => {},
-    onNewTune: () => {},
+const catalogue: ComponentProps<typeof SetupBrowser> = {
+  gameId: "fm-2023",
+  rows,
+  carNames,
+  trackNames,
+  trackOptions,
+  carOptions,
+  sources,
+  settings: (row) => row.settings as SetupSettingGroup[],
+};
+
+const allData = {
+  ...catalogue,
+  onClone: () => {},
+  onEdit: () => {},
+  onDelete: async () => {},
+  onDuplicate: () => {},
+  onNewTune: () => {},
+};
+
+async function compareCorvetteSetups(canvasElement: HTMLElement, others: readonly string[]) {
+  const canvas = within(canvasElement);
+  await userEvent.click(canvas.getByRole("button", { name: /Corvette/ }));
+  await userEvent.click(canvas.getByRole("button", { name: "Compare" }));
+  const setups = within(canvas.getByRole("region", { name: "Setups" }));
+  for (const name of others) await userEvent.click(setups.getByText(name));
+}
+
+export const AllData: Story = { args: allData };
+
+export const AllDataReadOnly: Story = { args: catalogue };
+
+export const LapsOnTwoTracks: Story = {
+  args: allData,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Corvette/ }));
   },
 };
 
-export const AllDataReadOnly: Story = {
-  args: {
-    ...AllData.args,
-    readOnly: true,
-  },
+export const CompareTwo: Story = {
+  args: { ...allData, rows: moreRows },
+  play: ({ canvasElement }) => compareCorvetteSetups(canvasElement, ["Wet Weather Safe"]),
 };
+
+export const CompareFour: Story = {
+  args: { ...allData, rows: moreRows },
+  play: ({ canvasElement }) => compareCorvetteSetups(canvasElement, ["Wet Weather Safe", "Spa Sprint", "Nordschleife Night"]),
+};
+
+export const Empty: Story = { args: { ...allData, rows: [] } };

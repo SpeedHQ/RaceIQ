@@ -2,7 +2,7 @@ import { assertLapInBoundScope } from "./lap-scope";
 /**
  * Mastra tool: getCornerMetrics
  *
- * Lets the Lap Analyst agent pull structured, per-corner telemetry metrics for
+ * Lets an agent pull structured, per-corner telemetry metrics for
  * a lap — entry/min/exit speed, gear, brake-onset offset from corner entry, time in corner, throttle
  * and brake averages, throttle-on distance, and a rough balance verdict
  * (oversteer / understeer / neutral). Backed by the same pure
@@ -128,7 +128,7 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
     // Public cornerId is the T-label number; internal indices may be zero-based.
     if (cornerId !== undefined) {
       if (!corners.some((corner) => cornerMatchesId(corner, cornerId))) {
-        return emptyResult(lapId, `corner ${cornerId} not found for this track`);
+        return emptyResult(lapId, `corner ${cornerId} not found for this track, or not fully recorded in this lap`);
       }
     }
 

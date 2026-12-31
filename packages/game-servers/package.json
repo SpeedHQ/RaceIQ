@@ -22,6 +22,7 @@
     "@raceiq/game-iracing": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/shared": "workspace:*"
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/game-raceroom": "workspace:*"
   }
 }

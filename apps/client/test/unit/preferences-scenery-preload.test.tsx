@@ -28,7 +28,7 @@ beforeEach(() => {
 afterEach(() => { mock.restore(); });
 
 test("Spectate asks for the track scenery of the chosen laps while their telemetry is still loading", async () => {
-  const { calls } = await openCompare({ track: TRACK, carA: "1", carB: "1", lapA: 7, lapB: 8 }, { gameId: "f1-2025", laps, routes: withoutTelemetry(compareRoutes(laps)) });
+  const { calls } = await openCompare({ view: "spectate", track: TRACK, carA: "1", carB: "1", lapA: 7, lapB: 8 }, { gameId: "f1-2025", laps, routes: withoutTelemetry(compareRoutes(laps)) });
   await waitFor(() => expect(calls.some(({ path }) => path === "/api/laps/aligned-telemetry")).toBe(true));
   expect(sceneryTracks(calls)).toEqual([TRACK]);
 });

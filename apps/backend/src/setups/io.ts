@@ -1,9 +1,9 @@
 /** Setup source/sink adapter for file-backed and snapshot-backed games. */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import { writeSetupFile } from "@raceiq/assistant/ai/tune-writer";
+import { writeSetupFile, writeUniqueSetupFile } from "@raceiq/assistant/ai/tune-writer";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { patchCarSetup } from "@raceiq/game-ac-evo/carsetup-writer";
@@ -17,7 +17,7 @@ import { isPathWithinSetupsFolder } from "./path-containment";
 /** Leaves room for the extension and a duplicate suffix inside the 160-character name limit. */
 const MAX_LMU_STEM_LENGTH = 140;
 
-export type SetupReadResult =
+type SetupReadResult =
   | { ok: true; setup: any; baseDir: string | null; realPath: string | null }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string };
 
@@ -193,11 +193,6 @@ function writeAppliedCarSetup(
   }
 }
 
-interface WriteBinaryResult {
-  path: string;
-  fileName: string;
-}
-
 /** Write binary setup sibling inside guarded setup root. */
 function writeBinarySetupFile(
   baseDir: string,
@@ -205,7 +200,7 @@ function writeBinarySetupFile(
   data: Buffer,
   stem: string,
   overwrite: boolean,
-): WriteBinaryResult {
+): ReturnType<typeof writeUniqueSetupFile> {
   const dir = dirname(resolve(sourcePath));
   const realBase = realpathSync(resolve(baseDir));
   const realDir = existsSync(dir) ? realpathSync(dir) : dir;
@@ -214,17 +209,6 @@ function writeBinarySetupFile(
   }
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
-  const cleanStem = sanitizeSetupStem(stem);
-  let dest = resolve(dir, `${cleanStem}.carsetup`);
-  const options = { flag: overwrite ? "w" : "wx" };
-  for (let n = 2; ; n++) {
-    try {
-      writeFileSync(dest, data, options);
-      return { path: dest, fileName: dest.split(/[\\/]/).pop() ?? "" };
-    } catch (error) {
-      if (overwrite || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      dest = resolve(dir, `${cleanStem}-${n}.carsetup`);
-    }
-  }
+  return writeUniqueSetupFile(dir, sanitizeSetupStem(stem), ".carsetup", data, overwrite);
 }
 

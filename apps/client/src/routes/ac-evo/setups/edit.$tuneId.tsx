@@ -37,7 +37,7 @@ function EditAcEvoTunePage() {
         <SetupTuneForm
           gameId="ac-evo"
           cars={cars}
-          title={`Edit: ${tune.name}`}
+          title={m.tune_edit_title({ name: tune.name })}
           initialData={tune}
           onCancel={() => navigate({ to: "/ac-evo/setups" })}
           onSubmit={(data) => updateTune.mutate({ id: parseInt(tuneId, 10), ...data }, { onSuccess: () => navigate({ to: "/ac-evo/setups" }) })}

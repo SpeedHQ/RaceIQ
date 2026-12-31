@@ -26,7 +26,7 @@ export type LiveEngineerPaceInput = {
   competitorLastLapValidity: readonly unknown[] | null;
 };
 
-export type LiveEngineerSemanticInput = {
+type LiveEngineerSemanticInput = {
   frame: LiveResolvedSemanticFrame;
   values: ReadonlyMap<string, ResolvedValue<unknown>>;
   lapState: LiveEngineerLapStateInput | null;

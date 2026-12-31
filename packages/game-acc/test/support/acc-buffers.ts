@@ -1,40 +1,46 @@
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 
+type PhysicsField = Exclude<keyof typeof PHYSICS, "SIZE">;
+
+const DEFAULT_PHYSICS_FLOATS: readonly (readonly [field: PhysicsField, value: number])[] = [
+  ["gas", 0.8],
+  ["brake", 0.0],
+  ["fuel", 50.0],
+  ["steerAngle", 0.1],
+  ["speedKmh", 180.0],
+  ["heading", 1.5],
+  ["pitch", 0.02],
+  ["roll", 0.01],
+  ["tc", 3],
+  ["abs", 2],
+  ["brakeBias", 0.58],
+  // Tire temps
+  ["tyreTempFL", 85.0],
+  ["tyreTempFR", 86.0],
+  ["tyreTempRL", 90.0],
+  ["tyreTempRR", 91.0],
+  // Tire core temps
+  ["tyreCoreFL", 85.0],
+  ["tyreCoreFR", 86.0],
+  ["tyreCoreRL", 90.0],
+  ["tyreCoreRR", 91.0],
+  // Three-band surface temperatures
+  ["tyreTempInnerFL", 84.0],
+  ["tyreTempMiddleFL", 85.0],
+  ["tyreTempOuterFL", 86.0],
+  // Tire pressures (PSI)
+  ["tyrePressureFL", 27.5],
+  ["tyrePressureFR", 27.6],
+  ["tyrePressureRL", 27.3],
+  ["tyrePressureRR", 27.4],
+];
+
 /** Helper: create a minimal physics buffer with given values */
-export function makePhysicsBuf(overrides: Record<string, number> = {}): Buffer {
+export function makePhysicsBuf(overrides: Partial<Record<PhysicsField, number>> = {}): Buffer {
   const buf = Buffer.alloc(PHYSICS.SIZE);
-  buf.writeFloatLE(overrides.gas ?? 0.8, PHYSICS.gas.offset);
-  buf.writeFloatLE(overrides.brake ?? 0.0, PHYSICS.brake.offset);
-  buf.writeFloatLE(overrides.fuel ?? 50.0, PHYSICS.fuel.offset);
+  for (const [field, value] of DEFAULT_PHYSICS_FLOATS) buf.writeFloatLE(overrides[field] ?? value, PHYSICS[field].offset);
   buf.writeInt32LE(overrides.gear ?? 4, PHYSICS.gear.offset);
   buf.writeInt32LE(overrides.rpms ?? 7500, PHYSICS.rpms.offset);
-  buf.writeFloatLE(overrides.steerAngle ?? 0.1, PHYSICS.steerAngle.offset);
-  buf.writeFloatLE(overrides.speedKmh ?? 180.0, PHYSICS.speedKmh.offset);
-  buf.writeFloatLE(overrides.heading ?? 1.5, PHYSICS.heading.offset);
-  buf.writeFloatLE(overrides.pitch ?? 0.02, PHYSICS.pitch.offset);
-  buf.writeFloatLE(overrides.roll ?? 0.01, PHYSICS.roll.offset);
-  buf.writeFloatLE(overrides.tc ?? 3, PHYSICS.tc.offset);
-  buf.writeFloatLE(overrides.abs ?? 2, PHYSICS.abs.offset);
-  buf.writeFloatLE(overrides.brakeBias ?? 0.58, PHYSICS.brakeBias.offset);
-  // Tire temps
-  buf.writeFloatLE(overrides.tyreTempFL ?? 85.0, PHYSICS.tyreTempFL.offset);
-  buf.writeFloatLE(overrides.tyreTempFR ?? 86.0, PHYSICS.tyreTempFR.offset);
-  buf.writeFloatLE(overrides.tyreTempRL ?? 90.0, PHYSICS.tyreTempRL.offset);
-  buf.writeFloatLE(overrides.tyreTempRR ?? 91.0, PHYSICS.tyreTempRR.offset);
-  // Tire core temps
-  buf.writeFloatLE(85.0, PHYSICS.tyreCoreFL.offset);
-  buf.writeFloatLE(86.0, PHYSICS.tyreCoreFR.offset);
-  buf.writeFloatLE(90.0, PHYSICS.tyreCoreRL.offset);
-  buf.writeFloatLE(91.0, PHYSICS.tyreCoreRR.offset);
-  // Three-band surface temperatures
-  buf.writeFloatLE(84.0, PHYSICS.tyreTempInnerFL.offset);
-  buf.writeFloatLE(85.0, PHYSICS.tyreTempMiddleFL.offset);
-  buf.writeFloatLE(86.0, PHYSICS.tyreTempOuterFL.offset);
-  // Tire pressures (PSI)
-  buf.writeFloatLE(27.5, PHYSICS.tyrePressureFL.offset);
-  buf.writeFloatLE(27.6, PHYSICS.tyrePressureFR.offset);
-  buf.writeFloatLE(27.3, PHYSICS.tyrePressureRL.offset);
-  buf.writeFloatLE(27.4, PHYSICS.tyrePressureRR.offset);
   return buf;
 }
 

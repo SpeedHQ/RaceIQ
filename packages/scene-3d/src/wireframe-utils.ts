@@ -42,6 +42,16 @@ export function makeWheelGeometries(radius: number, width: number) {
   return { tire, surfaceBands, carcass, core, rim };
 }
 
+const TREAD_MARKS = 5;
+/** Evenly spaced solid strips across the tread, so a turning wheel reads from a distance. */
+export function makeTreadMarkGeometries(radius: number, width: number): THREE.BufferGeometry[] {
+  return Array.from({ length: TREAD_MARKS }, (_, index) => {
+    const mark = new THREE.CylinderGeometry(radius * 1.01, radius * 1.01, width, 2, 1, true, index * Math.PI * 2 / TREAD_MARKS, 0.2);
+    mark.rotateX(Math.PI / 2);
+    return mark;
+  });
+}
+
 /** Canonical right-positive steering angle in radians. */
 export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
   const { steeringCenter, steeringRange } = steering;
@@ -155,15 +165,15 @@ export function trailColorFromState(wheelStateLabel: string, slipRatio: number, 
   return threeColor(tireStateFromUtilization(wheelStateLabel, slipRatio, lateralUtilization).color);
 }
 
-export function suspensionColor(suspTravel: number, thresholds: number[]): string {
+export function suspensionColor(suspTravel: number, thresholds: readonly number[]): string {
   return operatingRangeColor(suspTravel * 100, thresholds);
 }
 
 // ── Geometry filtering ────────────────────────────────────────────────
 
 export const DIST_AHEAD = 80; // meters ahead of car
-export const DIST_BEHIND = 20; // meters behind car
-export const DIST_LATERAL = 30; // meters to the side
+const DIST_BEHIND = 20; // meters behind car
+const DIST_LATERAL = 30; // meters to the side
 
 /**
  * Filter world-space points by directional distance from car — shows more
@@ -307,7 +317,7 @@ interface TrackChunk {
   maxZ: number;
 }
 
-export interface TrackPoint3D { x: number; z: number; y?: number }
+interface TrackPoint3D { x: number; z: number; y?: number }
 export interface TrackIndex {
   pts: ReadonlyArray<TrackPoint3D>;
   chunks: ReadonlyArray<TrackChunk>;

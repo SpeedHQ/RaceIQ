@@ -72,6 +72,7 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
     telemetry.writeInt8(4, 15);
     telemetry.writeUInt16LE(10_000, 16);
     telemetry.fill(90, 30, 38);
+    const motionEx = Buffer.alloc(237);
     let lastLap = laps;
     for (let lap = 0; lap <= lastLap; lap++) {
       if (lap === lastLap && rates.keepDriving?.()) lastLap++;
@@ -116,6 +117,7 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
         lapData.writeUInt8(2, 45);
         lapData.writeUInt8(rates.pitLaneTimerActive ? 1 : 0, 46);
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
+        await send(F1_PACKET_IDS.MOTION_EX, motionEx, time);
         await send(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, time);
         frameId++;
         await pace();

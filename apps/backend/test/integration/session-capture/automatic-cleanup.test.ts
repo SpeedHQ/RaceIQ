@@ -13,6 +13,7 @@ import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { deleteEmptySessions, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -198,5 +199,34 @@ describe("automatic capture cleanup", () => {
     expect(existsSync(raw)).toBe(false);
     expect(existsSync(manifest)).toBe(false);
     expect(readFileSync(unrelated, "utf8")).toBe("user notes");
+  });
+  test("keeps the parts of a failed recording until its session is deleted", async () => {
+    const directory = join(resolveRecordingDirectory(), "raceroom", "own", `${timestampForFilename()}-${crypto.randomUUID()}`);
+    mkdirSync(directory, { recursive: true });
+    paths.push(directory);
+    const manifest = join(directory, "capture-manifest.json");
+    const part = join(directory, `${crypto.randomUUID()}.bin`);
+    const failure = join(directory, "capture-failure.json");
+    writeFileSync(manifest, "{}");
+    writeFileSync(part, "telemetry of a failed recording");
+    writeFileSync(failure, "{}");
+    const row = await db.insert(sessions).values({
+      gameId: "raceroom", carId: "test-car", trackId: "test-track", rawFile: manifest, lapDetectorVersion: "test",
+    }).returning({ id: sessions.id }).get();
+    ids.push(row.id);
+
+    await deleteEmptySessions({ throughSessionId: row.id });
+    expect(await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, row.id)).get()).toEqual({ id: row.id });
+    expect(existsSync(failure)).toBe(true);
+
+    await db.update(sessions).set({ rawFile: null }).where(eq(sessions.id, row.id)).run();
+    await cleanupOrphanSessionFiles();
+    expect(existsSync(part)).toBe(true);
+
+    await db.update(sessions).set({ rawFile: manifest }).where(eq(sessions.id, row.id)).run();
+    await deleteSession(row.id);
+    expect(existsSync(failure)).toBe(false);
+    await cleanupOrphanSessionFiles();
+    expect(existsSync(part)).toBe(false);
   });
 });

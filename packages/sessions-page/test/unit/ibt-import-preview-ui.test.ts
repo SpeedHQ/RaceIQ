@@ -16,15 +16,4 @@ describe("IBT import telemetry warning", () => {
     expect(markup).toContain("Missing channels (2)");
     expect(markup).toContain("LFshockDefl, RFshockDefl");
   });
-
-  test("uses singular copy for one missing channel", () => {
-    const markup = renderToStaticMarkup(
-      createElement(IbtTelemetryWarning, {
-        missingVariables: ["LFshockDefl"],
-      }),
-    );
-
-    expect(markup).toContain("1 optional RaceIQ telemetry channel");
-    expect(markup).toContain("Missing channel (1)");
-  });
 });

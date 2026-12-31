@@ -10,6 +10,7 @@ import {
 import { createExperiment, getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion, getExperimentVersion, listExperimentVersions } from "@raceiq/db/experiment-version-queries";
 import { getLapMetaForExperimentVersion } from "@raceiq/backend-core/db/experiment-lap-queries";
+import { TOOL_WIDGET_SCHEMAS } from "@raceiq/shared/integrations/ai/tool-widgets";
 import type { DrillChange } from "@raceiq/shared/racing/experiments/types";
 
 /**
@@ -81,6 +82,9 @@ describe("record_drill", () => {
     expect(changes[0].kind).toBe("drill");
     expect(changes[0].title).toBe(drill.title);
     expect(changes[0].corners).toEqual(["T4"]);
+
+    const { label, title, instruction, corners } = TOOL_WIDGET_SCHEMAS.record_drill.parse(res);
+    expect({ label, title, instruction, corners }).toEqual({ label: created.label, title: changes[0].title, instruction: changes[0].instruction, corners: ["T4"] });
   });
 
   test("refuses without the driver's confirmation, and writes nothing", async () => {

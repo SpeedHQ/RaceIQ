@@ -14,7 +14,7 @@ export type TelemetryLinkKind =
   | "simplified"
   | "unavailable";
 
-export type TelemetryValueType =
+type TelemetryValueType =
   | "number"
   | "boolean"
   | "string"
@@ -26,13 +26,13 @@ export type TelemetryValueCardinality =
   | { kind: "fixed"; count: number }
   | { kind: "variable"; min: number; max?: number };
 
-export interface TelemetryStructuredIndexSchema {
+interface TelemetryStructuredIndexSchema {
   id: string;
   cardinality: TelemetryValueCardinality;
   ordering: "numeric-ascending" | "source-order" | "semantic-order";
 }
 
-export interface TelemetryStructuredFieldSchema {
+interface TelemetryStructuredFieldSchema {
   id: string;
   valueType: Exclude<TelemetryValueType, "structured">;
   dimensions: readonly string[];
@@ -44,7 +44,7 @@ export interface TelemetryStructuredValueSchema {
   fields: readonly TelemetryStructuredFieldSchema[];
 }
 
-export interface TelemetryMappingExecution {
+interface TelemetryMappingExecution {
   kind: "conversion" | "derivation" | "simplification";
   id: string;
   version: string;
@@ -54,17 +54,17 @@ export interface TelemetryMappingExecution {
   missingDataPolicy: "propagate-missing" | "drop-missing" | "require-all";
 }
 
-export interface TelemetryMappingProvenance {
+interface TelemetryMappingProvenance {
   origin: "parser" | "projection" | "schema" | "yaml" | "derivation";
   artifact: string;
 }
 
-export interface TelemetryCompatibilityReview {
+interface TelemetryCompatibilityReview {
   id: string;
   rationale: string;
 }
 
-export interface AvailableTelemetryLink<G extends GameId = GameId> {
+interface AvailableTelemetryLink<G extends GameId = GameId> {
   kind: Exclude<TelemetryLinkKind, "unavailable">;
   nativeUnit: string;
   sources: readonly TelemetryMappingSourcePath<G>[] | Record<string, readonly TelemetryMappingSourcePath<G>[]>;
@@ -77,7 +77,7 @@ export interface AvailableTelemetryLink<G extends GameId = GameId> {
   compatibilityReview?: TelemetryCompatibilityReview;
 }
 
-export interface UnavailableTelemetryLink {
+interface UnavailableTelemetryLink {
   kind: "unavailable";
   reason:
     | "source-not-provided"
@@ -130,7 +130,7 @@ export interface TelemetrySourceVariable<G extends GameId = GameId> {
   retention: "exact" | "normalized" | "not-recorded";
 }
 
-export interface TelemetrySourceCoverage {
+interface TelemetrySourceCoverage {
   total: number;
   packet: number;
   extension: number;
@@ -140,7 +140,7 @@ export interface TelemetrySourceCoverage {
   recorded: number;
 }
 
-export interface TelemetryCatalogMetadata {
+interface TelemetryCatalogMetadata {
   catalogVersion: string;
   schemaVersion: string;
   generator: {

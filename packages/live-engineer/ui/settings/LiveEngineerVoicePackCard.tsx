@@ -50,29 +50,29 @@ export function LiveEngineerVoicePackCard({ allLanguages = false }: { allLanguag
   const rows = allLanguages
     ? LIVE_ENGINEER_CALLOUT_LANGUAGES.map((language) => ({ language, pack: installed.find((pack) => pack.language === language) ?? null }))
     : installed.map((pack) => ({ language: pack.language, pack }));
-  return <div className="overflow-hidden rounded-lg border border-app-border text-sm">
+  return <div className="overflow-hidden rounded-lg bg-app-card-raised text-app-subtext">
     <div className="flex items-start gap-3 p-4">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-app-surface-alt text-app-text-muted"><AudioLines className="size-5" aria-hidden /></div>
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-app-selected text-app-text-secondary"><AudioLines className="size-5" aria-hidden /></div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-medium text-app-text">{version ? m.live_engineer_package_card_title({ version }) : m.live_engineer_package_card_title_unversioned()}</p>
-          <span role="status" className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${badge.tone}`}>
+          <span role="status" className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-app-label font-medium ${badge.tone}`}>
             <badge.Icon className={`size-3.5${phase === "installing" || phase === "checking" ? " animate-spin" : ""}`} aria-hidden />{badge.label}
           </span>
         </div>
-        <p className="text-xs text-app-text-muted">
+        <p className="text-app-detail text-app-text-secondary">
           {checkedAt ? <time dateTime={data?.lastChecked ?? undefined} title={new Date(data!.lastChecked!).toLocaleString()}>{m.live_engineer_package_last_checked({ time: checkedAt })}</time> : m.live_engineer_package_never_checked()}
         </p>
       </div>
-      {(phase === "update" || phase === "outdated") && <Button size="sm" disabled={busy} onClick={() => updateAll.mutate()}>
+      {(phase === "update" || phase === "outdated") && <Button size="sm" className="!rounded-full" disabled={busy} onClick={() => updateAll.mutate()}>
         {latestVersion ? m.live_engineer_package_update_to({ version: latestVersion }) : m.live_engineer_package_update()}
       </Button>}
     </div>
-    {failed && !busy && <div role="alert" className="flex items-center gap-2 border-t border-status-danger/30 bg-status-danger/10 px-4 py-2.5 text-status-danger">
+    {failed && !busy && <div role="alert" className="flex items-center gap-2 bg-status-danger/10 px-4 py-2.5 text-status-danger">
       <AlertTriangle className="size-4 shrink-0" aria-hidden /><p className="flex-1">{m.live_engineer_package_check_failed()}</p>
-      <Button size="sm" variant="outline" onClick={retry}>{m.label_retry()}</Button>
+      <Button size="sm" variant="outline" className="!rounded-full" onClick={retry}>{m.label_retry()}</Button>
     </div>}
-    {remove.isError && !remove.isPending && remove.variables && <div role="alert" className="flex items-center gap-2 border-t border-status-danger/30 bg-status-danger/10 px-4 py-2.5 text-status-danger">
+    {remove.isError && !remove.isPending && remove.variables && <div role="alert" className="flex items-center gap-2 bg-status-danger/10 px-4 py-2.5 text-status-danger">
       <AlertTriangle className="size-4 shrink-0" aria-hidden /><p className="flex-1">{m.live_engineer_package_remove_failed({ language: languageName(remove.variables) })}</p>
     </div>}
     <ul className="divide-y divide-app-border border-t border-app-border">
@@ -86,14 +86,14 @@ export function LiveEngineerVoicePackCard({ allLanguages = false }: { allLanguag
           <div className="flex items-center gap-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <p className="font-medium text-app-text">{languageName(language)}</p>
-              {inUse && <span className="rounded-full border border-app-border bg-app-surface-alt px-2 py-0.5 text-xs font-medium text-app-text-muted">{m.live_engineer_package_in_use()}</span>}
-              {!pack && <span className="text-xs text-app-text-muted">{m.live_engineer_package_status_missing()}</span>}
-              {bytes !== null && !download && <span className="text-xs tabular-nums text-app-text-muted">{formatVoicePackBytes(bytes, locale)}</span>}
+              {inUse && <span className="rounded-full bg-app-selected px-2 py-0.5 text-app-label font-medium text-app-text-secondary">{m.live_engineer_package_in_use()}</span>}
+              {!pack && <span className="text-app-detail text-app-text-secondary">{m.live_engineer_package_status_missing()}</span>}
+              {bytes !== null && !download && <span className="text-app-detail tabular-nums text-app-text-secondary">{formatVoicePackBytes(bytes, locale)}</span>}
             </div>
-            {!pack && <Button size="sm" variant="outline" disabled={busy} onClick={() => install.mutate(language)}>
+            {!pack && <Button size="sm" variant="outline" className="!rounded-full" disabled={busy} onClick={() => install.mutate(language)}>
               {rowInstalling ? m.live_engineer_package_installing() : m.live_engineer_package_install()}
             </Button>}
-            {pack && !inUse && <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRemoveTarget(language)}>
+            {pack && !inUse && <Button size="sm" variant="destructive-outline" className="!rounded-full" disabled={busy} onClick={() => setRemoveTarget(language)}>
               {removing ? m.live_engineer_package_removing() : m.live_engineer_package_remove()}
             </Button>}
           </div>
@@ -101,7 +101,7 @@ export function LiveEngineerVoicePackCard({ allLanguages = false }: { allLanguag
         </li>;
       })}
     </ul>
-    {sample && <details className="group border-t border-app-border px-4 py-2.5 text-xs text-app-text-muted">
+    {sample && <details className="group border-t border-app-border px-4 py-2.5 text-app-detail text-app-text-secondary">
       <summary className="flex cursor-pointer list-none items-center gap-1 select-none hover:text-app-text"><ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />{m.live_engineer_package_details()}</summary>
       <ul className="mt-2 space-y-1 pl-4.5">
         <li>{m.live_engineer_package_latest({ version: latestVersion ?? "—" })}</li>
@@ -127,12 +127,12 @@ function overallPhase(packs: LiveEngineerVoicePackStatus[], installed: LiveEngin
 
 function badgeFor(phase: Phase) {
   return {
-    installing: { label: m.live_engineer_package_installing(), tone: "border-app-accent/30 bg-app-accent/10 text-app-accent", Icon: Loader2 },
-    checking: { label: m.live_engineer_package_status_checking(), tone: "border-app-border bg-app-surface-alt text-app-text-muted", Icon: Loader2 },
-    missing: { label: m.live_engineer_package_status_missing(), tone: "border-status-warning/30 bg-status-warning/10 text-status-warning", Icon: Download },
-    outdated: { label: m.live_engineer_package_status_outdated(), tone: "border-status-warning/30 bg-status-warning/10 text-status-warning", Icon: AlertTriangle },
-    update: { label: m.live_engineer_package_status_update(), tone: "border-app-accent/30 bg-app-accent/10 text-app-accent", Icon: ArrowUpCircle },
-    ready: { label: m.live_engineer_package_status_ready(), tone: "border-status-success/30 bg-status-success/10 text-status-success", Icon: CheckCircle2 },
+    installing: { label: m.live_engineer_package_installing(), tone: "bg-app-accent/10 text-app-accent", Icon: Loader2 },
+    checking: { label: m.live_engineer_package_status_checking(), tone: "bg-app-selected text-app-text-secondary", Icon: Loader2 },
+    missing: { label: m.live_engineer_package_status_missing(), tone: "bg-status-warning/10 text-status-warning", Icon: Download },
+    outdated: { label: m.live_engineer_package_status_outdated(), tone: "bg-status-warning/10 text-status-warning", Icon: AlertTriangle },
+    update: { label: m.live_engineer_package_status_update(), tone: "bg-app-accent/10 text-app-accent", Icon: ArrowUpCircle },
+    ready: { label: m.live_engineer_package_status_ready(), tone: "bg-status-success/10 text-status-success", Icon: CheckCircle2 },
   }[phase];
 }
 

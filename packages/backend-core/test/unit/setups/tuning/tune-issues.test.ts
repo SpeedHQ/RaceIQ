@@ -1,7 +1,7 @@
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
+import { telemetryToSymptoms, type TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { symptomsToIssues, detectLiveIssues } from "@raceiq/backend-core/ai/tune-issues";
 
 initGameAdapters();
@@ -170,7 +170,7 @@ describe("detectLiveIssues", () => {
   });
 
   test("braking with locked wheel → brake-lockup issue", () => {
-    const packet = makePacket({ Brake: 1, TireSlipRatioFL: 0.3 });
+    const packet = makePacket({ Brake: 255, TireSlipRatioFL: 0.3 });
     const issues = detectLiveIssues(packet);
     expect(issues.some((i) => i.kind === "brake-lockup" && i.severity === "critical")).toBe(true);
   });
@@ -200,9 +200,16 @@ describe("detectLiveIssues", () => {
   });
 
   test("ACC tyre pressure out of window → tyre-pressure issue", () => {
-    const packet = makePacket({ TirePressureFrontLeft: 31 } as Partial<TelemetryPacket>);
+    const packet = makePacket({ gameId: "acc", TirePressureFrontLeft: 31 });
     const issues = detectLiveIssues(packet);
     expect(issues.some((i) => i.kind === "tyre-pressure")).toBe(true);
+  });
+
+  test.each(["lmu", "raceroom", "ams2", "ac-evo", "iracing"] as const)("%s pressures are not judged by the ACC target", (gameId) => {
+    const packet = makePacket({ gameId, TirePressureFrontLeft: 22, TirePressureFrontRight: 22, TirePressureRearLeft: 22, TirePressureRearRight: 22 });
+    expect(detectLiveIssues(packet).some((i) => i.kind === "tyre-pressure")).toBe(false);
+    expect(telemetryToSymptoms([packet, packet], []).aggregate.tyrePressure).toBeNull();
+    expect(telemetryToSymptoms([{ ...packet, gameId: "acc" }], []).aggregate.tyrePressure).toMatchObject({ FL: -5.5, RR: -5.5 });
   });
 
   test("FM/F1 packets without tyre pressure fields skip the pressure check", () => {
@@ -218,13 +225,13 @@ describe("detectLiveIssues", () => {
   });
 
   test("distanceFrac populated when trackLength given", () => {
-    const packet = makePacket({ DistanceTraveled: 250, Brake: 1, TireSlipRatioFL: 0.3 });
+    const packet = makePacket({ DistanceTraveled: 250, Brake: 255, TireSlipRatioFL: 0.3 });
     const issues = detectLiveIssues(packet, 1000);
     expect(issues[0].distanceFrac).toBeCloseTo(0.25);
   });
 
   test("distanceFrac omitted without trackLength", () => {
-    const packet = makePacket({ Brake: 1, TireSlipRatioFL: 0.3 });
+    const packet = makePacket({ Brake: 255, TireSlipRatioFL: 0.3 });
     const issues = detectLiveIssues(packet);
     expect(issues[0].distanceFrac).toBeUndefined();
   });
@@ -235,4 +242,48 @@ test("AMS2 displacement does not produce a suspension bottoming warning", () => 
   const packet = makePacket({ gameId: "ams2", NormSuspensionTravelFL: 1 });
   expect(detectLiveIssues(packet).some(issue => issue.kind === "bottoming")).toBe(false);
   expect(detectLiveIssues({ ...packet, gameId: "fm-2023" }).some(issue => issue.kind === "bottoming")).toBe(true);
+});
+
+describe("issues the cause trees explain", () => {
+  const neutral = { balance: "neutral", balanceMagnitude: 0, brakeLockup: false, bottoming: false } as const;
+  const withAggregate = (aggregate: Partial<TuneSymptoms["aggregate"]>) =>
+    makeSymptoms({ aggregate: { ...makeSymptoms().aggregate, ...aggregate } });
+
+  test("every issue names its own symptom, also when corners share a label", () => {
+    const issues = symptomsToIssues(makeSymptoms({
+      corners: [1, 2].map((index) => ({
+        index, label: "Chicane", distanceFrac: 0.5,
+        phases: [
+          { ...neutral, phase: "entry", balance: "understeer", balanceMagnitude: 0.03, brakeLockup: true },
+          { ...neutral, phase: "mid", bottoming: true },
+          { ...neutral, phase: "exit", wheelspin: true },
+        ],
+      })),
+    }), 4);
+    expect(issues.map(({ symptomId }) => symptomId)).toEqual([1, 2].flatMap((index) => [
+      `c${index}:entry:understeer`, `c${index}:entry:brake-lockup`, `c${index}:mid:bottoming`, `c${index}:exit:wheelspin`,
+    ]));
+    expect(issues[3]).toMatchObject({ kind: "wheelspin", severity: "warn", corner: "Chicane", lapNumber: 4 });
+  });
+
+  test("cold tires are issues; hot tires stay out of the list", () => {
+    const issues = symptomsToIssues(withAggregate({
+      tyreTemp: {
+        corners: [
+          { corner: "FL", coreTempC: 60, thermal: "cold" }, { corner: "FR", coreTempC: 85, thermal: "optimal" },
+          { corner: "RL", coreTempC: 110, thermal: "hot" }, { corner: "RR", coreTempC: 85, thermal: "optimal" },
+        ],
+        frontMinusRearC: 0, leftMinusRightC: 0, hottestCorner: "RL",
+      },
+    }));
+    expect(issues.map(({ kind, symptomId }) => [kind, symptomId])).toEqual([["tyre-temp", "lap:tyre-temp:FL"]]);
+  });
+
+  test("energy is short only when less is left than the lap used", () => {
+    const energyIssues = (startFraction: number, endFraction: number) =>
+      symptomsToIssues(withAggregate({ energy: { startFraction, endFraction, usedFraction: startFraction - endFraction } }));
+    expect(energyIssues(0.75, 0.25)).toMatchObject([{ kind: "energy-shortfall", severity: "info", symptomId: "lap:energy-shortfall" }]);
+    expect(energyIssues(0.75, 0.5)).toEqual([]);
+    expect(energyIssues(0.25, 0.75)).toEqual([]);
+  });
 });

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { FindingsPanel, PriorityList } from "./debrief/FindingsPanel";
 import { KpiStrip } from "./debrief/KpiStrip";
 import { PacePanel } from "./debrief/PacePanel";
-import { issueKey, type Priority, SectionStatus } from "./debrief/shared";
+import { issueKey, PANEL_CLASS, type Priority, SectionStatus } from "./debrief/shared";
 import { TiresPanel } from "./debrief/TiresPanel";
 import { TrackMapPanel } from "./debrief/TrackMapPanel";
 import { buildTrackPath, cornerLabelsAt, insightFrames, lapFractionOfFrame, selectPriorities } from "./debrief-model";
@@ -21,6 +21,9 @@ import { useSessionRecapWithEvidence } from "@raceiq/client-platform/hooks/sessi
 import { useTrackCorners, useTrackOutline, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
+
+const SECTION_CARD_CLASS = "empty:hidden [&>section]:m-0 [&>section]:rounded-app-card [&>section]:border-0 [&>section]:bg-app-card [&_h2]:text-app-heading [&_h2]:font-medium";
+const SECTION_PADDING_CLASS = "[&>section]:px-4.5 [&>section]:pt-5 [&>section]:pb-6 @4xl/workspace:[&>section]:px-5.5";
 
 export function SessionDebriefRoute() {
   const { sessionId, review, focusLap } = useSessionReview();
@@ -39,56 +42,55 @@ export function SessionDebriefRoute() {
   const showMap = path != null || recap?.sectors != null;
 
   return (
-    <div data-testid="session-debrief" className="flex w-full flex-col gap-3 p-3 @3xl/workspace:p-4">
-      {recap ? <KpiStrip recap={recap} /> : <SectionStatus isError={recapQuery.isError} onRetry={() => void recapQuery.refetch()} />}
-      <div className="grid grid-cols-1 gap-3 @4xl/workspace:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <FindingsPanel
-          workOnNext={<WorkOnNext recap={recap} recapQuery={recapQuery} insightsQuery={insightsQuery} priorities={priorities} activeFraction={activeFraction} onHover={setHoverFraction} />}
-          detail={detail}
+    <div data-testid="session-debrief" className={`grid w-full grid-cols-1 gap-x-3.5 px-4 pt-3.5 *:mb-3.5 @4xl/workspace:px-7 ${showMap ? "@4xl/workspace:grid-cols-[minmax(0,13fr)_minmax(0,12fr)] @4xl/workspace:grid-rows-[repeat(7,auto)_1fr]" : ""}`}>
+      {recap ? <KpiStrip recap={recap} /> : <div className={PANEL_CLASS}><SectionStatus isError={recapQuery.isError} onRetry={() => void recapQuery.refetch()} /></div>}
+      <FindingsPanel
+        workOnNext={<WorkOnNext recap={recap} recapQuery={recapQuery} insightsQuery={insightsQuery} priorities={priorities} activeFraction={activeFraction} onHover={setHoverFraction} />}
+        detail={detail}
+        corners={corners}
+        issuesLap={bestLapId != null && bestLapId !== focusLap.id ? focusLap.lapNumber : null}
+        activeFraction={activeFraction}
+        pinnedIssue={pinnedIssue}
+        onHover={setHoverFraction}
+        onTogglePin={togglePin}
+      />
+      {showMap && (
+        <TrackMapPanel
+          path={path}
+          sectors={recap?.sectors ?? undefined}
+          sectorStarts={sectorStarts}
+          priorities={priorities}
+          issues={detail.issues}
           corners={corners}
-          issuesLap={bestLapId != null && bestLapId !== focusLap.id ? focusLap.lapNumber : null}
           activeFraction={activeFraction}
-          pinnedIssue={pinnedIssue}
           onHover={setHoverFraction}
-          onTogglePin={togglePin}
-          className={path ? "@4xl/workspace:h-[28rem]" : "@4xl/workspace:col-span-2 @4xl/workspace:max-h-[28rem]"}
+          readout={cursor && (
+            <>
+              <div className="text-app-text-muted">{metric.label}</div>
+              {CORNERS.map((corner) => (
+                <div key={corner} className="flex justify-between gap-3 font-mono tabular-nums">
+                  <span>{corner}</span>
+                  <span>{cursor[corner] === undefined ? "—" : formatValue(cursor[corner])}</span>
+                </div>
+              ))}
+            </>
+          )}
+          className={`@4xl/workspace:sticky @4xl/workspace:top-15.5 @4xl/workspace:col-start-1 @4xl/workspace:row-span-full @4xl/workspace:self-start ${path ? "@4xl/workspace:h-[calc(100cqh-4.75rem)]" : ""}`}
         />
-        {showMap && (
-          <TrackMapPanel
-            path={path}
-            sectors={recap?.sectors ?? undefined}
-            sectorStarts={sectorStarts}
-            priorities={priorities}
-            issues={detail.issues}
-            corners={corners}
-            activeFraction={activeFraction}
-            onHover={setHoverFraction}
-            readout={cursor && (
-              <>
-                <div className="text-app-text-muted">{metric.label}</div>
-                {CORNERS.map((corner) => (
-                  <div key={corner} className="flex justify-between gap-3 font-mono tabular-nums">
-                    <span>{corner}</span>
-                    <span>{cursor[corner] === undefined ? "—" : formatValue(cursor[corner])}</span>
-                  </div>
-                ))}
-              </>
-            )}
-            className={path ? "@4xl/workspace:-order-1 @4xl/workspace:h-[28rem]" : "@4xl/workspace:col-span-2"}
-          />
-        )}
-      </div>
-      <div className="grid grid-cols-1 gap-3 @4xl/workspace:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <TiresPanel detail={detail} loading={aligned.isLoading} temperature={{ label: units.tempLabel, unit: units.temperatureUnit }} cursorSector={cursorSector} cursor={cursor} />
-        <PacePanel laps={laps} statLaps={displayedLaps} />
-      </div>
-      <div className="[&>section]:rounded-lg [&>section]:border [&>section]:border-app-border empty:hidden">
+      )}
+      <TiresPanel detail={detail} loading={aligned.isLoading} temperature={{ label: units.tempLabel, unit: units.temperatureUnit }} cursorSector={cursorSector} cursor={cursor} />
+      <PacePanel laps={laps} statLaps={displayedLaps} />
+      <div className={`${SECTION_CARD_CLASS} [&>section]:px-1.5 [&>section]:pt-3 [&>section]:pb-4 @4xl/workspace:[&>section]:px-2.5 [&>section>div:first-child]:border-b-0`}>
         <StrategyStints key={`stints-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} />
       </div>
-      <div className="[&>section]:rounded-lg [&>section]:border [&>section]:border-app-border empty:hidden">
+      <div className={`${SECTION_CARD_CLASS} ${SECTION_PADDING_CLASS}`}>
         <SessionRaceStrategy key={`strategy-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} laps={laps} />
       </div>
-      {gameId === "iracing" && <IRacingIncidentReport sessionId={sessionId} />}
+      {gameId === "iracing" && (
+        <div className={`${SECTION_CARD_CLASS} ${SECTION_PADDING_CLASS}`}>
+          <IRacingIncidentReport sessionId={sessionId} />
+        </div>
+      )}
     </div>
   );
 }

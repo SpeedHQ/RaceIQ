@@ -27,15 +27,14 @@ async function download(tool: Tool, path: string): Promise<void> {
 }
 
 /** Packs `appDir` into `output` with a pinned appimagetool and type-2 runtime for this machine's architecture. */
-export async function packAppImage(appDir: string, output: string, options: { workDir: string; version: string; updateInformation?: string }): Promise<void> {
+export async function packAppImage(appDir: string, output: string, options: { workDir: string; version: string; updateInformation: string }): Promise<void> {
   const tools = TOOLS[process.arch];
   if (process.platform !== "linux" || !tools) throw new Error(`AppImage packing requires Linux x86_64 or aarch64; got ${process.platform}/${process.arch}`);
   const toolPath = join(options.workDir, "appimagetool");
   const runtimePath = join(options.workDir, "runtime");
   await download(tools.appimagetool, toolPath);
   await download(tools.runtime, runtimePath);
-  const updateInformation = options.updateInformation ? ["--updateinformation", options.updateInformation] : [];
-  const proc = Bun.spawn([toolPath, "--no-appstream", ...updateInformation, "--runtime-file", runtimePath, appDir, output], {
+  const proc = Bun.spawn([toolPath, "--no-appstream", "--updateinformation", options.updateInformation, "--runtime-file", runtimePath, appDir, output], {
     cwd: dirname(output),
     env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1", ARCH: tools.arch, VERSION: options.version },
     stdout: "inherit",

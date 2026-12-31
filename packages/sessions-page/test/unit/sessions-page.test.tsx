@@ -1,7 +1,8 @@
 import { act, answerRequests, fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { SessionEventBoundary } from "@raceiq/shared/racing/sessions/types";
-import { lapMeta, openSessions, sessionMeta, sessionRoutes } from "../support/sessions-page";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { lapMeta, openSessions, sectorRecap, sessionMeta, sessionRoutes, widenWorkspace } from "../support/sessions-page";
 
 beforeEach(() => { localStorage.setItem("raceiq:sessions-view", "list"); });
 afterEach(() => { mock.restore(); localStorage.clear(); });
@@ -30,6 +31,166 @@ test("sessions come 25 to a page, and a new search starts again at the first pag
   expect(screen.getByText("No sessions match")).toBeDefined();
   await user.clear(search);
   expect(screen.getByText("Showing 1–25 of 26")).toBeDefined();
+});
+
+const searchBox = () => screen.getByPlaceholderText<HTMLInputElement>("Search track, car or note");
+
+test("an address with search text and favourites restores both controls and the same rows", async () => {
+  const sessions = [sessionMeta(1, { notes: "wet", isFavorite: true }), sessionMeta(2, { notes: "wet" }), sessionMeta(3, { notes: "dry", isFavorite: true })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  await openSessions("/fm23/sessions?q=wet&favorites=true");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]!.textContent).toContain("wet");
+  expect(searchBox().value).toBe("wet");
+  expect(button("Favourites").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("typed filters go to the address without spaces around them, and reopening it shows the same rows", async () => {
+  const sessions = [sessionMeta(1, { notes: "911 test", isFavorite: true }), sessionMeta(2, { notes: "wet" })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  const first = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  await first.user.type(searchBox(), " 911 ");
+  expect(searchBox().value).toBe(" 911 ");
+  await waitFor(() => expect(first.router.state.location.search).toEqual({ q: "911" }));
+  expect(rows()).toHaveLength(1);
+  await first.user.click(button("Favourites"));
+  await waitFor(() => expect(first.router.state.location.search).toEqual({ q: "911", favorites: true }));
+  const shared = first.address();
+  await first.user.click(button("Favourites"));
+  await first.user.clear(searchBox());
+  await waitFor(() => expect(first.address()).toBe("/fm23/sessions"));
+  first.unmount();
+
+  await openSessions(shared);
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(searchBox().value).toBe("911");
+  expect(button("Favourites").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a filter starts at the first page and keeps the selection; Back returns to the earlier filter and page", async () => {
+  const sessions = Array.from({ length: 26 }, (_, index) => sessionMeta(index + 1, { notes: "wet", isFavorite: true }));
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  const { user, router, address } = await openSessions("/fm23/sessions");
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(within(rows()[0]!).getByRole("checkbox"));
+
+  await user.click(searchBox());
+  await user.paste("wet");
+  await screen.findByText("Showing 1–25 of 26");
+  expect(button("Clear")).toBeDefined();
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(button("Favourites"));
+  await screen.findByText("Showing 1–25 of 26");
+  expect(address()).toBe("/fm23/sessions?q=wet&favorites=true");
+
+  act(() => router.history.back());
+  await screen.findByText("Showing 26–26 of 26");
+  await waitFor(() => expect(button("Favourites").getAttribute("aria-pressed")).toBe("false"));
+  expect(searchBox().value).toBe("wet");
+  act(() => router.history.back());
+  await waitFor(() => expect(searchBox().value).toBe(""));
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+  expect(within(rows()[0]!).getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  act(() => router.history.forward());
+  await waitFor(() => expect(searchBox().value).toBe("wet"));
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+});
+
+test("a hand-written address with a number as search text filters by it", async () => {
+  const sessions = [sessionMeta(1, { notes: "911 test" }), sessionMeta(2, { notes: "wet" })];
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  await openSessions("/fm23/sessions?q=911");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]!.textContent).toContain("911 test");
+  expect(searchBox().value).toBe("911");
+});
+
+/** One race a day, newest first, so session 26 is alone on the second page in both views. */
+function twoPages(extra: Parameters<typeof sessionMeta>[1] = {}) {
+  const sessions = Array.from({ length: 26 }, (_, index) => sessionMeta(index + 1, { sessionType: "race", notes: "wet", createdAt: new Date(Date.UTC(2026, 10, 30 - index, 12)).toISOString(), ...extra }));
+  return sessionRoutes(sessions, sessions.map(({ id, createdAt }) => lapMeta(id + 100, id, { createdAt })));
+}
+
+/** Holds back every navigation that starts after `hold`, as the app does while it checks access. */
+function navigationGate() {
+  let gate = Promise.resolve();
+  return {
+    beforeLoad: () => gate,
+    hold: () => {
+      const held = Promise.withResolvers<void>();
+      gate = held.promise;
+      return () => act(async () => held.resolve());
+    },
+  };
+}
+
+test("Back from an open stage on the second page returns to the first page of the unfiltered list", async () => {
+  localStorage.clear();
+  answerRequests(twoPages());
+  const { beforeLoad, hold } = navigationGate();
+  const { user, router, address } = await openSessions("/fm23/sessions", undefined, { beforeLoad });
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(searchBox());
+  await user.paste("wet");
+  await waitFor(() => expect(address()).toBe("/fm23/sessions?q=wet"));
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(stage(26, "race"));
+  await waitFor(() => expect(stage(26, "race").dataset.state).toBe("open"));
+
+  const release = hold();
+  await act(async () => router.history.back());
+  await release();
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  expect(screen.getByText("Showing 1–25 of 26")).toBeDefined();
+  expect(searchBox().value).toBe("");
+  expect(address()).toBe("/fm23/sessions");
+  expect(router.state.location.state).not.toHaveProperty("sessionsPage");
+});
+
+test("leaving with a stage open keeps the page in place and the destination's own state", async () => {
+  localStorage.clear();
+  answerRequests(twoPages());
+  const { beforeLoad, hold } = navigationGate();
+  const { user, router, address } = await openSessions("/fm23/sessions", undefined, { beforeLoad });
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Next"));
+  await screen.findByText("Showing 26–26 of 26");
+  await user.click(stage(26, "race"));
+  await waitFor(() => expect(stage(26, "race").dataset.state).toBe("open"));
+
+  const release = hold();
+  await act(async () => { void router.navigate({ to: "/fm23/sessions/26/replay/126", hash: "lap", state: { marker: "kept" } } as never); });
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+  expect(stage(26, "race").dataset.state).toBe("open");
+  await release();
+  await screen.findByText("Another page");
+  expect(address()).toBe("/fm23/sessions/26/replay/126#lap");
+  expect(router.state.location.state).toMatchObject({ marker: "kept" });
+  expect(router.state.location.state).not.toHaveProperty("sessionsPage");
+});
+
+test.each([
+  ["list", "mine", "Mine"], ["list", "others", "Others"],
+  ["events", "mine", "Mine"], ["events", "others", "Others"],
+] as const)("coming back from an opponent replay in the %s view finds the session under %s once", async (view, ownership, tabName) => {
+  localStorage.setItem("raceiq:sessions-view", view);
+  answerRequests(twoPages({ ownership }));
+  const { user } = await openSessions("/fm23/sessions", undefined, { historyState: { opponentReplayReturnSessionId: 26 } });
+  await screen.findByText("Showing 26–26 of 26");
+  expect(button(tabName).getAttribute("aria-pressed")).toBe("true");
+  const session = () => view === "list" ? rows()[0]!.dataset.state : stage(26, "race").dataset.state;
+  await waitFor(() => expect(session()).toBe(view === "list" ? "selected" : "open"));
+
+  await user.click(button("Prev"));
+  await screen.findByText("Showing 1–25 of 26");
+  await user.click(button("Favourites"));
+  await user.click(button("Favourites"));
+  expect(await screen.findByText("Showing 1–25 of 26")).toBeDefined();
 });
 
 test("a row's track name and outline open the track, the rest of the row opens its laps", async () => {
@@ -143,6 +304,64 @@ test("a driver opens, switches and closes the stages of an event, and finds the 
   expect(address()).toBe("/fm23/sessions/3/analyse/debrief");
   act(() => router.history.back());
   await waitFor(() => expect(stage(1, "race").dataset.state).toBe("open"));
+});
+
+test("on a wide window the laps open beside the list, one event at a time", async () => {
+  localStorage.clear();
+  widenWorkspace();
+  const { sessions, laps } = evening();
+  answerRequests(sessionRoutes(sessions, laps));
+  const { user, address } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  const focus = () => document.querySelector<HTMLElement>("[data-session-focus]")!;
+  const lapsButton = () => within(stage(1, "practice")).getByRole("button", { name: /lap/i });
+
+  await user.click(lapsButton());
+  expect(address()).toBe("/fm23/sessions?open=1");
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  expect(panels()).toBe(1);
+
+  await user.click(events()[0]!);
+  expect(panels()).toBe(0);
+  await user.click(lapsButton());
+  expect(within(focus()).getByRole("columnheader", { name: "Time" })).toBeDefined();
+  await user.click(lapsButton());
+  expect(panels()).toBe(0);
+});
+
+test("the event last used shows its sectors and stints, and filtering it out shows the first event", async () => {
+  localStorage.clear();
+  widenWorkspace();
+  gameStore.setState({ gameId: "fm-2023" });
+  try {
+    const { sessions, laps } = evening();
+    sessions[3]!.notes = "wet";
+    const calls = answerRequests({
+      ...sessionRoutes(sessions, laps),
+      "GET /api/sessions/1/recap": sectorRecap(1, [{ index: 1, bestLapSec: 28.5, sessionBestSec: 28.111, allTimeBestSec: 28.4, status: "record" }, { index: 2, bestLapSec: 61.5, sessionBestSec: 61.5, allTimeBestSec: 60, status: "session-best" }]),
+      "GET /api/sessions/4/recap": sectorRecap(4, [{ index: 1, bestLapSec: 33.333, sessionBestSec: 33.333, allTimeBestSec: 30, status: "session-best" }]),
+    });
+    const { user } = await openSessions("/fm23/sessions");
+    const focus = () => document.querySelector<HTMLElement>("[data-session-focus]")!;
+    const current = () => events().filter((event) => event.getAttribute("aria-current") === "true").map((event) => event.dataset.sessionEvent);
+    const detailSessions = () => [...new Set(calls.flatMap(({ path }) => /^\/api\/sessions\/(\d+)\/recap$/.exec(path)?.[1] ?? []))].sort();
+    await waitFor(() => expect(focus().textContent).toContain("S1 33.333"));
+    expect(current()).toEqual(["4"]);
+    expect(detailSessions()).toEqual(["4"]);
+
+    await user.click(within(stage(1, "practice")).getByRole("checkbox"));
+    expect(current()).toEqual(["1"]);
+    expect(within(within(focus()).getByRole("list", { name: "Stints" })).getAllByRole("listitem")[0]!.textContent).toBe("1 Practice");
+    await waitFor(() => expect(focus().textContent).toContain("S1 28.111"));
+    expect(within(focus()).getByText("28.111").className).toBe("ses-best");
+    expect(focus().textContent).toContain("S2 1:01.500");
+
+    await user.type(screen.getByPlaceholderText("Search track, car or note"), "wet");
+    await waitFor(() => expect(current()).toEqual(["4"]));
+    await waitFor(() => expect(focus().textContent).toContain("S1 33.333"));
+  } finally {
+    act(() => gameStore.setState({ gameId: null }));
+  }
 });
 
 test("selecting a stage opens nothing, and select all takes every stage", async () => {

@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../../src/lap-detector"
-import { iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
+import { iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing"
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { parseRawLapFrames, parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
@@ -23,6 +23,7 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "../../src/parser";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { loadSessionCapture, setCaptureFileFactoryForTest, clearSessionCaptureCache } from "@raceiq/backend-core/session-capture/source-loader";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
+import { sessionBinFrames } from "../support/session-frames";
 
 registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
@@ -34,19 +35,9 @@ test("direct AC Evo lap index coordinates match full parser", () => {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   const fullCache = createAcEvoParserCache();
   const indexCache = createAcEvoParserCache();
-  let offset = 0;
 
-  while (offset + 4 <= buf.length) {
-    const frameLen = buf.readUInt32LE(offset);
-    if (frameLen === META_FRAME_MAGIC) {
-      if (offset + 8 > buf.length) break;
-      offset += 8 + buf.readUInt32LE(offset + 4);
-      continue;
-    }
-    offset += 4;
-    if (offset + frameLen > buf.length) break;
-    const triplet = unpackTriplet(buf.subarray(offset, offset + frameLen));
-    offset += frameLen;
+  for (const { frame } of sessionBinFrames(buf)) {
+    const triplet = unpackTriplet(frame);
     if (!triplet) continue;
 
     const full = parseAcEvoBuffers(triplet.physics, triplet.graphics, triplet.staticData, fullCache);

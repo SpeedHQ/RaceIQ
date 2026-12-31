@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { m } from "@raceiq/client-platform/messages";
 import { carGrouping, type LogbookCar } from "./cars";
 import { CarPhoto, PiTag } from "./parts";
-import { PRESSABLE, SECTION_HEADING } from "./styles";
+import { CARD, PRESSABLE, SECTION_HEADING } from "./styles";
 
 const SHELF_COPY = {
   maker: { title: m.logbook_all_cars_by_maker, hint: m.logbook_pick_maker },
@@ -29,7 +29,7 @@ export function CarShelves({ gameId, cars }: { gameId: GameId; cars: LogbookCar[
   const openCars = open === undefined ? [] : shelves.get(open)!.toSorted((a, b) => (b.pi ?? 0) - (a.pi ?? 0));
 
   return (
-    <section data-testid="logbook-shelves">
+    <section data-testid="logbook-shelves" className={CARD}>
       <h2 className={SECTION_HEADING}>{copy.title()}</h2>
       {open === undefined ? (
         <p className="text-app-text-muted">{names.length > 0 ? copy.hint() : m.logbook_no_cars_match()}</p>
@@ -51,7 +51,7 @@ export function CarShelves({ gameId, cars }: { gameId: GameId; cars: LogbookCar[
             type="button"
             aria-expanded={name === open}
             onClick={() => setPicked(name === open ? CLOSED : name)}
-            className={`flex w-full justify-between rounded-[4px] px-[6px] py-[5px] hover:bg-(--logbook-row-hover) hover:text-app-accent ${PRESSABLE} ${name === open ? "bg-app-surface-alt text-app-accent" : ""}`}
+            className={`flex w-full justify-between rounded-[4px] px-[6px] py-[5px] hover:bg-(--logbook-row-hover) hover:text-app-accent ${PRESSABLE} ${name === open ? "bg-app-selected text-app-accent" : ""}`}
           >
             <span>{name}</span>
             <span className="text-app-text-muted">{shelves.get(name)!.length}</span>

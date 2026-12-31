@@ -2,7 +2,7 @@ import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "../kunos/pack-triplet";
 
 // KNSD v1: [magic(4)][checkpoint back-distance(4)][frame length(4)]
 // [changed 64-byte block bitmap][changed blocks]. A full packed triplet is checkpoint.
-export const KUNOS_SPARSE_MAGIC = Buffer.from("KNSD", "ascii");
+const KUNOS_SPARSE_MAGIC = Buffer.from("KNSD", "ascii");
 const BLOCK_BYTES = 64;
 const MAX_FRAME_BYTES = 1024 * 1024;
 /** Validate packed source checkpoint without unpacking every replay frame. */

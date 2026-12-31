@@ -91,7 +91,7 @@ export interface LapMetrics {
  * Shared with corner detection, so parser/adapter scale corrections reach
  * both metrics and corner segmentation.
  */
-export interface SteerScale {
+interface SteerScale {
   center: number;
   range: number;
 }
@@ -269,7 +269,7 @@ function extractChannels(packets: TelemetryPacket[]): LapChannels {
  *
  * Pure: no DB, no track lookup. `getOrComputeLapMetrics` supplies the segments.
  */
-export function computeLapSegmentStats(
+function computeLapSegmentStats(
   packets: TelemetryPacket[],
   segments: NamedSegment[],
   steerScale: SteerScale,

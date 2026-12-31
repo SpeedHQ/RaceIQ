@@ -29,7 +29,7 @@ export interface SnapGuide {
   position: number;
 }
 
-export interface SnapResult {
+interface SnapResult {
   rect: CanvasRect;
   guides: SnapGuide[];
 }

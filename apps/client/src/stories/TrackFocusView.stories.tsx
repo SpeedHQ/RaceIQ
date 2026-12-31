@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
+import { expect } from "storybook/test";
+import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
+import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { TrackFocusViewInner } from "@raceiq/session-analyse/ui";
 import { downsampleLap } from "@raceiq/analysis-core/racing/laps/trace/build";
-import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 
 function makePacket(i: number, n: number, lapTime: number, wobble: number): TelemetryPacket {
   const f = i / (n - 1);
@@ -51,9 +53,16 @@ const laps: LapMeta[] = LAP_TIMES.map((t, i) => ({
 
 const telemetryByLap = new Map(laps.map((l, i) => [l.id, makeLapTelemetry(l.lapTime, i === 3 ? 40 : 6)]));
 
-const traces = laps.map((l) => downsampleLap(l.id, l.lapNumber, l.isValid, telemetryByLap.get(l.id)!, null));
+const traces = laps.flatMap((l) => {
+  const trace = downsampleLap(l.id, l.lapNumber, l.isValid, telemetryByLap.get(l.id)!, null);
+  return trace ? [{ ...trace, fuel: trace.frac.map((frac) => 1 - frac * 0.05), tireWearTrace: null }] : [];
+});
 
 const bestLap = laps.reduce((a, b) => (b.isValid && b.lapTime < a.lapTime ? b : a), laps[0]);
+
+const focusTelemetry: SemanticTuneSample[] = telemetryByLap.get(bestLap.id)!.map((packet) => ({
+  gameId: "f1-2025", positionM: { x: packet.PositionX, z: packet.PositionZ }, distanceM: packet.DistanceTraveled, speedMps: packet.Speed, fuelUnit: "fraction",
+}));
 
 const issues: TuneIssue[] = [
   { kind: "oversteer", severity: "warn", corner: "T4", distanceFrac: 0.32, detail: "Rear steps out mid-corner at T4 (-0.15 slip angle)" },
@@ -61,8 +70,13 @@ const issues: TuneIssue[] = [
   { kind: "tyre-pressure", severity: "info", detail: "Average rear pressure trending 0.3 bar low across the stint" },
 ];
 
+const insights: LapInsight[] = [
+  { id: "late-braking", category: "driving", severity: "warning", label: "Late braking", detail: "Braked 12 m later than your best lap into T7", frameIndices: [244], occurrencePackets: [244] },
+];
+
 const meta: Meta<typeof TrackFocusViewInner> = {
   title: "Tunes/TrackFocusView",
+  decorators: [(Story) => <div className="@container/workspace min-h-screen bg-app-bg text-app-text"><Story /></div>],
   component: TrackFocusViewInner,
 };
 export default meta;
@@ -75,7 +89,7 @@ export const Default: Story = {
     baseTraces: traces,
     traces,
     primaryLapId: bestLap.id,
-    focusTelemetry: telemetryByLap.get(bestLap.id) ?? null,
+    focusTelemetry,
     focusSectorTimes: null,
     edges: null,
     corners: [
@@ -84,16 +98,30 @@ export const Default: Story = {
       { index: 2, label: "T7", distanceStart: 0.7, distanceEnd: 0.75 },
     ],
     issues,
+    insights,
     lineSpread: null,
     nominalSpanMeters: 1000,
   },
+};
+
+export const DetectorFindings: Story = {
+  args: Default.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Detector findings/ }));
+    await expect(canvas.getByText("Late braking")).toBeVisible();
+    await expect(canvas.queryByTestId("track-issues-list")).toBeNull();
+  },
+};
+
+export const Braking: Story = {
+  args: { ...Default.args, activeTab: "braking" },
 };
 
 export const NoIssues: Story = {
   args: {
     ...Default.args,
     issues: [],
-    stats: stintStats(laps),
+    insights: [],
   },
 };
 

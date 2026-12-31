@@ -61,7 +61,7 @@ test("reports malformed gzip captures as unsupported", async () => {
   expect(await response.json()).toMatchObject({
     format: "bin",
     supported: false,
-    message: "Capture is not a valid bounded gzip stream.",
+    message: "Capture is not a valid compressed recording.",
   });
 });
 

@@ -3,12 +3,12 @@ import { pointAtLapFraction } from "@raceiq/shared/racing/tracks/path";
 import { carRiskLevel, type LiveGapTrendData, type LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
-export interface LiveTrackPoint {
+interface LiveTrackPoint {
   x: number;
   z: number;
 }
 
-export interface LiveTrackCompetitor {
+interface LiveTrackCompetitor {
   carIndex: number;
   carNumber?: string;
   position: LiveTrackPoint;

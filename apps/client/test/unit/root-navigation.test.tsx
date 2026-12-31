@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, isRedi
 import { expect, test } from "bun:test";
 import { redirectForAuth } from "../../src/lib/auth-redirect";
 import { useRenderedPathname } from "../../src/lib/rendered-pathname";
-import { authStatus } from "../support/app-page";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 
 type Status = Parameters<typeof authStatus>[0];
 
@@ -41,7 +41,7 @@ test("the shell keeps the shown page's address until the next page is ready", as
 test("a visitor finishes setup, then login, then the welcome before a page opens", () => {
   expect(redirectOf({ pending: true, authenticated: false }, "/fm23/sessions?day=1")).toEqual({ to: "/onboarding", search: { redirect: "/fm23/sessions?day=1", welcome: undefined } });
   expect(redirectOf({ authenticated: false, protected: true }, "/fm23/sessions")).toEqual({ to: "/login", search: { redirect: "/fm23/sessions" } });
-  expect(redirectOf({ onboardingComplete: false }, "/fm23")).toEqual({ to: "/onboarding", search: { redirect: "/fm23", welcome: true } });
+  expect(redirectOf({ setupDue: true }, "/fm23")).toEqual({ to: "/onboarding", search: { redirect: "/fm23", welcome: undefined } });
   expect(redirectOf({}, "/fm23?welcome")).toEqual({ to: "/onboarding", search: { redirect: "/fm23?welcome", welcome: true } });
   expect(redirectOf({}, "/fm23")).toBeNull();
 });
@@ -49,5 +49,5 @@ test("a visitor finishes setup, then login, then the welcome before a page opens
 test("the access pages themselves never redirect", () => {
   expect(redirectOf({ pending: true, authenticated: false }, "/onboarding")).toBeNull();
   expect(redirectOf({ authenticated: false }, "/login")).toBeNull();
-  expect(redirectOf({ onboardingComplete: false }, "/onboarding?welcome")).toBeNull();
+  expect(redirectOf({ setupDue: true }, "/onboarding?welcome")).toBeNull();
 });

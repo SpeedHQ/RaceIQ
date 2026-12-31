@@ -17,7 +17,7 @@
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/race-strategy"
   },
   "dependencies": {
-    "@assistant-ui/react": "0.15.40",
+    "@assistant-ui/react": "0.15.46",
     "@raceiq/assistant-ui": "workspace:*",
     "@raceiq/client-platform": "workspace:*",
     "@raceiq/client-ui": "workspace:*",
@@ -26,15 +26,15 @@
     "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
-    "ai": "7.1.5",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
+    "ai": "7.1.21",
     "react": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@libsql/client": "^0.18.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",

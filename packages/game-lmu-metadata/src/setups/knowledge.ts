@@ -31,15 +31,15 @@ export interface AdviceAvailability {
   /** Fail closed when applicability cannot be established, not when unsupported. */
   readonly unknown?: true;
 }
-export interface AdviceItem<T> { readonly item: T; readonly availability: AdviceAvailability }
-export interface Compensation { readonly id: string; readonly text: string }
-export interface ParameterAdvice { readonly id:string; readonly group:string; readonly name:string; readonly upLabel:string; readonly downLabel:string; readonly does:string; readonly up:{readonly effects:readonly string[];readonly compensations:readonly Compensation[]}; readonly down:{readonly effects:readonly string[];readonly compensations:readonly Compensation[]}; readonly linked:readonly {readonly id:string;readonly reason:string}[]; readonly note:string }
-export interface SymptomCause { readonly id:string; readonly label:string; readonly fix:string }
-export interface SymptomAdvice { readonly id:string; readonly group:string; readonly name:string; readonly description:string; readonly quick:string; readonly causes:readonly SymptomCause[] }
-export interface PresetTarget { readonly section:string; readonly key:string; readonly label:string; readonly delta:number|null }
-export interface PresetAdvice { readonly id:string; readonly group:string; readonly name:string; readonly description:string; readonly noAbs:boolean; readonly targets:readonly PresetTarget[] }
-export type AdviceCause = SymptomCause & { readonly availability: AdviceAvailability };
-export type AdvicePresetTarget = PresetTarget & { readonly availability: AdviceAvailability };
+interface AdviceItem<T> { readonly item: T; readonly availability: AdviceAvailability }
+interface Compensation { readonly id: string; readonly text: string }
+interface ParameterAdvice { readonly id:string; readonly group:string; readonly name:string; readonly upLabel:string; readonly downLabel:string; readonly does:string; readonly up:{readonly effects:readonly string[];readonly compensations:readonly Compensation[]}; readonly down:{readonly effects:readonly string[];readonly compensations:readonly Compensation[]}; readonly linked:readonly {readonly id:string;readonly reason:string}[]; readonly note:string }
+interface SymptomCause { readonly id:string; readonly label:string; readonly fix:string }
+interface SymptomAdvice { readonly id:string; readonly group:string; readonly name:string; readonly description:string; readonly quick:string; readonly causes:readonly SymptomCause[] }
+interface PresetTarget { readonly section:string; readonly key:string; readonly label:string; readonly delta:number|null }
+interface PresetAdvice { readonly id:string; readonly group:string; readonly name:string; readonly description:string; readonly noAbs:boolean; readonly targets:readonly PresetTarget[] }
+type AdviceCause = SymptomCause & { readonly availability: AdviceAvailability };
+type AdvicePresetTarget = PresetTarget & { readonly availability: AdviceAvailability };
 export const LMU_PARAMETERS: readonly ParameterAdvice[] = [
   {
     "id": "pressure",
@@ -1991,7 +1991,7 @@ export const LMU_SYMPTOMS: readonly SymptomAdvice[] = [
     ]
   }
 ];
-export const LMU_PRESET_ADVICE: readonly PresetAdvice[] = [
+const LMU_PRESET_ADVICE: readonly PresetAdvice[] = [
   {
     "id": "entry_under",
     "group": "entry",

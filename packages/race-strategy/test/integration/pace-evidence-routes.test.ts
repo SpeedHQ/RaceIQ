@@ -8,7 +8,7 @@ import {
   clearPaceEvidenceCache,
   clearSessionForecast,
   deleteRacePlan,
-  LAP_CONDITIONS_DERIVATION_VERSION,
+  lapConditionsVersion,
   racePlanRoutes,
   rememberSessionForecast,
 } from "@raceiq/race-strategy-core/server";
@@ -207,7 +207,7 @@ async function seedLapConditions(sessionId: number, key: Identity, count: number
     args.push(
       row.id, sessionId, key.gameId, key.carId, key.trackId, key.pi, lapSeconds, 1,
       "pace", JSON.stringify(["Medium", "Medium", "Medium", "Medium"]), "dry",
-      0, 0, "L", wearJson, wearJson, now, "ok", LAP_CONDITIONS_DERIVATION_VERSION, 0,
+      0, 0, "L", wearJson, wearJson, now, "ok", lapConditionsVersion(key.gameId), 0,
     );
   });
   await client.execute({

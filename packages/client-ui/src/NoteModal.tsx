@@ -18,12 +18,13 @@ export function NoteModal({ value, onSave, onClose }: { value?: string; onSave: 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{labels.noteTitle()}</DialogTitle>
+          <DialogTitle>{labels.noteTitle()}</DialogTitle>
         </DialogHeader>
         <textarea
           ref={ref}
           rows={5}
-          className="w-full bg-app-bg border border-app-border rounded px-2 py-1.5 text-xs text-app-text/90 outline-none resize-none focus:border-app-accent"
+          aria-label={labels.noteTitle()}
+          className="w-full resize-none rounded-xl bg-app-card-raised px-4 py-3 text-app-subtext text-app-text outline-none placeholder:text-app-text-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-accent"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -32,11 +33,11 @@ export function NoteModal({ value, onSave, onClose }: { value?: string; onSave: 
           }}
           placeholder={labels.notePlaceholder()}
         />
-        <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
-          <Button variant="app-ghost" size="app-sm" onClick={onClose}>
+        <DialogFooter>
+          <Button variant="app-ghost" onClick={onClose}>
             {labels.cancel()}
           </Button>
-          <Button variant="app-outline" size="app-sm" className="bg-app-accent/15 !border-app-accent/40 text-app-accent hover:bg-app-accent/25" onClick={commit}>
+          <Button className="border-transparent bg-app-accent font-semibold text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled" onClick={commit}>
             {labels.save()}
           </Button>
         </DialogFooter>

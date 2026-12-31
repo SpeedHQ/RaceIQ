@@ -1,5 +1,6 @@
 import { createRpcClient } from "@raceiq/client-platform/rpc/client";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LocaleCode } from "@raceiq/shared/platform/i18n/locales";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import type { TrackBoundaries, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 import type { Hono } from "hono";
@@ -40,8 +41,8 @@ export async function fetchTrackLaps(id: string, gameId?: GameId): Promise<Track
   return await response.json() as unknown as TrackLap[] | null;
 }
 
-export async function fetchTrackGuide(id: string, gameId?: GameId): Promise<ResolvedTrackGuide | null> {
-  const response = await client.api["track-guide"][":trackId"].$get(trackRequest(id, gameId));
+export async function fetchTrackGuide(id: string, gameId: GameId | undefined, locale: LocaleCode): Promise<ResolvedTrackGuide | null> {
+  const response = await client.api["track-guide"][":trackId"].$get({ ...trackRequest(id, gameId), query: { gameId, locale } });
   return await response.json() as unknown as ResolvedTrackGuide | null;
 }
 

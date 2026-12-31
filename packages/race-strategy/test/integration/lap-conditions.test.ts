@@ -12,7 +12,7 @@ import { client, db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
 import {
   DurableStrategyTracker,
-  LAP_CONDITIONS_DERIVATION_VERSION,
+  lapConditionsVersion,
   backfillLapConditions,
   getLapConditions,
   getLapConditionsBackfillProgress,
@@ -132,7 +132,7 @@ describe("lap conditions capture and backfill", () => {
       wetness: "unknown",
       fuelUnit: "tankFraction",
       status: "ok",
-      derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+      derivationVersion: lapConditionsVersion("fm-2023"),
     });
     for (const [actual, expected] of [[row!.fuelStart, 0.8], [row!.fuelEnd, 0.6]] as const) expect(actual).toBeCloseTo(expected, 5);
     expect(row!.wearStart!.map((value) => Number(value?.toFixed(3)))).toEqual([0.1, 0.1, 0.1, 0.1]);
@@ -190,7 +190,7 @@ describe("lap conditions capture and backfill", () => {
       wearEnd: [0, 0, 0, 0],
       recordedAt: "2026-02-01T00:00:00.000Z",
       status: "ok",
-      derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+      derivationVersion: lapConditionsVersion("fm-2023"),
       damaged: false,
     });
     expect(await getLapConditionsBackfillProgress()).toEqual({ pending: 3, done: false });

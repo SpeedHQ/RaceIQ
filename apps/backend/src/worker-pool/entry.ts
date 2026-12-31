@@ -8,14 +8,15 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
+import { registerRaceRoomTrack } from "@raceiq/game-raceroom-metadata/index";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { serveWorkerJobs } from "@raceiq/worker-pool/serve";
 import { initServerGameAdapters } from "../games/init";
 import { initMotecTargets } from "../games/motec-init";
 import { workerJobs } from "./jobs";
 
-initGameAdapters(featureFlags().gt7);
-initServerGameAdapters();
+initGameAdapters(featureFlags());
+initServerGameAdapters(featureFlags());
 initMotecTargets();
 
 /** The main thread can discover cars and tracks while this worker is alive. */
@@ -25,6 +26,7 @@ async function hydrateDiscoveredIdentities(): Promise<void> {
   injectDiscoveredIRacingIdentity(await listDiscoveredCars("iracing"), await listDiscoveredTracks("iracing"));
   injectDiscoveredLMUIdentity(await listDiscoveredCars("lmu"), await listDiscoveredTracks("lmu"));
   injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"), await listDiscoveredTracks("ams2"));
+  for (const { trackId, name } of await listDiscoveredTracks("raceroom")) registerRaceRoomTrack(trackId, name);
 }
 
 serveWorkerJobs({

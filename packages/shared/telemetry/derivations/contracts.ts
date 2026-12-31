@@ -1,6 +1,6 @@
 import type { TelemetryLinkKind } from "../catalog/contracts";
 
-export type DerivationMissingDataPolicy =
+type DerivationMissingDataPolicy =
   | "unavailable"
   | "hold-last"
   | "interpolate"
@@ -8,38 +8,30 @@ export type DerivationMissingDataPolicy =
 
 export type MappingStatus = TelemetryLinkKind;
 
-export interface MappingInputRequirement {
+interface MappingInputRequirement {
   semanticId: string;
   acceptedMappings: readonly MappingStatus[];
   required: boolean;
 }
 
-export interface DerivationOutput {
+interface DerivationOutput {
   semanticId: string;
   unit: string;
   valueType: "number" | "boolean" | "enum" | "string";
 }
 
-export interface DerivationWindow {
+interface DerivationWindow {
   durationMs?: number;
   samples?: number;
   alignment: "event-time" | "frame-order";
 }
 
-export type DerivationState =
-  | "ok"
-  | "missing"
-  | "stale"
-  | "invalid"
-  | "not-applicable"
-  | "error";
-
-export interface DerivationResultValue<T> {
+interface DerivationResultValue<T> {
   state: "ok";
   value: T;
 }
 
-export interface DerivationResultUnavailable {
+interface DerivationResultUnavailable {
   state: "missing" | "invalid" | "not-applicable" | "error";
   reason?: string;
 }

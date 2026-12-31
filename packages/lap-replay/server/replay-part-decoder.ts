@@ -1,4 +1,3 @@
-import { gunzipSync } from "node:zlib";
 import { getLapSliceSource, readLapSlicePackets, readLapSliceStart } from "@raceiq/backend-core/db/lap-range-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { readLapSliceBytes, type LapSliceSource } from "@raceiq/backend-core/db/lap-slices";
@@ -6,6 +5,7 @@ import type { LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-s
 import { createRawCaptureIdentity, type RawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
 import { visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
 import { encodeParserBootstrapFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { decodeStoredPiece } from "@raceiq/capture-formats/session/stored-file";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeReplayPart, type ReplayPartSamples, type SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -118,7 +118,7 @@ async function readNativeSlices(source: LapSliceSource, replay: LapReplaySource,
   const { parserState } = slices[firstSlice]!;
   const bytes = Buffer.concat([
     ...(parserState ? [encodeParserBootstrapFrame(gameId, parserState)] : []),
-    ...stored.map((member, position) => gunzipSync(member, { maxOutputLength: slices[numbers[position]!]!.decodedLength })),
+    ...stored.map((piece, position) => decodeStoredPiece(piece, slices[numbers[position]!]!.decodedLength)),
   ]);
   let rawByteOffset = firstSlice === 0 ? frameByteOffset : -1;
   for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {

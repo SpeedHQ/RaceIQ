@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 
-export const EMPTY_PANEL_LAYOUT = { widths: {}, railWidth: null };
+const EMPTY_PANEL_LAYOUT = { widths: {}, railWidth: null };
 
 /** Desktop panel layouts live in server settings, shared by every spec on the seeded server. */
 export async function resetPanelLayouts(request: APIRequestContext) {

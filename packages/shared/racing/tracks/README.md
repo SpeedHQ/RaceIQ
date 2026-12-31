@@ -12,9 +12,9 @@ Track contracts and neutral geometry/storage primitives support maps, AI prompts
 - **Core contracts:** `facts.ts`, `geometry.ts`, `keys.ts`, `named-segments.ts`, `segment-label.ts`.
 - **Math/data helpers:** `coords.ts`, `projection.ts`, `path.ts`, `sectors.ts`.
 - **Track identity/catalog:** metadata-owner `racing/tracks/catalogs/*`; cross-game names under `@raceiq/game-catalogs/racing/tracks/resolve-name`.
-- **Persistence and cache:** `storage/files.ts`, `storage/meta.ts`, `storage/cache.ts`.
+- **Persistence and cache:** `storage/files.ts`, `storage/meta.ts`.
 - **Geometry sources:** cross-game outlines/extracted geometry under `@raceiq/game-catalogs/racing/tracks/geometry/`; neutral `geometry/shared.ts` remains shared.
-- **Runtime capture:** cross-game recording outlines under `@raceiq/game-catalogs/racing/tracks/recording/outlines`. Shared `recording/curbs.ts` only detects segments from telemetry; curb maps are not recorded or used for calibration.
+- **Runtime capture:** cross-game recording outlines under `@raceiq/game-catalogs/racing/tracks/recording/outlines`. Curb maps are not recorded or used for calibration.
 - **Curation pipeline:** `curation/generate.ts`, `curation/join.ts`, `curation/segment-align-detect.ts`, `curation/segment-align-match.ts`, `curation/segment-align-validate.ts`, `curation/verified.ts`, `curation/coverage.ts`.
 - **Authored guides:** `guide/data.ts`, `guide/types.ts`.
 
@@ -23,11 +23,11 @@ Track contracts and neutral geometry/storage primitives support maps, AI prompts
 - `geometry/`
 - `recording/`
 - `curation/`
-- `guide/` — contracts and loaders for static data in `packages/shared/data/tracks/guides/`.
+- `guide/` — contracts and loaders for static data in `packages/shared/data/tracks/guides/`. Translations are in `guides/<locale>/<slug>.json`; the track Info page shows the whole guide in English when a translation is missing or breaks a rule, and AI prompts always use English.
 
 ## Data split and join contract
 - `packages/shared/data/tracks/meta/<slug>.json`: physical roster only (turn numbers, names, groups, straights).
-- `packages/shared/data/tracks/<gameId>/<slug>-segments.json`: geometry only (fraction ranges per segment key).
+- `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json`: geometry only (fraction ranges per segment key).
 - `joinSegments` builds display-ready labeled segments from one facts file + one geometry file.
 - `splitSegments` is inverse for editors/normalization loops.
 - Fact keys come from `keys.ts`; straight keys are `s<number>` and corner keys are `t<number>` or `tN-M`.
@@ -98,7 +98,7 @@ Map correspondence matters beyond counts: Montréal T10 is the main hairpin and 
 
 ## Browser vs Node boundary
 ### Browser-safe imports
-- `facts.ts`, `geometry.ts`, `keys.ts`, `named-segments.ts`, `segment-label.ts`, `projection.ts`, `coords.ts`, `sectors.ts`, `path.ts`, `geometry/points.ts`, `geometry/types.ts`, `recording/curbs.ts`, `curation/join.ts`, `curation/segment-align-detect.ts`, and `curation/segment-align-match.ts`.
+- `facts.ts`, `geometry.ts`, `keys.ts`, `named-segments.ts`, `segment-label.ts`, `projection.ts`, `coords.ts`, `sectors.ts`, `path.ts`, `geometry/points.ts`, `geometry/types.ts`, `curation/join.ts`, `curation/segment-align-detect.ts`, and `curation/segment-align-match.ts`.
 
 ### Node-only leaves
 - Metadata-owner catalog readers and game-catalogs name/outline composition; shared `detect-hints.ts`, `storage/*`, `geometry/shared.ts`, `guide/data.ts`, `curation/generate.ts`, `curation/coverage.ts`, `curation/verified.ts`, and `curation/segment-align-validate.ts`.
@@ -113,7 +113,7 @@ Map correspondence matters beyond counts: Montréal T10 is the main hairpin and 
 
 ## Add/extend safely
 - Add/modify facts for a layout in `packages/shared/data/tracks/meta/<slug>.json` and keep turn numbering complete and ordered.
-- Add/refresh one-game geometry in `packages/shared/data/tracks/<gameId>/<slug>-segments.json` via generation.
+- Add/refresh one-game geometry in `packages/game-<gameId>-metadata/assets/tracks/<slug>-segments.json` via generation.
 - For new game support, add the catalog loader to its metadata owner and map shared names only for verified one-to-one equivalents.
 - For generated geometry, use:
   - `bun run tracks:segments --track <slug> [--game <gameId>]` for dry run.

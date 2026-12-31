@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises";
-import { gunzipSync } from "node:zlib";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { decodeStoredPiece } from "@raceiq/capture-formats/session/stored-file";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { fileIdentity } from "../session-capture/gzip-swap";
@@ -47,10 +47,9 @@ export async function readLapSliceBytes({ path, fileIdentity: expected, index }:
  * Synchronous because the LMU parser shares one decoder that every new parser state resets. `packetLimit` stops after
  * that many packets, for callers that only need the start of a slice.
  */
-export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored: Uint8Array, packetLimit = Infinity): { decoded: DecodedLapSlice; parserState: unknown } {
+export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored: Buffer, packetLimit = Infinity): { decoded: DecodedLapSlice; parserState: unknown } {
   const { decodedLength, frameCount, parserState } = index.slices[slice]!;
-  const bytes = gunzipSync(stored, { maxOutputLength: decodedLength });
-  if (bytes.length !== decodedLength) throw new Error("Lap slice does not have its recorded length");
+  const bytes = decodeStoredPiece(stored, decodedLength);
   const game = getServerGame(index.gameId);
   const fresh: unknown = game.createParserState?.() ?? null;
   if (parserState && !game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${index.gameId}`);

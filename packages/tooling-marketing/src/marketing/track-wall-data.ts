@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { ROOT_DIR } from "../root";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { fnv1a } from "@raceiq/shared/core/fnv1a";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
@@ -31,12 +32,13 @@ const GAME_META: Record<GameId, { label: string; tag: string }> = {
   iracing: { label: "iRacing", tag: "iRacing" },
   ams2: { label: "Automobilista 2", tag: "AMS2" },
   lmu: { label: "Le Mans Ultimate", tag: "LMU" },
+  raceroom: { label: "RaceRoom Racing Experience", tag: "RaceRoom" },
   gt7: { label: "Gran Turismo 7", tag: "GT7" },
 };
 
 type MapKind = "inline-svg" | "none";
 
-export interface MarketingTrackRecord {
+interface MarketingTrackRecord {
   key: string;
   gameId: GameId;
   gameLabel: string;
@@ -54,20 +56,11 @@ export interface MarketingTrackRecord {
   mapKind: MapKind;
 }
 
-export interface MarketingTrackWallFixture {
+interface MarketingTrackWallFixture {
   schemaVersion: 1;
   synthetic: true;
   games: Array<{ gameId: GameId; label: string; tag: string; count: number }>;
   tracks: MarketingTrackRecord[];
-}
-
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
 }
 
 function downsample(points: Point[], maxPoints = 96): Point[] {
@@ -100,7 +93,7 @@ function record(gameId: GameId, trackId: string, info: { name: string; location:
   const meta = GAME_META[gameId];
   const key = `${gameId}:${trackId}`;
   const outline = OUTLINE_PROVIDERS[gameId]?.outline(trackId, { sharedName: info.commonTrackName }) ?? null;
-  const iracingMap = gameId === "iracing" && info.mapUrl ? resolve(ROOT_DIR, "packages/game-iracing/assets/iracing-track-maps", `${trackId}.svg`) : null;
+  const iracingMap = gameId === "iracing" && info.mapUrl ? resolve(ROOT_DIR, "packages/game-iracing/assets/tracks/source", `${trackId}.svg`) : null;
   const mapSrc = outline ? outlineDataUrl(outline)
     : iracingMap && existsSync(iracingMap)
       ? `data:image/svg+xml;base64,${readFileSync(iracingMap).toString("base64")}`

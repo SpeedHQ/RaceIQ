@@ -1,12 +1,10 @@
-export { FreeRoamRouteTab, TrackViewer, type TrackViewerTab } from "./TrackViewer";
+export { FreeRoamRouteTab, TrackViewer } from "./TrackViewer";
+export { GamePackNotice } from "./GamePackNotice";
 export { TrackCardVisual, TRACK_CARD_SHELL_CLASS } from "./track/TrackCard";
 export { TrackDetailRoute } from "./track/TrackDetailRoute";
+export { TrackInfoPanel } from "./track/TrackInfoPanel";
 export { FreeRoamRoutePage } from "./track/free-roam/FreeRoamRoutePage";
 export { TrackDetail } from "./track/TrackDetail";
-export { TrackInfoPanel } from "./track/TrackInfoPanel";
 export { InlineTrackMap } from "./track/InlineTrackMap";
-export { CommunityLeaderboard } from "./track/CommunityLeaderboard";
-export { CatalogTrackSetups } from "./track/CatalogTrackSetups";
-export { TrackDebugPanel } from "./track/debug/TrackDebugPanel";
 export { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "./track/acc/acc-links";
-export { F125SetupValues } from "./track/f1/f125-setup-groups";
+export { SETUP_GROUPS } from "./track/f1/f125-setup-groups";

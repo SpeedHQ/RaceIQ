@@ -1,5 +1,4 @@
 import { Effect, Schedule } from "effect";
-import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
@@ -34,7 +33,8 @@ import { initServerGameAdapters } from "../games/init";
 import { RadioProducer } from "../radio-worker/producer";
 import { answerCall, createCaller } from "./calls";
 import { createFrameQueue } from "./frame-queue";
-import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, LogLevel, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
+import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
+import { forwardConsole } from "./forward-console";
 import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
 import { createGameSource, type GameSource, type SourceReaders } from "./sources";
@@ -66,10 +66,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const data = workerData as LiveWorkerData;
   const send = (message: WorkerToMain): void => port.postMessage(message);
 
-  for (const level of ["debug", "info", "warn", "error"] satisfies LogLevel[]) {
-    console[level] = (...args: unknown[]) => send({ type: "log", level, text: format(...args) });
-  }
-  console.log = console.info;
+  forwardConsole(send);
 
   const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
   const disconnectLeases = configureDatabaseWriteWorkerTransport({
@@ -86,6 +83,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setExperimentRunForwarder({
     publish: (runId, kind) => send({ type: "experiment-run", runId, kind }),
     liveSessionChanged: (session) => send({ type: "experiment-live-session", session }),
+    inPitsChanged: (inPits) => send({ type: "experiment-in-pits", inPits }),
   });
 
   let publishedState = "";
@@ -228,8 +226,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   };
 
   const start = async (): Promise<void> => {
-    initGameAdapters(featureFlags().gt7);
-    initServerGameAdapters();
+    initGameAdapters(featureFlags());
+    initServerGameAdapters(featureFlags());
     applySettings();
     setLiveIssuesEnabled(data.liveIssuesEnabled);
     await initDb();

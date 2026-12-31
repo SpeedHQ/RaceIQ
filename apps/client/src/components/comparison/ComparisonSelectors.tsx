@@ -13,6 +13,39 @@ import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 
 type TrackGroup = { trackId: string; trackName: string; laps: LapMeta[] };
 
+export function ComparisonTrackSelect({ trackGroups, selectedTrack, setSelectedTrack, ariaLabel, className }: {
+  trackGroups: TrackGroup[];
+  selectedTrack: string | null;
+  setSelectedTrack: (value: string | null) => void;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  return (
+    <SearchSelect
+      id="compare-track"
+      ariaLabel={ariaLabel}
+      className={className}
+      value={selectedTrack ?? ""}
+      onChange={(value) => setSelectedTrack(value || null)}
+      options={trackGroups.map((group) => ({ value: group.trackId, label: `${group.trackName} (${group.laps.length} ${m.pitwindow_laps()})` }))}
+      placeholder={m.compare_search_tracks()}
+    />
+  );
+}
+
+export function ReferenceModeToggle({ referenceMode, onReferenceModeChange }: {
+  referenceMode: "player" | "opponent";
+  onReferenceModeChange: (mode: "player" | "opponent") => void;
+}) {
+  return (
+    <div role="group" aria-label={m.compare_lap_b()} className="flex gap-1">
+      <button type="button" aria-pressed={referenceMode === "player"} onClick={() => onReferenceModeChange("player")}
+        className={`rounded-sm border px-2 py-2 text-app-label focus-visible:outline-2 focus-visible:outline-app-accent ${referenceMode === "player" ? "border-app-accent text-app-accent" : "border-app-border text-app-text-secondary"}`}>{m.compare_reference_mine()}</button>
+      <button type="button" aria-pressed={referenceMode === "opponent"} onClick={() => onReferenceModeChange("opponent")}
+        className={`rounded-sm border px-2 py-2 text-app-label focus-visible:outline-2 focus-visible:outline-app-accent ${referenceMode === "opponent" ? "border-app-accent text-app-accent" : "border-app-border text-app-text-secondary"}`}>{m.compare_reference_opponents()}</button>
+    </div>
+  );
+}
 
 export function ComparisonSelectors({
   trackGroups,
@@ -63,13 +96,7 @@ export function ComparisonSelectors({
         <label htmlFor="compare-track" className="text-app-caption text-app-text-muted uppercase tracking-wider">
           {m.label_track()}
         </label>
-        <SearchSelect
-          id="compare-track"
-          value={selectedTrack ?? ""}
-          onChange={(value) => setSelectedTrack(value || null)}
-          options={trackGroups.map((group) => ({ value: group.trackId, label: `${group.trackName} (${group.laps.length} ${m.pitwindow_laps()})` }))}
-          placeholder={m.compare_search_tracks()}
-        />
+        <ComparisonTrackSelect trackGroups={trackGroups} selectedTrack={selectedTrack} setSelectedTrack={setSelectedTrack} />
       </div>
       <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[220px]">
         <div className="flex items-center gap-1.5">
@@ -87,12 +114,7 @@ export function ComparisonSelectors({
       </div>
       {onReferenceModeChange && <div className="flex min-w-0 flex-col gap-1">
         <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_lap_b()}</span>
-        <div role="group" aria-label={m.compare_lap_b()} className="flex gap-1">
-          <button type="button" aria-pressed={referenceMode === "player"} onClick={() => onReferenceModeChange?.("player")}
-            className={`rounded-sm border px-2 py-2 text-app-label focus-visible:outline-2 focus-visible:outline-app-accent ${referenceMode === "player" ? "border-app-accent text-app-accent" : "border-app-border text-app-text-secondary"}`}>{m.compare_reference_mine()}</button>
-          <button type="button" aria-pressed={referenceMode === "opponent"} onClick={() => onReferenceModeChange?.("opponent")}
-            className={`rounded-sm border px-2 py-2 text-app-label focus-visible:outline-2 focus-visible:outline-app-accent ${referenceMode === "opponent" ? "border-app-accent text-app-accent" : "border-app-border text-app-text-secondary"}`}>{m.compare_reference_opponents()}</button>
-        </div>
+        <ReferenceModeToggle referenceMode={referenceMode} onReferenceModeChange={onReferenceModeChange} />
       </div>}
       {referenceMode === "opponent" ? <OpponentLapSelector
         key={`${selectedTrack}:${lapAId}:${opponentLapId}`}

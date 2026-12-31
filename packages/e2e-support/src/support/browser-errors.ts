@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
 
-export interface BrowserErrorCollector {
+interface BrowserErrorCollector {
   readonly errors: string[];
 }
 
 const DEFAULT_IGNORED_PATTERNS = [
   /THREE\.GLTFLoader: Couldn't load texture/,
   /\/api\/replay\/(?:f1|evo)-scene\/car\.glb/,
+  /\/game-images\/[^/]+\/tracks\/index\.json/,
 ];
 
 export function collectBrowserErrors(page: Page, ignoredPatterns: readonly RegExp[] = DEFAULT_IGNORED_PATTERNS): BrowserErrorCollector {

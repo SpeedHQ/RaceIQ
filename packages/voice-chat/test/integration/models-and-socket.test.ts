@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { VoiceChatModelStatus, VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
 import { createListenSocketHandlers, type ListenSocket } from "../../server/listen-socket";
 import { createSpeechModelService } from "../../server/model-installer";
-import { SPEECH_MODEL_FILES, SPEECH_RUNTIME_VERSION, speechRuntimeFor } from "../../server/models";
+import { SPEECH_MODEL_FILES, SPEECH_MODELS, SPEECH_RUNTIME_VERSION, speechRuntimeFor } from "../../server/models";
 import { createRecognizer, type RecognitionWorker } from "../../server/recognizer";
 import type { RecognitionCommand } from "../../server/recognition-protocol";
 import { assertLoadable } from "../../server/speech-files";
@@ -38,6 +38,42 @@ describe("speech model install", () => {
     const models = createSpeechModelService({ root, language: () => "fr" });
     expect(models.status()).toMatchObject({ language: "fr", model: "parakeet-0.6b-v3", state: "missing" });
   });
+});
+
+test("an install reports one rising progress through downloading and unpacking", async () => {
+  const work = mkdtempSync(join(root, "progress-"));
+  const pack = (name: string, folder: string, files: readonly string[]) => {
+    mkdirSync(join(work, folder), { recursive: true });
+    for (const file of files) writeFileSync(join(work, folder, file), crypto.getRandomValues(new Uint8Array(60_000)));
+    expect(Bun.spawnSync(["tar", "-czf", join(work, name), "-C", work, folder]).exitCode).toBe(0);
+    const bytes = readFileSync(join(work, name));
+    return { bytes, asset: { name, bytes: bytes.length, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } };
+  };
+  const runtime = pack("engine.tgz", "package", ["engine.node"]);
+  const model = pack("model.tgz", "model", SPEECH_MODEL_FILES);
+  const vad = pack("vad.tgz", "vad", ["vad"]);
+  const directory = join(work, "installed");
+  const seen: NonNullable<VoiceChatModelStatus["progress"]>[] = [];
+  const models = createSpeechModelService({
+    root: directory,
+    language: () => "en",
+    runtime: [{ package: "engine", sha256: runtime.asset.sha256, bytes: runtime.asset.bytes }],
+    vad: vad.asset,
+    models: { ...SPEECH_MODELS, "parakeet-110m": { ...SPEECH_MODELS["parakeet-110m"], ...model.asset, directory: "model" } },
+    fetchImpl: async (url) => {
+      seen.push(models.status().progress!);
+      const { bytes } = String(url).includes("engine") ? runtime : String(url).includes("vad") ? vad : model;
+      return new Response(new Uint8Array(bytes));
+    },
+  });
+  expect(models.install().progress).toEqual({ stage: "downloading", percent: 0 });
+  const watch = setInterval(() => { const { progress } = models.status(); if (progress) seen.push(progress); }, 0);
+  await models.settled();
+  clearInterval(watch);
+  expect(models.status()).toMatchObject({ state: "installed", downloadBytes: 0 });
+  const percents = seen.map((item) => item.percent);
+  expect(percents).toEqual(percents.toSorted((a, b) => a - b));
+  expect(seen.some((item) => item.stage === "unpacking" && item.percent > 50)).toBe(true);
 });
 
 test("a stalled download fails and can be retried", async () => {

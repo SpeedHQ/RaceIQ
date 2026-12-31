@@ -15,7 +15,8 @@ import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/frami
 import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { runSplitWorker, splitCapturePromise, verifyManifest } from "@raceiq/capture-splitting";
+import { splitCapturePromise, verifyManifest } from "@raceiq/capture-splitting";
+import { runSplitWorker } from "@raceiq/capture-splitting/client";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { prepareLapWindowsForSplit } from "@raceiq/backend-core/session-capture/split-windows";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";

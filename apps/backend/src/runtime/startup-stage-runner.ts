@@ -6,11 +6,11 @@ export class StartupStageError extends Schema.TaggedError<StartupStageError>()("
   cause: Schema.Defect(),
 }) {}
 
-export type StartupStageResult =
+type StartupStageResult =
   | { type: "complete"; finish: Effect.Effect<void, StartupStageError> }
   | { type: "blocked"; reason: string };
 
-export interface StartupStage<Id extends string = string> {
+interface StartupStage<Id extends string = string> {
   readonly id: Id;
   readonly name: string;
   /** Still runs after an earlier stage blocked or failed; its own outcome never gates the queue result. */
@@ -18,7 +18,7 @@ export interface StartupStage<Id extends string = string> {
   execute(signal: AbortSignal): Effect.Effect<StartupStageResult, StartupStageError>;
 }
 
-export interface StartupStageSpec<Id extends string, Result> {
+interface StartupStageSpec<Id extends string, Result> {
   readonly id: Id;
   readonly name: string;
   independent?: boolean;
@@ -78,7 +78,7 @@ export function orderStartupStages<const Key extends string>(
   return order.map((key) => registry[key](key));
 }
 
-export type StartupLifecycleState<Id extends string = string> =
+type StartupLifecycleState<Id extends string = string> =
   | { state: "pending" }
   | { state: "running"; stage: Id }
   | { state: "waiting"; stage: Id; reason: string }

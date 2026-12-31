@@ -10,8 +10,8 @@ import type {
 export type ResultSessionType = "practice" | "qualifying" | "race" | "other" | "unknown";
 export type ResultClassification = RaceResultStatus;
 export type PitService = "tyres" | "fuel" | "combined" | "unknown";
-export type PitLinkage = "linked" | "unlinked" | "unknown";
-export type RaceEventType = "pit" | "position-change" | "penalty";
+type PitLinkage = "linked" | "unlinked" | "unknown";
+type RaceEventType = "pit" | "position-change" | "penalty";
 
 export interface PitEvent {
   eventType?: RaceEventType;
@@ -30,7 +30,7 @@ export interface PitEvent {
   source: Record<string, unknown>;
 }
 
-export interface PositionChangeEvent extends PitEvent {
+interface PositionChangeEvent extends PitEvent {
   eventType: "position-change";
   lapNumber: number;
   positionBefore: number;

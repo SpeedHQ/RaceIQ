@@ -8,7 +8,7 @@ test("a driven track is found, opened and shows its laps", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto(`/${FORZA.prefix}/tracks`, { waitUntil: "domcontentloaded" });
   await page.getByRole("searchbox", { name: "Search tracks", exact: true }).fill(FORZA.trackName);
-  await page.getByTestId(`logbook-film-${FORZA.trackId}`).click();
+  await page.getByTestId(`logbook-pick-${FORZA.trackId}`).click();
   await expect(page.getByTestId("logbook-detail").getByRole("heading", { name: FORZA.trackName, exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "Open track", exact: true }).click();

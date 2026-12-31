@@ -138,7 +138,7 @@ describe("F1 2025 session 2026-04-22 11:42 — lap times and sector splits", () 
     const checked = (await replay()).laps.filter((lap) => lap.isValid && lap.sectors);
     expect(checked.length).toBeGreaterThan(1);
     for (const lap of checked) {
-      expect(await computeLapSectors("19", lap.packets, lap.lapTime, { policy: getServerGame("f1-2025").lapPolicy })).toEqual(lap.sectors);
+      expect(await computeLapSectors("19", "f1-2025", lap.packets, lap.lapTime, { policy: getServerGame("f1-2025").lapPolicy })).toEqual(lap.sectors);
     }
   });
 });

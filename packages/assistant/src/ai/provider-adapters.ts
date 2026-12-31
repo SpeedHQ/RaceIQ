@@ -17,10 +17,11 @@ import type {
 import { baseUrlFor } from "@raceiq/assistant/ai/provider-endpoints";
 import { describeCompatibleApiFailure } from "@raceiq/assistant/ai/provider-capabilities";
 import { DEFAULT_RETRY_POLICY, isRetryableStatus, parseRetryAfter, retryDelayMs } from "./provider-resilience";
+import type { LocalReasoningPolicy } from "./lm-studio-reasoning";
 import { setResolvedAiInternals } from "./resolved-ai-internals";
 import type { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 
-export type ProviderAdapterConfig = {
+type ProviderAdapterConfig = {
   feature: AiFeature;
   model: string;
   thinkingBudget?: number | null;
@@ -28,6 +29,40 @@ export type ProviderAdapterConfig = {
 
 function promptFor(input: TextRequest): string {
   return input.system ? `${input.system}\n\n${input.prompt}` : input.prompt;
+}
+
+function runCompatibleText(
+  input: TextRequest,
+  model: string,
+  endpoint: string,
+  apiKey: string | undefined,
+): Promise<AiResult> {
+  return runOpenAiCompatible({
+    prompt: promptFor(input),
+    apiKey,
+    endpoint,
+    model,
+    temperature: input.temperature,
+    maxOutputTokens: input.maxOutputTokens,
+  });
+}
+
+function runCompatibleStructured<T>(
+  input: StructuredRequest<T>,
+  model: string,
+  endpoint: string,
+  apiKey: string | undefined,
+): Promise<AiResult> {
+  return runOpenAiCompatible({
+    prompt: promptFor(input),
+    apiKey,
+    endpoint,
+    model,
+    schema: input.schema as unknown as object,
+    schemaName: input.schemaName,
+    temperature: input.temperature,
+    maxOutputTokens: input.maxOutputTokens,
+  });
 }
 
 export class GeminiProviderAdapter {
@@ -50,6 +85,7 @@ export class GeminiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateText(input: TextRequest): Promise<AiResult> {
     return runGeminiRequest({
       prompt: promptFor(input),
@@ -61,6 +97,7 @@ export class GeminiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
     return runGeminiRequest({
       prompt: promptFor(input),
@@ -92,6 +129,7 @@ export class OpenAiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateText(input: TextRequest): Promise<AiResult> {
     return runOpenAiCompatible({
       prompt: promptFor(input),
@@ -102,6 +140,7 @@ export class OpenAiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
     return runOpenAiCompatible({
       prompt: promptFor(input),
@@ -123,7 +162,7 @@ export class OpenAiCompatibleProviderAdapter {
   readonly #endpoint: string;
   readonly #apiKey?: string;
 
-  constructor(config: ProviderAdapterConfig & { endpoint: string; apiKey?: string }) {
+  constructor(config: ProviderAdapterConfig & { endpoint: string; apiKey?: string; reasoningPolicy?: LocalReasoningPolicy }) {
     this.feature = config.feature;
     this.model = config.model;
     this.#endpoint = config.endpoint;
@@ -133,31 +172,17 @@ export class OpenAiCompatibleProviderAdapter {
       model: this.model,
       localEndpoint: this.#endpoint,
       apiKey: this.#apiKey,
+      reasoningPolicy: config.reasoningPolicy,
     });
   }
 
   generateText(input: TextRequest): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleText(input, this.model, this.#endpoint, this.#apiKey);
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      schema: input.schema as unknown as object,
-      schemaName: input.schemaName,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleStructured(input, this.model, this.#endpoint, this.#apiKey);
   }
 }
 
@@ -266,31 +291,15 @@ export class DeepSeekProviderAdapter {
   }
 
   generateText(input: TextRequest): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleText(input, this.model, this.#endpoint, this.#apiKey);
   }
 
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      schema: input.schema as unknown as object,
-      schemaName: input.schemaName,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleStructured(input, this.model, this.#endpoint, this.#apiKey);
   }
 }
 
-export type AnyProviderAdapter =
+type AnyProviderAdapter =
   | GeminiProviderAdapter
   | OpenAiProviderAdapter
   | AnthropicProviderAdapter
@@ -309,10 +318,4 @@ export function resolvedAiFromAdapter(adapter: AnyProviderAdapter): ResolvedAi {
   const modelAdapter: { readonly mastraModel: BoundMastraModel } = adapter;
   setResolvedAiInternals(resolved, { model: modelAdapter.mastraModel });
   return resolved;
-}
-export function unsupportedAiOperation(feature: AiFeature, provider: AiProvider, operation: string): never {
-  throw new AiProviderError(
-    `${operation} is not supported for ${provider} provider on ${feature} feature.`,
-    { code: "unsupported-operation", provider },
-  );
 }

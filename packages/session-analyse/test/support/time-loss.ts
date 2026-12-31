@@ -14,13 +14,14 @@ export const LAPS = [101, 102, 103].map((id) => lapMeta(id, { gameId: "acc" }));
 /** How much of a lap's loss has built up at each of the 11 points: a tenth in T1, six tenths in T2, the rest in T3. */
 const LOSS_SO_FAR = [0, 0, 0, 0.1, 0.1, 0.4, 0.7, 0.7, 0.7, 1, 1];
 
-function timedLaps(laps: LapMeta[]) {
+/** `lossSoFar` gives a lap its own loss at each point, in seconds. */
+function timedLaps(laps: LapMeta[], lossSoFar: Record<number, number[]> = {}) {
   const set = alignedLaps(laps);
-  return { ...set, laps: set.laps.map((lap) => ({ ...lap, elapsedTimeS: Float32Array.from(LOSS_SO_FAR, (share, index) => index * 9.1 + (lap.lapTime - 91) * share) })) };
+  return { ...set, laps: set.laps.map((lap) => ({ ...lap, elapsedTimeS: Float32Array.from(LOSS_SO_FAR, (share, index) => index * 9.1 + (lossSoFar[lap.lapId]?.[index] ?? (lap.lapTime - 91) * share)) })) };
 }
 
-export const alignedAnswer = (laps: LapMeta[] = LAPS) => ({ body }: { body: { ids: number[] } }) =>
-  encodeAlignedLapSet(timedLaps(body.ids.map((id) => laps.find((lap) => lap.id === id)!)));
+export const alignedAnswer = (laps: LapMeta[] = LAPS, lossSoFar?: Record<number, number[]>) => ({ body }: { body: { ids: number[] } }) =>
+  encodeAlignedLapSet(timedLaps(body.ids.map((id) => laps.find((lap) => lap.id === id)!), lossSoFar));
 
 export function timeLossRoutes(laps: LapMeta[] = LAPS, extra: Record<string, object> = {}): Record<string, object> {
   return sessionRoutes(laps, {

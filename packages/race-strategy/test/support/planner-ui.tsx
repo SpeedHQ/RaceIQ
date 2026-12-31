@@ -8,8 +8,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { aggregateRacePlanEvidence } from "@raceiq/race-strategy-core/contracts/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { RacePlan, RacePlanGenerationReadiness, RacePlanStintInput, RacePlanSummary } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RacePlan, RacePlanGenerationReadiness, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import type { PaceEvidence, RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { racePlanSummary } from "@raceiq/shared/test-support/race-plan-summary";
 
 initGameAdapters();
 
@@ -116,10 +117,6 @@ export function racePlan(overrides: Partial<RacePlan> = {}): RacePlan {
   };
 }
 
-function planSummary(plan: RacePlan): RacePlanSummary {
-  return { id: plan.id, name: plan.name, gameId: plan.gameId, carId: plan.carId, trackId: plan.trackId, pi: plan.pi, totalLaps: plan.totalLaps, stintCount: plan.stints.length, weather: plan.weather ?? "any", createdAt: plan.createdAt, updatedAt: plan.updatedAt };
-}
-
 export function ownSession(id: number, overrides: Partial<SessionMeta> = {}): SessionMeta {
   return { id, gameId, carId, trackId, ownership: "mine", processing: { state: "ready" }, createdAt: "2026-01-01T00:00:00.000Z", ...overrides } as SessionMeta;
 }
@@ -130,7 +127,7 @@ export function pageRoutes(plans: RacePlan[] = [], overrides: Record<string, Rep
     "GET /api/sessions": [ownSession(7)],
     "GET /api/tracks": catalog.tracks,
     "GET /api/cars": catalog.cars,
-    "GET /api/race-plans/summaries": () => ({ plans: plans.map(planSummary) }),
+    "GET /api/race-plans/summaries": () => ({ plans: plans.map(racePlanSummary) }),
     "GET /api/race-plans/active": { plans: [] },
     ...Object.fromEntries(plans.map((plan) => [`GET /api/race-plans/${plan.id}`, plan])),
     "GET /api/race-plans/generation-evidence": evidenceFrom(stintSummary()),

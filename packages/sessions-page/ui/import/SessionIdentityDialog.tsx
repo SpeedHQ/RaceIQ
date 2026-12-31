@@ -1,15 +1,16 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-export interface SessionIdentity {
+interface SessionIdentity {
   carId: string;
   trackId: string;
 }
 
-export interface SessionIdentityDialogProps {
+interface SessionIdentityDialogProps {
   gameId: GameId;
   initialCarId?: string | null;
   initialTrackId?: string | null;
@@ -54,22 +55,22 @@ export function SessionIdentityDialog({ gameId, initialCarId, initialTrackId, on
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
       <DialogContent showCloseButton={!saving}>
-        <DialogHeader><DialogTitle>Assign session car and track</DialogTitle></DialogHeader>
-        {carsLoading || tracksLoading ? <p className="text-app-text-muted">Loading catalog…</p> : (
+        <DialogHeader><DialogTitle>{m.session_identity_title()}</DialogTitle></DialogHeader>
+        {carsLoading || tracksLoading ? <p className="text-app-text-muted">{m.session_identity_loading()}</p> : (
           <div className="grid gap-3">
             {carsError || tracksError ? <div role="alert" className="text-app-danger">
-              <p>Could not load game catalog.</p>
-              <Button variant="ghost" onClick={() => { void refetchCars(); void refetchTracks(); }}>Retry</Button>
+              <p>{m.session_identity_error()}</p>
+              <Button variant="ghost" onClick={() => { void refetchCars(); void refetchTracks(); }}>{m.label_retry()}</Button>
             </div> : <>
-              <label className="grid gap-1 text-app-text-dim">Car<SearchSelect value={carId} onChange={setCarId} options={carOptions} placeholder="Search cars" /></label>
-              <label className="grid gap-1 text-app-text-dim">Track<SearchSelect value={trackId} onChange={setTrackId} options={trackOptions} placeholder="Search tracks" /></label>
+              <label className="grid gap-1 text-app-text-dim">{m.label_car()}<SearchSelect value={carId} onChange={setCarId} options={carOptions} placeholder={m.logbook_search_cars()} /></label>
+              <label className="grid gap-1 text-app-text-dim">{m.label_track()}<SearchSelect value={trackId} onChange={setTrackId} options={trackOptions} placeholder={m.logbook_search_tracks()} /></label>
             </>}
           </div>
         )}
         {error && <p role="alert" className="text-app-danger">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={() => void save()} disabled={carsLoading || tracksLoading || carsError || tracksError || saving || !carOptions.some((option) => option.value === carId) || !trackOptions.some((option) => option.value === trackId)}>{saving ? "Saving…" : "Save"}</Button>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>{m.common_cancel()}</Button>
+          <Button onClick={() => void save()} disabled={carsLoading || tracksLoading || carsError || tracksError || saving || !carOptions.some((option) => option.value === carId) || !trackOptions.some((option) => option.value === trackId)}>{saving ? m.common_saving() : m.common_save()}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

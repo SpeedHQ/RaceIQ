@@ -11,7 +11,7 @@
 - `native-sources.ts`, `source-supervisor.ts`, and `live-readers.ts` supervise Windows-native telemetry readers and expose active readers to diagnostics routes.
 - `config/` resolves environment, persisted settings, and development-versus-compiled paths.
 - `platform/` contains desktop, credential-store, launch-on-login, tray, and PowerShell integration.
-- `update/` owns release discovery, update state, tray/browser notification, download, and installer launch.
+- `update/` owns release discovery, update state, tray/browser notification, and install requests to the desktop host.
 - `logger.ts`, `desktop.ts`, `options.ts`, and `dev-studio.ts` provide process-wide runtime facilities.
 
 ## Boundaries and invariants
@@ -23,7 +23,7 @@
 - Native process detection is Windows-only and polls every two seconds. Reader references are cleared before asynchronous stops so one source instance has clear ownership.
 - Shutdown stops the compressor first, then settles recorder flush, native-source stop, and recording-mode source stops before exiting. Signal registration and task ordering must not move casually.
 - Runtime orchestrates game, database, telemetry, session-capture, tune-sync, route, and shared-data domains; those domains retain their own parsing, persistence, and policy. Cross-domain moves or new shared layers require a separate dependency-cycle pass.
-- Update checks preserve `LOCAL_INSTALLER` and development override behavior, GitHub release metadata, browser/tray notification payloads, four-hour scheduling, Windows-only installation, and the delayed exit after installer launch.
+- Update checks preserve the `DEV_FORCE_UPDATE` override, GitHub release metadata, browser/tray notification payloads, and four-hour scheduling. Only the desktop host installs updates; other servers link to the release page, and Docker servers name the image.
 
 ## Testing
 

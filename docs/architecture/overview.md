@@ -58,6 +58,10 @@ Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, c
 
 Track geometry (boundaries, outlines, lengths, maps) is served per game by a `TrackGeometryProvider` on `ServerGameAdapter.trackGeometry`; server consumers resolve it only through `getTrackGeometry(gameId)` in `packages/tracks-catalogue/server/track-geometry.ts`. Geometry and parsed positions share one canonical frame (real-world handedness, X right, Z down); extractors and parsers own each game's mirroring quirk, so no loader, projection or renderer flips coordinates. See [track data](../../packages/shared/data/tracks/README.md#coordinate-frame).
 
+### Game asset packs
+
+Release builds do not contain track maps, car images or birds-eye pictures. They come from releases of [`raceiq-game-packs`](https://github.com/SpeedHQ/raceiq-game-packs), which have one zip per game and a `.json` that describes it. `packages/backend-core/runtime/asset-packs/` finds the newest release with the same major version as `packages/shared/data/game-packs.json` and downloads the packs of the shown games into `<data directory>/asset-packs/<gameId>/<contentVersion>`, once the driver has chosen the games. A replaced version stays until the next start, because an open page can still need its files. Read pack files only through `gamePackFile` or `gameTrackSvgFile` in `packages/shared/platform/runtime/asset-packs.ts`; both return `null` while a file is missing. Cache results with `createPackCache`, so a newly installed pack is used without a restart. Source, Docker and local builds never download packs and read their own files. See [ADR 0034](../adr/0034-game-asset-packs-in-the-data-directory.md) and [ADR 0037](../adr/0037-game-packs-in-their-own-repository.md).
+
 ## Telemetry data flow
 
 1. UDP sources enter through `apps/backend/src/runtime/udp-listener.ts`; native sources enter through their adapter-owned readers.
@@ -76,7 +80,7 @@ Track geometry (boundaries, outlines, lengths, maps) is served per game by a `Tr
 SQLite migration v64 persists capture-derived dashboard evidence and a `capture_ready` gate. The revision-checked publication model is implemented by `packages/backend-core/db/dashboard-summary-queries.ts`; `DASHBOARD_PROCESSOR_VERSION` is 5. Source mutations mark durable per-session work state, while publication replaces derived contributions only when the source revision observed by the candidate is still current.
 Migration v65 idempotently restores a missing `dashboard_backfill_cursor` table and its singleton row on existing databases, preserving any cursor already present.
 
-The backend starts `startDashboardProcessor()` during runtime boot and awaits its stop during graceful shutdown. Its resumable keyset backfill cursor, capture readiness, dirty flags, and retry schedule live in SQLite. The worker publishes metadata before expensive capture facts, streams one session capture through the game parser without constructing another lap detector, yields after each batch of 25 sessions, and persists retry timing/error codes after failures. Pending evidence remains distinct from unavailable evidence; incomplete capture work is not published as complete.
+The backend starts `startDashboardProcessor()` during runtime boot and awaits its stop during graceful shutdown. Its resumable keyset backfill cursor, capture readiness, dirty flags, and retry schedule live in SQLite. The worker publishes metadata before expensive capture facts, streams one session capture through the game parser without constructing another lap detector, yields after each batch of 25 sessions, and persists retry timing/error codes after failures. Pending evidence remains distinct from unavailable evidence; incomplete capture work is not published as complete. A session summarised before its game's asset pack is installed has no track length; installing the pack makes the processor read its capture again.
 
 Live recording and import pipelines publish observed facts from their existing packet-processing pass. A completed-capture checkpoint makes those facts eligible for publication; file lifecycle changes explicitly invalidate or safely preserve them. Capture fingerprints describe parsed record content, independent of file size or modification time, so lossless compression does not change content identity.
 
@@ -109,6 +113,7 @@ Phase 5 benchmark entrypoints use isolated fixtures and never target the applica
 
 ## Related architecture
 
+- [Driver corner analytics](driver-corner-analytics.md)
 - [Lap detection](lap-detection.md)
 - [Lap telemetry cache](lap-cache.md)
 - [Race results](race-results.md)

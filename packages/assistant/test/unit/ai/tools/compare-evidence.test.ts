@@ -12,7 +12,7 @@ const facts = { fullThrottleDistancePct: equal, brakeOnM: missing, brakeReleaseM
 
 test("only retrieved facts can become advice; unknown, duplicate and unmeasured priorities never reach the driver", async () => {
   const session = compareEvidenceSession({
-    pair: { A: { id: 20, lapNumber: 1 }, B: { id: 12, lapNumber: 2 }, seconds: faster, faster: "B", target: "A", speedUnit: "km/h", segments: [{ name: "Hairpin", secondsAMinusB: 0 }, { name: "Exit", secondsAMinusB: null }] },
+    pair: { A: { id: 20, lapNumber: 1 }, B: { id: 12, lapNumber: 2 }, seconds: faster, faster: "B", speedUnit: "km/h", segments: [{ name: "Hairpin", secondsAMinusB: 0 }, { name: "Exit", secondsAMinusB: null }] },
     rows: [{ name: "Hairpin", type: "corner", timing: equal, facts, cue: { kind: "brake", phase: "entry", changeM: 5, atM: 120 } }, { name: "Exit", type: "straight", timing: missing, facts, cue: null }],
   });
   const focus = ["Unknown", "Exit", "Hairpin", "Hairpin"];
@@ -50,20 +50,20 @@ for (const [phase, phaseAt] of [["corner entry", 15], ["the geometric apex", 45]
     test(`matched paths: ${direction} at ${phase}, independent of lap order and track handedness`, async () => {
       for (const mirror of [false, true]) {
         const slow = lap(1, 90, 12, 0, phaseAt, mirror), fast = lap(2, 88, 12, offset, phaseAt, mirror);
-        const detail = `Bend: Try a line 1 m ${direction} at ${phase}.`;
-        for (const [a, b, target] of [[slow, fast, "A"], [fast, slow, "B"]] as const) {
+        for (const [a, b] of [[slow, fast], [{ ...slow, id: 3 }, fast]] as const) {
           const [tip] = await coaching(a, b);
-          expect(tip.targetLap).toBe(target);
-          expect(tip.detail).toStartWith(`${detail} [${target}→${target === "A" ? "B" : "A"} @ `);
+          expect(tip.targetLap).toBe("A");
+          expect(tip.detail).toStartWith(`Bend: Try a line 1 m ${direction} at ${phase}. [A→B @ `);
           expect(tip.detail).toEndWith(` m: Δ ${offset > 0 ? "+" : ""}${offset} m]`);
         }
+        expect(await coaching(fast, slow)).toEqual([]);
       }
     });
   }
 }
-test("coaching evidence keeps the forced target lap when lap A is faster", async () => {
+test("corner coaching keeps its cues when lap A is faster", async () => {
   const fast = lap(1, 88, 12, 1, 45), slow = lap(2, 90, 12, 0, 45);
-  const [tip] = await coaching(fast, slow, { target: "A", coastCorners: new Set() });
+  const [tip] = await coaching(fast, slow, { coastCorners: new Set() });
   expect(tip.targetLap).toBe("A");
   expect(tip.detail).toStartWith("Bend: Try a line 1 m tighter at the geometric apex. [A→B @ ");
   expect(tip.detail).toEndWith(" m: Δ -1 m]");
@@ -73,8 +73,28 @@ test("matched brake onset produces earlier and later cues without positions; cli
   for (const [brakeAt, instruction] of [[17, "later"], [7, "earlier"], [0, null], [100, null]] as const) {
     const fast = lap(2, 88, brakeAt, 0, 45);
     for (const p of [...slow.telemetry, ...fast.telemetry]) p.PositionX = p.PositionZ = 0;
-    const result = await coaching(fast, slow);
-    expect(result).toEqual(instruction ? [{ tip: "Bend", targetLap: "B", detail: `Bend: Try braking 5 m ${instruction} than your current marker. [B→A @ 12 m: Δ ${instruction === "later" ? "+5" : "-5"} m]` }] : []);
-    expect(await coaching({ ...fast, lapTime: 90 }, slow)).toEqual([]);
+    const result = await coaching(slow, fast);
+    expect(result).toEqual(instruction ? [{ tip: "Bend", targetLap: "A", detail: `Bend: Try braking 5 m ${instruction} than your current marker. [A→B @ 12 m: Δ ${instruction === "later" ? "+5" : "-5"} m]` }] : []);
+    expect(await coaching(slow, { ...fast, lapTime: 90 })).toEqual([]);
   }
+});
+test("a faster lap A is still coached at the corner it loses to lap B, and nowhere else", async () => {
+  const halves = [{ name: "First", type: "corner" as const, startFrac: 0, endFrac: 0.5 }, { name: "Second", type: "corner" as const, startFrac: 0.5, endFrac: 1 }];
+  const timed = (id: number, seconds: number, first: number, second: number, brakes: readonly number[]) => {
+    const base = lap(id, seconds, 0, 0, 45);
+    let clock = 0;
+    const telemetry = base.telemetry.map((p, i) => {
+      if (i) clock += i <= 45 ? first : second;
+      return { ...p, CurrentLap: clock, TimestampMS: Math.round(clock * 1000), PositionX: 0, PositionZ: 0, Brake: brakes.some(at => i >= at && i < at + 6) ? 200 : 0 };
+    });
+    return { ...base, telemetry };
+  };
+  const a = timed(1, 88, 0.12, 0.08, [4, 48]), b = timed(2, 90, 0.1, 0.14, [9, 53]);
+  const session = compareEvidenceSession(compareEvidence(a, b, halves, false));
+  await session.tools.read_compare_pair.execute!({}, {});
+  await session.tools.read_compare_segments.execute!({ names: [] }, {});
+  const report = session.render({ focus: [] }, "en");
+  expect(report.verdict).toStartWith("Lap A");
+  expect(report.coaching.map(({ tip, targetLap }) => ({ tip, targetLap }))).toEqual([{ tip: "First", targetLap: "A" }]);
+  expect(report.segments[1].action).toBe("No change selected.");
 });

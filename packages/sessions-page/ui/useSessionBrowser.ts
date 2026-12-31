@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { SessionNames } from "../contracts";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { useSessionList } from "./useSessionList";
@@ -17,11 +17,15 @@ type SessionBrowserInput = {
 };
 
 export function useSessionBrowser({ gameId, isLoading, sessions, allLaps, lapsBySession, names, setExpandedSessions }: SessionBrowserInput) {
-  const [page, setPage] = useState(0);
-  const { view, openSessionId, tab, activity, setTab, setActivity, setView, replaceSearch } = useSessionsUrl(gameId, setPage);
-  const list = useSessionList({ sessions, allLaps, lapsBySession, names, tab, activity, setPage });
-  const { setOpenSessionId } = useSessionPaging({ isLoading, list, sessions, names, view, tab, activity, openSessionId, replaceSearch, setPage, setExpandedSessions });
-  const slice = useSessionPageSlice(list, view, page);
+  const url = useSessionsUrl(gameId);
+  const { view, openSessionId, tab, activity, query, favoriteOnly, savedPage, setPage, clearFilters } = url;
+  const list = useSessionList({ sessions, allLaps, lapsBySession, names, tab, activity, query, favoriteOnly, clearFilters, setPage });
+  const { setOpenSessionId } = useSessionPaging({ isLoading, list, sessions, names, url, setExpandedSessions });
+  const slice = useSessionPageSlice(list, view, savedPage ?? 0);
   const toolbarActivity = gameId === "ac-evo" ? activity : null;
-  return { view, openSessionId, tab, toolbarActivity, setTab, setActivity, setView, list, setOpenSessionId, slice, setPage };
+  return {
+    view, openSessionId, tab, toolbarActivity, favoriteOnly, list, slice, setOpenSessionId, setPage,
+    searchText: url.searchText, setSearch: url.setSearch, setFavoriteOnly: url.setFavoriteOnly,
+    setTab: url.setTab, setActivity: url.setActivity, setView: url.setView,
+  };
 }

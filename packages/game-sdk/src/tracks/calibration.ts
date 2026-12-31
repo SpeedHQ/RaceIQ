@@ -1,13 +1,13 @@
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
-export interface Transform {
+interface Transform {
   scale: number;
   rotation: number; // radians
   tx: number;
   tz: number;
 }
 
-export interface AlignmentPair {
+interface AlignmentPair {
   source: Point;
   target: Point;
   targetProgress: number;
@@ -15,10 +15,10 @@ export interface AlignmentPair {
 
 const FIT_RETAIN_FRACTION = 0.8;
 
-export const MIN_POINT_SEPARATION_SQ = 25; // 5m squared
-export const MIN_CALIBRATION_POINTS = 50;
+const MIN_POINT_SEPARATION_SQ = 25; // 5m squared
+const MIN_CALIBRATION_POINTS = 50;
 
-export const STATIC_ALIGNMENT_OFFSET_STEPS = 36;
+const STATIC_ALIGNMENT_OFFSET_STEPS = 36;
 
 /**
  * Keep points that are at least `minSeparationSq` away from the previous kept point.
@@ -38,7 +38,7 @@ function pushIfFarEnough(points: Point[], point: Point, minSeparationSq: number)
 /**
  * Filter zero points and downsample by fixed spatial spacing.
  */
-export function collectSpatiallyDistinct(points: Point[], minSeparationSq: number): Point[] {
+function collectSpatiallyDistinct(points: Point[], minSeparationSq: number): Point[] {
   const filtered: Point[] = [];
   for (const p of points) {
     if (p.x === 0 && p.z === 0) continue;
@@ -47,13 +47,13 @@ export function collectSpatiallyDistinct(points: Point[], minSeparationSq: numbe
   return filtered;
 }
 
-export function squaredDistance(a: Point, b: Point): number {
+function squaredDistance(a: Point, b: Point): number {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   return dx * dx + dz * dz;
 }
 
-export function fitPairs(pairs: AlignmentPair[]): { transform: Transform; active: AlignmentPair[] } {
+function fitPairs(pairs: AlignmentPair[]): { transform: Transform; active: AlignmentPair[] } {
   let active = pairs;
   for (let pass = 0; pass < 2; pass++) {
     const transform = procrustes(active.map(pair => pair.source), active.map(pair => pair.target));
@@ -88,7 +88,7 @@ function centroid(points: Point[]): Point {
  * to map `source` points onto `target` points (both same length).
  * Returns the transform to apply to ALL source-space points.
  */
-export function procrustes(source: Point[], target: Point[]): Transform {
+function procrustes(source: Point[], target: Point[]): Transform {
   const n = source.length;
   const cSrc = centroid(source);
   const cTgt = centroid(target);
@@ -122,7 +122,7 @@ export function procrustes(source: Point[], target: Point[]): Transform {
 /**
  * Apply transform to a point (from source space to outline space).
  */
-export function applyTransform(p: Point, t: Transform): Point {
+function applyTransform(p: Point, t: Transform): Point {
   const cos = Math.cos(t.rotation);
   const sin = Math.sin(t.rotation);
   return {
@@ -134,7 +134,7 @@ export function applyTransform(p: Point, t: Transform): Point {
 /**
  * Sample points on a closed polygon by normalized arc-length fraction.
  */
-export function sampleByArc(points: Point[], arcLens: number[], sampleCount: number, fractionOffset = 0): Point[] {
+function sampleByArc(points: Point[], arcLens: number[], sampleCount: number, fractionOffset = 0): Point[] {
   const out: Point[] = new Array(sampleCount);
   for (let i = 0; i < sampleCount; i++) {
     out[i] = interpolateAtFrac(points, arcLens, i / sampleCount + fractionOffset);
@@ -142,14 +142,14 @@ export function sampleByArc(points: Point[], arcLens: number[], sampleCount: num
   return out;
 }
 
-export function hasUsableOutline(outline: Point[]): boolean {
+function hasUsableOutline(outline: Point[]): boolean {
   if (outline.length < 2 || outline.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.z))) {
     return false;
   }
   return normalizedArcLengths(outline).some((value, index, values) => index > 0 && value > values[index - 1]!);
 }
 
-export interface LapFitResult {
+interface LapFitResult {
   transform: Transform;
   rmse: number;
   points: number;
@@ -201,7 +201,7 @@ export function fitLapToTrack(
 /**
  * Compute cumulative arc length for a closed polygon, normalized to [0, 1].
  */
-export function normalizedArcLengths(pts: Point[]): number[] {
+function normalizedArcLengths(pts: Point[]): number[] {
   const dists = [0];
   for (let i = 1; i < pts.length; i++) {
     const dx = pts[i].x - pts[i - 1].x;
@@ -217,7 +217,7 @@ export function normalizedArcLengths(pts: Point[]): number[] {
 /**
  * Interpolate a point on a polyline at a given normalized arc length fraction.
  */
-export function interpolateAtFrac(pts: Point[], arcLens: number[], frac: number): Point {
+function interpolateAtFrac(pts: Point[], arcLens: number[], frac: number): Point {
   // Wrap fraction to [0, 1)
   const f = ((frac % 1) + 1) % 1;
   // Binary search for the segment

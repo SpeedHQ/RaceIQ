@@ -11,16 +11,14 @@ import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
-import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { CHAT_TONE_PROMPT, CORNER_COACHING_FORMAT, DELTA_TABLE_PROMPT, LMU_SETUP_KNOWLEDGE_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { cornerAnswerRules, cornerCoachingStep, isGeneralPaceQuestion } from "../tools/corner-coaching";
 import { lapOverviewContextKey, lapOverviewTools } from "../tools/segment-gaps";
 
-const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about one current lap and, when asked, the other laps in its session. Lap context, telemetry summary, and (if available) the previous structured analysis are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
+const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about one current lap and, when asked, the other laps in its session. Lap context and a telemetry summary are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
 
-Current request context is authoritative over all earlier chat history, assistant claims, tool results, or cached analysis. When current context includes revised data, use it even if history contains older data; never repeat obsolete values as current.
-Answer coaching questions from lap telemetry even when no structured report exists. Only call generate_lap_analysis when the driver explicitly asks to generate a report.
+Current request context is authoritative over all earlier chat history, assistant claims, or tool results. When current context includes revised data, use it even if history contains older data; never repeat obsolete values as current.
 
 The supplied context covers only the current lap, but other laps in the session are available through tools. When the driver asks about other laps or the session, call list_session_laps, then inspect the relevant laps with get_lap_insights, requesting several laps in parallel in one step. For brake-point or driven-line advice on one of those laps, call get_corner_coaching with that lapId; without a lapId it coaches the current lap. To compare one corner across several laps, pass their lapIds to compare_corner_across_laps in one call. Never say other laps are unavailable unless list_session_laps returned none this turn, even if an earlier reply said so. Say which laps you checked.
 
@@ -55,7 +53,7 @@ export function requiresLapInsightsLookup(requestContext?: { get: (key: string) 
 }
 
 /** Questions about other laps need the session roster, which also unlocks those laps for the read-only tools. */
-export function requiresSessionLapsLookup(requestContext?: { get: (key: string) => unknown }): boolean {
+function requiresSessionLapsLookup(requestContext?: { get: (key: string) => unknown }): boolean {
   const text = getLatestChatTurnText(requestContext);
   return !isGeneralPaceQuestion(text) &&
     /\b(?:(?:other|another|different|previous|earlier|all|every|each)\s+(?:(?:of\s+)?(?:the|my)\s+)?(?:\w+\s+)?laps?|laps?\s*#?\d+|(?:in|across|over|throughout|during)\s+(?:this|the|my)\s+(?:\w+\s+)?(?:session|stint))\b/i.test(text);
@@ -87,7 +85,7 @@ export function lapChatPrepareStep(requestContext: { get: (key: string) => unkno
   };
 }
 
-export type LapChatGroundingProcessor = Processor & Required<Pick<Processor, "processLLMRequest">>;
+type LapChatGroundingProcessor = Processor & Required<Pick<Processor, "processLLMRequest">>;
 
 /** Fresh model-facing context without changing persisted conversation or system-role ordering. */
 export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
@@ -116,15 +114,15 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
       role: "user",
       content: [{
         type: "text",
-        text: `Current request context supplied by RaceIQ:\n${context}\n\nCurrent driver request:\n${driverRequest}\n\nAnswer only this current driver request using the current context, not an earlier request or obsolete conversation values. For requested corner measurements, use this turn's get_corner_metrics or compare_corner_across_laps result only. If unavailable, report its reason and stop without other corners, cached verdicts, or tuning advice.${stepNumber > 0 ? " A tool has already executed for this request; use its result above instead of repeating an identical lookup." : " No tool has executed for this current request yet. Earlier tool results belong to previous requests. If the current request asks for measured corner values, execute get_corner_metrics now before answering; do not infer availability from the export or history."}`,
+        text: `Current request context supplied by RaceIQ:\n${context}\n\nCurrent driver request:\n${driverRequest}\n\nAnswer only this current driver request using the current context, not an earlier request or obsolete conversation values. For requested corner measurements, use this turn's get_corner_metrics or compare_corner_across_laps result only. If unavailable, report its reason and stop without other corners or tuning advice.${stepNumber > 0 ? " A tool has already executed for this request; use its result above instead of repeating an identical lookup." : " No tool has executed for this current request yet. Earlier tool results belong to previous requests. If the current request asks for measured corner values, execute get_corner_metrics now before answering; do not infer availability from the export or history."}`,
       }],
     });
     return { prompt: ordered };
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
-  const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis, extraTools);
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, extraTools: ExtraTools = {}) {
+  const tools = agentToolRegistry.lapChat(resolveLapCorners, extraTools);
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",

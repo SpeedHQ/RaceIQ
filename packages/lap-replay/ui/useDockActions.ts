@@ -12,12 +12,14 @@ interface DockActionsInput {
   editing: boolean;
   narrow: boolean;
   pageLocked: boolean;
+  customizable: boolean;
   pages: WorkspacePages;
   pagePresets: readonly WorkspacePagePreset[];
   store: WorkspaceLayoutStore;
   edit: DockEditing;
   rename: PageRename;
   undo: PageUndo;
+  resetLayout: () => void;
 }
 
 /** Why a page cannot be edited or created right now; undefined when it can. */
@@ -28,9 +30,9 @@ function blockedReasons(narrow: boolean, pageLocked: boolean, pageCount: number)
   return { create: limit, edit: pageLocked ? limit : undefined };
 }
 
-function dockActionsFor({ editing, narrow, pageLocked, pages, pagePresets, store, edit, rename, undo }: DockActionsInput): DockAction[] {
-  if (editing) return [];
-  const { desktopLayout, desktopRef, applyDesktop } = store;
+function dockActionsFor({ editing, narrow, pageLocked, customizable, pages, pagePresets, store, edit, rename, undo, resetLayout }: DockActionsInput): DockAction[] {
+  if (editing || !customizable) return [];
+  const { loaded, desktopLayout, desktopRef, applyDesktop } = store;
   const { activeIndex, tabs } = pages;
   const blocked = blockedReasons(narrow, pageLocked, pages.count);
   const position = tabs.findIndex((tab) => tab.index === activeIndex);
@@ -49,6 +51,7 @@ function dockActionsFor({ editing, narrow, pageLocked, pages, pagePresets, store
     { key: "dock-page-move-left", label: m.spectate_dock_page_move_left(), disabled: position <= 0, onClick: () => moveActive(tabs[position - 1]?.index) },
     { key: "dock-page-move-right", label: m.spectate_dock_page_move_right(), disabled: position < 0 || position >= tabs.length - 1, onClick: () => moveActive(tabs[position + 1]?.index) },
     { key: "dock-page-separator", type: "separator" },
+    { key: "dock-reset-layout", label: m.spectate_dock_reset_layout(), disabled: !loaded, onClick: resetLayout },
     ...(removedPresets(desktopLayout, pagePresets).length ? [{ key: "dock-page-restore", label: m.spectate_dock_page_restore_all(), onClick: () => applyDesktop(restorePresets(desktopRef.current, pagePresets)) }] : []),
     { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: tabs.length <= 1, onClick: undo.deleteActive },
   ];

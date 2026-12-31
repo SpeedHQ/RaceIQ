@@ -387,7 +387,7 @@ type VenueProgress = {
 };
 
 /** A point on the ground under a car, in world space. */
-export type RevealTarget = { x: number; y: number; z: number };
+type RevealTarget = { x: number; y: number; z: number };
 
 export interface VenueStream {
   update(worldX: number, worldZ: number, overview?: boolean, camera?: THREE.Camera): void;

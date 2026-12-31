@@ -8,6 +8,7 @@ type ProjectResult = { tests: number; passed: number };
  * which projects passed. A test counts as passed only when it ran to its expected outcome without a retry;
  * tests that never ran (max failures, interrupts) and flaky passes do not count.
  */
+// fallow-ignore-next-line unused-export -- Playwright loads this reporter through its default export by path
 export default class ReceiptReporter implements Reporter {
   private suite: Suite | undefined;
 

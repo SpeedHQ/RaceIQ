@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@raceiq/game-catalogs": "workspace:*",
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",

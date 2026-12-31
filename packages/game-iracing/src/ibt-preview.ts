@@ -2,6 +2,10 @@ import { basename } from "node:path";
 import { IRacingIbtReader } from "./ibt-reader";
 import { parseIRacingSessionInfo } from "@raceiq/capture-formats/iracing/session-info";
 import type { IRacingSessionSnapshot, IRacingValue } from "@raceiq/capture-formats/iracing/source-frame";
+import type { IbtImportPreview } from "@raceiq/shared/integrations/iracing-ibt-preview";
+
+export type { IbtImportPreview };
+
 const DRIVING_SPEED_MPS = 1;
 export const TIMING_ROLLOVER_SECONDS = 5;
 const REQUIRED_IMPORT_VARIABLES = [
@@ -14,31 +18,6 @@ interface SessionScanState {
   transitions: number;
   candidateLaps: number;
   skipFirstCompletion: boolean;
-}
-export interface IbtImportPreview {
-  gameId: "iracing";
-  fileName: string;
-  fileSize: number;
-  tickRate: number;
-  recordCount: number;
-  durationSeconds: number;
-  sessionStartDate: string;
-  trackId: string;
-  trackName: string;
-  carId: string;
-  carName: string;
-  carClassName: string;
-  missingRaceIQVariables: string[];
-  missingRequiredVariables: string[];
-  drivingFrames: number;
-  pitRoadFrames: number;
-  lapTransitions: number;
-  candidateLapCount: number;
-  maxSpeedMph: number;
-  firstDrivingRecord: number | null;
-  lastDrivingRecord: number | null;
-  canImport: boolean;
-  reason: string | null;
 }
 
 

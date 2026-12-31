@@ -60,11 +60,7 @@ export class PitTracker implements PitTrackerPort {
     this.fuelHistory = [];
     this.fuelAtLapStart = -1;
     this.lastLap = -1;
-    this.tireWearHistory = [];
-    this.wearAtLapStart = { fl: -1, fr: -1, rl: -1, rr: -1 };
-    this.recentWearCurves = [];
-    this.refWearCurve = null;
-    this.liveWearAtLapStart = { fl: 0, fr: 0, rl: 0, rr: 0 };
+    this.clearTireWear();
     this.lapTimeHistory = [];
     this.cleanLapTimes = [];
     this.lastCurrentLap = 0;
@@ -75,6 +71,10 @@ export class PitTracker implements PitTrackerPort {
   setTireWearAvailable(available: boolean): void {
     this.tireWearAvailable = available;
     if (available) return;
+    this.clearTireWear();
+  }
+
+  private clearTireWear(): void {
     this.tireWearHistory = [];
     this.wearAtLapStart = { fl: -1, fr: -1, rl: -1, rr: -1 };
     this.recentWearCurves = [];

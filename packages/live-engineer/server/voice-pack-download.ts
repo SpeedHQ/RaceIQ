@@ -26,7 +26,7 @@ async function fetchVoicePackSha256(metadataUrl: string, fetchImpl: VoicePackFet
   return sha256;
 }
 
-export type VoicePackDownloadProgress = (receivedBytes: number, totalBytes: number | null) => void;
+type VoicePackDownloadProgress = (receivedBytes: number, totalBytes: number | null) => void;
 
 export async function downloadBoundedResponse(response: Response, path: string, onProgress?: VoicePackDownloadProgress, maxBytes = MAX_VOICE_PACK_ARCHIVE_BYTES): Promise<void> {
   const declaredLength = Number(response.headers.get("content-length") ?? Number.NaN);

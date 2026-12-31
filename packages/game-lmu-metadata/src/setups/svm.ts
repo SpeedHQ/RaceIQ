@@ -25,7 +25,7 @@ import { resolveLMUCar } from "../catalog";
 import { getSvmFieldDescriptor } from "./fields";
 import { ARB_KEYS, getSvmFieldAccess } from "./capabilities";
 
-export interface SvmLine { start: number; contentEnd: number; end: number; terminator: Uint8Array }
+interface SvmLine { start: number; contentEnd: number; end: number; terminator: Uint8Array }
 export interface SvmSetting {
   id: string; section: string; key: string; index: number; display: string; line: number;
   indexStart: number; indexEnd: number; displayStart: number | null; displayEnd: number | null;
@@ -37,7 +37,7 @@ export interface SvmDocument {
   carName: string; carId: string | null; identityWarning: string | null; symmetric: number | null;
   settings: ReadonlyMap<string, SvmSetting>;
 }
-export type SvmParseResult = { ok: true; document: SvmDocument } | { ok: false; error: string; line: number | null };
+type SvmParseResult = { ok: true; document: SvmDocument } | { ok: false; error: string; line: number | null };
 export interface SvmEdit { id: string; delta: number }
 export interface SvmDiff { id: string; kind: "changed" | "added" | "removed"; before: { index: number; display: string } | null; after: { index: number; display: string } | null }
 const utf8 = new TextDecoder("utf-8", { fatal: true });

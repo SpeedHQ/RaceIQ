@@ -1,4 +1,4 @@
-import { gunzipSync } from "node:zlib";
+import { decodeStoredPiece } from "@raceiq/capture-formats/session/stored-file";
 import { MAX_CARRIED_FRAMES } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { META_FRAME_MAGIC, readFramePrefix } from "@raceiq/capture-formats/session/framing";
 import { readLapSlicePackets, readLapSliceStart } from "@raceiq/backend-core/db/lap-range-queries";
@@ -79,7 +79,7 @@ async function recordedPacketTimes(source: LapSliceSource): Promise<number[] | n
   const stored = await readLapSliceBytes(source, slices.map((_, slice) => slice));
   const times: number[] = [];
   for (const [position, { decodedLength, frameCount, packetCount, skippedPackets }] of slices.entries()) {
-    const bytes = gunzipSync(stored[position]!, { maxOutputLength: decodedLength });
+    const bytes = decodeStoredPiece(stored[position]!, decodedLength);
     const found = recordedFrameTimes(bytes, position === 0 ? frameByteOffset : 0, frameCount);
     if (!found) return null;
     const owned = frameCount - skippedPackets;

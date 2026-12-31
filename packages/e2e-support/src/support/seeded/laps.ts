@@ -2,7 +2,7 @@ import { expect, type APIRequestContext } from "@playwright/test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 
-export interface SeededLap {
+interface SeededLap {
   id: number;
   sessionId: number;
   lapNumber: number;

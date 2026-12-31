@@ -19,7 +19,7 @@ export const catalogOf = (extra: Partial<OpponentLapCatalog> = {}): OpponentLapC
   ({ playerLapId: 7, sourceRevision: "r1", opponentRetention: "retained", opponentAvailability: "complete", indexState: "ready", sessions: [], laps: [], ...extra });
 
 export const playerLap = (extra: Partial<LapMeta> = {}): LapMeta =>
-  ({ id: 7, sessionId: 3, gameId: "lmu", trackId: "bahrain", carId: "499p", lapNumber: 1, lapTime: 12, isValid: true, processing: { state: "ready", stage: null, error: null }, ...extra }) as LapMeta;
+  ({ id: 7, sessionId: 3, gameId: "lmu", trackId: "bahrain", carId: "499p", lapNumber: 1, lapTime: 12, isValid: true, createdAt: "2026-12-01T12:00:00Z", processing: { state: "ready", stage: null, error: null }, ...extra }) as LapMeta;
 
 export const select = (name: "Sessions" | "Driver" | "Recorded opponent lap") => screen.getByRole<HTMLInputElement>("combobox", { name });
 export const compareButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Compare this lap" });

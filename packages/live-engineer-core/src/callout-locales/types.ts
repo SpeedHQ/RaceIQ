@@ -2,7 +2,7 @@ import type { LapRejectReason } from "@raceiq/shared/racing/experiments/run";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 
-export type RiskyLevel = "medium" | "high";
+type RiskyLevel = "medium" | "high";
 
 export type Variants = readonly string[];
 export type TrackSide = "left" | "centre" | "right";
@@ -55,7 +55,7 @@ export interface GapLine {
   withGap(gap: string): string;
   generic: readonly [string, string];
 }
-export interface FuelLines {
+interface FuelLines {
   generic: readonly [string, string, string];
   withLaps(laps: string): readonly [string, string];
 }

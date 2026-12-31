@@ -1,25 +1,18 @@
 import { controlLabels, renderWithQueries, testQueryClient } from "@raceiq/test-dom";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 
 initGameAdapters();
 
 export const serverError = () => Response.json({ error: "test failure" }, { status: 500 });
-
-export function authStatus(overrides: Partial<AuthStatus> = {}): AuthStatus {
-  return {
-    pending: false, protected: false, authenticated: true, csrf: null, upgrade: false, overrides: [], language: "en", onboardingComplete: true,
-    features: featureFlags(), network: null, interfaces: [], activeHosts: ["127.0.0.1"], port: 3117, allowedOriginsOverride: null, ...overrides,
-  };
-}
 
 interface PageOptions {
   path: string;

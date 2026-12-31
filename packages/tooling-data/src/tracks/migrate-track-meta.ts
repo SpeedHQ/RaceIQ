@@ -16,15 +16,8 @@ import { MERGES, buildIdentityMap, type LayoutIdentity } from "./migrate-track-m
 import { applyVenueNames, buildLayout, type Conflict } from "./migrate-track-meta-layout";
 import { removeMergedLegacyFiles, writeMigrationOutputs, type BuiltLayout } from "./migrate-track-meta-files";
 
-export { MERGES, buildIdentityMap } from "./migrate-track-meta-identity";
-export { gameBlocks } from "./migrate-track-meta-input";
-export { buildLayout } from "./migrate-track-meta-layout";
-export type { Conflict } from "./migrate-track-meta-layout";
-export type { LayoutIdentity } from "./migrate-track-meta-identity";
-export type { LegacyMeta } from "./migrate-track-meta-input";
 
 const META_DIR = resolve(SHARED_DIR, "tracks", "meta");
-const TRACKS_DIR = resolve(SHARED_DIR, "tracks");
 
 interface Args {
   track?: string;
@@ -77,7 +70,7 @@ function main(): void {
   let wroteFacts = 0;
   let wroteGeom = 0;
   if (args.write) {
-    ({ wroteFacts, wroteGeom } = writeMigrationOutputs(built, META_DIR, TRACKS_DIR));
+    ({ wroteFacts, wroteGeom } = writeMigrationOutputs(built));
     removeMergedLegacyFiles(mergedAway, META_DIR);
   }
 

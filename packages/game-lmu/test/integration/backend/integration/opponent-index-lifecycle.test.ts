@@ -418,12 +418,12 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     child = startChild(dataDir, "interrupt-staging");
     const pending = parseLine<{
       lapId: number; sourcePath: string; status: number; catalog: { indexState: string; sessions: unknown[]; laps: unknown[] };
-      metrics: { sourceFramesScanned: number; blocksWritten: number };
+      metrics: { sourceFramesScanned: number; artifactsWritten: number };
     }>(await child.waitForLine("__E5_HTTP_PENDING__"), "__E5_HTTP_PENDING__");
     expect(pending.lapId).toBeGreaterThan(0);
     expect(pending.status).toBe(200);
     expect(pending.catalog).toMatchObject({ indexState: "queued", sessions: [], laps: [] });
-    expect(pending.metrics).toMatchObject({ sourceFramesScanned: 0, blocksWritten: 0 });
+    expect(pending.metrics).toMatchObject({ sourceFramesScanned: 0, artifactsWritten: 0 });
 
     const staging = parseLine<{
       lapId: number; sourcePath: string; barrierName: string; status: string; publicationPath: string | null;
@@ -449,15 +449,19 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     const recovered = parseLine<{
       firstPublicationPath: string | null; secondPublicationPath: string | null;
       catalog: { status: number; body: { indexState: string; sourceRevision: string; sessions: unknown[]; laps: { opponentLapId: string }[] } };
-      firstMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number; processCpuUserMicros: number; processCpuSystemMicros: number; peakProcessRssBytes: number };
-      secondMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number };
+      firstMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; artifactsWritten: number; processCpuUserMicros: number; processCpuSystemMicros: number; peakProcessRssBytes: number };
+      secondMetrics: {
+        sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; artifactsWritten: number;
+        artifactsRead: number; playerArtifactsRead: number; companionOpens: number;
+      };
       replayMetrics: { sourceFramesScanned: number; fullPacketsMaterialized: number };
       selectedReplay: { status: number; body: { envelopes: { sequence: number; values: { semanticId: string; value: unknown }[] }[] } };
       comparison: { status: number; body: { opponent: { opponentLapId: string }; traces: { semanticId: string; opponent: unknown[] }[] } };
       nativeHashBefore: string; nativeHashAfter: string; playerLapReadFrameBound: number;
       postRequestMetrics: {
         sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number;
-        fullPacketsMaterialized: number; blocksWritten: number;
+        fullPacketsMaterialized: number; artifactsWritten: number;
+        artifactsRead: number; playerArtifactsRead: number; companionOpens: number;
       };
     }>(await child.waitForLine("__E5_RECOVERED__"), "__E5_RECOVERED__");
     expect(await child.waitForExit()).toEqual({ code: 0, signal: null });
@@ -471,13 +475,13 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.catalog.body.sessions.length).toBeGreaterThan(0);
     expect(recovered.catalog.body.laps.length).toBeGreaterThan(0);
     expect(recovered.firstMetrics.sourceFramesScanned).toBeGreaterThan(0);
-    expect(recovered.firstMetrics.blocksWritten).toBeGreaterThan(0);
+    expect(recovered.firstMetrics.artifactsWritten).toBeGreaterThan(0);
     expect(recovered.firstMetrics.processCpuUserMicros).toBeGreaterThanOrEqual(0);
     expect(recovered.firstMetrics.processCpuSystemMicros).toBeGreaterThanOrEqual(0);
     expect(recovered.firstMetrics.processCpuUserMicros + recovered.firstMetrics.processCpuSystemMicros).toBeGreaterThan(0);
     expect(recovered.firstMetrics.peakProcessRssBytes).toBeGreaterThan(0);
     expect(recovered.secondMetrics.sourceFramesScanned).toBe(recovered.firstMetrics.sourceFramesScanned);
-    expect(recovered.secondMetrics.blocksWritten).toBe(recovered.firstMetrics.blocksWritten);
+    expect(recovered.secondMetrics.artifactsWritten).toBe(recovered.firstMetrics.artifactsWritten);
     expect(recovered.selectedReplay.status).toBe(200);
     expect(recovered.selectedReplay.body.envelopes.length).toBeGreaterThan(0);
     expect(recovered.selectedReplay.body.envelopes.some((envelope) =>
@@ -497,20 +501,23 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.postRequestMetrics).toMatchObject({
       parserStatePrimes: recovered.secondMetrics.parserStatePrimes,
       indexSamplesMaterialized: recovered.secondMetrics.indexSamplesMaterialized,
-      blocksWritten: recovered.secondMetrics.blocksWritten,
+      artifactsWritten: recovered.secondMetrics.artifactsWritten,
     });
     expect(recovered.postRequestMetrics.fullPacketsMaterialized).toBeGreaterThan(0);
+    expect(recovered.postRequestMetrics.artifactsRead - recovered.secondMetrics.artifactsRead).toBe(2);
+    expect(recovered.postRequestMetrics.playerArtifactsRead - recovered.secondMetrics.playerArtifactsRead).toBe(1);
+    expect(recovered.postRequestMetrics.companionOpens).toBe(recovered.secondMetrics.companionOpens);
     const originalPublicationPath = recovered.firstPublicationPath!;
     child = startChild(dataDir, "recover", staging.lapId);
     const reusedPublication = parseLine<{
       firstState: string; firstPublicationPath: string | null;
-      firstMetrics: { sourceFramesScanned: number; blocksWritten: number };
+      firstMetrics: { sourceFramesScanned: number; artifactsWritten: number };
     }>(await child.waitForLine("__E5_RECOVERED__"), "__E5_RECOVERED__");
     expect(await child.waitForExit()).toEqual({ code: 0, signal: null });
     child = null;
     expect(reusedPublication.firstState).toBe("ready");
     expect(reusedPublication.firstPublicationPath).toBe(originalPublicationPath);
-    expect(reusedPublication.firstMetrics).toMatchObject({ sourceFramesScanned: 0, blocksWritten: 0 });
+    expect(reusedPublication.firstMetrics).toMatchObject({ sourceFramesScanned: 0, artifactsWritten: 0 });
     const statePath = join(`${staging.sourcePath}.opponent-index`, "state.json");
     const matchingStateBytes = readFileSync(statePath);
     const mismatchedState = JSON.parse(matchingStateBytes.toString("utf8")) as Record<string, unknown>;
@@ -521,14 +528,14 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       const hiddenPublication = parseLine<{
         indexState: string; publicationPath: string | null;
         catalog: { status: number; body: { indexState: string; sessions: unknown[]; laps: unknown[] } };
-        metrics: { sourceFramesScanned: number; blocksWritten: number };
+        metrics: { sourceFramesScanned: number; artifactsWritten: number };
       }>(await child.waitForLine("__E5_IDENTITY__"), "__E5_IDENTITY__");
       expect(await child.waitForExit()).toEqual({ code: 0, signal: null });
       child = null;
       expect(hiddenPublication).toMatchObject({
         indexState: "queued", publicationPath: null,
         catalog: { status: 200, body: { indexState: "queued", sessions: [], laps: [] } },
-        metrics: { sourceFramesScanned: 0, blocksWritten: 0 },
+        metrics: { sourceFramesScanned: 0, artifactsWritten: 0 },
       });
     } finally {
       if (child) {
@@ -547,22 +554,24 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       indexState: "ready", publicationPath: originalPublicationPath, catalog: { body: { indexState: "ready" } },
     });
 
-    // An index published before the compressed-block format: same content, schema version 1.
+    // An index published before per-lap files.
+    const nativeSourceBytes = readFileSync(staging.sourcePath);
     const incompatible = JSON.parse(readFileSync(originalPublicationPath, "utf8")) as Record<string, unknown>;
-    incompatible.schemaVersion = 1;
+    incompatible.schemaVersion = 2;
+    incompatible.algorithmVersion = 3;
     writeFileSync(originalPublicationPath, JSON.stringify(incompatible));
     child = startChild(dataDir, "inspect-identity", staging.lapId);
     const obsoletePublication = parseLine<{
       indexState: string; publicationPath: string | null;
       catalog: { status: number; body: { indexState: string; sessions: unknown[]; laps: unknown[] } };
-      metrics: { sourceFramesScanned: number; blocksWritten: number };
+      metrics: { sourceFramesScanned: number; artifactsWritten: number };
     }>(await child.waitForLine("__E5_IDENTITY__"), "__E5_IDENTITY__");
     expect(await child.waitForExit()).toEqual({ code: 0, signal: null });
     child = null;
     expect(obsoletePublication).toMatchObject({
       indexState: "queued", publicationPath: null,
       catalog: { status: 200, body: { indexState: "queued", sessions: [], laps: [] } },
-      metrics: { sourceFramesScanned: 0, blocksWritten: 0 },
+      metrics: { sourceFramesScanned: 0, artifactsWritten: 0 },
     });
 
 
@@ -595,7 +604,8 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(repairedVersion.catalog).toMatchObject({ status: 200, body: { indexState: "ready" } });
     expect(repairedVersion.firstPublicationPath).toBeTruthy();
     expect(repairedVersion.firstPublicationPath).not.toBe(originalPublicationPath);
-    expect((JSON.parse(readFileSync(repairedVersion.firstPublicationPath!, "utf8")) as { algorithmVersion: number }).algorithmVersion).toBe(3);
+    expect((JSON.parse(readFileSync(repairedVersion.firstPublicationPath!, "utf8")) as { algorithmVersion: number }).algorithmVersion).toBe(4);
+    expect(readFileSync(staging.sourcePath)).toEqual(nativeSourceBytes);
     expect(repairedVersion.firstMetrics.sourceFramesScanned).toBeGreaterThan(0);
     // Upgrading deletes the obsolete publication; only the rebuilt one remains.
     expect(existsSync(dirname(originalPublicationPath))).toBe(false);

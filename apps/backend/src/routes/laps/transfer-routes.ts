@@ -78,6 +78,12 @@ function duckDBErrorMessage(
   return message;
 }
 
+async function readImportUpload(request: { formData(): Promise<FormData> }) {
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
+  return { form, file: file instanceof File ? file : null };
+}
+
 export const transferRoutes = new Hono()
   .get("/api/laps/export-zip", zValidator("query", ExportZipQuerySchema), async (c) => {
     const { ids, sessionIds, opponentLap, opponentRevision } = c.req.valid("query");
@@ -102,9 +108,8 @@ export const transferRoutes = new Hono()
   })
 
   .post("/api/laps/detect-import", async (c) => {
-    const form = await c.req.formData().catch(() => null);
-    const file = form?.get("file");
-    if (!(file instanceof File)) return c.json({ error: "Missing 'file' in multipart body" }, 400);
+    const { form, file } = await readImportUpload(c.req);
+    if (!file) return c.json({ error: "Missing 'file' in multipart body" }, 400);
     const bytes = new Uint8Array(await file.arrayBuffer());
     const lower = file.name.toLowerCase();
     if (lower.endsWith(".zip")) {
@@ -139,7 +144,7 @@ export const transferRoutes = new Hono()
       try {
         gameId = detectGameIdFromBuffer(Buffer.from(bytes));
       } catch {
-        message = "Capture is not a valid bounded gzip stream.";
+        message = "Capture is not a valid compressed recording.";
       }
       return c.json({
         format: "bin" as const,
@@ -200,9 +205,8 @@ export const transferRoutes = new Hono()
     return c.json({ format: "unknown" as const, supported: false, gameIds: [], captureCount: 0, message: "Unsupported import file." });
   })
   .post("/api/laps/import-zip", async (c) => {
-    const form = await c.req.formData().catch(() => null);
-    const file = form?.get("file");
-    if (!(file instanceof File)) return c.json({ error: "Missing 'file' in multipart body" }, 400);
+    const { form, file } = await readImportUpload(c.req);
+    if (!file) return c.json({ error: "Missing 'file' in multipart body" }, 400);
     const ownership = OwnershipSchema.safeParse(form?.get("ownership"));
     if (!ownership.success) return c.json({ error: "ownership must be exactly mine or others" }, 400);
     if (!file.name.toLowerCase().endsWith(".zip")) return c.json({ error: "Expected a .zip file" }, 400);
@@ -223,9 +227,8 @@ export const transferRoutes = new Hono()
   })
 
   .post("/api/laps/import", async (c) => {
-    const form = await c.req.formData().catch(() => null);
-    const file = form?.get("file");
-    if (!(file instanceof File)) return c.json({ error: "Missing 'file' in multipart body" }, 400);
+    const { form, file } = await readImportUpload(c.req);
+    if (!file) return c.json({ error: "Missing 'file' in multipart body" }, 400);
 
     const uploadName = file.name || "upload.bin";
     const lower = uploadName.toLowerCase();
@@ -328,9 +331,8 @@ export const transferRoutes = new Hono()
     );
   })
   .post("/api/laps/stage-motec", async (c) => {
-    const form = await c.req.formData().catch(() => null);
-    const file = form?.get("file");
-    if (!(file instanceof File)) return c.json({ error: "Missing 'file' in multipart body" }, 400);
+    const { file } = await readImportUpload(c.req);
+    if (!file) return c.json({ error: "Missing 'file' in multipart body" }, 400);
     try {
       return c.json(await stageMotecArchive(new Uint8Array(await file.arrayBuffer())));
     } catch (err: unknown) {

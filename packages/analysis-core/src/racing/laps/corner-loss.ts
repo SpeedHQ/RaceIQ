@@ -1,5 +1,15 @@
-import type { AlignedLapSet, AlignedLapTrace } from "./alignment/types";
+import type { AlignedLapTrace } from "./alignment/types";
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
+
+/** The channels of a lap its losses are computed from. */
+type LossTrace = Pick<AlignedLapTrace, "lapId" | "lapTime" | "elapsedTimeS" | "speedMps" | "throttle" | "brake" | "gear" | "positionX" | "positionZ">;
+
+/** Laps on one distance grid. */
+interface LossLapSet {
+  distanceMeters: ArrayLike<number>;
+  stepMeters: number;
+  laps: readonly LossTrace[];
+}
 
 export interface CornerZone {
   index: number;
@@ -20,7 +30,7 @@ export interface CornerLoss {
   ref: CornerInputs;
 }
 
-export interface CornerInputs {
+interface CornerInputs {
   minSpeedMps: number;
   gear: number;
   brakeBeforeApexM: number | null;
@@ -46,13 +56,13 @@ const POWER_ON = 0.5;
 const POWER_GAP_M = 10;
 const MAX_BRAKE_LOOKBACK_M = 350;
 
-export function lossLevel(secondsPer100M: number): LossLevel {
+function lossLevel(secondsPer100M: number): LossLevel {
   if (secondsPer100M < -0.008) return "gain";
   if (secondsPer100M < 0.008) return "even";
   return secondsPer100M < 0.04 ? "minor" : "major";
 }
 
-function inputsAt(lap: AlignedLapTrace, start: number, end: number, stepM: number): CornerInputs & { apexIdx: number } {
+function inputsAt(lap: LossTrace, start: number, end: number, stepM: number): CornerInputs & { apexIdx: number } {
   let apexIdx = start;
   for (let i = start; i <= end; i++) if (lap.speedMps[i] < lap.speedMps[apexIdx]) apexIdx = i;
   const limit = Math.max(0, apexIdx - Math.round(MAX_BRAKE_LOOKBACK_M / stepM));
@@ -69,7 +79,7 @@ function inputsAt(lap: AlignedLapTrace, start: number, end: number, stepM: numbe
 }
 
 /** Zones tile the whole lap, so corner losses always add up to the lap gap. */
-export function computeLapLoss(set: AlignedLapSet, lapId: number, refId: number, zones: readonly CornerZone[]): LapLoss | null {
+export function computeLapLoss(set: LossLapSet, lapId: number, refId: number, zones: readonly CornerZone[]): LapLoss | null {
   const lap = set.laps.find((candidate) => candidate.lapId === lapId);
   const ref = set.laps.find((candidate) => candidate.lapId === refId);
   const n = set.distanceMeters.length;
@@ -117,7 +127,7 @@ export function gridIndexAtTime(lap: AlignedLapTrace, time: number): number {
   return low;
 }
 
-function lateralOffset(lap: AlignedLapTrace, ref: AlignedLapTrace, reach: number): Float32Array {
+function lateralOffset(lap: LossTrace, ref: LossTrace, reach: number): Float32Array {
   const n = ref.positionX.length;
   const out = new Float32Array(n);
   const points = Array.from({ length: n }, (_, i) => ({ x: ref.positionX[i], z: ref.positionZ[i] }));

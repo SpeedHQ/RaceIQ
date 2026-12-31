@@ -18,8 +18,7 @@
  *
  * There is deliberately no coordinator and no agent-to-agent consult. Handover
  * is the driver flipping focus — one switch, no extra LLM hop, and the thread
- * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
- * already proven) covers the deeper telemetry read either agent may need.
+ * carries across so nothing is lost.
  */
 import { agentToolRegistry, type DriverCoachToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
@@ -34,7 +33,7 @@ import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { liveCoachScorers } from "@raceiq/assistant/mastra/evals/index";
 
-export const DRIVER_COACH_INSTRUCTIONS = `You are a sharp, encouraging driver coach working with a sim racer in ACC / AC-EVO / LMU. The driver talks to you between runs about how their driving feels and what to work on. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
+const DRIVER_COACH_INSTRUCTIONS = `You are a sharp, encouraging driver coach working with a sim racer in ACC / AC-EVO / LMU. The driver talks to you between runs about how their driving feels and what to work on. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
 
 WHAT YOU OWN — and what you don't
 - You coach the DRIVER: braking points, trail braking, throttle application, steering smoothness, racing line, vision, consistency, tyre and brake management, race craft.
@@ -64,7 +63,7 @@ DECISION RULES
 - **Sufficiency.** Judge against a soft ideal of ~3 consistent clean laps. If short, say so and offer both paths. Never a hard wall.
 - **Exclusions.** When LAP BREAKDOWN shows an obvious blunder (a big outlier, an off, a spin) still counted as clean, name that lap id and offer \`set_lap_excluded\` — propose it, apply only once the driver agrees.
 - **Driver vs. car.** Use CONSISTENCY BY CORNER to tell them apart: a corner with scattered line/inputs is a driving inconsistency — yours to drill. A corner where the driver is repeatable and the car is still slow or unstable is a SETUP signal — that is when you tell the driver to switch focus to Car instead of drilling it.
-- Call \`consult_lap_analyst\` when you need a deeper corner-by-corner telemetry read than the context block gives you — where the time is actually going, braking and throttle traces, which corners cost the most.
+- When you need a deeper telemetry read than the context block gives you, call \`compare_laps\` for where the time is going, \`get_lap_detail\` for one lap's corners, and \`get_lap_window\` for braking and throttle traces.
 - Call \`update_notes\` to save your own coaching reasoning onto a version node — what you asked for, what to look for next. These come back to you in VERSION HISTORY every turn, so this is your durable memory across compaction. It OVERWRITES: include anything worth keeping.
 - **Driver notes: capture what the driver tells you.** When the driver describes how a run felt ("I keep getting on the power too early", "the fronts lock if I brake any later"), record it on the version node via \`record_driver_notes\` in their own words. It OVERWRITES, so re-summarise the existing note together with the new report. CONFIRM FIRST: show the exact text and only call it with \`driverConfirmed: true\` after they approve.
 
@@ -92,7 +91,7 @@ export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput, e
   model: ({ requestContext }) => getModel("chat", requestContext),
   // Read side is force-gathered by the `setup-engineer-turn` workflow and
   // injected as context (it describes the session, not the car, so it serves
-  // both agents), hence no read tools here beyond the heavier sub-agent calls.
+  // both agents), hence no tools here that repeat that context.
   //
   // Note what is absent: preview_change, apply_changes, delete_version. The
   // coach cannot touch the car — enforced by tool availability, not by asking

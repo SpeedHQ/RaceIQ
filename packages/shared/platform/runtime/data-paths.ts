@@ -12,14 +12,14 @@ export const SHARED_DIR = IS_COMPILED
   ? resolve(dirname(process.execPath), "data")
   : resolve(sourceDir, "..", "..", "data");
 
-/** Read-only metadata catalogs, relocated beside their owning game adapter. */
+/** The built-in car and track data. Read through `activeCatalogDir`, which prefers an installed pack's. */
 export function gameCatalogDir(gameId: string): string {
   return IS_COMPILED
-    ? resolve(SHARED_DIR, "games", gameId)
-    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "src");
+    ? gameAssetsDir(gameId)
+    : resolve(sourceDir, "..", "..", "..", `game-${gameId}-metadata`, "assets");
 }
 
-/** Read-only game-owned assets, separate from metadata source catalogs. */
+/** The built-in track maps and `images/` of a game. */
 export function gameAssetsDir(gameId: string): string {
   return IS_COMPILED
     ? resolve(dirname(process.execPath), "data", "games", gameId)
@@ -30,6 +30,12 @@ export function gameAssetsDir(gameId: string): string {
 export const USER_TRACKS_DIR = IS_COMPILED
   ? join(process.env.APPDATA ?? homedir(), "RaceIQ", "userdata")
   : resolve(process.env.DATA_DIR ?? resolve(sourceDir, "..", "..", "..", "..", "data"), "userdata");
+/** Downloaded per-game asset packs, below the same folder as the database and settings. */
+export const ASSET_PACKS_DIR = process.env.DATA_DIR
+  ? resolve(process.env.DATA_DIR, "asset-packs")
+  : IS_COMPILED
+    ? join(process.env.APPDATA ?? homedir(), "RaceIQ", "asset-packs")
+    : resolve(sourceDir, "..", "..", "..", "..", "data", "asset-packs");
 /** Live-engineer downloads: per-user app data when installed, a dev cache shared by every worktree otherwise. */
 export const LIVE_ENGINEER_SHARED_DIR = process.env.RACEIQ_LIVE_ENGINEER_DIR
   ?? (IS_COMPILED

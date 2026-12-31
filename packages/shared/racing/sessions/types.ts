@@ -10,7 +10,7 @@ export type SessionOwnership = "mine" | "others";
 /** The driver's correction to automatic event grouping: begin a new event here, or join the previous one. */
 export type SessionEventBoundary = "start" | "join";
 
-export type ProcessingStage = "capture" | "opponent-index";
+type ProcessingStage = "capture" | "opponent-index";
 
 export type OpponentIndexState =
   | "waiting-finalization"
@@ -27,6 +27,7 @@ export type ProcessingMetadata =
   | { state: "failed"; stage: ProcessingStage; error: string };
 
 export interface LapMeta extends Partial<TelemetryVersionIdentity> {
+  timingSource?: "native" | "derived-boundary" | null;
   processing: ProcessingMetadata;
   id: number;
   sessionId: number;
@@ -64,6 +65,8 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   // Explicit tuning-test (setup version) link (migration v29). Null when the lap
   // predates head tracking or was driven with no head set.
   experimentVersionId?: number | null;
+  /** Trip out of the pits inside the test that collected this lap, from 1. */
+  experimentOuting?: number | null;
   // User flag (migration v30): true = manually excluded from the tuning
   // aggregate. Undefined/false = included.
   experimentExcluded?: boolean;

@@ -5,7 +5,7 @@ Talk to any AI chat in RaceIQ and hear the reply while it is still being written
 ## Before you start
 
 - [Set up an AI provider](openai-compatible-ai.md) for chat.
-- To hear replies, install the speech engine: **Settings** → **Race Engineer** → **Language** → **Install Pocket TTS**.
+- To hear replies, install the speech engine: **Settings** → **Race Engineer** → **Install Pocket TTS**.
 - Open RaceIQ on the computer that runs it, or over HTTPS. Browsers block the microphone on other pages.
 
 ## Start voice chat
@@ -38,7 +38,7 @@ Select **Play reply** under any finished answer. The button spins while RaceIQ p
 
 ## Languages
 
-Voice chat supports English, German, Spanish, French, Italian, Dutch and Portuguese. It uses your Race Engineer language: **Settings** → **Race Engineer** → **Language** → **Callout language**.
+Voice chat supports English, German, Spanish, French, Italian, Dutch and Portuguese. It uses your Race Engineer language: **Settings** → **Race Engineer** → **Callout language**.
 
 English has its own speech model. The other six languages share a larger one, which is a separate download.
 
@@ -68,7 +68,7 @@ If you see **The microphone needs a secure page**, open RaceIQ on the computer t
 
 ### There is no spoken reply
 
-- **The speech engine isn’t installed**: select **Install Pocket TTS** under **Settings** → **Race Engineer** → **Language**.
+- **The speech engine isn’t installed**: select **Install Pocket TTS** under **Settings** → **Race Engineer**.
 - **The speech engine couldn’t start** or **stopped**: close voice chat and start it again. If it keeps failing, restart RaceIQ.
 - Check your computer's sound output and volume.
 

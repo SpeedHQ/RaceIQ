@@ -11,7 +11,7 @@ export type ExperimentCalloutEvent =
   | { kind: "updated" | "started" | "lap-counted" | "lap-rejected" | "target-reached"; run: ExperimentRunView }
   | { kind: "setup-found"; experimentId: number; gameId: RunGameId; fileName: string };
 
-export interface ExperimentCalloutOptions {
+interface ExperimentCalloutOptions {
   emit: (line: LiveEngineerVoiceLineMessageV3) => void;
   settings: () => { raceEngineer: boolean; lapCounted: boolean };
   language: () => LiveEngineerCalloutLanguage;

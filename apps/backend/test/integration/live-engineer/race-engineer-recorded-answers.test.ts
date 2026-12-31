@@ -61,7 +61,7 @@ class RecordedSession {
       for (; this.next <= lastDatagram; this.next++) {
         const bytes = Buffer.from(this.datagrams[this.next]!);
         const parsed = parsePacket(bytes);
-        if ((this.next & 127) === 127) await new Promise((done) => setImmediate(done));
+        if ((this.next & 127) === 127) await this.recorder.drainWrites();
         if (parsed) await this.pipeline.processPacket(parsed, bytes);
       }
       await this.recorder.drainWrites();
@@ -200,7 +200,7 @@ test("position, gaps, pace, history and trace match the game's own bytes", async
 }, DRIVE_TIMEOUT_MS);
 
 test("a corner against a rival matches both cars' own distances", async () => {
-  const { segments } = JSON.parse(readFileSync(resolve(import.meta.dir, "../../../../../packages/shared/data/tracks/f1-2025/mexico-city-segments.json"), "utf8")) as { segments: { key: string; startFrac: number; endFrac: number }[] };
+  const { segments } = JSON.parse(readFileSync(resolve(import.meta.dir, "../../../../../packages/game-f1-2025-metadata/assets/tracks/mexico-city-segments.json"), "utf8")) as { segments: { key: string; startFrac: number; endFrac: number }[] };
   const trackLengthM = race.latest(lapStart(2), F1_PACKET_IDS.SESSION).readUInt16LE(F1_HEADER_SIZE + 4);
   const now = race.find((data) => data.lap === 5 && data.currentLapS >= 30);
   const ahead = race.carAt(now, race.lapData(now).position - 1)!;

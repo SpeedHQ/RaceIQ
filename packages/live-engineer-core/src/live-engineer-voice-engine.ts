@@ -23,12 +23,13 @@ import { composeRadioMessage, renderOpponentPace, renderSpotter, renderRaceEngin
 import { strategyEventPriority, strategyEventToRaceEvent, type StrategyEventInput } from "./race-engineer/strategy-events";
 import { policyFor, strategyRule, type CalloutPriority, type CalloutRule, type PolicySpotterCallout, type RaceEnginePolicy, type SpotterTiming } from "./race-engineer/policy";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-events/status";
+import { syncSlotIndex } from "./slot-index";
 
-export type LiveEngineerVoiceLineOptions =
+type LiveEngineerVoiceLineOptions =
   | { mode: "automatic" }
   | { mode: "exact-response"; requestId: string };
 
-export interface LiveEngineerVoiceEngineOptions {
+interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
@@ -64,7 +65,7 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const finitePositive = (value: unknown): value is number => finite(value) && value > 0;
 const observedMs = (timestamp: LiveResolvedSemanticFrame["observedAt"]): number => "milliseconds" in timestamp ? timestamp.milliseconds : Number(timestamp.nanoseconds / 1_000_000n);
 
-export function createLiveEngineerVoiceLine(
+function createLiveEngineerVoiceLine(
   callout: LiveEngineerCalloutMessageV3,
   segmentIds: readonly string[],
   text: string,
@@ -356,7 +357,8 @@ export class LiveEngineerVoiceEngine {
     this.runtimeClockMs = observedMs(frame.observedAt);
     const semanticInput = extractLiveEngineerSemanticInput(frame);
     const values = semanticInput.values;
-    this.syncSlots(frame.ids);
+    syncSlotIndex(this.slots, this.slotIds, frame.ids);
+    this.slotIds = frame.ids;
     this.latest = frame;
     this.paceAvailable = semanticInput.pace !== null;
     this.trackPaceAvailability(frame);
@@ -443,16 +445,6 @@ export class LiveEngineerVoiceEngine {
       if (previous !== undefined && lap <= previous) continue;
       this.tracker.addFact(fact);
     }
-  }
-  private syncSlots(ids: readonly string[]): void {
-    const cached = this.slotIds;
-    if (cached === ids) return;
-    let same = cached !== null && cached.length === ids.length;
-    for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
-    this.slotIds = ids;
-    if (same) return;
-    this.slots.clear();
-    for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
   }
 
   private emitSpotterCallouts(spoken: readonly PolicySpotterCallout[], frame: LiveResolvedSemanticFrame): void {

@@ -4,7 +4,7 @@ import type { TrackLap } from "../../../contracts/laps";
 /** Stats describe the most recent laps so old pace does not bury current form. */
 export const PACE_LAP_LIMIT = 100;
 
-export interface SessionPace {
+interface SessionPace {
   key: string;
   createdAt: string | null;
   laps: TrackLap[];
@@ -20,7 +20,7 @@ export interface SessionPace {
   leftOnTable: number | null;
 }
 
-export interface PaceStats {
+interface PaceStats {
   lapCount: number;
   /** The recent pace laps in recording order. */
   laps: TrackLap[];
@@ -38,7 +38,7 @@ export function isPaceStatLap(lap: TrackLap): boolean {
 }
 
 /** Laps recorded without a session are grouped by the day they were driven. */
-export function lapSessionKey(lap: TrackLap): string {
+function lapSessionKey(lap: TrackLap): string {
   return lap.sessionId != null ? `session:${lap.sessionId}` : `day:${lap.createdAt?.slice(0, 10) ?? ""}`;
 }
 

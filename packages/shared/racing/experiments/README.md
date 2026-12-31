@@ -14,7 +14,7 @@ Experiment domain contracts for experiment mode, focus transitions, and persiste
   - `versionKindForFocus`, `focusForVersionKind`
   - `headlineMetricForVersionKind`
 - `types.ts`
-  - `SetupChange`, `DrillChange`, `TestChange`, `ExperimentVersionKind`
+  - `SetupChange`, `DrillChange`, `TestChange`
 - `test-changes.ts`
   - `normalizeTestChange`
   - `parseTestChanges`

@@ -7,7 +7,7 @@ export function dashboardPort(serverPort: number): number {
     : serverPort;
 }
 
-export interface DashboardShareTarget {
+interface DashboardShareTarget {
   address: string;
   origin: string;
 }

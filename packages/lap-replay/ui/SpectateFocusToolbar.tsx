@@ -19,7 +19,7 @@ export function SpectateFocusToolbar({ focus, onChange, availableModes, single =
         // Inputs-only options sit one layer out, level with the Inputs button.
         <div role="group" aria-label={m.spectate_inputs()} className="absolute right-full top-0 mr-1 flex flex-col rounded-sm border border-app-border bg-app-surface/90 p-0">
           <Tooltip>
-            <TooltipTrigger render={<button type="button" role="switch" aria-checked={inputWall} aria-label={m.spectate_input_wall()} onClick={() => onInputWallChange(!inputWall)}
+            <TooltipTrigger render={<button type="button" role="switch" aria-checked={inputWall} data-active={inputWall || undefined} aria-label={m.spectate_input_wall()} onClick={() => onInputWallChange(!inputWall)}
               className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${inputWall ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`} />}>
               <AudioWaveform size={16} aria-hidden="true" />
             </TooltipTrigger>
@@ -32,7 +32,7 @@ export function SpectateFocusToolbar({ focus, onChange, availableModes, single =
         const Icon = FOCUS_ICONS[mode];
         return (
           <Tooltip key={mode}>
-            <TooltipTrigger render={<button type="button" aria-label={label} aria-pressed={focus.mode === mode} onClick={() => onChange(mode)}
+            <TooltipTrigger render={<button type="button" aria-label={label} aria-pressed={focus.mode === mode} data-active={focus.mode === mode || undefined} onClick={() => onChange(mode)}
               className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${focus.mode === mode ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`} />}>
               <Icon size={16} aria-hidden="true" />
             </TooltipTrigger>

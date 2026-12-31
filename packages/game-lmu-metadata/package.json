@@ -5,15 +5,20 @@
   "exports": {
     "./index": "./src/index.ts",
     "./catalog": "./src/catalog.ts",
+    "./common-track-name": "./src/common-track-name.ts",
     "./setups/svm": "./src/setups/svm.ts",
     "./setups/fields": "./src/setups/fields.ts",
     "./setups/capabilities": "./src/setups/capabilities.ts",
     "./setups/knowledge": "./src/setups/knowledge.ts",
     "./setups/official-knowledge": "./src/setups/official-knowledge.ts",
-    "./track-boundaries": "./src/track-boundaries.ts",
-    "./cars.json": "./src/cars.json",
-    "./tracks.json": "./src/tracks.json",
-    "./manifest.json": "./src/manifest.json"
+    "./track-boundaries": "./src/track-boundaries.ts"
+  },
+  "imports": {
+    "#catalog-data": {
+      "types": "./src/catalog-data.browser.ts",
+      "browser": "./src/catalog-data.browser.ts",
+      "default": "./src/catalog-data.server.ts"
+    }
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"

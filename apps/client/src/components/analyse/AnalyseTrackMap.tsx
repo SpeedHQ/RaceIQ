@@ -12,6 +12,7 @@ export const AnalyseTrackMap = forwardRef<TrackMapHandle, TrackMapProps>(functio
     gameId,
     telemetry,
     cursorIdx,
+    competitors,
     outline,
     closed = true,
     mapLabels,
@@ -106,8 +107,9 @@ export const AnalyseTrackMap = forwardRef<TrackMapHandle, TrackMapProps>(functio
       resolvedPositions,
       resolvedDirections,
       transform: transformRef.current,
+      competitors,
     }),
-    [telemetry, resolvedPositions, resolvedDirections],
+    [telemetry, resolvedPositions, resolvedDirections, competitors],
   );
 
   const composite = useCallback(

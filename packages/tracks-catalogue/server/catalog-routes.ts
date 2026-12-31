@@ -1,8 +1,8 @@
+import { raceRoomTracks } from "@raceiq/game-raceroom-metadata/index";
 import { ams2TrackCatalog, getAMS2CatalogTrack, getAMS2TrackLength, getAMS2DisplayTrackName, getAMS2SharedTrackName, injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
 import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
@@ -14,7 +14,7 @@ import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/a
 import { AC_EVO_FREE_ROAM_MAPS, getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getLMUTrack, getLMUTrackByAssetName, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
-import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { createPackCache, gamePackFile } from "@raceiq/shared/platform/runtime/asset-packs";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
@@ -24,20 +24,24 @@ import { computeOutlineLength, getSharedTrackName, resolveTrackOutline } from ".
 import { getTrackGeometry } from "./track-geometry";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
-const lmuMapVersions = new Map<string, string>();
+const lmuMapVersions = createPackCache<string, string>("lmu");
+/** A missing map can arrive with its asset pack, so browsers must ask again. */
+const MISSING_ASSET = { "Cache-Control": "no-store" };
 
 function assetVersion(content: Uint8Array): string {
   return Bun.hash(content).toString(36);
 }
 
-function lmuMapUrl(boundariesSvg: string): string {
-  let version = lmuMapVersions.get(boundariesSvg);
-  if (version === undefined) {
-    const file = resolve(gameAssetsDir("lmu"), boundariesSvg);
-    version = existsSync(file) ? assetVersion(readFileSync(file)) : "missing";
-    lmuMapVersions.set(boundariesSvg, version);
-  }
-  return `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
+function lmuMapUrl(boundariesSvg: string): string | null {
+  const version = lmuMapVersions.resolve(boundariesSvg, () => {
+    const file = gamePackFile("lmu", boundariesSvg);
+    return file && assetVersion(readFileSync(file));
+  });
+  return version && `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
+}
+
+function iRacingMapFile(ordinal: number): string | null {
+  return gamePackFile("iracing", `tracks/source/${ordinal}.svg`);
 }
 
 /** Turns in the curated segments /api/track-sectors serves; auto-detected turns are guesses, so they do not count. */
@@ -51,12 +55,27 @@ function countMappedCorners(trackId: string, gameId: GameId): number | null {
   return count || null;
 }
 
+async function listRaceRoomTracks() {
+  const [counts, discovered] = await Promise.all([getLapCountsByTrack("raceroom"), listDiscoveredTracks("raceroom")]);
+  const tracks = new Map(raceRoomTracks.map(track => [track.id, { ...track, createdAt: null as string | null }]));
+  for (const { trackId, name, createdAt } of discovered) {
+    const known = tracks.get(trackId) ?? { id: trackId, name, circuitId: "", circuitName: name, variant: "", commonTrackName: null, maxVehicles: 0 };
+    tracks.set(trackId, { ...known, createdAt });
+  }
+  return [...tracks.values()].map(track => ({
+    ...track, name: track.circuitName, location: "", country: "", category: "",
+    lengthKm: 0,
+    hasOutline: false, hasMap: false, mapUrl: null,
+    outlineSource: null,
+    lapCount: counts.get(track.id) ?? 0,
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export const trackCatalogInfoRoutes = new Hono()
   .get("/api/lmu-assets/tracks/:asset", (c) => {
     const track = getLMUTrackByAssetName(c.req.param("asset"));
-    if (!track) return c.json({ error: "LMU track asset not found" }, 404);
-    const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
-    if (!existsSync(file)) return c.json({ error: "LMU track asset not found" }, 404);
+    const file = track ? gamePackFile("lmu", track.boundariesSvg) : null;
+    if (!file) return c.json({ error: "LMU track asset not found" }, 404, MISSING_ASSET);
     const svg = readFileSync(file);
     const cacheControl = c.req.query("v") === assetVersion(svg) ? "private, max-age=31536000, immutable" : "private, max-age=3600";
     return new Response(svg, {
@@ -64,9 +83,9 @@ export const trackCatalogInfoRoutes = new Hono()
     });
   })
   .get("/api/ac-evo-assets/free-roam/:asset", (c) => {
-    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `free-roam/${c.req.param("asset")}`);
-    const file = map && resolve(gameAssetsDir("ac-evo"), map.mapSvg);
-    if (!file || !existsSync(file)) return c.json({ error: "AC Evo free-roam map not found" }, 404);
+    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `tracks/${c.req.param("asset")}`);
+    const file = map ? gamePackFile("ac-evo", map.mapSvg) : null;
+    if (!file) return c.json({ error: "AC Evo free-roam map not found" }, 404, MISSING_ASSET);
     return new Response(readFileSync(file), {
       headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=3600" },
     });
@@ -74,15 +93,8 @@ export const trackCatalogInfoRoutes = new Hono()
   .get("/api/iracing-assets/tracks/:trackId", (c): Response => {
     const ordinal = Number(c.req.param("trackId"));
     const track = getIRacingTrack(ordinal);
-    if (!track) return c.json({ error: "iRacing track asset not found" }, 404);
-    const file = resolve(
-      gameAssetsDir("iracing"),
-      "iracing-track-maps",
-      `${ordinal}.svg`,
-    );
-    if (!existsSync(file)) {
-      return c.json({ error: "iRacing track asset not found" }, 404);
-    }
+    const file = track ? iRacingMapFile(ordinal) : null;
+    if (!file) return c.json({ error: "iRacing track asset not found" }, 404, MISSING_ASSET);
     return new Response(readFileSync(file), {
       headers: {
         "Content-Type": "image/svg+xml",
@@ -96,7 +108,12 @@ export const trackCatalogInfoRoutes = new Hono()
   .get("/api/tracks/:trackId",
     zValidator("param", TrackIdParamSchema),
     (c) => {
-      const trackId = Number(c.req.valid("param").trackId);
+      const identity = c.req.valid("param").trackId;
+      if (c.req.query("gameId") === "raceroom") {
+        const track = raceRoomTracks.find(track => track.id === identity);
+        return track ? c.json(track) : c.json({ error: "Track not found" }, 404);
+      }
+      const trackId = Number(identity);
       if (!Number.isInteger(trackId)) return c.json({ error: "Track not found" }, 404);
       const track = fmTrackCatalog.get(trackId);
       if (!track) return c.json({ error: "Track not found" }, 404);
@@ -208,8 +225,8 @@ export const trackCatalogRoutes = new Hono()
           variant: map.variant,
           lengthKm: 0,
           hasOutline: false,
-          hasMap: true,
-          mapUrl: `/api/ac-evo-assets/${map.mapSvg}`,
+          hasMap: gamePackFile("ac-evo", map.mapSvg) !== null,
+          mapUrl: gamePackFile("ac-evo", map.mapSvg) && `/api/ac-evo-assets/${map.mapSvg.replace("tracks/", "free-roam/")}`,
           satelliteUrl: `/api/replay/evo-scene/satellite?map=${map.key}`,
           roadChartUrl: `/api/replay/evo-scene/road-chart?map=${map.key}`,
           category: "free-roam",
@@ -225,6 +242,7 @@ export const trackCatalogRoutes = new Hono()
       if (gameId === "lmu") {
         const lapCounts = await getLapCountsByTrack("lmu");
         const tracks = lmuTrackCatalog.map((track) => {
+          const mapUrl = lmuMapUrl(track.boundariesSvg);
           return {
             id: track.id,
             name: track.name,
@@ -235,9 +253,9 @@ export const trackCatalogRoutes = new Hono()
             category: track.event,
             commonTrackName: track.commonTrackName ?? null,
             hasOutline: false,
-            hasMap: true,
-            mapUrl: lmuMapUrl(track.boundariesSvg),
-            outlineSource: "extracted",
+            hasMap: mapUrl !== null,
+            mapUrl,
+            outlineSource: mapUrl ? "extracted" : null,
             createdAt: null,
             lapCount: lapCounts.get(track.id) ?? 0,
             cornerCount: countMappedCorners(track.id, "lmu"),
@@ -263,6 +281,7 @@ export const trackCatalogRoutes = new Hono()
         return c.json([...tracks, ...discovered].sort((left, right) => left.name.localeCompare(right.name)));
       }
 
+      if (gameId === "raceroom") return c.json(await listRaceRoomTracks());
       if (gameId === "ams2") {
         const counts = await getLapCountsByTrack("ams2");
         const identities = new Map(ams2TrackCatalog.map(track => [track.id, { trackId: track.id, createdAt: null as string | null }]));
@@ -292,7 +311,7 @@ export const trackCatalogRoutes = new Hono()
           catalogTracks.map((track) => String(track.ordinal)),
         );
         const catalogEntries = catalogTracks.map((info) => {
-          const hasOfficialSvg = !!info.mapUrl;
+          const hasOfficialSvg = !!info.mapUrl && iRacingMapFile(info.ordinal) !== null;
           const hasOutline = hasOfficialSvg;
           return {
             id: String(info.ordinal),
@@ -316,7 +335,7 @@ export const trackCatalogRoutes = new Hono()
             turnsMapUrl: info.turnsMapUrl || null,
             hasOutline,
             hasMap: hasOutline,
-            mapUrl: info.mapUrl
+            mapUrl: hasOfficialSvg
               ? `/api/iracing-assets/tracks/${info.ordinal}`
               : null,
             outlineSource: hasOfficialSvg ? "official-svg" : null,

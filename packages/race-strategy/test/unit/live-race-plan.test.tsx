@@ -41,9 +41,9 @@ test("a game without damage data, or an undamaged car, shows no damage section",
   expect(container.innerHTML).toBe("");
 });
 
-test("an automatic plan without a plan yet explains why", () => {
-  const { rerender } = render(null);
-  const shown = (overrides: Partial<AutoRacePlanStatus>) => { rerender(<AutoPlanStatusText autoPlan={autoPlan(overrides)} />); return document.querySelector("[data-testid^=live-plan-auto]")?.textContent ?? null; };
+test("an automatic plan without a plan yet explains why", async () => {
+  const show = await renderChanging(null);
+  const shown = (overrides: Partial<AutoRacePlanStatus>) => { show(<AutoPlanStatusText autoPlan={autoPlan(overrides)} />); return document.querySelector("[data-testid^=live-plan-auto]")?.textContent ?? null; };
   const texts = [
     shown({ state: "disabled" }), shown({ state: "unavailable", reason: "game" }), shown({ state: "unavailable", reason: "not-race" }),
     shown({ state: "waiting", reason: "race-length" }), shown({ state: "waiting", reason: "capacity" }), shown({ state: "waiting", reason: "evidence" }),
@@ -52,6 +52,8 @@ test("an automatic plan without a plan yet explains why", () => {
   expect(texts.every(Boolean)).toBe(true);
   expect(new Set(texts).size).toBe(texts.length);
   expect(shown({ state: "locked" })).toBeNull();
+  shown({ state: "disabled" });
+  expect(screen.getByRole("link", { name: "Open settings" }).getAttribute("href")).toBe("/settings/games");
 });
 
 test("a provisional automatic plan can be kept and then confirms it", async () => {

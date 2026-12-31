@@ -87,6 +87,17 @@ describe("native lap category evidence", () => {
     expect(classifyLapCategory([f1Packet(1, { vehicleFIAFlags: 3 })], reason, undefined, false)).toBe(category);
   });
 
+  test("a start confirmed before the first sample belongs to lap 1 only", () => {
+    const start = { sessionType: "race", raceStartAt: 0.5 };
+    const later = { ...f1Packet(1, start), LapNumber: 2 };
+    expect(classifyLapCategory([f1Packet(1, start)], null, undefined, true)).toBe("grid_start");
+    expect(classifyLapCategory([later], null, undefined, true)).toBe("pace");
+  });
+
+  test("a race lap without a known earlier start stays unknown", () => {
+    expect(classifyLapCategory([f1Packet(1, { sessionType: "race" })], null, undefined, true)).toBeNull();
+  });
+
   test("the #222 scalar values without a start sequence remain unknown", () => {
     const packet = f1Packet(0.342, { sessionType: "unknown", gridPosition: 3,
       vehicleFIAFlagsUpdatedAt: undefined, safetyCarStatusUpdatedAt: undefined });
@@ -135,6 +146,11 @@ test.each([
   { Speed: Number.NaN },
 ])("ACC pit entry without reliable teleport evidence stays in-lap: %j", (overrides) => {
   expect(classifyLapCategory(accPitEntry(overrides), "inlap", undefined, true)).toBe("in_lap");
+});
+
+test("a teleport into the next lap's first packet does not reset the completed lap", () => {
+  const packets = accPitEntry();
+  expect(classifyLapCategory(packets, null, packets[1], true)).toBe("pace");
 });
 
 test("physically plausible driven pit entry is not a reset", () => {

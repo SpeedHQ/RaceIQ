@@ -6,7 +6,7 @@ export const VOICE_CHAT_MODES = ["auto", "push-to-talk"] as const;
 export type VoiceChatMode = (typeof VOICE_CHAT_MODES)[number];
 
 /** Finished speech is asked by the server itself instead of being sent by the client. */
-export type VoiceChatPurpose = "race-engineer";
+type VoiceChatPurpose = "race-engineer";
 
 export type VoiceChatClientMessage =
   | { type: "start"; mode: VoiceChatMode; keyTerms: string[]; purpose?: VoiceChatPurpose }
@@ -32,4 +32,6 @@ export type VoiceChatModelStatus = {
   error?: string;
   /** Bytes still to download for the current language; 0 once installed or when unsupported. */
   downloadBytes: number;
+  /** Present while installing; `percent` covers downloading and unpacking together and never goes back. */
+  progress?: { stage: "downloading" | "unpacking"; percent: number };
 };

@@ -16,6 +16,7 @@ const countsByGame = {
   iracing: getAllIRacingTracks().length,
   ams2: 0,
   lmu: 0,
+  raceroom: 0,
   gt7: 0,
 } satisfies Record<GameId, number>;
 const expectedCounts = KNOWN_GAME_IDS.map((gameId) => countsByGame[gameId]);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { insertSession } from "@raceiq/backend-core/db/session-queries";
+import { STABLE_PIT_PACKETS } from "@raceiq/backend-core/experiments/live-drive";
 import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import {
   assignRunLaps,
@@ -20,6 +21,7 @@ import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { experiments, laps, sessions } from "@raceiq/db/schema";
 import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../../../src/games/init";
 import { registerExperimentRunComparator } from "../../../../src/runtime/experiment-runs";
 
@@ -29,17 +31,28 @@ const CAR = "Test GT3";
 const GP = "test-gp";
 const INDY = "test-indy";
 
+const at = (pitStatus: "out" | "in_pit" | undefined = undefined, lapNumber = 1, lapClockSec = 0) =>
+  ({ gameId: "ac-evo", LapNumber: lapNumber, CurrentLap: lapClockSec, acc: { pitStatus } }) as TelemetryPacket;
+
 describe("experiment runs", () => {
   const sessionIds: number[] = [];
   const experimentIds: number[] = [];
   const events: ExperimentRunEvent[] = [];
   let unsubscribe: () => void;
 
-  async function liveSession(trackId = GP, sessionType = "practice") {
+  async function liveSession(trackId = GP, sessionType = "practice", packet = at()) {
     const sessionId = await insertSession(CAR, trackId, "ac-evo", sessionType);
     sessionIds.push(sessionId);
-    await observeLiveSession({ sessionId, gameId: "ac-evo", carId: CAR, trackId });
+    await observeLiveSession({ sessionId, gameId: "ac-evo", carId: CAR, trackId }, packet);
     return sessionId;
+  }
+
+  async function pits(sessionId: number, ...states: ("out" | "in_pit")[]) {
+    for (const state of states) {
+      for (let count = 0; count < STABLE_PIT_PACKETS; count++) {
+        await observeLiveSession({ sessionId, gameId: "ac-evo", carId: CAR, trackId: GP }, at(state));
+      }
+    }
   }
 
   async function experiment() {
@@ -99,7 +112,7 @@ describe("experiment runs", () => {
     await endRun(run.id);
 
     const fresh = await named(car.name);
-    await observeLiveSession({ sessionId, gameId: "f1-2025", carId: otherCar.id, trackId: String(trackId) });
+    await observeLiveSession({ sessionId, gameId: "f1-2025", carId: otherCar.id, trackId: String(trackId) }, { ...at(), gameId: "f1-2025" });
     await expect(startRun(fresh, {})).rejects.toMatchObject({ code: "identity-mismatch" });
     expect((await getExperiment(fresh))?.carId).toBeNull();
   });
@@ -110,7 +123,7 @@ describe("experiment runs", () => {
     const drive = async (carId: string) => {
       const sessionId = await insertSession(carId, GP, "ac-evo", "practice");
       sessionIds.push(sessionId);
-      await observeLiveSession({ sessionId, gameId: "ac-evo", carId, trackId: GP });
+      await observeLiveSession({ sessionId, gameId: "ac-evo", carId, trackId: GP }, at());
       return sessionId;
     };
     const sessionId = await drive("Ferrari SF25");
@@ -233,5 +246,105 @@ describe("experiment runs", () => {
     expect(reached).toMatchObject({ cleanLaps: 3, verdict: "faster" });
     expect(reached!.verdictDeltaSec).toBeCloseTo(-2, 1);
     expect(events.at(-1)?.kind).toBe("target-reached");
+  });
+
+  test("a restart keeps the outing and only knows the pits again from the next packet", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession();
+    await startRun(id, {});
+    await lap(sessionId);
+    await pits(sessionId, "out", "in_pit");
+    expect(await getOpenRunView()).toMatchObject({ outing: 1, inPits: true });
+    const parked = (await getOpenRunView())!;
+    await pits(sessionId, "out");
+    const second = (await getOpenRunView())!;
+    expect(second).toMatchObject({ outing: 2, inPits: false });
+    expect(second.revision).toBeGreaterThan(parked.revision);
+
+    await pauseOpenRunOnStartup();
+    expect(await getOpenRunView()).toMatchObject({ outing: 2, inPits: null });
+    const afterRestart = await liveSession(GP, "practice", at("out", 1, 5));
+    expect(await getOpenRunView()).toMatchObject({ state: "recording", outing: 2, inPits: false });
+    expect(await storedLap(await lap(afterRestart))).toMatchObject({ experimentOuting: 2 });
+  });
+
+  test("a restart in the pits still starts the next outing on the way out", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession();
+    await startRun(id, {});
+    await lap(sessionId);
+    await pauseOpenRunOnStartup();
+    const afterRestart = await liveSession(GP, "practice", at("in_pit"));
+    await pits(afterRestart, "in_pit", "out");
+    expect((await getOpenRunView())!.outing).toBe(2);
+  });
+
+  test("a new version starts the next outing and leaves earlier laps alone", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const run = await startRun(id, {});
+    await confirmRunSetup(run.id, v1);
+    const before = await lap(sessionId, 91);
+
+    const v2 = await version(id, 2, v1);
+    await confirmRunSetup(run.id, v2);
+    const after = await lap(sessionId, 90);
+    await lap(sessionId, 95, "track limits");
+
+    expect(await storedLap(before)).toMatchObject({ experimentVersionId: v1, experimentOuting: 1 });
+    expect(await storedLap(after)).toMatchObject({ experimentVersionId: v2, experimentOuting: 2 });
+    expect(await getOpenRunView()).toMatchObject({ outing: 2, outings: [{ number: 2, cleanLaps: 1, lapCount: 2, bestLapSec: 90 }] });
+  });
+
+  test("a lap that ends in the pits belongs to the outing that is ending, even when the version changes there", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const run = await startRun(id, {});
+    await confirmRunSetup(run.id, v1);
+    await lap(sessionId);
+    await pits(sessionId, "out", "in_pit");
+    await version(id, 2, v1);
+
+    expect(await storedLap(await lap(sessionId, 120, "inlap"))).toMatchObject({ experimentOuting: 1 });
+    await pits(sessionId, "out");
+    expect((await getOpenRunView())!.outing).toBe(2);
+  });
+
+  test("a lap added by hand keeps the outing it was driven in", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const run = await startRun(id, {});
+    const early = await lap(sessionId, 92);
+    await pits(sessionId, "out", "in_pit", "out");
+    await confirmRunSetup(run.id, v1);
+
+    const view = await assignRunLaps(run.id, v1, [early]);
+    expect(await storedLap(early)).toMatchObject({ experimentVersionId: v1, experimentOuting: 1 });
+    expect(view).toMatchObject({ outing: 2, outings: [{ number: 1, cleanLaps: 1, lapCount: 1, bestLapSec: 92 }] });
+  });
+
+  test("a run started in the pits stays on its first outing when the car drives out", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession(GP, "practice", at("in_pit"));
+    await pits(sessionId, "in_pit");
+    await startRun(id, {});
+    await lap(sessionId, 60, "pit lap");
+    await pits(sessionId, "out");
+    expect((await getOpenRunView())!.outing).toBe(1);
+  });
+
+  test("a lap saved after the next session began keeps its outing and moves the run on", async () => {
+    const id = await experiment();
+    const first = await liveSession(GP, "practice", at("out", 3, 40));
+    await startRun(id, {});
+    const second = await liveSession(GP, "practice", at("out", 1, 0));
+    expect((await getOpenRunView())!.outing).toBe(1);
+
+    expect(await storedLap(await lap(first))).toMatchObject({ experimentOuting: 1 });
+    expect((await getOpenRunView())!.outing).toBe(2);
+    expect(await storedLap(await lap(second))).toMatchObject({ experimentOuting: 2 });
   });
 });

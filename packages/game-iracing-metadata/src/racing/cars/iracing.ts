@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
-import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import { readCatalogText } from "@raceiq/shared/platform/runtime/game-catalog";
 
-export interface IRacingCatalogCar {
+interface IRacingCatalogCar {
   ordinal: number;
   name: string;
   path: string;
@@ -17,7 +15,7 @@ export interface IRacingCatalogCar {
   hasMultipleDryTireTypes: boolean;
   searchTerms: string;
 }
-const cars = readFileSync(resolve(gameCatalogDir("iracing"), "cars.csv"), "utf-8")
+const cars = readCatalogText("iracing", "cars.csv")
   .split(/\r?\n/)
   .slice(1)
   .map((line): IRacingCatalogCar | null => {

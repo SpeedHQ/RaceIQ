@@ -5,7 +5,7 @@ export interface JobNeed {
   outputs?: Record<string, string>;
 }
 
-export interface RunResult {
+interface RunResult {
   problems: string[];
   summary: string[];
 }

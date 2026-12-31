@@ -3,11 +3,11 @@ import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { m } from "@raceiq/client-platform/messages";
 import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { windowIndexAt, type LapAnalytics } from "../spectate-analytics";
+import { useSegmentTime } from "../use-segment-times";
 import { LAP_COLORS } from "./charts";
 import { cursorDistances, useLapAnalytics } from "./useLapAnalytics";
 
-/** The A/B colour key alone, for dock pages that have no section-scoped widget. */
-export function DockLapKey() {
+function DockLapKey() {
   return <span className="flex shrink-0 items-center gap-2.5 text-app-label font-semibold">
     <span className="flex items-center gap-1" style={{ color: LAP_COLORS.a }}><span aria-hidden className="size-2 rounded-sm bg-current" />A</span>
     <span className="flex items-center gap-1" style={{ color: LAP_COLORS.b }}><span aria-hidden className="size-2 rounded-sm bg-current" />B</span>
@@ -33,7 +33,7 @@ function ScopeDelta({ delta }: { delta: number | null }) {
   </span>;
 }
 
-/** Names the section under each lap's cursor once for a whole dock page, with the lap key and the time lap A gained or lost in it. */
+/** Names the section under each lap's cursor once for a whole dock page, with the lap key and the time lap A gained or lost in it. One lap shows its own time in the section. */
 export function DockScope({ pair, controller, segments }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[] }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { windows, a, b } = useLapAnalytics(pair, segments);
@@ -43,8 +43,10 @@ export function DockScope({ pair, controller, segments }: { pair: ReplaySession;
   const sectionName = (at: number) => windows[at] ? windows[at]!.name || m.label_lap() : m.spectate_analytics_outside();
   const split = indexB !== index;
   const delta = split ? null : sectionDelta(a, b, index);
+  const time = useSegmentTime(pair.a, segments, windows[index]);
   return <div data-dock-scope={windows[index]?.name ?? ""} className="flex h-11 min-w-0 items-center gap-3 px-3.5 text-app-detail">
     <span className="min-w-0 flex-1 truncate text-app-body font-semibold">{split ? m.spectate_stats_scope_split({ a: sectionName(index), b: sectionName(indexB) }) : sectionName(index)}</span>
+    {!b && time !== null && <span data-dock-scope-time className="shrink-0 text-app-body font-semibold tabular-nums">{time.toFixed(3)} s</span>}
     {b && <DockLapKey />}
     {b && (delta !== null || split) && <ScopeDelta delta={delta} />}
   </div>;

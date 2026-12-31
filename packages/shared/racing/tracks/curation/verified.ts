@@ -7,9 +7,9 @@
  * turn-by-turn guide / circuit map — or, for FM segments, the committed render in
  * `packages/test-fixtures/e2e/output/track-segments/<slug>-fm-2023.svg` — and signed it off.
  *
- * Entries are keyed by the **path of the file signed**, relative to the repo root:
- *   - `packages/shared/data/tracks/meta/<slug>.json`              — the shared roster.
- *   - `packages/shared/data/tracks/<gameId>/<slug>-segments.json` — that game's geometry.
+ * Entries are keyed by the **path of the file signed** in the pack repository:
+ *   - `shared/tracks/meta/<slug>.json`                  — the shared roster.
+ *   - `<gameId>/tracks/<slug>-segments.json` — that game's geometry.
  *
  * The key *is* the record of what was checked; nothing else needs to encode kind.
  *
@@ -20,14 +20,15 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { SHARED_DIR } from "../../../platform/runtime/data-paths";
+import { gameCatalogDir, SHARED_DIR } from "../../../platform/runtime/data-paths";
+import { savePackRepositoryFile } from "../storage/pack-repository";
 import type { GameId } from "../../../games/ids";
 
-export const VERIFIED_FILE = resolve(SHARED_DIR, "tracks", "verified.json");
+const VERIFIED_FILE = resolve(SHARED_DIR, "tracks", "verified.json");
 
-export interface VerifiedEntry {
+interface VerifiedEntry {
   /** Short sha256 of the file contents at sign-off. */
   hash: string;
   /** ISO date of sign-off. */
@@ -38,29 +39,29 @@ export interface VerifiedEntry {
   note?: string;
 }
 
-/** Repo-relative file path → sign-off. */
-export type VerifiedLedger = Record<string, VerifiedEntry>;
+/** File path in the pack repository → sign-off. */
+type VerifiedLedger = Record<string, VerifiedEntry>;
 
 export function loadVerified(): VerifiedLedger {
   if (!existsSync(VERIFIED_FILE)) return {};
   return JSON.parse(readFileSync(VERIFIED_FILE, "utf8")) as VerifiedLedger;
 }
 
-export function saveVerified(ledger: VerifiedLedger): void {
+function saveVerified(ledger: VerifiedLedger): void {
   const sorted = Object.fromEntries(Object.entries(ledger).sort(([a], [b]) => a.localeCompare(b)));
-  writeFileSync(VERIFIED_FILE, `${JSON.stringify(sorted, null, 2)}\n`);
+  savePackRepositoryFile({ kind: "curation", name: "verified.json" }, `${JSON.stringify(sorted, null, 2)}\n`);
 }
 
-/** Ledger key for a verifiable file: its path relative to the repo root. */
-export function verifiedKey(kind: "meta" | "segments", slug: string, gameId?: GameId): string {
+/** Ledger key for a verifiable file: its path in the pack repository. */
+function verifiedKey(kind: "meta" | "segments", slug: string, gameId?: GameId): string {
   return kind === "meta"
-    ? `packages/shared/data/tracks/meta/${slug}.json`
-    : `packages/shared/data/tracks/${gameId ?? ""}/${slug}-segments.json`;
+    ? `shared/tracks/meta/${slug}.json`
+    : `${gameId ?? ""}/tracks/${slug}-segments.json`;
 }
 
 /** Absolute path of the file a signature covers, or null if it doesn't exist. */
-export function verifiableFile(kind: "meta" | "segments", slug: string, gameId?: GameId): string | null {
-  const p = resolve(SHARED_DIR, verifiedKey(kind, slug, gameId).replace(/^shared\/data\//, ""));
+function verifiableFile(kind: "meta" | "segments", slug: string, gameId?: GameId): string | null {
+  const p = kind === "meta" ? resolve(SHARED_DIR, "tracks", "meta", `${slug}.json`) : resolve(gameCatalogDir(gameId ?? ""), "tracks", `${slug}-segments.json`);
   return existsSync(p) ? p : null;
 }
 

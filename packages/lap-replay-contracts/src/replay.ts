@@ -1,4 +1,5 @@
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { LapDetectorCoverage, LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 
 export interface SemanticReplayFrame {
@@ -27,5 +28,7 @@ export interface SemanticLapTelemetry {
   detectorCoverage?: LapDetectorCoverage[];
   parseError?: string | null;
   suspensionStops?: SuspensionStops | null;
+  /** Parked height the suspension colors are placed around; null when the car never stood still in the recording. */
+  suspensionIdle?: SuspensionIdle | null;
   envelopes: SemanticReplayFrame[];
 }

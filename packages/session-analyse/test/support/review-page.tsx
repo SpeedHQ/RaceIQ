@@ -13,6 +13,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import type { ComponentType } from "react";
 import { validateAnalyseSearch } from "../../contracts/search";
 import { AnalyseRoute } from "../../ui/AnalyseRoute";
+import type { SessionAiChatProps } from "../../ui/SessionChat";
 
 initGameAdapters();
 
@@ -78,6 +79,7 @@ export function sessionRoutes(laps: LapMeta[], extra: Record<string, object> = {
   };
 }
 
+const AiChat = ({ lapId, trackName, carName }: SessionAiChatProps) => <p>{`Chat about lap ${lapId}, ${trackName}, ${carName}`}</p>;
 const LapAnalyse = () => <p>Single lap replay</p>;
 
 /** Opens an address with the session analyse pages at the app's addresses; every other address renders nothing. */
@@ -92,7 +94,7 @@ export async function openReview(address: string, views: Record<string, Componen
     getParentRoute: () => root, path: "/$gameid/sessions/$sessionId/analyse", validateSearch: validateAnalyseSearch,
     component: function Analyse() {
       const params = analyse.useParams();
-      return <AnalyseRoute gameId={prefixed(params)} sessionId={Number(params.sessionId)} LapAnalyse={LapAnalyse} />;
+      return <AnalyseRoute gameId={prefixed(params)} sessionId={Number(params.sessionId)} LapAnalyse={LapAnalyse} AiChat={AiChat} />;
     },
   });
   const nothing = () => null;

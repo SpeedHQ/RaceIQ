@@ -7,7 +7,7 @@ import { Route as OverlaysIndex } from "../../src/routes/overlays.index";
 initGameAdapters();
 const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
 
-test.each([["/live", "/live/"], ["/live/pit", "/live/pit"], ["/overlays/dashboards", "/overlays/dashboards"], ["/overlays/combo-1", "/overlays/combo-1"], ["/overlays/combo-2", "/overlays/combo-2"]])("%s is its own page, not a page of a game", (address, routeId) => {
+test.each([["/live", "/live/"], ["/overlays/dashboards", "/overlays/dashboards"], ["/overlays/combo-1", "/overlays/combo-1"], ["/overlays/combo-2", "/overlays/combo-2"]])("%s is its own page, not a page of a game", (address, routeId) => {
   expect(router.matchRoutes(address, {}).at(-1)?.routeId).toBe(routeId as never);
 });
 

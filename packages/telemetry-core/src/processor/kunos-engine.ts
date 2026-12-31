@@ -42,7 +42,7 @@ export interface KunosLapCapture {
   invalidReason?: string;
 }
 
-export interface KunosEngineOptions {
+interface KunosEngineOptions {
   createSession(packet: TelemetryPacket): Promise<void>;
   onSessionStarted?(packet: TelemetryPacket): void | Promise<void>;
   backfillSessionIdentifiers(packet: TelemetryPacket): void | Promise<void>;
@@ -138,6 +138,9 @@ export class KunosDetectorEngine {
     this.ownershipTrackingEnabled = true;
     this.currentRawByteOffset = offset;
     this.currentRawOrdinal = ordinal;
+    this.publishSnapshot();
+  }
+  private publishSnapshot(): void {
     if (this.lapBuffer.length > 0 || this.openRouteActive) this.publishOwnership("snapshot", null);
   }
   setCurrentLapByteOffset(offset: number, rawOrdinal?: number): void {
@@ -219,145 +222,166 @@ export class KunosDetectorEngine {
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
     if (this.pendingLap) await this.settlePendingLap(packet);
     this.lastActivePacketTime = (this.options.now ?? Date.now)();
+    this.recordRawPosition(rawByteOffset, rawOrdinal);
+    const rawFrames = rawByteOffset === undefined ? 0 : 1;
+    if (this.sessionKey === null) await this.startSession(packet, rawFrames);
+    const backfill = this.options.backfillSessionIdentifiers(packet);
+    if (backfill) await backfill;
+    this.publishSnapshot();
+    const closingLap = this.options.isOpenRoute?.(packet) ? this.feedOpenRoute(packet, rawFrames) : this.feedCircuit(packet, rawFrames);
+    if (closingLap) await closingLap;
+  }
+  private recordRawPosition(rawByteOffset: number | undefined, rawOrdinal: number | undefined): void {
     this.currentFeedHasRawOffset = rawByteOffset !== undefined || rawOrdinal !== undefined;
     this.currentFeedRawOrdinal = rawOrdinal ?? this.currentRawOrdinal;
     if (rawOrdinal !== undefined) this.currentRawOrdinal = rawOrdinal;
-    if (rawByteOffset !== undefined) {
-      if (this.currentRawByteOffset === null) this.lapByteOffset = rawByteOffset;
-      this.currentRawByteOffset = rawByteOffset;
-      if (this.currentRawOrdinal === null) this.lapFrameCount++;
+    if (rawByteOffset === undefined) return;
+    if (this.currentRawByteOffset === null) this.lapByteOffset = rawByteOffset;
+    this.currentRawByteOffset = rawByteOffset;
+    if (this.currentRawOrdinal === null) this.lapFrameCount++;
+  }
+  private async startSession(packet: TelemetryPacket, rawFrames: number): Promise<void> {
+    await this.options.createSession(packet);
+    this.sessionKey = ++this.sessionSequence;
+    this.currentLapNumber = this.options.isOpenRoute?.(packet) ? 1 : (packet.LapNumber ?? 0) > 0 ? packet.LapNumber! : 1;
+    this.firstLapIsPartial = kunosFirstPacketIsMidLap(packet);
+    this.startWindowAtCurrentFrame(rawFrames);
+    await this.options.onSessionStarted?.(packet);
+  }
+  private startWindowAtCurrentFrame(rawFrames: number): void {
+    this.lapByteOffset = this.currentRawByteOffset; this.lapFrameCount = rawFrames;
+    this.lapStartOrdinal = this.currentFeedRawOrdinal;
+  }
+  private bufferPacket(packet: TelemetryPacket): void { this.lapBuffer.push(packet); this.updatePeak(packet); }
+  /** Returns a promise only when this packet ends the run. */
+  private feedOpenRoute(packet: TelemetryPacket, rawFrames: number): Promise<void> | undefined {
+    const previous = this.openRoutePreviousPacket;
+    this.openRoutePreviousPacket = packet;
+    const timerReset = previous !== null && previous.CurrentLap > 2 && packet.CurrentLap <= 2;
+    if (!this.openRouteActive) {
+      this.awaitOpenRouteStart(packet, timerReset || previous === null || this.openRouteStartNextPacket, rawFrames);
+      return undefined;
     }
-    if (this.sessionKey === null) {
-      await this.options.createSession(packet);
-      this.sessionKey = ++this.sessionSequence;
-      this.currentLapNumber = this.options.isOpenRoute?.(packet) ? 1 : (packet.LapNumber ?? 0) > 0 ? packet.LapNumber! : 1;
-      this.firstLapIsPartial = kunosFirstPacketIsMidLap(packet);
-      this.lapByteOffset = this.currentRawByteOffset; this.lapFrameCount = rawByteOffset === undefined ? 0 : 1;
-      this.lapStartOrdinal = this.currentFeedRawOrdinal;
-      await this.options.onSessionStarted?.(packet);
-    }
-    const backfill = this.options.backfillSessionIdentifiers(packet);
-    if (backfill) await backfill;
-    if (this.lapBuffer.length > 0 || this.openRouteActive) this.publishOwnership("snapshot", null);
-    if (this.options.isOpenRoute?.(packet)) {
-      const previous = this.openRoutePreviousPacket;
-      this.openRoutePreviousPacket = packet;
-      const timerReset = previous !== null && previous.CurrentLap > 2 && packet.CurrentLap <= 2;
-      const validRunning = packet.IsRaceOn === 1 && packet.acc?.isValidLap === true;
-      if (!this.openRouteActive) {
-        // Frames buffered before the route was recognised opened a circuit window that no run will close.
-        if (this.lapBuffer.length > 0) this.publishAbandonedWindow();
-        const armed = timerReset || previous === null || this.openRouteStartNextPacket;
-        // A restarted activity zeroes the timer while the game is paused; stay armed until the run goes live.
-        this.openRouteStartNextPacket = armed && packet.CurrentLap <= 2;
-        if (validRunning && this.openRouteStartNextPacket) {
-          this.openRouteStartNextPacket = false;
-          this.openRouteActive = true;
-          this.openRoutePendingFinish = false;
-          this.lapBuffer = [packet];
-          this.peakCurrentLap = packet.CurrentLap;
-          this.lapByteOffset = this.currentRawByteOffset;
-          this.lapFrameCount = rawByteOffset === undefined ? 0 : 1;
-          this.lapStartOrdinal = this.currentFeedRawOrdinal;
-          this.publishOwnership("window-start", this.ownershipWindow("provisional"));
-        } else {
-          this.lapBuffer = [];
-        }
-        return;
-      }
-      if (this.options.openRouteFinished?.(packet)) {
-        // The run timer froze at the finish, so the lap time is the buffer's peak timer.
-        await this.emit(false);
-        this.openRouteActive = false;
-        this.openRoutePendingFinish = false;
-        return;
-      }
-      if (this.openRoutePendingFinish) {
-        if (packet.LastLap > 0) {
-          await this.emit(false, packet, true);
-          this.openRouteActive = false;
-          this.openRoutePendingFinish = false;
-          this.openRouteStartNextPacket = packet.CurrentLap <= 2;
-        } else {
-          this.lapFrameCount = Math.max(0, this.lapFrameCount - (rawByteOffset === undefined ? 0 : 1));
-        }
-        return;
-      }
-      const previousTimed = this.lapBuffer[this.lapBuffer.length - 1];
-      // Road-network routes teleport on a car reset; the lap classifier marks those laps, so a distance drop must not abort the run.
-      if (previousTimed && !this.options.isRoadNetwork?.(packet) && packet.DistanceTraveled < previousTimed.DistanceTraveled - 100) {
-        this.lapFrameCount = Math.max(0, this.lapFrameCount - (rawByteOffset === undefined ? 0 : 1));
-        await this.emit(false, undefined, false, "car reset");
-        this.openRouteActive = false;
-        this.openRoutePendingFinish = false;
-        this.openRouteStartNextPacket = packet.CurrentLap <= 2;
-        return;
-      }
-      if (previousTimed && packet.LapNumber > previousTimed.LapNumber) {
-        if (packet.LastLap > 0) {
-          await this.emit(false, packet, true);
-          this.openRouteActive = false;
-          this.openRouteStartNextPacket = packet.CurrentLap <= 2;
-        } else {
-          this.lapBuffer.push(packet);
-          this.openRoutePendingFinish = true;
-        }
-        return;
-      }
-      if (timerReset) {
-        this.lapFrameCount = Math.max(0, this.lapFrameCount - (rawByteOffset === undefined ? 0 : 1));
-        await this.emit(false, undefined, false, "restarted");
-        this.openRouteActive = false;
-        this.openRoutePendingFinish = false;
-        this.openRouteStartNextPacket = true;
-        return;
-      }
-      this.lapBuffer.push(packet);
-      this.updatePeak(packet);
+    return this.feedActiveOpenRoute(packet, timerReset, rawFrames);
+  }
+  private feedActiveOpenRoute(packet: TelemetryPacket, timerReset: boolean, rawFrames: number): Promise<void> | undefined {
+    if (this.options.openRouteFinished?.(packet)) return this.finishFrozenOpenRoute();
+    if (this.openRoutePendingFinish) return this.feedPendingOpenRouteFinish(packet, rawFrames);
+    const previousTimed = this.lapBuffer[this.lapBuffer.length - 1];
+    if (previousTimed && this.isOpenRouteReset(previousTimed, packet)) return this.abortOpenRoute(packet, "car reset", rawFrames);
+    if (previousTimed && packet.LapNumber > previousTimed.LapNumber) return this.advanceOpenRouteLap(packet);
+    if (timerReset) return this.abortOpenRoute(packet, "restarted", rawFrames);
+    this.bufferPacket(packet);
+    return undefined;
+  }
+  private awaitOpenRouteStart(packet: TelemetryPacket, armed: boolean, rawFrames: number): void {
+    // Frames buffered before the route was recognised opened a circuit window that no run will close.
+    if (this.lapBuffer.length > 0) this.publishAbandonedWindow();
+    // A restarted activity zeroes the timer while the game is paused; stay armed until the run goes live.
+    this.openRouteStartNextPacket = armed && packet.CurrentLap <= 2;
+    const validRunning = packet.IsRaceOn === 1 && packet.acc?.isValidLap === true;
+    if (!validRunning || !this.openRouteStartNextPacket) {
+      this.lapBuffer = [];
       return;
     }
+    this.openRouteStartNextPacket = false;
+    this.openRouteActive = true;
+    this.openRoutePendingFinish = false;
+    this.lapBuffer = [packet];
+    this.peakCurrentLap = packet.CurrentLap;
+    this.startWindowAtCurrentFrame(rawFrames);
+    this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+  }
+  // Road-network routes teleport on a car reset; the lap classifier marks those laps, so a distance drop must not abort the run.
+  private isOpenRouteReset(previousTimed: TelemetryPacket, packet: TelemetryPacket): boolean {
+    return !this.options.isRoadNetwork?.(packet) && packet.DistanceTraveled < previousTimed.DistanceTraveled - 100;
+  }
+  private advanceOpenRouteLap(packet: TelemetryPacket): Promise<void> | undefined {
+    if (packet.LastLap > 0) return this.finishReportedOpenRoute(packet);
+    this.lapBuffer.push(packet);
+    this.openRoutePendingFinish = true;
+    return undefined;
+  }
+  private feedPendingOpenRouteFinish(packet: TelemetryPacket, rawFrames: number): Promise<void> | undefined {
+    if (packet.LastLap > 0) return this.finishReportedOpenRoute(packet);
+    this.excludeCurrentFrame(rawFrames);
+    return undefined;
+  }
+  private excludeCurrentFrame(rawFrames: number): void { this.lapFrameCount = Math.max(0, this.lapFrameCount - rawFrames); }
+  /** The run timer froze at the finish, so the lap time is the buffer's peak timer. */
+  private async finishFrozenOpenRoute(): Promise<void> {
+    await this.emit(false);
+    this.openRouteActive = false;
+    this.openRoutePendingFinish = false;
+  }
+  private async finishReportedOpenRoute(packet: TelemetryPacket): Promise<void> {
+    await this.emit(false, packet, true);
+    this.rearmOpenRoute(packet);
+  }
+  private async abortOpenRoute(packet: TelemetryPacket, reason: string, rawFrames: number): Promise<void> {
+    this.excludeCurrentFrame(rawFrames);
+    await this.emit(false, undefined, false, reason);
+    this.rearmOpenRoute(packet);
+  }
+  private rearmOpenRoute(packet: TelemetryPacket): void {
+    this.openRouteActive = false;
+    this.openRoutePendingFinish = false;
+    this.openRouteStartNextPacket = packet.CurrentLap <= 2;
+  }
+  /** Returns a promise only when this packet completes a lap. */
+  private feedCircuit(packet: TelemetryPacket, rawFrames: number): Promise<void> | undefined {
     const prev = this.lapBuffer[this.lapBuffer.length - 1];
     if (!prev) {
-      // A capture can open just past the line, before the game resets its lap clock. Those frames still
-      // read the previous lap's clock; a capture opening seconds after the line reads a short one.
-      if (this.firstLapIsPartial && kunosJustPastLine(packet) && packet.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS) this.markLineCrossing();
-      this.lapBuffer.push(packet); this.updatePeak(packet);
-      if (this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
-      return;
+      this.openCircuitCapture(packet);
+      return undefined;
     }
     const evidence = getKunosLapResetEvidence(prev, packet, this.currentLapNumber);
     if (isKunosPreLapTimerReset(prev, evidence)) {
-      const abandoned = this.ownershipWindow("incomplete");
-      this.publishOwnership("window-abandoned", Object.freeze({
-        ...abandoned, frameCount: Math.max(0, abandoned.frameCount - 1),
-      }));
-      this.lapBuffer = [packet]; this.peakCurrentLap = packet.CurrentLap; this.firstLapIsPartial = false; this.lineCrossing = null;
-      this.lapByteOffset = this.currentRawByteOffset; this.lapFrameCount = rawByteOffset === undefined ? 0 : 1;
-      this.lapStartOrdinal = this.currentFeedRawOrdinal;
-      this.publishOwnership("window-start", this.ownershipWindow("provisional")); return;
+      this.restartBeforeLap(packet, rawFrames);
+      return undefined;
     }
-    if (isKunosCompletedLapReset(prev, evidence)) {
-      if (this.firstLapIsPartial && this.lineCrossing?.index === 0 && this.carriedFrameCount(packet.LastLap) === this.lapBuffer.length) {
-        // Every buffered frame is past the line: this lap starts with them rather than ending.
-        this.firstLapIsPartial = false; this.lineCrossing = null;
-        this.currentLapNumber = packet.LapNumber > 0 ? packet.LapNumber : 1;
-        this.lapBuffer.push(packet); this.updatePeak(packet);
-        if (this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
-        return;
-      }
-      if (this.firstLapIsPartial) {
-        const distance = (this.lapBuffer[this.lapBuffer.length - 1]?.DistanceTraveled ?? 0) - (this.lapBuffer[0]?.DistanceTraveled ?? 0);
-        if (distance < 100 || this.options.isPitOnly(this.lapBuffer)) {
-          this.resetCapture(rawByteOffset); this.lapBuffer.push(packet); this.updatePeak(packet);
-          this.publishOwnership("window-start", this.ownershipWindow("provisional")); return;
-        }
-        this.firstLapIsPartial = false;
-      }
-      await this.emit(false, packet);
-    } else if (kunosCrossesLine(prev, packet)) {
-      this.markLineCrossing();
+    if (isKunosCompletedLapReset(prev, evidence)) return this.completeCircuitLap(packet, rawFrames);
+    if (kunosCrossesLine(prev, packet)) this.markLineCrossing();
+    this.bufferPacket(packet);
+    return undefined;
+  }
+  private openCircuitCapture(packet: TelemetryPacket): void {
+    // A capture can open just past the line, before the game resets its lap clock. Those frames still
+    // read the previous lap's clock; a capture opening seconds after the line reads a short one.
+    if (this.firstLapIsPartial && kunosJustPastLine(packet) && packet.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS) this.markLineCrossing();
+    this.bufferPacket(packet);
+    if (this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+  }
+  private restartBeforeLap(packet: TelemetryPacket, rawFrames: number): void {
+    const abandoned = this.ownershipWindow("incomplete");
+    this.publishOwnership("window-abandoned", Object.freeze({
+      ...abandoned, frameCount: Math.max(0, abandoned.frameCount - 1),
+    }));
+    this.lapBuffer = [packet]; this.peakCurrentLap = packet.CurrentLap; this.firstLapIsPartial = false; this.lineCrossing = null;
+    this.startWindowAtCurrentFrame(rawFrames);
+    this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+  }
+  private async completeCircuitLap(packet: TelemetryPacket, rawFrames: number): Promise<void> {
+    if (this.firstLapIsPartial && this.lineCrossing?.index === 0 && this.carriedFrameCount(packet.LastLap) === this.lapBuffer.length) {
+      // Every buffered frame is past the line: this lap starts with them rather than ending.
+      this.firstLapIsPartial = false; this.lineCrossing = null;
+      this.currentLapNumber = packet.LapNumber > 0 ? packet.LapNumber : 1;
+      this.bufferPacket(packet);
+      if (this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+      return;
     }
-    this.lapBuffer.push(packet); this.updatePeak(packet);
+    if (this.firstLapIsPartial && this.isDiscardedOpeningLap()) {
+      this.resetCapture(rawFrames); this.bufferPacket(packet);
+      this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+      return;
+    }
+    this.firstLapIsPartial = false;
+    await this.emit(false, packet);
+    this.bufferPacket(packet);
+  }
+  private isDiscardedOpeningLap(): boolean {
+    const distance = (this.lapBuffer[this.lapBuffer.length - 1]?.DistanceTraveled ?? 0) - (this.lapBuffer[0]?.DistanceTraveled ?? 0);
+    return distance < 100 || this.options.isPitOnly(this.lapBuffer);
   }
   async flushIncompleteLap(): Promise<void> {
     await this.settlePendingLap();
@@ -384,13 +408,12 @@ export class KunosDetectorEngine {
     this.lastActivePacketTime = 0; this.lastEmittedLapNumber = -1; this.currentLapNumber = -1;
     this.openRouteActive = false; this.openRoutePendingFinish = false; this.openRouteStartNextPacket = false; this.openRoutePreviousPacket = null;
   }
-  private resetCapture(rawByteOffset?: number): void {
+  private resetCapture(rawFrames: number): void {
     if (this.lapBuffer.length > 0) {
       this.publishAbandonedWindow();
     }
     this.lapBuffer = []; this.peakCurrentLap = 0; this.firstLapIsPartial = false; this.lineCrossing = null;
-    this.lapByteOffset = this.currentRawByteOffset; this.lapFrameCount = rawByteOffset === undefined ? 0 : 1;
-    this.lapStartOrdinal = this.currentFeedRawOrdinal;
+    this.startWindowAtCurrentFrame(rawFrames);
   }
   private publishAbandonedWindow(): void {
     const abandoned = this.ownershipWindow("incomplete");

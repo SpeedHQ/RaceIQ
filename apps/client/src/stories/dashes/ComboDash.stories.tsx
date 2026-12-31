@@ -1,42 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { ComboDash } from "../../components/dashes/ComboDash";
-import { gameStore } from "@raceiq/client-platform/stores/game";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { fakeF1SemanticFixture, fakePit, fakeSectors } from "@raceiq/overlays/sample-telemetry";
-import { fakeAcEvoSemanticFixture, fakeAccSemanticFixture, fakeAllDataTelemetryView, fakeForzaSemanticFixture } from "../fakeData";
+import { fakePit, fakeSectors } from "@raceiq/overlays/sample-telemetry";
+import { type Fixture, type Game, GameIdSync, VIEWS } from "./combo-dash-fixtures";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
 });
-
-type Game = "fm-2023" | "f1-2025" | "acc" | "ac-evo";
-type Fixture = Game | "all-data";
-
-const VIEWS: Record<Fixture, LiveTelemetryView> = {
-  "all-data": fakeAllDataTelemetryView,
-  "fm-2023": fakeForzaSemanticFixture.view,
-  "f1-2025": fakeF1SemanticFixture.view,
-  acc: fakeAccSemanticFixture.view,
-  "ac-evo": fakeAcEvoSemanticFixture.view,
-};
 
 interface Args {
   game: Fixture;
   rpm: number;
   gear: number;
   unitSystem: "metric" | "imperial";
-}
-
-function GameIdSync({ game }: { game: Game }) {
-  const setGameId = gameStore.actions.setGameId;
-  useEffect(() => {
-    setGameId(game as GameId);
-    return () => setGameId(null);
-  }, [game, setGameId]);
-  return null;
 }
 
 function render({ game, rpm, gear, unitSystem }: Args) {
@@ -74,7 +51,7 @@ const meta: Meta<Args> = {
     game: {
       name: "Game",
       control: { type: "radio" },
-      options: ["fm-2023", "f1-2025", "acc", "ac-evo"] satisfies Game[],
+      options: ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing"] satisfies Game[],
       description: "Which simulator semantic view to render",
     },
     rpm: {
@@ -131,6 +108,27 @@ export const ACEvo: Story = {
   name: "AC Evo",
   args: { game: "ac-evo" },
   render,
+};
+
+export const IRacing: Story = {
+  name: "iRacing",
+  args: { game: "iracing" },
+  render,
+};
+
+export const LowFuelAndTires: Story = {
+  render: () => (
+    <QueryClientProvider client={queryClient}>
+      <div style={{ width: "100vw", height: "100vh", background: "var(--app-bg)" }}>
+        <ComboDash
+          view={VIEWS["all-data"]}
+          sectors={fakeSectors}
+          pit={{ ...fakePit, fuelLapsRemaining: 2.4, tireEstimates: { ...fakePit.tireEstimates, toCliff: [9, 8, 5.5, 6] } }}
+          unitSystem="imperial"
+        />
+      </div>
+    </QueryClientProvider>
+  ),
 };
 
 export const NoData: Story = {

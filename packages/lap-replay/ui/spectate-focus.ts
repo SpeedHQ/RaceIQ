@@ -14,7 +14,7 @@ const energyChannels = {
 } as const;
 type EnergyFocusMode = keyof typeof energyChannels;
 export type SpectateFocusMode = "inputs" | "ers" | EnergyFocusMode | "balance" | "speed";
-export interface FocusLegendEntry { label: string; token: string }
+interface FocusLegendEntry { label: string; token: string }
 export interface SpectateFocus {
   mode: SpectateFocusMode;
   legend: readonly FocusLegendEntry[];

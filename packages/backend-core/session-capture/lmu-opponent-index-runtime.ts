@@ -70,7 +70,8 @@ type BarrierName =
   | "before-publication-reference-swap"
   | "after-publication-reference-swap"
   | "before-publication-state-write"
-  | "reconciliation-deferred";
+  | "reconciliation-deferred"
+  | "before-opponent-response";
 type BarrierReply = "release" | "fail";
 
 interface DurableState {
@@ -547,6 +548,14 @@ async function loadLmuSourceRows(): Promise<SourceRow[]> {
     .where(eq(sessions.gameId, "lmu")).orderBy(sessions.id).all() as SourceRow[];
 }
 
+async function loadLapWindowRows(sessionIds: number[]): Promise<LapWindowRow[]> {
+  return await readDb.select({
+    id: laps.id, sessionId: laps.sessionId, rawByteOffset: laps.rawByteOffset,
+    rawFrameCount: laps.rawFrameCount, sourceFrameStart: laps.sourceFrameStart,
+    sourceFrameCount: laps.sourceFrameCount, captureChunkId: laps.captureChunkId,
+  }).from(laps).where(inArray(laps.sessionId, sessionIds)).all() as LapWindowRow[];
+}
+
 async function discoverSourceGroups(): Promise<SourceAssessment[]> {
   const rows = await loadLmuSourceRows();
   const liveRows = await readDb.select({ sessionId: liveCaptures.sessionId, status: liveCaptures.status }).from(liveCaptures).all();
@@ -569,11 +578,7 @@ async function discoverSourceGroups(): Promise<SourceAssessment[]> {
     pathGroups.set(sourcePath, group);
   }
   const sessionIds = rows.map((row) => row.id);
-  const allLapRows = sessionIds.length === 0 ? [] : await readDb.select({
-    id: laps.id, sessionId: laps.sessionId, rawByteOffset: laps.rawByteOffset,
-    rawFrameCount: laps.rawFrameCount, sourceFrameStart: laps.sourceFrameStart,
-    sourceFrameCount: laps.sourceFrameCount, captureChunkId: laps.captureChunkId,
-  }).from(laps).where(inArray(laps.sessionId, sessionIds)).all() as LapWindowRow[];
+  const allLapRows = sessionIds.length === 0 ? [] : await loadLapWindowRows(sessionIds);
   const lapsBySession = new Map<number, LapWindowRow[]>();
   for (const row of allLapRows) {
     const grouped = lapsBySession.get(row.sessionId) ?? [];
@@ -714,6 +719,12 @@ interface LmuOpponentIndexStatus {
 }
 
 export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
+  return resolveLmuOpponentIndexStatus(source);
+}
+
+/** Status for a request that has already read opponent files; a removal during that read shows up here. */
+export async function recheckLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
+  await waitAtTestBarrier("before-opponent-response", source.rawFile);
   return resolveLmuOpponentIndexStatus(source);
 }
 
@@ -951,19 +962,10 @@ function currentCandidateState(candidate: SourceCandidate): DurableState {
 
 async function sessionAdmissionStillCurrent(candidate: SourceCandidate): Promise<boolean> {
   const sourceIds = candidate.sessionRows.map((row) => row.id).sort((a, b) => a - b);
-  const currentRows = await readDb.select({
-    id: sessions.id, gameId: sessions.gameId, source: sessions.source,
-    carId: sessions.carId, trackId: sessions.trackId, rawFile: sessions.rawFile,
-    captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
-    captureLayoutVersion: sessions.captureLayoutVersion, captureFormatVersion: sessions.captureFormatVersion,
-  }).from(sessions).where(inArray(sessions.id, sourceIds)).all() as SourceRow[];
+  const currentRows = await readDb.select(SOURCE_ROW_COLUMNS).from(sessions).where(inArray(sessions.id, sourceIds)).all() as SourceRow[];
   if (currentRows.length !== candidate.sessionRows.length ||
       currentRows.map(sourceRowSignature).sort().some((value, index) => value !== candidate.sessionRows.map(sourceRowSignature).sort()[index])) return false;
-  const currentLaps = await readDb.select({
-    id: laps.id, sessionId: laps.sessionId, rawByteOffset: laps.rawByteOffset,
-    rawFrameCount: laps.rawFrameCount, sourceFrameStart: laps.sourceFrameStart,
-    sourceFrameCount: laps.sourceFrameCount, captureChunkId: laps.captureChunkId,
-  }).from(laps).where(inArray(laps.sessionId, sourceIds)).all() as LapWindowRow[];
+  const currentLaps = await loadLapWindowRows(sourceIds);
   const expectedLaps = candidate.lapRows.map(lapRowSignature).sort();
   if (currentLaps.map(lapRowSignature).sort().some((value, index) => value !== expectedLaps[index]) || currentLaps.length !== candidate.lapRows.length) return false;
   const liveStatuses = await liveStatusBySession(sourceIds);
@@ -1151,7 +1153,7 @@ function recordBuildMetrics(
   recordLmuOpponentIndexMetrics({
     sourceFramesScanned: metrics.sourceFramesScanned,
     framesDecoded: metrics.nativeFramesDecoded,
-    blocksWritten: result?.stats.blocksWritten ?? 0,
+    artifactsWritten: result?.stats.artifactsWritten ?? 0,
     bytesWritten: result?.stats.bytesWritten ?? 0,
     buildDurationMs: metrics.buildDurationMs,
     processCpuUserMicros: metrics.processCpuUserMicros,

@@ -5,10 +5,11 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
+import { setRecordingOwner } from "@raceiq/backend-core/session-capture/recording-owner";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
 import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
-import { backfillLapConditions, backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
+import { backfillLapConditions, backfillSessionStrategies, runF1RecordingPass, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions, getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
@@ -19,9 +20,19 @@ import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/i
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 
 import { configureDatabaseWriteWorkerTransport, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
+import { isRecordingLeaseResponse, RecordingLeaseClient } from "./recording-lease-port";
 import { createStartupStageRunner, orderStartupStages, registerStartupStage } from "./startup-stage-runner";
 type StartupStageId = keyof typeof startupStages;
 const port = parentPort!;
+const recordingLeases = new RecordingLeaseClient((message) => port.postMessage(message));
+setRecordingOwner({
+  acquireLease: () => recordingLeases.acquire(),
+  removeReplaced: (replaced) => port.postMessage({ type: "recording-files-replaced", replaced }),
+});
+/** New sessions join after the same time the compressor waits; a session that records delays the pass until it ends. */
+const F1_PASS_INTERVAL_MS = 5 * 60 * 1000;
+const F1_PASS_GAMES = ["f1-2025"] as const;
+const stopped = Promise.withResolvers<void>();
 let stopping = false;
 let backgroundTasks: Promise<void>[] = [];
 let processor: DashboardProcessorHandle | null = null;
@@ -64,23 +75,64 @@ const disconnectLeaseTransport = configureDatabaseWriteWorkerTransport({
 });
 port.on("message", (message: { type: string; requestId?: number }) => {
   if (message.type === "stop") {
-    stopping = true;
+    stopWork();
     if (workerInitialized) void shutdown();
   } else if (message.type.startsWith("write-lease-")) {
     for (const listener of leaseListeners) listener(message as WriteLeaseResponse);
+  } else if (isRecordingLeaseResponse(message)) {
+    recordingLeases.receive(message);
   }
 });
 let channelClosed = false;
 port.on("close", () => {
   channelClosed = true;
-  stopping = true;
+  stopWork();
   for (const listener of leaseListeners) listener({ type: "write-lease-channel-closed", reason: "Startup worker lease channel closed" });
   if (workerInitialized) void shutdown();
 });
 
+function stopWork(): void {
+  stopping = true;
+  recordingLeases.close();
+  stopped.resolve();
+}
+
+async function nextF1Pass(): Promise<void> {
+  const due = Promise.withResolvers<void>();
+  const timer = setTimeout(due.resolve, F1_PASS_INTERVAL_MS);
+  await Promise.race([stopped.promise, due.promise]);
+  clearTimeout(timer);
+}
+
+/** F1 sessions get their conditions, stints and insights from the pass that rewrites their recording, unless that failed. */
+async function backfillDerivedRows(): Promise<void> {
+  const lapConditionsBackfill = backfillLapConditions(undefined, () => stopping, F1_PASS_GAMES).then(
+    (counts) => { if (!stopping) console.log("[LapConditionsBackfill] Complete:", counts); },
+    (error) => { if (!stopping) console.warn("[LapConditionsBackfill] Failed:", error); },
+  );
+  const counts = await backfillSessionStrategies((reprocessed) => {
+    if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
+  }, () => stopping, F1_PASS_GAMES).finally(() => lapConditionsBackfill);
+  console.log("[StrategyBackfill] Complete:", counts);
+}
+
+/** Repeats for the rest of the run, because sessions recorded now are converted once they have settled. */
+async function keepF1RecordingsCurrent(): Promise<void> {
+  const upToDate = new Map<number, string>();
+  while (!stopping) {
+    const counts = await runF1RecordingPass({
+      upToDate,
+      shouldStop: () => stopping,
+    });
+    if (counts.failed > 0 && !stopping) await backfillDerivedRows();
+    if (counts.compact + counts.kept + counts.failed + counts.missing > 0) console.log("[F1RecordingPass] Complete:", counts);
+    await nextF1Pass();
+  }
+}
+
 function shutdown(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
-  stopping = true;
+  stopWork();
   setDashboardPublicationNotifier(null);
   const processorStop = processor?.stop();
   const stageStop = startupStageRunner.stop();
@@ -152,8 +204,8 @@ const startupStageRunner = createStartupStageRunner(
 
 async function start(): Promise<void> {
   try {
-    initGameAdapters(featureFlags().gt7);
-    initServerGameAdapters();
+    initGameAdapters(featureFlags());
+    initServerGameAdapters(featureFlags());
     initMotecTargets();
     sessionIdHighWater ??= await getSessionIdHighWater();
     await hydrateDiscoveredAcEvoCars();
@@ -185,18 +237,11 @@ async function start(): Promise<void> {
         const unsubscribeHistory = subscribeStrategyHistory((event) => {
           if (!stopping) port.postMessage({ type: "strategy-history-updated", event });
         });
-        const lapConditionsBackfill = backfillLapConditions(undefined, () => stopping).then(
-          (counts) => { if (!stopping) console.log("[LapConditionsBackfill] Complete:", counts); },
-          (error) => { if (!stopping) console.warn("[LapConditionsBackfill] Failed:", error); },
-        );
         try {
-          const counts = await backfillSessionStrategies((reprocessed) => {
-            if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-          }, () => stopping);
-          console.log("[StrategyBackfill] Complete:", counts);
+          await backfillDerivedRows();
+          await keepF1RecordingsCurrent();
         } finally {
           unsubscribeHistory();
-          await lapConditionsBackfill;
         }
       }
     })()];

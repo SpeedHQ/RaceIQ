@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extractJsonObjectText } from "./json-object-text";
 
 // ─── Driver profile trend summary ──────────────────────────────────────────
 
@@ -21,9 +22,9 @@ export const DriverProfileSummarySchema = z
 const UngroundedDriverProfileSummarySchema = DriverProfileSummarySchema.omit({ advice: true });
 
 export type DriverProfileSummary = z.infer<typeof DriverProfileSummarySchema>;
-export type DriverProfileSummaryParseResult = z.ZodSafeParseResult<DriverProfileSummary>;
+type DriverProfileSummaryParseResult = z.ZodSafeParseResult<DriverProfileSummary>;
 /** `grounded` is false for runs stored before advice existed. */
-export type StoredDriverProfileSummaryParseResult =
+type StoredDriverProfileSummaryParseResult =
   | { success: true; data: DriverProfileSummary; grounded: boolean }
   | { success: false; error: z.ZodError };
 
@@ -43,18 +44,8 @@ export function renderDriverProfileSummarySchemaForPrompt(): string {
 export function parseDriverProfileSummary(raw: unknown): DriverProfileSummaryParseResult {
   if (typeof raw !== "string") return DriverProfileSummarySchema.safeParse(raw);
 
-  const fenceStripped = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "");
-
-  const firstBrace = fenceStripped.indexOf("{");
-  const lastBrace = fenceStripped.lastIndexOf("}");
-  const jsonSlice =
-    firstBrace >= 0 && lastBrace > firstBrace ? fenceStripped.slice(firstBrace, lastBrace + 1) : fenceStripped;
-
   try {
-    return DriverProfileSummarySchema.safeParse(JSON.parse(jsonSlice));
+    return DriverProfileSummarySchema.safeParse(JSON.parse(extractJsonObjectText(raw)));
   } catch {
     return DriverProfileSummarySchema.safeParse(raw);
   }

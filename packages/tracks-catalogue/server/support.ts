@@ -4,7 +4,6 @@ import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { loadTrackSegments } from "@raceiq/game-sdk/tracks/segments";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { getIRacingTrackCalibration } from "./iracing-calibration";
 import type { IRacingTrackCalibration } from "@raceiq/shared/racing/tracks/geometry/iracing-reference";
@@ -14,19 +13,6 @@ import type { TrackOutlineDetails } from "@raceiq/game-sdk/games/types";
 import { getTrackGeometry } from "./track-geometry";
 
 export const TrackIdParamSchema = z.object({ trackId: z.string().min(1) });
-type RecordingProcessingFailure =
-  | { status: 409; body: { code: "RECORDING_PROCESSING"; error: string } }
-  | { status: 422; body: { code: "RECORDING_PROCESSING_FAILED"; error: string } };
-
-export function recordingProcessingHttpError(processing: readonly ProcessingMetadata[]): RecordingProcessingFailure | undefined {
-  const failed = processing.find((item) => item.state === "failed");
-  if (failed) {
-    return { status: 422, body: { code: "RECORDING_PROCESSING_FAILED", error: failed.error?.trim() || "Recording processing failed" } };
-  }
-  if (processing.some((item) => item.state === "queued" || item.state === "processing")) {
-    return { status: 409, body: { code: "RECORDING_PROCESSING", error: "Recording is queued or processing" } };
-  }
-}
 
 /** Extract gameId, throwing if missing. Use for endpoints that require game context. */
 export function requireGameId(c: { req: { query: (key: string) => string | undefined } }): GameId {
@@ -55,7 +41,7 @@ export function getSharedTrackName(trackId: string, gameId?: string): string | u
   return adapter?.getSharedTrackName?.(trackId);
 }
 
-export interface TrackProjectionGeometry {
+interface TrackProjectionGeometry {
   points: { x: number; z: number }[];
   /** Edges of the published map ribbon, in the same frame as projected positions. */
   boundaries: {

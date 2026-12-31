@@ -119,7 +119,6 @@ export class PreopenedFileWriter {
   }
 
   get queuedBytes(): number { return this.queued; }
-  get error(): unknown { return this.failure; }
   get standbyReady(): boolean { return !!this.standby?.opened; }
   get standbyOpened(): Promise<PreopenedFileInfo> { return this.standbyPromise.then(state => state.info); }
 

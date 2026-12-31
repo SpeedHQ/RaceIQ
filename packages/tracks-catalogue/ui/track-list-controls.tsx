@@ -46,7 +46,7 @@ export function TrackListToolbar() {
           <TabsList>
             {(["name", "laps"] as TrackSortKey[]).map((key) => (
               <TabsTrigger key={key} value={key}>
-                {key === "name" ? "Name" : m.label_laps()}
+                {key === "name" ? m.tune_form_name() : m.label_laps()}
               </TabsTrigger>
             ))}
           </TabsList>

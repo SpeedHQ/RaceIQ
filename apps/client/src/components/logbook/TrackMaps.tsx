@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { InlineTrackMap } from "@raceiq/tracks-catalogue/ui";
+import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { m } from "@raceiq/client-platform/messages";
@@ -84,53 +85,91 @@ export function TrackThumb(props: TrackThumbProps) {
   );
 }
 
-const LARGE_WIDTH = 700;
-const LARGE_HEIGHT = 360;
+const LARGE_SIZE = { width: 700, height: 360 };
 const LARGE_PADDING = 26;
 const LARGE_STROKE = 4;
 const START_TICK = 9;
 const LABEL_OFFSET = 15;
 
-/** The selected track with left and right corners coloured and numbered. */
+/** The rendered size, so lines and corner numbers keep their size in pixels however large the map is. */
+export function useMapSize(ref: RefObject<Element | null>) {
+  const [size, setSize] = useState(LARGE_SIZE);
+  useEffect(() => {
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+}
+
+/** The selected track with left and right corners coloured and numbered. It fills its positioned parent. */
 export function CornerMap({ gameId, track }: { gameId: GameId; track: TrackInfo }) {
-  const { data: geometry } = useOutline(gameId, track.id, track.hasOutline);
+  const ref = useRef<HTMLDivElement>(null);
+  // The track list leaves out LMU's outlines because reading all of them is slow; one is fine.
+  const hasOutline = track.hasOutline || gameId === "lmu";
+  return (
+    <div ref={ref} className="absolute inset-0 overflow-hidden">
+      {!hasOutline && track.mapUrl
+        ? <PublishedMap gameId={gameId} track={track} src={track.mapUrl} alt={m.logbook_map_label({ track: track.name })} strokeWidth={LARGE_STROKE} className="h-full w-full" />
+        : <CornerOutline hasOutline={hasOutline} gameId={gameId} track={track} frameRef={ref} />}
+    </div>
+  );
+}
+
+function CornerOutline({ hasOutline, gameId, track, frameRef }: { hasOutline: boolean; gameId: GameId; track: TrackInfo; frameRef: RefObject<Element | null> }) {
+  const { width, height } = useMapSize(frameRef);
+  const { data: geometry } = useOutline(gameId, track.id, hasOutline);
   const corners = useCorners(gameId, track.id, track.cornerCount === null ? null : geometry);
-  const label = m.logbook_map_label({ track: track.name });
-  if (!track.hasOutline && track.mapUrl) return <PublishedMap gameId={gameId} track={track} src={track.mapUrl} alt={label} strokeWidth={LARGE_STROKE} className="h-[360px] w-full" />;
   if (!geometry) return null;
-  const { unit, viewBox } = mapFrame(geometry, LARGE_WIDTH, LARGE_HEIGHT, LARGE_PADDING);
+  const { unit, viewBox } = mapFrame(geometry, width, height, LARGE_PADDING);
   const { start, path } = geometry;
+  const metresPerPixel = unit / geometry.scale;
+  const view = {
+    x: geometry.origin.x + geometry.width / geometry.scale / 2,
+    z: geometry.origin.z + geometry.height / geometry.scale / 2,
+    width: width * metresPerPixel,
+    height: height * metresPerPixel,
+  };
   const tickX = Math.sin(start.heading) * START_TICK * unit;
   const tickY = Math.cos(start.heading) * START_TICK * unit;
   return (
-    <svg width={LARGE_WIDTH} height={LARGE_HEIGHT} viewBox={viewBox} role="img" aria-label={label} className="block" style={{ width: "100%", height: "auto", maxHeight: LARGE_HEIGHT }}>
-      <path d={`${path}Z`} fill="none" stroke="var(--app-text)" strokeWidth={LARGE_STROKE * unit} strokeLinejoin="round" />
-      {corners.map((corner) => (
-        <path
-          key={corner.startFrac}
-          d={path}
-          data-turn={corner.right ? "right" : "left"}
-          pathLength={1}
-          fill="none"
-          stroke={corner.right ? RIGHT_COLOR : LEFT_COLOR}
-          strokeWidth={LARGE_STROKE * unit}
-          strokeDasharray={`${corner.endFrac - corner.startFrac} 2`}
-          strokeDashoffset={-corner.startFrac}
-        />
-      ))}
-      {corners.map((corner) => (
-        <text
-          key={corner.startFrac}
-          x={corner.x + corner.outX * LABEL_OFFSET * unit}
-          y={corner.y + (corner.outY * LABEL_OFFSET + 4) * unit}
-          fontSize={(corners.length > 30 ? 8.5 : 11.5) * unit}
-          textAnchor="middle"
-          fill="var(--app-text-secondary)"
-        >
-          {corner.label}
-        </text>
-      ))}
-      <path d={`M${start.x - tickX} ${start.y + tickY}L${start.x + tickX} ${start.y - tickY}`} stroke="var(--logbook-start-line)" strokeWidth={2 * unit} />
-    </svg>
+    <>
+      <TrackPhoto gameId={gameId} trackId={track.id} view={view} />
+      <svg viewBox={viewBox} role="img" aria-label={m.logbook_map_label({ track: track.name })} className="relative block h-full w-full">
+        <path d={`${path}Z`} fill="none" stroke="var(--app-text)" strokeWidth={LARGE_STROKE * unit} strokeLinejoin="round" />
+        {corners.map((corner) => (
+          <path
+            key={corner.startFrac}
+            d={path}
+            data-turn={corner.right ? "right" : "left"}
+            pathLength={1}
+            fill="none"
+            stroke={corner.right ? RIGHT_COLOR : LEFT_COLOR}
+            strokeWidth={LARGE_STROKE * unit}
+            strokeDasharray={`${corner.endFrac - corner.startFrac} 2`}
+            strokeDashoffset={-corner.startFrac}
+          />
+        ))}
+        {corners.map((corner) => (
+          <text
+            key={corner.startFrac}
+            x={corner.x + corner.outX * LABEL_OFFSET * unit}
+            y={corner.y + (corner.outY * LABEL_OFFSET + 4) * unit}
+            fontSize={(corners.length > 30 ? 8.5 : 11.5) * unit}
+            textAnchor="middle"
+            fill="var(--app-text-secondary)"
+            stroke="var(--app-card)"
+            strokeWidth={4 * unit}
+            strokeLinejoin="round"
+            paintOrder="stroke"
+          >
+            {corner.label}
+          </text>
+        ))}
+        <path d={`M${start.x - tickX} ${start.y + tickY}L${start.x + tickX} ${start.y - tickY}`} stroke="var(--logbook-start-line)" strokeWidth={2 * unit} />
+      </svg>
+    </>
   );
 }

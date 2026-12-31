@@ -32,12 +32,14 @@ export function issueKey({ kind, distanceFrac, detail }: TuneIssue): string {
   return `${kind}|${distanceFrac}|${detail}`;
 }
 
-export const PANEL_CLASS = "flex min-w-0 flex-col rounded-lg border border-app-border";
+export const CARD_CLASS = "min-w-0 rounded-app-card bg-app-card";
+
+export const PANEL_CLASS = `${CARD_CLASS} flex flex-col px-4.5 pt-5 pb-6 @4xl/workspace:px-5.5`;
 
 export function PanelHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-app-border px-3 py-1.5">
-      <h2 className="text-app-subtext font-semibold text-app-text">{title}</h2>
+    <div className="mb-2.5 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <h2 className="text-app-heading font-medium text-app-text">{title}</h2>
       {children}
     </div>
   );

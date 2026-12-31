@@ -5,7 +5,7 @@ import { prepareDashboardPublicationCandidate, publishDashboardSession, type Das
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 
-export interface DashboardFixtureOptions { lapCount: number; sessionCount: number; seed: number; distribution: "standard" | "boundary-heavy"; publish: boolean; profile?: "active-user" | "archive-stress" }
+interface DashboardFixtureOptions { lapCount: number; sessionCount: number; seed: number; distribution: "standard" | "boundary-heavy"; publish: boolean; profile?: "active-user" | "archive-stress" }
 export interface DashboardFixtureMetadata {
   options: DashboardFixtureOptions;
   expected: { laps: number; mineLaps: number; sessions: number; ownershipExcludedLaps: number };
@@ -32,11 +32,6 @@ const REQUEST_SCOPES: readonly DashboardRequest[] = [
 ];
 const DAY = 86_400_000, startMs = Date.parse(FIXTURE_HISTORY_START);
 export const DASHBOARD_FIXTURE_HISTORY_END = FIXTURE_HISTORY_END;
-export const REALISTIC_DASHBOARD_SHAPE = { lapCount: 12_480, sessionCount: 1_248 } as const;
-export const ARCHIVE_STRESS_SHAPES = {
-  "archive-100k": { lapCount: 100_000, sessionCount: 10_000 },
-  "archive-1m": { lapCount: 1_000_000, sessionCount: 100_000 },
-} as const;
 let randomState = 1;
 function random(): number { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 0x1_0000_0000; }
 // Source authority belongs to this synthetic fixture contract, not native game recordings.
@@ -127,7 +122,7 @@ export async function createDashboardFixture(options: DashboardFixtureOptions): 
   const requestScopes = REQUEST_SCOPES;
   const gameCountsById: Record<GameId, number> = {
     "fm-2023": gameCounts[0]!, "f1-2025": gameCounts[1]!, acc: gameCounts[2]!,
-    "ac-evo": gameCounts[3]!, iracing: gameCounts[4]!, lmu: gameCounts[5]!, ams2: 0, gt7: 0,
+    "ac-evo": gameCounts[3]!, iracing: gameCounts[4]!, lmu: gameCounts[5]!, ams2: 0, raceroom: 0, gt7: 0,
   };
   return { options, expected: { laps: options.lapCount, mineLaps, sessions: options.sessionCount, ownershipExcludedLaps: options.lapCount - mineLaps },
     gameCounts: gameCountsById, identityCounts,
@@ -161,7 +156,7 @@ export async function createDashboardFinalizationFixture(): Promise<DashboardFix
   })) throw new Error("Failed to publish dashboard finalization fixture");
   const options: DashboardFixtureOptions = { lapCount: 2, sessionCount: 1, seed: 0, distribution: "standard", publish: true };
   const gameCounts: Record<GameId, number> = {
-    "fm-2023": 1, "f1-2025": 0, acc: 0, "ac-evo": 0, iracing: 0, lmu: 0, ams2: 0, gt7: 0,
+    "fm-2023": 1, "f1-2025": 0, acc: 0, "ac-evo": 0, iracing: 0, lmu: 0, ams2: 0, raceroom: 0, gt7: 0,
   };
   return {
     options, expected: { laps: 2, mineLaps: 2, sessions: 1, ownershipExcludedLaps: 0 },

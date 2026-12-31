@@ -3,7 +3,6 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import type { OpponentLapCatalog } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { CompareSearch } from "@raceiq/client-platform/routes/game-routes";
-import { getLocale, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { LapComparison } from "../../src/components/comparison/LapComparison";
@@ -11,10 +10,8 @@ import { ControlLabelsHost } from "../../src/features/control-labels-host";
 import { catalogOf, compareButton, opponentLap, playerLap, select } from "../support/opponent-laps";
 
 let restore = () => {};
-const locale = getLocale;
 afterEach(() => {
   restore();
-  overwriteGetLocale(locale);
 });
 
 function openComparison(catalog: OpponentLapCatalog, { lap = playerLap(), search = {} }: { lap?: LapMeta; search?: Partial<CompareSearch> } = {}) {
@@ -24,6 +21,7 @@ function openComparison(catalog: OpponentLapCatalog, { lap = playerLap(), search
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     requests.push(pathname);
     if (pathname === "/api/laps") return Response.json([lap]);
+    if (pathname === "/api/tracks") return Response.json([]);
     if (pathname === "/api/laps/7/opponent-laps") return Response.json(catalog);
     if (pathname === "/api/laps/export-zip") {
       exports.push(Object.fromEntries(searchParams));
@@ -121,10 +119,14 @@ test("exporting while comparing asks for the player lap with the chosen opponent
   expect(exports).toEqual([{ ids: "7", opponentLap: "full", opponentRevision: "r1" }]);
 });
 
-test("in German the opponent choice and the coverage of the chosen lap are labelled in German", async () => {
-  overwriteGetLocale(() => "de");
-  openComparison(catalogOf({ laps: [opponentLap("full", { mode: "timing-only" })] }), { search: { opponentLap: "full", opponentRevision: "r1" } });
-  expect((await screen.findByTestId("opponent-comparison")).textContent).toContain("Vollständige Rundenabdeckung");
-  expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Fahrer" }).value).toBe("Controlled opponent");
-  expect(screen.getByRole("combobox", { name: "Aufgezeichnete Gegnerrunde" })).toBeDefined();
+test("going back to the own laps forgets the chosen opponent lap", async () => {
+  const catalog = catalogOf({ laps: [opponentLap("full", { mode: "timing-only" })] });
+  const { user } = openComparison(catalog, { search: { view: "spectate", opponentLap: "full", opponentRevision: "r1" } });
+  await screen.findByTestId("opponent-comparison");
+  await user.click(screen.getByRole("button", { name: "My laps" }));
+  expect(await screen.findByRole("heading", { name: "Now pick a second lap" })).toBeDefined();
+  expect(screen.queryByTestId("opponent-comparison")).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Opponents" }));
+  await shownState("ready");
+  expect(select("Driver").value).toBe("");
 });

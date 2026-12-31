@@ -20,6 +20,12 @@ import { resolve } from "node:path";
 import { curatedCoverage, renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
 import { stampVerified } from "@raceiq/shared/racing/tracks/curation/verified";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
+
+/** Coverage for every game, including the ones whose slugs live in their catalog. */
+export function repositoryCoverage(): ReturnType<typeof curatedCoverage> {
+  return curatedCoverage({ lmu: lmuTrackCatalog.map((track) => track.commonTrackName ?? track.id) });
+}
 
 /** `meta:spa` or `segments:f1-2025/spa`. */
 export function parseVerifyTarget(spec: string): { kind: "meta" | "segments"; slug: string; gameId?: GameId } {
@@ -40,7 +46,7 @@ export const DETAIL_START = "<!-- track-detail:start -->";
 export const DETAIL_END = "<!-- track-detail:end -->";
 
 /** Replace the block between a pair of markers. Throws if they're missing. */
-export function spliceBlock(md: string, table: string, startMark: string, endMark: string): string {
+function spliceBlock(md: string, table: string, startMark: string, endMark: string): string {
   const start = md.indexOf(startMark);
   const end = md.indexOf(endMark);
   if (start === -1 || end === -1 || end < start) {
@@ -75,7 +81,7 @@ if (import.meta.main) {
     console.log(`verified ${spec} @ ${entry.hash} on ${entry.date}${entry.by ? ` (${entry.by})` : ""}\n`);
   }
 
-  const rows = curatedCoverage();
+  const rows = repositoryCoverage();
   const table = renderCoverageTable(rows);
   console.log(table);
   for (const r of rows) {

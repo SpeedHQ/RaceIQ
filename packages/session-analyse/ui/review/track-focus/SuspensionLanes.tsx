@@ -1,7 +1,8 @@
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo } from "react";
 import { WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { Lane, type AnnotationMarker, type LaneSeries } from "./Lane";
-import { ChartSpread, type TooltipDisplayMode } from "./ChartTooltip";
+import { ChartSpread, orderedTooltipStats, type TooltipDisplayMode } from "./ChartTooltip";
 import type { LapTrace, TireAverages } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { indexAtFrac } from "@raceiq/analysis-core/racing/laps/trace/sample";
 
@@ -87,8 +88,8 @@ export function SuspensionLanes({
   if (lapsWithTrace.length === 0) {
     return (
       <div>
-        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">Suspension travel</div>
-        <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">No suspension travel data for this game</div>
+        <div className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider mb-1">{m.iracing_live_suspension()}</div>
+        <div className="h-[100px] flex items-center justify-center rounded bg-app-surface border border-app-border text-app-compact text-app-text-dim">{m.trackfocus_no_suspension()}</div>
       </div>
     );
   }
@@ -96,14 +97,13 @@ export function SuspensionLanes({
   return (
     <div className="space-y-2">
       <p className="text-app-compact text-app-text-dim">
-        Normalized 0–1 suspension travel. ACC reports absolute compression (0 = full droop); AC Evo is centred at 0.5 (neutral ride height) — "more" means something different per game, but lap-to-lap
-        variation is comparable either way.
+        {m.trackfocus_suspension_help()}
       </p>
       {CORNERS.map((c) => (
         <div key={c.key} className="space-y-1">
           <div className="flex items-center gap-2 text-app-caption uppercase tracking-wider text-app-text-dim">
             <span className="w-2.5 h-1.5 rounded-sm inline-block" style={{ background: c.color }} />
-            {c.label} — travel per lap
+            {c.label} — {m.trackfocus_travel_per_lap()}
           </div>
           <Lane
             height={80}
@@ -127,11 +127,7 @@ export function SuspensionLanes({
                   </div>
                 );
               }
-              const sorted = samples.map(({ value }) => value).sort((a, b) => a - b);
-              const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];
-              const primary = samples.find(({ lap }) => lap.lapId === primaryLapId)?.value;
-              const stats: Array<readonly [string, number | undefined]> = [["max", sorted.at(-1)], ["median", median], ["min", sorted[0]]];
-              stats.splice(primary == null ? 1 : primary >= median ? 1 : 2, 0, ["primary", primary]);
+              const stats = orderedTooltipStats(samples.map(({ lap, value }) => ({ id: lap.lapId, value })), primaryLapId);
               return <div className="space-y-0.5 font-mono tabular-nums"><ChartSpread values={samples.map((sample) => sample.value)} />{stats.map(([label, value]) => <div key={label} className={label === "primary" ? "text-app-accent" : "text-app-text-muted"}>{label}: <span className="text-app-text">{value == null ? "—" : value.toFixed(2)}</span></div>)}</div>;
             }}
             series={seriesByCorner[c.key]}

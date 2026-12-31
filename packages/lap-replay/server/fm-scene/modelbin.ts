@@ -30,7 +30,7 @@ const POSITION_FORMAT = 13;
 const POSITION_BIAS = 32767;
 const POSITION_DIVISOR = 65534;
 
-function readNameRecord(
+export function readNameRecord(
   bytes: Uint8Array,
   view: DataView,
   meta: number,

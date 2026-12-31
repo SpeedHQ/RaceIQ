@@ -54,6 +54,21 @@ test("leaves legacy unclocked captures unavailable", async () => {
 });
  
 
+test("leaves duration unavailable when recorded time runs backwards inside one segment", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-elapsed-backwards-"));
+  try {
+    const rawFile = join(directory, "backwards.bin");
+    writeFileSync(rawFile, Buffer.concat([
+      encodeMetaFrame(3), encodeSparseCaptureFormatFrame(), captureFrame(1_000), captureFrame(9_000), captureFrame(4_000),
+    ]));
+    expect(await getRecordedElapsedSeconds({
+      rawFile, source: null, gameId: "fm-2023", carId: "7", trackId: "8",
+    })).toBeNull();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("invalidates cached duration when capture grows", async () => {
   const directory = mkdtempSync(join(tmpdir(), "raceiq-elapsed-cache-"));
   try {

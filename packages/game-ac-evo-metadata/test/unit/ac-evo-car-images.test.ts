@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
-import { cars } from "@raceiq/game-ac-evo-metadata/parser-data";
+import { loadKunosCarCatalog } from "@raceiq/shared/racing/cars/kunos-catalog";
 
-const IMAGE_DIR = resolve(import.meta.dir, "../../../game-ac-evo/assets/public/car-images");
+const IMAGE_DIR = resolve(import.meta.dir, "../../../game-ac-evo/assets/images/cars");
+const cars = [...loadKunosCarCatalog("ac-evo").byId.values()];
 
 // Catalog cars with no installed counterpart, so no extractable thumbnail.
 const WITHOUT_IMAGE = [

@@ -12,17 +12,24 @@ import type { TrackLap } from "../../contracts/laps";
 
 initGameAdapters();
 
-/** Answers each request by path, with `null` for a path without an answer; call the result to restore `fetch`. */
-export function serve(answers: Record<string, unknown>): { paths: string[]; restore: () => void } {
+/**
+ * Answers each request by path, with `null` for a path without an answer; call the result to restore `fetch`.
+ * An answer that depends on the query is a function of it. `requests` holds each path with its query.
+ */
+export function serve(answers: Record<string, unknown>): { paths: string[]; requests: { path: string; query: URLSearchParams }[]; restore: () => void } {
   const paths: string[] = [];
+  const requests: { path: string; query: URLSearchParams }[] = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
-    const path = decodeURIComponent(new URL(String(input), "http://localhost").pathname);
+    const url = new URL(String(input), "http://localhost");
+    const path = decodeURIComponent(url.pathname);
     paths.push(path);
-    const answer = answers[path];
+    requests.push({ path, query: url.searchParams });
+    const served = answers[path];
+    const answer: unknown = typeof served === "function" ? served(url.searchParams) : served;
     if (typeof answer === "string") return new Response(answer);
     return Response.json(answer ?? null, { status: answer === undefined ? 404 : 200 });
   }) as typeof globalThis.fetch);
-  return { paths, restore: () => fetch.mockRestore() };
+  return { paths, requests, restore: () => fetch.mockRestore() };
 }
 
 /** Renders pages at their route patterns; every other address renders nothing, so tests read `router.state.location`. */

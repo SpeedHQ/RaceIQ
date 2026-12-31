@@ -60,8 +60,8 @@ export function focusForVersionKind(kind: VersionKind): ExperimentFocus {
  * change". Judging every arm on best lap is exactly the blind spot the driving
  * stories in ExperimentFlow expose.
  */
-export const HEADLINE_METRICS = ["best_lap", "consistency"] as const;
-export type HeadlineMetric = (typeof HEADLINE_METRICS)[number];
+const HEADLINE_METRICS = ["best_lap", "consistency"] as const;
+type HeadlineMetric = (typeof HEADLINE_METRICS)[number];
 
 export function headlineMetricForVersionKind(kind: VersionKind): HeadlineMetric {
   return kind === "drill" ? "consistency" : "best_lap";

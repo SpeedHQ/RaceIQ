@@ -1,4 +1,4 @@
-import type { F1WeatherForecastSample } from "@raceiq/shared/telemetry/f1-2025";
+import type { F1CarSetup, F1WeatherForecastSample } from "@raceiq/shared/telemetry/f1-2025";
 
 interface F1MotionCarData {
   carIndex: number; posX: number; posY: number; posZ: number;
@@ -57,13 +57,6 @@ export interface F1CarStatusData {
   tractionControl: number; antiLockBrakes: number; fuelMix: number; frontBrakeBias: number; pitLimiterStatus: number;
   fuelRemainingLaps: number; maxRPM: number; idleRPM: number; maxGears: number; drsActivationDistance: number; actualTyreCompound: number;
   vehicleFIAFlags: number; enginePowerICE: number; enginePowerMGUK: number; allCars: F1CarStatusEntry[];
-}
-export interface F1CarSetupData {
-  frontWing: number; rearWing: number; onThrottle: number; offThrottle: number;
-  frontCamber: number; rearCamber: number; frontToe: number; rearToe: number;
-  frontSuspension: number; rearSuspension: number; frontAntiRollBar: number; rearAntiRollBar: number;
-  frontRideHeight: number; rearRideHeight: number; brakePressure: number; brakeBias: number; engineBraking: number;
-  rearLeftTyrePressure: number; rearRightTyrePressure: number; frontLeftTyrePressure: number; frontRightTyrePressure: number; fuelLoad: number;
 }
 export interface F1MotionExData {
   suspensionPositionRL: number; suspensionPositionRR: number; suspensionPositionFL: number; suspensionPositionFR: number;
@@ -179,7 +172,7 @@ export function decodeF1CarStatus(data: Buffer, playerCarIndex: number): F1CarSt
   const o = playerCarIndex * size; if (data.length < o + size) return null;
   return { tractionControl: data.readUInt8(o), antiLockBrakes: data.readUInt8(o + 1), fuelMix: data.readUInt8(o + 2), frontBrakeBias: data.readUInt8(o + 3), pitLimiterStatus: data.readUInt8(o + 4), fuelRemaining: data.readFloatLE(o + 5), fuelCapacity: data.readFloatLE(o + 9), fuelRemainingLaps: data.readFloatLE(o + 13), maxRPM: data.readUInt16LE(o + 17), idleRPM: data.readUInt16LE(o + 19), maxGears: data.readUInt8(o + 21), drsAllowed: data.readUInt8(o + 22) === 1, drsActivationDistance: data.readUInt16LE(o + 23), actualTyreCompound: data.readUInt8(o + 25), tyreCompound: data.readUInt8(o + 25), tyreVisualCompound: data.readUInt8(o + 26), tyreAge: data.readUInt8(o + 27), vehicleFIAFlags: data.readInt8(o + 28), enginePowerICE: data.readFloatLE(o + 29), enginePowerMGUK: data.readFloatLE(o + 33), ersStore: data.readFloatLE(o + 37), ersDeployMode: data.readUInt8(o + 41), ersDeployedThisLap: data.readFloatLE(o + 50), ersHarvestedThisLap: data.readFloatLE(o + 42) + data.readFloatLE(o + 46), allCars };
 }
-export function decodeF1CarSetup(data: Buffer, playerCarIndex: number): F1CarSetupData | null {
+export function decodeF1CarSetup(data: Buffer, playerCarIndex: number): F1CarSetup | null {
   const o = playerCarIndex * 50; if (data.length < o + 50) return null;
   return { frontWing: data.readUInt8(o), rearWing: data.readUInt8(o + 1), onThrottle: data.readUInt8(o + 2), offThrottle: data.readUInt8(o + 3), frontCamber: data.readFloatLE(o + 4), rearCamber: data.readFloatLE(o + 8), frontToe: data.readFloatLE(o + 12), rearToe: data.readFloatLE(o + 16), frontSuspension: data.readUInt8(o + 20), rearSuspension: data.readUInt8(o + 21), frontAntiRollBar: data.readUInt8(o + 22), rearAntiRollBar: data.readUInt8(o + 23), frontRideHeight: data.readUInt8(o + 24), rearRideHeight: data.readUInt8(o + 25), brakePressure: data.readUInt8(o + 26), brakeBias: data.readUInt8(o + 27), engineBraking: data.readUInt8(o + 28), rearLeftTyrePressure: data.readFloatLE(o + 29), rearRightTyrePressure: data.readFloatLE(o + 33), frontLeftTyrePressure: data.readFloatLE(o + 37), frontRightTyrePressure: data.readFloatLE(o + 41), fuelLoad: data.readFloatLE(o + 46) };
 }

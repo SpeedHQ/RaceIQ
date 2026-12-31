@@ -4,7 +4,9 @@ export type TuneIssueKind =
   | "brake-lockup"
   | "bottoming"
   | "tyre-pressure"
-  | "tyre-temp";
+  | "tyre-temp"
+  | "wheelspin"
+  | "energy-shortfall";
 
 export type TuneIssueSeverity = "info" | "warn" | "critical";
 
@@ -19,4 +21,6 @@ export interface TuneIssue {
   detail: string;
   /** Present on per-lap issues; absent on live transients. */
   lapNumber?: number;
+  /** Links the issue to its cause tree. Absent on live transients. */
+  symptomId?: string;
 }

@@ -12,7 +12,7 @@ export interface SpectateSample {
   values: Readonly<Record<string, unknown>>;
 // keep both
   /** Visualization geometry only; never replaces canonical telemetry values. */
-  scenePose?: (SpectatePose & { source: "native" | "measured" | "lap-fraction" }) | null;
+  scenePose?: (SpectatePose & { source: "native" | "measured" | "lap-fraction" | "unplaced" }) | null;
   frame?: SemanticReplayFrame;
   /** Index of `frame` in the whole lap; only laps that load in parts have it. */
   frameIndex?: number;
@@ -47,7 +47,7 @@ export interface SpectateLapParts {
   /** Placed pose of a frame; undefined when the lap uses its recorded positions. */
   scenePoseAt(index: number): SpectatePose | null | undefined;
 }
-export type ReplayPartsTelemetry = Pick<SemanticLapTelemetry, "sectorTimes" | "sectorStarts"> & Partial<ReplaySummaryResponse> & { requestedSemanticIds: readonly string[] };
+type ReplayPartsTelemetry = Pick<SemanticLapTelemetry, "sectorTimes" | "sectorStarts"> & Partial<ReplaySummaryResponse> & { requestedSemanticIds: readonly string[] };
 export interface SpectateLap {
   /** Maximum interval interpolated within a continuous recorded run. */
   maximumGapSeconds?: number;

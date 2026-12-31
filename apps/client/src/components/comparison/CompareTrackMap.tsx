@@ -26,10 +26,6 @@ interface CompareTrackMapProps {
   traces: AlignedTrace;
   lapAId: number;
   lapBId: number;
-  labelA: string;
-  labelB: string;
-  lapTimeA: string;
-  lapTimeB: string;
   segments: SegmentTiming[];
   hoveredDistanceRef: React.RefObject<number | null>;
   redrawRef: React.MutableRefObject<(() => void) | null>;
@@ -38,7 +34,52 @@ interface CompareTrackMapProps {
   trackProjection?: TrackProjection | null;
 }
 
-/** Dual-panel track map: overview (left) + zoomed follow (right) */
+/** Scrolls only the table, so pointing at a chart never moves the page. */
+function showRow(row: HTMLElement) {
+  const scroller = row.closest<HTMLElement>("[data-slot=table-container]");
+  const header = scroller?.querySelector("thead");
+  if (!scroller || !header) return;
+  const view = scroller.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  const above = top - view.top - header.getBoundingClientRect().height;
+  if (above < 0) scroller.scrollTop += above;
+  else if (bottom > view.bottom) scroller.scrollTop += bottom - view.bottom;
+}
+
+/** Fits the canvas to its container at the screen's pixel density. */
+function sizedCanvas(canvas: HTMLCanvasElement, container: HTMLElement) {
+  const { width, height } = container.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  const ctx = getSemanticCanvasContext(canvas);
+  if (!ctx) return null;
+  ctx.scale(dpr, dpr);
+  return { ctx, width, height };
+}
+
+/** The segment under the cursor, or -1 when there is none. */
+function segmentIndexAt(segments: readonly SegmentTiming[], distances: AlignedTrace["distance"], hovered: number | null): number {
+  if (hovered == null || distances.length < 2) return -1;
+  const total = distances.at(-1)! - distances[0];
+  if (!(total > 0)) return -1;
+  const frac = hovered / total;
+  return segments.findIndex((segment) => frac >= segment.startFrac && frac < segment.endFrac);
+}
+
+function highlightRow(rows: HTMLCollection, previous: number, active: number) {
+  if (active === previous) return;
+  if (previous >= 0 && previous < rows.length) (rows[previous] as HTMLElement).classList.remove("bg-app-card-raised");
+  if (active >= 0 && active < rows.length) {
+    const row = rows[active] as HTMLElement;
+    row.classList.add("bg-app-card-raised");
+    showRow(row);
+  }
+}
+
+/** The track around the cursor, and the times per segment. */
 export function CompareTrackMap({
   outline,
   outlineBounds,
@@ -52,9 +93,7 @@ export function CompareTrackMap({
   gameId,
   trackProjection,
 }: CompareTrackMapProps) {
-  const overviewCanvasRef = useRef<HTMLCanvasElement>(null);
   const zoomCanvasRef = useRef<HTMLCanvasElement>(null);
-  const overviewContainerRef = useRef<HTMLDivElement>(null);
   const zoomContainerRef = useRef<HTMLDivElement>(null);
   const segmentTableRef = useRef<HTMLTableSectionElement>(null);
   const prevActiveSegRef = useRef<number>(-1);
@@ -306,78 +345,23 @@ export function CompareTrackMap({
   const hasDrawableMap = alignedOutline.length >= 2 || (gameId === "iracing" && hasMeasuredMapPath);
 
 
-  const drawBoth = useCallback(() => {
+  const drawMap = useCallback(() => {
     const hd = hoveredDistanceRef.current;
 
-    // Draw overview
-    const oc = overviewCanvasRef.current;
-    const ocont = overviewContainerRef.current;
-    if (oc && ocont && hasDrawableMap) {
-      const rect = ocont.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      oc.width = rect.width * dpr;
-      oc.height = rect.height * dpr;
-      oc.style.width = `${rect.width}px`;
-      oc.style.height = `${rect.height}px`;
-      const ctx = getSemanticCanvasContext(oc);
-      if (ctx) {
-        ctx.scale(dpr, dpr);
-        const segPts =
-          segments.length > 0 && mapTraces.distance.length >= 2
-            ? segments
-                .map((s) => {
-                  const idx = Math.round(s.startFrac * (mapTraces.distance.length - 1));
-                  return { x: mapTraces.positionXA[idx] ?? 0, z: mapTraces.positionZA[idx] ?? 0, type: s.type, label: s.name };
-                })
-                .filter((sp) => Number.isFinite(sp.x) && Number.isFinite(sp.z) && (sp.x !== 0 || sp.z !== 0))
-            : undefined;
-        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, null, segPts, false, alignedBoundaries, false, false, gameId === "iracing");
-      }
+    const canvas = zoomCanvasRef.current;
+    const container = zoomContainerRef.current;
+    const sized = canvas && container && hasDrawableMap ? sizedCanvas(canvas, container) : null;
+    if (sized) {
+      const { ctx, width, height } = sized;
+      const isIRacing = gameId === "iracing";
+      const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, alignedOutline, isIRacing) : null;
+      drawTrackCanvas(ctx, width, height, alignedOutline, mapTraces, hd, zoom, followCarRef.current, alignedBoundaries, isIRacing, isIRacing);
+      if (hd != null) drawInputsHUD(ctx, width, height, mapTraces, findTraceIndexAtDistance(mapTraces.distance, hd));
     }
-
-    // Draw zoomed view
-    const zc = zoomCanvasRef.current;
-    const zcont = zoomContainerRef.current;
-    if (zc && zcont && hasDrawableMap) {
-      const rect = zcont.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      zc.width = rect.width * dpr;
-      zc.height = rect.height * dpr;
-      zc.style.width = `${rect.width}px`;
-      zc.style.height = `${rect.height}px`;
-      const ctx = getSemanticCanvasContext(zc);
-      if (ctx) {
-        ctx.scale(dpr, dpr);
-        const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, alignedOutline, gameId === "iracing") : null;
-        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, zoom, undefined, followCarRef.current, alignedBoundaries, true, true, gameId === "iracing", gameId === "iracing");
-
-        if (hd != null) {
-          const index = findTraceIndexAtDistance(mapTraces.distance, hd);
-          drawInputsHUD(ctx, rect.width, rect.height, mapTraces, index);
-        }
-      }
-    }
-    // Highlight active segment row
     if (segmentTableRef.current && segments.length > 0) {
-      let activeIdx = -1;
-      if (hd != null && traces.distance.length >= 2) {
-        const totalDist = traces.distance.at(-1)! - traces.distance[0];
-        if (totalDist > 0) {
-          const frac = hd / totalDist;
-          activeIdx = segments.findIndex((s) => frac >= s.startFrac && frac < s.endFrac);
-        }
-      }
-      if (activeIdx !== prevActiveSegRef.current) {
-        const rows = segmentTableRef.current.children;
-        if (prevActiveSegRef.current >= 0 && prevActiveSegRef.current < rows.length) {
-          (rows[prevActiveSegRef.current] as HTMLElement).classList.remove("bg-app-surface-alt/60");
-        }
-        if (activeIdx >= 0 && activeIdx < rows.length) {
-          (rows[activeIdx] as HTMLElement).classList.add("bg-app-surface-alt/60");
-          (rows[activeIdx] as HTMLElement).scrollIntoView({ block: "nearest" });
-        }
-        prevActiveSegRef.current = activeIdx;
-      }
+      const active = segmentIndexAt(segments, traces.distance, hd);
+      highlightRow(segmentTableRef.current.children, prevActiveSegRef.current, active);
+      prevActiveSegRef.current = active;
     }
   }, [alignedOutline, mapTraces, hoveredDistanceRef, segments, alignedBoundaries, trackRange, gameId, hasDrawableMap]);
   const redrawFrameRef = useRef<number | null>(null);
@@ -385,9 +369,9 @@ export function CompareTrackMap({
     if (redrawFrameRef.current != null) return;
     redrawFrameRef.current = requestAnimationFrame(() => {
       redrawFrameRef.current = null;
-      drawBoth();
+      drawMap();
     });
-  }, [drawBoth]);
+  }, [drawMap]);
 
   // Register redraw function so parent can trigger canvas updates without React re-render
   useEffect(() => {
@@ -400,46 +384,36 @@ export function CompareTrackMap({
   }, [scheduleDraw, redrawRef]);
 
   useEffect(() => {
-    drawBoth();
-    const observer = new ResizeObserver(drawBoth);
-    if (overviewContainerRef.current) observer.observe(overviewContainerRef.current);
+    drawMap();
+    const observer = new ResizeObserver(drawMap);
     if (zoomContainerRef.current) observer.observe(zoomContainerRef.current);
     return () => observer.disconnect();
-  }, [drawBoth]);
+  }, [drawMap]);
 
+  const noOutline = <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>;
   return (
-    <div className="flex h-full flex-col overflow-y-auto border border-app-border text-app-body text-app-text">
-      {/* Overview — full track, static */}
-      <div ref={overviewContainerRef} className="relative min-h-32 basis-56 shrink border-b border-app-border">
-        <span className="absolute top-2 left-2 z-10 text-app-caption text-app-text-dim uppercase tracking-wider">{m.compare_overview()}</span>
-        {!hasDrawableMap ? (
-          <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>
-        ) : (
-          <canvas ref={overviewCanvasRef} className="absolute inset-0" />
-        )}
-      </div>
-      {/* Zoomed — follows cursor position */}
-      <div ref={zoomContainerRef} className="relative min-h-40 basis-80 shrink border-b border-app-border">
-        <span className="absolute top-2 left-2 text-app-caption text-app-text-dim uppercase tracking-wider z-10">{m.compare_zoomed()}</span>
-        <div className="absolute top-2 right-2 z-10 flex items-center gap-2 rounded border border-app-border-input bg-app-surface-alt/80 px-2 py-1">
-          <Switch
-            size="sm"
-            checked={followCar}
-            aria-label={followCar ? m.compare_follow_view() : m.compare_fixed_view()}
-            onCheckedChange={(checked) => {
-              followCarRef.current = checked;
-              setFollowCar(checked);
-              scheduleDraw();
-            }}
-          />
-          <span className="text-app-caption text-app-text-muted">{followCar ? m.compare_follow_view() : m.compare_fixed_view()}</span>
+    <div className="flex flex-col gap-[14px] text-app-body text-app-text @5xl/workspace:h-full @5xl/workspace:overflow-y-auto">
+      <section className="flex h-80 shrink-0 flex-col gap-2 rounded-app-card bg-app-card px-[18px] pt-4 pb-3.5 @5xl/workspace:h-auto @5xl/workspace:grow @5xl/workspace:basis-96">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-app-heading leading-tight font-semibold">{m.compare_zoomed()}</h2>
+          <div className="flex items-center gap-2">
+            <Switch
+              size="sm"
+              checked={followCar}
+              aria-label={followCar ? m.compare_follow_view() : m.compare_fixed_view()}
+              onCheckedChange={(checked) => {
+                followCarRef.current = checked;
+                setFollowCar(checked);
+                scheduleDraw();
+              }}
+            />
+            <span className="text-app-label text-app-text-secondary">{followCar ? m.compare_follow_view() : m.compare_fixed_view()}</span>
+          </div>
         </div>
-        {!hasDrawableMap ? (
-          <div className="absolute inset-0 flex items-center justify-center text-app-text-dim text-sm">{m.compare_no_outline()}</div>
-        ) : (
-          <canvas ref={zoomCanvasRef} className="absolute inset-0" />
-        )}
-      </div>
+        <div ref={zoomContainerRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {hasDrawableMap ? <canvas ref={zoomCanvasRef} className="absolute inset-0" /> : noOutline}
+        </div>
+      </section>
       <CompareSegmentTable segments={segments} tableRef={segmentTableRef} />
     </div>
   );

@@ -22,7 +22,7 @@ export type SpectateScenePointerEvent = {
   shiftKey: boolean;
 };
 
-export type SpectateSceneInputEvent = SpectateScenePointerEvent | {
+type SpectateSceneInputEvent = SpectateScenePointerEvent | {
   type: "wheel";
   clientX: number;
   clientY: number;

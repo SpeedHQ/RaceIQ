@@ -12,7 +12,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
  * client for the same reason.
  */
 
-export interface StintStats {
+interface StintStats {
   /** clamp(100 - (sd/mean)*100*28, 0, 100); undefined when n < 2. */
   consistency: number | undefined;
   sdS: number | undefined;

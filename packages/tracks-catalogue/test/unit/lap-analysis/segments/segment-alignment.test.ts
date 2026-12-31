@@ -274,6 +274,12 @@ describe("validateFacts", () => {
     expect(issues.some((i) => i.message.includes("turn 3 unaccounted"))).toBe(true);
   });
 
+  test("a turn the layout bypasses may be declared skipped, but not also listed", () => {
+    const corners = [{ number: 1, name: "A" }, { number: 2, name: "B" }, { number: 4, name: "C" }];
+    expect(validateFacts({ ...base, skippedTurns: [3], corners })).toEqual([]);
+    expect(validateFacts({ ...base, skippedTurns: [3, 4], corners }).some((i) => i.message.includes("both listed and skipped"))).toBe(true);
+  });
+
   test("duplicate turn number fails", () => {
     const issues = validateFacts({
       ...base,

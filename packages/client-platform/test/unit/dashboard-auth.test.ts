@@ -6,7 +6,7 @@ import { dashboardReturnPath, loadDashboardAuth, navigationAuth } from "../../sr
 import type { AuthStatus } from "../../src/rpc/platform-routes";
 
 const status = (isProtected: boolean): AuthStatus => ({
-  pending: false, protected: isProtected, authenticated: true, csrf: null, upgrade: false, overrides: [], language: "en", onboardingComplete: true,
+  pending: false, protected: isProtected, authenticated: true, csrf: null, upgrade: false, overrides: [], language: "en", onboardingComplete: true, setupDue: false,
   features: featureFlags(), network: null, interfaces: [], activeHosts: [], port: 3117, allowedOriginsOverride: null,
 });
 

@@ -4,7 +4,7 @@ export type CleanupAgeDays = 7 | 30 | 90 | 180 | 365;
 
 export type SessionCleanupRequest = { mode: "older-than"; olderThanDays: CleanupAgeDays } | { mode: "selected"; sessionIds: number[] };
 
-export interface SessionCleanupLapDetail {
+interface SessionCleanupLapDetail {
   id: number;
   sessionId: number;
   lapNumber: number;
@@ -12,7 +12,7 @@ export interface SessionCleanupLapDetail {
   isValid: boolean;
 }
 
-export interface SessionCleanupSessionDetail {
+interface SessionCleanupSessionDetail {
   id: number;
   createdAt: string;
   trackName: string;

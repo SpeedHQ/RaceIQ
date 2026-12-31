@@ -66,7 +66,7 @@ export interface RaceField {
 
 type OnTrackCars = Record<CarRelation, RaceCar | null>;
 
-export interface LapReport {
+interface LapReport {
   /** Native lap counter of the lap's own packets. */
   lap: number;
   isValid: boolean;
@@ -90,7 +90,7 @@ export type CarLookup =
   | { status: "unavailable"; reason: string }
   | { status: "ambiguous"; options: string[] };
 
-export interface GapReport {
+interface GapReport {
   /** Null outside races and when the game gives no gap to this car. */
   gapS: number | null;
   /** Target's best lap minus the player's; only outside races. */

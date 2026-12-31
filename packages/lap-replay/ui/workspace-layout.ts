@@ -21,6 +21,9 @@ export interface SpectateWorkspacePanel {
   defaultDocked?: boolean;
   /** Shown on every dock page, never offered by the catalog, and not removable. */
   pinned?: boolean;
+  /** The host page has its own button for this pinned panel. */
+  hostToggle?: boolean;
+  ownTitle?: boolean;
   /** Share of its column's height against the panels stacked with it; 1 when absent. The user's own resize overrides it. */
   grow?: number;
   /** Least height the panel body needs, in px. A column shorter than its panels' minimums scrolls as one. */
@@ -33,6 +36,8 @@ export interface WorkspacePagePreset extends DockPagePreset {
   /** The driving problem a premade page answers, and what on it shows the answer. */
   question?: string;
   lookFor?: string;
+  /** Narrows the page's columns to the rail while each keeps its least width, instead of scrolling sideways. */
+  fitsRail?: boolean;
 }
 
 export const EMPTY_LAYOUT: ReplayPanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
@@ -93,6 +98,9 @@ export function parseLayout(stored: unknown, panels: readonly SpectateWorkspaceP
 }
 export function readLocalLayout(key: string): unknown {
   try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
+}
+export function removeLocalLayout(key: string) {
+  try { localStorage.removeItem(key); } catch { /* Storage may be unavailable. */ }
 }
 export function writeLocalLayout(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }

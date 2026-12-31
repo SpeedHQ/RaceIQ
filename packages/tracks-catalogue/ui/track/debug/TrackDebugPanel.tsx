@@ -109,7 +109,7 @@ export function TrackDebugPanel({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-app-text-muted">{m.trackdebugpanel_pit_lane()}</span>
-                  <span className={`font-mono ${boundaries.pitLane ? "text-status-success" : "text-app-text-dim"}`}>{boundaries.pitLane ? `${boundaries.pitLane.length} pts` : m.trackdebugpanel_none()}</span>
+                  <span className={`font-mono ${boundaries.pitLane ? "text-status-success" : "text-app-text-dim"}`}>{boundaries.pitLane ? m.trackdebug_points({ count: boundaries.pitLane.length }) : m.trackdebugpanel_none()}</span>
                 </div>
               </>
             )}

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./replace-globals": "./src/replace-globals.ts",
     ".": "./src/index.tsx"
   },
   "scripts": {
@@ -12,7 +13,7 @@
   },
   "dependencies": {
     "@happy-dom/global-registrator": "21.0.4",
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.109.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",

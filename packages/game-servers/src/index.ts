@@ -8,12 +8,13 @@ import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { iracingServerAdapter } from "@raceiq/game-iracing";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
+import { raceRoomServerAdapter } from "@raceiq/game-raceroom";
 
-export function nativeTelemetryGameIds() {
-  return ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
+interface ServerGameSelection {
+  readonly raceRoom?: boolean;
 }
 
-export function serverGameAdapters(): ServerGameAdapter[] {
+export function serverGameAdapters({ raceRoom = true }: ServerGameSelection = {}): ServerGameAdapter[] {
   return [
     f1ServerAdapter,
     forzaServerAdapter,
@@ -22,11 +23,12 @@ export function serverGameAdapters(): ServerGameAdapter[] {
     iracingServerAdapter,
     lmuServerAdapter,
     ams2ServerAdapter,
+    ...(raceRoom ? [raceRoomServerAdapter] : []),
   ];
 }
 
-export function initServerGameAdapters(): void {
-  for (const adapter of serverGameAdapters()) {
+export function initServerGameAdapters(selection: ServerGameSelection = {}): void {
+  for (const adapter of serverGameAdapters(selection)) {
     registerServerGame(adapter);
     // Server adapters override shared stub name-resolution methods.
     registerGame(adapter);

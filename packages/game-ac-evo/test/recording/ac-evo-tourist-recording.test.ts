@@ -26,62 +26,78 @@ let compactFinishes: Finish[] = [];
 let detectedLaps: CapturedLap[] = [];
 let detectedWindows: { packets: TelemetryPacket[]; lapTime: number; isValid: boolean }[] = [];
 
+type CaptureEvent =
+  | { kind: "segment-boundary" }
+  | {
+    kind: "frame";
+    pages: { physics: Buffer; graphics: Buffer; staticData: Buffer };
+    timeMs: number;
+    offset: number;
+    /** Only warms the parser cache; lap detection skips it. */
+    isContext: boolean;
+  };
+
+function* captureEvents(bytes: Buffer): Generator<CaptureEvent> {
+  let isContext = false;
+  for (const record of iterateAcEvoRecordingRecords(bytes)) {
+    if (record.kind === "frame") {
+      const pages = unpackTriplet(record.frame);
+      if (pages) yield { kind: "frame", pages, timeMs: record.frameTimeMs ?? 0, offset: record.offset, isContext };
+      continue;
+    }
+    if (record.kind === "segment-context") isContext = true;
+    if (record.kind === "segment-context-end") isContext = false;
+    if (record.kind === "segment-boundary") {
+      isContext = false;
+      yield { kind: "segment-boundary" };
+    }
+  }
+}
+
+function completesLap(packet: { LapNumber: number; LastLap: number }, previousLapNumber: number): boolean {
+  return previousLapNumber >= 0 && packet.LapNumber > previousLapNumber && packet.LastLap > 0;
+}
+
 function replay(parser: "full" | "compact"): Finish[] {
+  const parse = parser === "full" ? parseAcEvoBuffers : parseAcEvoLapIndex;
   const finishes: Finish[] = [];
   let segment = 0;
-  let context = false;
   let cache = createAcEvoParserCache();
   let previousLapNumber = -1;
-  for (const record of iterateAcEvoRecordingRecords(capture)) {
-    if (record.kind === "segment-boundary") {
+  for (const event of captureEvents(capture)) {
+    if (event.kind === "segment-boundary") {
       segment++;
       cache = createAcEvoParserCache();
       previousLapNumber = -1;
-      context = false;
       continue;
     }
-    if (record.kind === "segment-context") { context = true; continue; }
-    if (record.kind === "segment-context-end") { context = false; continue; }
-    if (record.kind !== "frame") continue;
-    const triplet = unpackTriplet(record.frame);
-    if (!triplet) continue;
-    const packet = parser === "full"
-      ? parseAcEvoBuffers(triplet.physics, triplet.graphics, triplet.staticData, cache, record.frameTimeMs ?? 0)
-      : parseAcEvoLapIndex(triplet.physics, triplet.graphics, triplet.staticData, cache, record.frameTimeMs ?? 0);
-    if (!packet || context) continue;
-    if (previousLapNumber >= 0 && packet.LapNumber > previousLapNumber && packet.LastLap > 0) {
-      finishes.push({ time: packet.LastLap, valid: packet.acc?.isValidLap, segment });
-    }
+    const packet = parse(event.pages.physics, event.pages.graphics, event.pages.staticData, cache, event.timeMs);
+    if (!packet || event.isContext) continue;
+    if (completesLap(packet, previousLapNumber)) finishes.push({ time: packet.LastLap, valid: packet.acc?.isValidLap, segment });
     previousLapNumber = packet.LapNumber;
   }
   return finishes;
 }
+
 async function replayFullDetector(): Promise<CapturedLap[]> {
   const laps: CapturedLap[] = [];
   let db = new CapturingDbAdapter();
   let detector = new LapDetectorAcEvo({ db, callbacks: { onLapComplete: (event) => detectedWindows.push(event) } });
   let cache = createAcEvoParserCache();
-  let context = false;
-  for (const record of iterateAcEvoRecordingRecords(capture)) {
-    if (record.kind === "segment-boundary") {
+  for (const event of captureEvents(capture)) {
+    if (event.kind === "segment-boundary") {
       await detector.finalizeCurrentSession();
       laps.push(...db.laps);
       db = new CapturingDbAdapter();
-      detector = new LapDetectorAcEvo({ db, callbacks: { onLapComplete: (event) => detectedWindows.push(event) } });
+      detector = new LapDetectorAcEvo({ db, callbacks: { onLapComplete: (lap) => detectedWindows.push(lap) } });
       cache = createAcEvoParserCache();
-      context = false;
       continue;
     }
-    if (record.kind === "segment-context") { context = true; continue; }
-    if (record.kind === "segment-context-end") { context = false; continue; }
-    if (record.kind !== "frame") continue;
-    const triplet = unpackTriplet(record.frame);
-    if (!triplet) continue;
-    const packet = parseAcEvoBuffers(triplet.physics, triplet.graphics, triplet.staticData, cache, record.frameTimeMs ?? 0);
-    if (!packet || context) continue;
+    const packet = parseAcEvoBuffers(event.pages.physics, event.pages.graphics, event.pages.staticData, cache, event.timeMs);
+    if (!packet || event.isContext) continue;
     if (!isAcEvoTouristLayout(packet)) throw new Error("Capture frame lost AC EVO tourist source identity");
     normalizeTelemetryPacket(packet);
-    await detector.feed(packet, record.offset);
+    await detector.feed(packet, event.offset);
   }
   await detector.finalizeCurrentSession();
   laps.push(...db.laps);

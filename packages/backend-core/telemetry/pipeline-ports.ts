@@ -4,6 +4,7 @@ import { Effect, Schedule } from "effect";
 import type { Worker } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import {
   currentTelemetryVersionIdentity,
@@ -14,7 +15,7 @@ import {
   type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId } from "../db/session-queries";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId, saveSessionSuspensionIdle } from "../db/session-queries";
 import { deleteLapOnly, insertLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
@@ -181,6 +182,9 @@ export class RealDbAdapter implements DbAdapter {
   async fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     await fillSessionSourceEventId(sessionId, sourceEventId);
   }
+  async saveSuspensionIdle(sessionId: number, idle: SuspensionIdle): Promise<void> {
+    await saveSessionSuspensionIdle(sessionId, idle);
+  }
 
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
@@ -240,6 +244,7 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
   }
   /** The lap being recorded and the last one that ended; only per-lap recordings have them. */
   lapSnapshots(): LiveLapSnapshots { return NO_LAP_SNAPSHOTS; }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   get supportsLiveSplitting(): boolean { return this.mode === "live" && liveCaptureWorkerFactory !== null; }
 
   start(gameId: GameId): void {
@@ -263,6 +268,7 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
   writeRawCaptureBytes(bytes: Buffer): void { this.inner?.writeRawCaptureBytes(bytes); }
   getCurrentByteOffset(): number { return this.inner?.getCurrentByteOffset() ?? 0; }
   flush(): void { this.inner?.flush(); }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   detachRecorder(): WorkerSessionRecorder | null {
     const recorder = this.inner;
     if (recorder && !(recorder instanceof WorkerSessionRecorder)) throw new Error("Cannot detach an offline recorder as a live worker");

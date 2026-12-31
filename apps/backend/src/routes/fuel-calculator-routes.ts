@@ -4,7 +4,7 @@ import type { FuelCalculatorBaseline } from "@raceiq/shared/racing/fuel-calculat
 import { getRecordedFuelBaseline, NO_LIVE_FUEL_BASELINE } from "@raceiq/backend-core/db/fuel-calculator-queries";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 
-export interface LiveCarTrack {
+interface LiveCarTrack {
   gameId: GameId;
   carId: string;
   trackId: string;

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { SplitRequestSchema, WorkerMessageSchema, type SplitRequest, type WorkerMessage } from "./protocol";
-import { SplitFailure } from "./index";
+import { SplitFailure } from "./split-failure";
 import type { PublishedManifest } from "./contract";
 
 export function runSplitWorker(request: SplitRequest, onProgress?: (message: Extract<WorkerMessage, { type: "progress" }>) => void, signal?: AbortSignal): Promise<PublishedManifest> {

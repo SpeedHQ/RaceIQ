@@ -3,8 +3,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import { parseAnalyseLapIds } from "@raceiq/session-analyse/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentType, useEffect, useMemo, useState } from "react";
 import { useReviewLaps } from "./queries";
+import type { SessionAiChatProps } from "./SessionChat";
 import { SessionReviewLayout } from "./SessionReviewLayout";
 import { showsNoValidLaps } from "./lap-selection";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
@@ -56,8 +57,7 @@ export function SessionProcessingShell({
   );
 }
 
-
-export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { gameId: GameId; trackId?: string; carId?: string; sessionId?: number }) {
+export function SessionAnalysePage({ gameId, trackId, carId, sessionId, AiChat }: { gameId: GameId; trackId?: string; carId?: string; sessionId?: number; AiChat?: ComponentType<SessionAiChatProps> }) {
   const navigate = useNavigate();
   const [lapPickerOpen, setLapPickerOpen] = useState(false);
   const search = useSearch({ strict: false }) as { laps?: string; view?: string; tab?: string };
@@ -191,6 +191,7 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
       sessionId={sessionId}
       sessionLabel={sessionLabel}
       trackName={resolvedTrackName}
+      AiChat={AiChat}
       onBack={backToSession}
       onDrillIntoLap={(lap) => void navigate({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.id}` as never })}
     />

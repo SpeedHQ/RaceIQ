@@ -37,7 +37,7 @@ function substituteTheme(expression: string, theme: Record<string, string>) {
 }
 
 /** Clear resolved renderer values after changing theme variables programmatically. */
-export function invalidateCssValueCaches(): void {
+function invalidateCssValueCaches(): void {
   resolvedColorCache.clear();
   resolvedFontCache.clear();
 }
@@ -161,14 +161,4 @@ export function resolveCssFont(font: string): string {
     return resolved;
   }
   return font;
-}
-
-/** Interpolate CSS-owned endpoints without hard-coding their RGB values. */
-export function mixCssColors(from: string, to: string, amount: number): string {
-  const t = Math.min(1, Math.max(0, amount));
-  // Continuous telemetry can contain thousands of distinct values. Quantizing
-  // to one-percent steps keeps the resolver cache bounded without a visible
-  // change in the rendered gradient.
-  const toPercent = Math.round(t * 100);
-  return resolveCssColor(`color-mix(in srgb, ${from} ${100 - toPercent}%, ${to} ${toPercent}%)`);
 }

@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `c95ce7dfe09c9b5176dbd8757eca96e857557689961b8f13d76e62b637ec9f73`
-- Content SHA-256: `b91134ecfa232956eabdd2eb8189fe1ffa54d7087a18cef5ddbc4e5faa058ea6`
+- Generator source SHA-256: `4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8`
+- Content SHA-256: `3f077455c5b741cb8f72faa9f102939433ed21c443c3b0b9a7da58cedc86aba7`
 
 ## Coverage
 
@@ -22,6 +22,7 @@
 | lmu | 278 | 278 | 127 | 151 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
+| raceroom | 110 | 110 | 105 | 5 | 0 | 0 | 0 |
 
 ## Semantic variables
 

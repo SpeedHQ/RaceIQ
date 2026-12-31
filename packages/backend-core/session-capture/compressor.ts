@@ -1,25 +1,26 @@
 /**
  * Background session compressor.
  *
- * Runs every 5 minutes. While no session is actively recording, gzips captures
- * older than 30 minutes. A single-file .bin becomes .bin.gz with its DB path
- * updated; files of a capture-manifest.json bundle keep their .bin names, and
- * their lap files are written in slices that can be read on their own.
+ * Runs every 5 minutes. While no session is actively recording, compresses
+ * captures older than 30 minutes. A single-file .bin becomes .bin.gz with its DB
+ * path updated. Files of a capture-manifest.json bundle become zstd under the
+ * same .bin names, also those that older versions stored as gzip, and their lap
+ * files are written in slices that can be read on their own.
  * Skips if a session is active to avoid competing with live writes.
  */
 import { unlinkSync, existsSync } from "node:fs";
 import { lstat, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { Cause, Effect, Fiber, Schedule } from "effect";
-import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
+import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { getStandaloneCaptureBundles, getUncompressedSessions } from "../db/session-queries";
-import { db, readDb } from "@raceiq/db";
+import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { and, eq, inArray, or, gt } from "drizzle-orm";
 import { dashboardSummaryState, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
-import { recoverPendingOpponentRemovalCleanup } from "./opponent-removal";
+import { recoverPendingOpponentRemovalCleanup, removeAgedOpponents } from "./opponent-removal";
 import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { repairDirectCaptureManifests } from "./direct-capture-repair";
@@ -41,17 +42,18 @@ import {
 import { cleanupInterruptedSessionDownsampleFiles, runScheduledSessionDownsampleEffect } from "./session-downsample";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { RecordingStorageBusyError, reserveRecordingStorageOperation } from "./storage-activity";
-import { BUNDLE_TEMP_NAME, fileIdentity, gzipCaptureFileInPlace, withVerifiedGzip } from "./gzip-swap";
+import { fileIdentity, withVerifiedGzip } from "./gzip-swap";
 import { loadCaptureManifest } from "./source-loader";
 import { findLapsToSlice, sliceLapFile, type LapSlicingOutcome, type LapToSlice } from "./lap-slicer";
+import { BUNDLE_TEMP_NAME, isKeptAsIs, UnreadableCaptureError, zstdCaptureFileInPlace } from "./zstd-swap";
 import { preserveLmuOpponentIndex, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const COMPRESSION_DELAY_MS = 30 * 60 * 1000;
 /** Manifest identity of bundles with nothing left to compress, so idle passes do not reopen their files. */
 const settledBundles = new Map<string, string>();
-/** Manifest identity of bundles whose files are all compressed but may still need slicing. */
+/** Manifest identity of bundles whose files are all compressed but may still need slicing or conversion from gzip. */
 const compressedBundles = new Map<string, string>();
-/** Time one pass may spend slicing files that are already compressed, because it holds the maintenance lock. */
+/** Time one pass may spend on files that are already compressed, because it holds the maintenance lock. */
 const RESLICE_BUDGET_MS = 60_000;
 type MaintenanceError = RecordingMaintenanceBusyError | RecordingMaintenanceIOError | RecordingMaintenanceValidationError;
 
@@ -98,7 +100,9 @@ async function compressSessionGroup(ids: number[], binPath: string): Promise<voi
     for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
   }
 
-  unlinkSync(binPath);
+  // After a power cut the database could otherwise point to the .bin again.
+  if (await flushDatabaseToDisk()) unlinkSync(binPath);
+  else console.warn(`[Compressor] ${binPath} stays until the next cleanup, because the database is in use`);
   console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
 }
 
@@ -115,6 +119,7 @@ async function compressOrphanFile(binPath: string): Promise<void> {
 interface BundleFile {
   path: string;
   byteLength: number;
+  encoding: "identity" | "gzip";
 }
 
 async function removeLeftoverBundleTemps(directory: string): Promise<void> {
@@ -133,18 +138,22 @@ function compressibleBundleMembers(manifest: Manifest): Map<string, number> {
   return members;
 }
 
-async function isPlainCaptureFile(path: string, byteLength: number): Promise<boolean> {
-  if (!existsSync(path)) return false;
+async function describeBundleFile(path: string, byteLength: number): Promise<BundleFile | null> {
+  if (!existsSync(path)) return null;
   const info = await lstat(path);
-  return info.isFile() && !info.isSymbolicLink() && info.size === byteLength && !await isGzipFile(path);
+  if (!info.isFile() || info.isSymbolicLink()) return null;
+  const encoding = await readStoredEncoding(path);
+  if (encoding !== "gzip" && (encoding !== "identity" || info.size !== byteLength)) return null;
+  return await isKeptAsIs(path) ? null : { path, byteLength, encoding };
 }
 
-async function findPlainBundleFiles(directory: string, manifest: Manifest): Promise<BundleFile[]> {
+/** Plain and gzipped files of a bundle. */
+async function findBundleFilesToConvert(directory: string, manifest: Manifest): Promise<BundleFile[]> {
   const files: BundleFile[] = [];
   for (const [name, byteLength] of compressibleBundleMembers(manifest)) {
     if (basename(name) !== name || !name.endsWith(".bin")) continue;
-    const path = join(directory, name);
-    if (await isPlainCaptureFile(path, byteLength)) files.push({ path, byteLength });
+    const file = await describeBundleFile(join(directory, name), byteLength);
+    if (file) files.push(file);
   }
   return files;
 }
@@ -153,7 +162,7 @@ interface BundleProgress {
   replaced: string[];
   /** Every file is compressed. */
   compressed: boolean;
-  /** Every lap file is also sliced, or known not to be sliceable. */
+  /** No gzipped file is left, and every lap file is sliced or known not to be sliceable. */
   sliced: boolean;
 }
 
@@ -161,18 +170,33 @@ function sliceBundleLap(lap: LapToSlice, progress: BundleProgress): Promise<LapS
   return sliceLapFile(lap, () => progress.replaced.push(lap.path));
 }
 
-/** Slices the file when it is given as a lap, and compresses it whole when that did not work. */
-async function compressBundleFile(file: BundleFile, lap: LapToSlice | undefined, progress: BundleProgress): Promise<LapSlicingOutcome | null> {
-  let outcome: LapSlicingOutcome | null = null;
+/**
+ * Slices the file when it is given as a lap. A lap whose slicing broke is compressed like any other file, and cut again
+ * after a restart. One that has to wait for the worker pool is left alone, so that it is only written once.
+ */
+async function compressBundleFile(file: BundleFile, lap: LapToSlice | undefined, progress: BundleProgress): Promise<LapSlicingOutcome> {
   try {
-    if (lap) outcome = await sliceBundleLap(lap, progress);
-    if (outcome === "done" || outcome === "recording") return outcome;
-    if (await gzipCaptureFileInPlace(file.path, file.byteLength)) progress.replaced.push(file.path);
+    const outcome = lap ? await sliceBundleLap(lap, progress) : "failed";
+    if (outcome !== "failed") return outcome;
+    const result = await zstdCaptureFileInPlace(file.path, file.byteLength, isSessionActive);
+    if (result === "cancelled") return "recording";
+    if (result === "replaced") progress.replaced.push(file.path);
   } catch (err) {
-    progress.compressed = false;
+    if (!(err instanceof UnreadableCaptureError)) progress.compressed = false;
     console.error(`[Compressor] Failed to compress capture file ${file.path}:`, err);
   }
-  return outcome;
+  return "done";
+}
+
+async function convertGzippedFiles(files: readonly BundleFile[], laps: ReadonlyMap<string, LapToSlice>, deadline: number, progress: BundleProgress): Promise<void> {
+  for (const file of files) {
+    const waits = isSessionActive() || Date.now() >= deadline;
+    const outcome = waits ? "recording" : await compressBundleFile(file, laps.get(file.path), progress);
+    if (outcome !== "done") {
+      progress.sliced = false;
+      return;
+    }
+  }
 }
 
 async function sliceCompressedLaps(laps: Iterable<LapToSlice>, deadline: number, progress: BundleProgress): Promise<void> {
@@ -196,17 +220,16 @@ async function sliceCompressedLaps(laps: Iterable<LapToSlice>, deadline: number,
 
 async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly LapToSlice[], resliceDeadline: number): Promise<BundleProgress> {
   const progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
-  const pendingLaps = new Map(lapsToSlice.map((lap) => [lap.path, lap]));
-  let canSlice = true;
-  for (const file of files) {
+  const laps = new Map(lapsToSlice.map((lap) => [lap.path, lap]));
+  for (const file of files.filter(({ encoding }) => encoding === "identity")) {
     if (isSessionActive()) return { ...progress, compressed: false };
-    const lap = pendingLaps.get(file.path);
-    pendingLaps.delete(file.path);
-    const outcome = await compressBundleFile(file, canSlice ? lap : undefined, progress);
+    const outcome = await compressBundleFile(file, laps.get(file.path), progress);
     if (outcome === "recording") return { ...progress, compressed: false };
-    if (outcome === "unavailable") canSlice = progress.sliced = false;
+    if (outcome === "unavailable") progress.compressed = false;
   }
-  if (canSlice) await sliceCompressedLaps(pendingLaps.values(), resliceDeadline, progress);
+  await convertGzippedFiles(files.filter(({ encoding }) => encoding === "gzip"), laps, resliceDeadline, progress);
+  for (const { path } of files) laps.delete(path);
+  await sliceCompressedLaps(laps.values(), resliceDeadline, progress);
   return progress;
 }
 
@@ -226,7 +249,7 @@ async function compressBundle(manifestPath: string, gameId: string, sessionIds: 
   if (manifest.version !== 3) return;
   const directory = await realpath(dirname(manifestPath));
   await removeLeftoverBundleTemps(directory);
-  const files = await findPlainBundleFiles(directory, manifest);
+  const files = await findBundleFilesToConvert(directory, manifest);
   const lapsToSlice = await findLapsToSlice(directory, manifest);
   let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
   const compressFiles = async (): Promise<string[]> => {
@@ -384,8 +407,7 @@ async function compressSessionGroups(groupedCandidates: ReadonlyMap<string, numb
   for (const [rawFile, ids] of groupedCandidates) {
     if (isSessionActive()) break;
     try {
-      const file = Bun.file(rawFile);
-      if (!(await file.exists())) continue;
+      if (!existsSync(rawFile) || await readStoredEncoding(rawFile) !== "identity") continue;
       await compressSessionGroup(ids, rawFile);
     } catch (err) {
       console.error(`[Compressor] Failed to compress capture ${rawFile}:`, err);
@@ -397,7 +419,7 @@ async function compressOrphanFiles(orphanPaths: readonly string[]): Promise<void
   for (const path of orphanPaths) {
     if (isSessionActive()) break;
     try {
-      if (!existsSync(path)) continue;
+      if (!existsSync(path) || await readStoredEncoding(path) !== "identity") continue;
       await compressOrphanFile(path);
     } catch (err) {
       console.error(`[Compressor] Failed to compress orphan ${path}:`, err);
@@ -449,6 +471,14 @@ function maintenancePassEffect(): Effect.Effect<void, MaintenanceError> {
         operation: "retention",
         message: "Automatic deletion must be scheduled after automatic downsampling.",
       }));
+    }
+    if (settings.opponentRemovalEnabled) {
+      const removal = yield* Effect.tryPromise({
+        try: () => removeAgedOpponents(),
+        catch: (cause) => maintenanceIOError("opponent-removal", cause),
+      }).pipe(Effect.uninterruptible);
+      if (removal.removedSessionIds.length > 0) console.log(`[Cleanup] Removed opponent data from ${removal.removedSessionIds.length} session(s), ${removal.freedBytes} bytes`);
+      for (const { sessionIds, message } of removal.failed) console.error(`[Cleanup] Failed to remove opponent data from session(s) ${sessionIds.join(", ")}: ${message}`);
     }
     if (settings.sessionDownsampleEnabled && !isSessionActive()) {
       const status = yield* runScheduledSessionDownsampleEffect({

@@ -1,7 +1,7 @@
 import { log } from "@raceiq/backend-core/runtime/logger";
 
 export type LlmDiagnosticContext = { provider: string; model: string; operation: string; threadId?: string };
-export type LlmDiagnosticEvent = LlmDiagnosticContext & { request?: unknown; response?: unknown; error?: unknown };
+type LlmDiagnosticEvent = LlmDiagnosticContext & { request?: unknown; response?: unknown; error?: unknown };
 const CREDENTIAL_KEY = /^(authorization|apiKey|api_key|token|secret)$/i;
 
 export function normalizeDiagnostic(value: unknown, seen = new WeakSet<object>()): unknown {

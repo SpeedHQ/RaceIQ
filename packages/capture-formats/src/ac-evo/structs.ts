@@ -146,7 +146,7 @@ export const PHYSICS = {
 // =============================================================================
 // SMEvoTyreState [256 bytes] — embedded 4× in SPageFileGraphicEvo
 // =============================================================================
-export const TYRE_STATE_SIZE = 256;
+const TYRE_STATE_SIZE = 256;
 export const TYRE_STATE = {
   temperatureLeft: 24,
   temperatureCenter: 28,
@@ -156,17 +156,17 @@ export const TYRE_STATE = {
 // =============================================================================
 // SMEvoDamageState [128 bytes]
 // =============================================================================
-export const DAMAGE_STATE_SIZE = 128;
+const DAMAGE_STATE_SIZE = 128;
 
 // =============================================================================
 // SMEvoPitInfo [64 bytes]
 // =============================================================================
-export const PIT_INFO_SIZE = 64;
+const PIT_INFO_SIZE = 64;
 
 // =============================================================================
 // SMEvoElectronics [128 bytes]
 // =============================================================================
-export const ELECTRONICS_SIZE = 128;
+const ELECTRONICS_SIZE = 128;
 export const ELECTRONICS = {
   tc_level:                    0,   // i8
   tc_cut_level:                1,   // i8
@@ -196,12 +196,12 @@ export const ELECTRONICS = {
 // =============================================================================
 // SMEvoInstrumentation [128 bytes]
 // =============================================================================
-export const INSTRUMENTATION_SIZE = 128;
+const INSTRUMENTATION_SIZE = 128;
 
 // =============================================================================
 // SMEvoSessionState [256 bytes]
 // =============================================================================
-export const SESSION_STATE_SIZE = 256;
+const SESSION_STATE_SIZE = 256;
 export const SESSION_STATE = {
   phase_name:                  0,    // char[33] (33 bytes, ends at 33)
   time_left:                   33,   // char[15] (15 bytes, ends at 48)
@@ -226,7 +226,7 @@ export const SESSION_STATE = {
 // =============================================================================
 // SMEvoTimingState [256 bytes]
 // =============================================================================
-export const TIMING_STATE_SIZE = 256;
+const TIMING_STATE_SIZE = 256;
 export const TIMING_STATE = {
   current_laptime:    0,    // char[15] (ends at 15)
   delta_current:      15,   // char[15] (ends at 30) — pad to 32
@@ -244,7 +244,7 @@ export const TIMING_STATE = {
 // =============================================================================
 // SMEvoAssistsState [64 bytes]
 // =============================================================================
-export const ASSISTS_STATE_SIZE = 64;
+const ASSISTS_STATE_SIZE = 64;
 
 // =============================================================================
 // SPageFileGraphicEvo — main HUD page
@@ -519,7 +519,7 @@ export const ACEVO_STATUS = {
 } as const;
 
 // ACEVO_SESSION_TYPE — note: signed, AC_UNKNOWN = -1
-export const ACEVO_SESSION_TYPE = {
+const ACEVO_SESSION_TYPE = {
   AC_UNKNOWN: -1,
   AC_TIME_ATTACK: 0,
   AC_RACE: 1,
@@ -549,7 +549,7 @@ export function acEvoSessionTypeFromName(name: string): string | undefined {
 }
 
 // ACEVO_FLAG_TYPE — totally different mapping from ACC v1.x
-export const ACEVO_FLAG_TYPE = {
+const ACEVO_FLAG_TYPE = {
   AC_NO_FLAG: 0,
   AC_WHITE_FLAG: 1,
   AC_GREEN_FLAG: 2,
@@ -586,14 +586,8 @@ export const ACEVO_CAR_LOCATION = {
   ACEVO_TRACK: 4,
 } as const;
 
-// ACEVO_ENGINE_TYPE
-export const ACEVO_ENGINE_TYPE = {
-  ACEVO_INTERNAL_COMBUSTION: 0,
-  ACEVO_ELECTRIC_MOTOR: 1,
-} as const;
-
 // ACEVO_STARTING_GRIP
-export const ACEVO_STARTING_GRIP = {
+const ACEVO_STARTING_GRIP = {
   ACEVO_GREEN: 0,
   ACEVO_FAST: 1,
   ACEVO_OPTIMUM: 2,

@@ -1,5 +1,6 @@
 import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isGamePackReady } from "@raceiq/shared/platform/runtime/asset-packs";
 import {
   RACING_LINE_GAMES,
   type LapRacingLineComparison,
@@ -43,6 +44,7 @@ export async function getPersonalRacingLine(gameId: GameId, trackId: string, car
     const line = await readCachedLine(row.filePath);
     if (line) return line;
   }
+  if (!isGamePackReady(gameId)) return { status: "unavailable", reason: "no-track-boundaries" };
   if (isRacingLineBuildFailing(gameId, trackId, carId, routeId)) throw new Error("Racing line build failed");
   enqueueRacingLineBuild(gameId, trackId, carId, routeId);
   return { status: "computing", retryAfterMs: RETRY_AFTER_MS };
@@ -69,7 +71,7 @@ export async function compareLapToRacingLine(lapId: number, gameId: GameId): Pro
 }
 
 /** The cached line of any status, or null when none is cached; never enqueues a build. */
-export async function loadCachedRacingLine(gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<PersonalRacingLine | null> {
+async function loadCachedRacingLine(gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<PersonalRacingLine | null> {
   const row = await getRacingLineCache(gameId, racingLineTrackKey(trackId, routeId), carId);
   return row && row.algorithmVersion === RACING_LINE_ALGORITHM_VERSION ? readCachedLine(row.filePath) : null;
 }

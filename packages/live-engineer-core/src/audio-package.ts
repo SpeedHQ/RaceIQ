@@ -1,4 +1,5 @@
 import { isLiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
+import { isCompatiblePackageVersion } from "@raceiq/shared/platform/runtime/package-release";
 import descriptor from "../audio-package.json";
 
 export const LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE = "https://github.com/SpeedHQ/raceiq-voices/releases/download";
@@ -9,19 +10,10 @@ export function liveEngineerVoicePackageUrl(language: LiveEngineerCalloutLanguag
   return `${LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE}/voice-packs-v${version}/live-engineer-voices-${language}-${version}.zip`;
 }
 
-export function compareVoicePackageVersions(left: string, right: string): number | undefined {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(left) || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(right)) return undefined;
-  const a = left.split(".").map(Number);
-  const b = right.split(".").map(Number);
-  if (!a.every(Number.isSafeInteger) || !b.every(Number.isSafeInteger)) return undefined;
-  return a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
-}
-
 export const LIVE_ENGINEER_AUDIO_PACKAGE = descriptor;
 
 export function isCompatibleVoicePackageVersion(version: string): boolean {
-  const order = compareVoicePackageVersions(version, descriptor.packageVersion);
-  return order !== undefined && order >= 0 && version.split(".")[0] === descriptor.packageVersion.split(".")[0];
+  return isCompatiblePackageVersion(version, descriptor.packageVersion);
 }
 
 export type LiveEngineerVoicePackStatus = {
@@ -56,7 +48,7 @@ export type LiveEngineerVoicePackCollection = {
   download: LiveEngineerVoicePackDownload | null;
 };
 
-export interface LiveEngineerVoicePackageIdentity {
+interface LiveEngineerVoicePackageIdentity {
   engineVersion: number;
   packageVersion: string;
   language: string;
@@ -68,7 +60,7 @@ export interface LiveEngineerVoicePackageRelease extends LiveEngineerVoicePackag
 
 export type LiveEngineerVoiceGender = "female" | "male";
 
-export interface LiveEngineerVoiceEntry {
+interface LiveEngineerVoiceEntry {
   voiceId: string;
   displayName: string;
   language: LiveEngineerCalloutLanguage;

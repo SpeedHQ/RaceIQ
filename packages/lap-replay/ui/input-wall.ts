@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 
 /** A driving-line point raised `y - baseY` above the road by its input amplitude. */
-export type InputWallPoint = { readonly x: number; readonly y: number; readonly z: number; readonly baseY: number; readonly color: THREE.ColorRepresentation };
+type InputWallPoint = { readonly x: number; readonly y: number; readonly z: number; readonly baseY: number; readonly color: THREE.ColorRepresentation };
 
 /** Opacity at the lifted edge; the wall fades to {@link BASE_ALPHA} at the road so the top line reads as a light-cycle trail. */
 const TOP_ALPHA = 0.5;

@@ -5,11 +5,12 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { availablePorts } from "./available-ports";
 
-export interface IsolatedServerOptions {
+interface IsolatedServerOptions {
   env?: Record<string, string>;
   sourceEntry?: string;
   /** `disabled` answers the password question before the first start, `new-install` leaves it open for the wizard, `older-release` leaves the database untouched. */
   dashboardAccess?: "disabled" | "new-install" | "older-release";
+  /** Unset: setup is finished on this version. `true`: setup was finished before 1.0.0. `false`: setup never ran. */
   onboardingComplete?: boolean;
 }
 
@@ -53,15 +54,15 @@ export class IsolatedServer {
     } finally { clearTimeout(timer); }
   }
   /** Runs the backend from source, so integration tests need no compiled build. The Bun test preload sets test mode, which would select another database file. */
-  static startFromSource(dataDir: string): Promise<IsolatedServer> {
-    return IsolatedServer.start(dataDir, { env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, sourceEntry: "apps/backend/src/bootstrap.ts" });
+  static startFromSource(dataDir: string, { env, onboardingComplete }: Pick<IsolatedServerOptions, "env" | "onboardingComplete"> = {}): Promise<IsolatedServer> {
+    return IsolatedServer.start(dataDir, { onboardingComplete, env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", ...env }, sourceEntry: "apps/backend/src/bootstrap.ts" });
   }
   static async start(dataDir: string, options: IsolatedServerOptions = {}): Promise<IsolatedServer> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
     const [backendPort, udpPort] = await availablePorts("tcp", "udp");
     const runtime = new IsolatedServer(root, dataDir, backendPort, udpPort, options);
     await mkdir(dataDir, { recursive: true });
-    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: options.onboardingComplete ?? true, udpPort: runtime.udpPort }));
+    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ ...(options.onboardingComplete === undefined ? { onboardingComplete: true, setupVersion: "1.0.0" } : { onboardingComplete: options.onboardingComplete }), udpPort: runtime.udpPort }));
     if (options.dashboardAccess !== "older-release") await runtime.initializeAccess();
     try {
       await runtime.startBackend();
@@ -102,6 +103,7 @@ export class IsolatedServer {
     this.backend = null;
   }
   /** Fault injection touches only this runner-owned disposable database. */
+  // fallow-ignore-next-line unused-class-member -- race-strategy integration tests call this on the started server
   async setPersistenceFailure(enabled: boolean, table: "strategy_lap_metrics" | "strategy_source_admissions" | "laps" = "strategy_lap_metrics"): Promise<void> {
     const sql = enabled
       ? `CREATE TRIGGER strategy_e2e_fail BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'strategy E2E injected storage failure'); END`

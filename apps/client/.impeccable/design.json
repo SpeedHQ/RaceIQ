@@ -10,6 +10,10 @@
         "borderHover": "var(--app-border-hover)",
         "filledText": "var(--app-on-filled)"
       },
+      "pageSurfaces": {
+        "card": "var(--app-card)",
+        "cardRaised": "var(--app-card-raised)"
+      },
       "utilitySurfaces": {
         "dropdown": "var(--app-dropdown)",
         "progressTrack": "var(--app-progress-track)"
@@ -96,7 +100,7 @@
     {
       "name": "card",
       "html": "<div class=\"ds-card\"><div class=\"ds-card-header\">Sector Times</div><div class=\"ds-card-body\">Corner-by-corner breakdown</div></div>",
-      "css": ".ds-card{background:var(--app-surface);border:1px solid var(--app-border);border-radius:8px;}.ds-card:hover{background:var(--app-surface-hover);}.ds-card-header{font-family:var(--font-sans);font-size:var(--text-app-heading);font-weight:var(--font-weight-semibold);color:var(--app-text);padding:12px 16px;border-bottom:1px solid var(--app-border);}.ds-card-body{font-family:var(--font-sans);font-size:var(--text-app-subtext);color:var(--app-text-secondary);padding:12px 16px;}"
+      "css": ".ds-card{background:var(--app-card);border-radius:22px;}.ds-card-header{font-family:var(--font-sans);font-size:var(--text-app-heading);font-weight:var(--font-weight-semibold);color:var(--app-text);padding:12px 16px;border-bottom:1px solid var(--app-border);}.ds-card-body{font-family:var(--font-sans);font-size:var(--text-app-subtext);color:var(--app-text-secondary);padding:12px 16px;}"
     },
     {
       "name": "input",
@@ -105,7 +109,7 @@
     }
   ],
   "narrative": {
-    "northStar": "The Cockpit Display",
+    "northStar": "The Race Engineer",
     "overview": "RaceIQ reads like an instrument panel, not a startup dashboard. Near-black surfaces hold data at rest; a single cyan accent marks what's live, active, or actionable. Depth comes from tonal stepping between surface levels, never from drop shadows.",
     "keyCharacteristics": [
       "Near-black base with a single cyan signal color, not a rainbow of accents",
@@ -127,7 +131,7 @@
       "Pack real data into every surface"
     ],
     "donts": [
-      "Gradient hero-metric tiles, glassmorphism, cutesy rounded card grids",
+      "Gradient hero-metric tiles, glassmorphism, rows of identical metric cards",
       "Ugly, uncalibrated raw sim-overlay density",
       "box-shadow anywhere",
       "Telemetry severity colors on buttons, nav, or chrome",

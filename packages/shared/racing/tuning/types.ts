@@ -93,9 +93,12 @@ export interface Tune {
   updatedAt: string;
 }
 
-export interface TuneAssignment {
-  carId: string;
-  trackId: string;
-  tuneId: number;
-  tuneName?: string;
+export interface TuneLapStats {
+  lapCount: number;
+  tracks: {
+    trackId: string;
+    lapCount: number;
+    bestLapTime: number | null;
+    sectorTimes: number[] | null;
+  }[];
 }

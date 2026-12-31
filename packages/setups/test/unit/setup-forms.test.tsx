@@ -3,6 +3,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import { TuneForm, type TuneFormData, withDefaults } from "../../ui/tune/form/TuneForm";
+import { acEvoSetupEditorAdapter } from "../../ui/setup-tune/ac-evo-setup-editor-adapter";
 import { SetupTuneForm, type SetupTuneData } from "../../ui/setup-tune/SetupTuneForm";
 import { openPage } from "../support/setups-page";
 
@@ -47,4 +48,19 @@ test("ACC tyre clicks land on their own corner of the setup file", async () => {
   }
   await user.click(screen.getByRole("button", { name: m.setupform_save_setup() }));
   expect(saved[0]).toMatchObject({ gameId: "acc", name: "Wet race", carId: "amr_v8", settings: { basicSetup: { tyres: { tyrePressure: [49, 45, 0, 0] } } } });
+});
+
+test("a new AC EVO setup without values asks for a name before it can be saved", async () => {
+  answerRequests({});
+  const saved: SetupTuneData[] = [];
+  const cars = [{ id: "amr_vantage", name: "Aston Martin" }];
+  const editor = { adapter: acEvoSetupEditorAdapter, stage: () => null };
+  const { user } = await openPage(() => <SetupTuneForm gameId="ac-evo" cars={cars} title="Create" onSubmit={(data) => saved.push(data)} onCancel={() => {}} isSubmitting={false} editor={editor} />);
+  await screen.findByRole("dialog", { name: m.setup_editor_settings() });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: m.common_save(), hidden: true }).disabled).toBe(true);
+  await user.type(screen.getByLabelText(m.tune_form_name()), "First stint");
+  await user.keyboard("{Escape}");
+  await user.type(await screen.findByRole("spinbutton", { name: "Wing, front" }), "3");
+  await user.click(screen.getByRole("button", { name: m.common_save() }));
+  expect(saved[0]).toMatchObject({ gameId: "ac-evo", name: "First stint", carId: "amr_vantage", settings: { frontWing: 3 } });
 });

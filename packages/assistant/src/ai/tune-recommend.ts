@@ -19,7 +19,7 @@
  */
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TuneIntent, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
-import type { Balance, Phase, SpeedBand, TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
+import type { Balance, Phase, PhaseSymptom, SpeedBand, TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 
 interface RecommendOptions {
   /** Free-text driver feel ("loose on entry", "understeer in slow hairpins").
@@ -94,11 +94,7 @@ export function symptomsToIntents(
       if (phase.balance !== "neutral") telemetryBalances.add(phase.balance);
       const w = balanceWeight(phase.balanceMagnitude);
       emitHandling(add, phase.balance, band, phase.phase, w, corner.label);
-      if (phase.brakeLockup) {
-        // Front lockup is the common case — shift bias rearward. Nets against an
-        // entry-oversteer forward nudge on the same knob (intended, §4d).
-        add("Brake Bias", "decrease", 1, `${corner.label} brake lockup → brake bias rearward`);
-      }
+      if (phase.brakeLockup) emitLockup(add, phase.lockupWheels, corner.label);
     }
   }
 
@@ -141,6 +137,17 @@ export function symptomsToIntents(
     });
   }
   return intents;
+}
+
+/** Nets against an entry-oversteer nudge on the same knob (intended, §4d). */
+function emitLockup(
+  add: (component: string, dir: Dir, weight: number, reason: string) => void,
+  wheels: PhaseSymptom["lockupWheels"],
+  label: string,
+): void {
+  const rearOnly = wheels?.every((wheel) => wheel === "RL" || wheel === "RR") ?? false;
+  if (rearOnly) add("Brake Bias", "increase", 1, `${label} rear brake lockup → brake bias forward`);
+  else add("Brake Bias", "decrease", 1, `${label} brake lockup → brake bias rearward`);
 }
 
 /** Map one balance/band/phase symptom onto a component nudge. */

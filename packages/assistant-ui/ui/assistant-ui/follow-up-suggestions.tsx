@@ -11,7 +11,7 @@ export const ThreadFollowupSuggestions: FC = () => {
         {suggestions.map((suggestion) => (
           <ThreadPrimitive.Suggestion
             key={suggestion.prompt}
-            className="aui-thread-followup-suggestion rounded-md border border-app-border-input bg-app-surface px-2.5 py-1.5 text-start text-app-label text-app-text-secondary transition-colors hover:border-app-border-hover hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-ring active:translate-y-px"
+            className="aui-thread-followup-suggestion rounded-[14px] bg-app-card-raised px-3.5 py-2 text-start text-app-detail text-app-text transition-colors hover:bg-app-selected focus-visible:outline-2 focus-visible:outline-ring"
             prompt={suggestion.prompt}
             method="replace"
             autoSend

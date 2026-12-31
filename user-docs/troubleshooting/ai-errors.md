@@ -1,6 +1,6 @@
 # AI features not working
 
-Each AI feature (analysis, **AI Chat**, **Setup Engineer**, **Driver Profile**) has its own provider setting in **Settings → AI**. Setting up one feature doesn't set up the others.
+Each AI feature (analysis, **AI Chat**, **Setup Engineer**, **Driver Profile**) has its own provider setting in **Settings → AI Analysis**. Setting up one feature doesn't set up the others.
 
 | What you see | Try this |
 | --- | --- |

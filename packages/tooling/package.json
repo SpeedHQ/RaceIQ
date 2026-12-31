@@ -25,10 +25,9 @@
   "dependencies": {
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@babel/parser": "^8.1.7",
-    "@raceiq/tooling-release": "workspace:*",
+    "@babel/parser": "^8.1.9",
     "libsql": "^0.5.29",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/tooling-build": "workspace:*"
   },

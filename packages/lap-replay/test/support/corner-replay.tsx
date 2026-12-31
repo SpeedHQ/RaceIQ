@@ -64,7 +64,7 @@ const SEGMENTS: readonly SpectateSegment[] = [
 ];
 /** The road the recorded laps of `workspace-session` drive on. */
 const OUTLINE = Array.from({ length: 121 }, (_, index) => ({ x: index * 5, z: 0 }));
-const HOST: ReplayHost = { DataContent: ({ packetNumber }) => <output aria-label="Packet">{packetNumber}</output>, CompareAiPanel: CornerButtons, TimeLossPanel: () => null };
+const HOST: ReplayHost = { customPages: true, DataContent: ({ packetNumber }) => <output aria-label="Packet">{packetNumber}</output>, CompareAiPanel: CornerButtons, TimeLossPanel: () => null };
 
 export const cornerAction = (corner: 1 | 2, target: CornerAction["target"]): CornerAction =>
   ({ id: `${target}-${corner}`, cornerKey: `t${corner}`, label: `Turn ${corner}`, target, span: { start: 0, end: 6 } });

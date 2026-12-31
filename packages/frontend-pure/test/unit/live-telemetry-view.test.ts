@@ -268,6 +268,12 @@ describe("live telemetry view", () => {
     expect(iracing.race.pitStatus).toBe("pit_lane");
     expect(f1.race.pitStatus).toBe(2);
   });
+
+  it("does not take another car's pit status when the player has no race position", () => {
+    const definition = schema(["race.race-position", "race.competitor.pit-status"], "f1-2025");
+    const view = buildLiveTelemetryView(definition, frame([null, [2]], { schemaId: "schema-f1-2025" }))!;
+    expect(view.race.pitStatus).toBeUndefined();
+  });
 });
 
 describe("ACC opponent normalization", () => {
