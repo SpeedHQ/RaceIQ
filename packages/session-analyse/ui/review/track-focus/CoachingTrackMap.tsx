@@ -10,7 +10,7 @@ import { differsFromTarget, metres, type SpeedUnits, speedText, targetPointText 
 import { placeLabels, type Rect, type ScreenPoint } from "../../coaching/label-placement";
 import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import type { Pt } from "../track-map-geometry";
-import { MapMarker, type MarkerKind, phaseRuns, pointAtDistance, RacingLineLegend, startFlag, svgPoints, type TrackEdges } from "./racing-line-map";
+import { headingAtDistance, MapMarker, type MarkerKind, phaseRuns, pointAtDistance, RacingLineLegend, startFlag, svgPoints, type TrackEdges } from "./racing-line-map";
 
 type ReadyLine = Extract<PersonalRacingLine, { status: "ready" }>;
 type MapScope = "corner" | "lap";
@@ -55,7 +55,7 @@ function pointAtFrac(samples: readonly SemanticTuneSample[], frac: number): Pt |
   return samples[low]!.positionM ?? null;
 }
 
-interface CornerPoint { kind: MarkerKind; corner: number; at: Pt }
+interface CornerPoint { kind: MarkerKind; corner: number; at: Pt; heading: number }
 
 function cornerPoints({ line }: ReadyLine, { corner, brake, throttle, apexDistance }: CornerAdvice): CornerPoint[] {
   const distances: [MarkerKind, number | null][] = [
@@ -66,8 +66,9 @@ function cornerPoints({ line }: ReadyLine, { corner, brake, throttle, apexDistan
     ["lap-full-throttle", differsFromTarget(throttle, line.length) ? throttle.yours : null],
   ];
   return distances.flatMap(([kind, distance]) => {
-    const at = distance === null ? null : pointAtDistance(line, distance);
-    return at ? [{ kind, corner, at }] : [];
+    if (distance === null) return [];
+    const at = pointAtDistance(line, distance);
+    return at ? [{ kind, corner, at, heading: headingAtDistance(line, distance) }] : [];
   });
 }
 
@@ -229,8 +230,8 @@ export function CoachingTrackMap({ gameId, trackId, racingLine, edges, telemetry
           </g>
           <polyline data-testid="driven-line" points={drivenLine} fill="none" stroke="var(--app-accent)" strokeWidth={lineWidth} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           {runs.map((run) => <polyline key={run.points} points={run.points} fill="none" stroke={run.color} strokeWidth={lineWidth} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
-          {points.flat().map(({ kind, corner, at }) => (
-            <MapMarker key={`${kind}-${corner}`} kind={kind} corner={corner} at={at} size={markerSize}
+          {points.flat().map(({ kind, corner, at, heading }) => (
+            <MapMarker key={`${kind}-${corner}`} kind={kind} corner={corner} at={at} heading={heading} size={markerSize}
               opacity={(scope === "lap" ? marked.includes(corner) : corner === selectedCorner) ? 1 : OTHER_CORNER_OPACITY} />
           ))}
           {cursor && <circle data-testid="track-map-cursor" cx={cursor.x} cy={cursor.z} r={6 * metresPerPixel} fill="var(--app-accent)" stroke="var(--app-text)" strokeWidth={2 * metresPerPixel} />}

@@ -178,6 +178,7 @@
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
 - Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
 - In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
+- Coaching: the brake and throttle markers on the track map now point the way you drive through the corner.
 
 ### Internal
 
@@ -290,3 +291,4 @@
 - Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading, engineer message, comparison, analysis, settings page, recording, packet reading and replay drawing code is simpler, with the same results and speed.
 - The recording tests for old Tourist sessions and for repaired F1 recordings match the current recording cleanup and no longer depend on the clock.
 - Checksums now share one function and one recommended algorithm, XXH3. Converting stored F1 sessions takes about 10 percent less time in our tests.
+- The compiled access-policy test builds its program outside the temporary folder, so it also runs on CI machines that keep temporary files in memory.
