@@ -176,7 +176,7 @@ test.each<[string, Partial<UploadItem>]>([
 test("a signed-in driver can sign out or open the account page", async () => {
   renderOnline(<OnlineSection />, connected);
   expect(await screen.findByRole("button", { name: "Sign out" })).toBeDefined();
-  expect(screen.getByRole("link", { name: /manage account/i }).getAttribute("href")).toBe("https://account.getraceiq.com/");
+  expect(screen.getByRole("link", { name: /manage account/i }).getAttribute("href")).toBe("https://online.getraceiq.com/account");
 });
 
 test("removing an accepted lap asks first and can be cancelled with the keyboard", async () => {

@@ -12,7 +12,7 @@ import { SharedLaps } from "./SharedLaps";
 import { NotInvitedNotice, SharingSwitch } from "./SharingSwitch";
 import { type SharingChoices, useSharingChoices } from "./useSharingChoices";
 
-const ACCOUNT_URL = "https://account.getraceiq.com/";
+const ACCOUNT_URL = "https://online.getraceiq.com/account";
 const SIGN_IN_AGAIN: readonly OnlineErrorCode[] = ["auth_failed", "auth_cancelled", "external_open_failed"];
 const REFRESH: readonly OnlineErrorCode[] = ["stale_state", "policy_changed", "consent_required", "offline", "service_unavailable", "policy_unavailable", "rate_limited"];
 
