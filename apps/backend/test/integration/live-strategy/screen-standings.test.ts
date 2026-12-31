@@ -85,7 +85,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   }));
   const post = async (rows: ScreenRow[]) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows })).json() as Promise<{ capture: boolean }>;
   let watched = 0;
-  /** Two reads half a second apart every 5 seconds, as the shell posts them. */
+  /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const watch = async (...boards: ScreenRow[][]) => {
     for (const rows of boards) {
       const packets = watched++ % 2 === 0 ? 45 : 5;

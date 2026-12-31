@@ -45,7 +45,7 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
   };
   const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++ } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows });
   let fed = 0;
-  /** Two reads half a second apart every 5 seconds, as the shell posts them. */
+  /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const feed = (...reads: ScreenRow[][]) => {
     for (const rows of reads) {
       wait(fed++ % 2 === 0 ? 4_500 : 500);

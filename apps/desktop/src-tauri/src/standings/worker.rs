@@ -29,7 +29,7 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             check: Duration::from_secs(5),
-            second_read: Duration::from_millis(500),
+            second_read: Duration::from_millis(250),
             retry: Duration::from_secs(2),
         }
     }

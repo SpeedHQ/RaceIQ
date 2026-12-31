@@ -32,7 +32,7 @@ test("a constant screen gap is never closing or opening, even when it steps betw
   expect([...trend((seconds) => seconds < 20 ? 3.24 : 3.26, 90)]).toEqual([null, "stable"]);
 });
 
-/** Two reads half a second apart every 5 seconds; the last accepted gap stands in between. */
+/** Two reads a quarter of a second apart every 5 seconds; the last accepted gap stands in between. */
 const checkedAt = (seconds: number) => Math.floor(seconds / 5) * 5 + (seconds % 5 >= 0.5 ? 0.5 : 0);
 
 test("a check every 5 seconds is enough for the trend", () => {
