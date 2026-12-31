@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getGameProcessStatus, refreshProcessCache } from "@raceiq/backend-core/games/running-game";
 import { getServerGame, registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -10,7 +10,10 @@ let restore: (() => void) | undefined;
 afterEach(() => restore?.());
 
 test("process cache refreshes after successful and failed tasklist calls", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "raceiq-process-cache-"));
+  // CI keeps temporary files in /dev/shm, where Linux containers refuse to run programs.
+  const cache = fileURLToPath(new URL("../../../node_modules/.cache/", import.meta.url));
+  mkdirSync(cache, { recursive: true });
+  const directory = mkdtempSync(join(cache, "raceiq-process-cache-"));
   const script = join(directory, process.platform === "win32" ? "tasklist.cmd" : "tasklist");
   const modeFile = join(directory, "mode");
   writeFileSync(modeFile, "running");
