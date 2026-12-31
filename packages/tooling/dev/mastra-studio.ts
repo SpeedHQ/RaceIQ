@@ -10,7 +10,7 @@ async function backendPort(): Promise<string> {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid backend port");
     return String(port);
   } catch (cause) {
-    throw new Error(`Cannot discover the backend at ${url}. Start bun dev in this checkout, or set SERVER_PORT for a standalone server.`, { cause });
+    throw new Error(`Cannot discover the backend at ${url}. Start bun dev:web in this checkout, or set SERVER_PORT for a standalone server.`, { cause });
   }
 }
 

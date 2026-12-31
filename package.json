@@ -12,7 +12,8 @@
     "packages/game-ams2/test"
   ],
   "scripts": {
-    "dev": "bun packages/tooling/dev/dev.ts",
+    "dev": "bun run assets:pull --optional && bun packages/tooling/dev/tauri.ts",
+    "dev:web": "bun packages/tooling/dev/dev.ts",
     "clean": "bun -e \"import { rmSync } from 'node:fs'; rmSync('data', { recursive: true, force: true });\"",
     "dev:server": "bun run assets:pull --optional && bun --env-file=.env.development --watch run apps/backend/src/bootstrap.ts",
     "dev:proxy": "bun run assets:pull --optional && bun packages/tooling/dev/dev-proxy.ts",
@@ -24,8 +25,6 @@
     "dev:dump:fm": "bun run dev:proxy && bun packages/tooling/dev/dump.ts fm-2023",
     "dev:client": "bun run dev:proxy && bun --env-file=.env.development packages/tooling/dev/client.ts",
     "dev:dump:ams2": "bun run dev:proxy && bun packages/tooling/dev/dump.ts ams2",
-    "dev:tauri": "bun run assets:pull --optional && bun packages/tooling/dev/tauri.ts",
-    "dev:tauri:dump": "bun run assets:pull --optional && bun packages/tooling/dev/tauri.ts --dump lmu",
     "build": "bunx turbo run build",
     "start": "NODE_ENV=production ./dist/raceiq",
     "db:generate": "drizzle-kit generate",

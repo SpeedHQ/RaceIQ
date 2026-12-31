@@ -16,7 +16,7 @@ import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recordi
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
 import { enableLaunchOnLogin, disableLaunchOnLogin, getLaunchOnLoginExeDir, isDesktopStartupOwned, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
-import { getKeepRunningWhenClosed, setKeepRunningWhenClosed } from "@raceiq/runtime-config/platform/desktop-window";
+import { getKeepRunningWhenClosed, getStartAtLogin, setKeepRunningWhenClosed, setStartAtLogin } from "@raceiq/runtime-config/platform/desktop-window";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
@@ -228,6 +228,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     const chatGptSubscriptionConnected = subscriptionState?.accounts.some((account) =>
       account.id === subscriptionState.activeAccountId && account.session === "connected") ?? false;
     const keepRunningWhenClosed = getKeepRunningWhenClosed();
+    const startAtLogin = getStartAtLogin();
     return c.json({
       ...settings,
       resolvedRecordingDirectory: resolveRecordingDirectory(),
@@ -239,7 +240,8 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       anthropicApiKeySet: hasAnthropicKey,
       chatGptSubscriptionConnected,
       isCompiled: IS_COMPILED,
-      launchOnLoginSupported: isLaunchOnLoginSupported(),
+      launchOnLoginSupported: startAtLogin !== undefined || isLaunchOnLoginSupported(),
+      launchOnLogin: startAtLogin ?? settings.launchOnLogin,
       launchOnLoginOwner: isDesktopStartupOwned() ? "desktop" : "server",
       ...(keepRunningWhenClosed === undefined ? {} : { keepRunningWhenClosed }),
     });
@@ -406,6 +408,8 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     for (const key of Object.keys(rawBody)) {
       if (key in parseResult) provided[key] = (parseResult as Record<string, unknown>)[key];
     }
+    const startAtLogin = getStartAtLogin() === undefined ? undefined : provided.launchOnLogin;
+    if (startAtLogin !== undefined) delete provided.launchOnLogin;
     if (provided.launchOnLogin === true && isDesktopStartupOwned()) {
       return c.json({ error: "Backend launch on login is not supported", code: "LAUNCH_ON_LOGIN_UNSUPPORTED" }, 409);
     }
@@ -462,6 +466,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
         setCacheMaxBytes(merged.cacheMaxMB * 1024 * 1024);
       }
       if (typeof keepRunningWhenClosed === "boolean") setKeepRunningWhenClosed(keepRunningWhenClosed);
+      if (typeof startAtLogin === "boolean") setStartAtLogin(startAtLogin);
       if ("launchOnLogin" in provided && isLaunchOnLoginSupported()) {
         if (merged.launchOnLogin) {
           enableLaunchOnLogin(getLaunchOnLoginExeDir());

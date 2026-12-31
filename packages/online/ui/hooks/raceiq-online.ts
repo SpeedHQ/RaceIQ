@@ -34,6 +34,8 @@ function useOnlineContext() {
 export function useOnlineHost(): OnlineUiHost {
   return useOnlineContext();
 }
+/** The desktop app has no tabs: its window hands every new page to the default browser. */
+const isDesktopApp = () => "isTauri" in window;
 function openBlankTab(): Window | null {
   let tab: Window | null = null;
   try { tab = window.open("about:blank", "_blank"); } catch { /* blocked */ }
@@ -193,7 +195,8 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
     if (session.snapshot.accountHidden || session.snapshot.signOutPending || session.snapshot.mutations > 0) return undefined;
     if (!hasFreshState()) await refresh();
     if (!hasFreshState()) return undefined;
-    const popup = openBlankTab();
+    const isDesktop = isDesktopApp();
+    const popup = isDesktop ? null : openBlankTab();
     update(session, { mutations: session.snapshot.mutations + 1 });
     try {
       if (!context()) await refresh();
@@ -204,8 +207,10 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       if (!result || !result.ok) { popup?.close(); return result; }
       try {
         const url = new URL(result.authorizationUrl);
-        if (!isSignInUrl(url, host.authOrigin) || !popup || popup.closed) throw new Error();
-        popup.location.replace(url.href);
+        if (!isSignInUrl(url, host.authOrigin)) throw new Error();
+        if (isDesktop) window.open(url.href, "_blank");
+        else if (!popup || popup.closed) throw new Error();
+        else popup.location.replace(url.href);
       } catch {
         popup?.close();
         await cancelUnopenedSignIn(result);

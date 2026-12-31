@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import os from "node:os";
+import { pickDesktopFolder } from "@raceiq/runtime-config/platform/desktop-window";
 
 export class RecordingFolderPickerError extends Error {
   readonly code: string;
@@ -59,7 +60,9 @@ export async function pickRecordingFolder(requested?: string): Promise<string | 
   try {
     const initial = await initialDirectory(requested);
     let selected: string | null;
-    if (process.platform === "win32") {
+    if (process.env.RACEIQ_DESKTOP === "1") {
+      selected = await pickDesktopFolder(initial);
+    } else if (process.platform === "win32") {
       const script = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.SelectedPath = $env:RACEIQ_PICKER_INITIAL_DIRECTORY; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($d.SelectedPath) } else { exit 10 }";
       selected = await run("powershell.exe", ["-NoProfile", "-STA", "-Command", script], [10], { ...process.env, RACEIQ_PICKER_INITIAL_DIRECTORY: initial });
     } else if (process.platform === "darwin") {

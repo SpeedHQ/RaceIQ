@@ -2,17 +2,16 @@ import { m } from "@raceiq/client-platform/messages";
 import { applyLocale } from "@raceiq/client-platform/format/locale";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { SettingRow } from "@raceiq/client-ui/setting-row";
-import { Switch } from "@raceiq/client-ui/switch";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 import { useState } from "react";
+import { KeepRunningSetting } from "./KeepRunningSetting";
 import { LaunchOnLoginControl } from "./LaunchOnLoginControl";
 
 export function GeneralSection() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [languageError, setLanguageError] = useState("");
-  const desktopOwned = displaySettings.launchOnLoginOwner === "desktop";
   const startupSupported = displaySettings.launchOnLoginSupported ?? !!displaySettings.isCompiled;
 
   return (
@@ -42,28 +41,18 @@ export function GeneralSection() {
       </div>
       <SettingRow
         id="launch-on-login"
-        htmlFor={desktopOwned ? undefined : "launch-on-login"}
+        htmlFor="launch-on-login"
         label={m.label_launch_on_login()}
-        help={desktopOwned ? undefined : m.settings_launch_on_login_desc()}
-        stacked={desktopOwned}
+        help={m.settings_launch_on_login_desc()}
       >
         <LaunchOnLoginControl
           id="launch-on-login"
-          desktopOwned={desktopOwned}
           supported={startupSupported}
           checked={!!displaySettings.launchOnLogin}
           onChange={(checked) => saveSettings.mutate({ launchOnLogin: checked })}
         />
       </SettingRow>
-      {displaySettings.keepRunningWhenClosed !== undefined && (
-        <SettingRow id="keep-running-when-closed" htmlFor="keep-running-when-closed" label={m.settings_keep_running_when_closed()} help={m.settings_keep_running_when_closed_desc()}>
-          <Switch
-            id="keep-running-when-closed"
-            checked={displaySettings.keepRunningWhenClosed}
-            onCheckedChange={(checked) => saveSettings.mutate({ keepRunningWhenClosed: checked })}
-          />
-        </SettingRow>
-      )}
+      <KeepRunningSetting />
     </div>
   );
 }

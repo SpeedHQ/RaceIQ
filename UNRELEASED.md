@@ -79,6 +79,9 @@
 - Le Mans Ultimate: opponent laps no longer become permanently unavailable on Windows, and laps from early imports no longer show every rolling wheel as spinning or locked.
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - Swiping sideways on a trackpad no longer navigates out of the current page, and resized Spectate and Replay panels keep their sizes on reload.
+- **Settings > Games** has a tab per game, with its install folder, tire health limits and, for iRacing, the recording switch.
+- Desktop app: **Launch on Login** and **Keep running when window closes** are switches in setup and in **Settings > General**, not only in the tray menu.
+- Desktop app: links to other websites open in your browser, and **Change folder** opens the system's own folder window.
 
 ### Internal
 
@@ -100,7 +103,7 @@
 - CI: pull requests run only the checks their changes affect and reuse passing results, `main` also runs recording and browser tests, and one `CI result` check covers every needed job.
 - CI: jobs share the Bun package cache and the built server, desktop jobs run only when the desktop app changes, and downloads of test recordings are retried.
 - The benchmark comment on pull requests also lists parsing and pipeline speed and memory for six games, and warns about metrics that were not collected.
-- Development: `bun run dev:tauri` uses the worktree's own `data/` directory, tests and typechecks no longer stall `bun run dev`, `bun run db:seed` takes about 27 seconds instead of 78, and unit tests run before a push instead of before every commit.
+- Development: `bun run dev` opens the desktop app with the worktree's own `data/` directory, `bun run dev:web` runs RaceIQ in a browser, tests and typechecks no longer stall `bun run dev`, `bun run db:seed` takes about 27 seconds instead of 78, and unit tests run before a push instead of before every commit.
 - Documentation: `AGENTS.md` holds only the rules agents need, `docs/` has a new guide for writing tests, and an architecture decision record holds the rules for test tiers and CI jobs.
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script.
 - Removed the trademark note from the RaceRoom logo source file.
