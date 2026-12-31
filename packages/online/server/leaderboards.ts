@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { LEADERBOARD_GAME_IDS, type LapAid, type LeaderboardCar, type LeaderboardLap, type LeaderboardTrack } from "../contracts/leaderboard";
 
-const DEFAULT_BOARDS_URL = "https://boards.getraceiq.com";
+const DEFAULT_BOARDS_URL = "https://api.getraceiq.com";
 const REQUEST_TIMEOUT = "8 seconds";
 const PARALLEL_BOARDS = 8;
 

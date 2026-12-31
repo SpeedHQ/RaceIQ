@@ -38,6 +38,8 @@ export type OnlineServiceOptions = {
   redirectUri?: string;
   /** Required unless `onlineDisabled` is set. */
   baseUrl?: string;
+  /** Where the sign-in page is, when it is not at `baseUrl`. */
+  signInOrigin?: string;
   fetch?: typeof globalThis.fetch;
   onlineDisabled?: boolean;
   auth?: DesktopAuth;
@@ -94,7 +96,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
   const { getSecret, setSecret } = options.keystore;
   const redirectUri = options.redirectUri ?? `http://127.0.0.1:${Number(process.env.SERVER_PORT) || 3117}/api/online/auth/callback`;
   if (!options.baseUrl && !options.api && !options.onlineDisabled) throw new TypeError("Online service URL is required");
-  const api = options.onlineDisabled ? null : options.api ?? createWorkerApi({ baseUrl: options.baseUrl!, fetch: options.fetch });
+  const api = options.onlineDisabled ? null : options.api ?? createWorkerApi({ baseUrl: options.baseUrl!, signInOrigin: options.signInOrigin, fetch: options.fetch });
   const auth = api && (options.auth ?? createDesktopAuth({ api, redirectUri }));
   const dashboardSignIn = api && createDashboardSignIn(api);
 
