@@ -68,6 +68,101 @@ function kunosLapVerdict(gameId: GameId, capture: KunosLapCapture) {
   return { valid, reason: kunosInvalidReason(capture, pitReason, recordedValidity, quality, trackLimitReason), classification };
 }
 
+/** Everything one segment remembers between frames. Created once per segment and changed in place. */
+interface SegmentState<State> {
+  parserState: State;
+  inContext: boolean;
+  nextRecordOrdinal: number;
+  sessionKey: number;
+  readonly firstResultLap: number;
+  observedLogicalLaps: number;
+  previousPacket: TelemetryPacket | null;
+  boundaryTail: boolean;
+  packetOrder: number;
+  groupStartOrder: number;
+  openingGroupLength: number;
+  completionOrder: number;
+  completeLapCount: number;
+  latestCompleteOrder: number | null;
+  latestCompletionTailStart: number | null;
+  flushing: boolean;
+}
+
+type SegmentDetector =
+  | { kunos: KunosDetectorEngine; iracing: null; ordinal: null }
+  | { kunos: null; iracing: IRacingDetectorEngine | null; ordinal: OrdinalDetectorEngine };
+
+type BatchParser<State> = TelemetryBatchOptions<State>["parser"];
+
+function acceptSegmentMarker<State>(segment: SegmentState<State>, gameId: GameId, parser: BatchParser<State>, input: Exclude<TelemetryBatchInput, TelemetryBatchFrame>): void {
+  if (input.type === "parser-bootstrap") {
+    if (input.gameId !== gameId || input.formatVersion !== 1) throw new Error(`Parser bootstrap does not match game/version for ${gameId}`);
+    if (!parser.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+    segment.parserState = parser.restoreParserCheckpoint(segment.parserState, input.payload);
+    parser.invalidateDriverEvidence?.(segment.parserState);
+  }
+  segment.inContext = input.type === "segment-context";
+}
+
+/** Context frames only prime the parser, so they return no packet and take no record number. */
+function parseSegmentFrame<State>(segment: SegmentState<State>, parser: BatchParser<State>, input: TelemetryBatchFrame): TelemetryPacket | null {
+  const packet = parser.tryParse(input.data, segment.parserState, input.timestampMs);
+  if (segment.inContext) return null;
+  segment.nextRecordOrdinal++;
+  return packet;
+}
+
+/** Counts a logical lap when this packet leaves the lap or session of the previous one. */
+function trackLogicalLap<State>(segment: SegmentState<State>, packet: TelemetryPacket): void {
+  const { previousPacket, packetOrder } = segment;
+  if (!previousPacket) return;
+  const changedSession = previousPacket.sessionUID !== packet.sessionUID || previousPacket.carId !== packet.carId || previousPacket.trackId !== packet.trackId;
+  if (!changedSession && previousPacket.LapNumber === packet.LapNumber) {
+    // Any additional native observation after a finish trigger belongs to
+    // the next logical lap, even below the detector persistence threshold.
+    segment.boundaryTail = false;
+    return;
+  }
+  const endedAtCompletion = segment.latestCompletionTailStart === segment.groupStartOrder && segment.latestCompleteOrder === packetOrder - 1;
+  if (!segment.boundaryTail && !endedAtCompletion) segment.observedLogicalLaps++;
+  if (segment.groupStartOrder === 0 && !changedSession) segment.openingGroupLength = packetOrder;
+  segment.groupStartOrder = packetOrder;
+  segment.boundaryTail = !changedSession && packet.CurrentLap === 0;
+}
+
+function acceptSegmentPacket<State>(segment: SegmentState<State>, gameId: GameId, packet: TelemetryPacket, frameTimeMs: number | undefined): void {
+  segment.packetOrder++;
+  segment.completionOrder = segment.packetOrder;
+  trackLogicalLap(segment, packet);
+  segment.previousPacket = packet;
+  if (frameTimeMs === undefined) return;
+  (packet.extendedRaceIQ ??= {}).frameTimeMs = frameTimeMs;
+  if (gameId === "acc" || gameId === "ac-evo") packet.TimestampMS = frameTimeMs;
+}
+
+function settleKunosFrame(kunos: KunosDetectorEngine, startingSession: boolean, rawByteOffset: number | undefined): void {
+  if (startingSession && rawByteOffset !== undefined) kunos.setCurrentLapByteOffset(rawByteOffset);
+  kunos.drainOwnershipTransitions();
+}
+
+async function flushDetector(detector: SegmentDetector): Promise<void> {
+  if (detector.kunos) { await detector.kunos.flushIncompleteLap(); await detector.kunos.finalize(); }
+  else if (detector.iracing) { await detector.iracing.flushIncompleteLap(); await detector.iracing.finalizeCurrentSession(); }
+  else { await detector.ordinal.flushIncompleteLap(); await detector.ordinal.finalizeCurrentSession(); }
+}
+
+function segmentLogicalLaps<State>(segment: SegmentState<State>, recordedLaps: number): number {
+  const { latestCompleteOrder, packetOrder } = segment;
+  const endsAtCompletion = segment.latestCompletionTailStart === segment.groupStartOrder && latestCompleteOrder === packetOrder;
+  if (segment.previousPacket && !segment.boundaryTail && !endsAtCompletion) segment.observedLogicalLaps++;
+  const hasPostCompletionTelemetry = latestCompleteOrder !== null && latestCompleteOrder < packetOrder;
+  return Math.max(
+    segment.observedLogicalLaps,
+    recordedLaps,
+    hasPostCompletionTelemetry ? segment.completeLapCount + 1 : 0,
+  );
+}
+
 /** Borrow caller-framed buffers and use the same native detector engines as live processing.
  * Context primes only the parser; segment boundaries recreate parser and detector state.
  * Checkpoint payload validation remains game-owned. Bootstrap never counts as telemetry.
@@ -89,57 +184,39 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
     return value;
   };
 
-  const processSegment = async (start: number, end: number, completeLapStart: boolean) => {
-    const parser = options.parser;
-    let parserState = parser.createParserState();
-    let inContext = false;
-    // Only F1 needs several source records for one packet, so its laps count records instead of packets.
-    const countsRecords = gameId === "f1-2025";
-    let nextRecordOrdinal = 0;
-    let sessionKey = 0;
-    const firstResultLap = result.laps.length;
-    let observedLogicalLaps = 0;
-    let previousPacket: TelemetryPacket | null = null;
-    let boundaryTail = false;
-    let packetOrder = -1;
-    let groupStartOrder = 0;
-    let openingGroupLength = 0;
-    let completionOrder = -1;
-    let completeLapCount = 0;
-    let latestCompleteOrder: number | null = null;
-    let latestCompletionTailStart: number | null = null;
-    let flushing = false;
-    const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null, nextLapPacket?: TelemetryPacket) => {
-      const timingSource = complete && nextLapPacket ? policy.timingSource?.(lapPackets, nextLapPacket) ?? null : null;
-      const sectors = complete && timingSource !== "derived-boundary" ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets, lapTime, { ...(options.sectors ? { sectors: options.sectors } : {}), policy, nextLapPacket }) : null;
-      result.laps.push({ timingSource, sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid: valid && !reason, invalidReason: reason, classification, byteOffset, frameCount, complete });
-      if (complete) {
-        completeLapCount++;
-        latestCompleteOrder = completionOrder;
-        latestCompletionTailStart = previousPacket && previousPacket.LapNumber !== lapNumber ? groupStartOrder : null;
-      }
-    };
-    let ordinal!: OrdinalDetectorEngine;
-    const kunos = gameId === "acc" || gameId === "ac-evo" ? new KunosDetectorEngine({
-      createSession: async p => { sessionKey = sessionFromPacket(p).sessionKey; },
-      backfillSessionIdentifiers: p => {
-        const session = result.sessions.at(-1);
-        if (!session) return;
-        if (!session.carId && p.carId) session.carId = p.carId;
-        if (!session.trackId && p.trackId) session.trackId = p.trackId;
-      },
-      isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
-      emitLap: async (capture: KunosLapCapture) => {
-        const { valid, reason, classification } = kunosLapVerdict(gameId, capture);
-        // Frames past the previous line open this lap under the old lap number; they are not a lap of their own.
-        if (openingGroupLength > 0 && result.laps.length === firstResultLap && carriedLapFrames(capture.packets)?.count === openingGroupLength) observedLogicalLaps--;
-        push(sessionKey, capture.lapNumber, capture.lapTime, capture.packets, valid, reason, capture.byteOffset, capture.byteOffset === null ? 0 : capture.frameCount, !capture.silent, classification);
-      },
-    }) : null;
-    if (!kunos) ordinal = new OrdinalDetectorEngine({
+  const recordLap = (segment: SegmentState<State>, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null, nextLapPacket?: TelemetryPacket) => {
+    const timingSource = complete && nextLapPacket ? policy.timingSource?.(lapPackets, nextLapPacket) ?? null : null;
+    const sectors = complete && timingSource !== "derived-boundary" ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets, lapTime, { ...(options.sectors ? { sectors: options.sectors } : {}), policy, nextLapPacket }) : null;
+    result.laps.push({ timingSource, sessionKey: segment.sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid: valid && !reason, invalidReason: reason, classification, byteOffset, frameCount, complete });
+    if (complete) {
+      segment.completeLapCount++;
+      segment.latestCompleteOrder = segment.completionOrder;
+      segment.latestCompletionTailStart = segment.previousPacket && segment.previousPacket.LapNumber !== lapNumber ? segment.groupStartOrder : null;
+    }
+  };
+
+  const createKunosEngine = (segment: SegmentState<State>) => new KunosDetectorEngine({
+    createSession: async p => { segment.sessionKey = sessionFromPacket(p).sessionKey; },
+    backfillSessionIdentifiers: p => {
+      const session = result.sessions.at(-1);
+      if (!session) return;
+      if (!session.carId && p.carId) session.carId = p.carId;
+      if (!session.trackId && p.trackId) session.trackId = p.trackId;
+    },
+    isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
+    emitLap: async (capture: KunosLapCapture) => {
+      const { valid, reason, classification } = kunosLapVerdict(gameId, capture);
+      // Frames past the previous line open this lap under the old lap number; they are not a lap of their own.
+      if (segment.openingGroupLength > 0 && result.laps.length === segment.firstResultLap && carriedLapFrames(capture.packets)?.count === segment.openingGroupLength) segment.observedLogicalLaps--;
+      recordLap(segment, capture.lapNumber, capture.lapTime, capture.packets, valid, reason, capture.byteOffset, capture.byteOffset === null ? 0 : capture.frameCount, !capture.silent, classification);
+    },
+  });
+
+  const createOrdinalEngine = (segment: SegmentState<State>): OrdinalDetectorEngine => {
+    const ordinal: OrdinalDetectorEngine = new OrdinalDetectorEngine({
       now,
       createSession: async p => {
-        sessionKey = sessionFromPacket(p).sessionKey;
+        segment.sessionKey = sessionFromPacket(p).sessionKey;
         return {
           carId: p.carId, trackId: p.trackId, gameId,
           ...(p.sessionUID === undefined ? {} : { sessionUID: p.sessionUID }),
@@ -156,14 +233,14 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount, packet) ?? null;
         const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
         const reason = s.invalidReason ?? policyReason ?? (!q.valid ? q.reason : null);
-        push(sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification, packet);
+        recordLap(segment, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification, packet);
         return true;
       },
       finalizeIncompleteLap: async (s, time) => {
         const classifyIncomplete = policy.classifyIncompletePitCycle;
         const pitReason = classifyIncomplete ? mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), classifyIncomplete(s.lapBuffer)) : null;
         const classification = pitReason ? classifyLapCategory(s.lapBuffer, pitReason, undefined, false) : null;
-        push(sessionKey, s.lapNumber, time, s.lapBuffer, false, s.invalidReason ?? "incomplete at end of input", s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, false, classification);
+        recordLap(segment, s.lapNumber, time, s.lapBuffer, false, s.invalidReason ?? "incomplete at end of input", s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, false, classification);
       },
       finalizeStaleLap: async (time, complete, _silence, s) => {
         if (complete) ordinal.trimRunningStartPackets();
@@ -173,82 +250,68 @@ export async function processTelemetryBatch<State>(gameId: GameId, frames: reado
         const policyReason = complete ? policy.invalidReason?.(s.lapBuffer, s.completedLapCount) ?? null : null;
         const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
         const reason = s.invalidReason ?? policyReason ?? (q.valid ? null : q.reason);
-        push(sessionKey, s.lapNumber, time, s.lapBuffer, complete && s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, complete, classification);
+        recordLap(segment, s.lapNumber, time, s.lapBuffer, complete && s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, complete, classification);
       },
       finalizeSession: async () => {},
     }, { bypassPacketRateFilter: true, policy });
-    const iracing = gameId === "iracing" ? new IRacingDetectorEngine({
-      now,
-      feed: async (packet, offset, order) => {
-        // A native timing roll completes at the current source frame. EOF fallback
-        // completes at the deferred boundary, not at later incomplete telemetry.
-        completionOrder = flushing ? order ?? packetOrder : packetOrder;
-        await ordinal.feed(packet, offset);
-      },
-      flushStaleLap: async () => {},
-      finalizeCurrentSession: async () => { await ordinal.flushIncompleteLap(); await ordinal.finalizeCurrentSession(); },
-    }) : null;
+    return ordinal;
+  };
+
+  const createIRacingEngine = (segment: SegmentState<State>, ordinal: OrdinalDetectorEngine) => new IRacingDetectorEngine({
+    now,
+    feed: async (packet, offset, order) => {
+      // A native timing roll completes at the current source frame. EOF fallback
+      // completes at the deferred boundary, not at later incomplete telemetry.
+      segment.completionOrder = segment.flushing ? order ?? segment.packetOrder : segment.packetOrder;
+      await ordinal.feed(packet, offset);
+    },
+    flushStaleLap: async () => {},
+    finalizeCurrentSession: async () => { await ordinal.flushIncompleteLap(); await ordinal.finalizeCurrentSession(); },
+  });
+
+  const createDetector = (segment: SegmentState<State>, completeLapStart: boolean): SegmentDetector => {
+    if (gameId === "acc" || gameId === "ac-evo") return { kunos: createKunosEngine(segment), iracing: null, ordinal: null };
+    const ordinal = createOrdinalEngine(segment);
+    const iracing = gameId === "iracing" ? createIRacingEngine(segment, ordinal) : null;
     if (completeLapStart) iracing?.expectCompleteLapStart();
+    return { kunos: null, iracing, ordinal };
+  };
+
+  const feedSegment = async (segment: SegmentState<State>, detector: SegmentDetector, start: number, end: number) => {
+    const parser = options.parser;
+    // Only F1 needs several source records for one packet, so its laps count records instead of packets.
+    const countsRecords = gameId === "f1-2025";
     for (let index = start; index < end; index++) {
       if ((index - start) % 256 === 255) await yieldToCommands();
       const input = frames[index]!;
       if ("type" in input) {
-        if (input.type === "segment-context") {
-          inContext = true;
-        } else if (input.type === "parser-bootstrap") {
-          if (input.gameId !== gameId || input.formatVersion !== 1) throw new Error(`Parser bootstrap does not match game/version for ${gameId}`);
-          if (!parser.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-          parserState = parser.restoreParserCheckpoint(parserState, input.payload);
-          parser.invalidateDriverEvidence?.(parserState);
-          inContext = false;
-        } else inContext = false;
+        acceptSegmentMarker(segment, gameId, parser, input);
         continue;
       }
-      const packet = parser.tryParse(input.data, parserState, input.timestampMs);
-      if (inContext) continue;
-      const recordOrdinal = nextRecordOrdinal++;
+      const packet = parseSegmentFrame(segment, parser, input);
       if (!packet) continue;
-      packetOrder++;
-      completionOrder = packetOrder;
-      if (previousPacket) {
-        const changedSession = previousPacket.sessionUID !== packet.sessionUID || previousPacket.carId !== packet.carId || previousPacket.trackId !== packet.trackId;
-        if (changedSession || previousPacket.LapNumber !== packet.LapNumber) {
-          const endedAtCompletion = latestCompletionTailStart === groupStartOrder && latestCompleteOrder === packetOrder - 1;
-          if (!boundaryTail && !endedAtCompletion) observedLogicalLaps++;
-          if (groupStartOrder === 0 && !changedSession) openingGroupLength = packetOrder;
-          groupStartOrder = packetOrder;
-          boundaryTail = !changedSession && packet.CurrentLap === 0;
-        } else {
-          // Any additional native observation after a finish trigger belongs to
-          // the next logical lap, even below the detector persistence threshold.
-          boundaryTail = false;
-        }
-      }
-      previousPacket = packet;
-      if (input.frameTimeMs !== undefined) {
-        (packet.extendedRaceIQ ??= {}).frameTimeMs = input.frameTimeMs;
-        if (gameId === "acc" || gameId === "ac-evo") packet.TimestampMS = input.frameTimeMs;
-      }
-      if (kunos) {
-        const startingSession = !kunos.isActive;
-        await kunos.feed(packet, input.rawByteOffset);
-        if (startingSession && input.rawByteOffset !== undefined) kunos.setCurrentLapByteOffset(input.rawByteOffset);
-        kunos.drainOwnershipTransitions();
-      } else if (iracing) await iracing.feed(packet, input.rawByteOffset, packetOrder);
-      else await ordinal.feed(packet, input.rawByteOffset, countsRecords ? recordOrdinal : undefined);
+      acceptSegmentPacket(segment, gameId, packet, input.frameTimeMs);
+      if (detector.kunos) {
+        const startingSession = !detector.kunos.isActive;
+        await detector.kunos.feed(packet, input.rawByteOffset);
+        settleKunosFrame(detector.kunos, startingSession, input.rawByteOffset);
+      } else if (detector.iracing) await detector.iracing.feed(packet, input.rawByteOffset, segment.packetOrder);
+      else await detector.ordinal.feed(packet, input.rawByteOffset, countsRecords ? segment.nextRecordOrdinal - 1 : undefined);
     }
-    flushing = true;
-    if (kunos) { await kunos.flushIncompleteLap(); await kunos.finalize(); }
-    else if (iracing) { await iracing.flushIncompleteLap(); await iracing.finalizeCurrentSession(); }
-    else { await ordinal.flushIncompleteLap(); await ordinal.finalizeCurrentSession(); }
-    const endsAtCompletion = latestCompletionTailStart === groupStartOrder && latestCompleteOrder === packetOrder;
-    if (previousPacket && !boundaryTail && !endsAtCompletion) observedLogicalLaps++;
-    const hasPostCompletionTelemetry = latestCompleteOrder !== null && latestCompleteOrder < packetOrder;
-    result.logicalLapCount += Math.max(
-      observedLogicalLaps,
-      result.laps.length - firstResultLap,
-      hasPostCompletionTelemetry ? completeLapCount + 1 : 0,
-    );
+  };
+
+  const processSegment = async (start: number, end: number, completeLapStart: boolean) => {
+    const segment: SegmentState<State> = {
+      parserState: options.parser.createParserState(), inContext: false, nextRecordOrdinal: 0,
+      sessionKey: 0, firstResultLap: result.laps.length, observedLogicalLaps: 0, previousPacket: null,
+      boundaryTail: false, packetOrder: -1, groupStartOrder: 0, openingGroupLength: 0, completionOrder: -1,
+      completeLapCount: 0, latestCompleteOrder: null, latestCompletionTailStart: null, flushing: false,
+    };
+    const detector = createDetector(segment, completeLapStart);
+    await feedSegment(segment, detector, start, end);
+    segment.flushing = true;
+    await flushDetector(detector);
+    result.logicalLapCount += segmentLogicalLaps(segment, result.laps.length - segment.firstResultLap);
   };
   let start = 0;
   let completeLapStart = false;
